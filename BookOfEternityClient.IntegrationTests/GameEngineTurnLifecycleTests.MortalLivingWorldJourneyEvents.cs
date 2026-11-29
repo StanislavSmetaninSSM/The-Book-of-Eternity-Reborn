@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using BookOfEternityClient.Models;
 using BookOfEternityClient.Services;
@@ -8,7 +9,14 @@ namespace BookOfEternityClient.Tests;
 public sealed partial class GameEngineTurnLifecycleTests
 {
     [Fact]
-    public async Task MortalLivingWorldJourney_ScoutCouncilProjectNewsAndQuietIntervalPersistAcrossRealTurns()
+    public Task MortalLivingWorldJourney_ScoutCouncilProjectNewsAndQuietIntervalPersistAcrossRealTurns() =>
+        RunScoutCouncilOrdinaryJourneyAsync(false);
+
+    [Fact]
+    public Task OrdinaryAuditGate_RealScoutCouncilJourneyReviewsExactDomainReadbacks() =>
+        RunScoutCouncilOrdinaryJourneyAsync(true);
+
+    private async Task RunScoutCouncilOrdinaryJourneyAsync(bool independentlyReview)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         var stage = 0;
@@ -20,7 +28,18 @@ public sealed partial class GameEngineTurnLifecycleTests
         string? retainedNews = null;
         string[] actions = ["Ждать доклада разведчицы четыре часа.", "Дать совету четыре часа для организации ремонта.",
             "Дождаться завершения укрепления переправы через четыре часа.", "Провести следующие четыре часа спокойно и проверить новости."];
-        var runtime = await CreateMortalLivingWorldJourneyAsync(Author, SeedMortalLivingWorldJourneyActorsAsync);
+        var domains = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["npcs"] = "game_state/npcs/npc_core.json",
+            ["factions"] = "game_state/factions/faction_core.json",
+            ["projects"] = "game_state/factions/faction_projects.json",
+            ["world-flags"] = "game_state/world/world_flags.json",
+            ["world-events"] = "game_state/world/world_events.json"
+        };
+        var originalImages = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var independentlyReviewed = 0;
+        var runtime = await CreateMortalLivingWorldJourneyAsync(Author, SeedMortalLivingWorldJourneyActorsAsync,
+            reviewAudit: independentlyReview ? Review : null);
         foreach (var action in actions)
         {
             await runtime.Engine.ProcessPlayerTurn(action);
@@ -72,6 +91,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             stage++;
         }
         Assert.Equal(4, requests.Count);
+        Assert.Equal(independentlyReview ? 4 : 0, independentlyReviewed);
         var core = await Read("game_state/npcs/npc_core.json");
         Assert.Equal(240, core["NPCsInScene"]![0]!["currentActivity"]!["timeSpentMinutes"]!.GetValue<int>());
         var factions = await Read("game_state/factions/faction_core.json");
@@ -84,8 +104,41 @@ public sealed partial class GameEngineTurnLifecycleTests
         var map = await Read("game_state/world/world_map.json");
         Assert.Equal(1, map["locations"]![0]!["activeThreats"]![0]!["intensity"]!.GetValue<int>());
 
+        async Task<string?> Review(MortalTurnAuditPacket packet)
+        {
+            Assert.Equal(stage, independentlyReviewed++);
+            var inventory = JsonNode.Parse(Assert.Single(packet.Documents, x => x.Id == "living-world.presence").Text)!["files"]!;
+            foreach (var (suffix, path) in domains)
+            {
+                await Check("original." + suffix, originalImages[path]);
+                await Check("readback." + suffix, await _fs.ReadFileAsync(path));
+
+                Task Check(string id, string? expected)
+                {
+                    var entry = inventory[id];
+                    Assert.NotNull(entry);
+                    Assert.Equal(path, entry["path"]!.GetValue<string>());
+                    Assert.Equal(expected is not null, entry["present"]!.GetValue<bool>());
+                    var selected = packet.Documents.Where(doc => doc.Id == id);
+                    if (expected is null)
+                        Assert.Empty(selected);
+                    else
+                        Assert.Equal(expected, Assert.Single(selected).Text);
+                    return Task.CompletedTask;
+                }
+            }
+            return JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1, packetDigest = packet.Digest, verdict = "pass",
+                reviewedDocuments = packet.Documents.Select(doc => doc.Id), findings = Array.Empty<object>()
+            });
+        }
+
         async Task Author(TurnRequest request)
         {
+            if (independentlyReview)
+                foreach (var path in domains.Values)
+                    originalImages[path] = await _fs.ReadFileAsync(path);
             Assert.True(requests.Add(request.RequestId), "Each accepted interval needs a fresh actual request.");
             authoredRequests.Add(request);
             originalSnapshotTokens.Add((await Read(LiveTurnPreparationService.PendingTurnSnapshotManifestPath))

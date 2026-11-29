@@ -71,6 +71,9 @@ public sealed class QteWebInteractionService
             return await _coordinator.RunBoundTransactionAsync(
                 async writeLease =>
                 {
+                    if (BrowserPendingTurnInspector.Build(_fs, writeLease).HasActiveGmTurn)
+                        return await ProjectReadOnlyStateAsync(writeLease, stateOverride, resolution, notification);
+
                     QteWebStateDto? state = null;
                     var result = await _coordinator.ExecuteAtomicWithinTransactionAsync(
                         writeLease,
@@ -105,28 +108,28 @@ public sealed class QteWebInteractionService
         try
         {
             return await _coordinator.RunBoundTransactionAsync(
-                async writeLease =>
-                {
-                    try
-                    {
-                        return await BuildStateCoreAsync(
-                            writeLease,
-                            normalizeRuntime: false,
-                            stateOverride,
-                            resolution,
-                            notification);
-                    }
-                    catch (InvalidDataException)
-                    {
-                        return Failed(
-                            "Состояние QTE повреждено. Данные сохранены без изменений.");
-                    }
-                });
+                writeLease => ProjectReadOnlyStateAsync(writeLease, stateOverride, resolution, notification));
         }
         catch (SessionReplacedException)
         {
             return Failed(
                 "Игровая сессия изменилась во время подготовки QTE. Повторите действие.");
+        }
+    }
+
+    private async Task<QteWebStateDto> ProjectReadOnlyStateAsync(
+        FileSystemManager.CanonicalWriteLease writeLease,
+        string? stateOverride,
+        QteSceneService.QteActionResolution? resolution,
+        string? notification)
+    {
+        try
+        {
+            return await BuildStateCoreAsync(writeLease, normalizeRuntime: false, stateOverride, resolution, notification);
+        }
+        catch (InvalidDataException)
+        {
+            return Failed("Состояние QTE повреждено. Данные сохранены без изменений.");
         }
     }
 
@@ -141,7 +144,7 @@ public sealed class QteWebInteractionService
             await _qteSceneService.EnsureRuntimeStateHealthyAsync(writeLease);
 
         var offer = await _qteSceneService.TryReadOfferAsync(writeLease);
-        if (offer != null)
+        if (offer != null && (normalizeRuntime || await MayPresentOfferAsync(writeLease, offer)))
         {
             var offerIdentity = Fingerprint(offer);
             return new QteWebStateDto
@@ -199,6 +202,44 @@ public sealed class QteWebInteractionService
             AvailableOperations = [],
             Notification = notification
         };
+    }
+
+    private async Task<bool> MayPresentOfferAsync(
+        FileSystemManager.CanonicalWriteLease lease,
+        QteSceneService.QteOffer offer)
+    {
+        if (!BrowserPendingTurnInspector.Build(_fs, lease).HasActiveGmTurn)
+            return true;
+
+        if (offer.SourceTurnNumber is not > 0)
+            return false;
+
+        // The accepted console handoff retains transaction artifacts. A source
+        // number in GM output is not enough: require the current signed source
+        // and the ordinary client story append that precedes offer binding.
+        const string soulPath = "game_state/meta/soul_state.json";
+        var result = PendingTurnSnapshotReader.ReadCurrent(_fs, lease, [soulPath]);
+        if (result.Snapshot is not { } source || source.TurnNumber != offer.SourceTurnNumber ||
+            !RealmSemantics.IsMortalRealm(source.Realm))
+            return false;
+
+        try
+        {
+            using var soul = JsonDocument.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(source.ReadRequiredBytes(soulPath)));
+            var incarnation = soul.RootElement.TryGetProperty("currentIncarnation", out var value) &&
+                value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : 0;
+            var storyPath = StoryService.GetStoryPath(source.Realm, incarnation);
+            var story = (await _fs.ReadFileAsync(lease, storyPath))?.TrimEnd();
+            if (string.IsNullOrEmpty(story)) return false;
+
+            var lastRow = story[(story.LastIndexOf('\n') + 1)..].TrimStart('\uFEFF');
+            var entry = StrictJsonAuthority.Deserialize<StoryEntry>(
+                lastRow, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed, "QTE source story row");
+            return entry?.Turn == source.TurnNumber &&
+                RealmSemantics.IsMortalRealm(entry.Realm) &&
+                (entry.RequestId is null || entry.RequestId == source.RequestId);
+        }
+        catch (JsonException) { return false; }
     }
 
     public async Task<QteWebStateDto> ResolveOfferDecisionAsync(QteWebOfferDecisionRequest? request)

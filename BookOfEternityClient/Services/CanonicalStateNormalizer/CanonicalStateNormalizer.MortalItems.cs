@@ -1543,7 +1543,8 @@ internal static class AcceptedTurnCanonicalStateRefresh
             SpiritualConflictValidation = null,
         ValidationService.GuardianMusingsPublicationCapture.GuardianMusingsCompletedValidation?
             GuardianMusingsValidation = null,
-        ValidationService.CompletedLocationComparison? LocationComparison = null);
+        ValidationService.CompletedLocationComparison? LocationComparison = null,
+        MortalOrdinaryLivingWorldAuditSlice? OrdinaryLivingWorldAuditSlice = null);
 
     private static Task<MortalWoundTreatmentPublicationProbeResult>
         ProbeTreatmentResourcePublicationTransactionAsync(
@@ -1797,7 +1798,8 @@ internal static class AcceptedTurnCanonicalStateRefresh
         FileSystemManager fs,
         CanonicalStateNormalizer normalizer,
         ValidationService validator,
-        IReadOnlyDictionary<string, string> backups)
+        IReadOnlyDictionary<string, string> backups,
+        bool captureOrdinaryLivingWorldAuditSlice = false)
     {
         ArgumentNullException.ThrowIfNull(fs);
         ArgumentNullException.ThrowIfNull(normalizer);
@@ -1850,7 +1852,8 @@ internal static class AcceptedTurnCanonicalStateRefresh
                     .WoundStageBundle?.MortalDiagnosisContinuation?.LivingWorld;
                 if (diagnosisLivingWorld is null)
                 {
-                    var livingPreparation = await MortalLivingWorldPublication.PrepareAsync(fs, writeLease);
+                    var livingPreparation = await MortalLivingWorldPublication.PrepareAsync(
+                        fs, writeLease, captureOrdinaryLivingWorldAuditSlice && treatmentPreflight is null);
                     if (livingPreparation.Issues.Any(issue => issue.Severity == IssueSeverity.Error))
                         return new Result(livingPreparation.Issues, null);
                     livingWorld = livingPreparation.Publication;
@@ -1985,9 +1988,13 @@ internal static class AcceptedTurnCanonicalStateRefresh
                     await boundNormalizer.RequireNpcCompletionSourceCurrentAsync();
                 var locationComparison = issues.Any(issue => issue.Severity == IssueSeverity.Error) || locationCapture is null
                     ? null : await locationCapture.CompleteAsync(fs, writeLease, LocationPublicationIssuer);
+                var ordinaryAuditSlice = captureOrdinaryLivingWorldAuditSlice &&
+                    livingWorld is not null && treatmentPreflight is null &&
+                    !issues.Any(issue => issue.Severity == IssueSeverity.Error)
+                    ? await livingWorld.DetachAuditSliceAsync(fs, writeLease) : null;
                 return new Result(issues, mechanicsPlan, treatmentTransaction, spiritualOutput,
                     mechanicsPlan is null ? null : spiritualReceipt?.Authority.CompletedConflictValidation,
-                    guardianMusingsValidation, locationComparison);
+                    guardianMusingsValidation, locationComparison, ordinaryAuditSlice);
             }
             catch (Exception exception) when (exception is not CoordinatedStatePublicationUncertainException)
             {

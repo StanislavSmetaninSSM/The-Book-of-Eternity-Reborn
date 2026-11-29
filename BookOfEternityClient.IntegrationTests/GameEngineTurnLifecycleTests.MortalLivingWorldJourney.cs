@@ -58,14 +58,36 @@ public sealed partial class GameEngineTurnLifecycleTests
     private readonly SpiritualLifecycleTestLogger _journeyLogger = new();
 
     private async Task<GameEngineTestRuntime> CreateMortalLivingWorldJourneyAsync(
-        Func<TurnRequest, Task> author, Func<FileSystemManager, Task>? seed = null, IConsoleInputSource? inputOverride = null)
+        Func<TurnRequest, Task> author, Func<FileSystemManager, Task>? seed = null, IConsoleInputSource? inputOverride = null,
+        Func<MortalOrdinaryLivingWorldAuditSlice?, Task>? observeAuditSlice = null,
+        Func<MortalTurnAuditPacket, Task<string?>>? reviewAudit = null,
+        Func<Task>? beforeAcceptedMaterialization = null,
+        Func<Task>? beforeLateAcceptedMaterialization = null,
+        Func<Task>? beforePostAcceptedValidation = null,
+        Func<MortalTurnAuditPacket, Task<MortalTurnAuditResult?>>? reviewAuditResult = null)
     {
+        if (reviewAudit is not null)
+        {
+            if (reviewAuditResult is not null)
+                throw new ArgumentException("Choose one ordinary reviewer fixture.");
+            reviewAuditResult = async packet => await reviewAudit(packet) is { } response
+                ? MortalTurnAuditContract.Validate(packet, response) : null;
+        }
         await MortalLiveSeedBuilder.PrepareAsync(_fs, TestRepoPaths.BaseSessionRoot, seed);
         var input = inputOverride ?? new MortalLivingWorldJourneyInput(_fs);
         var runtime = CreateGameEngineRuntime(_fs, input,
             settings => { InertRealmSettings(settings); settings.AutosaveIntervalTurns = 0; },
-            logger: _journeyLogger, finalizationHooks: new GameEngineSessionFinalizationHooks { AtCheckpointAsync = async checkpoint =>
+            logger: _journeyLogger, finalizationHooks: new GameEngineSessionFinalizationHooks { ObserveOrdinaryLivingWorldAuditSliceAsync = observeAuditSlice, ReviewOrdinaryLivingWorldAuditAsync = reviewAuditResult, AtCheckpointAsync = async checkpoint =>
             {
+                if (checkpoint == SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization &&
+                    beforeAcceptedMaterialization is not null)
+                    await beforeAcceptedMaterialization();
+                if (checkpoint == SessionFinalizationCheckpoint.LateOutcomeValidatedBeforeMaterialization &&
+                    beforeLateAcceptedMaterialization is not null)
+                    await beforeLateAcceptedMaterialization();
+                if (checkpoint == SessionFinalizationCheckpoint.PostAcceptedMaterializedStateBeforeValidation &&
+                    beforePostAcceptedValidation is not null)
+                    await beforePostAcceptedValidation();
                 if (checkpoint != SessionFinalizationCheckpoint.TerminalWaitStarted) return;
                 var request = JsonSerializer.Deserialize<TurnRequest>((await _fs.ReadFileAsync("input/turn_request.json"))!,
                     SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)!;
@@ -78,7 +100,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         return runtime;
     }
 
-    private async Task WriteMortalLivingWorldJourneyOutputAsync(TurnRequest request, string narrative, string[] changedPaths, string? actorReasoning = null, bool omitNoDueProgressionReport = false, string? authoredTimestamp = null)
+    private async Task WriteMortalLivingWorldJourneyOutputAsync(TurnRequest request, string narrative, string[] changedPaths, string? actorReasoning = null, bool omitNoDueProgressionReport = false, string? authoredTimestamp = null, bool repair = false)
     {
         var control = request.ProgressionControl!;
         if (omitNoDueProgressionReport)
@@ -104,6 +126,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         await WriteJsonAsync("output/interface_updates.json", new { dialogueOptions = Array.Empty<object>(), timestamp });
         await WriteJsonAsync("output/debug_logs.json", new { timestamp, npcSkillClaims = Array.Empty<object>(),
             gm_thoughts_markdown = actorReasoning ?? "## NPC Scope\n- Mode: Scene-local\n- Relevant actors: нет\n- Why relevant: Ожидание в покоях.\n- Actors outside scope: нет\n- Why outside scope: Нет присутствующих NPC.\n\n## Reasoning\n- Проверен указанный период времени; навыки NPC не заявлены." });
+        if (repair) return; // The repair author signals only validation_repair_ready.
         await WriteJsonAsync("ready/turn_complete.json", new { sessionId = request.SessionId, requestId = request.RequestId,
             turnNumber = request.TurnNumber, status = "success", timestamp,
             filesModified = changedPaths.Concat(new[] { "output/narrative_response.json", "output/interface_updates.json", "output/debug_logs.json" }).ToArray() });

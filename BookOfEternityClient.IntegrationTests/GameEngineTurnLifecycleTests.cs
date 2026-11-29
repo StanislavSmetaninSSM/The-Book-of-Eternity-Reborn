@@ -1675,7 +1675,7 @@ public sealed partial class GameEngineTurnLifecycleTests : IDisposable
 
         var task = Assert.IsAssignableFrom<Task>(method!.Invoke(
             engine,
-            new object[]
+            new object?[]
             {
                 "state validation",
                 new List<ValidationIssue> { issue },
@@ -1685,7 +1685,8 @@ public sealed partial class GameEngineTurnLifecycleTests : IDisposable
                 "Valid correlated ready signal",
                 "Malformed JSON",
                 "Publish a fresh correlated ready signal.",
-                sessionGeneration
+                sessionGeneration,
+                null
             })!);
 
         await task;

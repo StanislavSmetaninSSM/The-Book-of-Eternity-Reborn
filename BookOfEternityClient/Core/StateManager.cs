@@ -137,15 +137,7 @@ public partial class StateManager
         CoordinatedStatePublicationUncertainException? uncertainty = null;
         try
         {
-            try
-            {
-                await RepairClientOwnedProfileMirrorsAsync(writeLease);
-            }
-            catch (Exception ex) when (ex is not CoordinatedStatePublicationUncertainException && ex is not SessionReplacedException)
-            {
-                _logger.LogDebug(ex, "Не удалось синхронизировать клиентские зеркала профилей перед refresh.");
-            }
-            await RefreshGameStateCoreAsync(writeLease);
+            await RefreshWithBestEffortProfileRepairAsync(writeLease);
         }
         catch (CoordinatedStatePublicationUncertainException failure)
         {
@@ -156,6 +148,21 @@ public partial class StateManager
         {
             await CoordinatedStateWriteHelper.ReleaseOwnedLeaseAsync(_fs, writeLease, false, uncertainty);
         }
+    }
+
+    // Browser presentation captures the pending marker and the view under
+    // this same lease without changing the ordinary refresh failure policy.
+    internal async Task RefreshWithBestEffortProfileRepairAsync(FileSystemManager.CanonicalWriteLease writeLease)
+    {
+        try
+        {
+            await RepairClientOwnedProfileMirrorsAsync(writeLease);
+        }
+        catch (Exception ex) when (ex is not CoordinatedStatePublicationUncertainException && ex is not SessionReplacedException)
+        {
+            _logger.LogDebug(ex, "Не удалось синхронизировать клиентские зеркала профилей перед refresh.");
+        }
+        await RefreshGameStateCoreAsync(writeLease);
     }
 
     /// <summary>

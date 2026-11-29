@@ -6,6 +6,8 @@ using BookOfEternityClient.Configuration;
 using BookOfEternityClient.Core;
 using BookOfEternityClient.Models;
 using BookOfEternityClient.Services;
+using BookOfEternityClient.WebUi;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -13,6 +15,54 @@ namespace BookOfEternityClient.Tests;
 
 public sealed partial class GameEngineTurnLifecycleTests
 {
+    [Fact]
+    public async Task BrowserQte_AcceptedSourceRemainsVisibleWhileNativeOfferPromptOwnsTheTurn()
+    {
+        using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
+        Microsoft.AspNetCore.Builder.WebApplication? app = null;
+        QteWebStateDto? standalone = null;
+        BrowserGameScreenDto? combined = null;
+        var observedPending = false;
+        QteStoryRun run;
+        try
+        {
+            run = await RunActualQteStorySourceAsync(pauseAtAction: true, configureBeforePreparation: async files =>
+            {
+                // The old example predates #1515. Compose the current local
+                // storage projection before preparing the signed QTE source.
+                var map = JsonNode.Parse((await files.ReadFileAsync(MortalLocationMaterializationContract.WorldMapPath))!)!.AsObject();
+                var access = MortalStorageAccessProjection.Build(map, null);
+                Assert.True(access.IsValid, JsonSerializer.Serialize(access.Issues));
+                await files.WriteFileAtomicAsync(MortalStorageAccessProjection.StatePath, access.Root!.ToJsonString());
+                app = LocalWebUiHost.Build(
+                    Array.Empty<string>(), new LocalWebUiHostOptions(_rootPath, "http://127.0.0.1:18787"));
+            }, observeOfferDecision: () =>
+            {
+                observedPending = BrowserPendingTurnInspector.Build(_fs).HasActiveGmTurn;
+                Assert.True(_fs.FileExists(QteStoryPath));
+                var diskOffer = JsonNode.Parse(File.ReadAllText(_fs.ResolvePath(QteSceneService.QteOfferPath)));
+                Assert.Equal(PhysicalInjurySourceTurn, diskOffer!["sourceTurnNumber"]!.GetValue<int>());
+                var web = app!.Services.GetRequiredService<QteWebInteractionService>();
+                var screen = app.Services.GetRequiredService<BrowserGameScreenService>();
+                standalone = web.BuildStateAsync().WaitAsync(TimeSpan.FromSeconds(12)).GetAwaiter().GetResult();
+                combined = screen.BuildAsync().WaitAsync(TimeSpan.FromSeconds(12)).GetAwaiter().GetResult();
+            });
+        }
+        finally { if (app is not null) await app.DisposeAsync(); }
+
+        Assert.True(observedPending, run.Failure?.ToString() ?? _journeyLogger.Describe());
+        Assert.True(run.ActionObserved, run.Failure?.ToString());
+        Assert.NotNull(combined);
+        Assert.False(combined.TurnState.CanStartBrowserWrite);
+        foreach (var qte in new[] { Assert.IsType<QteWebStateDto>(standalone), combined.Qte })
+        {
+            Assert.Equal("Offer", qte.State);
+            Assert.NotNull(qte.Offer);
+            Assert.NotNull(qte.InteractionToken);
+            Assert.Equal(new[] { "accept", "decline" }, qte.AvailableOperations);
+        }
+    }
+
     private const string QteStoryPath = "stories/mortal_life_2.jsonl";
     private const string QteStoryAction = "Укрыться от падающих камней.";
     private const string QteStoryNarrative = "Камни падают. Укрыться от обвала?";
@@ -295,6 +345,9 @@ public sealed partial class GameEngineTurnLifecycleTests
     /// <param name="sourceStages">
     /// Optional bounded scalar reporter for the isolated source probe; null preserves other consumers.
     /// </param>
+    /// <param name="observeOfferDecision">
+    /// Optional observation at the actual native offer prompt after client binding.
+    /// </param>
     /// <returns>
     /// The actual source, handoff observations and captured engine failure, if any.
     /// </returns>
@@ -303,7 +356,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         bool physicalDeclaration = false, int physicalMaximum = 2, bool physicalOnlyUnselected = false,
         Action? observeQteAction = null, Action<AgentConsoleLiveInputSource>? retainLiveInput = null,
         bool physicalSiblingDamage = false, Func<FileSystemManager, Task>? configureBeforePreparation = null,
-        JointInterfaceCrashStageReport? sourceStages = null)
+        JointInterfaceCrashStageReport? sourceStages = null, Action? observeOfferDecision = null)
     {
         var run = new QteStoryRun();
         CopyDirectory(TestRepoPaths.BaseSessionRoot, _fs.GameSessionPath);
@@ -331,6 +384,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             {
                 Assert.Equal(AgentConsoleInputKind.Key, kind);
                 var screen = console.GetSnapshot()!;
+                if (screen.ScreenId == "qte-offer-decision") observeOfferDecision?.Invoke();
                 if (screen.ScreenId.StartsWith("qte-action-", StringComparison.Ordinal) && !run.ActionObserved)
                 {
                     sourceStages?.Observe("source-qte", "enter");
@@ -412,6 +466,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             var runtime = CreateGameEngineRuntime(_fs, input,
                 settings => { InertRealmSettings(settings); settings.AutosaveIntervalTurns = 0; },
+                logger: observeOfferDecision is null ? null : _journeyLogger,
                 finalizationHooks: hooks ? new GameEngineSessionFinalizationHooks { AtCheckpointAsync = Author } : null,
                 qteInputSource: input);
             runtime.GameLoop.SetSession("session_qte_story_append", 41);

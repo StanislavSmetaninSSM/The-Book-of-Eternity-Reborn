@@ -2,6 +2,31 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "mortal-joint-audit-stale-source",
+      "responsibility": "#1515/#1516 real joint turn holds without publishing after narrative or consumed state changes after a detached preview.",
+      "excludes": "No model inference, ordinary gate, remote review, or fresh generation replacement.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.JointAuditPreview.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalJointRepairCanonicalPublication.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_AuditSourceDriftHoldsWithoutPublishing"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-independent-audit-responses-protocol",
       "responsibility": "#1515/#1516 standalone no-tool JSON request shape and strict provider envelope handoff to exact audit evidence validation.",
       "excludes": "No HTTP dispatch, account or model qualification, engine gate, Windows or live GM acceptance.",
@@ -27,6 +52,36 @@
           "project": "unit",
           "tests": [
             "BookOfEternityClient.Tests.MortalTurnAuditResponsesProtocolTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mortal-independent-audit-offline-transport",
+      "responsibility": "#1516 fake-handler Responses transport tests: physical send count, deadline, cancellation, cap, exact packet and opaque per-send diagnostics.",
+      "excludes": "No socket, credentials, account usage, live provider, actual GM relay or engine activation.",
+      "changeHints": [
+        "BookOfEternityClient/Services/MortalTurnAuditResponsesTransport.cs",
+        "BookOfEternityClient.Tests/MortalTurnAuditResponsesTransportTests.cs"
+      ],
+      "related": [
+        {
+          "id": "mortal-independent-audit-responses-protocol",
+          "when": "Changing the request or provider response passed through the transport."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.MortalTurnAuditResponsesTransportTests.*"
           ]
         }
       ]
@@ -58729,7 +58784,7 @@
     },
     {
       "id": "mortal-offscreen-item-historical-carrier",
-      "responsibility": "#1516 authorized ordinary NPC acquisition on an already materialized off-screen historical carrier, exact item/index, final actor validation and living-world acquisition report/rollback.",
+      "responsibility": "#1516 authorized ordinary NPC acquisition on an already materialized off-screen historical carrier, exact item/index, final actor validation and living-world acquisition report/rollback; audit packet includes the signed original and settled index regardless of declaration.",
       "excludes": "No live relay, ordinary Load, equipment, transfer or issue-wide acceptance.",
       "changeHints": [
         "BookOfEternityClient.IntegrationTests/MortalLivingWorldPublicationTests.OffscreenNpc.cs"
@@ -58902,6 +58957,124 @@
       ]
     },
     {
+      "id": "mortal-ordinary-living-world-audit-packet",
+      "responsibility": "#1516 bounded packet presence and phase, raw-byte identity and complete reviewed inventory.",
+      "excludes": "No full packet inventory, reviewer behavior, native relay or acceptance gate.",
+      "changeHints": [
+        "BookOfEternityClient/Services/MortalOrdinaryLivingWorldAuditPacket.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.MortalOrdinaryLivingWorldAuditPacketTests.MissingJsonNullAndEmptyBytesRemainDistinctAndCoverageIncludesInventory"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mortal-ordinary-living-world-audit-gate",
+      "responsibility": "#1516 test-configured ordinary reviewer blocks disagreements and stale candidates before progression, rechecks same-request replacement, and bounds draft browser presentation.",
+      "excludes": "No production reviewer activation, real model or GM relay, frontend pixels, or broader world-state projection coverage.",
+      "changeHints": [
+        "BookOfEternityClient/Core/GameEngine/GameEngine.OrdinaryLivingWorldAudit.cs",
+        "BookOfEternityClient/WebUi/BrowserGameScreenService.cs",
+        "BookOfEternityClient/WebUi/QteWebInteractionService.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 6,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_BlocksDisagreementOrStaleReplyBeforeSettlement",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_ReauditsReplacementOnSameRequest",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_DoesNotPublishProseSubstitutedAfterSuccessfulReview",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_LateReadyPublishesOnlyItsReviewedResponse",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_UnavailableLateReviewRestoresOnceWithoutRedispatch",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_ConsumesOnlyCurrentTypedReviewerResult",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_RecoveredWaitPublishesOnlyItsReviewedResponse",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_ResumedCallerReauditsAReachedPostAcceptedRepair",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_ReachedPostAcceptedRepairInvalidatesTheEarlierReview",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_ReportBearingRepairRetainsBothConsumedReports",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_RealScoutCouncilJourneyReviewsExactDomainReadbacks",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_ReviewsExactVisibleDialogueChoice",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_AcceptedVehicleBirthKeepsOneBoundCaptionInStoryAndBrowser",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_RepairedTurnWithdrawsUnpublishedVehicleCaption",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_BrowserWithholdsDraftPresentationUntilAcceptance",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_BrowserPollDuringStagedTurnWithholdsDraftPresentation",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserQte_AcceptedSourceRemainsVisibleWhileNativeOfferPromptOwnsTheTurn"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mortal-ordinary-living-world-audit-slice",
+      "responsibility": "#1516 exact detached ordinary clock/map, assessment history and report data before progression, including explicit absence.",
+      "excludes": "No semantic audit gate, full audit inventory, live reviewer or relay.",
+      "changeHints": [
+        "BookOfEternityClient/Services/MortalOrdinaryLivingWorldAuditSlice.cs",
+        "BookOfEternityClient/Services/MortalLivingWorldPublication.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditSlice_ObservesActualClockAndReportsBeforeProgression"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mortal-living-world-repair-ready",
+      "responsibility": "#1516 existing assessed full-turn repair preserves exact resubmission routing and reason across malformed or wrong-request Ready.",
+      "excludes": "No validation of the corrected canonical candidate, semantic reviewer, native GM relay, or whole living-world qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/GameEngine/GameEngine.ValidationAndRepair.Part06.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.ValidationAndRepair.Part17.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.LivingWorldReadyRedispatch_PreservesRestoredFullTurnRepair",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.WaitForContractRepairAsync_RejectedRepairReadyWithLostSnapshot_FailsClosedInsteadOfWaitingForever",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.ReportRejectedRepairReadyAsync_ReturnsExclusiveDispatchStateToCaller"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-living-world-narrative-omission",
       "responsibility": "#1516 Desired refusal probe for concrete prose event omitted from an otherwise valid no-change report; known NLP boundary, expected RED until observed.",
       "excludes": "No live GM relay or NLP implementation; separate from declared-effect and narrative omission sibling controls.",
@@ -58920,7 +59093,8 @@
         {
           "project": "integration",
           "tests": [
-            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.MortalLivingWorldNarrativeOmission_ConcreteWorldEventWithoutDeclarationRefusesRealTurn"
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.MortalLivingWorldNarrativeOmission_ConcreteWorldEventWithoutDeclarationRefusesRealTurn",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.MortalLivingWorldNarrativeOmission_BelowThresholdWithoutReportsStillDistinguishesActualEvent"
           ]
         }
       ]

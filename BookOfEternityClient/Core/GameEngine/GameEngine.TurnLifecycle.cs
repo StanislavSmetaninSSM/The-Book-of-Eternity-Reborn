@@ -138,13 +138,15 @@ public partial class GameEngine
         {
             var signal = terminalOutcome.Signal;
             var expectedTurn = signal?.TurnNumber ?? snapshotContext?.TurnNumber ?? (_gameLoop.TurnNumber + 1);
+            OrdinaryAuditPresentation? reviewedPresentation = null;
             var validationDisposition =
-                await ValidateAcceptedTurnOutcomeWithRepairLoopAsync(
+                await ValidateAcceptedTurnOutcomeWithPresentationAsync(
                     "ответа GM",
                     snapshotContext,
                     rollbackSnapshot,
                     expectedTurn,
-                    snapshotContext?.ProgressionControl);
+                    snapshotContext?.ProgressionControl,
+                    presentation => reviewedPresentation = presentation);
             if (validationDisposition !=
                 AcceptedTurnValidationDisposition.Accepted)
             {
@@ -168,27 +170,39 @@ public partial class GameEngine
 
             await InvokeSessionFinalizationCheckpointAsync(
                 SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization);
-            _audioService.PlayCue(AudioCue.TurnReady);
-            var response = await BuildGameResponseFromFiles();
-
-            CleanupAfterAcceptedChaosSeaMarkerTurn(snapshotContext?.PlayerAction);
-            await _pendingTurnState.RotateAfterAcceptedTurnAsync();
-            await NormalizeRuntimeUiArtifactsAsync();
+            GameResponse? response = null;
             var repairedAfterResponse = false;
-            if (!await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(rollbackSnapshot,
-                    onRepairStarted: () => repairedAfterResponse = true))
+            var materialized = false;
+            if (await IsOrdinaryAuditPresentationCurrentAsync(reviewedPresentation))
+            {
+                _audioService.PlayCue(AudioCue.TurnReady);
+                response = await BuildGameResponseFromFiles();
+                CleanupAfterAcceptedChaosSeaMarkerTurn(snapshotContext?.PlayerAction);
+                await _pendingTurnState.RotateAfterAcceptedTurnAsync();
+                await NormalizeRuntimeUiArtifactsAsync();
+                materialized = await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(rollbackSnapshot,
+                    onRepairStarted: () => repairedAfterResponse = true);
+            }
+            var (presentationAccepted, refreshBirthAfterRepair) = await PrepareFinalOrdinaryAuditPresentationAsync(
+                materialized, reviewedPresentation, response, repairedAfterResponse, snapshotContext?.ProgressionControl);
+            if (!presentationAccepted)
             {
                 _pendingMemoryLegacyAwaitingConsumption = false;
                 _fs.DeleteFile("ready/turn_complete.json");
                 _fs.DeleteFile("ready/turn_error.json");
-                await RollbackRejectedAcceptedTurnAsync(
+                var restored = await RollbackRejectedAcceptedTurnAsync(
                     rollbackSnapshot,
                     "[yellow]↩ Изменения мира не были приняты; состояние до хода восстановлено.[/]");
+                if (reviewedPresentation is not null)
+                {
+                    if (!restored) return false;
+                    await CleanupCorrelatedRejectedTurnRequestAsync(snapshotContext);
+                }
                 await CleanupPendingTurnSnapshotAsync();
                 return false;
             }
 
-            await ApplyAcceptedMortalBirthConfirmationsAsync(response, snapshotContext, repairedAfterResponse);
+            await ApplyAcceptedMortalBirthConfirmationsAsync(response, snapshotContext, refreshBirthAfterRepair);
             var retainSourceForQte = _fs.FileExists(QteSceneService.QteOfferPath);
             if (!retainSourceForQte && HasRollbackCapability(rollbackSnapshot))
                 CleanupBackup(rollbackSnapshot!);
@@ -1043,13 +1057,15 @@ public partial class GameEngine
                 }
 
                 var acceptedLateResponse = false;
+                OrdinaryAuditPresentation? reviewedPresentation = null;
                 var validationDisposition =
-                    await ValidateAcceptedTurnOutcomeWithRepairLoopAsync(
+                    await ValidateAcceptedTurnOutcomeWithPresentationAsync(
                         "late response GM",
                         snapshotContext,
                         rollbackSnapshot,
                         signalTurn ?? expectedTurn,
-                        snapshotContext?.ProgressionControl);
+                        snapshotContext?.ProgressionControl,
+                        presentation => reviewedPresentation = presentation);
                 if (validationDisposition == AcceptedTurnValidationDisposition.MortalJointRepairCompletionReady)
                 {
                     if (lateBrowserStaged == null && await TryReconcileMortalJointStoryTurnAsync(
@@ -1066,17 +1082,27 @@ public partial class GameEngine
                 if (validationDisposition ==
                     AcceptedTurnValidationDisposition.Accepted)
                 {
-                    var lateResponse = await BuildGameResponseFromFiles();
-                    if (lateResponse == null || string.IsNullOrEmpty(lateResponse.Response))
-                        _logger.LogWarning("Accepted late-turn narrative is empty.");
-                    _pendingImagePrompt = null;
-                    CleanupAfterAcceptedChaosSeaMarkerTurn(snapshotContext?.PlayerAction);
+                    await InvokeSessionFinalizationCheckpointAsync(
+                        SessionFinalizationCheckpoint.LateOutcomeValidatedBeforeMaterialization);
+                    GameResponse? lateResponse = null;
                     var lateAction = snapshotContext?.PlayerAction ?? string.Empty;
-                    await _pendingTurnState.RotateAfterAcceptedTurnAsync();
-                    await NormalizeRuntimeUiArtifactsAsync();
                     var repairedAfterResponse = false;
-                    if (!await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(rollbackSnapshot,
-                            onRepairStarted: () => repairedAfterResponse = true))
+                    var materialized = false;
+                    if (await IsOrdinaryAuditPresentationCurrentAsync(reviewedPresentation))
+                    {
+                        lateResponse = await BuildGameResponseFromFiles();
+                        if (lateResponse == null || string.IsNullOrEmpty(lateResponse.Response))
+                            _logger.LogWarning("Accepted late-turn narrative is empty.");
+                        _pendingImagePrompt = null;
+                        CleanupAfterAcceptedChaosSeaMarkerTurn(snapshotContext?.PlayerAction);
+                        await _pendingTurnState.RotateAfterAcceptedTurnAsync();
+                        await NormalizeRuntimeUiArtifactsAsync();
+                        materialized = await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(rollbackSnapshot,
+                            onRepairStarted: () => repairedAfterResponse = true);
+                    }
+                    var (presentationAccepted, refreshBirthAfterRepair) = await PrepareFinalOrdinaryAuditPresentationAsync(
+                        materialized, reviewedPresentation, lateResponse, repairedAfterResponse, snapshotContext?.ProgressionControl);
+                    if (!presentationAccepted)
                     {
                         _fs.DeleteFile("ready/turn_complete.json");
                         if (!await RollbackRejectedAcceptedTurnAsync(
@@ -1088,7 +1114,7 @@ public partial class GameEngine
                         return true;
                     }
 
-                    await ApplyAcceptedMortalBirthConfirmationsAsync(lateResponse, snapshotContext, repairedAfterResponse);
+                    await ApplyAcceptedMortalBirthConfirmationsAsync(lateResponse, snapshotContext, refreshBirthAfterRepair);
                     _lastResponse = lateResponse;
                     _gameLoop.IncrementTurn();
 
@@ -2081,13 +2107,15 @@ public partial class GameEngine
         }
 
         // Read and validate the response before accepting the turn
+        OrdinaryAuditPresentation? reviewedPresentation = null;
         var validationDisposition =
-            await ValidateAcceptedTurnOutcomeWithRepairLoopAsync(
+            await ValidateAcceptedTurnOutcomeWithPresentationAsync(
                 "обработки хода",
                 activeSnapshotContext,
                 backedUpFiles,
                 request.TurnNumber,
-                request.ProgressionControl);
+                request.ProgressionControl,
+                presentation => reviewedPresentation = presentation);
         if (validationDisposition == AcceptedTurnValidationDisposition.MortalJointRepairCompletionReady)
         {
             if (browserStaged == null && await TryReconcileMortalJointStoryTurnAsync(
@@ -2123,18 +2151,24 @@ public partial class GameEngine
         }
         await InvokeSessionFinalizationCheckpointAsync(
             SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization);
-        var response = await BuildGameResponseFromFiles();
-
-        // Turn accepted — backup no longer needed after lifecycle readers finish:
-        // pending-turn detached authority still uses rollback backup files as tamper evidence.
-        CleanupAfterAcceptedChaosSeaMarkerTurn(action);
-
-        await _pendingTurnState.RotateAfterAcceptedTurnAsync();
-        await NormalizeRuntimeUiArtifactsAsync();
+        GameResponse? response = null;
         var repairedAfterResponse = false;
-        if (!await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(
+        var materialized = false;
+        if (await IsOrdinaryAuditPresentationCurrentAsync(reviewedPresentation))
+        {
+            response = await BuildGameResponseFromFiles();
+
+            // Keep the original backup until the final response is eligible for publication.
+            CleanupAfterAcceptedChaosSeaMarkerTurn(action);
+            await _pendingTurnState.RotateAfterAcceptedTurnAsync();
+            await NormalizeRuntimeUiArtifactsAsync();
+            materialized = await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(
                 backedUpFiles, browserStaged == null ? null : activeSnapshotContext,
-                onRepairStarted: () => repairedAfterResponse = true))
+                onRepairStarted: () => repairedAfterResponse = true);
+        }
+        var (presentationAccepted, refreshBirthAfterRepair) = await PrepareFinalOrdinaryAuditPresentationAsync(
+            materialized, reviewedPresentation, response, repairedAfterResponse, request.ProgressionControl);
+        if (!presentationAccepted)
         {
             _fs.DeleteFile("ready/turn_complete.json");
             _fs.DeleteFile("ready/turn_error.json");
@@ -2157,7 +2191,7 @@ public partial class GameEngine
 
         if (playerFacingTurn)
         {
-            await ApplyAcceptedMortalBirthConfirmationsAsync(response, activeSnapshotContext, repairedAfterResponse);
+            await ApplyAcceptedMortalBirthConfirmationsAsync(response, activeSnapshotContext, refreshBirthAfterRepair);
             _gameLoop.IncrementTurn();
             _lastResponse = response;
             _pendingImagePrompt = null;

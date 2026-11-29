@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BookOfEternityClient.Core;
@@ -28,10 +29,13 @@ internal sealed class MortalLivingWorldPublication
     private byte[]? _historyAfter;
     private MortalLivingWorldReceiptData? _receipt;
     private bool _published;
+    private MortalLivingWorldAssessmentContext? _finalContext;
+    private readonly byte[]? _submittedProgressionReport;
 
-    private MortalLivingWorldPublication(MortalLivingWorldSource source)
+    private MortalLivingWorldPublication(MortalLivingWorldSource source, byte[]? submittedProgressionReport)
     {
         _source = source;
+        _submittedProgressionReport = submittedProgressionReport;
         _reportBefore = source.ReadOpeningBytes(MortalLivingWorldSource.ReportPath);
         _historyBefore = source.ReadOpeningBytes(MortalLivingWorldSource.HistoryPath);
         _report = Root(_reportBefore, MortalLivingWorldSource.ReportPath);
@@ -46,7 +50,7 @@ internal sealed class MortalLivingWorldPublication
         new(MortalLivingWorldSource.HistoryPath, _historyBefore?.ToArray())];
 
     internal static async Task<MortalLivingWorldPublicationPreparation> PrepareAsync(
-        FileSystemManager files, FileSystemManager.CanonicalWriteLease lease)
+        FileSystemManager files, FileSystemManager.CanonicalWriteLease lease, bool captureAuditSlice = false)
     {
         using var fresh = FileSystemManager.SuppressValidationReuse();
         files.EnsureCanonicalWriteLeaseActive(lease);
@@ -62,11 +66,15 @@ internal sealed class MortalLivingWorldPublication
             original = PendingTurnSnapshotReader.ReadCurrent(files, lease, ["game_state/meta/soul_state.json"]);
         if (!original.Success || original.Snapshot is null) return new(original.Issues, null);
         if (original.Snapshot.Realm != "mortal_world") return new([], null);
-        var preparation = await MortalLivingWorldSource.PrepareAsync(files, lease);
+        var captureSignedAuditItemIndex = captureAuditSlice && original.Snapshot.DeclaredOriginalLogicalPaths
+            .Contains(MortalItemIdentityState.StatePath, StringComparer.OrdinalIgnoreCase);
+        var preparation = await MortalLivingWorldSource.PrepareAsync(files, lease, captureSignedAuditItemIndex);
         if (preparation.Issues.Count != 0 || preparation.Source is null) return new(preparation.Issues, null);
         try
         {
-            var publication = new MortalLivingWorldPublication(preparation.Source);
+            var submittedProgressionReport = captureAuditSlice
+                ? await files.ReadFileBytesAsync(lease, ProgressionScheduleService.ReportPath) : null;
+            var publication = new MortalLivingWorldPublication(preparation.Source, submittedProgressionReport);
             MortalLivingWorldReceipt.ValidateHistory(publication._history);
             return new([], publication);
         }
@@ -84,6 +92,7 @@ internal sealed class MortalLivingWorldPublication
         using var fresh = FileSystemManager.SuppressValidationReuse();
         if (_published) throw new InvalidOperationException("A published living-world operation cannot prepare a second result.");
         _finalImages = null;
+        _finalContext = null;
         _receipt = null;
         await _source.RequireOriginalCurrentAsync(files, lease);
         await RequireBytesAsync(files, lease, MortalLivingWorldSource.ReportPath, _reportBefore);
@@ -126,6 +135,7 @@ internal sealed class MortalLivingWorldPublication
         // Closing authentication cannot be replaced by any opening parse or effect validation result.
         await _source.RequireOriginalCurrentAsync(files, lease);
         _finalImages = final;
+        _finalContext = context;
         return [];
     }
 
@@ -160,6 +170,25 @@ internal sealed class MortalLivingWorldPublication
         await RequireBytesAsync(files, lease, MortalLivingWorldSource.ReportPath, _published ? null : _reportBefore);
         if (_finalImages is null) throw new InvalidOperationException("Living-world output is not validated.");
         foreach (var pair in _finalImages) await RequireBytesAsync(files, lease, pair.Key, pair.Value);
+    }
+
+    // Data capture follows the publishers' genuine readbacks. Even though
+    // the private report can already be consumed, retain its exact opening bytes.
+    internal async Task<MortalOrdinaryLivingWorldAuditSlice> DetachAuditSliceAsync(
+        FileSystemManager files, FileSystemManager.CanonicalWriteLease lease)
+    {
+        const string mapPath = MortalLocationMaterializationContract.WorldMapPath;
+        const string clockPath = MortalLivingWorldSource.WorldTimePath;
+        await RequirePublishedAsync(files, lease);
+        await RequireBytesAsync(files, lease, ProgressionScheduleService.ReportPath, _submittedProgressionReport);
+        return new(_source.Generation, _source.SnapshotToken, _finalContext!,
+            _source.ReadOriginalEvidence(mapPath), _finalImages![mapPath]?.ToImmutableArray(),
+            _source.ReadOriginalEvidence(clockPath)!.Value, _finalImages[clockPath]!.ToImmutableArray(),
+            _historyBefore?.ToImmutableArray(), (_published ? _historyAfter : _historyBefore)?.ToImmutableArray(),
+            _reportBefore?.ToImmutableArray(), _submittedProgressionReport?.ToImmutableArray(),
+            _source.Domains.Where(path => path != mapPath)
+                .Select(path => new OrdinaryAuditDomainImage(path, _source.ReadOriginalEvidence(path),
+                    _finalImages![path]?.ToImmutableArray())).ToImmutableArray());
     }
 
     private async Task RequireFinalInputsAsync(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease)

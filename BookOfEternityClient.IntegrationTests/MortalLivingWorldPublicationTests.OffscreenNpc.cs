@@ -151,18 +151,23 @@ public sealed partial class MortalLivingWorldPublicationTests
     }
 
     [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(true, false, false)]
-    [InlineData(true, true, false)]
-    [InlineData(true, true, true)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(true, true, false, true)]
+    [InlineData(true, true, true, false)]
     public async Task OrdinaryPublication_AuthorizedOffscreenNpcAcquisitionKeepsHistoricalCarrier(
-        bool withMovement, bool withAssessment, bool wrongClaim)
+        bool withMovement, bool withAssessment, bool wrongClaim, bool omitAcquisition)
     {
         const string npcId = "npc_journey_captain";
         const string creationRef = "new_offscreen_captain_lantern";
         const string authorityId = "npc_inventory_add:42:0:npc_journey_captain";
         await using var context = await PrepareOffscreenNpcOrdinaryAsync();
         var backups = await BackupsAsync(context);
+        var signedIndexBytes = await context.FileSystem.ReadFileAsync(backups[MortalItemIdentityState.StatePath]);
+        Assert.NotNull(signedIndexBytes);
+        var originalIndex = MortalItemIdentityState.Parse(JsonNode.Parse(signedIndexBytes)!);
+        Assert.Empty(originalIndex.Issues);
         var original = (await context.ReadJsonAsync(CompletionCore))!.AsObject();
         var originalActor = Assert.Single(original["UpdateNPCs"]!.AsArray()
             .OfType<JsonObject>(), row => row["NPCId"]!.GetValue<string>() == npcId);
@@ -221,6 +226,14 @@ public sealed partial class MortalLivingWorldPublicationTests
                 }),
                 ["knowledge"] = new JsonObject { ["player"] = "hidden", ["newsReferences"] = new JsonArray() }
             });
+            if (omitAcquisition)
+            {
+                var entry = report["events"]![0]!;
+                entry["effects"]!.AsArray().RemoveAt(1);
+                entry["cause"]!["summary"] = "The captain reaches the waystation.";
+                entry["consequences"]![0]!["summary"] = "The captain is at the waystation.";
+                entry["consequences"]![0]!["effectIds"] = new JsonArray("arrive");
+            }
             await context.WriteJsonAsync(MortalLivingWorldSource.ReportPath, report);
             JsonObject Npc() => new() { ["kind"] = "npc", ["id"] = npcId };
         }
@@ -256,10 +269,12 @@ public sealed partial class MortalLivingWorldPublicationTests
             Assert.True(snapshot.TryGetRootReceiptId(creationRef, out rootReceiptId!));
         }
         var beforePublication = wrongClaim ? await CaptureAsync(context) : null;
-        var result = await PublishAsync(context, backups);
+        var result = await AcceptedTurnCanonicalStateRefresh.NormalizeAndValidateWithPlanAsync(
+            context.FileSystem, context.Normalizer, context.Validator, backups, captureOrdinaryLivingWorldAuditSlice: true);
         if (beforePublication is not null)
         {
             Assert.Contains(result.Issues, issue => issue.Code == "mortal_living_world_npc_acquisition_mismatch");
+            Assert.Null(result.OrdinaryLivingWorldAuditSlice);
             await AssertBytesAsync(context, beforePublication);
             return;
         }
@@ -269,7 +284,9 @@ public sealed partial class MortalLivingWorldPublicationTests
         {
             var history = await context.ReadJsonAsync(MortalLivingWorldSource.HistoryPath);
             var entry = Assert.Single(Assert.IsType<JsonArray>(history?["entries"]));
-            Assert.Equal(creationRef, entry!["report"]!["events"]![0]!["effects"]![1]!["after"]!["value"]!.GetValue<string>());
+            var effects = entry!["report"]!["events"]![0]!["effects"]!.AsArray();
+            if (omitAcquisition) Assert.Single(effects);
+            else Assert.Equal(creationRef, effects[1]!["after"]!["value"]!.GetValue<string>());
             Assert.Null(await context.ReadJsonAsync(MortalLivingWorldSource.ReportPath));
         }
         var settled = (await context.ReadJsonAsync(CompletionCore))!.AsObject();
@@ -279,12 +296,22 @@ public sealed partial class MortalLivingWorldPublicationTests
         var item = Assert.Single(actor["inventory"]!.AsArray())!.AsObject();
         var itemId = item["itemId"]!.GetValue<string>();
         Assert.Equal(allocatedId, itemId);
+        Assert.False(originalIndex.EntriesByItemId.ContainsKey(itemId));
         var receipt = item["materializationReceipt"]!;
         Assert.Equal(itemId, receipt["itemId"]!.GetValue<string>());
         Assert.Equal(rootReceiptId, receipt["receiptId"]!.GetValue<string>());
         Assert.Equal(creationRef, receipt["creationRef"]!.GetValue<string>());
         Assert.Equal(42, receipt["acceptedAtTurn"]!.GetValue<int>());
         Assert.Equal(authorityId, item["materialization"]!["sourceAuthority"]!["authorityId"]!.GetValue<string>());
+        var slice = Assert.IsType<MortalOrdinaryLivingWorldAuditSlice>(result.OrdinaryLivingWorldAuditSlice);
+        var packet = MortalOrdinaryLivingWorldAuditPacket.Create(slice, 1,
+            [new("story", "narrative", "output/narrative_response.json#/response", "The captain receives a lantern.")]);
+        Assert.Equal(signedIndexBytes, Assert.Single(packet.Documents, doc => doc.Id == "original.item-identity").Text);
+        Assert.Equal(await context.FileSystem.ReadFileAsync(MortalItemIdentityState.StatePath),
+            Assert.Single(packet.Documents, doc => doc.Id == "readback.item-identity").Text);
+        Assert.Equal(await context.FileSystem.ReadFileAsync(CompletionCore),
+            Assert.Single(packet.Documents, doc => doc.Id == "readback.npcs").Text);
+        Assert.Equal(withAssessment, packet.Documents.Any(doc => doc.Id == "submitted.living-report"));
         var index = MortalItemIdentityState.Parse((await context.ReadJsonAsync(MortalItemIdentityState.StatePath))!);
         Assert.Empty(index.Issues);
         var carrier = index.EntriesByItemId[itemId]["currentCarrier"]!;

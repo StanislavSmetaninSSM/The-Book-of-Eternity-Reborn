@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BookOfEternityClient.Core;
@@ -49,6 +50,10 @@ internal sealed class MortalLivingWorldSource
     internal IReadOnlyList<string> Domains { get; }
     /// <summary>Detached original binding DATA, never publication authority.</summary>
     internal string SnapshotToken => _snapshotToken;
+    internal string Generation => _generation;
+
+    internal ImmutableArray<byte>? ReadOriginalEvidence(string path) => _original.TryGetValue(path, out var bytes)
+        ? bytes?.ToImmutableArray() : throw new ArgumentException("Path was not captured by this source.", nameof(path));
     /// <summary>Returns an independent copy of captured opening DATA for a selected path.</summary>
     internal byte[]? ReadOpeningBytes(string path) => _opening.TryGetValue(path, out var bytes)
         ? bytes?.ToArray() : throw new ArgumentException("Path was not captured by this source.", nameof(path));
@@ -63,7 +68,8 @@ internal sealed class MortalLivingWorldSource
         ? Root(bytes, path) : throw new ArgumentException("Path was not captured by this source.", nameof(path));
 
     internal static Task<MortalLivingWorldPreparation> PrepareAsync(FileSystemManager files,
-        FileSystemManager.CanonicalWriteLease lease) => PrepareCoreAsync(files, lease, null, null, null);
+        FileSystemManager.CanonicalWriteLease lease, bool captureSignedAuditItemIndex = false) =>
+        PrepareCoreAsync(files, lease, null, null, null, captureSignedAuditItemIndex);
 
     internal static Task<MortalLivingWorldPreparation> PrepareForDiagnosisAsync(FileSystemManager files,
         FileSystemManager.CanonicalWriteLease lease, MortalWoundTreatmentAcceptedStateAuthority owner,
@@ -71,12 +77,13 @@ internal sealed class MortalLivingWorldSource
     {
         working.RequireOperation(files, lease);
         working.RequireCurrent(owner);
-        return PrepareCoreAsync(files, lease, owner, working, progression);
+        return PrepareCoreAsync(files, lease, owner, working, progression, captureSignedAuditItemIndex: false);
     }
 
     private static async Task<MortalLivingWorldPreparation> PrepareCoreAsync(FileSystemManager files,
         FileSystemManager.CanonicalWriteLease lease, MortalWoundTreatmentAcceptedStateAuthority? diagnosisOwner,
-        MortalWoundDiagnosisWorkingProjection? diagnosisWorking, ProgressionScheduleService.FrozenMortalCalculation? diagnosisProgression)
+        MortalWoundDiagnosisWorkingProjection? diagnosisWorking,
+        ProgressionScheduleService.FrozenMortalCalculation? diagnosisProgression, bool captureSignedAuditItemIndex)
     {
         files.EnsureCanonicalWriteLeaseActive(lease);
         files.VerifyCurrentSessionOperation(lease);
@@ -91,10 +98,14 @@ internal sealed class MortalLivingWorldSource
             { return Refuse("report_invalid", "The private report must be a JSON object without duplicate fields."); }
 
             var reportsAcquisition = diagnosisOwner is null && MortalLivingWorldEvents.ReportsNpcAcquisition(report);
-            var domains = reportsAcquisition ? [.. DomainPaths, MortalItemIdentityState.StatePath] : DomainPaths;
+            // An ordinary audit cannot depend on the author declaring the very
+            // acquisition it needs to examine. The pre-read manifest only chooses
+            // the path; this source still validates its exact signed bytes.
+            var captureIndex = reportsAcquisition || captureSignedAuditItemIndex;
+            var domains = captureIndex ? [.. DomainPaths, MortalItemIdentityState.StatePath] : DomainPaths;
             // The current Mortal bootstrap supplies the identity index. No legacy
             // fallback may infer an empty original to certify a new item.
-            var required = reportsAcquisition ? [.. RequiredPaths, MortalItemIdentityState.StatePath] : RequiredPaths;
+            var required = captureIndex ? [.. RequiredPaths, MortalItemIdentityState.StatePath] : RequiredPaths;
             var selection = PendingTurnSnapshotPathSelection.CreateWithObservedOptionalPaths(required,
                 DomainPaths.Concat([ReportPath, HistoryPath]));
             var read = PendingTurnSnapshotReader.ReadCurrent(files, lease, selection);

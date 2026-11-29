@@ -30,7 +30,8 @@ public partial class GameEngine
         IReadOnlyList<RepairResubmissionPathObligation>? woundRequiredResubmissionPaths = null,
         bool boundedPendingResolutionResubmission = false,
         byte[]? pendingResolutionRepairCheckpoint = null,
-        IReadOnlyList<RepairResubmissionPathObligation>? livingWorldRequiredResubmissionPaths = null)
+        IReadOnlyList<RepairResubmissionPathObligation>? livingWorldRequiredResubmissionPaths = null,
+        Func<FileSystemManager.CanonicalWriteLease, Task<bool>>? ordinaryAuditRepairFence = null)
     {
         _hotRepairReady?.Fail("SubsequentRepairInvocation");
         _hotRepairReady = null;
@@ -148,6 +149,15 @@ public partial class GameEngine
             return false;
         }
 
+        if (ordinaryAuditRepairFence is not null)
+        {
+            if (!rollbackAvailable || pendingResolutionRepairCheckpoint is not null ||
+                errors.Count == 0 || errors.Any(e => e.Code != OrdinaryAuditDisagreementCode))
+                return false;
+            if (!await TryRestoreOrdinaryAuditBaselineAsync(rollbackSnapshot!, repairSessionGeneration, ordinaryAuditRepairFence))
+                return false;
+        }
+
         if (hasActionableMortalLocationRepair ||
             hasActionableEffectRepair ||
             hasActionableResourceRepair ||
@@ -160,22 +170,30 @@ public partial class GameEngine
                 pendingResolutionRepairCheckpoint);
         }
 
-        var dispatch = await WriteValidationRepairRequestForSessionAsync(
-            source,
-            errors,
-            attempt,
-            repairSessionGeneration,
-            mortalLocationRetryObligations,
-            mortalLocationRequiredResubmissionPaths,
-            effectRetryObligations,
-            effectRequiredResubmissionPaths,
-            resourceRetryObligations,
-            resourceRequiredResubmissionPaths,
-            woundRepairRetryObligations,
-            woundRequiredResubmissionPaths,
-            effectRepairPackets,
-            isBoundedPendingResolutionResubmission,
-            livingWorldRequiredResubmissionPaths);
+        Task<ValidationRepairDispatchState> DispatchOriginalModeAsync(List<ValidationIssue> dispatchErrors) =>
+            WriteValidationRepairRequestForSessionAsync(
+                source,
+                dispatchErrors,
+                attempt,
+                repairSessionGeneration,
+                mortalLocationRetryObligations,
+                mortalLocationRequiredResubmissionPaths,
+                effectRetryObligations,
+                effectRequiredResubmissionPaths,
+                resourceRetryObligations,
+                resourceRequiredResubmissionPaths,
+                woundRepairRetryObligations,
+                woundRequiredResubmissionPaths,
+                effectRepairPackets,
+                isBoundedPendingResolutionResubmission,
+                livingWorldRequiredResubmissionPaths,
+                ordinaryAuditRepairFence is not null);
+        // Once an assessed reply has been restored, a bad Ready cannot switch
+        // the same repair to an in-place patch or discard its exact obligations.
+        Func<List<ValidationIssue>, Task<ValidationRepairDispatchState>>? assessedRedispatch =
+            livingWorldRequiredResubmissionPaths is { Count: > 0 } || ordinaryAuditRepairFence is not null
+                ? DispatchOriginalModeAsync : null;
+        var dispatch = await DispatchOriginalModeAsync(errors);
         ObserveHotRepairDispatch(dispatch);
         var hotWorkerRoute = dispatch.WorkerApplyAccepted || dispatch.ReadySignalCreated;
         ThrowIfValidationRepairDispatchSessionReplaced(dispatch);
@@ -312,7 +330,8 @@ public partial class GameEngine
                     "Valid JSON object with matching sessionId/requestId/turnNumber for the active repair cycle",
                     string.IsNullOrWhiteSpace(readyJson) ? "missing or empty file" : TruncateDiagnosticValue(readyJson),
                     BuildInvalidRepairReadyRepairHint(pendingSnapshot),
-                    repairSessionGeneration);
+                    repairSessionGeneration,
+                    assessedRedispatch);
                 ObserveHotRepairDispatch(rejectedReadyRepair.Dispatch);
                 hotWorkerRoute = rejectedReadyRepair.Dispatch.WorkerApplyAccepted || rejectedReadyRepair.Dispatch.ReadySignalCreated;
                 ThrowIfValidationRepairDispatchSessionReplaced(rejectedReadyRepair.Dispatch);
@@ -366,7 +385,8 @@ public partial class GameEngine
                     BuildExpectedRepairContext(pendingSnapshot),
                     BuildActualRepairContext(ready, pendingSnapshot),
                     BuildMismatchedRepairReadyRepairHint(pendingSnapshot),
-                    repairSessionGeneration);
+                    repairSessionGeneration,
+                    assessedRedispatch);
                 ObserveHotRepairDispatch(rejectedReadyRepair.Dispatch);
                 hotWorkerRoute = rejectedReadyRepair.Dispatch.WorkerApplyAccepted || rejectedReadyRepair.Dispatch.ReadySignalCreated;
                 ThrowIfValidationRepairDispatchSessionReplaced(rejectedReadyRepair.Dispatch);

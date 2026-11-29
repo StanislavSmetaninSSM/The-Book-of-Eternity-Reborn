@@ -272,7 +272,8 @@ public partial class GameEngine
         IReadOnlyList<RepairResubmissionPathObligation>? woundRequiredResubmissionPaths = null,
         IReadOnlyList<EffectRepairPacket>? effectRepairPackets = null,
         bool boundedPendingResolutionResubmission = false,
-        IReadOnlyList<RepairResubmissionPathObligation>? livingWorldRequiredResubmissionPaths = null)
+        IReadOnlyList<RepairResubmissionPathObligation>? livingWorldRequiredResubmissionPaths = null,
+        bool ordinaryAuditReplacement = false)
     {
         await DeleteValidationRepairFilesForSessionAsync(expectedSessionGeneration);
         var prioritizedErrors = PrioritizeValidationErrors(errors).ToList();
@@ -282,6 +283,7 @@ public partial class GameEngine
         var resourceRepairPackets = ResourceRepairPacketBuilder.Build(prioritizedErrors);
         var fullTurnResubmissionRequired =
             boundedPendingResolutionResubmission ||
+            ordinaryAuditReplacement ||
             livingWorldRequiredResubmissionPaths is { Count: > 0 } ||
             mortalLocationRetryObligations is { Count: > 0 } ||
             effectRetryObligations is { Count: > 0 } ||
@@ -294,7 +296,8 @@ public partial class GameEngine
         var gmInstructions = BuildValidationRepairRequestInstructions(
             pendingSnapshot,
             fullTurnResubmissionRequired,
-            boundedPendingResolutionResubmission);
+            boundedPendingResolutionResubmission,
+            ordinaryAuditReplacement);
 
         var request = new ValidationRepairRequest
         {

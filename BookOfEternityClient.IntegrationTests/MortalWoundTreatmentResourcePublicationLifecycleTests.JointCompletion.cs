@@ -87,7 +87,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         JointCaptureCutProbe? currentCaptureProbe = null,
         JointInterfaceLifecycleProbe? interfaceLifecycleProbe = null, JointInterfaceCrashSeedMetadata? sourceSeed = null,
         JointNarrativeSourceProbe? narrativeSourceProbe = null, JointReasoningPrefixProbe? reasoningPrefixProbe = null,
-        Func<GameEngine, SessionFinalizationCheckpoint, Task>? auditLifecycleObserver = null)
+        Func<GameEngine, SessionFinalizationCheckpoint, Task>? auditLifecycleObserver = null,
+        Action<GameEngine, int, Exception?>? observeAuditHold = null)
     {
         using var scenarioTiming = _fs.MeasureOperation("JointScenario.UntilCompletionOrActualCut");
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
@@ -512,7 +513,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
         Assert.Null(observerFailure);
         if (interfaceLifecycleProbe is { ExpectsOuterClose: true }) interfaceLifecycleProbe.AssertOuterCloseRetained(engine, failure);
-        else Assert.Null(failure);
+        else if (observeAuditHold is null) Assert.Null(failure);
         Assert.True(entered);
         Assert.True(jointOriginalAuthored);
         Assert.Equal(useLiveCaller, liveWaitEntered);
@@ -559,6 +560,11 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
         Assert.Equal(signedOriginalSchedule, dispatch.Images[ProgressionScheduleService.SchedulePath]);
         Assert.Equal(1, repairReplies);
+        if (observeAuditHold is not null)
+        {
+            observeAuditHold(engine, runtime.GameLoop.TurnNumber, failure);
+            return; // genuine repair prerequisites above; stale audit must never publish
+        }
         if (reasoningPrefixProbe is not null)
         {
             reasoningPrefixProbe.AssertRefusedBeforePreparation(engine, logger.Describe());

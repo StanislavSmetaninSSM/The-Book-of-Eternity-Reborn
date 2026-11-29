@@ -270,13 +270,15 @@ public partial class GameEngine
     }
 
     private async Task<AcceptedTurnCanonicalStateRefresh.Result> RefreshCanonicalStateAsync(
-        IReadOnlyDictionary<string, string> backups)
+        IReadOnlyDictionary<string, string> backups,
+        bool captureOrdinaryLivingWorldAuditSlice = false)
     {
         var result = await AcceptedTurnCanonicalStateRefresh.NormalizeAndValidateWithPlanAsync(
             _fs,
             _normalizer,
             _validator,
-            backups);
+            backups,
+            captureOrdinaryLivingWorldAuditSlice);
         if (result.TreatmentResourcePublicationTransaction is not null)
         {
             try
@@ -2481,6 +2483,43 @@ public partial class GameEngine
         }
 
         await RefreshRuntimeStateAfterExactRollbackAsync();
+    }
+
+    private async Task<bool> TryRestoreOrdinaryAuditBaselineAsync(
+        RollbackSnapshot snapshot, string generation, Func<FileSystemManager.CanonicalWriteLease, Task<bool>> stillCurrent)
+    {
+        if (_mortalJointRepairCheckpoint is not null)
+            return false;
+        var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
+        CoordinatedStatePublicationUncertainException? uncertainty = null;
+        try
+        {
+            ThrowIfRepairSessionReplaced(lease, generation);
+            if (!await stillCurrent(lease))
+                return false;
+            // The cancel baseline predates request preparation. Keep the exact signed
+            // schedule for the still-active original rather than regenerating it.
+            var schedulePath = ProgressionScheduleService.SchedulePath;
+            PendingTurnSnapshotReadResult signed;
+            using (_fs.ForceFreshRecoveryValidation())
+                signed = PendingTurnSnapshotReader.ReadCurrent(_fs, lease, [schedulePath]);
+            if (!signed.Success || signed.Snapshot is not { } original)
+                return false;
+            var preparedSchedule = original.ReadRequiredBytes(schedulePath);
+            if (!AuditBytesEqual(preparedSchedule, await _fs.ReadFileBytesAsync(lease, schedulePath)))
+                return false;
+            await RestorePreTurnBackupAsync(lease, snapshot);
+            if (!AuditBytesEqual(preparedSchedule, await _fs.ReadFileBytesAsync(lease, schedulePath)))
+                await _fs.WriteFileAtomicBytesAsync(lease, schedulePath, preparedSchedule);
+
+            // Prior narrative and interface artifacts must not satisfy a bare Ready.
+            foreach (var path in new[] { OrdinaryAuditNarrativePath, "output/interface_updates.json", "output/debug_logs.json" })
+                _fs.DeleteFile(lease, path);
+        }
+        catch (CoordinatedStatePublicationUncertainException failure) { uncertainty = failure; throw; }
+        finally { await CoordinatedStateWriteHelper.ReleaseOwnedLeaseAsync(_fs, lease, false, uncertainty); }
+        await RefreshRuntimeStateAfterExactRollbackAsync();
+        return true;
     }
 
     private Task RefreshRuntimeStateAfterExactRollbackAsync() =>

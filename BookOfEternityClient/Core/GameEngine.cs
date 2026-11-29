@@ -25,12 +25,16 @@ internal enum SessionFinalizationCheckpoint
     RawAcceptedOutcomeValidatedBeforeLifeEvaluationFinalWrites,
     MortalJointCommonReadbackSettledBeforeProgression,
     MortalJointCustodyCaptureCompletedBeforePreparation,
-    MortalJointInterfacePublishedBeforeCanonicalAttempt
+    MortalJointInterfacePublishedBeforeCanonicalAttempt,
+    LateOutcomeValidatedBeforeMaterialization,
+    PostAcceptedMaterializedStateBeforeValidation
 }
 
 internal sealed class GameEngineSessionFinalizationHooks
 {
     internal Func<SessionFinalizationCheckpoint, Task>? AtCheckpointAsync { get; init; }
+    internal Func<MortalOrdinaryLivingWorldAuditSlice?, Task>? ObserveOrdinaryLivingWorldAuditSliceAsync { get; init; }
+    internal Func<MortalTurnAuditPacket, Task<MortalTurnAuditResult?>>? ReviewOrdinaryLivingWorldAuditAsync { get; init; }
 }
 
 internal sealed class GameEngineSnapshotPublicationHooks

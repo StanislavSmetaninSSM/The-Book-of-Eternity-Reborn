@@ -635,7 +635,15 @@ public partial class ProgressionScheduleService
         return issues;
     }
 
-    public async Task ApplyAcceptedTurnOutcomeAsync(ProgressionControl? control)
+    internal sealed record AcceptedProgressionReadback(
+        CanonicalBeforeImage ScheduleBefore, CanonicalBeforeImage ReportBefore,
+        CanonicalBeforeImage ScheduleAfter, CanonicalBeforeImage ReportAfter);
+
+    public Task ApplyAcceptedTurnOutcomeAsync(ProgressionControl? control) =>
+        ApplyAcceptedTurnOutcomeAsync(control, null);
+
+    internal async Task ApplyAcceptedTurnOutcomeAsync(ProgressionControl? control,
+        Action<AcceptedProgressionReadback>? observeVerifiedReadback)
     {
         if (control == null)
         {
@@ -660,6 +668,9 @@ public partial class ProgressionScheduleService
                 throw new IOException(
                     "Progression accepted-turn outcome changed before its exact mutation could be committed.");
             }
+            // TryCommit verified exact stored after-images while this lease owns them.
+            observeVerifiedReadback?.Invoke(new(mutation.ScheduleBefore, mutation.ReportBefore,
+                mutation.ScheduleAfter, mutation.ReportAfter));
         }
         catch (CoordinatedStatePublicationUncertainException failure)
         {

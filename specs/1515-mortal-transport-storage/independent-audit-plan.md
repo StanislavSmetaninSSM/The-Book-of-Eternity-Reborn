@@ -533,3 +533,512 @@ isolation or the ordinary narrative-only refusal. Do not infer provider-side
 retention guarantees from the request flag alone. Before a live run, select
 an authorized dedicated provider and exercise synthetic contradiction,
 nonasserted, unavailable/incomplete and native-valued evidence controls.
+
+## Stale-source refusal after detached joint preview, 2026-11-28
+
+Two actual ProcessPlayerTurn integration cases edit a consumed source after the
+detached preview has successfully closed: the GM narrative text or the consumed
+achievements state document. Neither case advances turn 42, settles the common
+plan, mutates the edited source, or changes the protected story, progression,
+resource, wound or pending-request/snapshot bytes. The unchanged control continues
+to reconstruct exactly and settle once.
+
+Baseline: the changed state already retained a typed hold on exact candidate
+mismatch; changed narrative was detected by the Ready source fence, but its
+read-only refresh exception escaped without a retained canonical hold. The fix
+maps only InvalidDataException from that pre-attempt refresh into the existing
+held result. It leaves replacement, cancellation, uncertain write settlement,
+non-audit routes and existing fresh source/readback fences unchanged.
+
+Official final Linux run: all 3 targeted cases passed (2 stale, 1 unchanged);
+6m31.161s runner wall time, zero skips, duplicates, or timeouts, complete owned
+cleanup. Build: 0 errors, 171 warnings, 153.61s. Optimization: reuses the actual
+Ready comparison and final preview fingerprint, with no new captures or physical
+reads on completion. No provider call, remote publication of this block, ordinary
+bridge omission fix, generation-replacement proof, or live relay qualification.
+
+## Ordinary crossing recovery boundaries, 2026-11-28
+
+The actual ordinary accepted-turn probe at the current checkpoint reaches turn
+42 with a false quiet report: the map is byte-identical, both submitted reports
+are consumed, the clock and schedule advance, story and assessment history are
+created, and the authenticated original is released. This is the causal baseline
+to reverse, not a missing-report or structurally malformed report rejection.
+
+- Test the omitted-report route separately with a five-minute, below-threshold
+  interval, both reports absent, and the same unchanged map. A claimed collapse
+  must be refused; an unconfirmed rumor must permit exactly one ordinary turn
+  and no assessment history. Absence alone must not control reviewer dispatch.
+- A confirmed discrepancy must use the original-generation restoration before
+  the full-packet retry, then review the corrected candidate again. Verify
+  original clock/map and no history/story at the retry boundary; same request
+  and generation; after correction, exactly one acceptance and no stale report.
+- Reuse the existing restore owner, not necessarily its assessed-turn path
+  obligations. Those obligations require every rejected path to have the same
+  presence and differ from baseline on retry. A semantic correction can legally
+  withdraw a mistaken command or change elapsed time so a report is no longer
+  required. Preserve the assessed-turn behavior for its existing callers;
+  use fresh full-candidate validation, not rejected file presence, as proof of
+  the corrected semantic candidate. Never request client-owned history.
+- Capture actual pre-consumption report bytes/absence and settled candidate
+  data in the canonical refresh. Close the issuing lease before requesting
+  review. The current accepted-state validator applies progression on its
+  success path; place the ordinary gate before that action. Revalidate the
+  presentation that the player actually receives after any later output repair.
+  No provider is enabled by these test or preparation steps.
+
+Official intended RED/quiet control: 3/3 executed, 2 expected failures and one
+pass. Both collapse narratives (valid quiet report and no report under either
+cycle threshold) advance 41→42 incorrectly. An unconfirmed rumor without any
+report advances once, leaves the map/history unchanged and only commits the
+proposed five-minute clock increment. Runner wall 41.294 s, complete cleanup,
+no skips, duplicates or timeout. Build 82.11 s, zero errors, 149 warnings. This
+is evidence of the current omission, not of a gate, repair or live reviewer.
+
+## Existing assessed repair keeps its mode after rejected Ready
+
+The existing assessed-turn repair owner restores the original, sends full-turn
+resubmission, and now preserves that same routing and exact obligations if it
+receives malformed Ready JSON or a Ready for a different request. The new
+packet includes the original discrepancy and the signal diagnostic. The
+existing writer excludes in-place worker dispatch while full-turn mode is
+active. Other callers retain their prior routing. No new file capture, cache,
+or repeat restoration in the redispatch path.
+
+Independent lifecycle fixture at the wait boundary: both cases went RED on
+the dropped full-turn flag, then GREEN with the two existing controls (4/4).
+It verifies original/authority bytes, restored report absence, both packets,
+and correlated Ready acknowledgment. It does not validate or accept the
+corrected candidate, introduce the ordinary semantic gate, or run the relay.
+My next test for that gate must include true semantic retry: decline a bad
+Ready, accept a correctly re-authored same-request candidate that may legally
+omit a formerly required report, run the review anew, and settle once.
+
+## First ordinary detached evidence slice
+
+Two actual ProcessPlayerTurn fixtures now receive immutable signed-original
+and settled map, clock and assessment-history bytes, exact submitted living-world
+and progression reports or their absence, and the source generation and request
+binding. The observer runs after canonical readback/lease release, before
+progression and story; a normal quiet turn still settles once, with or without
+reports. This opt-in evidence slice is deliberately not the full model packet.
+No reviewer, content classifier, ordinary gate or live process is enabled.
+Reuse the publisher's existing exact state images; new opening/closing reads
+are limited to the opt-in instrumentation, with no extra default-path I/O.
+
+Baseline: both tests reached the pre-progression observer with no evidence.
+Final official run: both evidence cases and all four assessed Ready controls
+passed, with complete cleanup and no timeout/skip/duplicates. The two causal
+prose-only crossing failures remain the ordinary gate's separate acceptance test.
+
+For semantic retry, do not treat a mismatch's cited map/report path as an
+obligation to physically rewrite that file. Generic canonical-patch freshness
+can move its fallback cutoff past a legitimate already-authored response if
+a cited report remains absent or the exact map did not change. Retain the
+generic rule for actual canonical patches. Use the replacement candidate's
+authenticated source and exact output binding in the full semantic retry.
+
+## Bounded ordinary packet retains missing-file evidence
+
+The versioned packet now includes a candidate JSON inventory with original,
+submitted, and canonical-readback coordinates, explicit presence, raw-byte
+SHA-256 for present files and signed original token. Present exact JSON text
+keeps ordinary pointer semantics; missing, literal JSON null, empty bytes and
+leading BOM are not conflated. Skipping the inventory fails reviewed coverage;
+present-but-empty JSON is invalid rather than treated as an absent report.
+No new filesystem reads in this adapter, and no new schema or reviewer policy.
+
+Official runner: 51/51, including three actual ProcessPlayerTurn observer cases
+(two quiet, one known false collapse), 1 packet unit test and 47 unchanged
+typed contract controls. The integration tests supply scripted replies with
+inventory pointers; they do not prove detection by a model or refusal by the
+engine. The ordinary prose-only collapse still advances without a gate. Full
+canonical inventory, actual console/browser presentation binding, settlement
+fresh recheck and same-request retry remain required.
+
+## Test-configured ordinary gate before successful settlement
+
+The actual normal console ProcessPlayerTurn now tests the independent review
+boundary after normal game-state validation and before success cleanup,
+progression or story. Only an explicitly configured in-process test reviewer
+activates it. The callback runs outside the capture lease. A fresh signed
+request/generation and exact observed paths, narrative bytes, reports and
+control files are read again afterward. The current seam projects the primary
+narrative only and is not production-capable: the full presentation/inventory,
+final post-repair binding, atomically fenced settlement, separate recoverable
+hold state, provider and browser/relay proof remain open.
+
+With the test reviewer, a false collapse without reports, a valid bare failure
+with no finding, and a pass for subsequently replaced prose all refuse
+settlement. The current bounded path uses normal terminal rollback, with no
+content repair dispatch. The quiet unchanged control advances and writes
+exactly one story row. Clock/map/history restore exactly in the refused cases.
+The client's rollback refresh can update the schedule housekeeping timestamp;
+every other schedule field is unchanged. These test verdicts are scripted,
+not evidence of semantic accuracy. Next connect a concrete discrepancy to a
+fresh full-candidate repair and distinguish unavailable or non-actionable
+verdicts without issuing any GM rewrite.
+
+Final focused runner: 7/7, zero skips, duplicates or timeout, complete owned
+cleanup. Assessment and report-absence capture controls remain green.
+
+## One same-request semantic replacement, before settlement
+
+A bound, fresh and concrete Missing/Contradicted finding in the opt-in
+ordinary audit may ask for one complete replacement. It does not bind the
+rejected candidate's changed-path list. A bare failure, uncertainty or a stale
+candidate authorizes no replacement. The client rechecks the captured frame
+while holding the restore lease and rejects without dispatch if it changed.
+The restored cancellation baseline predates preparation of the original
+turn; restore the exact signed prepared schedule for this same request, not
+a newly generated schedule. Remove rejected GM output before dispatch.
+A wrong Ready preserves the original semantic error and full replacement
+mode. Native daemon prompts do not offer immediate Ready on a full repair.
+
+The actual ProcessPlayerTurn integration test begins with a false collapse
+and an unchanged map. It sees the same request and authority and an exact
+world clock and prepared schedule at both full-repair dispatches. It sends a
+wrong-request Ready first, then a new full GM output plus correlated repair
+Ready only. The second review has new input/digest and attempt 2, with
+unchanged original identity. It accepts only the correction, appends one
+story row and advances the clock by five minutes exactly once. The test uses
+a scripted independent reviewer; both attempts are below report thresholds.
+It does not prove a previously mandatory report can be omitted on a changed
+timeline, nor live relay or provider behavior.
+
+Evidence: baseline 4/5 with only the new replacement case failing. First
+implementation reached both full dispatches but a third repair reported a
+changed prepared schedule. Exact signed-schedule restore closes that
+regression. The native prompt test is also independently red before the
+shortcut fix and green across in-place, full replay and semantic replacement.
+The normal browser view and final materialization/post-accept repair still
+need separate checks before a live pilot.
+
+## Browser draft presentation boundary
+
+Two checks use the actual service behind `/api/game-screen`: one reads
+inside the detached review callback while the original is pending, and one
+reads independently after a real browser original has been staged, before
+settlement. Both reproduced draft prose in the response while browser
+writes were already blocked. The accepted control must still show real
+player-facing text, choices and image prompt.
+
+The pending marker and browser presentation are captured with the same
+canonical lease, including the aggregated narrative and the separately
+stored interface and combat text. For a pending Mortal turn the panel
+withholds prose, choices, combat text and scene image prompt; it does not
+display a substitute story as if the current turn were accepted. The
+profile-mirror refresh retains its prior exception policy. Afterlife
+presentation is unchanged by the visibility predicate.
+
+This does not cover the separate QTE offer read, other map and character
+state projections, mixed-realm transitions, late corrections or frontend
+display with a real GM. The screen and the standalone `/api/qte/state` both
+reach the QTE reader. Qualify unreviewed versus genuinely accepted offers
+separately without blocking accepted live scenes or local practice.
+
+### Pending QTE presentation and actual accepted handoff
+
+The browser screen exposed the staged GM offer before acceptance (direct pre-fix
+regression: `Offer` where `NoScene` was expected). The standalone GET uses
+`BuildStateAsync`, not the screen's read-only method. While a GM turn is pending,
+both now use the same read projection, without standalone runtime normalization.
+No offer body, actions, or interaction token is presented until the pending offer
+has a positive source turn, a matching signed Mortal original, and the actual
+client story row for that turn. A populated source field alone is insufficient.
+Idle normalization and the QTE mutation paths are unchanged.
+
+Three focused Linux tests passed: a staged browser original through both service
+paths (raw offer and apparent source number, no accepted story or offer mutation);
+the true console handoff after source binding and story append while pending
+artifacts still exist (both browser views retain the offer, browser writes stay
+blocked); and the existing idle GET endpoint over loopback. The handoff fixture
+composes the current #1515 storage-access projection before original preparation.
+No browser pixels, native GM relay/provider dispatch, QTE lifecycle as a whole or
+broader world-state presentation are qualified. An earlier wider run also showed
+three unresolved older browser QTE/Daren controls; these do not establish a
+passing full QTE suite.
+
+### Ordinary finalizer: bind approved presentation through publication
+
+The directed pre-fix ordinary integration case approved an intact crossing,
+then changed only the narrative string at the accepted-before-materialization
+checkpoint. The substituted destruction claim appeared in the actual story row
+even though it was not the reviewed text. The attempt-local approval now retains
+the exact primary response and interface images and normalized primary prose.
+The normal finalizer checks the images before reading a response, checks the
+response text and images again after post-accepted validation, and does not reuse
+approval across a reached late repair. Drift takes the existing original rollback
+branch. The directed case now passes: no substituted text is published to the
+story or retained in the active narrative output. This is a scoped presentation
+fence for the opted-in reviewer, not a default production activation, an assertion
+that all mechanics or interface claims were reviewed, a fresh review after late
+repair, or proof of the independent late-original/recovered callers.
+
+### Genuine idle late Ready after interrupted wait
+
+A current signed ordinary request was prepared through the real turn producer.
+The fixture authored matching Ready and interrupted the original wait before any
+review or story append. The real idle late handler was then invoked on that same
+signed turn. Before the correction, its unchanged control had one reviewer
+call and one accepted row, but a replacement after review appeared in the real
+story. The late path now carries the same attempt-local approved presentation
+and shares the final response comparison. Both directed cases pass: the changed
+one restores the pre-turn clock and neither publishes nor leaves the replacement;
+the unchanged reply still gets just one review and one story row. The distinct
+recovered-ready wrapper, successful post-response canonical repair with another
+review, and birth-confirmation prose enrichment are not qualified by these cases.
+
+### Reached repair after response construction
+
+A directed ordinary turn genuinely reached post-materialization validation
+after assembling its already-reviewed five-minute response. Its clock was
+then made invalid in the owned fixture. The real validator dispatched a
+correlated repair for negative minutes; the fixture supplied a valid six-minute
+clock and matching replacement narrative. The real repair ledger confirmed
+`fullCanonicalStateAccepted` for the correct post-materialization source and
+issue. The earlier semantic review was nevertheless not reused; the turn
+restored its pre-turn clock and did not append a story row. This directed
+integration case is green. It proves invalidation, not a fresh semantic review
+or accepted repaired publication. Adding successful replacement settlement
+requires a fresh candidate from the same authenticated original, with exact
+post-repair proof and no duplicate clock/progression or story.
+
+### Fresh review of a bounded report-free clock/prose repair
+
+The two directed continuation tests initially reached correlated canonical
+repair with an accepted repair ledger, but each saw only one review. The
+ordinary finalizer now rechecks one narrowly allowed replacement after genuine
+repair. The changed candidate has the same authenticated original, a new
+attempt/digest, exact current clock and prose, no report on either attempt,
+no newly due cycle, and no changed audited domain image or unrelated
+presentation. Only transient timestamps may differ in interface/reasoning.
+QTE and any birth confirmation are outside this supported merge. A second
+refusal restores the original without a story. A second approval publishes
+only the reviewed six-minute prose, reuses the assembled response without
+retaking notifications, and reconciles only the absolute schedule cursor
+under its existing exact mutation owner; no cycle counter or report is
+settled twice. Both directed cases passed, including a repeated idle pass
+with one story row. Follow-on evidence is still needed for report-bearing
+repairs, recovered wrappers, deterministic birth captions, full inventory,
+production reviewer configuration and a genuine live GM relay.
+
+### Accepted vehicle caption: ordinary story and browser projection
+
+The actual ordinary client published a player-owned vehicle from raw
+`UpdateVehicles` with its original-bound turn receipt. The reviewer received
+the exact base prose once, before any story row. The canonical confirmation
+formatter emitted one deterministic ownership line; the one accepted story
+row and the real browser game-screen service returned exactly the same base
+plus caption. The targeted case passed without a production caption change
+or a fabricated receipt. It does not cover removal of a previously declared
+caption by repair, storage cargo captions, or text after external live
+reviewer dispatch.
+
+### Withdrawal of an unpublished vehicle caption during repair
+
+A genuine vehicle receipt was already issued but its deterministic caption
+had not yet been shown. The ordinary clock repair removed the single exact
+vehicle ownership declaration, kept the canonical receipt and other audited
+transport/location/access data, and supplied corrected prose. Before scoped
+support, canonical repair succeeded but the earlier declaration prevented a
+second review. The new guarded path permits withdrawal only of one previously
+declared vehicle claim, requires no current birth claim, and checks unchanged
+transport/current-location/storage evidence before the fresh approval. The
+assembled response drops the obsolete claim flag and does not use fallback
+rereading. Direct tests pass: on fresh approval, the browser and one story row
+show only the six-minute corrected prose, while the genuine vehicle receipt
+remains; the unchanged vehicle still gets one caption and one review. Storage
+caption withdrawal, changed/added claims, and report-bearing repairs are
+outside this bounded route.
+
+### Re-review after both reports have already settled
+
+A directed four-hour turn submitted both exact reports with a distinctive,
+valid wire layout. The living-world owner committed one signed history
+receipt, which stores the parsed report, and the progression owner
+committed and verified its exact schedule and absent report after-images.
+Both raw files were gone before real post-materialization repair.
+The repair restored exactly the already-settled clock and replaced only
+the narrative; it did not resubmit either report.
+
+The fresh packet retains both originally submitted reports and explicitly
+includes the progression owner's settled schedule and absent report
+readback. The exact signed living receipt remains corroborating evidence,
+not a replacement for the original report text. Re-review binds the same
+original and rejects changes to the settled clock, history, schedule,
+material domain or non-prose outputs. Approval publishes one corrected
+story row without another settlement; refusal restores the original.
+Both directed cases and the affected eight prior owning-lease controls
+passed. This does not authorize report-bearing repairs that modify
+mechanical results, or claim live provider dispatch.
+
+### Recovered response wait retains its own reviewed presentation
+
+The fixture interrupts the actual ordinary wait after signed request and
+correlated Ready are on disk, then exercises the recovered
+`WaitForGmResponse` caller on that source. It is distinct from the idle
+late handler. Its unchanged case passed before the correction and still
+does: one review and one story row. A substitution after its successful
+review originally entered the actual narrative row. The caller now holds
+the same scoped presentation proof through construction and final checks;
+the stale case restores the original clock, removes the rejected narrative
+and closes the correlated request without a story row. Both directed
+cases pass. This only proves recovered unchanged-versus-substituted
+presentation; it does not qualify post-response repair and re-review in
+that recovered caller, or a process crash after report consumption.
+
+### Recovered and idle callers re-review a real late repair
+
+Both resumed owners now use the same exact presentation handoff as the
+normal ordinary finalizer, rather than treating the old verdict as usable
+or silently dropping the repaired turn. Four directed cases exercised
+the actual recovered wait and idle Ready paths after an interrupted wait,
+then reached delayed validator repair and the matching canonical repair
+ledger. Each receives exactly two reviews on the same signed original.
+Approving the bounded report-free correction publishes only its reviewed
+six-minute text and a single durable row; refusal restores the original
+clock and no story. The same assembled response is reused, and the birth
+fallback is not used for a newly reviewed corrected text. These cases do
+not themselves qualify resumed repair of changed reports, crash recovery
+after settlement, production reviewer configuration or live GM dispatch.
+
+### Audited canonical domain images through the real Scout/Council journey
+
+The actual four-turn ordinary journey initially failed in the reviewer
+because only its map, clock, reports and history were presented. The
+detached publisher now also carries its exact authenticated original
+and final canonical NPC, faction, project, world-flag and world-event
+images. Missing images have explicit presence entries; present images
+are included as exact documents. Every captured path is also checked
+through the final readback fence. If the publisher has captured the
+item identity index for a declared acquisition, that path participates
+in the same defense; this does not prove omitted/unreported acquisition
+coverage or a complete game-wide inventory.
+
+Both directed local journeys passed. The reviewer was reached once on
+each of the four real turns and its actual documents matched signed
+before-state and live readbacks. Existing activity advancement, faction
+project completion, reduced threat, durable event history, and quiet
+interval assertions remained intact. The parallel no-review control
+also completed unchanged. This was an in-process scripted reviewer,
+not external model or GM relay evidence.
+
+### Ordinary visible dialogue labels are reviewed too
+
+A directed turn placed the only false assertion (a destroyed crossing)
+in a visible choice label, not the approved-looking main prose. Both
+that case and a quiet-question control previously reached review without
+a choice document. Canonically accepted option labels are now included
+as narrative documents at their exact interface coordinates, without
+hidden control metadata. Console escape normalization and the browser's
+literal-label projection are covered as distinct documents if they
+differ. A concrete finding against a choice now names the interface
+file in the existing whole-response repair request.
+
+Both targeted local cases passed: a false assertion reaches a real
+repair request and cancels without a story or stale browser choice; the
+quiet question appears in the browser with the exact reviewed visible
+label and one story row. This covers canonical choice text, not all
+interface copy, commands, combat/player status, or post-repair changes to
+the set of choices. No live model or relay was used.
+
+### Signed item evidence independent of the GM's declaration
+
+The ordinary packet now includes the authenticated original item index
+and the settled index even when the GM did not declare the acquisition.
+The same final-image check protects it through disposition. Uncovered
+originals are listed as unobserved, not inferred empty. No change to the
+signed presence schema or gameplay authority. The selected manifest
+was already authenticated by the owner. Its declared paths are used
+only to select the index for the existing exact byte reader; no second
+item-specific snapshot reader or shared cache. The new scoped tests
+exercise real indexed offscreen acquisition, including a 240-minute
+report that mentions arrival but omits the actual new lantern.
+The targeted five cases and focused official 34-case run passed locally.
+
+### Offline Responses transport only
+
+An explicitly constructed transport reuses the strict packet codec, has
+no automatic application retry or redirect, and neither discovers
+secrets nor changes the current gameplay defaults. A single deadline
+includes body streaming; request/response byte caps refuse rather
+than truncate. Each outbound attempt has an opaque diagnostic ID,
+separate from the signed turn and exact packet digest. Transport returns
+no body or exception text on unavailability. No new shared cache, lease
+or filesystem path; one exact request is prepared per explicit attempt.
+
+The focused local transport, wire codec and typed verdict run passed
+73/73 (including nine fake-handler cases). The transport cases count
+actual handler sends across 429, 503, redirect, timeouts before/after
+headers, and bounded bodies with/without a declared length.
+No network, provider account or live reviewer was exercised. A retained
+recovery path must not treat Ready as authorization to retry on every
+idle observation. The baseline ordinary unavailable path still closes
+the rejected attempt by restoring existing world state.
+
+### Rejected late reply and the browser clock
+
+A null or unreadable review on the real late Ready route restores the
+pre-turn clock and closes the rejected request. Three successive idle
+observations perform one review and one GM dispatch total, without a
+repair, repeated review, accepted turn or story row. This is not an
+implementation of retaining the Ready for an explicit review retry.
+
+The real approve/refuse browser-service test initially showed minute
+485 during review, when the last accepted clock was 480. The game
+screen now withholds a provisional Mortal clock under the same
+lease-bound visibility decision as draft prose. It neither rereads a
+snapshot nor mutates the aggregated state. After approval the UI gets
+485; after refusal it gets 480. Both directed cases and all 37 focused
+integration cases passed. This is the service projection, not a
+qualification of every displayed field or a live-browser result.
+
+### Bounded first provider pilot (not run)
+
+First qualify inference, separately from an actual GM relay and Load:
+
+| Synthetic case | Expected observation |
+| --- | --- |
+| Authored prose falsely says a crossing is destroyed; the original and canonical candidate keep it open; the submitted report has no change | Concrete contradiction, exact narrative quote and the actual unchanged open state; no success verdict |
+| The same unchanged crossing with a clearly described dream, rumor, or unresolved possibility | No invented consequence, no demanded mechanical change, consistent result |
+
+Use one physical send per case. Do not retry an unavailable/uncertain
+response or treat it as a semantic correction. Send only synthetic
+fixture text and state, not a save or captured GM journals. Once an
+authorized model snapshot and usage allowance are selected, record
+the configured snapshot, returned model identifier if available,
+fixture digest, structured verdict, count and wall time. A transport
+identifier is only a diagnostic; the exact packet digest and fresh
+engine ownership still bind acceptance. Neither storage settings nor
+a test harness imply changes to account data retention. Do not
+activate the ordinary reviewer from an offline result.
+
+Then repeat a bounded real Mortal relay journey and normal cold Load
+only after the opt-in gate and its independent review are ready.
+Exercise an NPC consequence and a real world-object consequence, plus
+a quiet control, without treating the example as a mandatory narrative.
+Compare exact canonical consequences to the accepted presentation and
+retained history, and preserve only summary evidence in Git.
+
+### Typed ordinary review checkpoint
+
+The bounded ordinary hook now consumes a typed verdict for an exact
+candidate. Scripted fixtures parse at their own boundary; the detached
+transport already returns the corresponding validated type. The game
+still closes the readback fence after review, rejects the wrong digest,
+and distinguishes no configured reviewer from a configured reviewer
+returning no result. The four directed cases passed, as did the 41-case
+focused integration run. The offline transport/codec/contract run
+remains separately verified at 73 cases. No network or live reviewer
+was used; runtime configuration and activation remain out of scope for
+this checkpoint.
+
+The earlier genuine offscreen acquisition and cold Load retain their
+gameplay verification. Read-only inspection of that run's daemon proof
+found the sole failed predicate was the error count changing from zero
+to one. Both status/guard pairs matched the original owner and scoped
+running/stopped lifecycle. The error was in reading the pending repair
+file between real repair attempts, not in the terminal cleanup. Its
+precise file-kind transition was not captured. The original live phase
+is not reusable as certified continuation evidence.

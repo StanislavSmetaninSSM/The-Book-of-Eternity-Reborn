@@ -48,7 +48,21 @@ public partial class GameEngine
         try
         {
         if (_mortalJointAuditExpected is not null)
-            await RefreshCurrentMortalJointAuditNarrativeAsync(frame);
+        {
+            try
+            {
+                await RefreshCurrentMortalJointAuditNarrativeAsync(frame);
+            }
+            catch (InvalidDataException error)
+            {
+                // The read-only audit refresh has not acquired a publication
+                // attempt. Keep its explicit hold instead of escaping into the
+                // outer generic rollback/refusal path with no retained result.
+                _logger.LogWarning(error, "Joint canonical publication held before attempt after an invalid audit refresh.");
+                return Retain(new(MortalJointRepairPublicationDisposition.PublicationUncertain,
+                    null, JointRepairAdmissionIssue(error.Message)));
+            }
+        }
         await using (var lease = await _fs.AcquireCanonicalWriteLeaseAsync())
         {
             RequireOrdinaryJointRepairLease(lease);

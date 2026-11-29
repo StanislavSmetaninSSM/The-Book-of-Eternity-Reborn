@@ -34,8 +34,7 @@ public sealed class BrowserGameScreenService
 
     private async Task<BrowserGameScreenDto> BuildCoreAsync()
     {
-        await _stateManager.RefreshGameStateAsync();
-        var state = _stateManager.CurrentState;
+        var (state, narrative, worldTime) = await CapturePresentationAsync();
         var lifecycle = await _lifecycle.BuildDashboardAsync();
         if (!HasPlayableSession(lifecycle))
         {
@@ -44,7 +43,6 @@ public sealed class BrowserGameScreenService
         }
 
         var qte = await _qte.BuildReadOnlyStateAsync();
-        var narrative = await BuildNarrativeAsync(state, lifecycle.PendingTurn.HasActiveGmTurn);
         var media = await BuildMediaAsync(narrative);
         var playerVisibleEffects = await BuildPlayerVisibleEffectsAsync();
 
@@ -62,7 +60,7 @@ public sealed class BrowserGameScreenService
             Player: BuildPlayerDto(state, playerVisibleEffects),
             World: new BrowserGameScreenWorldDto(
                 Location: state.CurrentLocation,
-                WorldTime: state.WorldTime,
+                WorldTime: worldTime,
                 TurnNumber: state.TurnNumber,
                 SessionId: state.SessionId),
             Narrative: narrative,
@@ -135,10 +133,34 @@ public sealed class BrowserGameScreenService
     private static bool IsExpectedEmptySoulState(string readError) =>
         readError.Contains("отсутствует или пуст", StringComparison.OrdinalIgnoreCase);
 
-    private async Task<BrowserGameScreenNarrativeDto> BuildNarrativeAsync(AggregatedGameState state, bool gmTurnActive)
+    private async Task<(AggregatedGameState State, BrowserGameScreenNarrativeDto Narrative, string WorldTime)> CapturePresentationAsync()
     {
-        var interfaceUpdates = await ReadJsonObjectAsync("output/interface_updates.json");
-        var combatLog = await ReadJsonObjectAsync("game_state/combat/combat_log.json");
+        var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
+        CoordinatedStatePublicationUncertainException? uncertainty = null;
+        try
+        {
+            await _stateManager.RefreshWithBestEffortProfileRepairAsync(lease);
+            var state = _stateManager.CurrentState;
+            var active = BrowserPendingTurnInspector.Build(_fs, lease).HasActiveGmTurn;
+            // Take the same visibility decision for text, associated inputs and
+            // world time. The canonical clock can already be provisional here.
+            // Do not mutate the shared state or use a later idle dashboard to
+            // authorize what was read while the turn was still pending.
+            var withholdMortalDraft = active && RealmSemantics.IsMortalRealm(state.CurrentRealm);
+            var narrative = withholdMortalDraft
+                ? new BrowserGameScreenNarrativeDto(string.Empty, [], string.Empty, string.Empty)
+                : await BuildNarrativeAsync(lease, state, active);
+            return (state, narrative, withholdMortalDraft ? string.Empty : state.WorldTime);
+        }
+        catch (CoordinatedStatePublicationUncertainException failure) { uncertainty = failure; throw; }
+        finally { await CoordinatedStateWriteHelper.ReleaseOwnedLeaseAsync(_fs, lease, false, uncertainty); }
+    }
+
+    private async Task<BrowserGameScreenNarrativeDto> BuildNarrativeAsync(
+        FileSystemManager.CanonicalWriteLease lease, AggregatedGameState state, bool gmTurnActive)
+    {
+        var interfaceUpdates = await ReadJsonObjectAsync(lease, "output/interface_updates.json");
+        var combatLog = await ReadJsonObjectAsync(lease, "game_state/combat/combat_log.json");
 
         return new BrowserGameScreenNarrativeDto(
             Text: gmTurnActive ? state.Narrative : state.AcceptedMortalBirthNarrative ?? state.Narrative,
@@ -167,9 +189,9 @@ public sealed class BrowserGameScreenService
             Map: map);
     }
 
-    private async Task<JsonObject?> ReadJsonObjectAsync(string relativePath)
+    private async Task<JsonObject?> ReadJsonObjectAsync(FileSystemManager.CanonicalWriteLease lease, string relativePath)
     {
-        var raw = await _fs.ReadFileAsync(relativePath);
+        var raw = await _fs.ReadFileAsync(lease, relativePath);
         if (string.IsNullOrWhiteSpace(raw))
             return null;
 

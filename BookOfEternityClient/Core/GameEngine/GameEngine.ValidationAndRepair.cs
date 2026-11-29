@@ -261,6 +261,7 @@ public partial class GameEngine
     /// Optional completed guardian-musings proof to recheck after genuine repair completion.
     /// </param>
     /// <param name="completedLocation">Same sealed publication rechecked by each exclusive state-validation invocation, including after repair.</param>
+    /// <param name="beforeSuccessfulSettlement">Optional detached check after validation, before progression and success cleanup.</param>
     /// <returns>
     /// <see langword="true"/> after validation succeeds; <see langword="false"/> on terminal rejection or declined repair.
     /// </returns>
@@ -280,7 +281,9 @@ public partial class GameEngine
         ValidationService.GuardianMusingsPublicationCapture.GuardianMusingsCompletedValidation?
             guardianMusingsForRepair = null,
         ValidationService.CompletedLocationComparison? completedLocation = null,
-        bool ordinaryPreSend = false, string? loadedCanonicalGeneration = null)
+        bool ordinaryPreSend = false, string? loadedCanonicalGeneration = null,
+        Func<Task<bool>>? beforeSuccessfulSettlement = null,
+        Action<ProgressionScheduleService.AcceptedProgressionReadback>? onVerifiedProgressionReadback = null)
     {
         using var stateTiming = _fs.MeasureOperation("PlayerTurn.ValidateCurrentState.Total");
         var repairAttempt = 0;
@@ -397,6 +400,8 @@ public partial class GameEngine
 
             if (errors.Count == 0)
             {
+                if (beforeSuccessfulSettlement is not null && !await beforeSuccessfulSettlement())
+                    return false;
                 if (allowRepairLoop && lastRepairErrors is { Count: > 0 })
                 {
                     await AppendClearedValidationRepairTrajectoryAsync(
@@ -411,7 +416,8 @@ public partial class GameEngine
                     await DeleteValidationRepairFilesAsync();
                 }
                 if (applyProgressionOnSuccess && progressionControl != null)
-                    await _progressionSchedule.ApplyAcceptedTurnOutcomeAsync(progressionControl);
+                    await _progressionSchedule.ApplyAcceptedTurnOutcomeAsync(progressionControl,
+                        onVerifiedProgressionReadback);
                 return true;
             }
 

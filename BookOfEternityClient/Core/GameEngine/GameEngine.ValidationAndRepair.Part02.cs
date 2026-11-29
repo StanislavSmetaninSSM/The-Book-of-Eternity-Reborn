@@ -18,13 +18,20 @@ namespace BookOfEternityClient.Core;
 
 public partial class GameEngine
 {
-    private async Task<AcceptedTurnValidationDisposition>
+    private Task<AcceptedTurnValidationDisposition>
         ValidateAcceptedTurnOutcomeWithRepairLoopAsync(
         string source,
         ValidatedPendingTurnSnapshotContext? activeSnapshotContext,
         RollbackSnapshot? rollbackSnapshot,
         int expectedTurn,
-        ProgressionControl? progressionControl)
+        ProgressionControl? progressionControl) =>
+        ValidateAcceptedTurnOutcomeWithPresentationAsync(source, activeSnapshotContext, rollbackSnapshot,
+            expectedTurn, progressionControl, onOrdinaryPresentationAccepted: null);
+
+    private async Task<AcceptedTurnValidationDisposition> ValidateAcceptedTurnOutcomeWithPresentationAsync(
+        string source, ValidatedPendingTurnSnapshotContext? activeSnapshotContext, RollbackSnapshot? rollbackSnapshot,
+        int expectedTurn, ProgressionControl? progressionControl,
+        Action<OrdinaryAuditPresentation>? onOrdinaryPresentationAccepted)
     {
         using var acceptedTiming = _fs.MeasureOperation("PlayerTurn.AcceptedValidation.Total");
         if (_mortalJointRepairCanonicalRefresh?.Frame is { } detachedFrame &&
@@ -101,7 +108,7 @@ public partial class GameEngine
             if (uncertainJointDiagnostic)
                 return AcceptedTurnValidationDisposition.MortalJointRepairPublicationHeldBlocked;
             var result = await ValidateAcceptedTurnOutcomeWithRepairLoopCoreAsync(source, activeSnapshotContext, rollbackSnapshot,
-                expectedTurn, progressionControl, BeforeDestructiveRefusalAsync);
+                expectedTurn, progressionControl, BeforeDestructiveRefusalAsync, onOrdinaryPresentationAccepted);
             if (result is not (AcceptedTurnValidationDisposition.Accepted or AcceptedTurnValidationDisposition.MortalJointRepairCompletionReady))
                 await BeforeDestructiveRefusalAsync();
             return result;
@@ -130,7 +137,8 @@ public partial class GameEngine
 
     private async Task<AcceptedTurnValidationDisposition> ValidateAcceptedTurnOutcomeWithRepairLoopCoreAsync(
         string source, ValidatedPendingTurnSnapshotContext? activeSnapshotContext, RollbackSnapshot? rollbackSnapshot,
-        int expectedTurn, ProgressionControl? progressionControl, Func<Task> beforeDestructiveRefusal)
+        int expectedTurn, ProgressionControl? progressionControl, Func<Task> beforeDestructiveRefusal,
+        Action<OrdinaryAuditPresentation>? onOrdinaryPresentationAccepted)
     {
         using var coreTiming = _fs.MeasureOperation("PlayerTurn.AcceptedValidation.Core");
         _acceptedTurnWoundNotifications = Array.Empty<WoundPlayerNotification>();
@@ -144,6 +152,7 @@ public partial class GameEngine
         if (finalizedTreatmentReplayQuarantineFailure.HasValue)
             return finalizedTreatmentReplayQuarantineFailure.Value;
         var criticalRepairAttempt = 0;
+        var ordinaryAuditRepairAttempted = false;
         List<ValidationIssue>? lastCriticalRepairErrors = null;
         var lastCriticalRepairAttempt = 0;
         DateTime? lastCriticalRepairBoundaryUtc = null;
@@ -772,6 +781,11 @@ public partial class GameEngine
                     canonicalRefresh.SpiritualConflictValidation);
                 using var guardianMusingsValidationScope = _validator.UseCompletedGuardianMusingsValidationScope(
                     canonicalRefresh.GuardianMusingsValidation);
+                var reviewOrdinary = treatmentResourcePublicationTransaction is null &&
+                    RealmSemantics.IsMortalRealm(activeSnapshotContext?.ProgressionControl?.CurrentRealm)
+                    ? _sessionFinalizationHooks?.ReviewOrdinaryLivingWorldAuditAsync : null;
+                OrdinaryAuditDecision? auditDecision = null;
+                ProgressionScheduleService.AcceptedProgressionReadback? progressionReadback = null;
                 var currentStateValid = await ValidateCurrentGameStateOrShowErrorsAsync(
                         source,
                         rollbackSnapshot,
@@ -800,9 +814,30 @@ public partial class GameEngine
                         treatmentResourcePublicationTransaction:
                             treatmentResourcePublicationTransaction,
                         guardianMusingsForRepair: canonicalRefresh.GuardianMusingsValidation,
-                        completedLocation: canonicalRefresh.LocationComparison);
+                        completedLocation: canonicalRefresh.LocationComparison,
+                        beforeSuccessfulSettlement: reviewOrdinary is null ? null : async () =>
+                        {
+                            auditDecision = await CheckOrdinaryLivingWorldAuditAsync(canonicalRefresh.OrdinaryLivingWorldAuditSlice,
+                                reviewOrdinary, criticalRepairAttempt + 1);
+                            return auditDecision.Accepted;
+                        },
+                        onVerifiedProgressionReadback: reviewOrdinary is null ? null : readback => progressionReadback = readback);
                 if (!currentStateValid)
                 {
+                    // Only a fresh, concrete discrepancy on the bounded ordinary route gets
+                    // one whole replacement. An uncertain/stale review dispatches nothing.
+                    if (!ordinaryAuditRepairAttempted && lastCriticalRepairErrors is null &&
+                        pendingResolutionRepairCheckpoint is null && HasRollbackCapability(rollbackSnapshot) &&
+                        canonicalRefresh.OrdinaryLivingWorldAuditSlice is { } auditSlice &&
+                        auditDecision is { Disagreements: { Count: > 0 } disagreements, StillCurrent: { } stillCurrent })
+                    {
+                        await beforeDestructiveRefusal();
+                        guardianMusingsValidationScope.Invalidate();
+                        ordinaryAuditRepairAttempted = true;
+                        if (await WaitForContractRepairAsync(source, disagreements, ++criticalRepairAttempt,
+                                rollbackSnapshot, auditSlice.Generation, ordinaryAuditRepairFence: stillCurrent))
+                            continue;
+                    }
                     return AcceptedTurnValidationDisposition.TerminalRejected;
                 }
                 if (treatmentPublicationCompensatedForRepair)
@@ -866,6 +901,8 @@ public partial class GameEngine
                         {
                             Text = value.Text with { }
                         }).ToArray();
+                    if (auditDecision?.Presentation is { } presentation)
+                        onOrdinaryPresentationAccepted?.Invoke(presentation with { ProgressionReadback = progressionReadback });
                     return CompleteAcceptedTurnWithoutTreatmentResourcePublication();
                 }
 

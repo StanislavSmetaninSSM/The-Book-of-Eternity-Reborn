@@ -272,6 +272,8 @@ public partial class GameEngine
         ValidatedPendingTurnSnapshotContext? originalBrowserSnapshotContext = null,
         Action? onRepairStarted = null)
     {
+        await InvokeSessionFinalizationCheckpointAsync(
+            SessionFinalizationCheckpoint.PostAcceptedMaterializedStateBeforeValidation);
         // The original browser finalizer has already authenticated this exact
         // baseline. Reuse it only for the first read-only validation pass; repair
         // and runtime refresh must return to their physical snapshot lookups.
@@ -334,7 +336,12 @@ public partial class GameEngine
             return new AcceptedTurnCanonicalRefreshResult(true, joint.Issues, joint.Plan, JointPublication: joint);
         }
 
-        var refresh = await RefreshCanonicalStateAsync(snapshot);
+        var observeAuditSlice = _sessionFinalizationHooks?.ObserveOrdinaryLivingWorldAuditSliceAsync;
+        var refresh = await RefreshCanonicalStateAsync(snapshot,
+            captureOrdinaryLivingWorldAuditSlice: observeAuditSlice is not null ||
+                _sessionFinalizationHooks?.ReviewOrdinaryLivingWorldAuditAsync is not null);
+        if (observeAuditSlice is not null && refresh.OrdinaryLivingWorldAuditSlice is { } auditSlice)
+            await observeAuditSlice(auditSlice);
         if (refresh.TreatmentResourcePublicationTransaction is not null)
         {
             try
@@ -410,7 +417,8 @@ public partial class GameEngine
             SpiritualWoundOutput: refresh.SpiritualWoundOutput,
             SpiritualConflictValidation: refresh.SpiritualConflictValidation,
             GuardianMusingsValidation: refresh.GuardianMusingsValidation,
-                    LocationComparison: refresh.LocationComparison);
+            LocationComparison: refresh.LocationComparison,
+            OrdinaryLivingWorldAuditSlice: refresh.OrdinaryLivingWorldAuditSlice);
     }
 
     private async Task<WoundAcceptedTurnOutputBindingResult>
@@ -541,7 +549,8 @@ public partial class GameEngine
         ValidationService.GuardianMusingsPublicationCapture.GuardianMusingsCompletedValidation?
             GuardianMusingsValidation = null,
         MortalJointRepairCanonicalRefresh? JointPublication = null,
-        ValidationService.CompletedLocationComparison? LocationComparison = null)
+        ValidationService.CompletedLocationComparison? LocationComparison = null,
+        MortalOrdinaryLivingWorldAuditSlice? OrdinaryLivingWorldAuditSlice = null)
     {
         /// <summary>
         /// Gets the ordered accepted notifications, or an empty list when no presentation was supplied.
