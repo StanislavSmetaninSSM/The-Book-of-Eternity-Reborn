@@ -13,8 +13,9 @@ internal static class MortalLiveSeedExporter
 {
     internal const int SetupTurn = 41;
     internal const string StoryPath = "stories/mortal_life_2.jsonl";
-    internal static async Task ExportAsync(string basePath, string exampleSessionPath, string manifestPath, bool offscreen = false)
+    internal static async Task ExportAsync(string basePath, string exampleSessionPath, string manifestPath, bool offscreen = false, bool dualDue = false)
     {
+        if (dualDue && !offscreen) throw new ArgumentException("Dual-due setup requires an off-screen seed.");
         basePath = Path.GetFullPath(basePath); manifestPath = Path.GetFullPath(manifestPath);
         if (File.Exists(basePath) || (Directory.Exists(basePath) && Directory.EnumerateFileSystemEntries(basePath).Any()))
             throw new InvalidOperationException("Seed export requires a new or empty base; never overwrite a world.");
@@ -24,7 +25,8 @@ internal static class MortalLiveSeedExporter
         Directory.CreateDirectory(basePath);
         var fs = new FileSystemManager(basePath, NullLogger<FileSystemManager>.Instance);
         await MortalLiveSeedBuilder.PrepareAsync(fs, exampleSessionPath,
-            offscreen ? MortalLiveSeedBuilder.SeedOffscreenActorsAsync : MortalLiveSeedBuilder.SeedActorsAsync, stateOnly: true);
+            dualDue ? MortalLiveSeedBuilder.SeedOffscreenDualDueAsync :
+                offscreen ? MortalLiveSeedBuilder.SeedOffscreenActorsAsync : MortalLiveSeedBuilder.SeedActorsAsync, stateOnly: true);
         var sessionId = "seeded_live_mortal_" + Guid.NewGuid().ToString("N");
         await fs.WriteFileAtomicAsync("game_state/history/chat_log.json", new JsonObject
         { ["sessionId"] = sessionId, ["entries"] = new JsonArray() }.ToJsonString());

@@ -34,7 +34,7 @@ if($Mode -eq 'dispose'){
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $RepoRoot 'BookOfEternityClient/game_master_daemon.ps1'),[ref]$tokens,[ref]$errors)
 Require (-not $errors.Count) 'Daemon parse failure'
-foreach($name in @('Process-Turn','Process-TurnCore')){
+foreach($name in @('Read-GmPromptPending','Process-Turn','Process-TurnCore','Process-RepairRequestCore')){
  $fn=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true));Require ($fn.Count -eq 1) 'Missing exact daemon function'
  $source=$fn[0].Extent.Text
  if($name -eq 'Process-TurnCore'){
@@ -44,13 +44,26 @@ foreach($name in @('Process-Turn','Process-TurnCore')){
   $length=$tr[0].Body.Extent.EndOffset-1-$boundary[0].Extent.StartOffset
   $source=$source.Remove($offset,$length).Insert($offset,'if($script:case -eq ''body-refusal''){throw (New-GmDaemonReadFailure ''controlled body refusal'' $null)}; if($script:case -eq ''ordinary-error''){throw [IO.IOException]::new(''controlled ordinary error'')}; return ''controlled-result'''+"`n")
  }
+ if($name -ceq 'Process-RepairRequestCore'){
+  $tr=@($fn[0].Body.EndBlock.Statements|Where-Object{$_ -is [Management.Automation.Language.TryStatementAst]});Require ($tr.Count -eq 1) 'Repair try shape'
+  $boundary=@($tr[0].Body.Statements|Where-Object{$_.Extent.Text.StartsWith('$fileInfo = ')});Require ($boundary.Count -eq 1) 'Unique repair parsing milestone missing'
+  $offset=$boundary[0].Extent.StartOffset-$fn[0].Extent.StartOffset
+  $source=$source.Remove($offset,$tr[0].Body.Extent.EndOffset-1-$boundary[0].Extent.StartOffset).Insert($offset,"return 'repair-admitted'`n")
+ }
  . ([scriptblock]::Create($source))
 }
 function Start-Sleep {param($Milliseconds)}
 function Write-Log {param($Message,$Level,$Color)}
 function Write-DaemonStatus {param($Status,$Reason)}
-function Test-GmDaemonPath {param($Path);return $script:exists}
-function Read-GmPromptPending {param($Path);$script:readCount++;return [pscustomobject]@{Hash=('A'*64);Request=[pscustomobject]@{sessionId='session';requestId='request';turnNumber=42}}}
+function Get-GmDaemonFileObservation {
+ param($Path)
+ $script:readCount++
+ if($script:case -eq 'read-refusal'){throw (New-GmDaemonReadFailure 'controlled original observation refused' $null)}
+ if($script:case -eq 'wrong-kind'){return [pscustomobject]@{kind='Directory'}}
+ if($script:case -eq 'missing'){return [pscustomobject]@{kind='Missing'}}
+ $bytes=[Text.Encoding]::UTF8.GetBytes('{"sessionId":"session","requestId":"request","turnNumber":42}')
+ return [pscustomobject]@{kind='File';hash=('a'*64);bytes=[Convert]::ToBase64String($bytes);lastWriteTimeUtc=[datetime]::UtcNow}
+}
 function Get-TurnRequestKey {param($TurnRequest);return 'exact-key'}
 function Test-ObservedTerminalRequestKey {param($Key);return $script:duplicate}
 function Test-TurnRequestHasPendingSnapshotContext {param($TurnRequest,$RequestPath,$ExpectedSourceHash,[ref]$SamplingMismatch);$SamplingMismatch.Value=($script:case -eq 'sampling-mismatch');return $script:valid}
@@ -63,13 +76,21 @@ $env:BOE_MAIN_STOP_DIAGNOSTIC_NONCE='77777777777777777777777777777777';$script:B
 $guard=[pscustomobject]@{OwnerId=('8'*32)};$guard|Add-Member ScriptMethod Validate {}; $script:LinuxDaemonGuard=$guard
 $identity=[pscustomobject]@{rootKey=$root;runId=('1'*32);generationId=('2'*32);epoch=1;backend=2;hostInstanceId=('3'*32);bootId='boot'}
 $close=[pscustomobject]@{identity=$identity;pinId=('4'*32);closeId=('5'*32);operationId=('6'*32);outcome=0;closingFailed=$false}
-foreach($case in @('missing','duplicate','context-refused','sampling-mismatch','nested','body-refusal','close-failure','uncertain','ordinary-error','success')){
+foreach($case in @('missing','wrong-kind','read-refusal','duplicate','context-refused','sampling-mismatch','nested','body-refusal','close-failure','uncertain','ordinary-error','success')){
  $script:events.Clear();$script:observations=@();$global:BoeMainOperationContext=$null;$script:IsProcessing=$false;$script:ErrorCount=0;$script:readCount=0;$script:case=$case
- $script:exists=$case -ne 'missing';$script:duplicate=$case -eq 'duplicate';$script:valid=$case -notin @('context-refused','sampling-mismatch')
+ $script:duplicate=$case -eq 'duplicate';$script:valid=$case -notin @('context-refused','sampling-mismatch')
  $script:context=[pscustomobject]@{session=$GameSessionPath;closed=$false;lost=$false;disposed=$false;closeObserved=$false;publicationUncertain=($case -eq 'uncertain');uncertainCommandReply=$null;localScopeCompleted=$false;closeOutcome=0;originalClose=$close;terminalClose=$close;exitCode=$null;replyReadJoined=$false;stderrReadJoined=$false}
  if($case -eq 'nested'){$global:BoeMainOperationContext=$script:context}
  $caught=$null;$actual=$null;try{$actual=Process-Turn -RequestPath 'controlled-unused'}catch{$caught=$_}
  if($case -eq 'nested'){Require ($null -eq $caught -and $actual -ceq 'controlled-result') 'Nested call result/exception changed';Require ($script:observations.Count -eq 0 -and -not $script:context.disposed) 'Nested call emitted/closed outer operation';$global:BoeMainOperationContext=$null;continue}
+ if($case -eq 'missing'){
+  Require ($script:readCount -eq 1 -and $null -eq $caught -and $null -eq $actual -and $script:ErrorCount -eq 0 -and $script:observations.Count -eq 0 -and $script:context.disposed -and -not $script:IsProcessing) 'Authenticated Missing must retire quietly from one admitted observation'
+  continue
+ }
+ if($case -in @('wrong-kind','read-refusal')){
+  Require ($script:readCount -eq 1 -and $null -ne $caught -and (Test-GmDaemonReadFailure $caught) -and $script:observations.Count -eq 0 -and $script:context.disposed -and -not $script:IsProcessing) 'Wrong kind or refused storage observation must remain a read failure'
+  continue
+ }
  if($case -in @('body-refusal','close-failure','uncertain')){Require ($null -ne $caught -and $script:observations.Count -eq 0 -and $script:context.disposed) 'Failed/uncertain consumer emitted positive or skipped disposal';continue}
  Require ($null -eq $caught) 'Unexpected consumer failure'
 
@@ -91,6 +112,16 @@ foreach($case in @('missing','duplicate','context-refused','sampling-mismatch','
  Require ($proof.closeObserved -eq $true -and $proof.lost -eq $false -and $proof.publicationUncertain -eq $false -and $proof.helperExitCode -eq 0 -and $proof.replyReadJoined -eq $true -and $proof.stderrReadJoined -eq $true) 'Incomplete joined closure proof'
  Require ($proof.handledError -eq $false -and $proof.errorCountBefore -eq 0 -and $proof.errorCountAfter -eq 0) 'Handled error hidden'
 
+}
+
+# Repair uses the same original typed read, without promoting absence to a repair revision.
+foreach($case in @('missing','wrong-kind','read-refusal','success')){
+ $script:case=$case;$script:readCount=0;$script:ErrorCount=0;$actual=$null;$caught=$null
+ try{$actual=Process-RepairRequestCore -RepairPath 'controlled-unused'}catch{$caught=$_}
+ Require ($script:readCount -eq 1 -and $script:ErrorCount -eq 0) "Repair must use one original observation: $case"
+ if($case -ceq 'missing'){Require ($null -eq $caught -and $null -eq $actual) 'Missing repair must not dispatch'}
+ elseif($case -ceq 'success'){Require ($null -eq $caught -and $actual -ceq 'repair-admitted') 'Present repair must reach existing processing'}
+ else{Require ($null -ne $caught -and (Test-GmDaemonReadFailure $caught)) 'Wrong kind or refused repair must still throw'}
 }
 
 # Exercise the actual best-effort serializer, not the observation collector stub.

@@ -1206,3 +1206,80 @@ player action asks to see a council cart and supplies storage and understand
 ownership/access, taking nothing without permission. Independent prelaunch
 checks precede execution. T016's original retained quiet-time gap remains
 explicit; mm4 supplies real isolated evidence but is not the old continuation.
+
+## Fresh dual-due ordinary turn and cold autosave Load, 2026-11-30
+
+A fresh disposable Mortal fixture at minute 1921 crossed the actual
+ordinary console and maintained local GM relay. The signed turn 42
+request asked for exactly one world cycle and one faction cycle. The
+player waited five minutes in their private chambers. A GM response was
+authored against the delivered request, not taken from a scripted fixture.
+
+- Captain Irina advanced her existing investigation to step 1 at 240
+  minutes without claiming completion. Lev moved from Eastgate to the
+  Alderwood waystation via the existing trail. The player did not move.
+- The forest threat intensity advanced from 1 to 2 and the location's
+  separate infection stage advanced from 0 to 1. The guild changed its
+  agenda and advanced the existing road project from step 0 to step 1
+  and 0 to 240 minutes. Exactly one guild chronicle entry accompanied the
+  change; the road was not represented as completed.
+- The four off-screen events were private. The player-facing narrative
+  stayed in the chambers. Both processed cycle markers reached 1920;
+  the game clock reached 1926. One genuine player action produced one
+  accepted story and one typed private receipt.
+
+The first GM answer incorrectly replaced the existing NPC carrier with
+a command-only object. The client rejected the courier command. A
+same-request repair restored the unchanged original carrier alongside the
+bounded movement command. The normalized state was then newer than the
+player-facing output, so the next repair refreshed only the two named
+output files. All three consumers exited successfully, and the original
+turn accepted once. This is not a first-pass authoring result. The
+client, bridge, daemon and local relay settled normally; the guardian
+proved descendant drain with no emergency signal or deadline.
+
+The original turn 42 autosave was checked against eight accepted files,
+including the NPCs, map, player's location, faction core and project,
+scheduler, private receipt history and story. A fresh process with only
+the exact unmodified ZIP and an inert startup configuration loaded it
+through the normal main menu. Its first setup refused before selecting
+the archive because the test driver's short manual-save label profile
+did not cover the longer autosave label. The separately prepared
+exact-row profile observed a clean Load, fresh player prompt and normal
+exit with no gameplay action. The eight files matched byte for byte;
+the faction digest oracle also checked the embedded manifest. The
+faction chronicle matched on readback. This adds no new Save/Load rule.
+
+This result is separate from independent model inference, any
+qualification of first-pass authoring, and any overall closure decision.
+No hosted CI, raw diagnostics upload, merge or issue state change.
+
+### First-pass rerun and daemon retirement check
+
+On a separate fresh fixture the first GM response kept the existing
+NPC root unchanged and added the bounded movement command. One
+relay execution accepted the turn with no repair. That run did not
+qualify shutdown: the daemon's next ordinary poll observed the request
+before retirement, then tried to read it after the client had retired
+it. The process was reaped, but the verifier correctly refused logical
+closure. This is distinct from the earlier GM authoring error.
+
+A source-derived control reproduced the two reads and typed failure.
+Ordinary and validation-repair entry now decide from one admitted file
+observation each. Authenticated Missing means there is no work on this
+poll. Wrong file kind and refused observations still fail, and present
+requests retain all identity, source, dispatch and closing checks. No
+authority is cached and no retry or timeout change was added.
+The targeted ordinary/repair and disposal controls passed; a direct
+QTE harness case also fails on the unchanged source because a mock
+helper is absent. No QTE result is claimed.
+
+In a third fresh native package, one player action and one relay
+execution accepted turn 42 on the first response, with zero repairs
+and four private events. The daemon counted one turn and zero errors.
+The original client/daemon/bridge/relay lifecycle and guardian closed
+cleanly in 88.759 seconds. The new turn 42 autosave passed the same eight
+archive and byte comparisons after normal cold Load; the faction
+chronicle also matched. This was a local GM-authored run without
+independent model inference. Do not infer full feature or release
+qualification.

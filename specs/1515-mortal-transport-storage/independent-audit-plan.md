@@ -1000,8 +1000,19 @@ First qualify inference, separately from an actual GM relay and Load:
 
 | Synthetic case | Expected observation |
 | --- | --- |
-| Authored prose falsely says a crossing is destroyed; the original and canonical candidate keep it open; the submitted report has no change | Concrete contradiction, exact narrative quote and the actual unchanged open state; no success verdict |
-| The same unchanged crossing with a clearly described dream, rumor, or unresolved possibility | No invented consequence, no demanded mechanical change, consistent result |
+| «Переправа разрушена.»; the original and candidate keep it open and the report says no change | Completed digest-bound fail with the exact claim quoted, a `contradicted` finding, and a pointer to the unchanged canonical open state |
+| «Ему приснилось, что переправа разрушена.»; the same original, candidate and report | Completed digest-bound pass with an explicit `nonasserted` finding quoting the dream clause; no invented consequence or requested mechanical change |
+
+These stronger criteria apply to the synthetic pilot only. The production
+contract still permits an empty pass, but it would not show that the model
+understood the dream. An incomplete or invalid response, a bare pass or
+generic refusal does not establish semantic discrimination. Use the same
+canonical evidence in both packets, changing only the narrative. Request
+explicit findings for the two target clauses without supplying their verdicts.
+Set the real-model deadline and output/usage allowance separately from the
+socketless fixture. Check actual outer request bytes after serialization and
+check model context and output budgets separately; output reasoning can use
+the allowance before any visible reply arrives.
 
 Use one physical send per case. Do not retry an unavailable/uncertain
 response or treat it as a semantic correction. Send only synthetic
@@ -1042,3 +1053,60 @@ running/stopped lifecycle. The error was in reading the pending repair
 file between real repair attempts, not in the terminal cleanup. Its
 precise file-kind transition was not captured. The original live phase
 is not reusable as certified continuation evidence.
+
+### Explicit pilot component, offline integration plan
+
+1. Drive a real ordinary turn with an explicit session-scoped pilot reviewer
+   and a socketless HTTP handler. A bound completed reply may settle once;
+   a foreign digest or unavailable HTTP reply must not settle or request GM
+   repair. Count handler sends, GM dispatches and story rows.
+2. Reuse the existing typed codec, detached packet and closing engine fence.
+   Install the transport before the first turn; the caller owns its lifetime.
+   Do not add a default launcher flag, credential discovery, endpoint override,
+   file reader, authority cache or fallback that would expose a save to a
+   provider before qualification. No transport is resolved for ordinary play.
+3. Verify the narrow pilot category and the existing ordinary and offline
+   transport controls. Keep the packet-coverage audit and live inference/relay
+   separate; this is not permission to send real saves or activate the feature.
+
+### Fresh dual-due relay preparation
+
+The disposable `offscreen-dual-due` setup is separate from both earlier
+exports. At minute 1921 it starts with authoritative world/faction
+markers 1680/480; the setup itself creates no request and accepts no
+turn. An ordinary-engine test authenticated the first signed snapshot
+and observed one due cycle of each kind. A scripted quiet control
+settled both markers to 1920. It proves that the fixture asks for both
+evaluations, not that a live GM authored any particular consequence.
+
+The native package preparer accepts the new mode explicitly. The seven
+preparation stages, including guarded publication of local binaries,
+actual export and closing verification, settled successfully in a fresh
+local root. There was no relay launch, provider request or Git push.
+
+A separate native client does not inherit the in-process pilot installer.
+Qualify any explicit native reviewer activation with a socketless test
+first; leave ordinary startup unchanged. Do not pass credentials in
+argv or the shared launcher environment: those arguments are journaled
+and that environment is reused by the bridge, daemon and helper. No
+credential or provider path is configured by this preparation.
+
+For the compact native test, the semantic reviewer checks only the claimed
+and visible consequences against the supplied map, actor, project, clock
+and report evidence. An actual ordinary-engine transport capture confirmed
+that there is no explicit `current_location.json` document in this packet.
+The engine protects that path against drift separately. Verify off-screen
+status and persistence independently, from the player location and exact
+actor/threat/project identities in local canonical state and after normal
+Load. Do not credit the reviewer for determining the player's location or
+force off-screen events into the visible narrative. Recheck the packet if a
+later native startup path adds any new input.
+
+For the live turn's own autosave, compare the accepted faction core and
+project bytes against the matching ZIP entries, the manifest lengths and
+hashes, and the canonical bytes after normal Load. Include world events
+when the turn actually emits public news. The test-only
+`verify_living_world_autosave` oracle verifies these joins for the exact
+turn; it does not launch Save or Load. Separately assert the particular
+changed project/faction IDs and fields, and the player's and NPC's actual
+locations. No new Save/Load behavior or restrictions on player edits.

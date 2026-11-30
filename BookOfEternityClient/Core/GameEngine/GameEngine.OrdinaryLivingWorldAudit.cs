@@ -15,6 +15,30 @@ public partial class GameEngine
     private const string OrdinaryAuditInterfacePath = "output/interface_updates.json";
     private const string OrdinaryAuditDebugPath = "output/debug_logs.json";
 
+    private Func<MortalTurnAuditPacket, Task<MortalTurnAuditResult?>>? _ordinaryLivingWorldPilotReviewer;
+
+    private Func<MortalTurnAuditPacket, Task<MortalTurnAuditResult?>>? OrdinaryLivingWorldReviewer =>
+        Volatile.Read(ref _ordinaryLivingWorldPilotReviewer) ??
+        _sessionFinalizationHooks?.ReviewOrdinaryLivingWorldAuditAsync;
+
+    /// <summary>
+    /// Explicit isolated pilot only. The caller installs before the first turn and
+    /// owns the transport lifetime. No game settings, default host or credential
+    /// discovery creates a reviewer.
+    /// </summary>
+    internal void InstallOrdinaryLivingWorldPilotReviewer(MortalTurnAuditResponsesTransport transport)
+    {
+        ArgumentNullException.ThrowIfNull(transport);
+        if (Interlocked.CompareExchange(ref _ordinaryLivingWorldPilotReviewer, ReviewPilotAsync, null) is not null)
+            throw new InvalidOperationException("An ordinary living-world pilot reviewer is already installed.");
+
+        async Task<MortalTurnAuditResult?> ReviewPilotAsync(MortalTurnAuditPacket packet)
+        {
+            var attempt = await transport.ReviewAsync(packet, CancellationToken.None);
+            return attempt.Status == MortalAuditTransportStatus.Received ? attempt.Verdict : null;
+        }
+    }
+
     private sealed record OrdinaryAuditPresentation(string Narrative, byte[] NarrativeBytes, byte[]? InterfaceBytes,
         MortalOrdinaryLivingWorldAuditSlice Slice, int Attempt, IReadOnlyDictionary<string, byte[]?> ApprovedFiles,
         ProgressionScheduleService.AcceptedProgressionReadback? ProgressionReadback = null);
@@ -63,7 +87,7 @@ public partial class GameEngine
     private async Task<OrdinaryAuditPresentation?> TryReauditOrdinaryClockRepairAsync(
         OrdinaryAuditPresentation prior, Models.GameResponse response, Models.ProgressionControl progression)
     {
-        if (_sessionFinalizationHooks?.ReviewOrdinaryLivingWorldAuditAsync is not { } review)
+        if (OrdinaryLivingWorldReviewer is not { } review)
             return null;
         var hadReports = prior.Slice.SubmittedLivingWorldReport is not null ||
             prior.Slice.SubmittedProgressionReport is not null;

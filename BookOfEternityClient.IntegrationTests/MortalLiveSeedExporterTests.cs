@@ -99,8 +99,10 @@ public sealed class MortalLiveSeedExporterTests
         }
         finally { Directory.Delete(root, true); }
     }
-    [Fact]
-    public async Task OffscreenExportCreatesConnectedMortalBaselineWithoutAnAcceptedTurn()
+    [Theory]
+    [InlineData("mortal-live-offscreen-seed-export", false)]
+    [InlineData("mortal-live-offscreen-dual-due-seed-export", true)]
+    public async Task OffscreenExportCreatesConnectedMortalBaselineWithoutAnAcceptedTurn(string command, bool dualDue)
     {
         var root = Path.Combine(TestDiagnosticPaths.Root, "mortal-live-offscreen-seed", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -109,9 +111,23 @@ public sealed class MortalLiveSeedExporterTests
             var basePath = Path.Combine(root, "play");
             var manifest = Path.Combine(root, "seed.json");
             Assert.Equal(0, await NativeHostScenarioDriver.Main(
-                ["mortal-live-offscreen-seed-export", basePath, TestRepoPaths.BaseSessionRoot, manifest]));
+                [command, basePath, TestRepoPaths.BaseSessionRoot, manifest]));
             var fs = new FileSystemManager(basePath, NullLogger<FileSystemManager>.Instance);
             async Task<JsonNode> Read(string path) => JsonNode.Parse((await fs.ReadFileAsync(path))!)!;
+            var clock = await Read(MortalLivingWorldSource.WorldTimePath);
+            Assert.Equal(dualDue ? 1921 : 480, clock["currentTimeInMinutes"]!.GetValue<int>());
+            Assert.Equal(dualDue, fs.FileExists(ProgressionScheduleService.SchedulePath));
+            if (dualDue)
+            {
+                var schedule = await Read(ProgressionScheduleService.SchedulePath);
+                Assert.Equal("Mortal World", schedule["currentRealm"]!.GetValue<string>());
+                Assert.True(schedule["hasAuthoritativeWorldTimeBaseline"]!.GetValue<bool>());
+                Assert.Equal(1921, schedule["currentWorldTimeInMinutes"]!.GetValue<int>());
+                Assert.Equal(1680, schedule["lastWorldSimulationTimeInMinutes"]!.GetValue<int>());
+                Assert.Equal(480, schedule["lastFactionSimulationTimeInMinutes"]!.GetValue<int>());
+                Assert.Equal(0, schedule["pendingWorldCycles"]!.GetValue<int>());
+                Assert.Equal(0, schedule["pendingFactionCycles"]!.GetValue<int>());
+            }
             var map = await Read("game_state/world/world_map.json");
             var playerLocation = (await Read("game_state/world/current_location.json"))["locationId"]!.GetValue<string>();
             var roads = map["links"]!.AsArray();

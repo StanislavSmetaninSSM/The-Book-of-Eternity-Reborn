@@ -339,7 +339,7 @@ public partial class GameEngine
         var observeAuditSlice = _sessionFinalizationHooks?.ObserveOrdinaryLivingWorldAuditSliceAsync;
         var refresh = await RefreshCanonicalStateAsync(snapshot,
             captureOrdinaryLivingWorldAuditSlice: observeAuditSlice is not null ||
-                _sessionFinalizationHooks?.ReviewOrdinaryLivingWorldAuditAsync is not null);
+                OrdinaryLivingWorldReviewer is not null);
         if (observeAuditSlice is not null && refresh.OrdinaryLivingWorldAuditSlice is { } auditSlice)
             await observeAuditSlice(auditSlice);
         if (refresh.TreatmentResourcePublicationTransaction is not null)

@@ -58981,6 +58981,61 @@
       ]
     },
     {
+      "id": "mortal-living-world-live-seed-dual-due",
+      "responsibility": "#1516 ordinary first signed request from empty off-screen setup carries one world cycle and one faction cycle and can settle both with an explicit no-change report.",
+      "excludes": "Native relay, independent reviewer, gameplay claims, object mutation coverage or existing save changes.",
+      "changeHints": [
+        "BookOfEternityClient.TestSupport/MortalLiveSeedBuilder.DualDue.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.MortalDualDueSeed.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.MortalLiveSeed_FirstOrdinaryRequestCarriesExactlyOneWorldAndFactionCycle"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mortal-ordinary-living-world-pilot-offline",
+      "responsibility": "#1516 real ordinary turn through explicitly installed Responses transport, socketless handler, bound and foreign verdicts and unavailable-provider rollback.",
+      "excludes": "No configured provider, CLI startup, credentials, network use, real inference or native relay qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/GameEngine/GameEngine.OrdinaryLivingWorldAudit.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.OrdinaryPilotAudit.cs"
+      ],
+      "related": [
+        {
+          "id": "mortal-ordinary-living-world-audit-gate",
+          "when": "Changing the ordinary engine reviewer selection, presentation or settlement."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditPilot_RealTurnConsumesExplicitTransportWithoutDefaultActivation"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-ordinary-living-world-audit-gate",
       "responsibility": "#1516 test-configured ordinary reviewer blocks disagreements and stale candidates before progression, rechecks same-request replacement, and bounds draft browser presentation.",
       "excludes": "No production reviewer activation, real model or GM relay, frontend pixels, or broader world-state projection coverage.",

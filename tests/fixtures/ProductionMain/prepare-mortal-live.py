@@ -14,7 +14,11 @@ from relay_phase_evidence import (require_native_bootstrap_path_budget,
     relay_inventory, relay_package_preflight, strict_settings)
 
 STAGES=('native','publish-client','publish-bridge','publish-helper','export','deploy','verify')
-SEED_EXPORTS={'scout':'mortal-live-seed-export', 'offscreen':'mortal-live-offscreen-seed-export'}
+SEED_EXPORTS={
+    'scout':'mortal-live-seed-export',
+    'offscreen':'mortal-live-offscreen-seed-export',
+    'offscreen-dual-due':'mortal-live-offscreen-dual-due-seed-export',
+}
 
 
 def digest(path):

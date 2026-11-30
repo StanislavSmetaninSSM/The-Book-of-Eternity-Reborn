@@ -3797,8 +3797,9 @@ function Stop-GmBridgeAfterTurnTimeout {
 }
 
 function Read-GmPromptPending {
-    param([string]$Path)
+    param([string]$Path, [switch]$AllowMissing)
     $file=Get-GmDaemonFileObservation $Path
+    if($AllowMissing -and $file.kind -ceq 'Missing'){return $null}
     if($file.kind -cne 'File'){throw (New-GmDaemonReadFailure 'Pending daemon file is absent or not regular.' $null)}
     $bytes=[Convert]::FromBase64String([string]$file.bytes)
     [pscustomobject]@{Hash=([string]$file.hash).ToUpperInvariant();Observation=$file;LastWriteTimeUtc=[datetime]$file.lastWriteTimeUtc;
@@ -6065,8 +6066,9 @@ function Process-TurnCore {
 
     try {
         Start-Sleep -Milliseconds 300
-        if (!(Test-GmDaemonPath $RequestPath)) { return }
-        $pendingSnapshot = Read-GmPromptPending -Path $RequestPath
+        # A watcher can see a request the client has already retired. Decide only from the admitted read.
+        $pendingSnapshot = Read-GmPromptPending -Path $RequestPath -AllowMissing
+        if ($null -eq $pendingSnapshot) { return }
         $turnRequest = $pendingSnapshot.Request
         $turnNumber = $turnRequest.turnNumber
         $turnRequestKey = Get-TurnRequestKey -TurnRequest $turnRequest
@@ -6441,10 +6443,9 @@ function Process-RepairRequest {
 function Process-RepairRequestCore {
     param([string]$RepairPath)
 
-    if (!(Test-GmDaemonPath $RepairPath)) { return }
-
     try {
-        $pendingSnapshot = Read-GmPromptPending -Path $RepairPath
+        $pendingSnapshot = Read-GmPromptPending -Path $RepairPath -AllowMissing
+        if ($null -eq $pendingSnapshot) { return }
         $fileInfo = [pscustomobject]@{LastWriteTimeUtc=$pendingSnapshot.LastWriteTimeUtc}
         if ($fileInfo.LastWriteTimeUtc -le $script:LastRepairRequestWrite) { return }
         $script:LastRepairRequestWrite = $fileInfo.LastWriteTimeUtc

@@ -17,6 +17,17 @@ class PreparationTests(unittest.TestCase):
         self.dest=self.root/'fresh'
     def admission(self):
         return prep.admit_inputs(self.dest,self.source,self.outputs,self.sp,self.op)
+    def test_seed_routes_keep_default_and_opt_in_exports_distinct(self):
+        self.assertEqual(prep.SEED_EXPORTS, {
+            'scout': 'mortal-live-seed-export',
+            'offscreen': 'mortal-live-offscreen-seed-export',
+            'offscreen-dual-due': 'mortal-live-offscreen-dual-due-seed-export',
+        })
+        self.assertEqual(prep.prepare.__defaults__, ('scout',))
+        with self.assertRaisesRegex(ValueError,'Unknown Mortal setup scenario'):
+            prep.prepare(self.source,self.dest,self.root/'unread-manifest','other')
+        self.assertFalse(self.dest.exists())
+
     def test_exact_fresh_input_admission_does_not_create_destination(self):
         result=self.admission()
         self.assertFalse(self.dest.exists());self.assertEqual(result,{'admitted':True,'reason':None})
@@ -188,6 +199,6 @@ class PreparationTests(unittest.TestCase):
 
 if __name__=='__main__':
     suite=unittest.defaultTestLoader.loadTestsFromTestCase(PreparationTests)
-    if suite.countTestCases()!=20:raise SystemExit('Expected exactly twenty preparation DATA methods')
+    if suite.countTestCases()!=21:raise SystemExit('Expected exactly twenty-one preparation DATA methods')
     result=unittest.TextTestRunner(verbosity=2).run(suite)
-    raise SystemExit(0 if result.testsRun==20 and result.wasSuccessful() and not result.skipped else 1)
+    raise SystemExit(0 if result.testsRun==21 and result.wasSuccessful() and not result.skipped else 1)

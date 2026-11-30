@@ -783,7 +783,7 @@ public partial class GameEngine
                     canonicalRefresh.GuardianMusingsValidation);
                 var reviewOrdinary = treatmentResourcePublicationTransaction is null &&
                     RealmSemantics.IsMortalRealm(activeSnapshotContext?.ProgressionControl?.CurrentRealm)
-                    ? _sessionFinalizationHooks?.ReviewOrdinaryLivingWorldAuditAsync : null;
+                    ? OrdinaryLivingWorldReviewer : null;
                 OrdinaryAuditDecision? auditDecision = null;
                 ProgressionScheduleService.AcceptedProgressionReadback? progressionReadback = null;
                 var currentStateValid = await ValidateCurrentGameStateOrShowErrorsAsync(

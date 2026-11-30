@@ -998,6 +998,50 @@ def verify_ordinary_save_archive(raw, snapshot, expected_turn):
                 raise ValueError('Save scoped DATA differs: '+name)
     return True
 
+def verify_living_world_autosave(raw, accepted, restored, expected_turn, *, include_news=False):
+    """Read-only fixture oracle; caller supplies actual accepted and normal-Load DATA."""
+    import io,zipfile
+    scoped=('game_state/factions/faction_core.json','game_state/factions/faction_projects.json')
+    if include_news:scoped+=('game_state/world/world_events.json',)
+    if type(expected_turn) is not int or expected_turn<1:
+        raise ValueError('Expected autosave turn or name is invalid')
+    if any(path not in accepted or type(accepted[path]) is not bytes for path in scoped):
+        raise ValueError('Missing accepted living-world DATA')
+    if any(type(restored.get(path)) is not bytes or restored[path]!=accepted[path] for path in scoped):
+        raise ValueError('Living-world DATA differs in restored state')
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        rows={}
+        for row in archive.infolist():
+            rows.setdefault(row.filename.casefold(),[]).append(row)
+        def entry(path, limit, defect):
+            found=rows.get(path.casefold(),())
+            if len(found)!=1 or found[0].filename!=path or not 0<found[0].file_size<=limit:
+                raise ValueError('Living-world '+defect+' entry missing, aliased or oversized: '+path)
+            return archive.read(found[0])
+
+        metadata=strict_settings(entry('save_metadata.json',65536,'archive'))
+        if (type(metadata.get('turnNumber')) is not int or metadata['turnNumber']!=expected_turn
+            or metadata.get('saveName')!=f'autosave_turn{expected_turn}'):
+            raise ValueError('Living-world autosave turn or name differs')
+        manifest=strict_settings(entry('save_manifest.json',1048576,'manifest'))
+        if (type(manifest.get('schemaVersion')) is not int or manifest['schemaVersion']!=1
+            or manifest.get('algorithm')!='SHA-256' or type(manifest.get('entries')) is not list):
+            raise ValueError('Living-world autosave manifest schema differs')
+        verified={}
+        for path in scoped:
+            data=accepted[path]
+            if entry(path,len(data),'archive')!=data:
+                raise ValueError('Living-world archive DATA differs: '+path)
+            digest=sha(data)
+            matches=[row for row in manifest['entries']
+                     if type(row) is dict and type(row.get('path')) is str and row['path'].casefold()==path.casefold()]
+            if (len(matches)!=1 or matches[0]['path']!=path
+                or type(matches[0].get('length')) is not int or matches[0]['length']!=len(data)
+                or type(matches[0].get('sha256')) is not str or matches[0]['sha256'].lower()!=digest):
+                raise ValueError('Living-world autosave manifest differs: '+path)
+            verified[path]=digest
+    return verified
+
 def ordinary_save_proved(result):
     try:
         p=result['OrdinarySaveProof'];before=p['Before'];after=p['After'];turn=result['AcceptedTurnNumber']
