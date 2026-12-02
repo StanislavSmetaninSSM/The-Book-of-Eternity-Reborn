@@ -54,3 +54,4 @@ that an ordinary multi-turn player journey completed through GameEngine.
 
 - [ ] Implement and verify ../1515-mortal-transport-storage/independent-audit-plan.md.
 - [x] Prove omitted crossing destruction refuses and repairs through the real accepted-turn flow in a disposable local reviewer build. The matched dream control passed without repair. See [live crossing evidence and reproduction](live-crossing-role-audit.md). This does not qualify default startup or an external provider.
+- [ ] T023 [#1516] Qualify explicit console reviewer activation without enabling the ordinary default. See [startup activation draft](reviewer-activation-plan.md). Native activation and provider qualification remain open.
