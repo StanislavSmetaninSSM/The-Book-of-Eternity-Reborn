@@ -53,4 +53,4 @@ that an ordinary multi-turn player journey completed through GameEngine.
 ## Shared independent semantic audit (#1515/#1516)
 
 - [ ] Implement and verify ../1515-mortal-transport-storage/independent-audit-plan.md.
-- [ ] Prove omitted crossing destruction refuses and repairs through real accepted-turn flow.
+- [x] Prove omitted crossing destruction refuses and repairs through the real accepted-turn flow in a disposable local reviewer build. The matched dream control passed without repair. See [live crossing evidence and reproduction](live-crossing-role-audit.md). This does not qualify default startup or an external provider.
