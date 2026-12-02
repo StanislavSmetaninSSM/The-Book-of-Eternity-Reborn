@@ -17,7 +17,7 @@ Add an explicit, off-by-default composition path for independent review of **eli
 
 - [ ] **Startup RED → GREEN.** At `BookOfEternityClient/Program.cs` and its console-only composition helper, resolve an opted-in, session-owned reviewer before the first `GameEngine.RunAsync()`, or report unavailable if the explicitly supplied dependency cannot be constructed. Test through the same composition path with an injected fixture. For default launch assert zero reviewer factory calls; for explicit activation assert a single installation on the actual engine and a single disposal on normal exit and startup/loop failure. An invalid explicit setup must not proceed as ordinary play. A helper or the web host must not silently advertise active review.
 - [ ] **Turn RED → GREEN.** Extend the existing real-turn pilot controls in `BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.OrdinaryPilotAudit.cs`, via the new startup composition rather than an installer called by the test. Assert one review send on a bound eligible candidate, one durable accepted story row only on approval, and no accepted row or clock advance on unavailable, malformed or wrong-packet verdict. Reuse the existing fresh readback closure after model wait; no new cache, extra canonical reads, retry loop, or lease across the wait. Verify no calls on an ineligible route.
-- [ ] **Native relay.** In fresh owned roots, use the same unchanged open crossing for a literal contradiction and a non-asserted dream. GM replies come through the real relay; the independent fixture receives only the exact detached review packet. Require evidence-based refusal and successful replacement under a fresh digest in the literal case, one acceptance with no repair in the dream case, and separate clean terminal/daemon settlement for both. A socketless scripted verdict proves startup/transport behavior, not independent semantic judgment.
+- [x] **Native relay.** In fresh owned roots, use the same unchanged open crossing for a literal contradiction and a non-asserted dream. GM replies come through the real relay; the independent fixture receives only the exact detached review packet. Require evidence-based refusal and successful replacement under a fresh digest in the literal case, one acceptance with no repair in the dream case, and separate clean terminal/daemon settlement for both. A socketless scripted verdict proves startup/transport behavior, not independent semantic judgment.
 - [ ] **Qualification and checkpoint.** Reconcile narrow test ownership/categories and run the selected official cases. Independently review the source and evidence, including absence of default provider activation, shared secret propagation, raw packet logging, repeated settlement, and failure fallback. Save a verified working-branch checkpoint with no raw diagnostics. No `main` merge or issue closure in this slice.
 
 No new runtime mode, build, test, live relay, or external provider access is claimed by this draft. GM prompts and worked examples need no change for composition alone; revisit them if gameplay or the actual repair packet changes.
@@ -38,3 +38,64 @@ catalog owner and adds no new test method to the inventory. GREEN and the
 native relay checks are not yet certified in this checkpoint. Continued
 work requires the exact bound/malformed/unavailable/wrong-digest controls
 and separate native literal/dream endpoints with a disposable registration.
+
+## T023 local verification, 2026-12-02
+
+Verified source `ebd2bf0f0575bac7b10eef6b00e1a77205796c88` from the
+remote working branch. Final Linux integration build: 0 errors, 199 warnings,
+135.04 s (after a concurrent compiler exit 137 and a stale setup path retry,
+neither a test result). The official runner, exact selection
+`tests/selections/1516-console-reviewer-startup.json -NoBuild -Parallelism 1`,
+executed 40/40 PASS: 7 composition/turn and 33 existing gate controls,
+2/2 descriptors, no skips, duplicates, or timeout, complete owned cleanup,
+235.803 s wall. A prior archive-only invocation failed revision detection
+before discovery; the final run used the verified Git revision. The seven
+composition cases cover default, bound, malformed, foreign, unavailable,
+explicit missing transport, and loop failure with owned disposal. Rejected
+turns preserved exact clock bytes and wrote no story row.
+
+Native Debug build (0 errors, 50 warnings) used the actual Program and
+session composition. The private build overlay only registered a disposable
+socketless adapter with the typed console host dependency. It did not call
+the engine installer directly. Each world and process owner was fresh.
+The GM used the actual relay, while fresh independent reviewers received
+only each detached synthetic packet and the common rubric. No external API,
+credentials, real user saves, or published raw files.
+
+- Literal claim (247.947 s): the fresh reviewer quoted the destruction and
+  cited the unchanged open Eastgate–Alderwood route. Exactly one turn-42
+  full replacement, revision 1, kept the original request and authority,
+  unchanged clock/map/story and absent rejected prose at the repair cut.
+  Replacement reviewed on a new digest; one accepted story row, 480→485,
+  map/history unchanged, receipt not required.
+- Dream first attempt (142.900 s): accepted exactly once without repair,
+  but final daemon error count rose 0→2. Logs record an original read
+  admission/completion refusal and a participating mutation/original-close
+  refusal. The process stopped and all terminals closed, but this attempt
+  did not pass full lifecycle qualification. No cause or fix is claimed.
+- Dream repeat from another fresh world (108.596 s): explicitly nonasserted
+  by a fresh reviewer, one acceptance, no repair, 480→485, same open map
+  and unchanged history. This is a new verification, not a reclassification
+  of the first run.
+
+The literal and repeat-dream runs both had exact detached state witnesses
+matching across cases, except narrative and per-world snapshot token,
+normal terminal/bridge/daemon exit and EOF, original daemon stopped with
+terminal settlement and zero errors, native guardian ECHILD and no
+emergency signal, failure or deadline. Thus the new wiring is verified in
+the local console build with an explicitly supplied test dependency.
+Neither the launch dependency nor a production reviewer is registered in
+the shipped default host.
+
+Independent bounded source review found no blocker for the controlled
+native verification. The seven checked-in tests exercise composition
+directly, not Program/DI/RunAsync itself; the native proof covers that
+route but is not a permanent Program-wiring regression. An explicitly
+configured ineligible-turn zero-send control is also not covered by
+those seven. A throwing registration factory also stops before the game
+loop, but its exception is not normalized to the friendly unavailable
+message used for a null return; review this with the future provider
+configuration rather than catching arbitrary exceptions here. This remains
+WIP: no qualified external provider, default
+activation, browser/Windows qualification, whole-branch review, merge,
+or issue closure.
