@@ -21,3 +21,20 @@ Add an explicit, off-by-default composition path for independent review of **eli
 - [ ] **Qualification and checkpoint.** Reconcile narrow test ownership/categories and run the selected official cases. Independently review the source and evidence, including absence of default provider activation, shared secret propagation, raw packet logging, repeated settlement, and failure fallback. Save a verified working-branch checkpoint with no raw diagnostics. No `main` merge or issue closure in this slice.
 
 No new runtime mode, build, test, live relay, or external provider access is claimed by this draft. GM prompts and worked examples need no change for composition alone; revisit them if gameplay or the actual repair packet changes.
+
+## T023 source checkpoint (WIP)
+
+The console host now has a typed optional session registration. The stock host
+does not register it; no public flag, provider discovery, networking change,
+or credentials were added. A registered factory returning no transport
+aborts startup rather than running unaudited. A created transport is owned
+across install and loop and disposed on success or exception. The existing
+turn gate and readback/publish ownership are unchanged; no added reads or cache.
+
+Causal RED (socketless target, before wiring): seven cases executed, one
+default pass and six expected failures for skipped activation/disposal or
+failure to refuse invalid setup. The focused selection retains the existing
+catalog owner and adds no new test method to the inventory. GREEN and the
+native relay checks are not yet certified in this checkpoint. Continued
+work requires the exact bound/malformed/unavailable/wrong-digest controls
+and separate native literal/dream endpoints with a disposable registration.

@@ -339,8 +339,14 @@ try
     }
 
     var engine = host.Services.GetRequiredService<GameEngine>();
-    await engine.RunAsync();
+    await OrdinaryConsoleAuditSession.RunAsync(engine, engine.RunAsync,
+        host.Services.GetService<OrdinaryConsoleAuditRegistration>());
     inputSource.AssertCompleted();
+}
+catch (OrdinaryConsoleAuditUnavailableException ex)
+{
+    Console.Error.WriteLine(ex.Message);
+    Environment.ExitCode = 2;
 }
 catch (InvalidDataException ex)
 {

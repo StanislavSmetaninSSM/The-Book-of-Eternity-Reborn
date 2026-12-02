@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "mortal-ordinary-living-world-pilot-offline",
+      "reason": "T023 runs the existing typed pilot through the console session composition, including default, explicit, and failure lifetimes.",
+      "contracts": ["console reviewer activation", "session ownership", "ordinary Mortal rejection without a valid current-bound verdict"]
+    },
+    {
+      "category": "mortal-ordinary-living-world-audit-gate",
+      "reason": "The newly composed reviewer uses the existing ordinary engine gate; retain its disagreement, repair, visibility, and freshness controls.",
+      "contracts": ["ordinary living-world review", "canonical readback", "same-request repair"]
+    }
+  ]
+}
