@@ -99,3 +99,65 @@ configuration rather than catching arbitrary exceptions here. This remains
 WIP: no qualified external provider, default
 activation, browser/Windows qualification, whole-branch review, merge,
 or issue closure.
+
+---
+
+## #1516 T024: reviewer through the existing game relay
+
+Draft; no reviewer transport or menu implementation is qualified by this document.
+Base: live-GM branch at 2d783626f96b7b1cc804c543877bc37f675fb879.
+The separate local crossing adapter and 40/40 console tests are prior evidence, not same-relay evidence.
+
+### Slice 1: independent role, existing Linux bridge
+
+- Keep the original GM terminal, owner, and turn/repair consumer unchanged. Keep the
+  production generic worker refusal. Add a role-specific verdict path with separate
+  terminal/context, bounded detached evidence, and no GM applier or game-write capability.
+  Game invokes no provider API and asks for no API key.
+- Bind each request to its attempt digest. Run raw verdict through the existing
+  MortalTurnAuditContract.Validate in the engine and revalidate live ownership before
+  accepting. Unavailable, malformed, incomplete, stale, or contradictory verdicts
+  cannot accept the enabled turn. Translate scoped relay failures to unavailable only
+  after settlement; do not mask state publication I/O or owner-close cancellation.
+- Keep instructions short and transfer immutable evidence separately. Do not paste
+  all evidence or remove evidence to make the paste fit. Restrict the review role to
+  that detached copy and a verdict sink; digest identifies content, not authority.
+- Deterministic checks: correct digest but missing coverage; late verdict from
+  previous attempt; prompt limit and packet limit independently; oversize, timeout,
+  disconnect and close-while-pending preserve accepted story/clock and settle the
+  reviewer ownership without a second apply. Disabled/ineligible means zero sends.
+- Live Linux: false literal crossing holds, GM corrects on the same request, a second
+  review of a new digest passes and exactly one corrected turn lands. An explicitly
+  dreamed crossing is accepted without repair. Capture actual request, prompt and
+  verdict UTF-8 sizes with configured caps, attempt timing and settlement. If the
+  settled progression path re-reviews, record both digests and prove exactly one
+  cycle and one matching receipt. Track GM and reviewer roles independently.
+
+### Reproduced size boundary, not live qualification
+
+On Linux using .NET SDK 10.0.404, the pinned MortalTurnAuditPacket serializer
+expanded two synthetic JSON state documents, each with 350,000 Cyrillic characters,
+from 1,400,024 source UTF-8 bytes to a 4,200,544-byte audit packet.
+The pinned relay reader read it under the 16 MiB packet cap and rejected
+the very same bytes as a prompt under the 4 MiB paste cap. The existing GM
+request reader also accepted a separate synthetic prompt exactly at the paste
+limit and rejected one additional byte. No real game state, model, or external
+service was used. Result motivates separate payload and prompt; reviewer
+unavailable handling, rollback, and terminal settlement remain to be tested.
+
+### Slice 2: one explicit player setting, console and browser
+
+Default off, shared local choice; no GM configuration projection. Read committed
+value at the next eligible ordinary Mortal turn, and keep it frozen across repairs.
+No archive can change the current player choice on Load. Use a shared write boundary
+and existing pending-action guards. Preserve omitted-field and unrelated settings;
+stale console drafts cannot overwrite a chosen browser setting. A browser Settings
+readback is not proof the gameplay process sees the same value.
+
+In the same gameplay process and GM session, enable in browser, invoke a genuine
+review, and observe the pending screen: provisional world outputs not accepted and
+composer disabled. Join browser action, GM request, exact verdict digest, and the
+settled story row. Turn off in browser and see zero review requests on the next
+eligible turn. Prove the same explicit control from console, pending-only refusal,
+stale-draft behavior, and Save enabled → disable → Load → remains disabled and no
+sends. Record Linux versus Windows separately.
