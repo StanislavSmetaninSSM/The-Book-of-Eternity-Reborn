@@ -120,3 +120,18 @@ lease closure, failure or publication-recovery transitions cannot reuse a
 previous stream. Completion revalidates the current file/lease after the copy.
 File-backed publication and source revalidation retain their independent
 transactional reads: a successful copy is not publication authority.
+
+Causal RED at `310b626b4f4b087c23ab12ebb74ff118ddb17cfc`: the real ordinary
+SaveGame succeeded for a 75,497,473-byte member but allocated 157,495,656
+managed bytes within SaveGame. The official single-category test reached
+the allocation assertion: 1 run, 1 failure, no skips/duplicates, 10.396 s
+runner wall and complete owned cleanup (Linux, .NET runtime 8.0.34). The
+prior build/discovery environment failures ran zero tests and are not RED.
+This is cumulative managed allocation, not peak working-set memory.
+
+The correction now opens the existing lease-owned stream for opaque members,
+checks exact open length during copy and on completion, builds the SHA-256
+claim from the copied bytes, and explicitly abandons a failed read. ZIP
+format and all Load admission constraints are unchanged. GREEN, manifest
+roundtrip assertions, affected portable save regression controls and
+independent review are pending.

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -570,31 +571,75 @@ public partial class SaveLoadService
 
             var canonicalRelativePath = FileSystemManager.GetLocalRelativePath(
                 _fs.GameSessionPath, file, OperatingSystem.IsWindows());
-            var content = await _fs.ReadFileBytesAsync(
-                canonicalSnapshotLease,
-                canonicalRelativePath);
-            if (content == null)
+            var isSoulState = entryPath.Equals(SoulStateArchivePath, StringComparison.OrdinalIgnoreCase);
+            if (!isSoulState && _fs.UsesTrustedLocalWriter(canonicalSnapshotLease, canonicalRelativePath))
             {
-                throw new FileNotFoundException(
-                    "Canonical save-snapshot file disappeared before verified read.",
-                    file);
+                await AddOrdinaryFileToArchiveAsync(
+                    canonicalSnapshotLease, archive, canonicalRelativePath, entryPath, manifestEntries);
             }
-            if (entryPath.Equals(
-                    SoulStateArchivePath,
-                    StringComparison.OrdinalIgnoreCase))
+            else
             {
-                ValidateSoulStateBytes(content);
+                // Soul validation consumes a whole JSON document. Any explicitly
+                // original physical route must retain its original owner/reader.
+                var content = await _fs.ReadFileBytesAsync(canonicalSnapshotLease, canonicalRelativePath);
+                if (content == null)
+                    throw new FileNotFoundException(
+                        "Canonical save-snapshot file disappeared before verified read.", file);
+                if (isSoulState)
+                    ValidateSoulStateBytes(content);
+                await AddManifestedBytesToArchiveAsync(archive, entryPath, content, manifestEntries);
             }
-
-            await AddManifestedBytesToArchiveAsync(
-                archive,
-                entryPath,
-                content,
-                manifestEntries);
             archivedFileCount++;
         }
 
         return archivedFileCount;
+    }
+
+    private async Task AddOrdinaryFileToArchiveAsync(
+        FileSystemManager.CanonicalWriteLease canonicalSnapshotLease,
+        ZipArchive archive,
+        string canonicalRelativePath,
+        string entryPath,
+        List<SaveIntegrityManifestEntry> manifestEntries)
+    {
+        var normalizedPath = RequireUnclaimedArchivePath(entryPath, manifestEntries);
+        await using var source = await _fs.OpenOrdinaryReadFileAsync(canonicalSnapshotLease, canonicalRelativePath)
+            ?? throw new FileNotFoundException(
+                "Canonical save-snapshot file disappeared before verified read.", canonicalRelativePath);
+        try
+        {
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = ArrayPool<byte>.Shared.Rent(TrustedLocalFileImage.CopyBufferSize);
+            long count = 0;
+            try
+            {
+                var entry = archive.CreateEntry(normalizedPath);
+                await using var target = entry.Open();
+                int read;
+                while ((read = await source.Stream.ReadAsync(buffer.AsMemory(0, TrustedLocalFileImage.CopyBufferSize))) != 0)
+                {
+                    if (read > source.Length - count)
+                        throw new InvalidDataException($"Save payload '{normalizedPath}' exceeded its opened length.");
+                    await target.WriteAsync(buffer.AsMemory(0, read));
+                    hash.AppendData(buffer, 0, read);
+                    count += read;
+                }
+
+                if (count != source.Length)
+                    throw new InvalidDataException($"Save payload '{normalizedPath}' did not match its opened length.");
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
+            }
+            source.Complete();
+            manifestEntries.Add(new(normalizedPath, count, Convert.ToHexString(hash.GetHashAndReset())));
+        }
+        catch
+        {
+            source.Abandon();
+            throw;
+        }
     }
 
     private static async Task AddBytesToArchiveAsync(
@@ -613,6 +658,20 @@ public partial class SaveLoadService
         byte[] content,
         List<SaveIntegrityManifestEntry> manifestEntries)
     {
+        var normalizedPath = RequireUnclaimedArchivePath(entryPath, manifestEntries);
+        await AddBytesToArchiveAsync(
+            archive,
+            normalizedPath,
+            content);
+        manifestEntries.Add(
+            new SaveIntegrityManifestEntry(
+                normalizedPath,
+                content.LongLength,
+                Convert.ToHexString(SHA256.HashData(content))));
+    }
+
+    private static string RequireUnclaimedArchivePath(string entryPath, List<SaveIntegrityManifestEntry> manifestEntries)
+    {
         var normalizedPath = NormalizeHostArchiveSeparators(entryPath);
         // Arbitrary Linux payloads retain native identity, while fixed whole-file
         // authorities must remain unambiguous under the loader's declared mapping.
@@ -627,15 +686,7 @@ public partial class SaveLoadService
                 $"Save payload contains duplicate archive path '{normalizedPath}'.");
         }
 
-        await AddBytesToArchiveAsync(
-            archive,
-            normalizedPath,
-            content);
-        manifestEntries.Add(
-            new SaveIntegrityManifestEntry(
-                normalizedPath,
-                content.LongLength,
-                Convert.ToHexString(SHA256.HashData(content))));
+        return normalizedPath;
     }
 
     internal static void ValidateTrustedArchiveBudget(
