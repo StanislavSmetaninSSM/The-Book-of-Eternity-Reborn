@@ -135,3 +135,19 @@ claim from the copied bytes, and explicitly abandons a failed read. ZIP
 format and all Load admission constraints are unchanged. GREEN, manifest
 roundtrip assertions, affected portable save regression controls and
 independent review are pending.
+
+The pinned streamed producer (306d9c24) Passed 1/1 on Linux through the
+official bounded runner: 72 MiB + 1 byte, exact entry bytes/hash/manifest, and
+overall allocation below the size of that member. Baseline RED allocated
+157,495,656 bytes. Fresh build 2:18.91, 0 errors; case runner 10.694 s, no
+duplicates or skips, full owned cleanup. This is not an end-to-end Load or
+a production speed claim. An earlier wrapper build failure ran zero tests.
+
+Independent review found a separate Save regression: the streamed path lacks
+the old transient source-open retry for Windows sharing/lock failures and Linux
+errno 11. Do not treat the allocation result as acceptance. A new focused
+released/exhausted real-file-lock regression is selected separately; no result
+yet. Restore the old filesystem-layer retry policy only until the validated
+source is open, before creating a ZIP entry. Do not replay after output starts.
+Measure typical many-member saves too: the ordinary stream runs additional
+fresh recovery checks, which cannot be removed merely to improve a benchmark.

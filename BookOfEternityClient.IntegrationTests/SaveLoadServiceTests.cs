@@ -112,6 +112,61 @@ public sealed class SaveLoadServiceTests : IDisposable
         Assert.Equal(expectedDigest, claim.GetProperty("sha256").GetString());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SaveGameAsync_TransientOrdinaryMemberSharingPreservesSaveOutcome(bool releaseOnRetry)
+    {
+        const string relative = "lore/temporarily-locked.bin";
+        var path = _fs.ResolvePath(relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var content = Encoding.UTF8.GetBytes("Точные байты после временной блокировки.");
+        await File.WriteAllBytesAsync(path, content);
+        FileStream? blocker = null;
+        var opens = 0;
+        var raceFs = new FileSystemManager(
+            _rootPath, NullLogger<FileSystemManager>.Instance,
+            PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+            {
+                BeforeCanonicalReadOpenAsync = current =>
+                {
+                    if (string.Equals(current, relative, StringComparison.Ordinal))
+                    {
+                        if (++opens == 1)
+                            blocker = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+                        else if (opens == 2 && releaseOnRetry)
+                            blocker!.Dispose();
+                    }
+                    return Task.CompletedTask;
+                }
+            });
+        var save = new SaveLoadService(raceFs,
+            new StateManager(raceFs, new GameSettings(), NullLogger<StateManager>.Instance),
+            _serviceLogger);
+        try
+        {
+            var saved = await save.SaveGameAsync("transient_member_share", "open retry");
+            Assert.True(opens > 1);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(raceFs.RuntimeRootPath, "save-staging")));
+            var saveRoot = _fs.ResolvePath("saves/manual_saves");
+            var archives = Directory.Exists(saveRoot) ? Directory.GetFiles(saveRoot, "*.zip") : [];
+            Assert.Equal(releaseOnRetry, saved);
+            if (!releaseOnRetry)
+            {
+                Assert.Empty(archives);
+                return;
+            }
+            Assert.Equal(2, opens);
+            var zip = Assert.Single(archives);
+            using var archive = ZipFile.OpenRead(zip);
+            var entry = Assert.Single(archive.Entries, member => member.FullName == relative);
+            await using var stream = entry.Open();
+            Assert.Equal(Convert.ToHexString(SHA256.HashData(content)),
+                Convert.ToHexString(await SHA256.HashDataAsync(stream)));
+        }
+        finally { blocker?.Dispose(); }
+    }
+
     [Fact]
     public async Task SaveAndLoad_ConsolePreparationArtifactsRemainEphemeral()
     {

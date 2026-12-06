@@ -2,6 +2,31 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "save-ordinary-member-sharing-retry",
+      "responsibility": "#1553 transient ordinary payload sharing during Save: released lock retries before archive entry creation; exhausted sharing leaves no archive or staging files.",
+      "excludes": "Load admission, whole large-world journey, disk exhaustion, post-open changes, and performance qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReadStreams.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_TransientOrdinaryMemberSharingPreservesSaveOutcome"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-large-ordinary-member-streaming",
       "responsibility": "#1553 ordinary Save producer reads and hashes one large durable member without a whole-member allocation.",
       "excludes": "No large-load admission, large semantic JSON, ZIP64 or next-turn qualification.",
