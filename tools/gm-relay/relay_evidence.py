@@ -11,6 +11,7 @@ import json
 import secrets
 from typing import BinaryIO
 
+_MAX_COMMAND_BYTES = 4096
 _MAX_RECORD_BYTES = 1024 * 1024  # Detached record format, not a save-file limit.
 _PAGE_PREFIX = b'{"section":"history","records":['
 _PAGE_SUFFIX = b'],"next":'
@@ -48,7 +49,11 @@ def _invalid_constant(_):
 
 
 def _exact_id(value):
-    return isinstance(value, str) and bool(value) and value == value.strip()
+    # Match the receipt's .NET Trim rule, which excludes U+001C–U+001F.
+    def space(char):
+        return char.isspace() and not "\x1c" <= char <= "\x1f"
+
+    return isinstance(value, str) and bool(value) and not (space(value[0]) or space(value[-1]))
 
 
 class HistoryPager:
@@ -108,6 +113,30 @@ class HistoryPager:
         self._key = b""
         if source is not None:
             source.close()
+
+    def command(self, data: bytes) -> bytes:
+        """Handle one complete local read frame; the caller selects the role."""
+        self._ensure_open()
+        if type(data) is not bytes or not 0 < len(data) <= _MAX_COMMAND_BYTES:
+            raise EvidenceError("invalid_command")
+        try:
+            value = json.loads(data.decode("utf-8"), object_pairs_hook=_unique_object,
+                               parse_constant=_invalid_constant)
+        except (ValueError, RecursionError) as ex:
+            raise EvidenceError("invalid_command") from ex
+        if not isinstance(value, dict):
+            raise EvidenceError("invalid_command")
+        kind = value.get("command")
+        if kind == "next" and value.keys() == {"command", "cursor"}:
+            return self.next(value["cursor"])
+        short_open = {"command", "section", "turn"}
+        exact_open = short_open | {"sessionId", "requestId"}
+        if (kind != "open" or value.keys() not in (short_open, exact_open)
+                or value.get("section") != "history" or type(value.get("turn")) is not int):
+            raise EvidenceError("invalid_command")
+        if value.keys() == exact_open and not (_exact_id(value["sessionId"]) and _exact_id(value["requestId"])):
+            raise EvidenceError("invalid_command")
+        return self.open_at(value["turn"], session=value.get("sessionId"), request=value.get("requestId"))
 
     def open_at(self, turn: int, *, session: str | None = None,
                 request: str | None = None) -> bytes:

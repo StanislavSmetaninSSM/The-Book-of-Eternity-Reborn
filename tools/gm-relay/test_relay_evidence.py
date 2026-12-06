@@ -152,6 +152,51 @@ class HistoryPagerTests(unittest.TestCase):
         with self.assertRaisesRegex(EvidenceError, "invalid_history"):
             self.pager(source_rows[0] * 2)
 
+    def test_identity_whitespace_matches_receipt_validation(self):
+        def with_session(session):
+            return (json.dumps(dict(turn=1, sessionId=session, requestId="r")) + "\n").encode()
+        exact = "\x1cfirst\x1f"
+        pager, _ = self.pager(with_session(exact))
+        result = pager.open_at(1, session=exact, request="r")
+        self.assertEqual(exact, json.loads(result)["records"][0]["sessionId"])
+        with self.assertRaisesRegex(EvidenceError, "invalid_history"):
+            self.pager(with_session("\u00a0first"))
+
+    def test_local_commands_return_the_same_bound_pages_for_both_roles(self):
+        source = record(8, "я" * 80) + record(19, "🌲" * 50)
+        gm, _ = self.pager(source, role="gm")
+        reviewer, _ = self.pager(source)
+        request = b'{"command":"open","section":"history","turn":8,"sessionId":"s","requestId":"r"}'
+        gm_page = gm.command(request)
+        review_page = reviewer.command(request)
+        self.assertEqual(gm.open_at(8, session="s", request="r"), gm_page)
+        self.assertEqual(reviewer.open_at(8, session="s", request="r"), review_page)
+        gm_cursor = json.loads(gm_page)["next"]
+        continuation = json.dumps(dict(command="next", cursor=gm_cursor)).encode()
+        self.assertEqual(19, json.loads(gm.command(continuation))["records"][0]["turn"])
+        with self.assertRaisesRegex(EvidenceError, "invalid_cursor"):
+            reviewer.command(continuation)
+
+    def test_commands_refuse_unknown_fields_roles_and_paths_without_reading(self):
+        pager, source = self.pager(record(1))
+        commands = (
+            b'{"command":"open","section":"../game_state","turn":1}',
+            b'{"command":"open","section":"history","turn":1,"role":"gm"}',
+            b'{"command":"open","section":"history","turn":1,"path":"config.json"}',
+            b'{"command":"open","section":"history","turn":1,"sessionId":"s"}',
+            b'{"command":"open","section":"history","turn":true}',
+            b'{"command":"open","section":"history","turn":1,"turn":2}',
+            b'{"command":"next","cursor":"x"}\n{"command":"close"}',
+            b'{"command":"verdict","verdict":"pass"}',
+            b'{"command":"close"}',
+            b' ' * 4097,
+        )
+        for command in commands:
+            with self.subTest(command=command[:200]):
+                with self.assertRaisesRegex(EvidenceError, "invalid_command"):
+                    pager.command(command)
+        self.assertEqual([], source.reads)
+
     def test_rejects_ambiguous_and_incomplete_history(self):
         for data in (record(1) + record(1), b'{"turn":2}\n', record(1)[:-1]):
             with self.assertRaisesRegex(EvidenceError, "invalid_history"):

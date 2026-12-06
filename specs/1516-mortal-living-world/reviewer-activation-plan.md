@@ -320,3 +320,12 @@ sorted anchors differ. The .NET-generated fixture and 10/10 direct Python
 cases passed. The 28,648,908-byte source still produced identical page sizes;
 digest plus index took 0.240 s and process peak was 17,420 KiB, component only.
 The production snapshot and transport wiring are still required.
+
+The local pager command decoder now accepts only `open` for the history
+section (turn, with optional exact session/request pair) and `next` for its
+opaque cursor. Neither the role, a file path, settlement nor a verdict can be
+supplied by a command. The trusted caller still chooses the correct active
+pager. The component returned byte-identical pages through direct and framed
+calls for each role, refused the other role's cursor, and opened no records for
+invalid frames. The bounded standalone Python selection passed 13/13; no
+terminal, worker registration, or model dispatch is enabled by this checkpoint.
