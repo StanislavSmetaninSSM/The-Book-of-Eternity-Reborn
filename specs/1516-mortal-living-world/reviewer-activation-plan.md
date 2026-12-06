@@ -205,3 +205,70 @@ unread tail is never silently accepted. Before tuning defaults, separately
 record actual GM paste, per-file witness/request/response and reviewer evidence
 sizes, CPU and peak RSS on the same mature game, then run a capacity control
 with decisive evidence late in the packet. No limits or product code changed.
+
+### T024 on-demand evidence pages through the same bridge (draft)
+
+The player's direction is selective navigation, not a sequential transfer that
+the reviewer must reconstruct. Use two local, verdict-role-only operations
+(names illustrative): `evidence open <section> [anchor]` and
+`evidence next <cursor>`. An anchor is a typed turn or domain identifier, never
+a host file path. The first request may start deep in the history directly.
+Reply with complete records inside a serialized-byte budget and a continuation
+cursor (or explicit end). Do not use the GM applier or add a provider API.
+Existing helper transfer IDs and exact offsets are a precedent for correlation,
+not an implementation of selective reads: the helper currently serializes the
+entire outgoing payload. Do not reproduce that materialization or paste
+requirement on the reviewer path.
+
+Freeze the detached evidence per owner/generation/request/attempt. Bind cursors
+to that scope, the evidence digest, section and position; repair and owner
+retirement invalidate them. Keep a compact initial request for narrative,
+review rubric, section directory and required-current evidence coordinates.
+Track pages delivered for this attempt. The client must validate cited quotes,
+pointers and values against the bound evidence and reject a verdict that omits
+required current-turn coverage. Historical pages are available on demand, not
+declared reviewed merely because a section was listed. If a claim cannot be
+resolved with available evidence, the enabled review cannot accept the turn.
+Missing/stale cursors and records that cannot fit a page return typed refusals;
+no silent skipping or accepted-turn fallback.
+
+Prototype (not connected to game or relay): indexed a 28,648,908-byte detached
+history of 10,000 game-format synthetic receipts once, then selected turn 9,500
+at byte 27,213,040 without walking earlier pages. First and next complete page
+each took 11,990 UTF-8 bytes; the last response was 1,628 bytes, under the
+32,768-byte prototype budget. Proved exact continuation and EOF, repeat
+stability, sparse turn identifiers, stale attempt, invalid section/offset,
+changed record bytes, oversized record and refusal of unserved citations or
+unserved required-current evidence. This is an access-path test, not a model
+comprehension, acceptance gate, memory-budget or live bridge result.
+
+For implementation, index immutable source data once per bound snapshot using
+the existing operation lifetime, preserving fresh turn/ownership checks. Do not
+add a global cross-turn cache. Measure producer and late-page reader separately:
+a small page is not a performance win if capturing it still reserializes the
+entire history at each request. First live capacity case requires a genuine
+reviewer to seek to a late decisive record, quote its exact pointer/value without
+answer hints, and reject a stale cursor after same-request repair. Also show
+one accepted turn and no duplicate receipt. No menu or runtime change here.
+
+### GM reuse and the 1 GiB campaign boundary
+
+The ordinary GM already chooses files by task, but `Read-BoeJson` reads,
+hashes, decodes and parses a selected JSON file whole. Sending its already
+serialized response in 32 KiB chunks does not bound reader memory. A shared
+read-only domain page reader could therefore support both roles for growing
+collections, starting with living-world history. Keep different authority:
+the GM retains existing current-turn reads and validated publication; the
+reviewer gets only detached evidence for this attempt and a verdict sink.
+Do not graft either role onto the other's scope. No change to write semantics.
+
+Separately, main and the pinned live branch have Save/Load reader budgets of
+512 MiB total expanded and 64 MiB for a general archive entry (some entries
+have tighter limits). A 1 GiB directory is not a 1 GiB expanded save, but if a
+real archive payload exceeds the expanded budget, pagination of GM reads alone
+cannot make that save loadable. Scope this as a separate large-campaign
+qualification: demonstrate late selective reads by both roles, then actual
+Save, fresh Load and accepted next turn on one large synthetic world with
+bounded memory. Treat entry/total budgets, per-file materialization and possible
+segmented storage as separate decisions. Do not claim 1 GiB support from the
+28.6 MB prototype or lift archive guards in this change.
