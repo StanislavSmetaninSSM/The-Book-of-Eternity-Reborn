@@ -50,7 +50,7 @@ class HistoryPagerTests(unittest.TestCase):
 
     def test_tokens_do_not_cross_role_attempt_or_close(self):
         data = record(30, "я" * 80) + record(44, "я" * 80)
-        old, _ = self.pager(data)
+        old, old_source = self.pager(data)
         gm, _ = self.pager(data, role="gm")
         repaired, _ = self.pager(data, attempt=2)
         cursor = json.loads(old.open_at(30))["next"]
@@ -60,6 +60,7 @@ class HistoryPagerTests(unittest.TestCase):
         with self.assertRaisesRegex(EvidenceError, "invalid_cursor"):
             old.next(cursor + "x")
         old.close()
+        self.assertTrue(old_source.closed)
         with self.assertRaisesRegex(EvidenceError, "closed"):
             old.next(cursor)
         self.assertEqual(44, json.loads(gm.open_at(44))["records"][0]["turn"])
@@ -80,6 +81,56 @@ class HistoryPagerTests(unittest.TestCase):
             pager.open_at(1)
         self.assertEqual([], source.reads)
         self.assertEqual(7, json.loads(pager.open_at(7))["records"][0]["turn"])
+
+    def test_eof_suffix_can_fit_even_when_a_continuation_page_cannot(self):
+        first = b'{"turn":1,"text":"' + b"a" * 55 + b'"}\n'
+        last = b'{"turn":2}\n'
+        expected = b'{"section":"history","records":[' + first[:-1] + b"," + last[:-1] + b'],"next":null}\n'
+        self.assertGreater(len(expected), 128)
+        for budget in (len(expected), len(expected) + 1):
+            pager, source = self.pager(first + last, budget=budget)
+            self.assertEqual(expected, pager.open_at(1))
+            self.assertEqual([(0, len(first)), (len(first), len(last))], source.reads)
+        pager, source = self.pager(first + last, budget=len(expected) - 1)
+        with self.assertRaisesRegex(EvidenceError, "record_too_large"):
+            pager.open_at(1)
+        self.assertEqual([], source.reads)
+
+    def test_continuation_budget_is_exact_in_utf8_bytes(self):
+        first, last = record(1, "я" * 90), record(2, "🌲" * 90)
+        probe, _ = self.pager(first + last, budget=400)
+        page_size = len(probe.open_at(1))
+        for budget in (page_size, page_size + 1):
+            pager, source = self.pager(first + last, budget=budget)
+            wire = pager.open_at(1)
+            reply = json.loads(wire)
+            self.assertEqual(page_size, len(wire))
+            expected = b'{"section":"history","records":[' + first[:-1] + b'],"next":"' + reply["next"].encode() + b'"}\n'
+            self.assertEqual(expected, wire)
+            self.assertEqual([(0, len(first))], source.reads)
+        pager, source = self.pager(first + last, budget=page_size - 1)
+        with self.assertRaisesRegex(EvidenceError, "record_too_large"):
+            pager.open_at(1)
+        self.assertEqual([], source.reads)
+
+    def test_preserves_exact_multibyte_bytes_and_returns_no_partial_page(self):
+        first, second = record(9, "Лес 🌲"), record(19, "дорога")
+        pager, source = self.pager(first + second)
+        expected = b'{"section":"history","records":[' + first[:-1] + b"," + second[:-1] + b'],"next":null}\n'
+        self.assertEqual(expected, pager.open_at(9))
+        source.seek(len(first) + second.index("дорога".encode()))
+        source.write("Д".encode())
+        with self.assertRaisesRegex(EvidenceError, "changed_evidence"):
+            pager.open_at(9)
+
+    def test_failed_index_leaves_source_with_the_caller(self):
+        invalid = (b'{"turn":1,"turn":2}\n', b'{"turn":1,"text":"\xff"}\n')
+        scope = EvidenceScope("reviewer", "owner-1", 2, "request-41", 1)
+        for data in invalid:
+            with TrackedFile(data) as source:
+                with self.assertRaisesRegex(EvidenceError, "invalid_history"):
+                    HistoryPager(source, scope, hashlib.sha256(data).hexdigest())
+                self.assertFalse(source.closed)
 
     def test_rejects_ambiguous_and_incomplete_history(self):
         for data in (record(1) + record(1), record(12) + record(2), record(1)[:-1]):

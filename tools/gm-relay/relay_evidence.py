@@ -128,27 +128,32 @@ class HistoryPager:
         raw = position.to_bytes(8, "big")
         return (raw + hmac.digest(self._key, raw, "sha256")).hex()
 
-    def _read_page(self, position: int) -> bytes:
-        # Fixed-length quoted cursor; reserve its wire bytes without encoding or
-        # rereading any unselected record. At EOF null takes only four bytes.
-        start = position
+    def _read_page(self, start: int) -> bytes:
+        # Rows are contiguous; each comma replaces one LF and the final LF is
+        # omitted. Test the complete EOF suffix in O(1), since null is shorter
+        # than a quoted cursor. Otherwise every legal prefix needs a cursor.
         used = len(_PAGE_PREFIX) + len(_PAGE_SUFFIX) + len(b"}\n")
+        last = self._records[-1]
+        suffix_bytes = last.offset + last.size - self._records[start].offset - 1
+        if used + suffix_bytes + 4 <= self._budget:
+            end = len(self._records)
+        else:
+            end = start
+            for position in range(start, len(self._records)):
+                used += self._records[position].size - 1 + (position != start)
+                if used + 82 > self._budget:
+                    break
+                end = position + 1
+        if end == start:
+            raise EvidenceError("record_too_large")
         rows = []
-        while position < len(self._records):
+        for position in range(start, end):
             rec = self._records[position]
-            row_bytes = rec.size - 1 + (position != start)
-            next_bytes = 4 if position + 1 == len(self._records) else 82
-            if used + row_bytes + next_bytes > self._budget:
-                if not rows:
-                    raise EvidenceError("record_too_large")
-                break
             self._source.seek(rec.offset)
             raw = self._source.read(rec.size)
             if len(raw) != rec.size or sha256(raw).digest() != rec.digest:
                 raise EvidenceError("changed_evidence")
             rows.append(raw[:-1])
-            used += row_bytes
-            position += 1
-        next_field = (b'null' if position == len(self._records)
-                      else b'"' + self._cursor(position).encode("ascii") + b'"')
+        next_field = (b'null' if end == len(self._records)
+                      else b'"' + self._cursor(end).encode("ascii") + b'"')
         return b''.join((_PAGE_PREFIX, b','.join(rows), _PAGE_SUFFIX, next_field, b'}\n'))

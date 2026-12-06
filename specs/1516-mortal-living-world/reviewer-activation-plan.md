@@ -300,3 +300,12 @@ bytes for late turn 9500, continuation and EOF. One index build took 0.178 s;
 those three lookups with JSON assertions took 0.0011 s, process peak 14,944 KiB.
 Expected digest in this measurement was computed separately before timing;
 this is not a production freeze, end-to-end memory, or relay performance claim.
+
+Independent component review caught an exact budget edge: the complete EOF
+suffix can fit with `null` even when the first row plus a cursor does not. The
+new regression reproduced the refusal. The reader now computes the remaining
+suffix size from two indexed offsets, then reads only the chosen records.
+The bounded Python component selection passed 9/9, including byte-exact
+Unicode, boundaries around both cursor and EOF, mutation in the second record,
+invalid JSON, and stream ownership. This standalone Python selection does not
+replace a catalog-owned production relay integration case.
