@@ -33,7 +33,7 @@ class HistoryPagerTests(unittest.TestCase):
     def test_late_exact_lookup_and_continuation_read_only_selected_records(self):
         early = b"".join(record(i) for i in range(1, 4500))
         tail = [record(i, "лес" * 15) for i in [7100, 7200, 9900]]
-        pager, source = self.pager(early + b"".join(tail), budget=300)
+        pager, source = self.pager(early + b"".join(tail), budget=325)
         first_wire = pager.open_at(7100)
         first = json.loads(first_wire)
         self.assertEqual([7100], [entry["turn"] for entry in first["records"]])
@@ -43,13 +43,13 @@ class HistoryPagerTests(unittest.TestCase):
         last = json.loads(pager.next(second["next"]))
         self.assertEqual(9900, last["records"][0]["turn"])
         self.assertIsNone(last["next"])
-        self.assertLessEqual(len(first_wire), 300)
+        self.assertLessEqual(len(first_wire), 325)
         self.assertEqual(first_wire, pager.open_at(7100))
         with self.assertRaisesRegex(EvidenceError, "unknown_anchor"):
             pager.open_at(7101)
 
     def test_tokens_do_not_cross_role_attempt_or_close(self):
-        data = record(30, "я" * 80) + record(44, "я" * 80)
+        data = record(30, "я" * 70) + record(44, "я" * 70)
         old, old_source = self.pager(data)
         gm, _ = self.pager(data, role="gm")
         repaired, _ = self.pager(data, attempt=2)
@@ -85,7 +85,7 @@ class HistoryPagerTests(unittest.TestCase):
     def test_eof_suffix_can_fit_even_when_a_continuation_page_cannot(self):
         first = record(1, "a" * 55)
         last = record(2, "")
-        expected = b'{"section":"history","records":[' + first[:-1] + b"," + last[:-1] + b'],"next":null}\n'
+        expected = b'{"section":"history","firstOrdinal":0,"records":[' + first[:-1] + b"," + last[:-1] + b'],"next":null}\n'
         self.assertGreater(len(expected), 128)
         for budget in (len(expected), len(expected) + 1):
             pager, source = self.pager(first + last, budget=budget)
@@ -105,7 +105,7 @@ class HistoryPagerTests(unittest.TestCase):
             wire = pager.open_at(1)
             reply = json.loads(wire)
             self.assertEqual(page_size, len(wire))
-            expected = b'{"section":"history","records":[' + first[:-1] + b'],"next":"' + reply["next"].encode() + b'"}\n'
+            expected = b'{"section":"history","firstOrdinal":0,"records":[' + first[:-1] + b'],"next":"' + reply["next"].encode() + b'"}\n'
             self.assertEqual(expected, wire)
             self.assertEqual([(0, len(first))], source.reads)
         pager, source = self.pager(first + last, budget=page_size - 1)
@@ -116,7 +116,7 @@ class HistoryPagerTests(unittest.TestCase):
     def test_preserves_exact_multibyte_bytes_and_returns_no_partial_page(self):
         first, second = record(9, "Лес 🌲"), record(19, "дорога")
         pager, source = self.pager(first + second)
-        expected = b'{"section":"history","records":[' + first[:-1] + b"," + second[:-1] + b'],"next":null}\n'
+        expected = b'{"section":"history","firstOrdinal":0,"records":[' + first[:-1] + b"," + second[:-1] + b'],"next":null}\n'
         self.assertEqual(expected, pager.open_at(9))
         source.seek(len(first) + second.index("дорога".encode()))
         source.write("Д".encode())
@@ -163,7 +163,7 @@ class HistoryPagerTests(unittest.TestCase):
             self.pager(with_session("\u00a0first"))
 
     def test_local_commands_return_the_same_bound_pages_for_both_roles(self):
-        source = record(8, "я" * 80) + record(19, "🌲" * 50)
+        source = record(8, "я" * 70) + record(19, "🌲" * 50)
         gm, _ = self.pager(source, role="gm")
         reviewer, _ = self.pager(source)
         request = b'{"command":"open","section":"history","turn":8,"sessionId":"s","requestId":"r"}'
@@ -176,6 +176,26 @@ class HistoryPagerTests(unittest.TestCase):
         self.assertEqual(19, json.loads(gm.command(continuation))["records"][0]["turn"])
         with self.assertRaisesRegex(EvidenceError, "invalid_cursor"):
             reviewer.command(continuation)
+
+    def test_ordinal_command_addresses_receipt_even_with_long_exact_identity(self):
+        def receipt(session, request):
+            return (json.dumps(dict(sessionId=session, requestId=request, turn=8)) + "\n").encode()
+        first = receipt("first-" + "a" * 4200, "a")
+        last = receipt("second-" + "b" * 4200, "b")
+        pager, source = self.pager(first + last, budget=4600)
+        with self.assertRaisesRegex(EvidenceError, "ambiguous_anchor"):
+            pager.command(b'{"command":"open","section":"history","turn":8}')
+        begin = pager.command(b'{"command":"open","section":"history","ordinal":0}')
+        self.assertEqual(0, json.loads(begin)["firstOrdinal"])
+        cursor = json.loads(begin)["next"]
+        tail = pager.command(json.dumps(dict(command="next", cursor=cursor)).encode())
+        self.assertEqual(1, json.loads(tail)["firstOrdinal"])
+        self.assertEqual("b", json.loads(tail)["records"][0]["requestId"])
+        self.assertEqual(tail, pager.command(b'{"command":"open","section":"history","ordinal":1}'))
+        self.assertEqual([(0, len(first)), (len(first), len(last)), (len(first), len(last))], source.reads)
+        for ordinal in (-1, 2, True):
+            with self.assertRaises(EvidenceError):
+                pager.command(json.dumps(dict(command="open", section="history", ordinal=ordinal)).encode())
 
     def test_commands_refuse_unknown_fields_roles_and_paths_without_reading(self):
         pager, source = self.pager(record(1))

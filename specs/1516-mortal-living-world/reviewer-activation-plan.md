@@ -329,3 +329,12 @@ pager. The component returned byte-identical pages through direct and framed
 calls for each role, refused the other role's cursor, and opened no records for
 invalid frames. The bounded standalone Python selection passed 13/13; no
 terminal, worker registration, or model dispatch is enabled by this checkpoint.
+
+The bounded command also supports a source ordinal, a zero-based coordinate
+into this exact detached history. Each response reports `firstOrdinal` so a
+caller need not guess the pointer after seeking or following a cursor. A known
+ordinal can open a record even if the exact triple would not fit into one
+command. A turn-only lookup remains a typed ambiguity, never an arbitrary
+pick. In production the section directory must expose useful ordinals or
+lookup hints, without treating them as reviewed records or authority. The
+standalone component selection passed 14/14.

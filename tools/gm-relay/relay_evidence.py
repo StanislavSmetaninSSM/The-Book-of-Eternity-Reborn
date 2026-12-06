@@ -13,7 +13,6 @@ from typing import BinaryIO
 
 _MAX_COMMAND_BYTES = 4096
 _MAX_RECORD_BYTES = 1024 * 1024  # Detached record format, not a save-file limit.
-_PAGE_PREFIX = b'{"section":"history","records":['
 _PAGE_SUFFIX = b'],"next":'
 
 
@@ -129,6 +128,11 @@ class HistoryPager:
         kind = value.get("command")
         if kind == "next" and value.keys() == {"command", "cursor"}:
             return self.next(value["cursor"])
+        if kind == "open" and value.get("section") == "history" and value.keys() == {"command", "section", "ordinal"}:
+            ordinal = value["ordinal"]
+            if type(ordinal) is not int or not 0 <= ordinal < len(self._records):
+                raise EvidenceError("unknown_anchor")
+            return self._read_page(ordinal)
         short_open = {"command", "section", "turn"}
         exact_open = short_open | {"sessionId", "requestId"}
         if (kind != "open" or value.keys() not in (short_open, exact_open)
@@ -178,7 +182,8 @@ class HistoryPager:
         # Rows are contiguous; each comma replaces one LF and the final LF is
         # omitted. Test the complete EOF suffix in O(1), since null is shorter
         # than a quoted cursor. Otherwise every legal prefix needs a cursor.
-        used = len(_PAGE_PREFIX) + len(_PAGE_SUFFIX) + len(b"}\n")
+        prefix = b'{"section":"history","firstOrdinal":' + str(start).encode("ascii") + b',"records":['
+        used = len(prefix) + len(_PAGE_SUFFIX) + len(b"}\n")
         last = self._records[-1]
         suffix_bytes = last.offset + last.size - self._records[start].offset - 1
         if used + suffix_bytes + 4 <= self._budget:
@@ -202,4 +207,4 @@ class HistoryPager:
             rows.append(raw[:-1])
         next_field = (b'null' if end == len(self._records)
                       else b'"' + self._cursor(end).encode("ascii") + b'"')
-        return b''.join((_PAGE_PREFIX, b','.join(rows), _PAGE_SUFFIX, next_field, b'}\n'))
+        return b''.join((prefix, b','.join(rows), _PAGE_SUFFIX, next_field, b'}\n'))
