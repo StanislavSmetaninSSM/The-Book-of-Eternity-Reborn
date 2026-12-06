@@ -161,3 +161,47 @@ settled story row. Turn off in browser and see zero review requests on the next
 eligible turn. Prove the same explicit control from console, pending-only refusal,
 stale-draft behavior, and Save enabled → disable → Load → remains disabled and no
 sends. Record Linux versus Windows separately.
+
+### Detached capacity probe with game-shaped history (Linux, 2026-12-06)
+
+This is a synthetic sizing and round-trip probe, not a live game or production
+relay test. The executable used the pinned game receipt builder, report admission,
+canonical fingerprint code, and audit serializer and verdict validator under SDK
+10.0.404. It used the checked-in example map (5,541 bytes), Russian quiet-window
+reports with five scope reasons, and no fabricated accepted play. Older receipts
+were built once with unique source identities and the assembled history passed
+the real history validator at each sample. The temporary console harness disabled
+only the production instrumentation wrappers and stood in for the admission
+error record type; no validator source was changed.
+
+| Prior receipts | Original on-wire audit bytes | Prototype bytes |
+| ---: | ---: | ---: |
+| 50 | 392,522 | 208,666 |
+| 250 | 1,863,137 | 943,977 |
+| 1,000 | 7,383,144 | 3,703,982 |
+| 2,500 | 18,433,152 | 9,228,988 |
+| 5,000 | 36,863,152 | 18,443,988 |
+| 10,000 | 73,723,159 | 36,873,993 |
+
+Counts are accepted-shape synthetic *receipts*, not player moves; no measurement
+from a real long campaign. The fixture covers paired history/map plus narrative;
+other mutable domains, relay framing, and a real verdict exchange are excluded.
+At each size the prototype sent one history and the exact appended record. It
+first required a byte-exact append, rejected the nonmatching full representation
+with an extra trailing byte, reconstructed the complete original/candidate audit
+documents, preserved the audit digest and accepted the same typed evidence against
+the new receipt. The original history was not summarized or removed. It added no
+cross-turn cache and did not change current ownership or canonical storage.
+5.55 s / 1,731,404 KiB max RSS was for the full multi-sample prototype process,
+including simultaneously materialized original and reconstructed packets, not
+for a single game turn, not a production memory budget or a speedup claim.
+
+An append representation roughly halves the history-dominated case but still
+grows indefinitely. It is not a recommendation to reconstruct and paste the
+whole world, raise a limit blindly, or require the model to reconstruct bytes.
+For the runtime design, test bounded reads of detached, digest-bound evidence by
+the reviewer, so necessary old evidence is still available on demand and an
+unread tail is never silently accepted. Before tuning defaults, separately
+record actual GM paste, per-file witness/request/response and reviewer evidence
+sizes, CPU and peak RSS on the same mature game, then run a capacity control
+with decisive evidence late in the packet. No limits or product code changed.
