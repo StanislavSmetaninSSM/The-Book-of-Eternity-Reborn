@@ -159,3 +159,12 @@ classification, 20 retries and 50 ms delay only before opening the ZIP entry.
 Path and active lease are rechecked on each attempt; no read, successful
 output or completion is retried. Metadata and original physical routes do
 not opt in. Verification against this change is pending.
+
+Focused Linux verification GREEN on exactly 4a795ab1 after fresh serial build
+(2:22.22, 0 errors): 3/3 official cases, 16.637 s runner time, no skips or
+duplicates, owned cleanup complete. Large payload retains exact length and
+hash with bounded allocation. A lock that clears permits Save; an exhausted
+lock refuses without a published archive or leftover staging. Independent
+source re-review found no blocker for the bounded retry fix. No Windows,
+post-open shrink, representative many-member timing, ZIP64 admission or
+Save → cold Load → next-turn result is claimed. Raw diagnostics are local.
