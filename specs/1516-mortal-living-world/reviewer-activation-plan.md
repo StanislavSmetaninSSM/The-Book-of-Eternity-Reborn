@@ -272,3 +272,31 @@ Save, fresh Load and accepted next turn on one large synthetic world with
 bounded memory. Treat entry/total budgets, per-file materialization and possible
 segmented storage as separate decisions. Do not claim 1 GiB support from the
 28.6 MB prototype or lift archive guards in this change.
+
+#### T024a: shared read-only history pager, first implementation block
+
+Keep the pager under `tools/gm-relay`. This block accepts only a trusted
+producer's detached JSON-lines history handle and exact expected digest, never a
+path supplied by either role. Expose exact-turn open and opaque next; same response
+format for both roles, separate pager lifetimes (even for identical history).
+Each owner/generation/request/attempt/role gets a new pager; closing that owner
+must close the pager, and a repair must not reuse the instance. This block does
+not yet wire that lifecycle to the relay or advertise these commands to the GM.
+
+Index ordered turn numbers, offsets, sizes and exact record hashes only once per
+immutable evidence segment. No global or cross-attempt cache, no retained record
+bodies or full JSON response. Binary-search the index, pack complete original
+UTF-8 records into bounded wire bytes, hash selected bytes again. No operation
+advances or accepts a turn. The authoritative source freeze, close barrier,
+mandatory review coverage and raw verdict validation belong to later wiring;
+the pager's handle and digest are not authority to publish any game result.
+Test direct late selection, next/EOF, stale scopes, mutation and wire boundaries
+before integration; then test actual terminal ownership, GM/reviewer route
+separation and a model-authored late lookup on Linux.
+
+Local Linux component run: 5/5 pager cases passed; the retained synthetic
+10,000-receipt corpus (28,648,908 bytes) yielded 31,650 / 31,650 / 2,914 wire
+bytes for late turn 9500, continuation and EOF. One index build took 0.178 s;
+those three lookups with JSON assertions took 0.0011 s, process peak 14,944 KiB.
+Expected digest in this measurement was computed separately before timing;
+this is not a production freeze, end-to-end memory, or relay performance claim.
