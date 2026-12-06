@@ -8,7 +8,7 @@ from relay_evidence import EvidenceError, EvidenceScope, HistoryPager
 
 
 def record(turn, text="город открыт"):
-    return (json.dumps({"turn": turn, "text": text}, ensure_ascii=False) + "\n").encode()
+    return (json.dumps({"turn": turn, "sessionId": "s", "requestId": "r", "text": text}, ensure_ascii=False) + "\n").encode()
 
 
 class TrackedFile(io.BytesIO):
@@ -33,7 +33,7 @@ class HistoryPagerTests(unittest.TestCase):
     def test_late_exact_lookup_and_continuation_read_only_selected_records(self):
         early = b"".join(record(i) for i in range(1, 4500))
         tail = [record(i, "лес" * 15) for i in [7100, 7200, 9900]]
-        pager, source = self.pager(early + b"".join(tail), budget=250)
+        pager, source = self.pager(early + b"".join(tail), budget=300)
         first_wire = pager.open_at(7100)
         first = json.loads(first_wire)
         self.assertEqual([7100], [entry["turn"] for entry in first["records"]])
@@ -43,7 +43,7 @@ class HistoryPagerTests(unittest.TestCase):
         last = json.loads(pager.next(second["next"]))
         self.assertEqual(9900, last["records"][0]["turn"])
         self.assertIsNone(last["next"])
-        self.assertLessEqual(len(first_wire), 250)
+        self.assertLessEqual(len(first_wire), 300)
         self.assertEqual(first_wire, pager.open_at(7100))
         with self.assertRaisesRegex(EvidenceError, "unknown_anchor"):
             pager.open_at(7101)
@@ -83,8 +83,8 @@ class HistoryPagerTests(unittest.TestCase):
         self.assertEqual(7, json.loads(pager.open_at(7))["records"][0]["turn"])
 
     def test_eof_suffix_can_fit_even_when_a_continuation_page_cannot(self):
-        first = b'{"turn":1,"text":"' + b"a" * 55 + b'"}\n'
-        last = b'{"turn":2}\n'
+        first = record(1, "a" * 55)
+        last = record(2, "")
         expected = b'{"section":"history","records":[' + first[:-1] + b"," + last[:-1] + b'],"next":null}\n'
         self.assertGreater(len(expected), 128)
         for budget in (len(expected), len(expected) + 1):
@@ -132,8 +132,28 @@ class HistoryPagerTests(unittest.TestCase):
                     HistoryPager(source, scope, hashlib.sha256(data).hexdigest())
                 self.assertFalse(source.closed)
 
+    def test_exact_receipt_anchors_keep_source_order_even_when_turns_repeat(self):
+        def receipt(session, request, turn):
+            return (json.dumps(dict(sessionId=session, requestId=request, turn=turn)) + "\n").encode()
+
+        source_rows = [
+            receipt("first", "request-a", 12), receipt("new", "request-b", 12),
+            receipt("new", "request-zero", 0), receipt("new", "another", 12),
+        ]
+        pager, _ = self.pager(b"".join(source_rows), budget=512)
+        with self.assertRaisesRegex(EvidenceError, "ambiguous_anchor"):
+            pager.open_at(12)
+        page = json.loads(pager.open_at(12, session="new", request="request-b"))
+        self.assertEqual(["request-b", "request-zero", "another"], [r["requestId"] for r in page["records"]])
+        self.assertIsNone(page["next"])
+        self.assertEqual("request-zero", json.loads(pager.open_at(0))["records"][0]["requestId"])
+        with self.assertRaisesRegex(EvidenceError, "unknown_anchor"):
+            pager.open_at(12, session="new", request="request-a")
+        with self.assertRaisesRegex(EvidenceError, "invalid_history"):
+            self.pager(source_rows[0] * 2)
+
     def test_rejects_ambiguous_and_incomplete_history(self):
-        for data in (record(1) + record(1), record(12) + record(2), record(1)[:-1]):
+        for data in (record(1) + record(1), b'{"turn":2}\n', record(1)[:-1]):
             with self.assertRaisesRegex(EvidenceError, "invalid_history"):
                 self.pager(data)
 

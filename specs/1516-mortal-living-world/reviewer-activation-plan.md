@@ -283,7 +283,7 @@ Each owner/generation/request/attempt/role gets a new pager; closing that owner
 must close the pager, and a repair must not reuse the instance. This block does
 not yet wire that lifecycle to the relay or advertise these commands to the GM.
 
-Index ordered turn numbers, offsets, sizes and exact record hashes only once per
+Index receipt identities, source ordinals, offsets, sizes and exact hashes once per
 immutable evidence segment. No global or cross-attempt cache, no retained record
 bodies or full JSON response. Binary-search the index, pack complete original
 UTF-8 records into bounded wire bytes, hash selected bytes again. No operation
@@ -309,3 +309,14 @@ The bounded Python component selection passed 9/9, including byte-exact
 Unicode, boundaries around both cursor and EOF, mutation in the second record,
 invalid JSON, and stream ownership. This standalone Python selection does not
 replace a catalog-owned production relay integration case.
+
+The actual receipt builder and current history validator accept two receipts
+with turn 12 under distinct session/request identities, and accept turn 0.
+The isolated .NET probe reproduced both; the earlier strictly increasing
+turn-only pager rejected that valid fixture. Anchors now use the exact
+`(turn, sessionId, requestId)` triple, or a turn number if it is unambiguous.
+Paging retains original source order, including when the ordinal index and
+sorted anchors differ. The .NET-generated fixture and 10/10 direct Python
+cases passed. The 28,648,908-byte source still produced identical page sizes;
+digest plus index took 0.240 s and process peak was 17,420 KiB, component only.
+The production snapshot and transport wiring are still required.

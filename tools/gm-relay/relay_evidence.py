@@ -47,6 +47,10 @@ def _invalid_constant(_):
     raise EvidenceError("invalid_history")
 
 
+def _exact_id(value):
+    return isinstance(value, str) and bool(value) and value == value.strip()
+
+
 class HistoryPager:
     """One sequential-command pager per role/owner/request/attempt.
 
@@ -62,7 +66,7 @@ class HistoryPager:
                 or type(page_bytes) is not int or not 128 <= page_bytes <= _MAX_RECORD_BYTES):
             raise EvidenceError("invalid_scope_or_budget")
         self._records: list[_Record] = []
-        self._turns: list[int] = []
+        self._anchors: list[tuple[int, str, str, int]] = []
         self._budget = page_bytes
         source.seek(0)
         digest = sha256()
@@ -79,13 +83,19 @@ class HistoryPager:
             except (ValueError, RecursionError) as ex:
                 raise EvidenceError("invalid_history") from ex
             turn = obj.get("turn") if isinstance(obj, dict) else None
-            if type(turn) is not int or turn <= 0 or (self._turns and self._turns[-1] >= turn):
+            session = obj.get("sessionId") if isinstance(obj, dict) else None
+            request = obj.get("requestId") if isinstance(obj, dict) else None
+            if type(turn) is not int or not 0 <= turn <= 2147483647 or not _exact_id(session) or not _exact_id(request):
                 raise EvidenceError("invalid_history")
-            self._turns.append(turn)
+            self._anchors.append((turn, session, request, len(self._records)))
             self._records.append(_Record(offset, len(raw), sha256(raw).digest()))
             digest.update(raw)
         if digest.hexdigest() != expected_digest:
             raise EvidenceError("wrong_snapshot")
+        self._anchors.sort()
+        if any(self._anchors[i - 1][:3] == self._anchors[i][:3]
+               for i in range(1, len(self._anchors))):
+            raise EvidenceError("invalid_history")
         context = json.dumps((*astuple(scope), "history", expected_digest),
                              ensure_ascii=True, separators=(",", ":")).encode("ascii")
         self._key = hmac.digest(secrets.token_bytes(32), context, "sha256")
@@ -94,19 +104,26 @@ class HistoryPager:
     def close(self):
         source, self._source = self._source, None
         self._records.clear()
-        self._turns.clear()
+        self._anchors.clear()
         self._key = b""
         if source is not None:
             source.close()
 
-    def open_at(self, turn: int) -> bytes:
+    def open_at(self, turn: int, *, session: str | None = None,
+                request: str | None = None) -> bytes:
         self._ensure_open()
-        if type(turn) is not int:
+        if type(turn) is not int or not 0 <= turn <= 2147483647:
             raise EvidenceError("unknown_anchor")
-        ix = bisect_left(self._turns, turn)
-        if ix == len(self._turns) or self._turns[ix] != turn:
+        by_turn_only = session is None and request is None
+        if not by_turn_only and (not _exact_id(session) or not _exact_id(request)):
             raise EvidenceError("unknown_anchor")
-        return self._read_page(ix)
+        anchor = (turn,) if by_turn_only else (turn, session, request)
+        ix = bisect_left(self._anchors, anchor)
+        if ix == len(self._anchors) or self._anchors[ix][:len(anchor)] != anchor:
+            raise EvidenceError("unknown_anchor")
+        if by_turn_only and ix + 1 < len(self._anchors) and self._anchors[ix + 1][0] == turn:
+            raise EvidenceError("ambiguous_anchor")
+        return self._read_page(self._anchors[ix][3])
 
     def next(self, cursor: str) -> bytes:
         self._ensure_open()
