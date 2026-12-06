@@ -338,3 +338,36 @@ command. A turn-only lookup remains a typed ambiguity, never an arbitrary
 pick. In production the section directory must expose useful ordinals or
 lookup hints, without treating them as reviewed records or authority. The
 standalone component selection passed 14/14.
+
+#### T024b: next production join and gates
+
+1. Capture detached receipt records from the ordinary application's verified
+   `MortalLivingWorldPublication.DetachAuditSliceAsync` data, bound to the
+   current signed generation/request and fresh readback. Keep original and
+   candidate history identities and ordinal-to-pointer mapping distinct even if
+   their bytes match. Reuse the already validated receipt DATA when exact
+   content identity is established; do not add another query-time parse or
+   hold canonical authority while the model reads. Preserve physical byte
+   checks at the existing acceptance fence. A missing history is not an empty
+   history or assumed coverage.
+2. Register the frozen evidence for the active role/owner/attempt in the
+   existing relay. Send only a compact directory and current required context.
+   Route a read frame to the bound pager, never to `relay-apply-response.ps1`.
+   Retire all cursors with the original owner and before admitting a repaired
+   attempt. Add an actual maintained-relay test that proves authenticated bind,
+   a late read plus next, stale cursor refusal and no GM publication from
+   review traffic. Preserve the production generic worker refusal.
+3. Bind raw review verdict and exact covered evidence to the same digest and
+   fresh engine fence. Listing a domain or reproducing a digest is not evidence
+   that its required current records were read. Do not replace the current
+   validator with an unchecked pass. Address oversized individual records by
+   defined domain subrecords rather than silent truncation. Run genuine GM and
+   independent reviewer through the bridge, then the player menu parity tests.
+   GM uses its existing read authority to acquire a separate detached snapshot;
+   it must never use a reviewer handle to mutate state.
+
+The current C# join has independent scale work before any end-to-end capacity
+claim: `MortalTurnAuditPacket` eagerly encodes both whole histories into its
+`InputJson`; the acceptance fence rereads full histories as byte arrays, and a
+generic GM helper read fully serializes a file before chunking it. The local
+pager does not eliminate any of those allocations by itself.
