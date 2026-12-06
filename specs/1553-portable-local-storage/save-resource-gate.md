@@ -151,3 +151,11 @@ yet. Restore the old filesystem-layer retry policy only until the validated
 source is open, before creating a ZIP entry. Do not replay after output starts.
 Measure typical many-member saves too: the ordinary stream runs additional
 fresh recovery checks, which cannot be removed merely to improve a benchmark.
+
+Linux sharing RED at faef0d75 reproduced the one-open regression in both live
+file-lock cases (2/2 failed the expected attempt-count assertion, complete
+cleanup). The new opt-in stream policy reuses the same native transient-open
+classification, 20 retries and 50 ms delay only before opening the ZIP entry.
+Path and active lease are rechecked on each attempt; no read, successful
+output or completion is retried. Metadata and original physical routes do
+not opt in. Verification against this change is pending.

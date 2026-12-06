@@ -603,7 +603,8 @@ public partial class SaveLoadService
         List<SaveIntegrityManifestEntry> manifestEntries)
     {
         var normalizedPath = RequireUnclaimedArchivePath(entryPath, manifestEntries);
-        await using var source = await _fs.OpenOrdinaryReadFileAsync(canonicalSnapshotLease, canonicalRelativePath)
+        await using var source = await _fs.OpenOrdinaryReadFileAsync(
+            canonicalSnapshotLease, canonicalRelativePath, retryTransientOpen: true)
             ?? throw new FileNotFoundException(
                 "Canonical save-snapshot file disappeared before verified read.", canonicalRelativePath);
         try

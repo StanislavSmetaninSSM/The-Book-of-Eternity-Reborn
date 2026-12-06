@@ -14,11 +14,15 @@ public partial class FileSystemManager
     /// <param name="cancellationToken">
     /// Cancels preparation before the file is opened.
     /// </param>
+    /// <param name="retryTransientOpen">
+    /// Preserve the ordinary byte reader's sharing-conflict retries for the open
+    /// only. Read, completion and publication are never retried here.
+    /// </param>
     /// <returns>
     /// An opened ordinary file requiring completion or abandonment, or <see langword="null"/> when the validated name is absent.
     /// </returns>
     internal async Task<OrdinaryReadFile?> OpenOrdinaryReadFileAsync(CanonicalWriteLease lease,
-        string relativePath, CancellationToken cancellationToken = default)
+        string relativePath, CancellationToken cancellationToken = default, bool retryTransientOpen = false)
     {
         EnsureValidCanonicalWriteLease(lease);
         cancellationToken.ThrowIfCancellationRequested();
@@ -27,28 +31,44 @@ public partial class FileSystemManager
             throw new InvalidOperationException("An ordinary stream cannot replace an original transaction's physical authority.");
         var expectedPath = ResolvePath(relativePath);
         var scope = new TrustedLocalFileScope([GameSessionPath]);
-        EnsureCanonicalPathStillSafe(relativePath, expectedPath);
-        if (!File.Exists(scope.ValidateFile(expectedPath))) return null;
-        await InvokeBeforeCanonicalReadOpenAsync(relativePath);
-        cancellationToken.ThrowIfCancellationRequested();
-        ResolveBackupPublicationRecovery(lease);
-        EnsureCanonicalPathStillSafe(relativePath, expectedPath);
-        // The common check rejects links and Linux special files before any open.
-        // Linux follows this implementation but its native execution remains a separate qualification.
-        FileStream? stream = null;
+        FileStream? stream;
+        for (var attempt = 0; ; attempt++)
+        {
+            if (attempt != 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                EnsureValidCanonicalWriteLease(lease);
+            }
+            EnsureCanonicalPathStillSafe(relativePath, expectedPath);
+            if (!File.Exists(scope.ValidateFile(expectedPath))) return null;
+            await InvokeBeforeCanonicalReadOpenAsync(relativePath);
+            cancellationToken.ThrowIfCancellationRequested();
+            ResolveBackupPublicationRecovery(lease);
+            EnsureCanonicalPathStillSafe(relativePath, expectedPath);
+            // The common check rejects links and Linux special files before any open.
+            try
+            {
+                stream = OpenValidatedOrdinaryFile(scope, expectedPath, asynchronous: true);
+                if (stream == null) return null;
+                break;
+            }
+            catch (Exception ex) when (retryTransientOpen && IsTransientOrdinaryReadOpenException(ex) &&
+                                       attempt < TransientFileAccessRetryCount)
+            {
+                await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
+            }
+        }
         try
         {
-            stream = OpenValidatedOrdinaryFile(scope, expectedPath, asynchronous: true);
-            if (stream == null) return null;
             if (_hooks?.AfterCanonicalReadInitialValidationAsync != null)
                 await _hooks.AfterCanonicalReadInitialValidationAsync(relativePath);
-                ObserveCanonicalRead(relativePath);
+            ObserveCanonicalRead(relativePath);
             ResolveBackupPublicationRecovery(lease);
             return new OrdinaryReadFile(this, lease, scope, relativePath, expectedPath, stream);
         }
         catch
         {
-            if (stream != null) await stream.DisposeAsync();
+            await stream.DisposeAsync();
             throw;
         }
     }
