@@ -73,6 +73,46 @@ public sealed class SaveLoadServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveGameAsync_StreamsLargeOrdinaryPayloadAndRecordsItsExactManifest()
+    {
+        const string relative = "lore/large-world.bin";
+        const long expectedLength = (72L * 1024 * 1024) + 1;
+        var path = _fs.ResolvePath(relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using (var stream = File.Create(path))
+        {
+            stream.SetLength(expectedLength - 1);
+            stream.Seek(0, SeekOrigin.End);
+            stream.WriteByte(0x71);
+        }
+        string expectedDigest;
+        using (var stream = File.OpenRead(path))
+            expectedDigest = Convert.ToHexString(await SHA256.HashDataAsync(stream));
+
+        // This category executes one isolated test. Start after source preparation
+        // so a whole-member allocation in the ordinary producer fails causally.
+        var before = GC.GetTotalAllocatedBytes(precise: true);
+        Assert.True(await _service.SaveGameAsync("large_world", "bounded producer test"));
+        var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+        Assert.True(allocated < expectedLength,
+            $"Ordinary save allocated {allocated} bytes for a {expectedLength}-byte streamed payload.");
+
+        using var archive = ZipFile.OpenRead(
+            Directory.GetFiles(_fs.ResolvePath("saves/manual_saves"), "*.zip").Single());
+        var entry = Assert.Single(archive.Entries, item => item.FullName == relative);
+        Assert.Equal(expectedLength, entry.Length);
+        await using (var source = entry.Open())
+            Assert.Equal(expectedDigest, Convert.ToHexString(await SHA256.HashDataAsync(source)));
+        var manifestEntry = Assert.Single(archive.Entries, item => item.FullName == "save_manifest.json");
+        await using var manifestStream = manifestEntry.Open();
+        using var manifest = await JsonDocument.ParseAsync(manifestStream);
+        var claim = Assert.Single(manifest.RootElement.GetProperty("entries").EnumerateArray(),
+            item => item.GetProperty("path").GetString() == relative);
+        Assert.Equal(expectedLength, claim.GetProperty("length").GetInt64());
+        Assert.Equal(expectedDigest, claim.GetProperty("sha256").GetString());
+    }
+
+    [Fact]
     public async Task SaveAndLoad_ConsolePreparationArtifactsRemainEphemeral()
     {
         var state = new StateManager(_fs, new GameSettings(), NullLogger<StateManager>.Instance);

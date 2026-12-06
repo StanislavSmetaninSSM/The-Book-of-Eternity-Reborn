@@ -84,3 +84,39 @@ The original data block changed no production source, test body, shared crash ho
 ## Ordinary create-only adapter slice — 2026-10-02
 
 [T032-A1-CREATE](plan.md#t032-a1-create--accepted-isolated-collision-main-integration) independently accepts the one ordinary identical-name collision at isolated `ee17c13d`, with exact source/evidence now imported to main. Its first create commits and second absent-before create rejects while preserving exact bytes/generation/library and cleanup. The tiny ZIP is container-valid only. No production fix, interruption/fault/malformed/resource workload or native stream-close proof is supplied. The isolated 175/10462 zero-test audit does not audit main's retained 14-case unowned scaffold. This satisfies only that bounded ordinary collision item; all separate-process recovery/large-BEFORE, full preflight/conflict/rollback-cleanup, actual v2 resource and native Windows gates above remain required before independent prerequisite acceptance and SaveGame cutover. See the [concise continuation](save-task-handoff.md).
+
+## T032-LARGE-SAVE: no arbitrary save or archive-member size ceilings (WIP)
+
+Owner decision, 2026-12-06; independent from #1516 relay page size. A correct
+save must not be rejected merely for its total size, a member's expanded
+size, or compressibility. Preserve format, topology, declared length,
+hash, and atomic active-session replacement safeguards. Temporary disk
+exhaustion must not silently truncate a successful save or replace the
+active session after a failed Load.
+
+- [ ] First slice: use the existing lease-owned ordinary read stream for
+  durable members. Fold manifest SHA-256 and exact byte count into the
+  single chunked copy, with the same path and current-lease completion
+  checks. Keep parsed soul/config/resource/mastery semantics unchanged in
+  this slice. Measurable target: actual Save of a 72 MiB + 1 opaque member
+  without allocating even one complete member, with exact archived length
+  and digests. RED data and native checks pending.
+- [ ] Review streaming extraction and admission. Preserve preflight
+  single-disk and structural checks and add correct ZIP64 handling; do not
+  merely delete the legacy 32-bit sentinels. Replace the arbitrary aggregate,
+  member and compression-ratio ceilings only on file-backed paths that
+  prove exact length while writing and do not commit partial staging.
+- [ ] Close the whole-document semantic readers separately (metadata,
+  manifest, soul, settings, resource/mastery and downstream state refresh).
+  Derive metadata validation from format/claimed identities, not from a cap
+  on legitimate bytes. Exercise actual Save -> cold Load -> next accepted
+  turn for an expanded payload of at least 1 GiB; preserve the old active
+  save at an induced failure cut. Windows qualification is separate.
+
+Performance boundary: the read is owned by the current Save's canonical
+lease and ordinarily opened file. Copy and SHA-256 use the same bytes; there
+is no reusable cross-operation DATA key or separate cache. Writer mutations,
+lease closure, failure or publication-recovery transitions cannot reuse a
+previous stream. Completion revalidates the current file/lease after the copy.
+File-backed publication and source revalidation retain their independent
+transactional reads: a successful copy is not publication authority.
