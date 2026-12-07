@@ -240,3 +240,46 @@ integration, reselect affected CI cases for the overall candidate. Fresh
 client qualification must also verify the typed Load result shows no
 failure, cleanup follow-up or continuation block. Inventory limits, expanded
 size limits, ZIP64, real cold client and Windows remain outside this result.
+
+#### Isolated admission boundaries and cold-continuation controls (WIP)
+
+Linux, baseline `9f54bc96` (production code `47d815c6`). Invoked the
+existing `ValidateTrustedArchiveBeforeMaterialization(Stream)` on real
+generated ZIPs through a standalone PowerShell reflection probe. The
+exact boundary on the left was accepted, and the right was refused by
+the listed gate:
+
+| Gate | Accepted | Refused |
+| --- | ---: | ---: |
+| Entries | 8,192 | 8,193 |
+| Ordinary member, expanded bytes | 67,108,864 | 67,108,865 |
+| Aggregate durable expanded bytes | 536,870,912 | 536,870,913 |
+| Total UTF-8 entry-name bytes | 2,097,152 | 2,097,153 |
+
+The aggregate probe used eight members at 64 MiB plus a separate one-byte
+member in the refused case; no member exceeded its individual bound. The
+name probe used 4,096 one-byte members and varied only the last path length.
+No game metadata or manifest is needed to exercise this raw preflight.
+Separately, .NET ZipArchive extracted the exact single one-byte lore member
+from a valid single-disk ZIP64 trailer fixture; the client preflight
+refused it specifically as ZIP64. The equivalent ordinary ZIP passed.
+A member-level ZIP64 extra-field fixture is still needed.
+
+These are causal probes, not ordinary Save, menu listing, extraction,
+client cold-load or official category-run results. The next behavioral
+case must use a real Save, list its metadata and verify exact bytes
+through typed Load. Do not change exact declared-length, digest, path,
+owner, staging, or rollback rules when lifting fixed budgets.
+
+A compact probe of the existing StateManager JSONL scan returned 42
+from turns 41, 42, -1. Put the actual realm marker after the largest
+positive turn in the large valid story; assert both refreshed state and
+runtime bind agree, then verify exactly one next accepted live turn.
+Current readers differ for malformed rows and property casing: preserve
+their respective contracts or document any intentional change separately.
+Include a valid resource-rich cold path backed by the canonical resource
+fixture and ledger/history agreement. Verify the exact signed visible
+delta with a later capacity transition and an unrelated resource transition
+present. Measure history parse, agreement and lookup before selecting reuse;
+a large opaque fixture does not exercise them. No optimization, fresh client
+qualification, or Windows run is claimed here. Raw probe files remain local.
