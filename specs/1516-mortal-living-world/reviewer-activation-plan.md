@@ -371,3 +371,59 @@ claim: `MortalTurnAuditPacket` eagerly encodes both whole histories into its
 `InputJson`; the acceptance fence rereads full histories as byte arrays, and a
 generic GM helper read fully serializes a file before chunking it. The local
 pager does not eliminate any of those allocations by itself.
+
+##### T024b capacity gate: distinguish preparation, binding, and page reads
+
+Use named, non-overlapping measurements for (a) detached preparation from the
+authenticated canonical receipt document, (b) first bind and repeated use
+of that binding, (c) repair with an unchanged source and repair with a changed
+source, and (d) late exact open and continuation. Exercise GM and reviewer
+separately and together under the real relay. Record source bytes/records
+read, parsed and copied, wire bytes, elapsed time, and observed peak memory.
+Report mandatory fresh authority/integrity reads separately: they are not
+optional, and excluding them from a page measurement does not exclude them
+from total turn cost. Track the current owner, generation, role, turn request,
+attempt, and original-versus-candidate source on each sample.
+
+The real canonical source is a revision-2 JSON object with an `entries` array,
+not the pager's detached JSONL. Positively prove canonical digest and detached
+digest, exact ordinal/source/citation mapping, deterministic page bytes, and
+that the acted-on verdict uses the actual late record. A repeated command on
+the same open binding must not reread or parse the preceding history. A repair
+must retire its old cursors even if the underlying data is byte-identical.
+Index data may be passed forward only from an already authenticated owner
+operation with proven unchanged source/projection identity. Role and attempt
+authority never carry forward. Use changed-source and closed-owner controls.
+Do not introduce a global cache or count a previous full parse as free.
+Keep unknown, absent, empty and changed source cases distinct.
+
+Current production costs to measure before claiming any reduction:
+`DetachAuditSliceAsync` verifies and copies both history images; the packet
+decodes and serializes both images into a single text payload; the verdict
+validator builds parsed document nodes; publish/acceptance calls independently
+perform fresh comparisons. The pager-only unit test now monitors both
+`read` and `readline` during late open and continuation. A disposable negative
+control inserting a needless prefix `readline` failed that assertion although
+the page bytes still matched. Unchanged production pager: Python 14/14 passed.
+This is not proof of the C# join, live review, menu setting, or large Save/Load.
+
+Linux component capacity baseline at `0b4f0b22`: one synthetic detached
+JSONL segment of 1,073,744,140 UTF-8 bytes (406,190 records) and a second
+same-length version with one changed final record and a different digest.
+Generation/writing and expected hashing of both inputs took 6.623 s outside
+the pager phases; that is not production detached preparation. Bind in each
+role reread and parsed all 406,190 records and the entire segment: first /
+repeat / same-source repair / changed-source repair took 7.894 / 7.627 /
+8.400 / 8.496 s for GM, 8.261 / 8.201 / 8.822 / 8.307 s for reviewer.
+These are eight sequential component constructions, not parallel roles or a
+live relay. Peak RSS of that whole Python process was 221,944 KiB, not a
+per-role or whole-game memory figure.
+
+Each late exact open and continuation read only 12 selected records (31,728
+source bytes), no scanning `readline`; original wire sizes were 31,874 /
+31,796 bytes. Each timed command including result decoding/assertions took
+less than 1 ms. Old cursor refusal touched no source bytes, and the final
+record distinguished the two equal-length versions. This establishes a
+baseline and a production risk: small pages do not remove full-history
+preparation or repeated indexing. Do not infer what share of a 1 GiB campaign
+is history, exclude production revalidation costs, or claim integration.

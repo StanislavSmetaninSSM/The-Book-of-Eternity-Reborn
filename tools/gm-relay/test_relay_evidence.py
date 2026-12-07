@@ -13,6 +13,12 @@ def record(turn, text="город открыт"):
 
 class TrackedFile(io.BytesIO):
     reads = None
+    line_reads = None
+
+    def readline(self, size=-1):
+        if self.line_reads is not None:
+            self.line_reads.append((self.tell(), size))
+        return super().readline(size)
 
     def read(self, size=-1):
         if self.reads is not None:
@@ -28,6 +34,7 @@ class HistoryPagerTests(unittest.TestCase):
         pager = HistoryPager(source, scope, expected or hashlib.sha256(data).hexdigest(), page_bytes=budget)
         self.addCleanup(pager.close)
         source.reads = []
+        source.line_reads = []
         return pager, source
 
     def test_late_exact_lookup_and_continuation_read_only_selected_records(self):
@@ -43,6 +50,13 @@ class HistoryPagerTests(unittest.TestCase):
         last = json.loads(pager.next(second["next"]))
         self.assertEqual(9900, last["records"][0]["turn"])
         self.assertIsNone(last["next"])
+        offset = len(early)
+        expected_reads = []
+        for row in tail:
+            expected_reads.append((offset, len(row)))
+            offset += len(row)
+        self.assertEqual(expected_reads, source.reads)
+        self.assertEqual([], source.line_reads)
         self.assertLessEqual(len(first_wire), 325)
         self.assertEqual(first_wire, pager.open_at(7100))
         with self.assertRaisesRegex(EvidenceError, "unknown_anchor"):
