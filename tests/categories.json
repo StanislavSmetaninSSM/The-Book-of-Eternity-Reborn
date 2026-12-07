@@ -2,6 +2,31 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "save-story-turn-streaming",
+      "responsibility": "#1553 StateManager refresh detects maximum turn in existing JSONL encodings, casing, marker and malformed-file compatibility.",
+      "excludes": "GameEngine and StoryService max readers, source limit removal, browser, large archive and live continuation.",
+      "changeHints": [
+        "BookOfEternityClient/Core/StateManager.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.RefreshGameStateAsync_StoryTurnPreservesMixedLineEndingsAndFinalRecord"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-list-compressible-ordinary-member",
       "responsibility": "#1553 a valid ordinary Save with a highly compressible durable member remains visible and loads exact bytes at 2 MiB and above the former 64 MiB member threshold.",
       "excludes": "ZIP64, total expanded and semantic document limits, fresh process cold load, runtime turn continuity and disk failure.",

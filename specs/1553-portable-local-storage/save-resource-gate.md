@@ -339,3 +339,22 @@ No Windows, live post-Load turn, 1 GiB, or general limit-removal claim.
 Next measure and remove eager reads that prevent broader admission,
 including the duplicate history scan before runtime bind and the
 per-turn lore backup. Keep stable data reuse local to the owning read.
+
+#### StateManager JSONL scalar scan (WIP)
+
+Use the framework's async line enumerator instead of materializing all
+lines when StateManager only needs the maximum turn. No cache, change to
+source scope, schema, malformed-file handling, or authority reuse. Other
+readers (ordinary JSON, GameEngine/StoryService, browser story append,
+resources, lore backup and the detached relay) are unchanged.
+
+Standalone Linux baseline on the verified ordinary-load build:
+95,436,880-byte JSONL, 40,960 regular rows plus max and trailing marker;
+largest record 2,328 UTF-8 bytes excluding newline. The actual private
+scalar method returned 42, engine method time 1.640 s, whole PowerShell
+process peak RSS 211,224 KiB. Compact UTF-8 BOM/Cyrillic/mixed LF/CRLF inputs
+returned 43 for a complete final max without LF and 42 before a terminal
+realm marker. No relay parser or per-record transport limit is used here.
+The new official integration cases verify both valid formats and disregard
+the invalid file's earlier high turn without changing casing rules. Build,
+official integration, independent review and same-input comparison pending.

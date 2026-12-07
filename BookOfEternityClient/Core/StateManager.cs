@@ -459,7 +459,7 @@ public partial class StateManager
     private static async Task<int> ReadMaxTurnFromJsonLinesStoryAsync(string file)
     {
         var maxTurn = 0;
-        foreach (var line in await File.ReadAllLinesAsync(file))
+        await foreach (var line in File.ReadLinesAsync(file).ConfigureAwait(false))
         {
             if (string.IsNullOrWhiteSpace(line))
                 continue;

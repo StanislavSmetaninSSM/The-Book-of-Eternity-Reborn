@@ -848,6 +848,30 @@ public sealed class SaveLoadServiceTests : IDisposable
         Assert.Equal(expectedHash, await SHA256.HashDataAsync(restored));
     }
 
+    [Theory]
+    [InlineData(false, 43)]
+    [InlineData(true, 42)]
+    public async Task RefreshGameStateAsync_StoryTurnPreservesMixedLineEndingsAndFinalRecord(
+        bool trailingRealmMarker, int expectedTurn)
+    {
+        var path = _fs.ResolvePath("stories/mortal_life_streaming.jsonl");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        const string prefix = "{\"turn\":40,\"content\":\"Лес\"}\n{\"Turn\":999}\r\n" +
+            "{\"turnNumber\":42,\"content\":\"Путь\"}\n";
+        var last = trailingRealmMarker
+            ? """{"turn":-1,"content":"Переход"}"""
+            : """{"turn":43,"content":"Город"}""";
+        await File.WriteAllTextAsync(path, prefix + last, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        // Preserve existing per-file failure semantics even if a valid prefix has a larger turn.
+        await File.WriteAllTextAsync(_fs.ResolvePath("stories/malformed_streaming.jsonl"),
+            "{\"turn\":1000}\n{\"turn\":", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        var state = new StateManager(_fs, new GameSettings(), NullLogger<StateManager>.Instance);
+        await state.RefreshGameStateAsync();
+
+        Assert.Equal(expectedTurn, state.CurrentState.TurnNumber);
+    }
+
     [Fact]
     public async Task GetAvailableSavesAsync_RejectsOversizedMetadataThroughTrustedBudget()
     {
