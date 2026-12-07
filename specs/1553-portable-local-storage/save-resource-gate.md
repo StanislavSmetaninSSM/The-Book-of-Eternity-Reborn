@@ -358,3 +358,20 @@ realm marker. No relay parser or per-record transport limit is used here.
 The new official integration cases verify both valid formats and disregard
 the invalid file's earlier high turn without changing casing rules. Build,
 official integration, independent review and same-input comparison pending.
+
+Verified Linux on `13b14d1d`: fresh serial build 2:22.07 (0 errors,
+167 existing warnings); official `save-story-turn-streaming` and
+`save-list-compressible-ordinary-member` passed 4/4, runner 22.082 s,
+no skips/duplicates/timeouts and complete cleanup. Independent review
+found no blocker: both framework routes use the same decoder, BOM and
+sharing; disposal on error and the entire failed file's exclusion remain.
+The stream now stays open during parsing rather than buffering first.
+
+Same 95,436,880-byte input in four fresh, interleaved PowerShell
+processes, identical max turn 42 throughout. Prior peak whole-process
+RSS 213,756 and 211,064 KiB; streaming 106,532 and 107,216 KiB.
+Prior method elapsed 0.662 and 0.791 s; streaming 1.083 and 0.920 s.
+This isolated scan used roughly half the peak memory but was not faster.
+It still reads every byte and allocates individual lines, so the largest
+record matters. It is not complete Load/Windows/live-turn evidence.
+Before integration, reconcile the official selection against the whole PR.
