@@ -38,9 +38,7 @@ public partial class SaveLoadService
         long MaxManifestExpandedBytes,
         long MaxSoulStateExpandedBytes,
         long MaxEntryExpandedBytes,
-        long MaxTotalExpandedBytes,
-        long CompressionRatioGraceExpandedBytes,
-        long MaxCompressionRatio);
+        long MaxTotalExpandedBytes);
 
     internal sealed record SaveArchiveEntryDescriptor(
         string Path,
@@ -55,9 +53,7 @@ public partial class SaveLoadService
             MaxManifestExpandedBytes: 4L * 1024 * 1024,
             MaxSoulStateExpandedBytes: 8L * 1024 * 1024,
             MaxEntryExpandedBytes: 64L * 1024 * 1024,
-            MaxTotalExpandedBytes: 512L * 1024 * 1024,
-            CompressionRatioGraceExpandedBytes: 1L * 1024 * 1024,
-            MaxCompressionRatio: 200);
+            MaxTotalExpandedBytes: 512L * 1024 * 1024);
 
     private const string GameStateDirectory = "game_state";
     private const string GameStateArchivePrefix = GameStateDirectory + "/";
@@ -690,6 +686,9 @@ public partial class SaveLoadService
         return normalizedPath;
     }
 
+    // Compression ratio is not validity: an ordinary Save can legitimately
+    // compress beyond 200:1. Load still checks exact expanded lengths and
+    // manifest hashes before publication.
     internal static void ValidateTrustedArchiveBudget(
         IReadOnlyCollection<SaveArchiveEntryDescriptor> entries)
     {
@@ -767,20 +766,6 @@ public partial class SaveLoadService
                 }
             }
 
-            if (entry.Length >
-                budget.CompressionRatioGraceExpandedBytes)
-            {
-                var minimumCompressedLength =
-                    entry.Length / budget.MaxCompressionRatio +
-                    (entry.Length % budget.MaxCompressionRatio == 0
-                        ? 0
-                        : 1);
-                if (entry.CompressedLength < minimumCompressedLength)
-                {
-                    throw new InvalidDataException(
-                        $"Save archive entry '{entry.Path}' exceeds the trusted compression ratio.");
-                }
-            }
         }
     }
 

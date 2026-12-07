@@ -206,3 +206,25 @@ ZIP size/ratio assertions succeeded, then listing returned no entries
 duplicates, timeout or remaining owned processes. Confirmed the list gap
 without reaching either expanded-size limit or calling Load. No change to
 archive admission or runtime and no independent review yet.
+
+#### Compression-only correction and inventory follow-up (WIP)
+
+Remove the 200:1 refusal from shared archive admission while leaving current
+member/aggregate ceilings, count, name budget, structural and exact
+length/integrity guards unchanged. Tighten the positive service case to
+select from enumeration, replace the active test payload, and recover the
+exact original length and SHA-256 through a fresh SaveLoadService. This is
+not a fresh process or a next-turn test. The former ratio-only refusals
+tested a policy now superseded by owner direction; unrelated budget negatives
+remain. There is no new cache or repeated production success-path read.
+The existing format and per-member streamed/hash validation remain.
+Build, focused verification and independent review are pending.
+
+Separately test valid short-name saves at 8,192 and 8,193 actual ZIP entries
+including metadata/manifest. Use tiny durable files to isolate count; measure
+the 2 MiB UTF-8 name-sum gate separately with legal path components. Verify
+list and Load, not just producer success. Record many-member Save cost before
+changing its linear duplicate-path checks. Any indexed set must preserve the
+current Windows/fixed-path case-insensitivity, Linux ordinary exact identity
+and current archive-creation lifetime. Do not claim these tests or complete
+inventory admission from the separate 1 GiB workload.

@@ -806,8 +806,12 @@ public sealed class SaveLoadServiceTests : IDisposable
         const string saveName = "compressible_campaign";
         const string description = "ordinary save list regression";
         const long expandedLength = 2L * 1024 * 1024;
-        using (var payload = File.Create(_fs.ResolvePath(relative)))
+        var payloadPath = _fs.ResolvePath(relative);
+        using (var payload = File.Create(payloadPath))
             payload.SetLength(expandedLength);
+        byte[] expectedHash;
+        await using (var payload = File.OpenRead(payloadPath))
+            expectedHash = await SHA256.HashDataAsync(payload);
 
         Assert.True(await _service.SaveGameAsync(saveName, description));
         var path = Assert.Single(Directory.GetFiles(_fs.ResolvePath("saves/manual_saves"), "*.zip"));
@@ -825,6 +829,15 @@ public sealed class SaveLoadServiceTests : IDisposable
         Assert.Equal(new FileInfo(path).Length, listed.FileSize);
         Assert.Equal(saveName, listed.Metadata?.SaveName);
         Assert.Equal(description, listed.Metadata?.Description);
+
+        await File.WriteAllTextAsync(payloadPath, "post-save active state");
+        var freshFiles = new FileSystemManager(_rootPath, NullLogger<FileSystemManager>.Instance);
+        var freshState = new StateManager(freshFiles, new GameSettings(), NullLogger<StateManager>.Instance);
+        var freshService = new SaveLoadService(freshFiles, freshState, _serviceLogger);
+        Assert.True(await freshService.LoadGameAsync(listed.FileName));
+        await using var restored = File.OpenRead(payloadPath);
+        Assert.Equal(expandedLength, restored.Length);
+        Assert.Equal(expectedHash, await SHA256.HashDataAsync(restored));
     }
 
     [Fact]
@@ -1437,42 +1450,6 @@ public sealed class SaveLoadServiceTests : IDisposable
                 CompressedLength: 1));
         Assert.Throws<InvalidDataException>(() =>
             SaveLoadService.ValidateTrustedArchiveBudget(aggregateExact));
-
-        SaveLoadService.ValidateTrustedArchiveBudget(
-            [
-                new SaveLoadService.SaveArchiveEntryDescriptor(
-                    "game_state/world/ratio-exact.bin",
-                    IsDirectory: false,
-                    Length: 2_000_000,
-                    CompressedLength: 10_000)
-            ]);
-        Assert.Throws<InvalidDataException>(() =>
-            SaveLoadService.ValidateTrustedArchiveBudget(
-                [
-                    new SaveLoadService.SaveArchiveEntryDescriptor(
-                        "game_state/world/ratio-over.bin",
-                        IsDirectory: false,
-                        Length: 2_000_001,
-                        CompressedLength: 10_000)
-                ]));
-        SaveLoadService.ValidateTrustedArchiveBudget(
-            [
-                new SaveLoadService.SaveArchiveEntryDescriptor(
-                    "game_state/world/ratio-grace.bin",
-                    IsDirectory: false,
-                    Length: budget.CompressionRatioGraceExpandedBytes,
-                    CompressedLength: 1)
-            ]);
-        Assert.Throws<InvalidDataException>(() =>
-            SaveLoadService.ValidateTrustedArchiveBudget(
-                [
-                    new SaveLoadService.SaveArchiveEntryDescriptor(
-                        "game_state/world/ratio-after-grace.bin",
-                        IsDirectory: false,
-                        Length:
-                            budget.CompressionRatioGraceExpandedBytes + 1,
-                        CompressedLength: 1)
-                ]));
     }
 
     [Theory]
@@ -1570,7 +1547,6 @@ public sealed class SaveLoadServiceTests : IDisposable
     [InlineData("soul-state-expanded")]
     [InlineData("single-entry-expanded")]
     [InlineData("aggregate-expanded")]
-    [InlineData("compression-ratio")]
     [InlineData("alternate-data-stream")]
     public async Task LoadGameAsync_ArchiveBudgetRejectionPrecedesLifecycleAndPreservesSession(
         string attack)
@@ -2373,24 +2349,18 @@ public sealed class SaveLoadServiceTests : IDisposable
                 break;
 
             case "aggregate-expanded":
+                const long aggregateMemberLength = 1024L * 1024;
                 var entryCount = checked((int)(
                     budget.MaxTotalExpandedBytes /
-                    budget.CompressionRatioGraceExpandedBytes + 1));
+                    aggregateMemberLength + 1));
                 for (var index = 0; index < entryCount; index++)
                 {
                     await WriteRepeatedArchiveBytesAsync(
                         archive,
                         $"game_state/world/aggregate-{index:D3}.bin",
-                        budget.CompressionRatioGraceExpandedBytes);
+                        aggregateMemberLength);
                 }
 
-                break;
-
-            case "compression-ratio":
-                await WriteRepeatedArchiveBytesAsync(
-                    archive,
-                    "game_state/world/compression-ratio.bin",
-                    budget.CompressionRatioGraceExpandedBytes + 1);
                 break;
 
             case "alternate-data-stream":

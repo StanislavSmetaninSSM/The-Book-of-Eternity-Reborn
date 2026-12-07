@@ -3,8 +3,8 @@
   "categories": [
     {
       "id": "save-list-compressible-ordinary-member",
-      "responsibility": "#1553 a valid ordinary Save with a small highly compressible durable member remains visible with its exact metadata in the player save list.",
-      "excludes": "ZIP64, individual or aggregate size thresholds, cold load, runtime turn continuity and disk failure.",
+      "responsibility": "#1553 a valid ordinary Save with a highly compressible durable member remains visible with exact metadata and loads exact member bytes.",
+      "excludes": "ZIP64, individual or aggregate size thresholds, fresh process cold load, runtime turn continuity and disk failure.",
       "changeHints": [
         "BookOfEternityClient/Services/SaveLoadService.cs",
         "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
