@@ -800,6 +800,34 @@ public sealed class SaveLoadServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetAvailableSavesAsync_ListsNormalSaveWithHighlyCompressibleMember()
+    {
+        const string relative = "lore/compressible-history-fixture.bin";
+        const string saveName = "compressible_campaign";
+        const string description = "ordinary save list regression";
+        const long expandedLength = 2L * 1024 * 1024;
+        using (var payload = File.Create(_fs.ResolvePath(relative)))
+            payload.SetLength(expandedLength);
+
+        Assert.True(await _service.SaveGameAsync(saveName, description));
+        var path = Assert.Single(Directory.GetFiles(_fs.ResolvePath("saves/manual_saves"), "*.zip"));
+        using (var archive = ZipFile.OpenRead(path))
+        {
+            var member = Assert.Single(archive.Entries, entry => entry.FullName == relative);
+            Assert.Equal(expandedLength, member.Length);
+            // Hold both old size ceilings below threshold; only the ratio is exceptional.
+            Assert.True(archive.Entries.Sum(entry => entry.Length) < 64L * 1024 * 1024);
+            Assert.True(member.CompressedLength * 200 < member.Length);
+        }
+
+        var listed = Assert.Single(await _service.GetAvailableSavesAsync());
+        Assert.Equal(path, listed.FileName);
+        Assert.Equal(new FileInfo(path).Length, listed.FileSize);
+        Assert.Equal(saveName, listed.Metadata?.SaveName);
+        Assert.Equal(description, listed.Metadata?.Description);
+    }
+
+    [Fact]
     public async Task GetAvailableSavesAsync_RejectsOversizedMetadataThroughTrustedBudget()
     {
         var savePath = Path.Combine(

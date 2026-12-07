@@ -168,3 +168,33 @@ lock refuses without a published archive or leftover staging. Independent
 source re-review found no blocker for the bounded retry fix. No Windows,
 post-open shrink, representative many-member timing, ZIP64 admission or
 Save → cold Load → next-turn result is claimed. Raw diagnostics are local.
+
+### Player-visible admission and cold continuity (WIP, 2026-12-07)
+
+An archive accepted by a direct path is not enough. Enumerate it via
+`GetAvailableSavesAsync`, then select the same filename and metadata from
+the actual Load menu in a fresh process. Console and browser consume the
+same listing service. The reader currently runs raw ZIP preflight and the
+expanded/ratio budget before decoding metadata, and enumeration omits
+archives when that read fails.
+
+Establish causal controls independently for compression ratio (a 2 MiB
+ordinary Save, well below either byte limit), expanded member size,
+aggregate expanded size, and ZIP64 trailer versus central-member extra
+fields. Use small standards-valid ZIP64 fixtures for format coverage.
+The compression-only Save/list test is authored but unrun; it verifies
+that ordinary Save returned success and the real compressed member crossed
+only the ratio bar before asking for the real player list. No production
+behavior changed in this checkpoint.
+
+For the expanded 1 GiB or larger campaign journey, put a valid maximum
+turn near the end of a sizable real story, verify restored file digests,
+then verify the game loop uses that maximum and accepts exactly the next
+turn. The StateManager refresh and GameEngine runtime binding each derive
+a maximum: the former reads whole JSON/JSONL files; the latter follows
+StoryService, whose current read builds a whole-byte image and a line list.
+A one-pass scalar scan can permit operation-local reuse only for the same
+proven session, owner/generation and unchanged story source set. Do not
+share a listing result across Load or reuse stale turn state after a write.
+Record prior-session preservation at an induced staging failure separately.
+No cold consumer, runtime turn, Windows, or independent review result yet.
