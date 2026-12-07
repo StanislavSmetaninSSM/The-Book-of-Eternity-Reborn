@@ -400,3 +400,13 @@ control preserves nonmutation evidence. Baseline two reads per eligible
 file identified by source; not yet a measured reduction. Linux build,
 both paths, and independent authority review are pending. No new
 archive allowance, true large client journey or live turn is claimed.
+
+Before running the candidate, source comparison found an extra recovery
+call in the shared backup/save stream route. The previous StoryService
+local byte read did not attempt that recovery. Keep it on the original
+save and backup entry point; expose a read-only ordinary stream operation
+that verifies session and file authority without recovery at the same
+boundaries, keeps open-only retry, and shares physical opening/completion.
+The staged menu control now creates and checks an actual story read while
+proving the browser state tree unchanged. The earlier broad stream caller
+is superseded and was not tested or accepted.

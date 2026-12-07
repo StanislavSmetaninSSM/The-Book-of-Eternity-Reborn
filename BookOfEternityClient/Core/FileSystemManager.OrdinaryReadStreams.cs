@@ -21,12 +21,30 @@ public partial class FileSystemManager
     /// <returns>
     /// An opened ordinary file requiring completion or abandonment, or <see langword="null"/> when the validated name is absent.
     /// </returns>
-    internal async Task<OrdinaryReadFile?> OpenOrdinaryReadFileAsync(CanonicalWriteLease lease,
-        string relativePath, CancellationToken cancellationToken = default, bool retryTransientOpen = false)
+    internal Task<OrdinaryReadFile?> OpenOrdinaryReadFileAsync(CanonicalWriteLease lease,
+        string relativePath, CancellationToken cancellationToken = default, bool retryTransientOpen = false) =>
+        OpenOrdinaryReadFileCoreAsync(lease, relativePath, cancellationToken, retryTransientOpen, recoverBackup: true);
+
+    /// <summary>
+    /// Streams a participating local read without attempting backup publication recovery.
+    /// Uses the caller's existing session lease and the local byte reader's open-only retry.
+    /// </summary>
+    internal Task<OrdinaryReadFile?> OpenReadOnlyOrdinaryFileAsync(CanonicalWriteLease lease,
+        string relativePath, CancellationToken cancellationToken = default) =>
+        OpenOrdinaryReadFileCoreAsync(lease, relativePath, cancellationToken, retryTransientOpen: true, recoverBackup: false);
+
+    private void VerifyOrdinaryStreamBoundary(CanonicalWriteLease lease, bool recoverBackup)
+    {
+        if (recoverBackup) ResolveBackupPublicationRecovery(lease);
+        else VerifyCurrentSessionOperation(lease);
+    }
+
+    private async Task<OrdinaryReadFile?> OpenOrdinaryReadFileCoreAsync(CanonicalWriteLease lease,
+        string relativePath, CancellationToken cancellationToken, bool retryTransientOpen, bool recoverBackup)
     {
         EnsureValidCanonicalWriteLease(lease);
         cancellationToken.ThrowIfCancellationRequested();
-        ResolveBackupPublicationRecovery(lease);
+        VerifyOrdinaryStreamBoundary(lease, recoverBackup);
         if (!UsesTrustedLocalWriter(lease, relativePath))
             throw new InvalidOperationException("An ordinary stream cannot replace an original transaction's physical authority.");
         var expectedPath = ResolvePath(relativePath);
@@ -43,7 +61,7 @@ public partial class FileSystemManager
             if (!File.Exists(scope.ValidateFile(expectedPath))) return null;
             await InvokeBeforeCanonicalReadOpenAsync(relativePath);
             cancellationToken.ThrowIfCancellationRequested();
-            ResolveBackupPublicationRecovery(lease);
+            VerifyOrdinaryStreamBoundary(lease, recoverBackup);
             EnsureCanonicalPathStillSafe(relativePath, expectedPath);
             // The common check rejects links and Linux special files before any open.
             try
@@ -63,8 +81,8 @@ public partial class FileSystemManager
             if (_hooks?.AfterCanonicalReadInitialValidationAsync != null)
                 await _hooks.AfterCanonicalReadInitialValidationAsync(relativePath);
             ObserveCanonicalRead(relativePath);
-            ResolveBackupPublicationRecovery(lease);
-            return new OrdinaryReadFile(this, lease, scope, relativePath, expectedPath, stream);
+            VerifyOrdinaryStreamBoundary(lease, recoverBackup);
+            return new OrdinaryReadFile(this, lease, scope, relativePath, expectedPath, stream, recoverBackup);
         }
         catch
         {
@@ -83,6 +101,7 @@ public partial class FileSystemManager
         private readonly TrustedLocalFileScope _scope;
         private readonly string _relativePath;
         private readonly string _expectedPath;
+        private readonly bool _recoverBackup;
         private FileStream? _stream;
         private bool _completionResolved;
 
@@ -107,11 +126,15 @@ public partial class FileSystemManager
         /// <param name="stream">
         /// The opened seekable file stream whose disposal this object owns.
         /// </param>
+        /// <param name="recoverBackup">
+        /// Whether the existing save or backup route requires recovery at the boundary.
+        /// </param>
         internal OrdinaryReadFile(FileSystemManager owner, CanonicalWriteLease lease, TrustedLocalFileScope scope,
-            string relativePath, string expectedPath, FileStream stream)
+            string relativePath, string expectedPath, FileStream stream, bool recoverBackup)
         {
             _owner = owner; _lease = lease; _scope = scope; _relativePath = relativePath; _expectedPath = expectedPath;
             _stream = stream; Length = stream.Length;
+            _recoverBackup = recoverBackup;
         }
 
         /// <summary>
@@ -130,7 +153,7 @@ public partial class FileSystemManager
         internal void Complete()
         {
             _ = Stream;
-            _owner.ResolveBackupPublicationRecovery(_lease);
+            _owner.VerifyOrdinaryStreamBoundary(_lease, _recoverBackup);
             _owner.CompleteOrdinaryRead(_scope, _relativePath, _expectedPath);
             if (Stream.Length != Length)
                 throw new InvalidDataException("The ordinary file length changed during stream consumption.");

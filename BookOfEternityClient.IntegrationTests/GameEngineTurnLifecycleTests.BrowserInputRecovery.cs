@@ -395,9 +395,26 @@ public sealed partial class GameEngineTurnLifecycleTests
     public async Task BrowserInput_StagedMenuDescriptionDoesNotInitializeOrRepairCanonicalState()
     {
         var (engine, _) = await PrepareBrowserInputStagingAsync();
+        const string story = "stories/staged_menu.jsonl";
+        Directory.CreateDirectory(Path.GetDirectoryName(_fs.ResolvePath(story))!);
+        await File.WriteAllTextAsync(_fs.ResolvePath(story), """{"turn":42}""");
         var before = BrowserRecoveryTree();
-        await InvokePrivateTaskAsync(engine, "BuildContinueDescriptionAsync");
-        AssertBrowserRecoveryTree(before);
+        var reads = 0;
+        _consoleCanonicalReadObserver = path =>
+        {
+            if (path == story) reads++;
+            return Task.CompletedTask;
+        };
+        try
+        {
+            await InvokePrivateTaskAsync(engine, "BuildContinueDescriptionAsync");
+            Assert.Equal(1, reads);
+            AssertBrowserRecoveryTree(before);
+        }
+        finally
+        {
+            _consoleCanonicalReadObserver = null;
+        }
     }
 
     [Fact]

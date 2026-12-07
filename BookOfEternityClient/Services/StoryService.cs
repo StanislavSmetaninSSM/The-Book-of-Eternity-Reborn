@@ -253,8 +253,8 @@ public partial class StoryService
         FileSystemManager.CanonicalWriteLease lease, string relativePath)
     {
         _fs.VerifyCurrentSessionOperation(lease);
-        await using var file = await _fs.OpenOrdinaryReadFileAsync(
-            lease, relativePath, retryTransientOpen: true).ConfigureAwait(false);
+        await using var file = await _fs.OpenReadOnlyOrdinaryFileAsync(
+            lease, relativePath).ConfigureAwait(false);
         if (file == null) return 0;
 
         try
