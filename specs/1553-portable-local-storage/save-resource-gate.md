@@ -375,3 +375,28 @@ This isolated scan used roughly half the peak memory but was not faster.
 It still reads every byte and allocates individual lines, so the largest
 record matters. It is not complete Load/Windows/live-turn evidence.
 Before integration, reconcile the official selection against the whole PR.
+
+#### Continue and runtime bind typed story maximum (WIP)
+
+Keep GameEngine's participating-session boundary and move its maximum-only
+read to StoryService instead of invoking the presentation inventory and
+then reopening its files. The new max reader opens each top-level JSONL
+once on the active canonical lease through the existing ordinary stream
+(open-only sharing retry, Complete/Abandon, fresh session verification).
+Old list and story views retain line counts and lastN. Shared discovery
+keeps the top-level glob, order and story-scope validation; shared typed
+decoder keeps case-insensitive names and per-row failure/skip behavior.
+BOM detection and last line without LF match prior text decoding.
+No retained source or authorization cache. Serial parsing stays per
+line rather than retaining all typed entries; no largest-line bound.
+Ordinary I/O failure yields no max from the incomplete file; invalid
+authority remains visible. The StateManager recursive compatibility scan
+is unchanged and cannot substitute for GameEngine's scoped typed max.
+
+The Continue/bind test observes canonical reads, contrasting higher
+StateManager-only nested/legacy material with a malformed higher typed
+row and a correct top-level max. The separate staged browser menu
+control preserves nonmutation evidence. Baseline two reads per eligible
+file identified by source; not yet a measured reduction. Linux build,
+both paths, and independent authority review are pending. No new
+archive allowance, true large client journey or live turn is claimed.

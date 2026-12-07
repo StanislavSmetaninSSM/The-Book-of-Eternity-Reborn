@@ -2,6 +2,33 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "save-runtime-story-turn-streaming",
+      "responsibility": "#1553 real Continue description and runtime bind preserve top-level typed story scope and open each eligible source once.",
+      "excludes": "Whole cold Load, admitted live turn, relay paging, large-archive limit removal and Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/StoryService.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MainMenu.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.StoryTurnStreaming.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.ContinueAndRuntimeBind_ReadEachTopLevelTypedStoryOnce",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserInput_StagedMenuDescriptionDoesNotInitializeOrRepairCanonicalState"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-story-turn-streaming",
       "responsibility": "#1553 StateManager refresh detects maximum turn in existing JSONL encodings, casing, marker and malformed-file compatibility.",
       "excludes": "GameEngine and StoryService max readers, source limit removal, browser, large archive and live continuation.",
