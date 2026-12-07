@@ -293,3 +293,21 @@ then require Committed with no failure, follow-up or continuation block,
 plus exact restored length and digest. The fixture streams both hashes
 and never retains the whole payload; no shared mutable roots or cache.
 The code and older admission negatives are unchanged in this checkpoint.
+
+Linux RED on `a21ef7ad`: serial build 2:17.55, 0 errors, 167 existing
+warnings. Official selection executed both cases: 2 MiB passed typed Load;
+64 MiB + 1 saved successfully and met the archive assertions, then
+enumeration omitted it (Assert.Single at line 831). Runner wall 14.325 s,
+zero skips, duplicates or timeouts; owned-tree cleanup complete.
+
+Remove the general 64 MiB member ceiling from the admission gate for
+streamed ordinary payloads. The 4/8 MiB manifest/soul bounds and existing
+64 MiB metadata and canonical JSON decoder bounds remain, as do aggregate,
+inventory/name, format, path, hash and exact staged-length controls. Guard
+the unchanged aggregate budget before addition for long descriptors.
+Replace the superseded ordinary-size-only negative with exact aggregate
+and overflow checks. The existing two-pass digest/staging flow is unchanged:
+no new cache, shared fixture or removal of a fresh integrity check. The next
+official run will verify both ordinary members and the original admission
+controls. This correction has not yet been verified or independently
+reviewed; it is not large-world, ZIP64, live-turn or Windows evidence.

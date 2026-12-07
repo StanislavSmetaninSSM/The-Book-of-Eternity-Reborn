@@ -737,7 +737,9 @@ public partial class SaveLoadService
             }
 
             var normalizedPath = NormalizeHostArchiveSeparators(entry.Path);
-            var expandedLimit = normalizedPath.Equals(
+            // Payloads that can be streamed do not need an individual admission
+            // ceiling. Still bound the documents decoded into memory by this gate.
+            long? expandedLimit = normalizedPath.Equals(
                     SaveManifestArchivePath,
                     StringComparison.OrdinalIgnoreCase)
                 ? budget.MaxManifestExpandedBytes
@@ -745,8 +747,8 @@ public partial class SaveLoadService
                     SoulStateArchivePath,
                     StringComparison.OrdinalIgnoreCase)
                     ? budget.MaxSoulStateExpandedBytes
-                    : budget.MaxEntryExpandedBytes;
-            if (entry.Length > expandedLimit)
+                    : null;
+            if (expandedLimit is long limit && entry.Length > limit)
             {
                 throw new InvalidDataException(
                     $"Save archive entry '{entry.Path}' exceeds its trusted expanded-size budget.");
@@ -757,15 +759,13 @@ public partial class SaveLoadService
                     StringComparison.OrdinalIgnoreCase) &&
                 !IsEphemeralArchivePath(normalizedPath))
             {
-                totalExpandedBytes += entry.Length;
-                if (totalExpandedBytes >
-                    budget.MaxTotalExpandedBytes)
+                if (entry.Length > budget.MaxTotalExpandedBytes - totalExpandedBytes)
                 {
                     throw new InvalidDataException(
                         "Save archive exceeds the trusted aggregate durable expanded-size budget.");
                 }
+                totalExpandedBytes += entry.Length;
             }
-
         }
     }
 

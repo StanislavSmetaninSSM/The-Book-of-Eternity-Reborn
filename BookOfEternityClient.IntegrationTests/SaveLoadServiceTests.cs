@@ -1432,10 +1432,6 @@ public sealed class SaveLoadServiceTests : IDisposable
         AssertEntryLimitBoundary(
             "game_state/meta/soul_state.json",
             budget.MaxSoulStateExpandedBytes);
-        AssertEntryLimitBoundary(
-            "game_state/world/payload.bin",
-            budget.MaxEntryExpandedBytes);
-
         var aggregateExact = Enumerable
             .Range(
                 0,
@@ -1450,6 +1446,21 @@ public sealed class SaveLoadServiceTests : IDisposable
                     CompressedLength: 1024 * 1024))
             .ToList();
         SaveLoadService.ValidateTrustedArchiveBudget(aggregateExact);
+        // The full aggregate can now be a single streamed ordinary member.
+        SaveLoadService.ValidateTrustedArchiveBudget(
+            [
+                new("lore/large.bin", IsDirectory: false,
+                    Length: budget.MaxTotalExpandedBytes, CompressedLength: 1)
+            ]);
+        // Check before adding: even with a valid prefix this must not wrap.
+        var aggregateOverflow = Assert.Throws<InvalidDataException>(() =>
+            SaveLoadService.ValidateTrustedArchiveBudget(
+                [
+                    new("lore/prefix.bin", IsDirectory: false, Length: 1, CompressedLength: 1),
+                    new("lore/extreme.bin", IsDirectory: false, Length: long.MaxValue, CompressedLength: 1)
+                ]));
+        Assert.Contains("aggregate durable expanded-size budget", aggregateOverflow.Message);
+
         aggregateExact.Add(
             new SaveLoadService.SaveArchiveEntryDescriptor(
                 "game_state/world/over-by-one.bin",
@@ -1553,7 +1564,6 @@ public sealed class SaveLoadServiceTests : IDisposable
     [InlineData("entry-name-metadata")]
     [InlineData("manifest-expanded")]
     [InlineData("soul-state-expanded")]
-    [InlineData("single-entry-expanded")]
     [InlineData("aggregate-expanded")]
     [InlineData("alternate-data-stream")]
     public async Task LoadGameAsync_ArchiveBudgetRejectionPrecedesLifecycleAndPreservesSession(
@@ -2347,13 +2357,6 @@ public sealed class SaveLoadServiceTests : IDisposable
                     archive,
                     "game_state/meta/soul_state.json",
                     budget.MaxSoulStateExpandedBytes + 1);
-                break;
-
-            case "single-entry-expanded":
-                await WriteRepeatedArchiveBytesAsync(
-                    archive,
-                    "game_state/world/oversized.bin",
-                    budget.MaxEntryExpandedBytes + 1);
                 break;
 
             case "aggregate-expanded":
