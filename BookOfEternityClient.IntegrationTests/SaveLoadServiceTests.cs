@@ -1446,7 +1446,17 @@ public sealed class SaveLoadServiceTests : IDisposable
                     CompressedLength: 1024 * 1024))
             .ToList();
         SaveLoadService.ValidateTrustedArchiveBudget(aggregateExact);
-        // The full aggregate can now be a single streamed ordinary member.
+        // The full aggregate can now be one qualified opaque binary member.
+        // Keep eager-document and unresolved-path inputs at their old ceiling.
+        foreach (var path in new[]
+                 {
+                     "config.json", "./CONFIG.JSON", "stories/current.jsonl",
+                     AfterlifeEntityProfileState.StatePath, ShiningAbodeState.StatePath,
+                     "lore/document.json", "lore/subdir/large.bin", "lore/../large.bin"
+                 })
+        {
+            AssertEntryLimitBoundary(path, budget.MaxEntryExpandedBytes);
+        }
         SaveLoadService.ValidateTrustedArchiveBudget(
             [
                 new("lore/large.bin", IsDirectory: false,

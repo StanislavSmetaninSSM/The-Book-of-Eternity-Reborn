@@ -311,3 +311,18 @@ no new cache, shared fixture or removal of a fresh integrity check. The next
 official run will verify both ordinary members and the original admission
 controls. This correction has not yet been verified or independently
 reviewed; it is not large-world, ZIP64, live-turn or Windows evidence.
+
+The broad patch at `deb5b003` passed 9/9 Linux checks in 23.810 s
+(no skips, duplicates or timeouts; complete cleanup; build 2:15.05 with
+0 errors). Independent review found the test set did not cover eager
+staged settings and profile reads or post-commit full story reads. This
+overbroad admission is superseded, not accepted.
+
+The new exception applies only to opaque top-level `lore/*.bin` payloads,
+using exact normalized relative spelling with no child separators. The
+earlier ceilings remain for all other files. Descriptor controls cover
+settings, unresolved case aliases, story/profile JSON and nested binary
+paths. No new cache; existing stream/integrity and checked aggregate
+rules still apply. The ordinary turn-backup code may read the entire lore
+payload later; this scope is Save/List/Load, not a large campaign or a
+next-turn speedup. Narrowed patch build, tests and rereview are pending.

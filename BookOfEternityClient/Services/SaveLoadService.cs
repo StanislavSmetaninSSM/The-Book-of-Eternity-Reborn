@@ -737,8 +737,9 @@ public partial class SaveLoadService
             }
 
             var normalizedPath = NormalizeHostArchiveSeparators(entry.Path);
-            // Payloads that can be streamed do not need an individual admission
-            // ceiling. Still bound the documents decoded into memory by this gate.
+            // Only opaque top-level lore binaries are qualified for streaming
+            // end to end here. Other files may be buffered by Load preparation
+            // or the first state refresh, so keep their existing admission.
             long? expandedLimit = normalizedPath.Equals(
                     SaveManifestArchivePath,
                     StringComparison.OrdinalIgnoreCase)
@@ -747,8 +748,8 @@ public partial class SaveLoadService
                     SoulStateArchivePath,
                     StringComparison.OrdinalIgnoreCase)
                     ? budget.MaxSoulStateExpandedBytes
-                    : null;
-            if (expandedLimit is long limit && entry.Length > limit)
+                    : budget.MaxEntryExpandedBytes;
+            if (entry.Length > expandedLimit && !IsOpaqueLoreBinary(normalizedPath))
             {
                 throw new InvalidDataException(
                     $"Save archive entry '{entry.Path}' exceeds its trusted expanded-size budget.");
@@ -767,6 +768,16 @@ public partial class SaveLoadService
                 totalExpandedBytes += entry.Length;
             }
         }
+    }
+
+    private static bool IsOpaqueLoreBinary(string path)
+    {
+        const string prefix = "lore/";
+        const string suffix = ".bin";
+        return path.Length > prefix.Length + suffix.Length &&
+            path.StartsWith(prefix, StringComparison.Ordinal) &&
+            path.EndsWith(suffix, StringComparison.Ordinal) &&
+            path.AsSpan(prefix.Length).IndexOfAny('/', '\\') < 0;
     }
 
     internal static void ValidateTrustedArchiveBeforeMaterialization(
