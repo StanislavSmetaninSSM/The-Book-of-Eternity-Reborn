@@ -19,7 +19,16 @@ try {
 } catch {
     # Older hosts may not expose the console encoding when output is redirected.
 }
-$script:SearchSourceFilter = $Source
+$script:SearchAllSources = [string]::IsNullOrWhiteSpace($Source)
+$script:SearchSourceTokens = @($Source -split "," | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+$searchStories = $script:SearchAllSources
+foreach ($token in $script:SearchSourceTokens) {
+    # The journals alias historically includes story paths containing "journal".
+    if ($token -in @("stories", "journals") -or $token.StartsWith("stories/", [StringComparison]::Ordinal)) {
+        $searchStories = $true
+        break
+    }
+}
 $script:HasActorFilter = $EntityType -ne "any" -or -not [string]::IsNullOrWhiteSpace($EntityId) -or -not [string]::IsNullOrWhiteSpace($EntityName)
 
 function Test-MatchText {
@@ -47,9 +56,9 @@ function Test-MatchActor {
 function Test-MatchSource {
     param([string]$Candidate)
 
-    if ([string]::IsNullOrWhiteSpace($script:SearchSourceFilter)) { return $true }
+    if ($script:SearchAllSources) { return $true }
     $candidateLower = $Candidate.ToLowerInvariant()
-    foreach ($token in ($script:SearchSourceFilter -split "," | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })) {
+    foreach ($token in $script:SearchSourceTokens) {
         switch ($token) {
             "stories" {
                 if ($candidateLower.StartsWith("stories/")) { return $true }
@@ -288,9 +297,10 @@ if ($factionCore) {
 
 # stories/*.jsonl
 $storiesDir = Join-Path $sessionRootResolved "stories"
-if (Test-Path $storiesDir) {
+if ($searchStories -and (Test-Path $storiesDir)) {
     Get-ChildItem $storiesDir -Filter *.jsonl -Recurse | Sort-Object FullName | ForEach-Object {
         $storyName = $_.FullName.Substring($storiesDir.Length).TrimStart('\', '/').Replace('\', '/')
+        if (-not (Test-MatchSource -Candidate "stories/$storyName")) { return }
         foreach ($line in Get-Content $_.FullName -Encoding UTF8) {
             if ([string]::IsNullOrWhiteSpace($line)) { continue }
             try {

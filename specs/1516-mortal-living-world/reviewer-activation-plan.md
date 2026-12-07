@@ -427,3 +427,32 @@ record distinguished the two equal-length versions. This establishes a
 baseline and a production risk: small pages do not remove full-history
 preparation or repeated indexing. Do not infer what share of a 1 GiB campaign
 is history, exclude production revalidation costs, or claim integration.
+
+#### T024b legacy GM search: source selection before story I/O (WIP)
+
+`StoryService.BuildStoryContext` already points the GM to
+`Tools/Search-GmMemory.ps1 -Source`. Keep its existing source, alias, actor,
+result-order and limit semantics. On the pinned Linux PowerShell 7.7.0
+control, `-Source world_events` returned the correct event but enumerated
+stories and opened both unrelated files before filtering. The patch splits
+the existing source selector once per invocation (no persistent cache).
+It bypasses story enumeration for non-story sources and checks eligibility
+before opening a story when a source can include stories. Keep the legacy
+`journals` alias for paths containing "journal"; no state or authority
+mutation, and no reuse between invocations.
+
+Run `pwsh -NoProfile -File scripts/tests/gm-memory-source-selection.tests.ps1`.
+The actual script now returns the same event with 0 story listings/opens.
+Mixed aliases, exact case-insensitive story selection and unfiltered search
+also preserve hits and only open the expected stories (4/4 on Linux).
+This is not a bounded full-text search by itself: selected stories and the
+other sources still use their existing read policies; `-Limit` caps results
+after sorting. Do not infer bounded work from a small result set.
+
+Live acceptance must log which actual evidence tool the GM chose from the
+rendered guidance, and prove the late fact was recovered and used in play.
+Also measure the cost of the reminder's exact story count when invoked and
+the actual accepted-story append after cold browser Load, not only browser
+input enqueue. Those are separate whole-file consumers. This checkpoint
+does not wire the pager to the relay, qualify Windows or change the browser
+append path. Independent review remains open.
