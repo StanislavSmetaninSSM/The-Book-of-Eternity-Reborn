@@ -228,3 +228,15 @@ changing its linear duplicate-path checks. Any indexed set must preserve the
 current Windows/fixed-path case-insensitivity, Linux ordinary exact identity
 and current archive-creation lifetime. Do not claim these tests or complete
 inventory admission from the separate 1 GiB workload.
+
+Focused Linux GREEN on `47d815c6`: serial build 2:04.73, 0 errors
+(167 existing warnings). Official selections `save-list-compressible-ordinary-member`
+and `portable-load-original-admission` completed 8/8; wall 19.407 s, no skips,
+duplicates or timeout, all owned processes cleaned up. The listed archive
+replaced the changed active file and restored exact length and SHA-256. This
+is committed-byte evidence, not fresh-process/client readiness. Independent
+source review found no production blocker for the ratio-only slice. Before
+integration, reselect affected CI cases for the overall candidate. Fresh
+client qualification must also verify the typed Load result shows no
+failure, cleanup follow-up or continuation block. Inventory limits, expanded
+size limits, ZIP64, real cold client and Windows remain outside this result.
