@@ -283,3 +283,13 @@ delta with a later capacity transition and an unrelated resource transition
 present. Measure history parse, agreement and lookup before selecting reuse;
 a large opaque fixture does not exercise them. No optimization, fresh client
 qualification, or Windows run is claimed here. Raw probe files remain local.
+
+#### Ordinary member boundary regression (WIP, not run)
+
+Extend the existing Save → list → typed Load regression to run both an
+ordinary highly compressible 2 MiB control and an independent 64 MiB + 1
+ordinary member. Isolate the member ceiling below the aggregate gate,
+then require Committed with no failure, follow-up or continuation block,
+plus exact restored length and digest. The fixture streams both hashes
+and never retains the whole payload; no shared mutable roots or cache.
+The code and older admission negatives are unchanged in this checkpoint.

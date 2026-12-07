@@ -799,13 +799,14 @@ public sealed class SaveLoadServiceTests : IDisposable
         Assert.Equal("temporarily_locked_metadata", save.Metadata?.SaveName);
     }
 
-    [Fact]
-    public async Task GetAvailableSavesAsync_ListsNormalSaveWithHighlyCompressibleMember()
+    [Theory]
+    [InlineData(2L * 1024 * 1024)]
+    [InlineData(64L * 1024 * 1024 + 1)]
+    public async Task GetAvailableSavesAsync_ListsNormalSaveWithHighlyCompressibleMember(long expandedLength)
     {
         const string relative = "lore/compressible-history-fixture.bin";
         const string saveName = "compressible_campaign";
         const string description = "ordinary save list regression";
-        const long expandedLength = 2L * 1024 * 1024;
         var payloadPath = _fs.ResolvePath(relative);
         using (var payload = File.Create(payloadPath))
             payload.SetLength(expandedLength);
@@ -819,8 +820,11 @@ public sealed class SaveLoadServiceTests : IDisposable
         {
             var member = Assert.Single(archive.Entries, entry => entry.FullName == relative);
             Assert.Equal(expandedLength, member.Length);
-            // Hold both old size ceilings below threshold; only the ratio is exceptional.
-            Assert.True(archive.Entries.Sum(entry => entry.Length) < 64L * 1024 * 1024);
+            // Hold the aggregate below its ceiling; only the large case
+            // crosses the former ordinary per-member limit.
+            Assert.True(archive.Entries.Sum(entry => entry.Length) < 512L * 1024 * 1024);
+            Assert.DoesNotContain(archive.Entries, entry =>
+                entry.FullName != relative && entry.Length >= 2L * 1024 * 1024);
             Assert.True(member.CompressedLength * 200 < member.Length);
         }
 
@@ -834,7 +838,11 @@ public sealed class SaveLoadServiceTests : IDisposable
         var freshFiles = new FileSystemManager(_rootPath, NullLogger<FileSystemManager>.Instance);
         var freshState = new StateManager(freshFiles, new GameSettings(), NullLogger<StateManager>.Instance);
         var freshService = new SaveLoadService(freshFiles, freshState, _serviceLogger);
-        Assert.True(await freshService.LoadGameAsync(listed.FileName));
+        var outcome = await freshService.LoadGameWithOutcomeAsync(listed.FileName);
+        Assert.Equal(LoadReplacementDisposition.Committed, outcome.Disposition);
+        Assert.Null(outcome.Failure);
+        Assert.False(outcome.NeedsFollowUp);
+        Assert.False(outcome.ContinuationBlocked);
         await using var restored = File.OpenRead(payloadPath);
         Assert.Equal(expandedLength, restored.Length);
         Assert.Equal(expectedHash, await SHA256.HashDataAsync(restored));

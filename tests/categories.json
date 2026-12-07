@@ -3,8 +3,8 @@
   "categories": [
     {
       "id": "save-list-compressible-ordinary-member",
-      "responsibility": "#1553 a valid ordinary Save with a highly compressible durable member remains visible with exact metadata and loads exact member bytes.",
-      "excludes": "ZIP64, individual or aggregate size thresholds, fresh process cold load, runtime turn continuity and disk failure.",
+      "responsibility": "#1553 a valid ordinary Save with a highly compressible durable member remains visible and loads exact bytes at 2 MiB and above the former 64 MiB member threshold.",
+      "excludes": "ZIP64, total expanded and semantic document limits, fresh process cold load, runtime turn continuity and disk failure.",
       "changeHints": [
         "BookOfEternityClient/Services/SaveLoadService.cs",
         "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
