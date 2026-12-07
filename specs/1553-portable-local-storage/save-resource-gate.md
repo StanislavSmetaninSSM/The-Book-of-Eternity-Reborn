@@ -410,3 +410,21 @@ boundaries, keeps open-only retry, and shares physical opening/completion.
 The staged menu control now creates and checks an actual story read while
 proving the browser state tree unchanged. The earlier broad stream caller
 is superseded and was not tested or accepted.
+
+Verified Linux on `f8b87aeb`: serial build 2:15.82, 0 errors,
+167 existing warnings. Official `save-runtime-story-turn-streaming`,
+`portable-story-read-export-linux`, and
+`save-list-compressible-ordinary-member`: 14/14 in 30.141 s, no
+skips/duplicates/timeouts and complete cleanup. Actual Continue and
+runtime bind each observed exactly one canonical opening of each of
+two top-level stories, max 42. StateManager independently scanned the
+compatibility inputs and resolved 1100. A staged browser description
+read its actual top-level story once without changing the recovery tree.
+Existing list/read/export and opaque binary Save/List/Load remained green.
+Independent source review found no blockers; opening and finalization
+retain fresh file/session checks and no new ordinary backup recovery.
+Observations count typed file opens, not separate StateManager scans,
+physical byte totals, elapsed read cost or lease duration. User-facing
+full story list/export, ordinary JSON, browser history append and
+prior-turn backup are outside this change. No large-archive limit,
+cold Load journey, live accepted turn or Windows result is implied.
