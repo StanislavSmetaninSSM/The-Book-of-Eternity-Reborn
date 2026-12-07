@@ -198,3 +198,11 @@ proven session, owner/generation and unchanged story source set. Do not
 share a listing result across Load or reuse stale turn state after a write.
 Record prior-session preservation at an induced staging failure separately.
 No cold consumer, runtime turn, Windows, or independent review result yet.
+
+Causal Linux RED at a4db414b: serial build 2:14.58, 0 errors (167 existing
+warnings). The official selection executed its one case; ordinary Save and
+ZIP size/ratio assertions succeeded, then listing returned no entries
+(`Assert.Single`, line 823). Case 0.771 s, runner 14.322 s, no skips,
+duplicates, timeout or remaining owned processes. Confirmed the list gap
+without reaching either expanded-size limit or calling Load. No change to
+archive admission or runtime and no independent review yet.
