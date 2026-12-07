@@ -326,3 +326,16 @@ paths. No new cache; existing stream/integrity and checked aggregate
 rules still apply. The ordinary turn-backup code may read the entire lore
 payload later; this scope is Save/List/Load, not a large campaign or a
 next-turn speedup. Narrowed patch build, tests and rereview are pending.
+
+Narrowed Linux result on `fba7188a`: fresh serial build 2:24.90,
+0 errors, 167 existing warnings. Official categories
+`save-list-compressible-ordinary-member,portable-load-original-admission`:
+9/9 in 26.046 s, no skips/duplicates/timeouts, complete owned cleanup.
+The 67,108,865-byte lore binary was listed and restored with exact SHA-256
+and length, Committed and no continuation blocker. The descriptor control
+kept the old limits for eager documents and non-qualified paths.
+Independent source rereview found no blocker for this narrow archive change.
+No Windows, live post-Load turn, 1 GiB, or general limit-removal claim.
+Next measure and remove eager reads that prevent broader admission,
+including the duplicate history scan before runtime bind and the
+per-turn lore backup. Keep stable data reuse local to the owning read.
