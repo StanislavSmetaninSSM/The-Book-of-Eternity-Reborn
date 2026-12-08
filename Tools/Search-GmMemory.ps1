@@ -124,6 +124,12 @@ function Read-Json {
     return Get-Content -Path $Path -Raw -Encoding UTF8 | ConvertFrom-Json
 }
 
+function Read-SelectedSourceJson {
+    param([string]$Candidate, [string]$Path)
+    if (-not (Test-MatchSource -Candidate $Candidate)) { return $null }
+    return Read-Json -Path $Path
+}
+
 function Get-ValueOrDefault {
     param($Value, $DefaultValue = "")
     if ($null -eq $Value) { return $DefaultValue }
@@ -339,7 +345,7 @@ if ($searchStories -and (Test-Path $storiesDir)) {
 }
 
 # NPC thought journal
-$npcJournals = Read-Json (Join-Path $sessionRootResolved "game_state\npcs\npc_journals.json")
+$npcJournals = Read-SelectedSourceJson -Candidate "npc_journals" -Path (Join-Path $sessionRootResolved "game_state\npcs\npc_journals.json")
 if ($npcJournals) {
     $entries = @()
     if ($npcJournals.NPCJournals) { $entries = @($npcJournals.NPCJournals) }
@@ -360,18 +366,18 @@ if ($npcJournals) {
 }
 
 # NPC interaction journal
-$npcInteraction = Read-Json (Join-Path $sessionRootResolved "game_state\npcs\npc_interaction_journal.json")
+$npcInteraction = Read-SelectedSourceJson -Candidate "npc_interaction_journal" -Path (Join-Path $sessionRootResolved "game_state\npcs\npc_interaction_journal.json")
 if ($npcInteraction) {
     Add-FlexibleEntryHits -Hits $hits -Source "npc_interaction_journal" -ActorType "npc" -ActorIdProperty "npcId" -ActorNames $npcNames -Entries (Get-RootEntries $npcInteraction)
 }
 
 # Guardian thought/event journals
-$guardianThought = Read-Json (Join-Path $sessionRootResolved "game_state\meta\guardian_thought_journal.json")
+$guardianThought = Read-SelectedSourceJson -Candidate "guardian_thought_journal" -Path (Join-Path $sessionRootResolved "game_state\meta\guardian_thought_journal.json")
 if ($guardianThought) {
     Add-FlexibleEntryHits -Hits $hits -Source "guardian_thought_journal" -ActorType "guardian" -ActorIdProperty "guardianId" -ActorNames $guardianNames -Entries (Get-RootEntries $guardianThought)
 }
 
-$guardianSocial = Read-Json (Join-Path $sessionRootResolved "game_state\meta\guardian_social_journal.json")
+$guardianSocial = Read-SelectedSourceJson -Candidate "guardian_social_journal" -Path (Join-Path $sessionRootResolved "game_state\meta\guardian_social_journal.json")
 if ($guardianSocial) {
     Add-FlexibleEntryHits -Hits $hits -Source "guardian_social_journal" -ActorType "guardian" -ActorIdProperty "guardianId" -ActorNames $guardianNames -Entries (Get-RootEntries $guardianSocial)
 }
@@ -391,31 +397,31 @@ if ($residentsState) {
 }
 
 # Guardian project journal
-$guardianProjectJournal = Read-Json (Join-Path $sessionRootResolved "game_state\meta\guardian_project_journal.json")
+$guardianProjectJournal = Read-SelectedSourceJson -Candidate "guardian_project_journal" -Path (Join-Path $sessionRootResolved "game_state\meta\guardian_project_journal.json")
 if ($guardianProjectJournal) {
     Add-FlexibleEntryHits -Hits $hits -Source "guardian_project_journal" -ActorType "guardian" -ActorIdProperty "guardianId" -ActorNames $guardianNames -Entries (Get-RootEntries $guardianProjectJournal)
 }
 
 # Abode power journal
-$abodePowerJournal = Read-Json (Join-Path $sessionRootResolved "game_state\meta\abode_power_journal.json")
+$abodePowerJournal = Read-SelectedSourceJson -Candidate "abode_power_journal" -Path (Join-Path $sessionRootResolved "game_state\meta\abode_power_journal.json")
 if ($abodePowerJournal) {
     Add-FlexibleEntryHits -Hits $hits -Source "abode_power_journal" -ActorType "guardian" -ActorIdProperty "guardianId" -ActorNames $guardianNames -Entries (Get-RootEntries $abodePowerJournal)
 }
 
 # Faction chronicles
-$factionChronicles = Read-Json (Join-Path $sessionRootResolved "game_state\factions\faction_chronicles.json")
+$factionChronicles = Read-SelectedSourceJson -Candidate "faction_chronicles" -Path (Join-Path $sessionRootResolved "game_state\factions\faction_chronicles.json")
 if ($factionChronicles) {
     Add-FlexibleEntryHits -Hits $hits -Source "faction_chronicles" -ActorType "faction" -ActorIdProperty "factionId" -ActorNames $factionNames -Entries (Get-RootEntries $factionChronicles)
 }
 
 # World events
-$worldEvents = Read-Json (Join-Path $sessionRootResolved "game_state\world\world_events.json")
+$worldEvents = Read-SelectedSourceJson -Candidate "world_events" -Path (Join-Path $sessionRootResolved "game_state\world\world_events.json")
 if ($worldEvents) {
     Add-FlexibleEntryHits -Hits $hits -Source "world_events" -ActorType "any" -ActorIdProperty "" -ActorNames @{} -Entries (Get-RootEntries $worldEvents)
 }
 
 # Character chronicle
-$characterChronicle = Read-Json (Join-Path $sessionRootResolved "game_state\meta\character_chronicle.json")
+$characterChronicle = Read-SelectedSourceJson -Candidate "character_chronicle" -Path (Join-Path $sessionRootResolved "game_state\meta\character_chronicle.json")
 if ($characterChronicle) {
     Add-FlexibleEntryHits -Hits $hits -Source "character_chronicle" -ActorType "any" -ActorIdProperty "" -ActorNames @{} -Entries (Get-RootEntries $characterChronicle)
 }

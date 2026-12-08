@@ -456,3 +456,23 @@ the actual accepted-story append after cold browser Load, not only browser
 input enqueue. Those are separate whole-file consumers. This checkpoint
 does not wire the pager to the relay, qualify Windows or change the browser
 append path. Independent review remains open.
+
+#### T024b legacy GM search: independent JSON sources (WIP)
+
+Apply the existing selector before opening the nine independently stored JSON
+result sources, not only before emitting their hits. Shared actor-name inputs
+are not independent result sources: even an exact story query can match only
+the resolved NPC name. Preserve those reads, including the combined resident
+profile/journal file, and preserve errors for selected malformed JSON.
+
+Linux PowerShell 7.7.0: the expanded maintained script test first failed on
+`ConvertFrom-Json` for an unselected malformed NPC interaction journal.
+After the change, 6/6 controls passed. The exact story command opened only
+the present NPC core and selected story in the instrumented fixture, found
+the Cyrillic actor name absent from narrative text, and left the other story,
+world events, faction chronicle and malformed journal unopened. Selecting the
+malformed journal still reproduced the JSON failure. Existing alias, ordering
+and unfiltered controls passed. No cross-invocation cache: this avoids unrelated
+reads rather than reusing mutable game inputs. Selected files still use their
+old read policies. This is not cursor paging, live relay evidence, Windows
+qualification or independent review.
