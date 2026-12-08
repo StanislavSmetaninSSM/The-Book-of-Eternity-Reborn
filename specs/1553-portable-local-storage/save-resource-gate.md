@@ -508,3 +508,39 @@ extraction milestone 3.324 s, the two service revalidation intervals
 These are logical validation intervals on a compressible fixture, not
 physical I/O measurements or a speedup claim. Other archive limits, the
 1 GiB continuation and the reviewer gate remain open.
+
+### 2026-12-08: typed Linux Load over 1 GiB and real file-write refusal cuts (WIP)
+
+At `e81d8312` (unchanged runtime from `82e97512`), a disposable ext4
+root received an ordinary Save with one highly compressible 1,073,741,825-byte
+top-level lore binary. The actual picker listed it. After replacing the live
+member with short text, a fresh manager opened the same archive and returned
+Committed with no follow-up or continuation block. The restored length and
+independent streamed SHA-256 matched. In this run: 30.723 s for the entire
+probe, 23.104 s for Load, 8.265 s to extraction, 92,448 KiB child peak RSS.
+The four post-preparation candidate intervals were 0.769/0.755 s and
+0.738/0.744 s (manager intervals include preceding recovery/generation
+work). Ext4 available capacity, sampled every 150 ms, decreased by about
+4.00 GiB at the lowest observed point and returned to within 20 KiB of
+baseline after cleanup; that is a volume observation, not an exact per-file
+physical peak or a requirement for every filesystem.
+
+On a separate tmpfs fixture with a 1,048,589-byte after-image and a
+524,295-byte before-image, CommitStaged observed all four live physical names:
+1,048,589-byte extracted and installed files, plus 1,597,368-byte active and
+1,597,367-byte staged frames (5,291,913 total logical bytes). In two separate
+fixture processes a Linux per-process file-size limit triggered actual
+kernel write refusal without consuming shared space. During extraction Load
+returned NotLoaded without publishing intent. A limit armed after the intent
+was durable allowed live installation but stopped commit-frame writing;
+Load returned RolledBack before staging the decision, with failure retained
+as follow-up and continuation not blocked. Both cuts retained the exact live
+inventory, file hashes, generation and source ZIP. Checked scratch and
+journal artifacts were cleaned. This is EFBIG, not ENOSPC, disk quota or
+uncertain-decision cold recovery.
+
+No gameplay, product code, cap or cache changed in this block. Narrow
+independent source read of `82e97512` found no blocking regression in its
+existing shallow ordinal predicate and non-exempt aggregate checks. The
+1 GiB workload does not qualify a cold game process or the next live turn,
+nor Windows, ZIP64, arbitrary save shapes, or other remaining guards.
