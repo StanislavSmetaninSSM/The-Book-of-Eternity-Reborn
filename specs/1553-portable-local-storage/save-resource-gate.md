@@ -544,3 +544,36 @@ independent source read of `82e97512` found no blocking regression in its
 existing shallow ordinal predicate and non-exempt aggregate checks. The
 1 GiB workload does not qualify a cold game process or the next live turn,
 nor Windows, ZIP64, arbitrary save shapes, or other remaining guards.
+
+### Autosave retention counts hidden archives (Linux causal RED, WIP)
+
+Disposable worlds, exact runtime and integration build at `50d2545d`.
+The typed autosave at turn 40 was listed and restored its saved marker.
+The typed autosave at turn 41 then committed without a reported failure;
+its ZIP had 8,193 entries and 1,261,040 expanded bytes. It was hidden by
+ordinary picker admission at the current 8,192-entry preflight cap. At
+MaxAutosaves=1 this replaced the sole listed archive with zero listed
+archives. A small valid turn-41 control kept normal one-slot rollover.
+
+At MaxAutosaves=2, both physical files survived turn 41 but only 40 was
+listed. A small valid turn 42 committed and listed, yet retention deleted
+40 and retained hidden 41. A small valid 43 then displaced 41; both 42
+and 43 were listed and independently restored their own marker through
+typed Load. Physical creation order was verified at each transition.
+No real saves were touched. This is not a new limit removal or a fix.
+
+Checking only the incoming archive before pruning misses the second
+failure. Before changing runtime, reproduce both cases as regressions
+with the existing save/cleanup owner; include the valid 43 control,
+retention-lease failure controls, and distinguish physical inventory from
+admission and complete Load. If the entry cap is lifted before this test
+runs, use a fixture still excluded by the current admission contract.
+Evaluate retention against the admitted set under the existing cleanup
+lease, using the ordinary metadata reader rather than the public picker
+loop or a full Load. An unavailable or refused member is not automatic
+deletion authority. Preserve fresh image/identity checks before cleanup
+publication; decide explicitly how to bound retained inadmissible data
+without consuming playable slots or silently deleting an unknown file.
+Only classify when pruning is possible, once per archive per cleanup
+decision as needed; carry no cached admission across leases or changes.
+The cold app and next real GM relay turn remain separate outstanding gates.
