@@ -494,3 +494,17 @@ SHA-256 and committed outcome assertions. The descriptor test confirms that
 this exception does not consume or relax the allowance for other members.
 GREEN, independent review, full cold process continuation, hard disk failure,
 Windows and a live relay turn are not yet qualified in this checkpoint.
+
+GREEN at `82e97512`: fresh Linux build 2:05.26, 0 errors, 167 existing
+warnings. Official `save-list-compressible-ordinary-member` and
+`portable-load-original-admission`: 10/10, 40.031 s, complete selection and
+cleanup, no skips/duplicates/timeouts. The 536,870,913-byte Save/List/Load
+case took 19.951 s including its independent readback hash. It used a fresh
+manager, not a cold client process. A separate typed run on that build
+committed and restored identical bytes at the same size: Load 13.085 s,
+extraction milestone 3.324 s, the two service revalidation intervals
+0.463/0.385 s and both manager start-to-candidate markers 0.394/0.456 s
+(the latter include preceding generation/recovery work). No retry observed.
+These are logical validation intervals on a compressible fixture, not
+physical I/O measurements or a speedup claim. Other archive limits, the
+1 GiB continuation and the reviewer gate remain open.
