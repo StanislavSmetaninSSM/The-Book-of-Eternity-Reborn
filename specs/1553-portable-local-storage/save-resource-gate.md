@@ -428,3 +428,44 @@ physical byte totals, elapsed read cost or lease duration. User-facing
 full story list/export, ordinary JSON, browser history append and
 prior-turn backup are outside this change. No large-archive limit,
 cold Load journey, live accepted turn or Windows result is implied.
+
+### 2026-12-08: browser story writer resource baseline (WIP)
+
+The ordinary browser finalizer routes via `AppendBrowserStoryAsync` to
+`StoryService.AppendOriginalBrowserTurnAsync`, under the pending-action lease.
+The late browser terminal route uses the same adapter. The console finalizer
+uses a different QTE-aware story entry point. The writer reads and parses the
+prior history to detect action/generation duplicates, the trusted ordinary
+append creates before/after byte images again, and the writer verifies and
+hashes a complete readback. Accepted browser recovery separately rereads the
+story and validates the prefix proof and unique bound row; its current proof
+length is an `int`. These are distinct from the startup scans.
+
+An isolated Linux probe used the actual writer on the unchanged `de0d01a7`
+runtime assembly: real local writer and current canonical lease, a typed
+browser binding, no QTE offer, one disposable world/process per size. Fixture
+history contained monotonically numbered UTF-8 JSONL rows with Cyrillic text,
+a BOM, and LF endings. The positive control checked prior prefix SHA-256,
+the exact appended row, the proof's complete-prefix digest and length, and
+the row's action ID and generation. A second invocation with the same binding
+was refused and left the exact story bytes and generation unchanged.
+
+| Prior history bytes / rows | Writer wall | Managed allocation delta | Process peak when writer returned |
+|---|---:|---:|---:|
+| 16,778,160 / 8,193 | 1.051 s | 471,178,400 bytes | 472,465,408 bytes |
+| 67,110,039 / 32,758 | 3.443 s | 1,877,789,200 bytes | 1,667,805,184 bytes |
+
+Allocation is cumulative over the writer interval; process peak includes the
+preceding fixture/admission work. Neither number is live browser memory or a
+Cold Load + turn result. No real queued browser action, terminal recovery,
+QTE proof, autosave, UI, GM relay, or Windows was executed by this probe.
+No code or size constraints were changed. Independent review remains open.
+
+For subsequent implementation keep the existing owner/lease and atomic
+publication, exact prefix/row proof, and refusal on duplicate or malformed
+input. Address replay validation as a separate consumer, including lengths
+beyond signed 32-bit range, without weakening it to a digest supplied by an
+untrusted caller. Reuse operation-owned prefix DATA only when its path,
+generation, file identity, exact byte count and digest join the active writer;
+final installation/readback must remain fresh. Do not treat a cross-turn
+history cache or an append that bypasses the existing writer as the fix.
