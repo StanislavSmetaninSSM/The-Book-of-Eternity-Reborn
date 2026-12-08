@@ -802,6 +802,7 @@ public sealed class SaveLoadServiceTests : IDisposable
     [Theory]
     [InlineData(2L * 1024 * 1024)]
     [InlineData(64L * 1024 * 1024 + 1)]
+    [InlineData(512L * 1024 * 1024 + 1)]
     public async Task GetAvailableSavesAsync_ListsNormalSaveWithHighlyCompressibleMember(long expandedLength)
     {
         const string relative = "lore/compressible-history-fixture.bin";
@@ -820,9 +821,9 @@ public sealed class SaveLoadServiceTests : IDisposable
         {
             var member = Assert.Single(archive.Entries, entry => entry.FullName == relative);
             Assert.Equal(expandedLength, member.Length);
-            // Hold the aggregate below its ceiling; only the large case
-            // crosses the former ordinary per-member limit.
-            Assert.True(archive.Entries.Sum(entry => entry.Length) < 512L * 1024 * 1024);
+            // Isolate crossing the old aggregate threshold to the opaque payload.
+            Assert.Equal(expandedLength > 512L * 1024 * 1024,
+                archive.Entries.Sum(entry => entry.Length) > 512L * 1024 * 1024);
             Assert.DoesNotContain(archive.Entries, entry =>
                 entry.FullName != relative && entry.Length >= 2L * 1024 * 1024);
             Assert.True(member.CompressedLength * 200 < member.Length);
@@ -1486,14 +1487,10 @@ public sealed class SaveLoadServiceTests : IDisposable
                 new("lore/large.bin", IsDirectory: false,
                     Length: budget.MaxTotalExpandedBytes, CompressedLength: 1)
             ]);
-        // Check before adding: even with a valid prefix this must not wrap.
-        var aggregateOverflow = Assert.Throws<InvalidDataException>(() =>
-            SaveLoadService.ValidateTrustedArchiveBudget(
-                [
-                    new("lore/prefix.bin", IsDirectory: false, Length: 1, CompressedLength: 1),
-                    new("lore/extreme.bin", IsDirectory: false, Length: long.MaxValue, CompressedLength: 1)
-                ]));
-        Assert.Contains("aggregate durable expanded-size budget", aggregateOverflow.Message);
+        // Opaque streamed files do not consume the allowance for eager inputs.
+        aggregateExact.Add(new("lore/large.bin", IsDirectory: false,
+            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
+        SaveLoadService.ValidateTrustedArchiveBudget(aggregateExact);
 
         aggregateExact.Add(
             new SaveLoadService.SaveArchiveEntryDescriptor(

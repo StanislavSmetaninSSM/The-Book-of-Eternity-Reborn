@@ -469,3 +469,28 @@ untrusted caller. Reuse operation-owned prefix DATA only when its path,
 generation, file identity, exact byte count and digest join the active writer;
 final installation/readback must remain fresh. Do not treat a cross-turn
 history cache or an append that bypasses the existing writer as the fix.
+
+### 2026-12-08: aggregate admission for streamed lore binaries (WIP)
+
+RED on `f48c2313`: an actual Save with one 536,870,913-byte top-level lore
+binary and normal current-world state wrote one ZIP successfully, but the
+actual picker returned no entries. The typed admission independently returned
+the exact aggregate durable expanded-size refusal. The archive was removed
+with its disposable local test root.
+
+Exclude only the already qualified opaque `lore/<name>.bin` payloads from the
+512 MiB aggregate allowance. The route uses the same exact lowercase shallow
+path predicate as the existing per-member exception. This changes neither
+admission of ordinary JSON, config, story or other still-eager members nor
+their aggregate ceiling. Archive path, central-directory, per-entry exact
+expanded length, manifest hash, stage/namespace revalidation and generation
+checks are unchanged. No reuse or cache; the opaque bytes still go through
+verified streaming. Time the existing staged-readback markers separately
+from extraction on the future full-scale run.
+
+The existing compressible-member category now includes a genuine Save,
+picker and fresh-manager Load with a 512 MiB + 1 byte lore member, byte-exact
+SHA-256 and committed outcome assertions. The descriptor test confirms that
+this exception does not consume or relax the allowance for other members.
+GREEN, independent review, full cold process continuation, hard disk failure,
+Windows and a live relay turn are not yet qualified in this checkpoint.

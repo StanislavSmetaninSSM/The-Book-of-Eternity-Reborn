@@ -749,13 +749,17 @@ public partial class SaveLoadService
                     StringComparison.OrdinalIgnoreCase)
                     ? budget.MaxSoulStateExpandedBytes
                     : budget.MaxEntryExpandedBytes;
-            if (entry.Length > expandedLimit && !IsOpaqueLoreBinary(normalizedPath))
+            var opaqueLoreBinary = IsOpaqueLoreBinary(normalizedPath);
+            if (entry.Length > expandedLimit && !opaqueLoreBinary)
             {
                 throw new InvalidDataException(
                     $"Save archive entry '{entry.Path}' exceeds its trusted expanded-size budget.");
             }
 
-            if (!normalizedPath.Equals(
+            // These payloads are streamed through Save, extraction and staged
+            // publication, and are not decoded by the Load profile. The total
+            // here protects only the remaining unqualified durable namespace.
+            if (!opaqueLoreBinary && !normalizedPath.Equals(
                     SaveManifestArchivePath,
                     StringComparison.OrdinalIgnoreCase) &&
                 !IsEphemeralArchivePath(normalizedPath))
