@@ -602,3 +602,40 @@ the isolated observer run stopped its own process at the prompt. The old
 small-archive menu-exit automation did not qualify on this path. A genuinely
 played world's first accepted live relay turn and normal closure remain
 unproven. No product source, archive guard, bridge or gameplay changed.
+
+### First player action after cold Load: Linux causal RED (WIP)
+
+At runtime `2749181a` (unchanged Save/Load code from the preceding
+checkpoint), two disposable console processes each explicitly loaded the
+same synthetic Mortal bootstrap shape, with a 4,097-byte or a
+1,073,741,825-byte lore member. In each run a 512 MiB managed-heap ceiling
+was deliberately set for the diagnostic process only. Each received one
+ordinary player action after the Load confirmation and fresh player
+prompt. The small control produced the exact turn-1 request, pending
+snapshot and authority file in 2.323 s. The large client emitted its
+preparation error and produced none of the three files. Its game diagnostic
+records OutOfMemoryException at MemoryStream capacity construction via
+CreateOrdinaryReadBuffer, ReadOpenedOrdinarySnapshotAsync and
+CreatePreTurnBackup. This is an in-process read before bridge dispatch,
+not a bridge limit, game timeout, or a measured unrestricted-memory result.
+The observer's 45-second wait for a signed request is not the time of the
+failure. No action was repeated, no response was supplied, and neither
+process accepted a turn.
+
+A separate exact working-build NativeLineage smoke check used the ordinary
+Linux launcher, the maintained local relay and an empty queue. It reached
+Running and Ready, accepted the original identity-scoped shutdown and
+exited 0; the native host guardian verified ECHILD, no emergency signals,
+deadline or failures. That check sent no game request and is not the
+post-Load live run. No API or provider connection was added.
+
+Next production slice: bound memory in ordinary rollback capture without
+excluding valid lore or bypassing the original canonical lease. Keep the
+legacy/browser transaction routes unchanged unless separately qualified.
+Use existing ordinary stream open, sharing retries and Complete/Abandon
+fences and the trusted file-image publication machinery; do not copy
+directly to a canonical rollback name or cache ownership across leases.
+Snapshot publication and repair restoration have separate eager readers.
+Check exact captured bytes/digest, rollback replacement/admission, partial
+cleanup and corrupt later-member refusal before counting the next real
+relay turn. This checkpoint changes no production code or limits.
