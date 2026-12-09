@@ -577,3 +577,28 @@ without consuming playable slots or silently deleting an unknown file.
 Only classify when pruning is possible, once per archive per cleanup
 decision as needed; carry no cached admission across leases or changes.
 The cold app and next real GM relay turn remain separate outstanding gates.
+
+### Explicit cold console Load over 1 GiB (Linux WIP)
+
+On unchanged runtime `6c892d33`, the actual Save producer wrote a manual
+archive from a validated synthetic Mortal bootstrap with a 1,073,741,825-byte
+shallow opaque lore binary. A new .NET console process with no active world,
+no bridge and only that archive plus muted local settings selected the
+exact ScaleProbe row through the actual main-menu Load option (not Continue).
+The client printed committed Load and returned to the Mortal player prompt.
+Selection took 11.649 s from launch and Load submission to prompt took
+32.712 s. The separate Load observation bound was 120 s; this is a fixture
+bound, not a new product timeout. Child peak RSS was 133,240 KiB.
+
+After stopping the owned client without submitting a turn, an independent
+1 MiB-chunk observer checked the archived member through EOF/CRC and the
+installed file against the exact manifest length and SHA-256. Digest:
+`6d9bfe50425f2dfe4e2ac07efee1f0bc9d567348ad4aed62704ffe6f5884e9a8`.
+The original archive (1,054,385 bytes) matched its prelaunch digest. The
+observer took 4.041 s, peak 25,092 KiB, separate from the client. No pending
+request/repair or GM owner artifacts appeared in this profile. This is
+explicit cold restoration and return to input, not a normal shutdown:
+the isolated observer run stopped its own process at the prompt. The old
+small-archive menu-exit automation did not qualify on this path. A genuinely
+played world's first accepted live relay turn and normal closure remain
+unproven. No product source, archive guard, bridge or gameplay changed.
