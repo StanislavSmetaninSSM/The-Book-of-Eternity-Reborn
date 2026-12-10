@@ -718,3 +718,49 @@ a validated context on the large input, not just that the request file
 appears. A cold Load followed by an accepted relay turn and normal
 closure, repair/restore coverage, named integration and independent
 review remain open. No Windows run.
+
+### Local GM daemon admission scale: bounded causal RED (WIP)
+
+Linux baseline: clean `be0c60b66502de001e773e448d4b636e6e8a8f89`,
+.NET 8.0.34, PowerShell 7.7.0 (fresh client build 45.24 s, 17 warnings,
+0 errors). This isolates the existing participating daemon storage
+exchange used by the pre-dispatch second read. It is not a GM provider
+request, prompt-size measurement, or full daemon/relay verdict.
+
+A disposable session with an exact small request witness and two
+8,388,609-byte evidence files (pending snapshot and rollback sibling)
+returned a 22,370,332-byte response. The C# exchange allocated
+125,023,432 managed bytes during request-end, separate from transmission.
+The actual packaged PowerShell reader and participating helper, with the
+observed generation carried into the evidenced read, returned both
+files and the request. The receiver allocated 741,180,664 managed bytes
+in 2.445 s across chunk handling, reassembly, JSON and verification.
+A wrong request witness was refused; the C# endpoint then returned a
+17-byte mismatch response rather than the batch. Allocated bytes are
+cumulative, not a peak-RSS or peak-heap estimate.
+
+With two 67,108,865-byte evidence files the C# exchange reached
+request-end (273-byte query) and exhausted a deliberate diagnostic
+512 MiB managed heap before a response header. No game action was
+dispatched. Independently, the watcher-shaped tree request
+(output, game_state and lore) with three 8,388,609-byte lore copies
+returned 33,555,315 bytes and allocated 220,646,008 managed bytes on
+the C# side; the actual watcher only consumes time and length for its
+filtered paths. This tests the tree exchange, not the live stall
+timer. For the intended two 1,073,741,825-byte images, Base64 alone
+would be 2,863,311,536 bytes, before the current single UTF-8 response
+array's JSON overhead. This last figure is computed, not a failed
+one-GiB daemon run.
+
+Next: complete client-side signing/readback separately, then qualify
+the maintained daemon with an explicit fresh digest observation for
+byte-hashed backing files. Keep the manifest/request/authority byte
+witnesses and generation checks before and after as now; reject
+missing or changed backing files, malformed/overlapping observations,
+and wrong hash/format. Keep full-data consumers unchanged and retain
+legacy decoded-text behavior for the modes that use it. The watcher
+needs a separate metadata-only observation, not a weakened digest.
+Check the real packaged PowerShell+client pair on thin and paired
+inputs, document bytes transferred and closure, then qualify the full
+cold Load, dispatched relay turn, acceptance, and normal exit. No
+API, production source, test selectors, or packet ceiling changed.
