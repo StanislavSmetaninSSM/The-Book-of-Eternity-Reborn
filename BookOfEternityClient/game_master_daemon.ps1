@@ -6042,7 +6042,10 @@ function Process-TurnCore {
             ($null -eq $terminalSignal -or (Test-GmDaemonPath $RequestPath))) { return }
         $elapsed = 0
         $artifactWriteStallWatchState = @{}
-        $outputWithoutTerminalWatchState = New-GmOutputWithoutTerminalWatchState
+        # A known terminal result cannot enter the wait loop or use its payload baseline.
+        $outputWithoutTerminalWatchState = if ($null -eq $terminalSignal) {
+            New-GmOutputWithoutTerminalWatchState
+        }
 
         while ($null -eq $terminalSignal -and ($TurnTimeout -le 0 -or $elapsed -lt $TurnTimeout)) {
             Start-Sleep -Seconds 1

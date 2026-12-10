@@ -764,3 +764,27 @@ Check the real packaged PowerShell+client pair on thin and paired
 inputs, document bytes transferred and closure, then qualify the full
 cold Load, dispatched relay turn, acceptance, and normal exit. No
 API, production source, test selectors, or packet ceiling changed.
+
+### Skip the unused settlement watcher baseline (WIP)
+
+The coupled daemon still reads the output, game_state and lore trees
+when it must watch a submitted turn. It no longer initializes that
+watcher after capturing a correlated terminal result, since this route
+cannot enter the wait loop. The initial snapshot admission, exact
+current-request checks, terminal/repair reporting, observed-key handling
+and final status are unchanged. No memoization: each genuine wait still
+takes its own current baseline, and the other source observations keep
+their original lifetime and freshness. No timeout or dispatch changes.
+
+A PowerShell 7.7 component probe executed the original daemon's exact
+turn function and watcher entry points with controlled I/O. On 6bb24aef,
+preexisting success, success with repair, error and conflict each took
+one unused tree read without dispatch or a poll (four causal failures).
+With this guard all four take zero tree reads; each still emits a
+correlated report and observation, and restores running status. The
+submitted control still takes one baseline, dispatches once, polls once,
+admits the request twice, and preserves repair grace. This is not the
+full native or live relay; a production metadata-only watcher remains
+separate. Running wait elapsed still counts sleep/poll iterations, not
+synchronous verification or baseline wall time. Keep both clocks visible
+in the later shaped and live gates before changing timer semantics.
