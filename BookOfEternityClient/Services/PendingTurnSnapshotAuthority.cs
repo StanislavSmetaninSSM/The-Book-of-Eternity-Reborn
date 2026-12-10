@@ -391,7 +391,8 @@ internal static class PendingTurnSnapshotAuthority
         Func<TManifest, string?> getSourceLabel,
         Func<TManifest, IDictionary<string, string>?>? getRollbackBackups = null,
         Func<string, byte[]?>? readRelativeFileBytes = null,
-        bool hashSnapshotBytesExactly = true)
+        bool hashSnapshotBytesExactly = true,
+        Func<string, string?>? exactRollbackHash = null)
         where TManifest : class
     {
         var rawFiles = getFiles(manifest);
@@ -420,7 +421,8 @@ internal static class PendingTurnSnapshotAuthority
             getRollbackBackups,
             readRelativeFileBytes,
             hashRollbackBytesExactly: true,
-            hashSnapshotBytesExactly);
+            hashSnapshotBytesExactly,
+            exactRollbackHash);
 
         var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload, AuthorityJsonOpts));
         var envelope = new PendingTurnSnapshotAuthorityEnvelope

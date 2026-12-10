@@ -1,3 +1,32 @@
+## WIP: stream the original producer's detached rollback SHA-256, 2026-12-10
+
+Original ordinary preparation still rereads the enrolled shallow
+`lore/<name>.bin.rollback.<id>` from its original lease before signing.
+That read now returns only an exact-byte digest, with the ordinary open,
+extent, completion, and session fences. The set is local to this call,
+built from the same normalized coordinates that the signer consumes.
+A completed capture hash is not reused across admission windows. Browser,
+protected, other physical paths and legacy callers retain their original
+reader; no envelope format or validation call is changed.
+
+Linux .NET 8.0.34, actual original capture and authority producer. At
+67,108,865 bytes, parsed-envelope hash and original rollback digest are
+exact; managed allocation in the whole snapshot/authority producer drops
+from 146,681,264 to 20,961,544 bytes. With a diagnostic 512 MiB managed
+heap budget, the equivalent **producer-only** path at 1,073,741,825 bytes
+passed with 20,928,352 managed bytes and exact lengths and digests.
+The 4,097-byte control still validates. At 4,097 and 67,108,865 bytes,
+the real public validator refuses a same-length change and missing
+backup. That public path at 67,108,865 bytes still allocates 135,763,792
+bytes; it is not streamed by this patch and was not run at 1 GiB.
+
+This is a pre-relay component checkpoint, not a game/load/relay result.
+Public streamed validation and the daemon's digest-only exchange are
+separate. The future cold explicit-Load proof must start without active
+Main, verify the restored world, then bind a maintained bridge and daemon
+to the new generation before sending the action; active-Main replacement
+has distinct receipts. No other scope or independent acceptance claimed.
+
 ## WIP: producer-only in-flight autosave exclusions, 2026-12-10
 
 The ordinary and late accepted-turn routes pass their exact backup member

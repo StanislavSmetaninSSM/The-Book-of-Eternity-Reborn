@@ -637,6 +637,12 @@ public partial class GameEngine
         manifest.ManifestPayloadHash = ComputePendingTurnManifestPayloadHash(manifest);
         manifestHashTiming?.Dispose();
         using var authorityTiming = _fs.MeasureOperation("OriginalSnapshot.CreateAuthorityJson");
+        var streamedRollbackPaths = browserAction is null && writeLease.BrowserLocalAccess is null
+            ? PendingTurnSnapshotAuthority.CopyNormalizedRollbackCoordinates(manifest.RollbackBackups)
+                .Where(static row => IsOpaqueLoreRollbackSibling(row.Key, row.Value))
+                .Select(static row => row.Value)
+                .ToHashSet(StringComparer.Ordinal)
+            : null;
         var authorityJson = PendingTurnSnapshotAuthority.CreateDetachedAuthorityJson(
             manifest,
             SnapshotHashJsonOpts,
@@ -651,7 +657,11 @@ public partial class GameEngine
             static snapshotManifest => snapshotManifest.RollbackBaselineFiles,
             static snapshotManifest => snapshotManifest.SourceLabel,
             static snapshotManifest => snapshotManifest.RollbackBackups,
-            relativePath => ReadRelativeFileBytesFromWorkspace(writeLease, relativePath));
+            relativePath => ReadRelativeFileBytesFromWorkspace(writeLease, relativePath),
+            exactRollbackHash: streamedRollbackPaths is { Count: > 0 }
+                ? relativePath => ReadOriginalSnapshotRollbackHashAsync(
+                    writeLease, relativePath, streamedRollbackPaths).GetAwaiter().GetResult()
+                : null);
 
         authorityTiming?.Dispose();
         using var serializeTiming = _fs.MeasureOperation("OriginalSnapshot.SerializeManifest");
@@ -1493,6 +1503,53 @@ public partial class GameEngine
         }
         catch
         {
+            return null;
+        }
+    }
+
+    private static bool IsOpaqueLoreRollbackSibling(string logicalPath, string backingPath)
+    {
+        const string infix = ".rollback.";
+        var prefixLength = logicalPath.Length + infix.Length;
+        return SaveLoadService.IsOpaqueLoreBinary(logicalPath) &&
+               PendingTurnSnapshotAuthority.IsSafeRelativePath(backingPath) &&
+               backingPath.Length > prefixLength &&
+               backingPath.StartsWith(logicalPath + infix, StringComparison.Ordinal) &&
+               !backingPath.AsSpan(prefixLength).Contains('/');
+    }
+
+    // The digest is produced afresh on the original lease, not taken from prior
+    // capture DATA. The old reader and byte digest remain the fallback for every
+    // other coordinate, including an original protected physical route.
+    private async Task<string?> ReadOriginalSnapshotRollbackHashAsync(
+        FileSystemManager.CanonicalWriteLease lease, string relativePath, IReadOnlySet<string> streamedPaths)
+    {
+        try
+        {
+            if (streamedPaths.Contains(relativePath) && _fs.UsesTrustedLocalWriter(lease, relativePath))
+            {
+                await using var opened = await _fs.OpenReadOnlyOrdinaryFileAsync(lease, relativePath);
+                if (opened == null) return null;
+                try
+                {
+                    var digest = await SHA256.HashDataAsync(opened.Stream);
+                    if (opened.Stream.Position != opened.Length)
+                        throw new InvalidDataException("Ordinary rollback extent changed during hashing.");
+                    opened.Complete();
+                    return Convert.ToHexString(digest);
+                }
+                catch
+                {
+                    opened.Abandon();
+                    throw;
+                }
+            }
+            var content = ReadRelativeFileBytesFromWorkspace(lease, relativePath);
+            return content == null ? null : ComputeSha256(content);
+        }
+        catch
+        {
+            // Match the existing detached authority reader's unavailable result.
             return null;
         }
     }
