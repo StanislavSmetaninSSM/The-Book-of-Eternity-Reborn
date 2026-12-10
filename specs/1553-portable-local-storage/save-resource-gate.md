@@ -27,12 +27,22 @@ Wrong witness was rejected. The actual daemon admission functions accepted the
 v3/v4 fixtures, refused a changed or missing rollback, and verified with a
 BOM-only change that v3 snapshot hashes decoded text while v4 hashes raw bytes.
 
-No live turn or independent review yet. Run the stock daemon storage controls.
-Resolve the slow-read/header margin before claiming a reliable first live turn.
-Use measured cold/contended reads, preserve generation and lease settlement,
-and keep timeout observation distinct from the original operation outcome.
+The stock Linux `portable-gm-daemon-storage-current-linux` selection passed
+14/14, no duplicate or skipped tests and owned cleanup, in 64.395 s.
 The previous a502f479 adjacent Linux authority/ordinary-read controls passed
 31/31, with all three selected descriptors completed and owned cleanup.
+
+An additional isolated 4,097-byte control injected an 11.5-second delay before
+opening the selected rollback file. The original PowerShell caller timed out
+at 10.086 s with no replay. After the delay, the original operation ended
+on transport loss; an independent quiescence reacquisition succeeded about
+1.55 s after the timeout. This bounds observed settlement for that controlled
+run, not the moment of release or the cause of the earlier unmetered failure.
+
+No live turn or independent review yet. Resolve the slow-read/header margin
+before claiming a reliable first live turn. Preserve the original generation
+and lease settlement, and keep timeout observation distinct from the original
+operation outcome.
 
 ## WIP: fresh ordinary client rollback verification, 2026-12-10
 
