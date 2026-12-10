@@ -1140,7 +1140,7 @@ public partial class GameEngine
                     if (_stateManager.Settings.AutosaveIntervalTurns > 0 &&
                         _gameLoop.TurnNumber % _stateManager.Settings.AutosaveIntervalTurns == 0)
                     {
-                        await _saveLoad.AutosaveAsync(_gameLoop.TurnNumber);
+                        await AutosaveAcceptedTurnAsync(sessionGeneration, rollbackSnapshot);
                     }
 
                     acceptedLateResponse = true;
@@ -1992,6 +1992,14 @@ public partial class GameEngine
         return new PlayerTurnPreparation(sessionGeneration, backedUpFiles, request, activeSnapshotContext, browserStaged, hotOrigin, finalRequestJson);
     }
 
+    private async Task AutosaveAcceptedTurnAsync(string generation, RollbackSnapshot? rollback)
+    {
+        var scope = rollback is { BackupFiles.Count: > 0 }
+            ? new TurnAutosaveRollbackScope(generation, rollback.BackupFiles.Values.ToArray())
+            : null;
+        (await _saveLoad.CreateAutosaveAsync(_gameLoop.TurnNumber, scope)).ToBoolean();
+    }
+
     private async Task FinalizePlayerTurnAsync(
         PlayerTurnPreparation preparation, string action, bool playerFacingTurn, TerminalSignalWaitOutcome waitOutcome)
     {
@@ -2197,7 +2205,7 @@ public partial class GameEngine
             if (_stateManager.Settings.AutosaveIntervalTurns > 0 &&
                 _gameLoop.TurnNumber % _stateManager.Settings.AutosaveIntervalTurns == 0)
             {
-                await _saveLoad.AutosaveAsync(_gameLoop.TurnNumber);
+                await AutosaveAcceptedTurnAsync(preparation.Generation, backedUpFiles);
             }
 
             var browserIncarnationHandoff = browserStaged != null && _fs.FileExists("game_state/control/incarnation_trigger.json");

@@ -150,6 +150,7 @@ public partial class SaveLoadService
     /// <param name="turnNumber">
     /// A positive explicit turn number, or zero to use the current aggregated state.
     /// </param>
+    /// <param name="rollbackScope">The accepted turn's exact session-bound backup exclusions, if any.</param>
     /// <returns>
     /// An owned closed candidate whose caller must dispose after publication or abandonment.
     /// </returns>
@@ -158,7 +159,8 @@ public partial class SaveLoadService
         string saveName,
         string description,
         string saveDir = "saves/manual_saves",
-        int turnNumber = 0)
+        int turnNumber = 0,
+        TurnAutosaveRollbackScope? rollbackScope = null)
     {
         string? stagingRoot = null;
         string? temporaryPath = null;
@@ -168,6 +170,14 @@ public partial class SaveLoadService
         {
             _fs.ResolveBackupPublicationRecovery(canonicalSnapshotLease);
             var generation = _fs.ReadLocalGenerationSnapshot(canonicalSnapshotLease).Binding;
+            // Rollback exclusions belong to this save producer, not to archive admission.
+            if (rollbackScope != null &&
+                !string.Equals(generation.Id, rollbackScope.Generation, StringComparison.Ordinal))
+                throw new SessionReplacedException(
+                    "Autosave rollback scope belongs to a replaced session.", rollbackScope.Generation, generation.Id);
+            var rollbackPaths = rollbackScope?.BackupPaths.ToHashSet(
+                OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
             if (!_fs.DirectoryExists(
                     canonicalSnapshotLease,
                     GameStateDirectory))
@@ -210,7 +220,7 @@ public partial class SaveLoadService
                     archive,
                     _fs.ResolvePath(GameStateDirectory),
                     GameStateDirectory,
-                    manifestEntries);
+                    manifestEntries, rollbackPaths);
                 if (gameStateEntryCount == 0)
                 {
                     throw new InvalidDataException(
@@ -234,7 +244,7 @@ public partial class SaveLoadService
                     archive,
                     _fs.ResolvePath("lore"),
                     "lore",
-                    manifestEntries);
+                    manifestEntries, rollbackPaths);
 
                 // Add player-authored source layers that affect rules/world setup
                 await AddDirectoryToArchive(
@@ -282,7 +292,7 @@ public partial class SaveLoadService
                     archive,
                     _fs.ResolvePath("output"),
                     "output",
-                    manifestEntries);
+                    manifestEntries, rollbackPaths);
 
                 // Add config
                 var configBytes = await _fs.ReadFileBytesAsync(
@@ -549,7 +559,8 @@ public partial class SaveLoadService
         ZipArchive archive,
         string sourceDir,
         string entryPrefix,
-        List<SaveIntegrityManifestEntry> manifestEntries)
+        List<SaveIntegrityManifestEntry> manifestEntries,
+        IReadOnlySet<string>? excludedRollbackPaths = null)
     {
         if (!Directory.Exists(sourceDir) || FileSystemManager.IsReparsePoint(sourceDir))
             return 0;
@@ -567,6 +578,7 @@ public partial class SaveLoadService
 
             var canonicalRelativePath = FileSystemManager.GetLocalRelativePath(
                 _fs.GameSessionPath, file, OperatingSystem.IsWindows());
+            if (excludedRollbackPaths?.Contains(canonicalRelativePath) == true) continue;
             var isSoulState = entryPath.Equals(SoulStateArchivePath, StringComparison.OrdinalIgnoreCase);
             if (!isSoulState && _fs.UsesTrustedLocalWriter(canonicalSnapshotLease, canonicalRelativePath))
             {

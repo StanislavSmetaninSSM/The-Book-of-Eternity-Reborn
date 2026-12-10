@@ -73,6 +73,84 @@ public sealed class SaveLoadServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AutosaveAsync_LargeAcceptedTurnExcludesOnlyCurrentRollbackCopies()
+    {
+        const string lore = "lore/scale.bin";
+        const string unrelated = "lore/scale.bin.rollback.unenrolled";
+        const string autosaves = "saves/autosaves";
+        const long length = 64L * 1024 * 1024 + 1;
+        var settings = new GameSettings { GmBridgeEnabled = false };
+        string generation;
+        await using (var lease = await _fs.AcquireCanonicalWriteLeaseAsync())
+            generation = _fs.GetOrCreateSessionGeneration(lease);
+        await using (var file = File.Create(_fs.ResolvePath(lore)))
+        {
+            file.Position = length - 1;
+            file.WriteByte(147);
+        }
+        await _fs.WriteFileAtomicAsync(unrelated, "Не копия отката.");
+        var loreHash = await HashAsync(File.OpenRead(_fs.ResolvePath(lore)));
+        var unrelatedHash = await HashAsync(File.OpenRead(_fs.ResolvePath(unrelated)));
+        var engine = ProductionLoadGameEngine.Create(_fs, settings);
+        var backup = await engine.CaptureOriginalRollbackAsync("autosave-scale");
+        var backupPaths = backup.BackupFiles.Values.ToArray();
+        Assert.DoesNotContain(unrelated, backupPaths);
+        var stale = await _service.CreateAutosaveAsync(40,
+            new TurnAutosaveRollbackScope("stale-generation", backupPaths));
+        Assert.Equal(SaveCreationDisposition.NotCreated, stale.Disposition);
+        Assert.IsType<SessionReplacedException>(stale.Failure);
+        Assert.True(stale.ContinuationBlocked);
+        Assert.Empty(await _service.GetAvailableSavesAsync(autosaves));
+        var saveDirectory = _fs.ResolvePath(autosaves);
+        if (Directory.Exists(saveDirectory)) Assert.Empty(Directory.GetFiles(saveDirectory, "*.zip"));
+
+        var result = await _service.CreateAutosaveAsync(41,
+            new TurnAutosaveRollbackScope(generation, backupPaths));
+        Assert.Equal(SaveCreationDisposition.Committed, result.Disposition);
+        Assert.Null(result.Failure);
+        Assert.False(result.NeedsFollowUp);
+        Assert.All(backupPaths, path => Assert.True(_fs.FileExists(path)));
+        Assert.Equal(loreHash, await HashAsync(File.OpenRead(_fs.ResolvePath(backup.BackupFiles[lore]))));
+
+        var listed = Assert.Single(await _service.GetAvailableSavesAsync(autosaves));
+        Assert.Equal(_fs.ResolvePath(result.DestinationRelativePath!), listed.FileName);
+        using (var zip = ZipFile.OpenRead(listed.FileName))
+        {
+            await using var stream = zip.GetEntry("save_manifest.json")!.Open();
+            using var manifest = await JsonDocument.ParseAsync(stream);
+            var rows = manifest.RootElement.GetProperty("entries").EnumerateArray().ToArray();
+            var excluded = backupPaths.ToHashSet(StringComparer.Ordinal);
+            Assert.DoesNotContain(zip.Entries, entry => excluded.Contains(entry.FullName));
+            Assert.DoesNotContain(rows, row => excluded.Contains(row.GetProperty("path").GetString()!));
+            foreach (var (path, hash) in new[] { (lore, loreHash), (unrelated, unrelatedHash) })
+            {
+                var member = Assert.Single(zip.Entries, entry => entry.FullName == path);
+                var row = Assert.Single(rows, entry => entry.GetProperty("path").GetString() == path);
+                Assert.Equal(member.Length, row.GetProperty("length").GetInt64());
+                Assert.Equal(hash, row.GetProperty("sha256").GetString(), ignoreCase: true);
+                Assert.Equal(hash, await HashAsync(member.Open()));
+                if (path == lore) Assert.Equal(length, member.Length);
+            }
+        }
+
+        foreach (var path in backupPaths) _fs.DeleteFile(path);
+        var freshFiles = new FileSystemManager(_rootPath, NullLogger<FileSystemManager>.Instance);
+        var freshState = new StateManager(freshFiles, settings, NullLogger<StateManager>.Instance);
+        var fresh = new SaveLoadService(freshFiles, freshState, _serviceLogger);
+        var loaded = await fresh.LoadGameWithOutcomeAsync(listed.FileName);
+        Assert.Equal(LoadReplacementDisposition.Committed, loaded.Disposition);
+        Assert.Null(loaded.Failure);
+        Assert.Equal(loreHash, await HashAsync(File.OpenRead(freshFiles.ResolvePath(lore))));
+        Assert.Equal(unrelatedHash, await HashAsync(File.OpenRead(freshFiles.ResolvePath(unrelated))));
+        Assert.All(backupPaths, path => Assert.False(freshFiles.FileExists(path)));
+
+        static async Task<string> HashAsync(Stream stream)
+        {
+            await using (stream) return Convert.ToHexString(await SHA256.HashDataAsync(stream));
+        }
+    }
+
+    [Fact]
     public async Task SaveGameAsync_StreamsLargeOrdinaryPayloadAndRecordsItsExactManifest()
     {
         const string relative = "lore/large-world.bin";

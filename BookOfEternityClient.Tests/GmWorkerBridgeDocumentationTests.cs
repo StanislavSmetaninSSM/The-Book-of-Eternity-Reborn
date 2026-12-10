@@ -611,8 +611,8 @@ public sealed class GmWorkerBridgeDocumentationTests
         Assert.Contains("Guid.NewGuid():N", repairDelegator, StringComparison.Ordinal);
         AssertOrdered(saveCreation,
             "lease = await _fs.AcquireCanonicalWriteLeaseAsync();",
-            "result = await CreateSaveAsync(lease, saveName, description, saveDir, turnNumber);",
-            "candidate = await PrepareSaveArchiveAsync(lease, saveName, description, saveDir, turnNumber);",
+            "result = await CreateSaveAsync(lease, saveName, description, saveDir, turnNumber, rollbackScope);",
+            "candidate = await PrepareSaveArchiveAsync(lease, saveName, description, saveDir, turnNumber, rollbackScope);",
             "result = await PublishPreparedSaveAsync(lease, candidate);");
         Assert.Contains("(await LoadGameWithOutcomeAsync(saveFilePath)).Disposition == LoadReplacementDisposition.Committed", saveLoadService, StringComparison.Ordinal);
         Assert.DoesNotContain("BeginLoadTransaction", saveLoadService, StringComparison.Ordinal);

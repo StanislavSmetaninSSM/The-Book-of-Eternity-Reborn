@@ -1,3 +1,26 @@
+## WIP: producer-only in-flight autosave exclusions, 2026-12-10
+
+The ordinary and late accepted-turn routes pass their exact backup member
+paths and the established session generation to autosave. Archive
+preparation matches names under its existing canonical lease with the
+native path comparer; a changed generation refuses the scoped save.
+Startup recovery is unchanged. No changes to archive-reader admission,
+manual saves, cleanup timing, decompression limits or the rollback process.
+The set exists only for this operation: reusing it across turns would
+require renewed ownership and offers no benefit.
+
+A Linux .NET 8.0.34 component probe used actual capture and Save/List/Load:
+67,108,865-byte ordinary lore restored with an exact digest, and an
+unenrolled similarly named lore file was preserved. Seven actually enrolled
+paths are omitted from both ZIP and manifest; the physical backups were
+still intact after save. Stale generation separately refused. An
+unmodified old-writer ZIP from 0171ea44 (5,976 bytes, 4,097-byte lore with
+its exact before-image) listed and loaded on baseline and candidate, both
+members exact. SHA-256:
+`974e09e233f43b139d0ac97ef0e69415a33b7e2215dedf9c86bb54079e3f9686`.
+No actual GM dispatch, native late-route run, complete default-autosave
+journey or retention claim. No independent acceptance or merge.
+
 ## WIP: accepted-turn autosave can retain a live rollback copy, 2026-12-10
 
 At source 58094ab01b119bac7507a34e1f162749d32ec0ac, isolated Linux
