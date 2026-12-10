@@ -87,6 +87,15 @@ internal sealed record TrustedLocalFileImage
         };
     }
 
+    // A closed, lease-observed source is not assumed immutable. Every later
+    // image read still checks complete length and digest before publication.
+    internal static TrustedLocalFileImage FromObservedFile(TrustedLocalFileScope scope, string path,
+        long length, string sha256) => new()
+    {
+        Exists = true, Bytes = null, Sha256 = sha256,
+        FileScope = scope, FilePath = scope.ValidateFile(path, allowMissing: false), FileLength = length
+    };
+
     internal void CopyTo(Stream destination)
     {
         ArgumentNullException.ThrowIfNull(destination);

@@ -2315,20 +2315,34 @@ public partial class GameEngine
             foreach (var file in trackedFiles)
             {
                 using var memberTiming = _fs.MeasureOperation("OriginalBackup.Member:" + file);
-                using var readTiming = _fs.MeasureOperation("OriginalBackup.Read:" + file);
-                var content = await _fs.ReadFileBytesAsync(writeLease, file) ??
-                              throw new IOException(
-                                  $"Canonical file '{file}' disappeared while its rollback baseline was captured.");
-                readTiming?.Dispose();
                 var backupPath = file + $".rollback.{backupId}";
-                using var writeTiming = _fs.MeasureOperation("OriginalBackup.Write:" + file);
-                await _fs.WriteFileAtomicBytesAsync(writeLease, backupPath, content);
-                writeTiming?.Dispose();
-                createdBackupPaths.Add(backupPath);
+                string? hash = null;
+                if (SaveLoadService.IsOpaqueLoreBinary(file))
+                {
+                    using var streamTiming = _fs.MeasureOperation("OriginalBackup.Stream:" + file);
+                    hash = await _fs.TryCaptureOrdinaryRollbackImageAsync(writeLease, file, backupPath);
+                }
+                if (hash == null)
+                {
+                    using var readTiming = _fs.MeasureOperation("OriginalBackup.Read:" + file);
+                    var content = await _fs.ReadFileBytesAsync(writeLease, file) ??
+                                  throw new IOException(
+                                      $"Canonical file '{file}' disappeared while its rollback baseline was captured.");
+                    readTiming?.Dispose();
+                    using var writeTiming = _fs.MeasureOperation("OriginalBackup.Write:" + file);
+                    await _fs.WriteFileAtomicBytesAsync(writeLease, backupPath, content);
+                    writeTiming?.Dispose();
+                    createdBackupPaths.Add(backupPath);
+                    using var hashTiming = _fs.MeasureOperation("OriginalBackup.Hash:" + file);
+                    hash = ComputeSha256(content);
+                }
+                else
+                {
+                    createdBackupPaths.Add(backupPath);
+                }
                 snapshot.BaselineFiles.Add(file);
                 snapshot.BackupFiles[file] = backupPath;
-                using (var hashTiming = _fs.MeasureOperation("OriginalBackup.Hash:" + file))
-                    snapshot.BackupHashes[file] = ComputeSha256(content);
+                snapshot.BackupHashes[file] = hash;
             }
 
             using (var overlayTiming = _fs.MeasureOperation("OriginalBackup.OverlayExplorer"))

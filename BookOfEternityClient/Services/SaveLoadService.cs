@@ -774,7 +774,7 @@ public partial class SaveLoadService
         }
     }
 
-    private static bool IsOpaqueLoreBinary(string path)
+    internal static bool IsOpaqueLoreBinary(string path)
     {
         const string prefix = "lore/";
         const string suffix = ".bin";

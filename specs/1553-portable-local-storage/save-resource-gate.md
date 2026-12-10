@@ -639,3 +639,36 @@ Snapshot publication and repair restoration have separate eager readers.
 Check exact captured bytes/digest, rollback replacement/admission, partial
 cleanup and corrupt later-member refusal before counting the next real
 relay turn. This checkpoint changes no production code or limits.
+
+### Ordinary opaque lore rollback capture: bounded-memory candidate (WIP)
+
+Only ordinary shallow lore binaries enter the existing file-image publisher
+for an absent rollback name. Browser-local/legacy routes, other member
+shapes and an existing backup keep the previous writer. The ordinary
+stream uses the existing sharing-open retries and Complete/Abandon.
+Its SHA-256 is retained for this one capture under the caller's existing
+lease; it is not an authority or cross-operation cache. The image publisher
+still independently compares length and digest when it reads the source,
+checks the current generation and validates the declared absent destination.
+No new scratch directory, history limits, read policy, or recovery path.
+
+Before the candidate, actual Linux engine capture of 67,108,865 bytes
+produced the exact sibling but allocated 652,825,576 managed bytes.
+With the candidate, the same entry point allocated 4,482,848 managed
+bytes; the original, recorded and published digests matched. A separate
+1,073,741,825-byte case under a diagnostic 512 MiB managed heap allocated
+4,514,224 managed bytes; the same exact comparison passed. Same-length
+source mutation after the initial read was rejected by the image publisher
+as uncertainty and did not publish a backup. Evaluate whether a detached
+candidate is warranted to preserve ordinary failure classification and
+bound repeated physical reads. The original publisher's rejection/cleanup
+semantics are not bypassed here. These are focused current-engine
+component probes, not a throughput claim or an accepted live turn.
+
+Pending: named integration checks and independent review, actual cold
+Load -> signed request -> accepted relay turn -> normal closure. Signed
+snapshot construction, repair obligation/resubmission comparison (exact
+and semantic JSON), and restoration are separate; they still have eager
+paths. For the eventual repair test, use an unchanged large lore member
+and one genuinely changed small GM-owned member, and preserve the
+Unobservable disposition and the legacy decode fallback. Windows unrun.

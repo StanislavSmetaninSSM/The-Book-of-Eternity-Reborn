@@ -1,9 +1,55 @@
+using System.Security.Cryptography;
+
 namespace BookOfEternityClient.Core;
 
 internal sealed record CanonicalLocalImageChange(string RelativePath, TrustedLocalFileImage Before, TrustedLocalFileImage After);
 
 public partial class FileSystemManager
 {
+    /// <summary>
+    /// Captures one ordinary create-only rollback copy without buffering its input.
+    /// Returns null to keep the existing writer for other routes or an existing destination.
+    /// </summary>
+    internal async Task<string?> TryCaptureOrdinaryRollbackImageAsync(
+        CanonicalWriteLease lease, string relativePath, string backupPath)
+    {
+        if (lease.BrowserLocalAccess != null || !UsesTrustedLocalWriter(lease, relativePath) ||
+            !UsesTrustedLocalWriter(lease, backupPath))
+            return null;
+        EnsureWorkerGeneralMutationAllowed(lease);
+        lease.EnsureNoPendingLocalDecision();
+        if (FileExists(lease, backupPath))
+            return null;
+
+        var open = await OpenOrdinaryReadFileAsync(lease, relativePath, retryTransientOpen: true)
+            ?? throw new IOException($"Canonical file '{relativePath}' disappeared while its rollback baseline was captured.");
+        string hash;
+        long length;
+        await using (open)
+        {
+            try
+            {
+                length = open.Length;
+                hash = Convert.ToHexString(await SHA256.HashDataAsync(open.Stream));
+                if (open.Stream.Position != length)
+                    throw new InvalidDataException("The ordinary rollback source changed length during capture.");
+                open.Complete();
+            }
+            catch
+            {
+                open.Abandon();
+                throw;
+            }
+        }
+
+        var source = TrustedLocalFileImage.FromObservedFile(
+            new TrustedLocalFileScope([GameSessionPath]), ResolvePath(relativePath), length, hash);
+        var outcome = await PublishLocalImageFilesAsync(lease,
+            [new(backupPath, TrustedLocalFileImage.FromBytes(null), source)]);
+        RequireCommittedLocalPublication(outcome);
+        return hash;
+    }
+
     /// <summary>
     /// Publishes declared before and after file images, retaining mutation admission across recovery, preparation and cleanup.
     /// </summary>
