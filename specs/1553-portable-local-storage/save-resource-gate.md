@@ -672,3 +672,49 @@ and semantic JSON), and restoration are separate; they still have eager
 paths. For the eventual repair test, use an unchanged large lore member
 and one genuinely changed small GM-owned member, and preserve the
 Unobservable disposition and the legacy decode fallback. Windows unrun.
+
+### Pending turn snapshot member capture (WIP)
+
+At parent `58f197c9`, the first post-Load action on Linux got past
+rollback capture with 1,073,741,825 bytes of lore and then exhausted the
+diagnostic 512 MiB managed heap when the snapshot producer tried to
+read its chosen member into a byte array. No request reached the relay.
+A focused run against that same member method on 67,108,865 bytes
+copied exactly but allocated 651,860,664 managed bytes and failed its
+allocation assertion.
+
+The candidate uses the same create-only image publisher for an ordinary
+shallow binary lore member in the pending snapshot. It preserves the
+choice of current path for validation-only members and otherwise uses
+the rollback path when one is recorded. A missing chosen source leaves
+both maps untouched, even if its other counterpart exists. Browser and
+legacy owners, occupied destinations, and other members keep the previous
+writer. Map and callback publication still follow the completed write.
+The digest is taken from the actual selected source and is reused for
+the snapshot map only after the image publisher independently validates
+length, digest, current generation, and the absent destination. No
+authority/cache crosses the lease. A same-length change that invalidates
+the source may still surface the publisher's conservative uncertainty.
+
+On Linux a fresh build (51.88 s, 0 errors, 17 warnings; both changed
+source digests present in its PDB) passed these focused component probes:
+67,108,865 bytes from the rollback source (3,516,264 managed bytes);
+the same size from current rather than rollback (3,512,896 bytes);
+absent current with rollback still present (no map or snapshot);
+1,073,741,825 bytes from rollback under the diagnostic 512 MiB managed
+heap (3,547,512 managed bytes). Each present copy matched exact length,
+recorded SHA-256 and an independent streamed read of the destination.
+The original pre-turn rollback producer also still copied 67,108,865
+bytes exactly (4,508,904 managed bytes). These are component probes,
+not signed staging or accepted gameplay; no raw logs are committed.
+
+The remaining ordinary preparation reads are separate: creating
+detached authority and rebuilding it on ordinary authenticated readback
+after request projection. Both must freshly hash the actual rollback
+backing file without buffering opaque lore. Preserve the legacy text
+path and each admission mode, including ordinary public read recovery
+and its conditional followup. First verify that the actual stage returns
+a validated context on the large input, not just that the request file
+appears. A cold Load followed by an accepted relay turn and normal
+closure, repair/restore coverage, named integration and independent
+review remain open. No Windows run.

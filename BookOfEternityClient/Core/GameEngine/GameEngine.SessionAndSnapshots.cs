@@ -1237,30 +1237,37 @@ public partial class GameEngine
         IDictionary<string, string> files,
         IDictionary<string, string> snapshotHashes)
     {
-        using var readTiming = _fs.MeasureOperation("OriginalSnapshot.Member.Read");
-        byte[]? content = null;
         var useCurrentValidationState =
             rollbackSnapshot?.ValidationSnapshotFiles.Contains(relativePath) == true;
-        if (!useCurrentValidationState &&
-            rollbackSnapshot?.BackupFiles.TryGetValue(relativePath, out var backupPath) == true)
-        {
-            content = await _fs.ReadFileBytesAsync(writeLease, backupPath);
-        }
-        else
-        {
-            content = await _fs.ReadFileBytesAsync(writeLease, relativePath);
-        }
-
-        readTiming?.Dispose();
-        if (content == null)
-            return;
-
+        var sourcePath = !useCurrentValidationState &&
+            rollbackSnapshot?.BackupFiles.TryGetValue(relativePath, out var backupPath) == true
+                ? backupPath : relativePath;
         var snapshotPath = $"{PendingTurnSnapshotDirectory}/{relativePath}";
-        using (_fs.MeasureOperation("OriginalSnapshot.Member.Write"))
-            await _fs.WriteFileAtomicBytesAsync(writeLease, snapshotPath, content);
+        string? hash = null;
+        var handled = false;
+        if (SaveLoadService.IsOpaqueLoreBinary(relativePath))
+        {
+            using var streamTiming = _fs.MeasureOperation("OriginalSnapshot.Member.Stream");
+            (handled, hash) = await _fs.TryCaptureOrdinaryCreateOnlyImageAsync(writeLease, sourcePath, snapshotPath);
+        }
+
+        if (!handled)
+        {
+            using var readTiming = _fs.MeasureOperation("OriginalSnapshot.Member.Read");
+            var content = await _fs.ReadFileBytesAsync(writeLease, sourcePath);
+            readTiming?.Dispose();
+            if (content == null)
+                return;
+            using (_fs.MeasureOperation("OriginalSnapshot.Member.Write"))
+                await _fs.WriteFileAtomicBytesAsync(writeLease, snapshotPath, content);
+            hash = ComputeSha256(content);
+        }
+
+        if (hash == null)
+            return;
         using var captureTiming = _fs.MeasureOperation("OriginalSnapshot.Member.CaptureHashAndMaps");
         files[relativePath] = snapshotPath;
-        snapshotHashes[relativePath] = ComputeSha256(content);
+        snapshotHashes[relativePath] = hash;
         captureTiming?.Dispose();
         using (_fs.MeasureOperation("OriginalSnapshot.Member.Callback"))
             await InvokeSnapshotFileCapturedAsync(relativePath);

@@ -13,16 +13,29 @@ public partial class FileSystemManager
     internal async Task<string?> TryCaptureOrdinaryRollbackImageAsync(
         CanonicalWriteLease lease, string relativePath, string backupPath)
     {
+        var (handled, hash) = await TryCaptureOrdinaryCreateOnlyImageAsync(lease, relativePath, backupPath);
+        return !handled ? null : hash ??
+            throw new IOException($"Canonical file '{relativePath}' disappeared while its rollback baseline was captured.");
+    }
+
+    /// <summary>
+    /// Copies a freshly observed ordinary file to an absent destination without buffering the image.
+    /// A handled null hash denotes source absence; an unhandled result leaves the original route in charge.
+    /// </summary>
+    internal async Task<(bool Handled, string? Hash)> TryCaptureOrdinaryCreateOnlyImageAsync(
+        CanonicalWriteLease lease, string relativePath, string destinationPath)
+    {
         if (lease.BrowserLocalAccess != null || !UsesTrustedLocalWriter(lease, relativePath) ||
-            !UsesTrustedLocalWriter(lease, backupPath))
-            return null;
+            !UsesTrustedLocalWriter(lease, destinationPath))
+            return (false, null);
         EnsureWorkerGeneralMutationAllowed(lease);
         lease.EnsureNoPendingLocalDecision();
-        if (FileExists(lease, backupPath))
-            return null;
+        if (FileExists(lease, destinationPath))
+            return (false, null);
 
-        var open = await OpenOrdinaryReadFileAsync(lease, relativePath, retryTransientOpen: true)
-            ?? throw new IOException($"Canonical file '{relativePath}' disappeared while its rollback baseline was captured.");
+        var open = await OpenOrdinaryReadFileAsync(lease, relativePath, retryTransientOpen: true);
+        if (open == null)
+            return (true, null);
         string hash;
         long length;
         await using (open)
@@ -32,7 +45,7 @@ public partial class FileSystemManager
                 length = open.Length;
                 hash = Convert.ToHexString(await SHA256.HashDataAsync(open.Stream));
                 if (open.Stream.Position != length)
-                    throw new InvalidDataException("The ordinary rollback source changed length during capture.");
+                    throw new InvalidDataException("The ordinary image source changed length during capture.");
                 open.Complete();
             }
             catch
@@ -45,9 +58,9 @@ public partial class FileSystemManager
         var source = TrustedLocalFileImage.FromObservedFile(
             new TrustedLocalFileScope([GameSessionPath]), ResolvePath(relativePath), length, hash);
         var outcome = await PublishLocalImageFilesAsync(lease,
-            [new(backupPath, TrustedLocalFileImage.FromBytes(null), source)]);
+            [new(destinationPath, TrustedLocalFileImage.FromBytes(null), source)]);
         RequireCommittedLocalPublication(outcome);
-        return hash;
+        return (true, hash);
     }
 
     /// <summary>
