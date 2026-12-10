@@ -469,10 +469,26 @@ function Invoke-GmDaemonStorageRequest {
         if($Request.action -ceq 'snapshot' -and $payload.matches){
             if($payload.generation -cnotmatch '^[0-9a-f]{32}$' -or $payload.files -isnot [array] -or $payload.trees -isnot [array]){throw 'Invalid daemon snapshot shape.'}
             $seen=New-GmDaemonPathMap
+            $digestPaths=New-GmDaemonPathMap
+            foreach($path in $Request.digestPaths){$digestPaths.Add((ConvertTo-GmDaemonRelativePath $path),$true)}
+            $requested=$null
+            if($digestPaths.Count -gt 0){
+                $requested=New-GmDaemonPathMap
+                foreach($path in $Request.paths){$requested[(ConvertTo-GmDaemonRelativePath $path)]=$false}
+                foreach($path in $digestPaths.Keys){$requested.Add($path,$true)}
+                if($payload.generation -cne $Request.generation -or $payload.files.Count -ne $requested.Count -or $payload.trees.Count -ne 0){throw 'Invalid witnessed digest cohort.'}
+            }
             foreach($file in $payload.files){
                 if([string]::IsNullOrWhiteSpace([string]$file.path) -or $file.kind -cnotin @('File','Directory','Missing')){throw 'Invalid daemon file observation.'}
                 $seen.Add([string]$file.path,$true)
-                if($file.kind -ceq 'File'){
+                if($null -ne $requested -and -not $requested.ContainsKey([string]$file.path)){throw 'Unrequested daemon snapshot member.'}
+                if($null -ne $file.digestOnly -and $file.digestOnly -isnot [bool]){throw 'Invalid daemon digest representation.'}
+                if($digestPaths.ContainsKey([string]$file.path) -ne ($file.digestOnly -eq $true)){throw 'Unexpected daemon digest representation.'}
+                if($file.digestOnly){
+                    if($null -ne $file.bytes -or $null -ne $file.lastWriteTimeUtc -or
+                        ($file.kind -ceq 'File' -and $file.hash -cnotmatch '^[0-9a-f]{64}$') -or
+                        ($file.kind -cne 'File' -and $null -ne $file.hash)){throw 'Invalid daemon digest observation.'}
+                } elseif($file.kind -ceq 'File'){
                     $content=[Convert]::FromBase64String([string]$file.bytes)
                     if((Get-GmDaemonBytesHash $content) -cne $file.hash -or -not $file.lastWriteTimeUtc){throw 'Invalid daemon file bytes/hash.'}
                     [void][datetime]::Parse([string]$file.lastWriteTimeUtc,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind)
@@ -487,9 +503,9 @@ function Invoke-GmDaemonStorageRequest {
     } finally {$buffer.Dispose()}
 }
 function Get-GmDaemonSnapshot {
-    param([string[]]$Paths=@(),[string[]]$Trees=@(),$Expected=$null,[string]$Generation=$null)
+    param([string[]]$Paths=@(),[string[]]$Trees=@(),$Expected=$null,[string]$Generation=$null,[string[]]$DigestPaths=@())
     if($null -eq $Expected){$Expected=New-GmDaemonPathMap}
-    try {return Invoke-GmParticipatingConsumer $GameSessionPath {Invoke-GmDaemonStorageRequest @{action='snapshot';paths=$Paths;trees=$Trees;expected=$Expected;generation=$(if([string]::IsNullOrEmpty($Generation)){$null}else{$Generation})}}}
+    try {return Invoke-GmParticipatingConsumer $GameSessionPath {Invoke-GmDaemonStorageRequest @{action='snapshot';paths=$Paths;digestPaths=$DigestPaths;trees=$Trees;expected=$Expected;generation=$(if([string]::IsNullOrEmpty($Generation)){$null}else{$Generation})}}}
     catch {
         if(Test-GmDaemonReadFailure $_){throw}
         throw (New-GmDaemonReadFailure 'Original daemon read admission or completion was refused.' $_.Exception)
@@ -538,7 +554,7 @@ function Get-GmDaemonFileBytes {
     param([string]$Path)
     $file=Get-GmDaemonFileObservation $Path
     if($file.kind -ceq 'Missing'){return $null}
-    if($file.kind -cne 'File'){throw (New-GmDaemonReadFailure 'Daemon file target has the wrong kind.' $null)}
+    if($file.kind -cne 'File' -or $file.digestOnly){throw (New-GmDaemonReadFailure 'Daemon file bytes are unavailable for this observation.' $null)}
     return ,([Convert]::FromBase64String([string]$file.bytes))
 }
 function Get-GmDaemonText {

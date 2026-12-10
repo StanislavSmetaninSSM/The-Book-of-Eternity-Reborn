@@ -297,12 +297,12 @@ public partial class FileSystemManager
     }
 
     /// <summary>
-    /// Returns the fresh exact-byte SHA-256 of an ordinary rollback image, or null
-    /// for absence. The caller supplies an already selected exact rollback path.
+    /// Returns the fresh exact-byte SHA-256 of an ordinary file, or null
+    /// for absence. The caller supplies an already selected canonical path.
     /// Existing scoped DATA and protected leases use their original byte reader.
     /// With no declared lease, retain public recovery and the same follow-up rule.
     /// </summary>
-    internal async Task<string?> ReadExactRollbackSha256Async(CanonicalWriteLease? lease, string relativePath)
+    internal async Task<string?> ReadExactOrdinarySha256Async(CanonicalWriteLease? lease, string relativePath)
     {
         if (lease != null) EnsureValidCanonicalWriteLease(lease);
         if (_validationReadSet.Value != null || _sourceDataOperation.Value != null ||
@@ -316,15 +316,15 @@ public partial class FileSystemManager
 
         var token = CancellationToken.None;
         if (lease != null)
-            return await ReadFreshRollbackSha256Async(lease, relativePath, token);
+            return await ReadFreshOrdinarySha256Async(lease, relativePath, token);
 
         await RecoverPendingFilePublicationsBeforeCanonicalReadAsync(token);
-        var digest = await ReadFreshRollbackSha256Async(null, relativePath, token);
+        var digest = await ReadFreshOrdinarySha256Async(null, relativePath, token);
         await InvokeAfterCanonicalReadAttemptAsync(relativePath);
         if (!HasAmbientCanonicalLease() && (digest == null || HasPendingFilePublications()))
         {
             await using var recovery = await AcquirePublicationReadQuiescenceLeaseAsync(token);
-            digest = await ReadFreshRollbackSha256Async(null, relativePath, token);
+            digest = await ReadFreshOrdinarySha256Async(null, relativePath, token);
         }
         return digest;
     }
@@ -333,7 +333,7 @@ public partial class FileSystemManager
     /// Hashes an opened ordinary image without retaining its content; checks the
     /// complete extent and performs the regular canonical completion fence.
     /// </summary>
-    private Task<string?> ReadFreshRollbackSha256Async(CanonicalWriteLease? lease, string relativePath, CancellationToken token) =>
+    private Task<string?> ReadFreshOrdinarySha256Async(CanonicalWriteLease? lease, string relativePath, CancellationToken token) =>
         ReadOrdinaryFileProjectionUncachedAsync(
             relativePath, token, lease, batch: null, observation: null,
             static async (owner, stream, scope, path, expectedPath, cancellationToken, batch) =>
@@ -341,7 +341,7 @@ public partial class FileSystemManager
                 var length = stream.Length;
                 var digest = await SHA256.HashDataAsync(stream, cancellationToken);
                 if (stream.Position != length || stream.Length != length)
-                    throw new InvalidDataException("Ordinary rollback extent changed during hashing.");
+                    throw new InvalidDataException("Ordinary file extent changed during hashing.");
                 owner.CompleteOrdinaryRead(scope, path, expectedPath, batch);
                 return (Convert.ToHexString(digest), length);
             });

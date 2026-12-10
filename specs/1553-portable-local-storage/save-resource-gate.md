@@ -1,3 +1,39 @@
+## WIP: witnessed daemon checksums without transferring file bodies, 2026-12-10
+
+The second daemon snapshot can request digest-only rows with the original
+generation and full expected witnesses. The C# owner checks both witness
+cuts and hashes each selected ordinary file from its freshly admitted
+stream. Digest-only rows cannot satisfy byte/text consumers. The launcher
+validates exact representation, membership and generation; tree reads,
+mutations, reply clocks and no-replay behavior are unchanged. Bytes remain
+available wherever decoded text is actually required, including v3 snapshot
+files (v3 rollback is exact bytes); v4 uses exact bytes for both. A shared
+path retains bytes if any role requires them. The initially discovered mode
+does not authenticate the envelope or accept anything. Digests are not
+cached between witness windows and cannot replace a fresh authority check.
+
+Actual packaged PowerShell 7.7.0 and .NET 8.0.34 Linux component probe.
+The previous implementation omitted explicitly requested digest rows.
+Candidate returned 696 wire bytes for two 67,108,865-byte files and the
+request witness; header at 214 ms with filesystem cache eviction requested
+and 183 ms on repeat. For two dense 1,073,741,825-byte images the corresponding
+response was 695 bytes, matching both independently streamed checksums.
+One dense trial failed before the reply was confirmed; its elapsed time was
+not captured. A new metered trial took 8,993 ms with eviction requested and
+1,910 ms on repeat. A separately pre-read warm control took 2,183 ms. This
+does not establish margin under the existing 10-second deadline or a late
+lease-release guarantee; do not increase the timer or replay on ambiguity.
+Wrong witness was rejected. The actual daemon admission functions accepted the
+v3/v4 fixtures, refused a changed or missing rollback, and verified with a
+BOM-only change that v3 snapshot hashes decoded text while v4 hashes raw bytes.
+
+No live turn or independent review yet. Run the stock daemon storage controls.
+Resolve the slow-read/header margin before claiming a reliable first live turn.
+Use measured cold/contended reads, preserve generation and lease settlement,
+and keep timeout observation distinct from the original operation outcome.
+The previous a502f479 adjacent Linux authority/ordinary-read controls passed
+31/31, with all three selected descriptors completed and owned cleanup.
+
 ## WIP: fresh ordinary client rollback verification, 2026-12-10
 
 The active ordinary GameEngine authority readback now computes the exact-byte

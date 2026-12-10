@@ -1426,7 +1426,7 @@ public partial class GameEngine
             try
             {
                 if (streamedRollbackPaths!.Contains(path))
-                    return _fs.ReadExactRollbackSha256Async(writeLease, path).GetAwaiter().GetResult();
+                    return _fs.ReadExactOrdinarySha256Async(writeLease, path).GetAwaiter().GetResult();
                 var bytes = ReadBytes(path);
                 return bytes == null ? null : ComputeSha256(bytes);
             }

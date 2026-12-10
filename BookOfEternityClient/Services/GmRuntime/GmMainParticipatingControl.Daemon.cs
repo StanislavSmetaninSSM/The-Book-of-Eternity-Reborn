@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using BookOfEternityClient.Core;
 
 namespace BookOfEternityClient.Services.GmRuntime;
@@ -19,6 +20,7 @@ internal static partial class GmMainParticipatingControl
         {
             public string? Action {get;set;}
             public string[] Paths {get;set;}=[];
+            public string[] DigestPaths {get;set;}=[];
             public string[] Trees {get;set;}=[];
             public Dictionary<string,string?> Expected {get;set;}=new();
             public string? Path {get;set;}
@@ -26,7 +28,8 @@ internal static partial class GmMainParticipatingControl
             public string? Generation {get;set;}
         }
         private sealed class WitnessChangedException : InvalidOperationException { }
-        private sealed record FileObservation(string Path,string Kind,byte[]? Bytes,string? Hash,DateTime? LastWriteTimeUtc);
+        private sealed record FileObservation(string Path,string Kind,byte[]? Bytes,string? Hash,DateTime? LastWriteTimeUtc,
+            [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DigestOnly = false);
         private sealed record TreeObservation(string Path,string[] Files);
         internal bool HasPending=>receiving||outgoing!=null;
         internal void Reset(){incoming.SetLength(0);outgoing=null;transfer=null;receiving=false;}
@@ -86,17 +89,42 @@ internal static partial class GmMainParticipatingControl
             if(request.Generation!=null&&files.ReadLocalGenerationSnapshot(lease).Binding.Id!=request.Generation)return new {matches=false};
             if(!await MatchesAsync(files,lease,scope,request.Expected))return new {matches=false};
             var comparer=OperatingSystem.IsWindows()?StringComparer.OrdinalIgnoreCase:StringComparer.Ordinal;
-            var paths=new HashSet<string>(request.Paths.Select(scope.Normalize),comparer);
+            var fullPaths=new HashSet<string>(request.Paths.Select(scope.Normalize),comparer);
+            var digestPaths=new HashSet<string>(comparer);
+            if (request.DigestPaths.Length != 0)
+            {
+                // Projection is restricted to a finite, witnessed batch on this
+                // generation. It cannot change namespace or mutation admission.
+                if (request.Generation == null || request.Expected.Count == 0 || request.Trees.Length != 0 ||
+                    request.Expected.Keys.Any(path => !fullPaths.Contains(scope.Normalize(path))))
+                    throw new InvalidDataException("Digest snapshot requires full witnesses and no tree expansion.");
+                foreach (var entry in request.DigestPaths)
+                {
+                    var path=scope.Normalize(entry);
+                    if (fullPaths.Contains(path) || !digestPaths.Add(path))
+                        throw new InvalidDataException("Conflicting daemon snapshot representations.");
+                }
+            }
             var trees=new List<TreeObservation>();
             foreach(var tree in request.Trees)
             {
                 var path=scope.Normalize(tree);var members=scope.List(path);
-                trees.Add(new(path,members));foreach(var member in members)paths.Add(member);
+                trees.Add(new(path,members));foreach(var member in members)fullPaths.Add(member);
             }
             var observations=new List<FileObservation>();
-            foreach(var path in paths.OrderBy(p=>p,comparer))
+            foreach(var path in fullPaths.Concat(digestPaths).OrderBy(p=>p,comparer))
             {
                 var kind=scope.Kind(path);
+                if (digestPaths.Contains(path))
+                {
+                    var hash=kind==TrustedLocalNamespaceKind.File
+                        ? await files.ReadExactOrdinarySha256Async(lease,path)
+                        : null;
+                    if (kind==TrustedLocalNamespaceKind.File && hash==null)
+                        throw new IOException("Daemon digest input disappeared during the observation.");
+                    observations.Add(new(path,kind.ToString(),null,hash?.ToLowerInvariant(),null,DigestOnly:true));
+                    continue;
+                }
                 var snapshot=kind==TrustedLocalNamespaceKind.File?await files.ReadFileSnapshotAsync(lease,path):null;
                 observations.Add(new(path,kind.ToString(),snapshot?.Content,GmHelperCanonicalScope.Hash(snapshot?.Content),snapshot?.LastWriteTimeUtc));
             }

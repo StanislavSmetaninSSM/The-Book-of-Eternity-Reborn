@@ -5008,7 +5008,11 @@ function Test-PendingTurnSnapshotRollbackBackupHashes {
         }
 
         $actualHash = if ($HashBytesExactly) {
-            Get-Sha256HexFromBytes -Bytes ((Get-GmDaemonFileBytes $backupPath))
+            # The admitted snapshot view has already verified the wire shape;
+            # use its exact digest, not decoded or retained source bytes.
+            $observation = Get-GmDaemonFileObservation $backupPath
+            if ($observation.kind -cne 'File') { return $false }
+            $observation.hash
         }
         else {
             $content = Get-GmDaemonText $backupPath
@@ -5043,7 +5047,11 @@ function Test-PendingTurnSnapshotFileHashes {
         }
 
         $actualHash = if ($HashBytesExactly) {
-            Get-Sha256HexFromBytes -Bytes ((Get-GmDaemonFileBytes $snapshotPath))
+            # The admitted snapshot view has already verified the wire shape;
+            # use its exact digest, not decoded or retained source bytes.
+            $observation = Get-GmDaemonFileObservation $snapshotPath
+            if ($observation.kind -cne 'File') { return $false }
+            $observation.hash
         }
         else {
             $content = Get-GmDaemonText $snapshotPath
@@ -5188,27 +5196,36 @@ function Test-TurnRequestHasPendingSnapshotContext {
     $expected=New-GmDaemonPathMap
     foreach($file in $initial.files){$expected.Add([string]$file.path,$file.hash)}
     if($ExpectedSourceHash){$expected[(ConvertTo-GmDaemonRelativePath $RequestPath)]=$ExpectedSourceHash.ToLowerInvariant()}
-    $paths=[Collections.Generic.List[string]]::new()
-    foreach($file in $initial.files){$paths.Add([string]$file.path)}
+    $paths=New-GmDaemonPathMap
+    $digests=New-GmDaemonPathMap
+    foreach($file in $initial.files){$paths[[string]$file.path]=$true}
     # Only parsing and declaration discovery occur between the two batches.
-    # Neither these bytes nor a declared filename authorizes publication/adoption.
+    # Representation selection is not acceptance; the witnessed batch still
+    # verifies the original envelope, modes and both sets of hashes below.
     try {
         $declared=Invoke-GmDaemonSnapshotView $initial {
             if(-not (Test-GmDaemonPath $PendingTurnSnapshotManifestFile) -or -not (Test-GmDaemonPath $PendingTurnSnapshotAuthorityFile)){return $null}
             $manifest=Get-GmDaemonText $PendingTurnSnapshotManifestFile|ConvertFrom-Json
             $authority=Get-GmDaemonText $PendingTurnSnapshotAuthorityFile|ConvertFrom-Json
             $payload=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([string]$authority.payloadJsonBase64))|ConvertFrom-Json
-            $declaredPaths=[Collections.Generic.List[string]]::new()
+            $formatVersion = [int](Get-JsonIntValue -Object $authority -Names @("formatVersion"))
             foreach($object in @($manifest,$payload)){
                 foreach($name in @('files','rollbackBackups')){
-                    foreach($property in @(Get-JsonObjectProperties (Get-JsonPropertyValue $object @($name)))){$declaredPaths.Add([string]$property.Value)}
+                    $exact = if ($name -ceq 'files') { $formatVersion -eq 4 } else { $formatVersion -in @(3, 4) }
+                    foreach($property in @(Get-JsonObjectProperties (Get-JsonPropertyValue $object @($name)))){
+                        if([string]::IsNullOrWhiteSpace([string]$property.Value)){continue}
+                        $path=ConvertTo-GmDaemonRelativePath ([string]$property.Value)
+                        if($exact){$digests[$path]=$true}else{$paths[$path]=$true}
+                    }
                 }
             }
-            return [pscustomobject]@{Paths=$declaredPaths.ToArray()}
+            return $true
         }
-        if($null -eq $declared){return $false}
-        foreach($path in @($declared.Paths)){if(-not [string]::IsNullOrWhiteSpace($path)){$paths.Add($path)}}
-        $batch=Get-GmDaemonSnapshot -Paths $paths.ToArray() -Expected $expected -Generation $initial.generation
+        if(-not $declared){return $false}
+        # A witness or a legacy text reference always retains full bytes, even
+        # if the same exact path also participates in a raw-hash comparison.
+        foreach($path in $paths.Keys){[void]$digests.Remove($path)}
+        $batch=Get-GmDaemonSnapshot -Paths @($paths.Keys) -DigestPaths @($digests.Keys) -Expected $expected -Generation $initial.generation
         if(-not $batch.matches){if($null -ne $SamplingMismatch){$SamplingMismatch.Value=$true};return $false}
         return Invoke-GmDaemonSnapshotView $batch {Test-TurnRequestHasPendingSnapshotContextCore -TurnRequest $TurnRequest}
     } catch {Assert-GmNotDaemonReadFailure $_;return $false}
