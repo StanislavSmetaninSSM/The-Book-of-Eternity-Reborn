@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using System.Security.Cryptography;
 
 namespace BookOfEternityClient.Core;
 
@@ -133,9 +134,31 @@ public partial class FileSystemManager
         }
     }
 
-    private async Task<CanonicalFileReadSnapshot?> ReadOrdinaryFileSnapshotUncachedAsyncT607Original(
+    private Task<CanonicalFileReadSnapshot?> ReadOrdinaryFileSnapshotUncachedAsyncT607Original(
         string relativePath, CancellationToken cancellationToken, CanonicalWriteLease? lease = null,
-        SourceValidationBatch? batch = null, FileReadObservation? observation = null)
+        SourceValidationBatch? batch = null, FileReadObservation? observation = null) =>
+        ReadOrdinaryFileProjectionUncachedAsync(
+            relativePath, cancellationToken, lease, batch, observation,
+            static async (owner, stream, scope, path, expectedPath, token, readBatch) =>
+            {
+                var snapshot = await owner.ReadOpenedOrdinarySnapshotAsync(
+                    stream, scope, path, expectedPath, token, readBatch);
+                return (snapshot, snapshot.Content.Length);
+            },
+            static snapshot => snapshot.Content);
+
+    /// <summary>
+    /// Reads a freshly admitted ordinary handle once and returns a typed projection
+    /// only after that projection's completion checks and this reader's lease check.
+    /// Byte observation is available only for a projection that returns actual bytes.
+    /// </summary>
+    private async Task<T?> ReadOrdinaryFileProjectionUncachedAsync<T>(
+        string relativePath, CancellationToken cancellationToken, CanonicalWriteLease? lease,
+        SourceValidationBatch? batch, FileReadObservation? observation,
+        Func<FileSystemManager, FileStream, TrustedLocalFileScope, string, string, CancellationToken,
+            SourceValidationBatch?, Task<(T Value, long Bytes)>> project,
+        Func<T, byte[]>? observeBytes = null)
+        where T : class
     {
 #if DEBUG
         var diagnosticOutcome = "fault";
@@ -246,14 +269,14 @@ public partial class FileSystemManager
                 try
                 {
                     using var t326AsyncRead = MeasureOperation("OrdinaryRead.Async.ReadOpenedSnapshotAsync");
-                    var snapshot = await ReadOpenedOrdinarySnapshotAsync(stream, scope, relativePath, expectedPath, cancellationToken, batch);
-                    observation?.Snapshot(snapshot.Content);
+                    var projection = await project(this, stream, scope, relativePath, expectedPath, cancellationToken, batch);
+                    if (observeBytes != null) observation?.Snapshot(observeBytes(projection.Value));
                     if (lease != null) EnsureValidCanonicalWriteLease(lease, batch);
                     t326AsyncRead?.Dispose();
 #if DEBUG
-                    diagnosticOutcome = "present"; diagnosticBytes = snapshot.Content.Length;
+                    diagnosticOutcome = "present"; diagnosticBytes = projection.Bytes;
 #endif
-                    return snapshot;
+                    return projection.Value;
                 }
                 finally
                 {
@@ -272,6 +295,56 @@ public partial class FileSystemManager
         finally { BrowserDiagnosticContent(relativePath, "ordinary-async", "physical-result", diagnosticOutcome, diagnosticBytes); }
 #endif
     }
+
+    /// <summary>
+    /// Returns the fresh exact-byte SHA-256 of an ordinary rollback image, or null
+    /// for absence. The caller supplies an already selected exact rollback path.
+    /// Existing scoped DATA and protected leases use their original byte reader.
+    /// With no declared lease, retain public recovery and the same follow-up rule.
+    /// </summary>
+    internal async Task<string?> ReadExactRollbackSha256Async(CanonicalWriteLease? lease, string relativePath)
+    {
+        if (lease != null) EnsureValidCanonicalWriteLease(lease);
+        if (_validationReadSet.Value != null || _sourceDataOperation.Value != null ||
+            (lease != null && (lease.BrowserLocalAccess != null || !UsesTrustedLocalWriter(lease, relativePath))))
+        {
+            var bytes = lease == null
+                ? await ReadFileBytesAsync(relativePath)
+                : await ReadFileBytesAsync(lease, relativePath);
+            return bytes == null ? null : Convert.ToHexString(SHA256.HashData(bytes));
+        }
+
+        var token = CancellationToken.None;
+        if (lease != null)
+            return await ReadFreshRollbackSha256Async(lease, relativePath, token);
+
+        await RecoverPendingFilePublicationsBeforeCanonicalReadAsync(token);
+        var digest = await ReadFreshRollbackSha256Async(null, relativePath, token);
+        await InvokeAfterCanonicalReadAttemptAsync(relativePath);
+        if (!HasAmbientCanonicalLease() && (digest == null || HasPendingFilePublications()))
+        {
+            await using var recovery = await AcquirePublicationReadQuiescenceLeaseAsync(token);
+            digest = await ReadFreshRollbackSha256Async(null, relativePath, token);
+        }
+        return digest;
+    }
+
+    /// <summary>
+    /// Hashes an opened ordinary image without retaining its content; checks the
+    /// complete extent and performs the regular canonical completion fence.
+    /// </summary>
+    private Task<string?> ReadFreshRollbackSha256Async(CanonicalWriteLease? lease, string relativePath, CancellationToken token) =>
+        ReadOrdinaryFileProjectionUncachedAsync(
+            relativePath, token, lease, batch: null, observation: null,
+            static async (owner, stream, scope, path, expectedPath, cancellationToken, batch) =>
+            {
+                var length = stream.Length;
+                var digest = await SHA256.HashDataAsync(stream, cancellationToken);
+                if (stream.Position != length || stream.Length != length)
+                    throw new InvalidDataException("Ordinary rollback extent changed during hashing.");
+                owner.CompleteOrdinaryRead(scope, path, expectedPath, batch);
+                return (Convert.ToHexString(digest), length);
+            });
 
     /// <summary>
     /// Dispatches an ordinary synchronous snapshot through an eligible reserved read set or its original fresh reader.

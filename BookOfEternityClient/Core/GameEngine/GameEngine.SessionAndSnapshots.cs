@@ -1410,6 +1410,32 @@ public partial class GameEngine
         var authorityJson = writeLease is null
             ? await _fs.ReadFileAsync(PendingTurnSnapshotAuthority.AuthorityPath)
             : await _fs.ReadFileAsync(writeLease, PendingTurnSnapshotAuthority.AuthorityPath);
+        var streamedRollbackPaths = manifest.BrowserActionId is null && manifest.BrowserSessionGeneration is null &&
+                                    manifest.BrowserOriginalMainCondition is null && writeLease?.BrowserLocalAccess is null
+            ? PendingTurnSnapshotAuthority.CopyNormalizedRollbackCoordinates(manifest.RollbackBackups)
+                .Where(static row => IsOpaqueLoreRollbackSibling(row.Key, row.Value))
+                .Select(static row => row.Value)
+                .ToHashSet(StringComparer.Ordinal)
+            : null;
+        byte[]? ReadBytes(string path) => writeLease is null
+            ? ReadRelativeFileBytesFromWorkspace(path)
+            : ReadRelativeFileBytesFromWorkspace(writeLease, path);
+
+        string? ReadExactHash(string path)
+        {
+            try
+            {
+                if (streamedRollbackPaths!.Contains(path))
+                    return _fs.ReadExactRollbackSha256Async(writeLease, path).GetAwaiter().GetResult();
+                var bytes = ReadBytes(path);
+                return bytes == null ? null : ComputeSha256(bytes);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         if (!PendingTurnSnapshotAuthority.TryValidateManifestForDestructiveAuthority(
                 manifest,
                 authorityJson,
@@ -1425,11 +1451,10 @@ public partial class GameEngine
                 static snapshotManifest => snapshotManifest.RollbackBaselineFiles,
                 static snapshotManifest => snapshotManifest.SourceLabel,
                 static snapshotManifest => snapshotManifest.RollbackBackups,
-                relativePath => writeLease is null
-                    ? ReadRelativeFileBytesFromWorkspace(relativePath)
-                    : ReadRelativeFileBytesFromWorkspace(writeLease, relativePath),
+                ReadBytes,
                 out var payload,
-                out _))
+                out _,
+                exactRollbackHash: streamedRollbackPaths is { Count: > 0 } ? ReadExactHash : null))
         {
             return null;
         }

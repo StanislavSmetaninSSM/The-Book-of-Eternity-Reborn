@@ -1,3 +1,37 @@
+## WIP: fresh ordinary client rollback verification, 2026-12-10
+
+The active ordinary GameEngine authority readback now computes the exact-byte
+SHA-256 of each eligible shallow lore rollback sibling directly from its
+ordinary opened stream. The same exact coordinate list is derived from the
+signed-manifest normalization rules; the digest callback is used only in the
+exact-byte mode by the existing authority check. Browser-marked manifests,
+protected routes, existing scoped DATA and legacy decoded text retain their
+original reads. The ordinary reader shares open, retry, observation and lease
+admission with the byte reader. Public recovery, after-attempt hook and
+missing/pending quiescent follow-up remain; the digest does not stand in for
+byte observations. No prior producer or earlier-attempt hash is reused, nor is a hash taken from a
+cache: the file's bytes may have changed between admission points.
+
+Linux .NET 8.0.34 component diagnostics with exact executable PDB sources.
+Actual preparation, signed-envelope digest and current request precede the
+same client authority readback on baseline and candidate. At 67,108,865 bytes,
+managed readback allocation went from 135,782,272 to 1,002,056 bytes. Baseline
+readback did not validate at 1,073,741,825 bytes under the diagnostic 512 MiB
+managed-heap budget; candidate readback validated at 1,002,888 allocated
+bytes. At 4,097, 67,108,865 and 1,073,741,825 bytes the public and declared-lease
+routes admitted the exact backup after one fresh open each. Public attempt
+observation ran once without duplication; it did not run in the declared-lease
+route. A changed byte at the same length and a missing backup were separately
+refused at all sizes. The 4,097-byte missing-to-present hook also confirmed one
+successful public quiescent follow-up. No accepted GM turn in these checks.
+
+Still open: adjacent official test results and independent review for this
+WIP; daemon witnessed digest response, explicit cold Load followed by a live
+turn and normal shutdown. The mechanics reader and its ordered observed-byte
+retention/recheck can still buffer unrelated rollback members, separately from
+this client path. Measure both mechanics modes after the neutral live gate
+without weakening the actual-byte contract for selected materialization inputs.
+
 ## WIP: stream the original producer's detached rollback SHA-256, 2026-12-10
 
 Original ordinary preparation still rereads the enrolled shallow
