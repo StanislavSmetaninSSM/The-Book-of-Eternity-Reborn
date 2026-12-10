@@ -1,3 +1,33 @@
+## WIP: accepted-turn autosave can retain a live rollback copy, 2026-12-10
+
+At source 58094ab01b119bac7507a34e1f162749d32ec0ac, isolated Linux
+.NET 8.0.34 verification used the actual engine rollback capture and the
+actual autosave producer, picker and explicit load service. The world was
+a disposable synthetic Mortal fixture, not a live GM turn.
+
+- The ordinary `lore/scale.bin` member was 67,108,865 bytes. Autosave 41
+  committed while its exact enrolled rollback sibling was present. Both
+  entries and both manifest digests matched the original. The ZIP was
+  136,400 bytes; the picker omitted it, and explicit load refused the
+  rollback sibling at the ordinary expanded-entry budget.
+- With the enrolled rollback files removed in the fixture before autosave
+  42, the 68,498-byte ZIP held the ordinary member but no rollback member
+  or digest entry. The picker listed the archive, and a fresh save/load
+  service loaded it and restored the exact member digest. The rejected
+  load did not change the original lore digest.
+
+The ordinary player-facing acceptance path still calls autosave before
+rollback cleanup. Do not move that cleanup before other consumers, broaden
+the size exemption to recovery files, or filter arbitrary filenames by
+suffix. Evaluate passing the active turn's exact owned rollback paths into
+archive preparation under the save lease (including other accepted paths
+only where ownership is established). A same-looking unrelated durable
+file must remain. No cache is appropriate: the exclusion is per operation,
+from current owned paths, not a directory classification reused across
+turns. Verify effective autosave and relay configuration after cold Load
+because an archive can restore settings. Default autosave plus a real
+post-Load GM turn remains unverified; this does not fix retention.
+
 # T032-A resource gate and proposed B1 prerequisite
 
 Source: [#1553](https://github.com/StanislavSmetaninSSM/The-Book-of-Eternity-Reborn/issues/1553). Active [plan](plan.md#active-t032-a--ordinary-save-creation), preserved [source reconciliation](save-creation-cutover.md), approved [spec](spec.md). **2026-10-02: technical design accepted at `7cd1985b`; T032-A1 is an implementation candidate, not complete prerequisite/save acceptance.** Execute through Spec Kit/Superpowers TDD after the coordinator's technical gate. Full T031/T032 and load remain open.
