@@ -5944,8 +5944,26 @@ function Process-QteEffectResolutionRequestCore {
 
 function Process-Turn {
     param([string]$RequestPath)
-    if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Validate() }
-    Invoke-GmParticipatingConsumer $GameSessionPath { Process-TurnCore -RequestPath $RequestPath }
+
+    if (!$script:LinuxDaemonGuard) {
+        Invoke-GmParticipatingConsumer $GameSessionPath { Process-TurnCore -RequestPath $RequestPath }
+        return
+    }
+
+    $script:LinuxDaemonGuard.Validate()
+    # The outer path hint is not authority. If the original physical bootstrap
+    # is busy, a confirmed pre-body cancellation leaves this poll with no effect.
+    # The next poll still opens a fresh original scope and verifies the request.
+    $admission = @{ BodyStarted = $false }
+    try {
+        Invoke-GmParticipatingConsumer $GameSessionPath {
+            $admission.BodyStarted = $true
+            Process-TurnCore -RequestPath $RequestPath
+        } -IdleHeartbeat
+    } catch {
+        if (!$admission.BodyStarted -and $_.Exception.Data['GmIdleHeartbeatDeferred'] -eq $true) { return }
+        throw
+    }
 }
 
 function Process-TurnCore {

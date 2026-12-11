@@ -5,6 +5,14 @@ $t=$null;$e=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile(
     (Join-Path $RepoRoot 'BookOfEternityClient/game_master_daemon.ps1'),[ref]$t,[ref]$e)
 if($e.Count){throw $e[0]}
+# Share the actual source AST across receipt and turn-poll contracts.
+$turnHintScenario = @{
+    busy='busy'; lost='lost'; missing='body-failure'
+    recent='normal'; due='unguarded'; receipt='guard-refused'
+}[$Scenario]
+if ($turnHintScenario) {
+    & (Join-Path $PSScriptRoot 'daemon-turn-hint-admission.ps1') -RepoRoot $RepoRoot -Scenario $turnHintScenario -DaemonAst $ast
+}
 $node=$ast.Find({param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -ceq 'Update-DaemonHeartbeat'},$true)
 . ([scriptblock]::Create($node.Extent.Text))
 
