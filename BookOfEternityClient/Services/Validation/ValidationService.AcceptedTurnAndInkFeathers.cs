@@ -6072,8 +6072,40 @@ public partial class ValidationService
         ValidationPendingTurnSnapshotManifest manifest,
         string relativePath)
     {
-        var current = await _fs.ReadFileAsync(relativePath) ?? string.Empty;
         var hasValidatedRegistration = HasValidatedTrackedSnapshotRegistration(manifest, relativePath);
+        if (hasValidatedRegistration && SaveLoadService.IsOpaqueLoreBinary(relativePath) &&
+            PendingTurnSnapshotAuthority.IsSafeRelativePath(relativePath) &&
+            manifest.BrowserActionId is null && manifest.BrowserSessionGeneration is null &&
+            manifest.BrowserOriginalMainCondition is null &&
+            _sameTurnOwnerInputs is null && CurrentWorldReadPhase() is null &&
+            _fs.CanProjectOrdinaryTrackedComparison &&
+            manifest.Files.TryGetValue(relativePath, out var snapshotPath) &&
+            string.Equals(snapshotPath, "game_state/control/pending_turn_snapshot/" + relativePath, StringComparison.Ordinal) &&
+            manifest.SnapshotFileHashes.TryGetValue(relativePath, out var expectedHash))
+        {
+            var currentHash = await _fs.ReadExactOrdinarySha256Async(null, relativePath);
+            var witness = await _fs.ReadOrdinarySnapshotTextWitnessAsync(snapshotPath);
+            if (witness is null)
+                return ValidatedTrackedFileChangeStatus.MissingValidatedBaseline;
+
+            var authority = await LoadCurrentDetachedPendingTurnSnapshotAuthorityPayloadAsync();
+            if (authority?.SnapshotHashMode == PendingTurnSnapshotAuthority.ExactSnapshotHashMode)
+            {
+                if (!string.Equals(witness.Hash, expectedHash, StringComparison.OrdinalIgnoreCase))
+                    return ValidatedTrackedFileChangeStatus.MissingValidatedBaseline;
+                if (witness.NonblankPrefix)
+                {
+                    if (string.Equals(currentHash, witness.Hash, StringComparison.Ordinal))
+                        return ValidatedTrackedFileChangeStatus.Unchanged;
+                    if (currentHash is null)
+                        return ValidatedTrackedFileChangeStatus.Changed;
+                }
+            }
+            // Equal decoded strings can have different byte images (e.g., BOM),
+            // and a missing nonblank witness is not proof of an empty baseline.
+        }
+
+        var current = await _fs.ReadFileAsync(relativePath) ?? string.Empty;
         if (!hasValidatedRegistration)
         {
             if (IsTrackedByValidatedBaseline(manifest, relativePath))

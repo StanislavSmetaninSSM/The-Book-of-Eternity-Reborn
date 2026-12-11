@@ -322,15 +322,81 @@ public partial class FileSystemManager
         if (lease != null)
             return await ReadFreshOrdinarySha256Async(lease, relativePath, token, digestProgress);
 
+        return await ReadPublicOrdinaryProjectionAsync(relativePath, token,
+            () => ReadFreshOrdinarySha256Async(null, relativePath, token, digestProgress));
+    }
+
+    private async Task<T?> ReadPublicOrdinaryProjectionAsync<T>(
+        string relativePath, CancellationToken token, Func<Task<T?>> read) where T : class
+    {
         await RecoverPendingFilePublicationsBeforeCanonicalReadAsync(token);
-        var digest = await ReadFreshOrdinarySha256Async(null, relativePath, token, digestProgress);
+        var result = await read();
         await InvokeAfterCanonicalReadAttemptAsync(relativePath);
-        if (!HasAmbientCanonicalLease() && (digest == null || HasPendingFilePublications()))
+        if (!HasAmbientCanonicalLease() && (result == null || HasPendingFilePublications()))
         {
             await using var recovery = await AcquirePublicationReadQuiescenceLeaseAsync(token);
-            digest = await ReadFreshOrdinarySha256Async(null, relativePath, token, digestProgress);
+            result = await read();
         }
-        return digest;
+        return result;
+    }
+
+    // A projection must not replace an existing scoped DATA snapshot or browser read.
+    internal bool CanProjectOrdinaryTrackedComparison =>
+        !HasBrowserOriginalOperation && _validationReadSet.Value == null &&
+        _sourceDataOperation.Value == null && _gameStateDataReadLease.Value == null;
+
+    internal sealed record OrdinarySnapshotTextWitness(string Hash, bool NonblankPrefix);
+
+    internal Task<OrdinarySnapshotTextWitness?> ReadOrdinarySnapshotTextWitnessAsync(string relativePath)
+    {
+        if (!CanProjectOrdinaryTrackedComparison)
+            throw new InvalidOperationException("Tracked ordinary projection cannot substitute a scoped read.");
+
+        var token = CancellationToken.None;
+        return ReadPublicOrdinaryProjectionAsync(relativePath, token, () =>
+            ReadOrdinaryFileProjectionUncachedAsync(
+                relativePath, token, lease: null, batch: null, observation: null,
+                async (owner, stream, scope, path, expectedPath, cancellationToken, batch) =>
+                {
+                    const int PrefixBytes = 4096;
+                    const int WitnessCharacters = 256;
+                    var length = stream.Length;
+                    var prefix = new byte[(int)Math.Min(length, PrefixBytes)];
+                    await stream.ReadExactlyAsync(prefix, cancellationToken);
+                    using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                    hash.AppendData(prefix);
+
+                    // Only a positive witness is used. A full prefix has enough lookahead
+                    // for every supported BOM and 256 decoded chars, even at four bytes per
+                    // character. The witness bytes are included in this exact same digest.
+                    using var reader = new StreamReader(new MemoryStream(prefix, writable: false),
+                        System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                    var nonblank = false;
+                    for (var i = 0; i < WitnessCharacters; i++)
+                    {
+                        var ch = reader.Read();
+                        if (ch < 0) break;
+                        if (char.IsWhiteSpace((char)ch)) continue;
+                        nonblank = true;
+                        break;
+                    }
+
+                    var buffer = ArrayPool<byte>.Shared.Rent(128 * 1024);
+                    try
+                    {
+                        while (true)
+                        {
+                            var count = await stream.ReadAsync(buffer.AsMemory(0, 128 * 1024), cancellationToken);
+                            if (count == 0) break;
+                            hash.AppendData(buffer, 0, count);
+                        }
+                    }
+                    finally { ArrayPool<byte>.Shared.Return(buffer); }
+                    if (stream.Position != length || stream.Length != length)
+                        throw new InvalidDataException("Ordinary file extent changed during hashing.");
+                    owner.CompleteOrdinaryRead(scope, path, expectedPath, batch);
+                    return (new OrdinarySnapshotTextWitness(Convert.ToHexString(hash.GetHashAndReset()), nonblank), length);
+                }));
     }
 
     /// <summary>

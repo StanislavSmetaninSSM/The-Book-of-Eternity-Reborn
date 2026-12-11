@@ -151,6 +151,15 @@ public sealed class SaveLoadServiceTests : IDisposable
             file.Position = length - 1;
             file.WriteByte(151);
         }
+        const string encoded = "lore/authority-encoded.bin";
+        const string blank = "lore/authority-blank.bin";
+        const string late = "lore/authority-late.bin";
+        var utf32 = new UTF32Encoding(bigEndian: false, byteOrderMark: true);
+        await File.WriteAllBytesAsync(_fs.ResolvePath(encoded),
+            utf32.GetPreamble().Concat(utf32.GetBytes("Элиара")).ToArray());
+        await File.WriteAllBytesAsync(_fs.ResolvePath(blank),
+            utf32.GetPreamble().Concat(utf32.GetBytes(" \t\u2003\r\n")).ToArray());
+        await File.WriteAllBytesAsync(_fs.ResolvePath(late), Encoding.UTF8.GetBytes(new string(' ', 4500) + "x"));
         var engine = ProductionLoadGameEngine.Create(_fs, new GameSettings { GmBridgeEnabled = false });
         var request = new BookOfEternityClient.Models.TurnRequest
         {
@@ -164,6 +173,52 @@ public sealed class SaveLoadServiceTests : IDisposable
         var expected = File.ReadAllBytes(_fs.ResolvePath(originals[soul]));
         await _fs.WriteFileAtomicAsync("input/turn_request.json",
             JsonSerializer.Serialize(request, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
+
+        // Use a genuine exact-hash manifest through the same predicate as RealmSegregation.
+        var manifestType = typeof(ValidationService).GetNestedType("ValidationPendingTurnSnapshotManifest",
+            System.Reflection.BindingFlags.NonPublic)!;
+        var manifest = JsonSerializer.Deserialize(
+            (await _fs.ReadFileAsync(LiveTurnPreparationService.PendingTurnSnapshotManifestPath))!,
+            manifestType, LiveTurnPreparationService.ManifestJsonOptions)!;
+        var validator = new ValidationService(_fs, NullLogger<ValidationService>.Instance);
+        var comparison = typeof(ValidationService).GetMethod("DescribeTrackedFileChangeAgainstManifestAsync",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        async Task<string> Describe(string path)
+        {
+            var compared = (Task)comparison.Invoke(validator, [manifest, path])!;
+            await compared;
+            return compared.GetType().GetProperty("Result")!.GetValue(compared)!.ToString()!;
+        }
+        var comparisonStart = GC.GetTotalAllocatedBytes(precise: true);
+        Assert.Equal("Unchanged", await Describe(lore));
+        var comparisonAllocated = GC.GetTotalAllocatedBytes(precise: true) - comparisonStart;
+        Assert.True(comparisonAllocated < length,
+            $"Equality comparison allocated {comparisonAllocated:N0} bytes for a {length:N0}-byte lore member.");
+        Assert.Equal("Unchanged", await Describe(encoded));
+        Assert.Equal("Unchanged", await Describe(late));
+        Assert.Equal("MissingValidatedBaseline", await Describe(blank));
+        await File.WriteAllBytesAsync(_fs.ResolvePath(encoded), Encoding.UTF8.GetBytes("Элиара"));
+        Assert.Equal("Unchanged", await Describe(encoded)); // Different valid encodings, same text.
+        await File.WriteAllBytesAsync(_fs.ResolvePath(encoded), Encoding.UTF8.GetBytes("Зерно"));
+        Assert.Equal("Changed", await Describe(encoded));
+        File.Delete(_fs.ResolvePath(encoded));
+        Assert.Equal("Changed", await Describe(encoded));
+        using (var file = File.OpenWrite(_fs.ResolvePath(originals[encoded])))
+        {
+            file.Position = file.Length - 1;
+            file.WriteByte(1);
+        }
+        Assert.Equal("MissingValidatedBaseline", await Describe(encoded));
+        File.Delete(_fs.ResolvePath(originals[encoded]));
+        Assert.Equal("MissingValidatedBaseline", await Describe(encoded));
+        var restoredEncoding = utf32.GetPreamble().Concat(utf32.GetBytes("Элиара")).ToArray();
+        await File.WriteAllBytesAsync(_fs.ResolvePath(encoded), restoredEncoding);
+        await File.WriteAllBytesAsync(_fs.ResolvePath(originals[encoded]), restoredEncoding);
+        var authorityPath = _fs.ResolvePath(PendingTurnSnapshotAuthority.AuthorityPath);
+        var authorityBytes = await File.ReadAllBytesAsync(authorityPath);
+        File.Delete(authorityPath);
+        Assert.Equal("MissingValidatedBaseline", await Describe(encoded));
+        await File.WriteAllBytesAsync(authorityPath, authorityBytes);
 
         await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
         _fs.GetOrCreateSessionGeneration(lease);

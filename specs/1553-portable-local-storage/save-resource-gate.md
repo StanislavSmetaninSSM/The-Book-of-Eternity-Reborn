@@ -1,3 +1,26 @@
+## WIP: streamed equality for unchanged tracked ordinary lore
+
+The real post-Ready trace reached both current and pending-snapshot whole
+reads in the tracked-file comparison. The direct signed 64 MiB + 1 control
+allocated 808,432,392 cumulative managed bytes on 32cdfbdd; the same
+comparison now allocates 1,883,664 bytes. This does not measure process RSS.
+
+The fresh ordinary comparison retains no DATA across calls: the current
+digest, exact enrolled snapshot path, signed expected hash, detached current
+authority, and a nonblank decoded prefix from those exact hashed bytes are
+required. Existing recovery and physical completion fences still run. No
+authorization or result is cached. Scoped DATA, browser, legacy and ambiguous
+text comparisons stay on the original path. Unequal bytes can yield the same
+text, and a blank prefix is not proof that the whole snapshot is blank; both
+use the original comparison.
+
+The Linux runner passed the expanded existing test (1/1, complete cleanup),
+including equal text with different BOM/encoding, changed or missing current
+data, changed/missing baseline, missing authority, full whitespace and a
+nonblank character beyond the prefix. The earlier live trace also reached a
+distinct whole rollback read at the entry and exit of the post-materialization
+validation reservation; this slice does not qualify the full live 1 GiB turn.
+
 ## WIP: bound the actual post-Ready natural original digest
 
 A fresh 64 MiB post-Load diagnostic run used the maintained relay and one new
