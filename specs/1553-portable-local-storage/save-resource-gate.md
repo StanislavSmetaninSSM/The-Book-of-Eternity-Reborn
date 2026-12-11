@@ -1,3 +1,32 @@
+## WIP: actual Linux relay cold-load scale controls
+
+At source 1c665459, independent fresh console runs used the same accepted-play
+parent save with explicitly synthetic lore and an isolated local relay.
+64 MiB + 1 and 512 MiB + 1 verified one real dispatch and GM answer, a matching
+Ready, one accepted story row, an exact new autosave member, clean temporary
+state, a return to the player prompt, and normal native foreground closure.
+Neither completed run needed a repair. The original source archive stayed
+unchanged. The larger pass used a diagnostic-only launcher and fixture that
+waited on real progress through the existing overall budget. The story was
+appended at 167.056 s, the prompt returned at 183.296 s, and the process
+group settled at 188.164 s. Its client sampled about 233 MB maximum RSS;
+descendant RSS was unavailable.
+
+In the prior 512 MiB run the story and verified autosave were already durable,
+but the harness initiated closure 10 seconds after the story before the
+foreground prompt was observed. Do not count that earlier run as normal
+shutdown. The matched fresh run preserved the same production behavior and
+waited for the complete original lifecycle. A later no-effect polling
+operation diagnosed original canonical-lock contention during cleanup;
+the native turn and shutdown still completed with no re-submission.
+No gameplay retry, provider API, or production timeout was added.
+
+At 1 GiB + 1 the separate fresh console arm loaded the exact archive and
+published a signed request; client exit -9 and daemon exit 1 occurred before
+original dispatch. The signal sender and root cause are unverified. No
+accepted 1 GiB turn or normal 1 GiB shutdown is claimed. The verified
+component-scale cleanup/digest tests do not close this gap.
+
 ## WIP: file-backed cleanup after the accepted ordinary turn
 
 The actual after-Ready trace reached two ordinary byte-array before-images
