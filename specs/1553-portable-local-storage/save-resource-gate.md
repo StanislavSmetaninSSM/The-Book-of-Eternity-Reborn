@@ -31,10 +31,27 @@ a 262,144-byte progress count plus a 696-byte result for two distinct
 witness was refused. These are component controls, not a long-running
 Main-owned digest exchange or an accepted GM turn.
 
-Still open: exact Main-owned slow single-file and final-witness controls,
-official neighboring tests, independent review, explicit cold Load with one
-real GM action and confirmed autosave, then normal shutdown. No Windows
-qualification or merge. Raw diagnostics remain outside Git.
+The actual local wire also carried four positive frames for one dense
+3,758,096,385-byte file plus a small sibling and returned a 695-byte final
+response at 3.352 s. This is a real large-file observation, not a slow-read
+timing comparison. A second local fixture changed the input witness after
+digest progress; the final result was matches=false without a digest cohort
+and the original local operation closed normally. For an 11.5 s held open,
+ordinary snapshot, conditional write with a wrong original witness, and
+opted-in digest stalled after initial progress all timed out without replay;
+the independent lease was subsequently reacquired. No test attributed a
+late mutation commit to a timeout.
+
+Official exact-candidate Linux checks passed: 14 daemon storage cases and
+16 ordinary reader cases, no skips or duplicates and complete owned cleanup.
+The ordinary reader category was rerun after refreshing the integration build,
+because the first combined run had one stale integration binary; both current
+test outputs were verified against the changed production PDB source paths.
+
+Still open: Main-owned slow single-file and witness controls, independent
+review, explicit cold Load with one real GM action and confirmed autosave,
+then normal shutdown. No Windows qualification or merge. Raw diagnostics remain
+outside Git.
 
 ## WIP: witnessed daemon checksums without transferring file bodies, 2026-12-10
 
