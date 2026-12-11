@@ -51,8 +51,33 @@ function Read-GmOperationReply {
     return ($line | ConvertFrom-Json -ErrorAction Stop)
 }
 
+function Test-GmIdleHeartbeatDeferredReceipt {
+    param($Reply,[string]$Root)
+    if($null -eq $Reply -or @($Reply.PSObject.Properties).Count -ne 5 -or
+        $Reply.ok -isnot [bool] -or $Reply.ok -or $Reply.state -cne 'idle-deferred' -or
+        ($Reply.sequence -isnot [long] -and $Reply.sequence -isnot [int]) -or $Reply.sequence -ne 0 -or
+        $Reply.closeObserved -isnot [bool] -or -not $Reply.closeObserved){return $false}
+    $close=$Reply.terminalClose
+    if($null -eq $close -or $close.closingFailed -isnot [bool] -or $close.closingFailed -or
+        ($close.outcome -isnot [long] -and $close.outcome -isnot [int]) -or $close.outcome -ne 2){return $false}
+    foreach($name in @('pinId','closeId','operationId')){
+        $id=[guid]::Empty
+        if($close.$name -isnot [string] -or -not [guid]::TryParseExact($close.$name,'N',[ref]$id)){return $false}
+    }
+    $identity=$close.identity
+    if($null -eq $identity -or $identity.rootKey -isnot [string] -or $identity.rootKey -cne $Root -or
+        ($identity.epoch -isnot [long] -and $identity.epoch -isnot [int]) -or $identity.epoch -lt 1 -or
+        ($identity.backend -isnot [long] -and $identity.backend -isnot [int]) -or $identity.backend -ne 2 -or
+        $identity.bootId -isnot [string] -or [string]::IsNullOrWhiteSpace($identity.bootId)){return $false}
+    foreach($name in @('runId','generationId','hostInstanceId')){
+        $id=[guid]::Empty
+        if($identity.$name -isnot [string] -or -not [guid]::TryParseExact($identity.$name,'N',[ref]$id)){return $false}
+    }
+    return $true
+}
+
 function Open-GmParticipatingOperation {
-    param([string]$SessionPath)
+    param([string]$SessionPath,[switch]$IdleHeartbeat)
     $session = [IO.Path]::GetFullPath($SessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar)
     if ([IO.Path]::GetFileName($session) -cne 'game_session') { throw 'An explicit game_session root is required.' }
     $root = [IO.Path]::GetDirectoryName($session)
@@ -64,15 +89,28 @@ function Open-GmParticipatingOperation {
     $start.UseShellExecute = $false
     $start.RedirectStandardInput = $true; $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true
     foreach ($arg in @($assembly,'--gm-main-operation','--root',$root)) { [void]$start.ArgumentList.Add($arg) }
+    if($IdleHeartbeat){[void]$start.ArgumentList.Add('--idle-heartbeat')}
     $process = [Diagnostics.Process]::Start($start)
     $context = [pscustomobject]@{ process=$process; errorRead=$process.StandardError.ReadToEndAsync(); session=$session; sequence=0L; lastAction='helper-ready'; closed=$false; lost=$false; disposed=$false; pendingRead=$null; originalClose=$null; closeObserved=$false; closeOutcome=0; terminalClose=$null; lastCommandReply=$null; publicationUncertain=$false; uncertainCommandReply=$null; localScopeCompleted=$false }
     try {
         $ready = Read-GmOperationReply $context
+        if($IdleHeartbeat -and (Test-GmIdleHeartbeatDeferredReceipt $ready $root)){
+            $context.terminalClose=$ready.terminalClose
+            $context.closeObserved=$true
+            $context.closed=$true
+            Dispose-GmOperationTransport $context
+            if($context.exitCode -ne 0){throw 'Idle heartbeat helper exit was not confirmed.'}
+            Write-GmOperationDiagnostic 'idle-heartbeat-deferred' $null $context
+            $failure=[IO.IOException]::new('Idle heartbeat deferred: original canonical lock was busy before Ready.')
+            $failure.Data['GmIdleHeartbeatDeferred']=$true
+            throw $failure
+        }
         if (-not $ready.ok -or $ready.state -cne 'active' -or $ready.sequence -ne 0) { throw 'Participating admission refused.' }
         $context.originalClose=$ready.originalClose
         return $context
     } catch {
         $originalOpenFailure=$_
+        if($context.disposed -and $_.Exception.Data['GmIdleHeartbeatDeferred'] -eq $true){throw}
         Write-GmOperationDiagnostic 'helper-open-failure-before-dispose' $originalOpenFailure $context
         if($context.PSObject.Properties['readyTimedOut'] -and $context.readyTimedOut){Stop-GmTimedOutReadiness $context}
         if($context.PSObject.Properties['readinessCleanupClock']){
@@ -302,13 +340,13 @@ function Dispose-GmOperationTransport {
 }
 
 function Invoke-GmParticipatingConsumer {
-    param([string]$SessionPath,[scriptblock]$Body)
+    param([string]$SessionPath,[scriptblock]$Body,[switch]$IdleHeartbeat)
     $session = [IO.Path]::GetFullPath($SessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar)
     if ($global:BoeMainOperationContext) {
         if ($global:BoeMainOperationContext.session -cne $session -or $global:BoeMainOperationContext.closed -or $global:BoeMainOperationContext.lost) { throw 'Enclosing original operation is unavailable; no reconnect.' }
         return (& $Body)
     }
-    $context = Open-GmParticipatingOperation $session
+    $context = if($IdleHeartbeat){Open-GmParticipatingOperation $session -IdleHeartbeat}else{Open-GmParticipatingOperation $session}
     $global:BoeMainOperationContext = $context
     $failure = $null; $result = $null
     try { $result = & $Body }

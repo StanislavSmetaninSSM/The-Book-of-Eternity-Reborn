@@ -1,3 +1,41 @@
+## WIP design: defer the Linux daemon idle presence probe
+
+A 4,097-byte-profile control held the real active Main canonical lease for
+17.03 s without submitting a player command. It reproduced the large run's
+sequence-zero timeout in the idle heartbeat's status-existence read, before
+the child could receive a read, write or dispatch command. The holder settled
+on the same original Main. This is independent of the ENOSPC snapshot failure.
+The generic transport and its 10 s timeout must not change.
+
+Scope: on the guarded Linux idle path only, opt the existing participating
+helper into a one-attempt canonical bootstrap acquisition. Classify only the
+original manager's exact open occurrence and supported sharing failure. If
+closed on the original Main before Ready and before any body, return a typed
+sequence-zero cancellation receipt; no file state, helper context or game
+command may be inferred from it. The caller may skip that scheduled status
+observation, not count it as posted, and poll afresh later. A lost/malformed
+receipt, non-contention I/O or unknown close is still a normal failure, not
+deferral. Successful bootstrap still uses the original generation fence and
+status observation. Startup, processing and terminal writes stay unchanged.
+
+The eligible window is one original acquisition and its close, not a cached
+owner, remembered status, or time-to-live result. After Ready the original
+scope and all command rules stay unchanged. Verify with a no-input small
+real Main/daemon and known lease hold, a valid and invalid receipt, expiry
+without a receipt, and the ordinary status path after release. Keep the
+large live and Windows qualifications separate.
+
+Linux control on the packaged candidate: the 4,097-byte cold profile used the
+same original active Main and a real 17.62 s hold. Twelve separate idle
+observations acknowledged original sequence-zero cancellation, with the same
+run/generation and no closing failure. No player or relay command was issued.
+The next ordinary heartbeat after release published a fresh running status
+without a loop error. The daemon then confirmed its stopped guard/status,
+all three terminals exited 0 with EOF and restored modes, and the host
+reaped all children without emergency signals. The control driver marks
+no requested game turn, not gameplay success. Large post-Load acceptance
+and snapshot disk amplification remain open.
+
 ## WIP: fresh plain-reader rollback digest, 2026-12-11
 
 After cold Load of an accepted-play archive with a deliberately synthetic

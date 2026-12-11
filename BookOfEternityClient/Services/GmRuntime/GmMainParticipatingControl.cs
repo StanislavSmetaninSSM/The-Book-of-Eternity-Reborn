@@ -29,7 +29,8 @@ internal static partial class GmMainParticipatingControl
         if (!args.Contains("--gm-main-operation", StringComparer.Ordinal)) return null;
         try
         {
-            if (args.Length != 3 || args[0] != "--gm-main-operation" || args[1] != "--root" || !Directory.Exists(args[2]))
+            var idleHeartbeat = OperatingSystem.IsLinux() && args.Length == 4 && args[3] == "--idle-heartbeat";
+            if ((!idleHeartbeat && args.Length != 3) || args[0] != "--gm-main-operation" || args[1] != "--root" || !Directory.Exists(args[2]))
                 throw new InvalidDataException("Participating control requires an existing explicit root.");
             // The foreground PowerShell caller owns Ctrl+C and sends the actual
             // immutable close. Keep this retained connection alive for that close;
@@ -38,7 +39,7 @@ internal static partial class GmMainParticipatingControl
                 ? PosixSignalRegistration.Create(PosixSignal.SIGINT, context => context.Cancel = true)
                 : null;
             return await RunAsync(new FileSystemManager(args[2], NullLogger<FileSystemManager>.Instance),
-                Console.OpenStandardInput(), Console.OpenStandardOutput());
+                Console.OpenStandardInput(), Console.OpenStandardOutput(), idleHeartbeat);
         }
         catch (Exception failure)
         {
@@ -52,7 +53,7 @@ internal static partial class GmMainParticipatingControl
         }
     }
 
-    internal static async Task<int> RunAsync(FileSystemManager files, Stream input, Stream output)
+    internal static async Task<int> RunAsync(FileSystemManager files, Stream input, Stream output, bool idleHeartbeat = false)
     {
         var diagnosticNonce=MainOperationFailureDiagnostic.ReadNonce();
         MainOperationClose? originalProjection=null;
@@ -137,11 +138,22 @@ internal static partial class GmMainParticipatingControl
                 }
                 finally { if (!explicitClose) files.MarkMainOperationUnresolved(); }
             }, () => outcome, (close, observed, remote) => { terminalClose = close; closeObserved = observed; remoteAdmission = remote; },
-                beforeCurrentGeneration: diagnosticNonce==null ? null : _ => { MainOperationFailureDiagnostic.Mark(diagnosticNonce,"canonical-current-generation-lease-acquired"); return Task.CompletedTask; });
+                beforeCurrentGeneration: diagnosticNonce==null ? null : _ => { MainOperationFailureDiagnostic.Mark(diagnosticNonce,"canonical-current-generation-lease-acquired"); return Task.CompletedTask; },
+                idleDaemonBootstrap: idleHeartbeat);
             // Successful return includes actual bound finalization and scoped
             // disposal. A guarded local scope does not invent a remote receipt.
             localScopeCompleted = !remoteAdmission;
             await ReplyCloseAsync(false);
+            return 0;
+        }
+        catch (IdleDaemonBootstrapBusyException failure) when (
+            idleHeartbeat && sequence == 0 && originalProjection is null &&
+            remoteAdmission && closeObserved && terminalClose is { Outcome: MainOperationOutcome.Cancelled, ClosingFailed: false } &&
+            !failure.Data.Contains("MainOperationCloseFailure"))
+        {
+            // A completed original cancellation, never a usable Ready context.
+            await MainOperationReader.WriteAsync(output, new { ok = false, state = "idle-deferred",
+                sequence, terminalClose, closeObserved }, CancellationToken.None);
             return 0;
         }
         catch(Exception failure)

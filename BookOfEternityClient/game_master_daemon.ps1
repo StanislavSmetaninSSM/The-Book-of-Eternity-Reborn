@@ -3973,7 +3973,17 @@ function Assert-SingleDaemonInstance {
 
 function Update-DaemonHeartbeat {
     $nowUtc = (Get-Date).ToUniversalTime()
-    if (!(Test-GmDaemonPath $DaemonStatusFile)) {
+    if ($script:LinuxDaemonGuard) {
+        try {
+            $statusExists = Invoke-GmParticipatingConsumer $GameSessionPath { Test-GmDaemonPath $DaemonStatusFile } -IdleHeartbeat
+        } catch {
+            if ($_.Exception.Data['GmIdleHeartbeatDeferred'] -eq $true) { return }
+            throw
+        }
+    } else {
+        $statusExists = Test-GmDaemonPath $DaemonStatusFile
+    }
+    if (!$statusExists) {
         $script:DaemonLastHeartbeatUtc = $nowUtc
         Write-DaemonStatus -Status "running" -Reason "status_file_missing"
         return

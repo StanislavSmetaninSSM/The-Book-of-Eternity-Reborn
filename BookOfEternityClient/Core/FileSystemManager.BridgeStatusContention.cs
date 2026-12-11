@@ -22,7 +22,27 @@ public partial class FileSystemManager
     internal bool IsOriginalCanonicalLockContention(Exception failure) =>
         failure is CanonicalLockContention contention && ReferenceEquals(contention.Manager, this);
 
+    // Only the physical open of this bootstrap occurrence may defer. Recovery,
+    // original Main admission and disposal errors retain their original meaning.
+    internal async Task<CanonicalWriteLease> AcquireIdleDaemonBootstrapLeaseAsync()
+    {
+        var occurrence = new object();
+        try
+        {
+            return await AcquireCanonicalWriteLeaseWithAmbientAsync(
+                CanonicalWritePurpose.SessionMutation, default, acquisitionOccurrence: occurrence, tryPhysicalLockOnce: true);
+        }
+        catch (CanonicalLockContention failure) when (
+            ReferenceEquals(failure.Manager, this) && ReferenceEquals(failure.Occurrence, occurrence))
+        {
+            throw new IdleDaemonBootstrapBusyException(failure);
+        }
+    }
+
     internal Task<bool> TryPublishGmBridgeStatusAsync(byte[] content) =>
         WriteOrdinaryFileAtomicBytesAsync("game_state/control/gm_bridge_status.json", content, null,
             deferOriginalContention: true);
 }
+
+internal sealed class IdleDaemonBootstrapBusyException(IOException inner)
+    : OperationCanceledException("Idle daemon bootstrap found the original canonical lock busy.", inner);

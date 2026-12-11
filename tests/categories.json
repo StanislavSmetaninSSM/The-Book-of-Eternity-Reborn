@@ -2,6 +2,31 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-daemon-idle-heartbeat",
+      "responsibility": "#1553 Linux guarded idle status admission, cancellation receipt boundary, and original unknown/refresh behavior.",
+      "excludes": "No gameplay, actual lock owner, Windows, or live GM qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Launcher/gm_main_operation.ps1",
+        "BookOfEternityClient/game_master_daemon.ps1"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmDaemonIdleHeartbeatTests.GuardedIdleObservationPreservesStatusAndOriginalFailure"
+          ]
+        }
+      ]
+    },
+    {
       "id": "portable-save-plain-rollback-digest",
       "responsibility": "#1553 exact physical plain pending-turn reader: bounded memory and fresh verification of an unselected large opaque lore rollback under the declared source DATA owner.",
       "excludes": "No live relay, observed-source session, browser or Windows qualification.",
