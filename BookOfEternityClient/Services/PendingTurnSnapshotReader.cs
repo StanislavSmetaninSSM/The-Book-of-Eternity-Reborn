@@ -303,7 +303,9 @@ internal static partial class PendingTurnSnapshotReader
                     : path => sourceSession.ReadRollbackBytesFromAuthorityCallback(manifest, path),
                 out var payload,
                 out var authorityFailure,
-                exactRollbackHash: streamedRollbackPaths?.Count > 0 ? ReadFreshExactRollbackHash : null) ||
+                exactRollbackHash: sourceSession?.UsesOpaqueRollbackDigests(manifest) == true
+                    ? path => sourceSession.ReadExactRollbackHash(manifest, path)
+                    : streamedRollbackPaths?.Count > 0 ? ReadFreshExactRollbackHash : null) ||
             payload is null)
         {
             Add(

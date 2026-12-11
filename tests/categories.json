@@ -54,8 +54,8 @@
     },
     {
       "id": "portable-save-plain-rollback-digest",
-      "responsibility": "#1553 exact physical plain pending-turn reader: bounded memory and fresh verification of an unselected large opaque lore rollback under the declared source DATA owner.",
-      "excludes": "No live relay, observed-source session, browser or Windows qualification.",
+      "responsibility": "#1553 exact pending-turn readers: bounded memory for an unselected opaque lore rollback, including natural-cycle frozen evidence and fresh same-length/missing rollback refusal under the declared DATA owner.",
+      "excludes": "No live relay, generic byte-retaining evidence, browser or Windows qualification.",
       "changeHints": [
         "BookOfEternityClient/Services/PendingTurnSnapshotReader.cs",
         "BookOfEternityClient/Services/PendingTurnSnapshotAuthority.cs",

@@ -14,7 +14,7 @@ internal static partial class AfterlifeWoundHealingPlanner
     ];
 
     internal static PendingTurnSnapshotObservedReadResult ReadOriginalNaturalSource(FileSystemManager files,
-        FileSystemManager.CanonicalWriteLease lease) => PendingTurnSnapshotReader.ReadObservedCurrent(files, lease,
+        FileSystemManager.CanonicalWriteLease lease) => PendingTurnSnapshotReader.ReadObservedNaturalCurrent(files, lease,
             new PendingTurnSnapshotPathSelection(NaturalRequiredPaths, AfterlifeWoundTreatmentAuthority.SourcePaths
                 .Append(AcceptedMechanicsPlan.WoundCommandPath).Append(SpiritualWoundOpportunityReceiptState.StatePath)
                 .Except(NaturalRequiredPaths, StringComparer.Ordinal).ToArray()));

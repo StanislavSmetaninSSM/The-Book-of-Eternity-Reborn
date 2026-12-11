@@ -45,7 +45,7 @@ public partial class ValidationService
                 return null; // An actual private C4 owner, never a file-presence permission.
 
             var deferred = phase == SpiritualSelfTreatmentPhase.DeferredRouting;
-            var observed = deferred ? PendingTurnSnapshotReader.ReadObservedCurrent(_fs, lease,
+            var observed = deferred ? PendingTurnSnapshotReader.ReadObservedNaturalCurrent(_fs, lease,
                 new PendingTurnSnapshotPathSelection(new[] { "game_state/meta/soul_state.json", WoundCarrierCatalog.AfterlifeProfilesPath,
                     ProgressionScheduleService.SchedulePath }, new[] { AfterlifeSpiritualConflictState.StatePath,
                     ShiningAbodeState.StatePath, EffectAcceptedTurnInputComposer.WorldTimePath }))

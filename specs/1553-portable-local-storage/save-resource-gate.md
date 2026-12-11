@@ -1,3 +1,32 @@
+## WIP: bound the actual post-Ready natural original digest
+
+A fresh 64 MiB post-Load diagnostic run used the maintained relay and one new
+request. Immediately after Ready, original natural-cycle routing repeatedly
+materialized the same unrelated opaque rollback sibling. The actual observed
+reader copied it in capture, closure and each physical recheck. Later accepted
+validation also read the current and pending snapshot opaque bodies. This is
+a runtime trace of active consumers; it does not identify who signaled the
+separate 1 GiB client process.
+
+First slice: allow only natural-cycle observed readers to retain a SHA-256
+observation (no byte buffer) for exact, trusted, shallow opaque lore rollback
+siblings. Preserve ordinal, logical and physical identity, exact owner and
+generation, frozen evidence, fresh rehash at each originally required closing
+boundary, alias disagreement detection, and all selected/legacy/browser/
+protected/repair/export-byte readers. Diagnostics of an opted-in digest row
+state its representation explicitly and do not claim that raw bytes were
+retained. No new cache across validation boundaries. Separate client-owned
+snapshot-byte checks now stream the exact hash for the same narrow ordinary
+opaque scope; tracked-file comparisons and hot repair remain separate.
+
+The expanded Linux runner case passed 1/1 (no duplicate IDs, cleanup complete);
+the integration build completed with zero errors. In separate physical probes,
+the observed natural recheck allocated 5.34 MB for a 64 MiB + 1 byte member;
+the client control validator allocated 57.94 MB overall for the same size.
+Both paths rejected same-length changes and missing files. The prior live
+control accepted turn 2 and saved an exact copy of the opaque member after one
+GM repair. It did not run these fixes or prove 1 GiB client acceptance.
+
 ## WIP design: terminal progress observes metadata, not payload
 
 After the fixed idle heartbeat allowed actual turn 2 to reach the local relay,

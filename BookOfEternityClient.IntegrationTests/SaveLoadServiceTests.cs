@@ -177,15 +177,35 @@ public sealed class SaveLoadServiceTests : IDisposable
         Assert.Equal(expected, valid.Snapshot.ReadRequiredBytes(soul));
         Assert.True(allocated < length, $"Allocated {allocated:N0} bytes for an unselected {length:N0}-byte rollback.");
 
+        allocationStart = GC.GetTotalAllocatedBytes(precise: true);
+        var observed = PendingTurnSnapshotReader.ReadObservedNaturalCurrent(_fs, lease, [soul]);
+        Assert.True(observed.Success, string.Join("; ", observed.Issues.Select(x => x.Code + ": " + x.Message)));
+        var observedSnapshot = observed.Snapshot!;
+        var evidence = observed.Evidence!;
+        evidence.RequireCurrent(_fs, lease, observedSnapshot);
+        var observedAllocated = GC.GetTotalAllocatedBytes(precise: true) - allocationStart;
+        Assert.True(observedAllocated < length,
+            $"Natural evidence allocated {observedAllocated:N0} bytes for an unselected {length:N0}-byte rollback.");
+        Assert.Equal(expected, observedSnapshot.ReadRequiredBytes(soul));
+        var row = Assert.Single(evidence.ExportDiagnosticData()["operations"]!.AsArray(),
+            operation => operation!["logicalPath"]?.GetValue<string>() == lore);
+        Assert.True(row!["digestOnly"]!.GetValue<bool>());
+        Assert.Null(row["bytesBase64"]);
+        Assert.Equal(backup.BackupHashes[lore], row["rawHash"]!.GetValue<string>(), ignoreCase: true);
+
         using (var file = File.OpenWrite(physical))
         {
             file.Position = length - 1;
             file.WriteByte(152);
         }
         Assert.Equal(length, new FileInfo(physical).Length);
+        var drift = Assert.Throws<InvalidDataException>(() => evidence.RequireCurrent(_fs, lease, observedSnapshot));
+        Assert.Contains("pending_turn_snapshot_reader_source_changed", drift.Message);
         Assert.Contains(PendingTurnSnapshotReader.ReadCurrent(_fs, lease, [soul]).Issues,
             issue => issue.Code == "pending_turn_snapshot_reader_authority_invalid");
         File.Delete(physical);
+        var absence = Assert.Throws<InvalidDataException>(() => evidence.RequireCurrent(_fs, lease, observedSnapshot));
+        Assert.Contains("pending_turn_snapshot_reader_source_changed", absence.Message);
         Assert.Contains(PendingTurnSnapshotReader.ReadCurrent(_fs, lease, [soul]).Issues,
             issue => issue.Code == "pending_turn_snapshot_reader_authority_invalid");
         await owner.CompleteAsync();

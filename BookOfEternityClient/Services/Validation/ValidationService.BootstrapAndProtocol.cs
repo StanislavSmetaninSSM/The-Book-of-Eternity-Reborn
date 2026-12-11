@@ -642,12 +642,26 @@ public partial class ValidationService
             if (!validatedManifest.SnapshotFileHashes.TryGetValue(originalPath, out var expectedHash) || string.IsNullOrWhiteSpace(expectedHash))
                 continue;
 
-            var currentSnapshotContent = await _fs.ReadFileBytesAsync(snapshotPath);
-            var actualHash = currentSnapshotContent == null
-                ? string.Empty
-                : PendingTurnSnapshotAuthority.ComputeSnapshotFileHash(
-                    authorityPayload,
-                    currentSnapshotContent);
+            string actualHash;
+            if (authorityPayload.SnapshotHashMode == PendingTurnSnapshotAuthority.ExactSnapshotHashMode &&
+                validatedManifest.BrowserActionId is null && validatedManifest.BrowserSessionGeneration is null &&
+                validatedManifest.BrowserOriginalMainCondition is null &&
+                SaveLoadService.IsOpaqueLoreBinary(originalPath) &&
+                string.Equals(snapshotPath, "game_state/control/pending_turn_snapshot/" + originalPath, StringComparison.Ordinal))
+            {
+                // The exact byte digest is the only result used by this check.
+                // Preserve the ordinary public read's fresh recovery and refusal boundary.
+                actualHash = await _fs.ReadExactOrdinarySha256Async(null, snapshotPath) ?? string.Empty;
+            }
+            else
+            {
+                var currentSnapshotContent = await _fs.ReadFileBytesAsync(snapshotPath);
+                actualHash = currentSnapshotContent == null
+                    ? string.Empty
+                    : PendingTurnSnapshotAuthority.ComputeSnapshotFileHash(
+                        authorityPayload,
+                        currentSnapshotContent);
+            }
             if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
             {
                 issues.Add(new ValidationIssue(

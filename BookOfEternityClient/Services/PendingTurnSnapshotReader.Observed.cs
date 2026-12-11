@@ -10,9 +10,21 @@ internal static partial class PendingTurnSnapshotReader
     internal static PendingTurnSnapshotObservedReadResult ReadObservedCurrent(
         FileSystemManager fs,
         FileSystemManager.CanonicalWriteLease lease,
-        IReadOnlyCollection<string> requiredLogicalPaths)
+        IReadOnlyCollection<string> requiredLogicalPaths) =>
+        ReadObservedCore(fs, lease, requiredLogicalPaths, false);
+
+    // Natural recovery never exports opaque lore rollback bodies. It still
+    // reauthenticates every enrolled artifact on the original owner and lease.
+    internal static PendingTurnSnapshotObservedReadResult ReadObservedNaturalCurrent(
+        FileSystemManager fs, FileSystemManager.CanonicalWriteLease lease,
+        IReadOnlyCollection<string> requiredLogicalPaths) =>
+        ReadObservedCore(fs, lease, requiredLogicalPaths, true);
+
+    private static PendingTurnSnapshotObservedReadResult ReadObservedCore(
+        FileSystemManager fs, FileSystemManager.CanonicalWriteLease lease,
+        IReadOnlyCollection<string> requiredLogicalPaths, bool opaqueRollbackDigests)
     {
-        var session = new OriginalSourceReadSession(fs, lease);
+        var session = new OriginalSourceReadSession(fs, lease, opaqueRollbackDigests);
         var result = ReadCurrentCore(fs, lease, requiredLogicalPaths, session);
         return new PendingTurnSnapshotObservedReadResult(
             result.Success, result.Snapshot,
@@ -161,7 +173,9 @@ internal static partial class PendingTurnSnapshotReader
                 else
                 {
                     row["bytesBase64"] = operation.Bytes is null ? null : Convert.ToBase64String(operation.Bytes);
-                    row["rawHash"] = operation.Bytes is null ? null : PendingTurnSnapshotAuthority.ComputeSha256(operation.Bytes);
+                    row["rawHash"] = operation.ExactDigest ?? (operation.Bytes is null
+                        ? null : PendingTurnSnapshotAuthority.ComputeSha256(operation.Bytes));
+                    if (operation.ExactDigest is not null) row["digestOnly"] = true;
                 }
                 operations.Add(row);
             }
@@ -199,23 +213,32 @@ internal static partial class PendingTurnSnapshotReader
         internal readonly bool? IsRepairRequest;
         internal readonly bool Present;
         internal readonly byte[]? Bytes;
+        internal readonly string? ExactDigest;
         internal bool IsPresence => Role == OriginalSourceRole.ContextPresence;
         internal string DiagnosticPath => LogicalPath ?? Path;
 
         internal OriginalSourceOperation(int ordinal, OriginalSourceRole role, string path,
-            string? logicalPath, bool? isRepairRequest, bool present, byte[]? bytes)
+            string? logicalPath, bool? isRepairRequest, bool present, byte[]? bytes, string? exactDigest = null)
         {
             Ordinal = ordinal; Role = role; Path = path; LogicalPath = logicalPath;
             IsRepairRequest = isRepairRequest; Present = present; Bytes = bytes?.ToArray();
+            ExactDigest = exactDigest;
         }
 
-        internal OriginalSourceOperation Copy() => new(Ordinal, Role, Path, LogicalPath, IsRepairRequest, Present, Bytes);
+        internal OriginalSourceOperation Copy() => new(Ordinal, Role, Path, LogicalPath, IsRepairRequest, Present, Bytes, ExactDigest);
+        private string? Digest() => ExactDigest ?? (Bytes is null ? null : PendingTurnSnapshotAuthority.ComputeSha256(Bytes));
         internal bool SameValue(OriginalSourceOperation other) => IsPresence == other.IsPresence &&
-            (IsPresence ? Present == other.Present : EqualBytes(Bytes, other.Bytes));
+            (IsPresence ? Present == other.Present : ExactDigest is not null || other.ExactDigest is not null
+                ? string.Equals(Digest(), other.Digest(), StringComparison.OrdinalIgnoreCase)
+                : EqualBytes(Bytes, other.Bytes));
     }
 
-    private sealed class OriginalSourceReadSession(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease)
+    private sealed class OriginalSourceReadSession(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
+        bool opaqueRollbackDigests)
     {
+        internal bool UsesOpaqueRollbackDigests(LiveTurnPendingSnapshotManifest manifest) =>
+            opaqueRollbackDigests && lease.BrowserLocalAccess is null && manifest.BrowserActionId is null &&
+            manifest.BrowserSessionGeneration is null && manifest.BrowserOriginalMainCondition is null;
         private OriginalSourceState _state = OriginalSourceState.Capturing;
         private readonly List<OriginalSourceOperation> _operations = new();
         private readonly Dictionary<string, OriginalSourceOperation> _first = new(
@@ -255,6 +278,29 @@ internal static partial class PendingTurnSnapshotReader
 
         internal byte[]? ReadRollbackBytesFromAuthorityCallback(LiveTurnPendingSnapshotManifest manifest, string path)
         {
+            var row = TakeRollbackCoordinate(manifest, path);
+            return CaptureBytes(OriginalSourceRole.RollbackArtifact, path, row.Key);
+        }
+
+        internal string? ReadExactRollbackHash(LiveTurnPendingSnapshotManifest manifest, string path)
+        {
+            var row = TakeRollbackCoordinate(manifest, path);
+            if (!PendingTurnSnapshotAuthority.IsOpaqueLoreRollbackSibling(row.Key, path) || !files.UsesTrustedLocalWriter(lease, path))
+            {
+                var bytes = CaptureBytes(OriginalSourceRole.RollbackArtifact, path, row.Key);
+                return bytes is null ? null : PendingTurnSnapshotAuthority.ComputeSha256(bytes);
+            }
+            try
+            {
+                var digest = ReadFreshOpaqueRollbackDigest(files, lease, path);
+                Append(new(_operations.Count, OriginalSourceRole.RollbackArtifact, path, row.Key, null, false, null, digest));
+                return digest;
+            }
+            catch (Exception error) { _fault ??= error; throw; }
+        }
+
+        private KeyValuePair<string, string> TakeRollbackCoordinate(LiveTurnPendingSnapshotManifest manifest, string path)
+        {
             EnsureCapturing();
             // This is lazy: the existing checker has already accepted its structure/hash/envelope.
             // Preserve its normalized map iteration, including every alias read of a shared artifact.
@@ -267,8 +313,7 @@ internal static partial class PendingTurnSnapshotReader
                 _fault ??= fault;
                 throw fault;
             }
-            var row = _rollbackRows[_rollbackOrdinal++];
-            return CaptureBytes(OriginalSourceRole.RollbackArtifact, path, row.Key);
+            return _rollbackRows[_rollbackOrdinal++];
         }
 
         internal bool ProbeCurrentContext(PendingTurnSnapshotContextSource context)
@@ -424,6 +469,9 @@ internal static partial class PendingTurnSnapshotReader
                     Files.EnsureCanonicalWriteLeaseActive(Lease);
                     same = operation.Present == present;
                 }
+                else if (operation.ExactDigest is { } digest)
+                    same = string.Equals(digest, ReadFreshOpaqueRollbackDigest(Files, Lease, operation.Path),
+                        StringComparison.OrdinalIgnoreCase);
                 else same = EqualBytes(operation.Bytes, Files.ReadFileBytesSync(Lease, operation.Path));
                 if (!same) { SourceChanged(issues, operation); return false; }
             }
@@ -449,6 +497,13 @@ internal static partial class PendingTurnSnapshotReader
             var bytes = Operations.FirstOrDefault(operation => operation.Role == role)?.Bytes;
             return bytes is null ? null : PendingTurnSnapshotAuthority.ComputeSha256(bytes);
         }
+    }
+
+    private static string? ReadFreshOpaqueRollbackDigest(FileSystemManager files,
+        FileSystemManager.CanonicalWriteLease lease, string path)
+    {
+        using var fresh = FileSystemManager.SuppressValidationReuse();
+        return files.ReadExactOrdinarySha256Async(lease, path).GetAwaiter().GetResult();
     }
 
     private static bool EqualBytes(byte[]? left, byte[]? right) =>
