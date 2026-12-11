@@ -220,6 +220,45 @@ public sealed class SaveLoadServiceTests : IDisposable
         Assert.Equal("MissingValidatedBaseline", await Describe(encoded));
         await File.WriteAllBytesAsync(authorityPath, authorityBytes);
 
+        using (var main = _fs.BeginMainAdmission())
+        {
+            await main.AcquireAsync();
+            await using (var generationLease = await _fs.AcquireCanonicalWriteLeaseAsync())
+                _fs.GetOrCreateSessionGeneration(generationLease);
+            var scopeRunner = typeof(ValidationService).GetMethod("RunPendingSnapshotValidationAsync",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var lookup = typeof(ValidationService).GetMethod("CurrentPendingSnapshotLookup",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            Task<List<ValidationIssue>> RunWithLookup(Action? mutation = null)
+            {
+                Func<Task<List<ValidationIssue>>> consume = () =>
+                {
+                    var result = lookup.Invoke(validator, [null])!;
+                    Assert.Equal("Usable", result.GetType().GetProperty("Status")!.GetValue(result)!.ToString());
+                    mutation?.Invoke();
+                    return Task.FromResult(new List<ValidationIssue>());
+                };
+                return (Task<List<ValidationIssue>>)scopeRunner.Invoke(validator, [consume])!;
+            }
+            var scopeStart = GC.GetTotalAllocatedBytes(precise: true);
+            Assert.Empty(await RunWithLookup());
+            var scopeAllocated = GC.GetTotalAllocatedBytes(precise: true) - scopeStart;
+            Assert.True(scopeAllocated < length,
+                $"Reserved physical evidence allocated {scopeAllocated:N0} bytes for a {length:N0}-byte rollback.");
+            var scopeDrift = await Assert.ThrowsAsync<InvalidDataException>(() => RunWithLookup(() =>
+            {
+                using var file = File.OpenWrite(physical);
+                file.Position = length - 1;
+                file.WriteByte(153);
+            }));
+            Assert.Contains("Pending snapshot dependencies changed", scopeDrift.Message);
+            using (var restore = File.OpenWrite(physical))
+            {
+                restore.Position = length - 1;
+                restore.WriteByte(151);
+            }
+        }
+
         await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
         _fs.GetOrCreateSessionGeneration(lease);
         using var owner = _fs.BeginSourceDataOperationIfNeeded();

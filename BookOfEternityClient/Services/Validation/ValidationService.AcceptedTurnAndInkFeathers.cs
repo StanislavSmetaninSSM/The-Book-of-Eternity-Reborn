@@ -5779,6 +5779,9 @@ public partial class ValidationService
     /// <param name="readText">
     /// Optional request text from the same authentication pass; null reads requests normally.
     /// </param>
+    /// <param name="readExactRollbackHash">
+    /// Optional exact-byte hash projection for the caller's frozen rollback observation.
+    /// </param>
     /// <returns>
     /// True only when both reader authority and an existing request context match; otherwise false.
     /// </returns>
@@ -5787,7 +5790,8 @@ public partial class ValidationService
         string? authorityJson,
         FileSystemManager.CanonicalWriteLease? writeLease = null,
         Func<string, byte[]?>? readBytes = null,
-        Func<string, string?>? readText = null)
+        Func<string, string?>? readText = null,
+        Func<string, string?>? readExactRollbackHash = null)
     {
         if (manifest == null)
             return false;
@@ -5811,7 +5815,8 @@ public partial class ValidationService
                     relativePath,
                     writeLease),
                 out _,
-                out _))
+                out _,
+                exactRollbackHash: readExactRollbackHash))
         {
             return false;
         }

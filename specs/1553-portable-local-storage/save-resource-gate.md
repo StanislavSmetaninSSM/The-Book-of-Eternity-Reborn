@@ -1,3 +1,26 @@
+## WIP: bounded console reservation evidence after materialization
+
+The accepted 64 MiB trace reached another whole rollback read at the entry
+and exit of the real console pending-snapshot reservation. The isolated
+physical reservation at 67,108,865 bytes allocated 276,454,664 managed bytes
+before and 8,437,720 after; at 1,073,741,825 bytes it now allocated 8,421,256.
+These are cumulative allocations, not peak resident memory or live acceptance.
+
+Within each fresh pass, exact trusted opaque rollback siblings store a
+SHA-256 observation or absence at their unambiguous canonical coordinate.
+The original main, lease, current request, detached signature and generation
+remain authoritative. Aliases, browser markers, and non-exact or other inputs
+keep original byte reads. Closure independently reads the same sources again
+and checks eligibility, dependency identity, status, bytes and hash. No DATA
+is cached across entry/exit or across calls. The scope test fixture now
+passes the existing asynchronous lookup defaults through reflection so it
+exercises the default contract rather than failing before the consumer.
+
+The real trace also reached byte-array before-images for two distinct cleanup
+operations after autosave: deletion of a rollback sibling and deletion of the
+pending snapshot tree. They are not resolved by these validation changes.
+Do not infer a complete large live turn or normal shutdown from these probes.
+
 ## WIP: streamed equality for unchanged tracked ordinary lore
 
 The real post-Ready trace reached both current and pending-snapshot whole

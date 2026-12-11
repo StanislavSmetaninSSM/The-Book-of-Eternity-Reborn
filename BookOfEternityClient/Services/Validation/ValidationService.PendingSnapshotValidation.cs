@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 using BookOfEternityClient.Core;
 
@@ -184,18 +185,51 @@ public partial class ValidationService
         var manifestJson = Text(PendingTurnSnapshotManifestPath);
         var manifest = ParseValidationPendingTurnSnapshotManifest(manifestJson);
         var authority = Text(PendingTurnSnapshotAuthority.AuthorityPath);
+        var digests = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var opaque = manifest is { BrowserActionId: null, BrowserSessionGeneration: null, BrowserOriginalMainCondition: null } &&
+                     physical.Lease!.BrowserLocalAccess is null &&
+                     PendingTurnSnapshotAuthority.TryReadDetachedAuthorityPayload(authority, out var declared) &&
+                     declared?.RollbackHashMode == PendingTurnSnapshotAuthority.ExactRollbackHashMode
+            ? PendingTurnSnapshotAuthority.CopyNormalizedRollbackCoordinates(manifest.RollbackBackups)
+                .GroupBy(static row => row.Value, StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.All(row =>
+                    string.Equals(row.Value, group.Key, StringComparison.Ordinal) &&
+                    PendingTurnSnapshotAuthority.IsOpaqueLoreRollbackSibling(row.Key, row.Value)) &&
+                    _fs.UsesTrustedLocalWriter(physical.Lease!, group.Key))
+                .Select(static group => group.Key)
+                .ToHashSet(StringComparer.Ordinal)
+            : null;
+
+        string? ExactRollbackHash(string path)
+        {
+            if (opaque?.Contains(path) != true)
+                return Read(path) is { } bytes ? Convert.ToHexString(SHA256.HashData(bytes)) : null;
+            if (digests.TryGetValue(path, out var existing)) return existing;
+            physical.RequireCurrent();
+            using var bypass = FileSystemManager.SuppressValidationReuse();
+            var digest = _fs.ReadExactOrdinarySha256Async(physical.Lease!, path).GetAwaiter().GetResult();
+            physical.RequireCurrent();
+            digests.Add(path, digest);
+            return digest;
+        }
+
         // Include absent alternatives even when the first request matches and the old checker short-circuits.
         foreach (var path in PendingSnapshotRequestPaths) _ = Read(path);
         var status = manifest == null
             ? manifestJson == null ? ValidatedPendingTurnSnapshotStatus.Missing : ValidatedPendingTurnSnapshotStatus.Unusable
-            : IsValidatedPendingTurnSnapshotManifestUsable(manifest, authority, physical.Lease, Read, Text)
+            : IsValidatedPendingTurnSnapshotManifestUsable(manifest, authority, physical.Lease, Read, Text,
+                opaque?.Count > 0 ? ExactRollbackHash : null)
                 ? ValidatedPendingTurnSnapshotStatus.Usable : ValidatedPendingTurnSnapshotStatus.Unusable;
         // An unusable manifest may make the checker stop before reading its whole rollback map.
         // Retain those safe declared dependencies too, without rereading anything the checker consumed.
         if (manifest?.RollbackBackups is { } backups)
-            foreach (var path in backups.Values) _ = Read(path);
+            foreach (var path in backups.Values)
+            {
+                if (opaque?.Contains(path) == true) _ = ExactRollbackHash(path);
+                else _ = Read(path);
+            }
         physical.RequireCurrent();
-        return new(status, manifest == null ? null : JsonSerializer.Serialize(manifest, ManifestHashJsonOpts), reads);
+        return new(status, manifest == null ? null : JsonSerializer.Serialize(manifest, ManifestHashJsonOpts), reads, digests);
     }
 
     /// <summary>
@@ -210,8 +244,11 @@ public partial class ValidationService
     /// <param name="reads">
     /// Exact bytes and absences observed by this authentication pass.
     /// </param>
+    /// <param name="digests">
+    /// Same-pass exact hash or absence for trusted, opaque rollback siblings only.
+    /// </param>
     private sealed class PendingSnapshotEvidence(ValidatedPendingTurnSnapshotStatus status, string? manifestJson,
-        Dictionary<string, byte[]?> reads)
+        Dictionary<string, byte[]?> reads, Dictionary<string, string?> digests)
     {
         /// <summary>
         /// Creates an independent DTO without sharing mutable entry authority.
@@ -232,7 +269,10 @@ public partial class ValidationService
         {
             if (status != fresh.Status || manifestJson != fresh.ManifestJson || reads.Count != fresh.Reads.Count ||
                 reads.Any(pair => !fresh.Reads.TryGetValue(pair.Key, out var bytes) ||
-                    (pair.Value == null ? bytes != null : bytes == null || !pair.Value.AsSpan().SequenceEqual(bytes))))
+                    (pair.Value == null ? bytes != null : bytes == null || !pair.Value.AsSpan().SequenceEqual(bytes))) ||
+                digests.Count != fresh.Digests.Count ||
+                digests.Any(pair => !fresh.Digests.TryGetValue(pair.Key, out var digest) ||
+                    !string.Equals(pair.Value, digest, StringComparison.Ordinal)))
                 throw new InvalidDataException("Pending snapshot dependencies changed during validation.");
         }
         /// <summary>
@@ -247,6 +287,7 @@ public partial class ValidationService
         /// Private dependency bytes and absences retained by this pass.
         /// </summary>
         private Dictionary<string, byte[]?> Reads => reads;
+        private Dictionary<string, string?> Digests => digests;
     }
 
     /// <summary>
