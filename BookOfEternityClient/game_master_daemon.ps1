@@ -3178,11 +3178,17 @@ function Test-GmTerminalPayloadCandidatePath {
 
 function Get-GmTerminalPayloadFileSnapshot {
     $snapshot=New-GmDaemonPathMap
-    $batch=Get-GmDaemonSnapshot -Trees @('output','game_state','lore')
+    $batch=Get-GmDaemonTerminalProgress
     foreach($file in $batch.files){
-        if($file.kind -ceq 'File' -and (Test-GmTerminalPayloadCandidatePath -RelativePath $file.path)){
-            $snapshot[$file.path]="$(([datetime]$file.lastWriteTimeUtc).Ticks):$([Convert]::FromBase64String([string]$file.bytes).LongLength)"
+        if($null -eq $file -or @($file.PSObject.Properties).Count -ne 3 -or
+            $file.path -isnot [string] -or -not (Test-GmTerminalPayloadCandidatePath $file.path) -or
+            $file.path -cne (ConvertTo-GmDaemonRelativePath $file.path) -or $snapshot.ContainsKey($file.path) -or
+            ($file.length -isnot [int] -and $file.length -isnot [long]) -or $file.length -lt 0 -or
+            ($file.lastWriteUtcTicks -isnot [int] -and $file.lastWriteUtcTicks -isnot [long]) -or
+            $file.lastWriteUtcTicks -lt 0 -or $file.lastWriteUtcTicks -gt [datetime]::MaxValue.Ticks){
+            throw (New-GmDaemonReadFailure 'Invalid terminal progress file metadata.' $null)
         }
+        $snapshot.Add($file.path,"$($file.lastWriteUtcTicks):$($file.length)")
     }
     return $snapshot
 }

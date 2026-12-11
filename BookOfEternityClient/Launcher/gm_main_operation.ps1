@@ -502,7 +502,7 @@ function Invoke-GmDaemonStorageRequest {
     $header=Send-GmOperationCommand $context $end
     } catch {
         if(Test-GmDaemonReadFailure $_){throw}
-        if($context.lost -or $Request.action -ceq 'snapshot'){throw (New-GmDaemonReadFailure 'Original daemon request or reply unavailable; no replay.' $_.Exception)}
+        if($context.lost -or $Request.action -cin @('snapshot','terminal-progress')){throw (New-GmDaemonReadFailure 'Original daemon request or reply unavailable; no replay.' $_.Exception)}
         throw
     }
     $buffer=[IO.MemoryStream]::new()
@@ -564,6 +564,19 @@ function Get-GmDaemonSnapshot {
     catch {
         if(Test-GmDaemonReadFailure $_){throw}
         throw (New-GmDaemonReadFailure 'Original daemon read admission or completion was refused.' $_.Exception)
+    }
+}
+function Get-GmDaemonTerminalProgress {
+    try {
+        $payload=Invoke-GmParticipatingConsumer $GameSessionPath {Invoke-GmDaemonStorageRequest @{action='terminal-progress'}}
+        if($payload.matches -isnot [bool] -or -not $payload.matches -or
+            $payload.generation -cnotmatch '^[0-9a-f]{32}$' -or $payload.files -isnot [array]){
+            throw 'Invalid terminal progress snapshot.'
+        }
+        return $payload
+    } catch {
+        if(Test-GmDaemonReadFailure $_){throw}
+        throw (New-GmDaemonReadFailure 'Original terminal progress observation was refused.' $_.Exception)
     }
 }
 function Invoke-GmDaemonConditionalMutation {

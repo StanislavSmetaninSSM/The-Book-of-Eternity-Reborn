@@ -70,6 +70,19 @@ internal static partial class GmMainParticipatingControl
                             try {payload=await SnapshotAsync(files,request,report);}
                             catch {result.ReadRefused=true;throw;}
                         }
+                        else if(request.Action=="terminal-progress")
+                        {
+                            try
+                            {
+                                using var doc=JsonDocument.Parse(bytes);
+                                var fields=doc.RootElement.EnumerateObject();
+                                if(!fields.MoveNext() || !fields.Current.NameEquals("action") ||
+                                    fields.Current.Value.GetString()!="terminal-progress" || fields.MoveNext())
+                                    throw new InvalidDataException("Terminal progress accepts only its fixed action.");
+                                payload=await ObserveTerminalProgressAsync(files);
+                            }
+                            catch {result.ReadRefused=true;throw;}
+                        }
                         else if(request.Action is "write-if-current" or "delete-if-current")payload=await ConditionalAsync(files,request,result);
                         else throw new InvalidDataException("Unknown daemon request.");
                         outgoing=JsonSerializer.SerializeToUtf8Bytes(payload,MainOperationReader.Json);offset=0;
@@ -153,6 +166,36 @@ internal static partial class GmMainParticipatingControl
             if(!await MatchesAsync(files,lease,scope,request.Expected))return new {matches=false};
             files.VerifyCurrentSessionOperation(lease);
             return new {matches=true,generation=files.ReadLocalGenerationSnapshot(lease).Binding.Id,files=observations,trees};
+        }
+
+        private sealed record TerminalProgressFile(string Path,long Length,long LastWriteUtcTicks);
+
+        private static async Task<object> ObserveTerminalProgressAsync(FileSystemManager files)
+        {
+            await using var lease=await files.AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.PublicationReadQuiescence);
+            var scope=new GmHelperCanonicalScope(files,lease,false);
+            var observations=new List<TerminalProgressFile>();
+            foreach(var root in new[]{"output","game_state","lore"})
+            foreach(var path in scope.List(root))
+            {
+                // Same leaf policy as the watcher, before opening any payload.
+                if(path.EndsWith(".tmp",StringComparison.OrdinalIgnoreCase) ||
+                    path.StartsWith("game_state/control/",StringComparison.OrdinalIgnoreCase))continue;
+                var opened=await files.OpenReadOnlyOrdinaryFileAsync(lease,path);
+                if(opened==null)continue; // A disappeared observation was not a file row in the old watcher.
+                await using(opened)
+                {
+                    try
+                    {
+                        var ticks=File.GetLastWriteTimeUtc(opened.Stream.SafeFileHandle).Ticks;
+                        opened.Complete();
+                        observations.Add(new(path,opened.Length,ticks));
+                    }
+                    catch {opened.Abandon();throw;}
+                }
+            }
+            files.VerifyCurrentSessionOperation(lease);
+            return new {matches=true,generation=files.ReadLocalGenerationSnapshot(lease).Binding.Id,files=observations};
         }
 
         private static async Task<bool> MatchesAsync(FileSystemManager files,FileSystemManager.CanonicalWriteLease lease,

@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-daemon-terminal-progress-metadata",
+      "responsibility": "#1553 actual framed helper projects fresh timestamp and length for fixed watch roots without payload allocation, and refuses selector changes.",
+      "excludes": "No live relay turn, native Windows, extra watcher guarantees or general reader replacement.",
+      "changeHints": [
+        "BookOfEternityClient/Services/GmRuntime/GmMainParticipatingControl.Daemon.cs",
+        "BookOfEternityClient/Launcher/gm_main_operation.ps1",
+        "BookOfEternityClient/game_master_daemon.ps1"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmDaemonTerminalProgressTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-daemon-idle-heartbeat",
       "responsibility": "#1553 Linux guarded idle status admission, cancellation receipt boundary, and original unknown/refresh behavior.",
       "excludes": "No gameplay, actual lock owner, Windows, or live GM qualification.",

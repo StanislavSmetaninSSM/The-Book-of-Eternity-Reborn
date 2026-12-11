@@ -1,3 +1,39 @@
+## WIP design: terminal progress observes metadata, not payload
+
+After the fixed idle heartbeat allowed actual turn 2 to reach the local relay,
+the original helper exited 137 before a GM response. Its final recorded
+command was daemon-request-end, not a Ready timeout. Independently, the
+post-dispatch terminal-progress baseline used the general tree snapshot, which
+materialized three 16,777,217-byte synthetic files into a 67,109,751-byte
+response while allocating 440,551,208 managed bytes. This proves an independent
+high-cost route, not who sent SIGKILL in the live arm.
+
+Add one fixed-scope read-only terminal-progress action on the existing local
+daemon operation. No supplied path, tree, digest, write data or generation
+override; the same original lease and bound generation checks remain. Apply
+the existing output/state/lore, control and .tmp rules before opening members.
+Read length and UTC write ticks from the validated file handle and complete
+the existing path/lease/extent fence; do not read payload or retain data
+between observations. Preserve the watcher comparisons and keep ordinary
+snapshot, witnesses, conditional changes, accepted-turn logic and transport
+deadlines unchanged. A malformed result or lost read remains a refusal.
+No new cache: length and timestamp exist only for the current observation
+and its caller's existing baseline/progress comparison.
+
+RED: the finite metadata action was unknown, and the existing tree baseline
+serialized payload. Compare equal member sets at small and large sizes, fresh
+length/timestamp changes, scope/exclusion and malformed/no-dispatch controls.
+A native live check, when run, starts from a new cold test copy with disk
+headroom, never with the already delivered request.
+
+Linux bounded controls on the exact product binary: three enrolled files at
+4,097 / 16,777,217 / 1,073,741,825 bytes each produced 256 / 264 / 268 bytes
+of response, with 2,879,728 / 2,846,224 / 2,844,312 managed bytes allocated
+on request-end. The private control snapshot member was not a metadata row;
+ordinary lore and its sibling matched exact length. All three response hashes
+matched. These measurements cover the helper exchange, not the full client or
+a live accepted turn.
+
 ## WIP design: defer the Linux daemon idle presence probe
 
 A 4,097-byte-profile control held the real active Main canonical lease for

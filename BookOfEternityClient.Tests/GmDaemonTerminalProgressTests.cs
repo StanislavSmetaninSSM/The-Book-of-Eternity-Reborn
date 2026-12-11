@@ -1,0 +1,149 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using BookOfEternityClient.Core;
+using BookOfEternityClient.Services.GmRuntime;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace BookOfEternityClient.Tests;
+
+public sealed class GmDaemonTerminalProgressTests
+{
+    [Theory]
+    [InlineData(4097L)]
+    [InlineData(1_073_741_825L)]
+    public async Task ActualHelperTerminalProgressProjectsOnlyFreshLengthAndTimestamp(long length)
+    {
+        var root = Directory.CreateTempSubdirectory("boe-terminal-progress-");
+        try
+        {
+            var files = new FileSystemManager(root.FullName, NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            const string path = "lore/progress.bin";
+            var payload = files.ResolvePath(path);
+            using (var stream = File.Create(payload)) stream.SetLength(length);
+            var opaque = files.ResolvePath("game_state/control/pending_turn_snapshot/lore/progress.bin");
+            Directory.CreateDirectory(Path.GetDirectoryName(opaque)!);
+            using (var stream = File.Create(opaque)) stream.SetLength(length);
+            var scratch = files.ResolvePath("output/partial.TMP");
+            using (var stream = File.Create(scratch)) stream.SetLength(length);
+            await File.WriteAllTextAsync(files.ResolvePath("output/narrative_response.json"), "{}");
+
+            var before = GC.GetTotalAllocatedBytes(precise: true);
+            var first = await RequestAsync(files, """{"action":"terminal-progress"}""", expectSuccess: true);
+            var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+            Assert.True(allocated < 16 * 1024 * 1024, $"Unexpected terminal progress allocations: {allocated}.");
+            var rows = first.GetProperty("files").EnumerateArray().ToArray();
+            Assert.Equal(new[] { "output/narrative_response.json", path },
+                rows.Select(row => row.GetProperty("path").GetString()));
+            Assert.All(rows, row => Assert.Equal(3, row.EnumerateObject().Count()));
+            Assert.Equal(length, rows[1].GetProperty("length").GetInt64());
+            var oldTime = File.GetLastWriteTimeUtc(payload);
+            Assert.Equal(oldTime.Ticks, rows[1].GetProperty("lastWriteUtcTicks").GetInt64());
+
+            // A same-length write-time change must be observed without rereading its content.
+            File.SetLastWriteTimeUtc(payload, oldTime.AddMinutes(1));
+            var timeOnly = await RequestAsync(files, """{"action":"terminal-progress"}""", expectSuccess: true);
+            Assert.Equal(length, timeOnly.GetProperty("files")[1].GetProperty("length").GetInt64());
+            Assert.Equal(File.GetLastWriteTimeUtc(payload).Ticks,
+                timeOnly.GetProperty("files")[1].GetProperty("lastWriteUtcTicks").GetInt64());
+            Assert.NotEqual(oldTime.Ticks, timeOnly.GetProperty("files")[1].GetProperty("lastWriteUtcTicks").GetInt64());
+
+            using (var stream = File.OpenWrite(payload)) stream.SetLength(length + 1);
+            var changed = await RequestAsync(files, """{"action":"terminal-progress"}""", expectSuccess: true);
+            Assert.Equal(length + 1, changed.GetProperty("files")[1].GetProperty("length").GetInt64());
+            Assert.Equal(first.GetProperty("generation").GetString(), changed.GetProperty("generation").GetString());
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("""{"action":"terminal-progress","paths":["output/a"]}""")]
+    [InlineData("""{"action":"terminal-progress","trees":["lore"]}""")]
+    [InlineData("""{"action":"terminal-progress","bytes":"AA=="}""")]
+    [InlineData("""{"action":"terminal-progress","generation":"deadbeef"}""")]
+    [InlineData("""{"action":"terminal-progress","action":"terminal-progress"}""")]
+    public async Task ActualHelperTerminalProgressRefusesMixedSelectors(string request)
+    {
+        var root = Directory.CreateTempSubdirectory("boe-terminal-progress-refusal-");
+        try
+        {
+            var files = new FileSystemManager(root.FullName, NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            var response = await RequestAsync(files, request, expectSuccess: false);
+            Assert.False(response.GetProperty("ok").GetBoolean());
+            Assert.True(response.GetProperty("daemonReadRefused").GetBoolean());
+            Assert.False(response.TryGetProperty("length", out _));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("valid")]
+    [InlineData("control")]
+    [InlineData("length")]
+    [InlineData("temp")]
+    [InlineData("escape")]
+    [InlineData("duplicate")]
+    [InlineData("lost")]
+    public async Task ScriptWatcherKeepsProgressAndRejectsMalformedOrLostMetadata(string scenario)
+    {
+        var repo=TestRepoPaths.RepoRoot;
+        var start=new ProcessStartInfo("pwsh")
+        {
+            UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true
+        };
+        foreach(var arg in new[]{"-NoProfile","-File",
+            Path.Combine(repo,"tests/fixtures/ProductionMain/daemon-terminal-progress.ps1"),
+            "-RepoRoot",repo,"-Scenario",scenario})start.ArgumentList.Add(arg);
+        using var process=Process.Start(start)!;
+        var stdout=process.StandardOutput.ReadToEndAsync();
+        var stderr=process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12));
+        Assert.True(process.ExitCode==0,(await stdout)+(await stderr));
+    }
+
+    private static async Task<JsonElement> RequestAsync(FileSystemManager files, string request, bool expectSuccess)
+    {
+        var bytes = Encoding.UTF8.GetBytes(request);
+        var hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        var transfer = Guid.NewGuid().ToString("N");
+        using var input = new MemoryStream();
+        using var output = new MemoryStream();
+        await MainOperationReader.WriteAsync(input, new { sequence=1,action="daemon-request-begin",transfer,length=bytes.Length,hash }, default);
+        await MainOperationReader.WriteAsync(input, new { sequence=2,action="daemon-request-chunk",transfer,offset=0,bytes=Convert.ToBase64String(bytes) }, default);
+        await MainOperationReader.WriteAsync(input, new { sequence=3,action="daemon-request-end",transfer }, default);
+        if (expectSuccess)
+            await MainOperationReader.WriteAsync(input, new { sequence=4,action="daemon-response-chunk",transfer,offset=0 }, default);
+        await MainOperationReader.WriteAsync(input, new { sequence=expectSuccess ? 5 : 4,action="close",outcome=0 }, default);
+        input.Position=0;
+        Assert.Equal(0, await GmMainParticipatingControl.RunAsync(files,input,output));
+        output.Position=0;
+        var reader = new MainOperationReader(output);
+        for (var i=0;i<3;i++)
+            Assert.True((await reader.ReadAsync<JsonElement>(default)).GetProperty("ok").GetBoolean());
+        var header=await reader.ReadAsync<JsonElement>(default);
+        JsonElement response=header;
+        if (expectSuccess)
+        {
+            Assert.True(header.GetProperty("ok").GetBoolean());
+            var length=header.GetProperty("length").GetInt64();
+            Assert.InRange(length,1,4096);
+            var chunk=await reader.ReadAsync<JsonElement>(default);
+            Assert.True(chunk.GetProperty("complete").GetBoolean());
+            var body=Convert.FromBase64String(chunk.GetProperty("bytes").GetString()!);
+            Assert.Equal(length,body.LongLength);
+            Assert.Equal(header.GetProperty("hash").GetString(),Convert.ToHexString(SHA256.HashData(body)).ToLowerInvariant());
+            using var json=JsonDocument.Parse(body);
+            response=json.RootElement.Clone();
+            Assert.True(response.GetProperty("matches").GetBoolean());
+        }
+        var close=await reader.ReadAsync<JsonElement>(default);
+        Assert.True(close.GetProperty("ok").GetBoolean());
+        Assert.True(close.GetProperty("localScopeCompleted").GetBoolean());
+        Assert.Equal(output.Length, output.Position);
+        return response;
+    }
+}
