@@ -83,3 +83,65 @@ immediate harness cancellation was injected after the observed daemon
 failure. The candidate does not handle an already-admitted lost command;
 neither current trace qualifies full 1 GiB closure. Preserve both causal
 stages and diagnose the repair observer separately.
+
+## Fixed-role repair marker observation
+
+A fresh isolated helper admitted the original scope before a separate
+fixture held its actual canonical write lock. The old one-path snapshot
+reported a missing or present marker in 28–50 ms without contention and
+returned the real marker after a two-second lock hold. With uninterrupted
+contention it returned a read refusal after 10.453 s, later than the
+PowerShell per-reply bound. This reproduces the timing mechanism in a small
+real-helper control, not the exact lock owner of the earlier live loss.
+
+The candidate gives the Linux post-Ready repair observer a fixed, read-only
+action. Only refusal at that exact native physical lock open returns a
+verified no-observation result. In the held-lock control this took 11 ms
+with either a present or missing marker; the original operation stayed
+open, and a later fresh observation after release read the actual result.
+The existing grace polls may sample again only after a known no-effect
+reply; if the final observation was deferred, trajectory says "not run",
+not "accepted". Missing, present, unknown transport outcomes, request
+correlation, and later authoritative repair remain distinct. Production
+timeouts, generation/ownership checks, and publication rules are unchanged.
+No cached repair data is reused. Focused Linux categories passed 23/23;
+nothing here qualifies Windows or replaces the live scenario.
+
+A fresh live 1 GiB run returned all 26 marker replies (22 verified
+deferrals). The daemon kept the repair outcome unknown, and the client
+wrote the new story and autosave. A distinct later poll then timed out
+writing `turn_processing_finished` during post-story cleanup. This run
+did not qualify a normal return to the player or daemon shutdown.
+
+For the late write, a direct RED exercised the actual turn function with
+an already-observed key: it sent a finish-status write without starting a
+turn. The narrow follow-up emits that status only after turn processing
+actually starts. A duplicate or absent hint stays a no-op, while an
+entered turn still publishes its original finish status. The processing
+flag is released even if publishing status fails. The final focused
+Linux set passed 23/23, including these three source routes, with no
+duplicate test IDs and complete runner-owned cleanup.
+
+### Complete live Linux control
+
+The combined fixes passed a fresh explicit cold Load of the same accepted
+world with the synthetic 1,073,741,825-byte lore file. The real local relay
+executed one newly authored GM response with exit 0 and drained I/O. No
+repair or ordinary re-submission occurred. Matching Ready was observed at
+113.427 s, the single new accepted story row at 154.345 s, and the original
+player prompt at 180.505 s. All 26 repair-marker requests returned, including
+23 confirmed no-effect deferrals; the daemon did not infer an acceptance
+from that observation.
+
+Independent post-run checks matched both live and archived lore length and
+SHA-256, exact story bytes in the new autosave, both unchanged input archive
+digests, and absence of the pending request, pending snapshot, and rollback
+siblings. The new autosave's SHA-256 was
+`b71a89fd947fee34b7381e3a4b4cbad4f87ab9fd017e52aa60db8b35b2bf84fb`.
+Original Main stop and same-daemon stopped readback were verified; all
+three terminals exited 0 with EOF and restored terminal state. The host
+guardian reaped the owned processes with no deadline or emergency signals.
+Total wall time: 184.194 s.
+
+This qualifies the stated Linux local-relay scenario, not all archive paths,
+arbitrary save sizes, the unrelated native idle-stop fixture, or Windows.

@@ -4384,50 +4384,56 @@ function Test-GmRequestCorrelation {
 }
 
 function Read-CorrelatedValidationRepairRequest {
-    param([object]$TurnRequest)
+    param([object]$TurnRequest, [ref]$Deferred)
 
-    if (!(Test-GmDaemonPath $RepairRequestFile)) {
-        return $null
-    }
+    if ($null -ne $Deferred) { $Deferred.Value = $false }
+    $read = {
+        if (!(Test-GmDaemonPath $RepairRequestFile)) { return $null }
 
-    try {
-        $repair = Get-GmDaemonText $RepairRequestFile | ConvertFrom-Json
-        if (Test-GmRequestCorrelation -ExpectedRequest $TurnRequest -CandidateRequest $repair) {
-            return $repair
+        try {
+            $repair = Get-GmDaemonText $RepairRequestFile | ConvertFrom-Json
+            if (Test-GmRequestCorrelation -ExpectedRequest $TurnRequest -CandidateRequest $repair) {
+                return $repair
+            }
         }
-    }
-    catch {
-        Assert-GmNotDaemonReadFailure $_
+        catch {
+            Assert-GmNotDaemonReadFailure $_
+            return $null
+        }
         return $null
     }
 
-    return $null
+    if ($script:LinuxDaemonGuard -and $global:BoeMainOperationContext) {
+        $snapshot = Get-GmDaemonRepairMarkerProbe
+        if (!$snapshot.matches) {
+            if ($null -ne $Deferred) { $Deferred.Value = $true }
+            return $null
+        }
+        return Invoke-GmDaemonSnapshotView $snapshot $read
+    }
+    return (& $read)
 }
 
 function Wait-CorrelatedValidationRepairRequest {
     param(
         [object]$TurnRequest,
-        [int]$GraceMilliseconds = 0
+        [int]$GraceMilliseconds = 0,
+        [ref]$Deferred
     )
 
-    $repair = Read-CorrelatedValidationRepairRequest -TurnRequest $TurnRequest
-    if ($null -ne $repair -or $GraceMilliseconds -le 0) {
-        return $repair
-    }
-
     $elapsed = 0
-    while ($elapsed -lt $GraceMilliseconds) {
+    do {
+        $lastDeferred = $false
+        $repair = Read-CorrelatedValidationRepairRequest -TurnRequest $TurnRequest -Deferred ([ref]$lastDeferred)
+        if ($null -ne $Deferred) { $Deferred.Value = $lastDeferred }
+        if ($null -ne $repair -or $elapsed -ge $GraceMilliseconds) { return $repair }
+
+        # A confirmed no-effect deferral is eligible for the next ordinary
+        # sample only. An unavailable or uncertain original reply still throws.
         $sleep = [Math]::Min($script:CorrelatedRepairPollMilliseconds, $GraceMilliseconds - $elapsed)
         Start-Sleep -Milliseconds $sleep
         $elapsed += $sleep
-
-        $repair = Read-CorrelatedValidationRepairRequest -TurnRequest $TurnRequest
-        if ($null -ne $repair) {
-            return $repair
-        }
-    }
-
-    return $null
+    } while ($true)
 }
 
 function Get-GmValidationRepairAttempt {
@@ -5971,6 +5977,7 @@ function Process-TurnCore {
 
     if ($script:IsProcessing) { return }
     $script:IsProcessing = $true
+    $turnProcessingStarted = $false
 
     try {
         Start-Sleep -Milliseconds 300
@@ -5992,6 +5999,7 @@ function Process-TurnCore {
         }
 
         $script:TurnCount++
+        $turnProcessingStarted = $true
         $turnStart = Get-Date
 
         $playerAction = if ($turnRequest.playerAction.Length -gt 80) {
@@ -6255,7 +6263,8 @@ function Process-TurnCore {
         elseif ($null -ne $terminalSignal -and $terminalSignal.Kind -eq "success") {
             $duration = ((Get-Date) - $turnStart).TotalSeconds
             $repairGraceMs = if ($dispatchDiagnostics.Status -eq "preexisting-terminal") { 0 } else { $script:CorrelatedRepairGraceMilliseconds }
-            $correlatedRepair = Wait-CorrelatedValidationRepairRequest -TurnRequest $turnRequest -GraceMilliseconds $repairGraceMs
+            $repairObservationDeferred = $false
+            $correlatedRepair = Wait-CorrelatedValidationRepairRequest -TurnRequest $turnRequest -GraceMilliseconds $repairGraceMs -Deferred ([ref]$repairObservationDeferred)
             if ($null -ne $correlatedRepair) {
                 Write-Log "  Done, but correlated validation repair is pending ($([math]::Round($duration, 1))s)" -Level "TURN" -Color Yellow
                 Write-GmTrajectoryRecord `
@@ -6270,6 +6279,18 @@ function Process-TurnCore {
                     -RepairPacketDiagnostics (Get-GmTrajectoryRepairPacketDiagnostics -RequestObject $correlatedRepair) `
                     -RepairAttempts (Get-GmValidationRepairAttempt -RepairRequest $correlatedRepair) `
                     -RepairStatus "requested" `
+                    -TerminalSignal $terminalSignal `
+                    -StartedAtUtc $turnStart.ToUniversalTime() `
+                    -DurationSeconds $duration
+            }
+            elseif ($repairObservationDeferred) {
+                Write-Log "  Terminal success observed; client repair status still unknown." -Level "TURN" -Color Yellow
+                Write-GmTrajectoryRecord `
+                    -Kind "turn" `
+                    -Mode "ordinary" `
+                    -RequestObject $turnRequest `
+                    -Dispatch $dispatchDiagnostics `
+                    -ValidationStatus "not_run" `
                     -TerminalSignal $terminalSignal `
                     -StartedAtUtc $turnStart.ToUniversalTime() `
                     -DurationSeconds $duration
@@ -6323,8 +6344,15 @@ function Process-TurnCore {
         Write-Log "  Error: $_" -Level "ERROR" -Color Red
     }
     finally {
-        Write-DaemonStatus -Status "running" -Reason "turn_processing_finished"
-        $script:IsProcessing = $false
+        try {
+            # Stale or already-observed hints never entered turn processing.
+            # They do not publish a new status while the client is finishing.
+            if ($turnProcessingStarted) {
+                Write-DaemonStatus -Status "running" -Reason "turn_processing_finished"
+            }
+        } finally {
+            $script:IsProcessing = $false
+        }
     }
 }
 

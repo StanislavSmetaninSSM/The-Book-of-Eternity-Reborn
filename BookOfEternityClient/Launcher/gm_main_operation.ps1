@@ -502,7 +502,7 @@ function Invoke-GmDaemonStorageRequest {
     $header=Send-GmOperationCommand $context $end
     } catch {
         if(Test-GmDaemonReadFailure $_){throw}
-        if($context.lost -or $Request.action -cin @('snapshot','terminal-progress')){throw (New-GmDaemonReadFailure 'Original daemon request or reply unavailable; no replay.' $_.Exception)}
+        if($context.lost -or $Request.action -cin @('snapshot','terminal-progress','repair-marker')){throw (New-GmDaemonReadFailure 'Original daemon request or reply unavailable; no replay.' $_.Exception)}
         throw
     }
     $buffer=[IO.MemoryStream]::new()
@@ -521,7 +521,7 @@ function Invoke-GmDaemonStorageRequest {
         $json=[Text.UTF8Encoding]::new($false,$true).GetString($result)
         $payload=ConvertFrom-Json -InputObject $json -ErrorAction Stop
         if($null -eq $payload -or $payload -isnot [pscustomobject] -or $payload.matches -isnot [bool]){throw 'Invalid daemon response object.'}
-        if($Request.action -ceq 'snapshot' -and $payload.matches){
+        if($Request.action -cin @('snapshot','repair-marker') -and $payload.matches){
             if($payload.generation -cnotmatch '^[0-9a-f]{32}$' -or $payload.files -isnot [array] -or $payload.trees -isnot [array]){throw 'Invalid daemon snapshot shape.'}
             $seen=New-GmDaemonPathMap
             $digestPaths=New-GmDaemonPathMap
@@ -564,6 +564,26 @@ function Get-GmDaemonSnapshot {
     catch {
         if(Test-GmDaemonReadFailure $_){throw}
         throw (New-GmDaemonReadFailure 'Original daemon read admission or completion was refused.' $_.Exception)
+    }
+}
+function Get-GmDaemonRepairMarkerProbe {
+    try {
+        $payload = Invoke-GmParticipatingConsumer $GameSessionPath {
+            Invoke-GmDaemonStorageRequest @{action='repair-marker'}
+        }
+        if (!$payload.matches) {
+            if (@($payload.PSObject.Properties).Count -ne 2 -or $payload.deferred -isnot [bool] -or !$payload.deferred) {
+                throw 'Invalid deferred repair-marker observation.'
+            }
+        } elseif ($payload.PSObject.Properties['deferred'] -or $payload.files.Count -ne 1 -or
+            $payload.trees.Count -ne 0 -or
+            $payload.files[0].path -cne 'game_state/control/validation_repair_request.json') {
+            throw 'Invalid fixed repair-marker observation.'
+        }
+        return $payload
+    } catch {
+        if(Test-GmDaemonReadFailure $_){throw}
+        throw (New-GmDaemonReadFailure 'Original repair-marker observation was refused.' $_.Exception)
     }
 }
 function Get-GmDaemonTerminalProgress {

@@ -55,6 +55,22 @@ public sealed class GmDaemonTerminalProgressTests
             var changed = await RequestAsync(files, """{"action":"terminal-progress"}""", expectSuccess: true);
             Assert.Equal(length + 1, changed.GetProperty("files")[1].GetProperty("length").GetInt64());
             Assert.Equal(first.GetProperty("generation").GetString(), changed.GetProperty("generation").GetString());
+            if (length == 4097 && OperatingSystem.IsLinux())
+            {
+                const string marker = "game_state/control/validation_repair_request.json";
+                const string repairProbe = """{"action":"repair-marker"}""";
+                var absent = await RequestAsync(files, repairProbe, expectSuccess: true);
+                Assert.Equal("Missing", absent.GetProperty("files")[0].GetProperty("kind").GetString());
+                Assert.False(absent.TryGetProperty("deferred", out _));
+                await File.WriteAllTextAsync(files.ResolvePath(marker), """{"fixture":true}""");
+                var seen = await RequestAsync(files, repairProbe, expectSuccess: true);
+                Assert.Equal(first.GetProperty("generation").GetString(), seen.GetProperty("generation").GetString());
+                var row = Assert.Single(seen.GetProperty("files").EnumerateArray());
+                Assert.Equal(marker, row.GetProperty("path").GetString());
+                Assert.Equal("File", row.GetProperty("kind").GetString());
+                Assert.Equal("""{"fixture":true}""", Encoding.UTF8.GetString(Convert.FromBase64String(row.GetProperty("bytes").GetString()!)));
+            }
+
         }
         finally { root.Delete(recursive: true); }
     }
@@ -65,6 +81,9 @@ public sealed class GmDaemonTerminalProgressTests
     [InlineData("""{"action":"terminal-progress","bytes":"AA=="}""")]
     [InlineData("""{"action":"terminal-progress","generation":"deadbeef"}""")]
     [InlineData("""{"action":"terminal-progress","action":"terminal-progress"}""")]
+    [InlineData("""{"action":"repair-marker","paths":["lore/wrong.json"]}""")]
+    [InlineData("""{"action":"repair-marker","generation":"foreign"}""")]
+    [InlineData("""{"action":"repair-marker","action":"repair-marker"}""")]
     public async Task ActualHelperTerminalProgressRefusesMixedSelectors(string request)
     {
         var root = Directory.CreateTempSubdirectory("boe-terminal-progress-refusal-");

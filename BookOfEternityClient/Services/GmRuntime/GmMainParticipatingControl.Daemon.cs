@@ -70,6 +70,23 @@ internal static partial class GmMainParticipatingControl
                             try {payload=await SnapshotAsync(files,request,report);}
                             catch {result.ReadRefused=true;throw;}
                         }
+                        else if (request.Action == "repair-marker")
+                        {
+                            try
+                            {
+                                using var doc = JsonDocument.Parse(bytes);
+                                var fields = doc.RootElement.EnumerateObject();
+                                if (!OperatingSystem.IsLinux() || !fields.MoveNext() ||
+                                    !fields.Current.NameEquals("action") ||
+                                    fields.Current.Value.GetString() != "repair-marker" || fields.MoveNext())
+                                    throw new InvalidDataException("Repair marker observation accepts only its fixed Linux action.");
+                                payload = await SnapshotAsync(files, new Request
+                                {
+                                    Paths = ["game_state/control/validation_repair_request.json"]
+                                }, null, repairMarker: true);
+                            }
+                            catch { result.ReadRefused = true; throw; }
+                        }
                         else if(request.Action=="terminal-progress")
                         {
                             try
@@ -100,10 +117,15 @@ internal static partial class GmMainParticipatingControl
             catch {Reset();throw;}
         }
 
-        private static async Task<object> SnapshotAsync(FileSystemManager files,Request request,Func<long,Task>? writeProgress)
+        private static async Task<object> SnapshotAsync(FileSystemManager files,Request request,Func<long,Task>? writeProgress,
+            bool repairMarker = false)
         {
             if(request.Generation!=null&&(!SessionOperationContext.TryGetExpectedGeneration(files.BasePath,out var bound)||bound!=request.Generation))return new {matches=false};
-            await using var lease=await files.AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.PublicationReadQuiescence);
+            await using var lease = repairMarker
+                ? await files.TryAcquireRepairMarkerObservationLeaseAsync()
+                : await files.AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.PublicationReadQuiescence);
+            if (lease == null)
+                return new { matches = false, deferred = true };
             var scope=new GmHelperCanonicalScope(files,lease,false);
             if(request.Generation!=null&&files.ReadLocalGenerationSnapshot(lease).Binding.Id!=request.Generation)return new {matches=false};
             if(!await MatchesAsync(files,lease,scope,request.Expected))return new {matches=false};

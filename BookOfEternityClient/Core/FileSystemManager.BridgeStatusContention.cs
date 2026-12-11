@@ -39,6 +39,24 @@ public partial class FileSystemManager
         }
     }
 
+    // The fixed post-Ready marker is observational. Only this exact physical
+    // constructor's contention can decline the observation before any read.
+    internal async Task<CanonicalWriteLease?> TryAcquireRepairMarkerObservationLeaseAsync()
+    {
+        var occurrence = new object();
+        try
+        {
+            return await AcquireCanonicalWriteLeaseWithAmbientAsync(
+                CanonicalWritePurpose.PublicationReadQuiescence, default,
+                acquisitionOccurrence: occurrence, tryPhysicalLockOnce: true);
+        }
+        catch (CanonicalLockContention failure) when (
+            ReferenceEquals(failure.Manager, this) && ReferenceEquals(failure.Occurrence, occurrence))
+        {
+            return null;
+        }
+    }
+
     internal Task<bool> TryPublishGmBridgeStatusAsync(byte[] content) =>
         WriteOrdinaryFileAtomicBytesAsync("game_state/control/gm_bridge_status.json", content, null,
             deferOriginalContention: true);
