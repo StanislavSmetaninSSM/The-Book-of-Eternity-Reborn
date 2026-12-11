@@ -2888,9 +2888,13 @@ public partial class GameEngine
         RollbackSnapshot snapshot)
     {
         var cleanupFailed = false;
-        foreach (var backup in snapshot.BackupFiles.Values)
+        foreach (var (logicalPath, backup) in snapshot.BackupFiles)
         {
-            try { _fs.DeleteFile(writeLease, backup); }
+            try
+            {
+                if (!_fs.TryDeleteOrdinaryOpaqueRollbackImageAsync(writeLease, logicalPath, backup).GetAwaiter().GetResult())
+                    _fs.DeleteFile(writeLease, backup);
+            }
             catch (Exception ex) when (ex is not CoordinatedStatePublicationUncertainException and not SessionReplacedException)
             {
                 cleanupFailed = true;

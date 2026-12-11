@@ -1,3 +1,23 @@
+## WIP: file-backed cleanup after the accepted ordinary turn
+
+The actual after-Ready trace reached two ordinary byte-array before-images
+after autosave: an enrolled opaque rollback sibling and the pending snapshot
+tree. The 64 MiB + 1 direct cleanup baseline allocated 650,866,112 managed
+bytes for the rollback deletion and 517,996,832 for the directory deletion.
+
+Use the existing file-backed journal before-image and absent after-image for
+the exact ordinary opaque sibling, and one mixed-image publication for the
+exact pending snapshot root when it contains the shallow opaque member.
+Other roots, protected/browser/worker routes and the empty-tree path keep
+their original handling. The parent generation, whole member set, individual
+mutation hooks, and journal and post-commit pruning rules still apply.
+No raw delete, cache, or unrelated active file change.
+
+The Linux directory category passed 39/39, with no duplicates and complete
+cleanup. New controls cover bounded rollback-sibling deletion, successful
+mixed-tree deletion, and exact byte restoration after a reached late
+publication cut. This is component/transaction evidence, not a live turn.
+
 ## WIP: bounded console reservation evidence after materialization
 
 The accepted 64 MiB trace reached another whole rollback read at the entry

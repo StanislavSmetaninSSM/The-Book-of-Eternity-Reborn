@@ -1,3 +1,4 @@
+using BookOfEternityClient.Services;
 using Microsoft.Extensions.Logging;
 
 namespace BookOfEternityClient.Core;
@@ -30,13 +31,36 @@ public partial class FileSystemManager
         var generation = ReadLocalGenerationSnapshot(lease);
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var selected = EnumerateLocalTreeFiles(scope, fullPath).OrderBy(path => path, StringComparer.Ordinal).ToArray();
-        var changes = new List<TrustedLocalFileChange>(selected.Length + 1);
-        foreach (var path in selected)
+        const string snapshotRoot = "game_state/control/pending_turn_snapshot";
+        const string snapshotPrefix = snapshotRoot + "/";
+        static bool IsOpaqueSnapshotMember(string member) =>
+            member.StartsWith(snapshotPrefix, StringComparison.Ordinal) &&
+            SaveLoadService.IsOpaqueLoreBinary(member[snapshotPrefix.Length..]);
+        var relatives = selected.Select(path => GetLocalRelativePath(GameSessionPath, path, OperatingSystem.IsWindows())).ToArray();
+        var images = string.Equals(relativePath, snapshotRoot, StringComparison.Ordinal) &&
+                     CanPublishOrdinaryCleanupImages(lease, relativePath) &&
+                     relatives.All(path => UsesTrustedLocalWriter(lease, path)) &&
+                     relatives.Any(IsOpaqueSnapshotMember)
+            ? new List<CanonicalLocalImageChange>(selected.Length)
+            : null;
+        var changes = images is null ? new List<TrustedLocalFileChange>(selected.Length + 1) : null;
+        foreach (var relative in relatives)
         {
-            var relative = GetLocalRelativePath(GameSessionPath, path, OperatingSystem.IsWindows());
-            var bytes = await ReadLocalFileBytesAsync(lease, relative)
-                ?? throw new InvalidDataException("A selected directory member disappeared before deletion.");
-            changes.Add(new(ResolvePath(relative), bytes, null));
+            if (images != null && IsOpaqueSnapshotMember(relative))
+            {
+                var before = await CaptureOrdinaryPublicationImageAsync(lease, relative, readOnly: true)
+                    ?? throw new InvalidDataException("A selected directory member disappeared before deletion.");
+                images.Add(new(relative, before, TrustedLocalFileImage.FromBytes(null)));
+            }
+            else
+            {
+                var bytes = await ReadLocalFileBytesAsync(lease, relative)
+                    ?? throw new InvalidDataException("A selected directory member disappeared before deletion.");
+                if (images != null)
+                    images.Add(new(relative, TrustedLocalFileImage.FromBytes(bytes), TrustedLocalFileImage.FromBytes(null)));
+                else
+                    changes!.Add(new(ResolvePath(relative), bytes, null));
+            }
         }
 
         void RevalidateTree()
@@ -54,7 +78,7 @@ public partial class FileSystemManager
         scope.ValidateDirectory(fullPath);
         await InvokeAfterCanonicalMutationBoundaryValidatedAsync(relativePath);
         RevalidateTree();
-        if (changes.Count == 0)
+        if (selected.Length == 0)
         {
             // Structure has no byte decision to journal, and must not invent a generation.
             TryRemoveEmptyCanonicalDirectory(lease, relativePath);
@@ -62,16 +86,22 @@ public partial class FileSystemManager
         }
 
         // A fresh root establishes its generation in this same complete decision.
-        if (!generation.Binding.Exists)
-            changes.Add(GenerationCreation(Guid.NewGuid().ToString("N")));
-        var outcome = await PublishLocalCoreAsync(lease, generation.Binding, changes,
-            CancellationToken.None, () => { RevalidateTree(); return Task.CompletedTask; });
+        TrustedLocalPublicationOutcome outcome;
+        if (images != null)
+            outcome = await PublishLocalImageFilesAsync(lease, images, validatePreparedNamespace: RevalidateTree);
+        else
+        {
+            if (!generation.Binding.Exists)
+                changes!.Add(GenerationCreation(Guid.NewGuid().ToString("N")));
+            outcome = await PublishLocalCoreAsync(lease, generation.Binding, changes!,
+                CancellationToken.None, () => { RevalidateTree(); return Task.CompletedTask; });
+        }
         if (outcome.Disposition != TrustedLocalPublicationDisposition.Committed)
         {
             RequireCommittedLocalPublication(outcome);
             return;
         }
-        if (!generation.Binding.Exists)
+        if (images == null && !generation.Binding.Exists)
             CanonicalRootAuthorityIdentity.AdvanceSessionGenerationRevision();
 
         // ScratchScope requires the existing member parents, even for absent

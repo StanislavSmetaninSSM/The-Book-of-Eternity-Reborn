@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using BookOfEternityClient.Services;
 
 namespace BookOfEternityClient.Core;
 
@@ -33,9 +34,23 @@ public partial class FileSystemManager
         if (FileExists(lease, destinationPath))
             return (false, null);
 
-        var open = await OpenOrdinaryReadFileAsync(lease, relativePath, retryTransientOpen: true);
-        if (open == null)
+        var source = await CaptureOrdinaryPublicationImageAsync(lease, relativePath);
+        if (source == null)
             return (true, null);
+
+        var outcome = await PublishLocalImageFilesAsync(lease,
+            [new(destinationPath, TrustedLocalFileImage.FromBytes(null), source)]);
+        RequireCommittedLocalPublication(outcome);
+        return (true, source.Sha256);
+    }
+
+    private async Task<TrustedLocalFileImage?> CaptureOrdinaryPublicationImageAsync(
+        CanonicalWriteLease lease, string relativePath, bool readOnly = false)
+    {
+        var open = readOnly
+            ? await OpenReadOnlyOrdinaryFileAsync(lease, relativePath)
+            : await OpenOrdinaryReadFileAsync(lease, relativePath, retryTransientOpen: true);
+        if (open == null) return null;
         string hash;
         long length;
         await using (open)
@@ -44,7 +59,7 @@ public partial class FileSystemManager
             {
                 length = open.Length;
                 hash = Convert.ToHexString(await SHA256.HashDataAsync(open.Stream));
-                if (open.Stream.Position != length)
+                if (open.Stream.Position != length || open.Stream.Length != length)
                     throw new InvalidDataException("The ordinary image source changed length during capture.");
                 open.Complete();
             }
@@ -54,13 +69,34 @@ public partial class FileSystemManager
                 throw;
             }
         }
-
-        var source = TrustedLocalFileImage.FromObservedFile(
+        return TrustedLocalFileImage.FromObservedFile(
             new TrustedLocalFileScope([GameSessionPath]), ResolvePath(relativePath), length, hash);
+    }
+
+    private bool CanPublishOrdinaryCleanupImages(CanonicalWriteLease lease, string relativePath) =>
+        !HasBrowserOriginalOperation && lease.BrowserLocalAccess is null && lease.WorkerPurpose is null &&
+        UsesTrustedLocalWriter(lease, relativePath);
+
+    /// <summary>
+    /// Removes only an enrolled opaque rollback sibling through the normal journal,
+    /// with a file-backed before-image. Other cleanup uses its original writer.
+    /// </summary>
+    internal async Task<bool> TryDeleteOrdinaryOpaqueRollbackImageAsync(
+        CanonicalWriteLease lease, string logicalPath, string backupPath)
+    {
+        if (!PendingTurnSnapshotAuthority.IsOpaqueLoreRollbackSibling(logicalPath, backupPath) ||
+            !CanPublishOrdinaryCleanupImages(lease, backupPath))
+            return false;
+        using var mutation = BeginValidationMutation(lease);
+        EnsureWorkerGeneralMutationAllowed(lease);
+        lease.EnsureNoPendingLocalDecision();
+        var before = await CaptureOrdinaryPublicationImageAsync(lease, backupPath, readOnly: true);
+        if (before == null) return false;
         var outcome = await PublishLocalImageFilesAsync(lease,
-            [new(destinationPath, TrustedLocalFileImage.FromBytes(null), source)]);
+            [new(backupPath, before, TrustedLocalFileImage.FromBytes(null))],
+            validatePreparedNamespace: () => VerifyCurrentSessionOperation(lease));
         RequireCommittedLocalPublication(outcome);
-        return (true, hash);
+        return true;
     }
 
     /// <summary>
@@ -75,11 +111,15 @@ public partial class FileSystemManager
     /// <param name="cancellationToken">
     /// Cancellation observed by the existing operation; the default token does not request cancellation.
     /// </param>
+    /// <param name="validatePreparedNamespace">
+    /// Optional original namespace and generation fence, repeated before each publication attempt.
+    /// </param>
     /// <returns>
     /// The original committed, rolled-back or uncertain publication outcome.
     /// </returns>
     internal async Task<TrustedLocalPublicationOutcome> PublishLocalImageFilesAsync(CanonicalWriteLease lease,
-        IReadOnlyList<CanonicalLocalImageChange> changes, CancellationToken cancellationToken = default)
+        IReadOnlyList<CanonicalLocalImageChange> changes, CancellationToken cancellationToken = default,
+        Action? validatePreparedNamespace = null)
     {
         using var validationMutation = BeginValidationMutation(lease);
         // The established helper resolves retained B1 debt before its ordinary
@@ -127,6 +167,7 @@ public partial class FileSystemManager
             for (var attempt = 0; ; attempt++)
             {
                 Revalidate();
+                validatePreparedNamespace?.Invoke();
                 var outcome = publisher.PublishImagesWithOutcome(lease, generation.Binding, members, _hooks?.LocalPublicationObserver);
                 if (outcome.Disposition == TrustedLocalPublicationDisposition.Committed && !generation.Binding.Exists)
                     CanonicalRootAuthorityIdentity.AdvanceSessionGenerationRevision();
