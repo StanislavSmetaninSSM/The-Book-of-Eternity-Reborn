@@ -2,6 +2,33 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "portable-save-daemon-status",
+      "responsibility": "#1553 runtime daemon status is absent from new saves and never installed from validated historical manifests; changed historical bytes still refuse before publication.",
+      "excludes": "No live relay restart, daemon guard changes, unrelated control files, archive size admission, or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_OmitsDaemonStatusWithoutTouchingLiveStatus",
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.LoadGameAsync_VerifiesButNeverInstallsLegacyDaemonStatus"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-runtime-story-turn-streaming",
       "responsibility": "#1553 real Continue description and runtime bind preserve top-level typed story scope and open each eligible source once.",
       "excludes": "Whole cold Load, admitted live turn, relay paging, large-archive limit removal and Windows qualification.",

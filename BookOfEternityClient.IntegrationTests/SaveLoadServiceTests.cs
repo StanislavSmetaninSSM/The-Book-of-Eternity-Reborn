@@ -72,6 +72,72 @@ public sealed class SaveLoadServiceTests : IDisposable
         _service = new SaveLoadService(_fs, stateManager, _serviceLogger);
     }
 
+    private const string DaemonArchiveStatus = "game_state/control/gm_daemon_status.json";
+    private const string ArchivedDaemonStatus = """{"status":"running","pid":123,"daemonGuardVersion":1,"terminalSettled":false}""";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaveGameAsync_OmitsDaemonStatusWithoutTouchingLiveStatus(bool autosave)
+    {
+        await _fs.WriteFileAtomicAsync(DaemonArchiveStatus, ArchivedDaemonStatus);
+        if (autosave)
+            Assert.True(await _service.AutosaveAsync(1));
+        else
+            Assert.True(await _service.SaveGameAsync("daemon-status", "runtime-only status"));
+        var directory = autosave ? "saves/autosaves" : "saves/manual_saves";
+        var save = Assert.Single(await _service.GetAvailableSavesAsync(directory));
+        using var archive = ZipFile.OpenRead(save.FileName);
+        Assert.Null(archive.GetEntry(DaemonArchiveStatus));
+        await using var manifestStream = archive.GetEntry("save_manifest.json")!.Open();
+        using var manifest = await JsonDocument.ParseAsync(manifestStream);
+        Assert.DoesNotContain(manifest.RootElement.GetProperty("entries").EnumerateArray(),
+            row => row.GetProperty("path").GetString() == DaemonArchiveStatus);
+        Assert.Equal(ArchivedDaemonStatus, await _fs.ReadFileAsync(DaemonArchiveStatus));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LoadGameAsync_VerifiesButNeverInstallsLegacyDaemonStatus(bool corrupt)
+    {
+        const string durable = "game_state/world/test_fixture_state.json";
+        var originalDurable = await _fs.ReadFileAsync(durable);
+        Assert.True(await _service.SaveGameAsync("legacy-daemon-status", "legacy fixture base"));
+        var source = Assert.Single(await _service.GetAvailableSavesAsync("saves/manual_saves")).FileName;
+        using (var archive = ZipFile.Open(source, ZipArchiveMode.Update))
+        {
+            var entry = archive.GetEntry("save_manifest.json")!;
+            JsonNode manifest;
+            await using (var stream = entry.Open())
+                manifest = (await JsonNode.ParseAsync(stream))!;
+            entry.Delete();
+            var bytes = Encoding.UTF8.GetBytes(ArchivedDaemonStatus);
+            manifest["entries"]!.AsArray().Add(new JsonObject
+            {
+                ["path"] = DaemonArchiveStatus,
+                ["length"] = bytes.LongLength,
+                ["sha256"] = Convert.ToHexString(SHA256.HashData(bytes))
+            });
+            await WriteArchiveEntryAsync(archive, "save_manifest.json", manifest.ToJsonString());
+            await WriteArchiveEntryAsync(archive, DaemonArchiveStatus, corrupt
+                ? ArchivedDaemonStatus.Replace("123", "124", StringComparison.Ordinal)
+                : ArchivedDaemonStatus);
+        }
+        byte[] sourceHash;
+        await using (var stream = File.OpenRead(source))
+            sourceHash = await SHA256.HashDataAsync(stream);
+        const string newer = """{"state":"live after the save"}""";
+        await _fs.WriteFileAtomicAsync(durable, newer);
+        var listed = await _service.GetAvailableSavesAsync("saves/manual_saves");
+        Assert.Single(listed); // Listing must not rehash the archive payload.
+        Assert.Equal(!corrupt, await _service.LoadGameAsync(source));
+        Assert.False(_fs.FileExists(DaemonArchiveStatus));
+        Assert.Equal(corrupt ? newer : originalDurable, await _fs.ReadFileAsync(durable));
+        await using (var stream = File.OpenRead(source))
+            Assert.Equal(sourceHash, await SHA256.HashDataAsync(stream));
+    }
+
     [Fact]
     public async Task AutosaveAsync_LargeAcceptedTurnExcludesOnlyCurrentRollbackCopies()
     {

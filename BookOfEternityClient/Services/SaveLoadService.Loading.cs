@@ -334,7 +334,11 @@ public partial class SaveLoadService
                     if (relative.Equals("saves", StringComparison.OrdinalIgnoreCase) ||
                         relative.StartsWith("saves/", StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("A save archive cannot replace the live saves library.");
-                    if (relative.Equals(SaveManifestArchivePath, StringComparison.OrdinalIgnoreCase) || IsEphemeralArchivePath(relative)) continue;
+                    // ValidateArchiveStructureAsync above verifies even a historically
+                    // manifested daemon status. It is not state for the new daemon.
+                    if (relative.Equals(SaveManifestArchivePath, StringComparison.OrdinalIgnoreCase) ||
+                        IsEphemeralArchivePath(relative) || IsGmDaemonRuntimeStatusArchivePath(relative))
+                        continue;
                     ValidateLoadSourceCollision(_fs.ResolvePath(relative), fullPath);
                     if (!entries.TryAdd(relative, entry))
                         throw new InvalidDataException($"Load payload '{relative}' collides with a canonical fixed-state path.");

@@ -1005,3 +1005,50 @@ full native or live relay; a production metadata-only watcher remains
 separate. Running wait elapsed still counts sleep/poll iterations, not
 synchronous verification or baseline wall time. Keep both clocks visible
 in the later shaped and live gates before changing timer semantics.
+
+### Live baseline and post-Load daemon status refusal (2026-12-11, Linux WIP)
+
+At runtime e5863f1d, a disposable ordinary Chaos Sea game was created with the
+built-in Elyara preset. The maintained local NativeLineage bridge sent one
+real player request to the relay; Лориан read the actual request and authored
+the GM reply. Client acceptance joined the executed reply to exactly one new
+story row and the turn-1 autosave preserved those exact story bytes. Client,
+bridge and daemon exited 0 with EOF; the original Main stop and daemon
+settlement were acknowledged, and the host guardian reached ECHILD without
+deadline, failures or emergency signals. This small control used no size
+payload, API, provider call or simulated accept.
+
+A derived test copy of that autosave preserves the accepted story. It adds an
+inert 1,073,741,825-byte shallow lore binary and uses only test-local launch
+settings; the original archive is unchanged. A new console process used
+explicit Load (not Continue, no active Main at selection), opened the exact
+turn-1 picker row and returned to the player prompt. The original accepted
+story and streamed lore length/digest matched before a fresh native bridge
+reached Ready. Its new daemon then stopped with
+`Fresh guard cannot adopt preexisting daemon status.` The previous autosave
+had archived `game_state/control/gm_daemon_status.json`, restored byte-exact
+by Load (SHA-256
+`daaa963825508e2f3f7172301f3f71c7a545115d3464494f64ca9efb849662dd`). No new
+player action was sent. The original bridge verified logical stop; the
+daemon exited 1 and ordinary client/daemon settlement was not qualified;
+the host guardian reported ECHILD, without deadline or emergency. Earlier
+fixture-only ANSI, temporary-volume/observer and package-placement attempts
+do not qualify as production failures or successes.
+
+Preserve the daemon's fresh guard. New Save must not enroll that runtime
+status; historical archives keep their existing full manifest and digest
+checks, including the old member, then must not stage that member as game
+state. Do not reclassify it for original archive manifest admission. The
+change should reuse that existing source validation, not re-read a validated
+member for disposal or cache the current status. Successful post-Load
+dispatch, client acceptance and the new autosave are separate gates.
+
+Focused official Linux category `portable-save-daemon-status`: baseline
+1/4 passed (mutated historical payload refused); 3/4 failed at the expected
+runtime-path assertions (manual Save, autosave, valid historical Load).
+The narrow candidate passes 4/4 with complete runner-owned cleanup and no
+skips or duplicates. It does not mutate live status on Save, and keeps
+historical archives listable with original digest checks, unchanged archive
+bytes and exact ordinary restored data. No change to daemon guard,
+production archive limits, unrelated lifecycle files or historical format.
+The candidate is WIP, not independently reviewed or merged.

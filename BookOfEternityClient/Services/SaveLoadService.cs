@@ -60,6 +60,7 @@ public partial class SaveLoadService
     private const string SoulStateArchivePath =
         "game_state/meta/soul_state.json";
     private const string SaveManifestArchivePath = "save_manifest.json";
+    private const string GmDaemonRuntimeStatusArchivePath = "game_state/control/gm_daemon_status.json";
     private const int SaveManifestSchemaVersion = 1;
     private const string SaveManifestHashAlgorithm = "SHA-256";
 
@@ -570,7 +571,7 @@ public partial class SaveLoadService
         {
             var relativePath = Path.GetRelativePath(sourceDir, file);
             var entryPath = NormalizeHostArchiveSeparators(Path.Combine(entryPrefix, relativePath));
-            if (IsEphemeralArchivePath(entryPath) ||
+            if (IsEphemeralArchivePath(entryPath) || IsGmDaemonRuntimeStatusArchivePath(entryPath) ||
                 entryPath.Equals(
                     CanonicalResourceOwnerAuthorityComposer.AuthorityPath,
                     StringComparison.OrdinalIgnoreCase))
@@ -1610,6 +1611,11 @@ public partial class SaveLoadService
             character is >= '0' and <= '9' or
                 >= 'a' and <= 'f' or
                 >= 'A' and <= 'F');
+
+    // Older archives may manifest this exact runtime diagnostic path. Keep
+    // their original hash/length admission; skip only emission and installation.
+    private static bool IsGmDaemonRuntimeStatusArchivePath(string entryPath) =>
+        entryPath.Equals(GmDaemonRuntimeStatusArchivePath, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsEphemeralArchivePath(string entryPath) =>
         EphemeralControlFiles.Contains(entryPath) ||
