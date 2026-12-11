@@ -99,8 +99,23 @@ function Send-GmOperationCommand {
     try {
         $Context.sequence = $nextSequence
         $Context.process.StandardInput.WriteLine($frame); $Context.process.StandardInput.Flush()
-        $reply = Read-GmOperationReply $Context
-        if ($reply.sequence -ne $Context.sequence) { throw 'Original operation response identity mismatch.' }
+        $allowDigestProgress = $Command.action -ceq 'daemon-request-end' -and $Command.digestProgress -is [bool] -and $Command.digestProgress
+        $digestBytes = 0L
+        do {
+            $reply = Read-GmOperationReply $Context
+            if ($reply.sequence -ne $Context.sequence) { throw 'Original operation response identity mismatch.' }
+            $progress = $null -ne $reply.PSObject.Properties['digestBytes']
+            if ($progress) {
+                if (!$allowDigestProgress -or
+                    @($reply.PSObject.Properties).Count -ne 3 -or
+                    $reply.sequence -isnot [long] -or
+                    $reply.transfer -isnot [string] -or $reply.transfer -cne $Command.transfer -or
+                    $reply.digestBytes -isnot [long] -or $reply.digestBytes -le $digestBytes) {
+                    throw 'Invalid original daemon digest progress.'
+                }
+                $digestBytes = $reply.digestBytes
+            }
+        } while ($progress)
     } catch { $Context.lost=$true; throw }
     # A valid negative reply is a command result, not transport loss. Preserve
     # its first actual unknown decision even if a surrounding body catches it.
@@ -444,7 +459,9 @@ function Invoke-GmDaemonStorageRequest {
         [void](Send-GmOperationCommand $context @{action='daemon-request-chunk';transfer=$transfer;offset=$offset;bytes=[Convert]::ToBase64String($bytes,[int]$offset,$count)})
     }
     # Valid negative storage/decision replies stay outside malformed-wire handling.
-    $header=Send-GmOperationCommand $context @{action='daemon-request-end';transfer=$transfer}
+    $end=@{action='daemon-request-end';transfer=$transfer}
+    if($Request.action -ceq 'snapshot' -and $Request.digestPaths.Count -gt 0){$end.digestProgress=$true}
+    $header=Send-GmOperationCommand $context $end
     } catch {
         if(Test-GmDaemonReadFailure $_){throw}
         if($context.lost -or $Request.action -ceq 'snapshot'){throw (New-GmDaemonReadFailure 'Original daemon request or reply unavailable; no replay.' $_.Exception)}

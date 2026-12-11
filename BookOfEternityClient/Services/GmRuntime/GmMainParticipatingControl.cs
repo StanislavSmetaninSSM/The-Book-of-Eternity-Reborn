@@ -17,6 +17,7 @@ internal static partial class GmMainParticipatingControl
         public string? Path { get; set; }
         public string? Bytes { get; set; }
         public string? Transfer { get; set; }
+        public bool DigestProgress { get; set; }
         public long Length { get; set; }
         public long Offset { get; set; }
         public string? Hash { get; set; }
@@ -56,7 +57,14 @@ internal static partial class GmMainParticipatingControl
         var diagnosticNonce=MainOperationFailureDiagnostic.ReadNonce();
         MainOperationClose? originalProjection=null;
         var reader = new MainOperationReader(input);
-        using var daemon = new DaemonExchange();
+        using var daemon = new DaemonExchange
+        {
+            // Intermediate digest DATA observation only; the final reply is
+            // still sent once by the original command owner below.
+            WriteDigestProgressAsync = (command, digestBytes) =>
+                MainOperationReader.WriteAsync(output,
+                    new { sequence = command.Sequence, transfer = command.Transfer, digestBytes }, CancellationToken.None)
+        };
         var explicitClose = false;
         long sequence = 0;
         MainOperationOutcome outcome = MainOperationOutcome.Completed;

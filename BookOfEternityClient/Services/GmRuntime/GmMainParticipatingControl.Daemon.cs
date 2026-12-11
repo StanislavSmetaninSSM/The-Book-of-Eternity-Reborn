@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BookOfEternityClient.Core;
@@ -31,6 +32,7 @@ internal static partial class GmMainParticipatingControl
         private sealed record FileObservation(string Path,string Kind,byte[]? Bytes,string? Hash,DateTime? LastWriteTimeUtc,
             [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DigestOnly = false);
         private sealed record TreeObservation(string Path,string[] Files);
+        internal Func<Command,long,Task>? WriteDigestProgressAsync { get; init; }
         internal bool HasPending=>receiving||outgoing!=null;
         internal void Reset(){incoming.SetLength(0);outgoing=null;transfer=null;receiving=false;}
         public void Dispose()=>incoming.Dispose();
@@ -58,10 +60,14 @@ internal static partial class GmMainParticipatingControl
                         if(GmHelperCanonicalScope.Hash(bytes)!=expectedHash)throw new InvalidDataException("Daemon request hash mismatch.");
                         receiving=false;incoming.SetLength(0);
                         var request=JsonSerializer.Deserialize<Request>(bytes,MainOperationReader.Json)??throw new InvalidDataException();
+                        if(command.DigestProgress && (request.Action!="snapshot" || request.DigestPaths.Length==0))
+                            throw new InvalidDataException("Digest progress requires an explicit digest batch.");
                         object payload;
                         if(request.Action=="snapshot")
                         {
-                            try {payload=await SnapshotAsync(files,request);}
+                            Func<long,Task>? report = command.DigestProgress && WriteDigestProgressAsync is { } write
+                                ? count => write(command,count) : null;
+                            try {payload=await SnapshotAsync(files,request,report);}
                             catch {result.ReadRefused=true;throw;}
                         }
                         else if(request.Action is "write-if-current" or "delete-if-current")payload=await ConditionalAsync(files,request,result);
@@ -81,7 +87,7 @@ internal static partial class GmMainParticipatingControl
             catch {Reset();throw;}
         }
 
-        private static async Task<object> SnapshotAsync(FileSystemManager files,Request request)
+        private static async Task<object> SnapshotAsync(FileSystemManager files,Request request,Func<long,Task>? writeProgress)
         {
             if(request.Generation!=null&&(!SessionOperationContext.TryGetExpectedGeneration(files.BasePath,out var bound)||bound!=request.Generation))return new {matches=false};
             await using var lease=await files.AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.PublicationReadQuiescence);
@@ -112,13 +118,27 @@ internal static partial class GmMainParticipatingControl
                 trees.Add(new(path,members));foreach(var member in members)fullPaths.Add(member);
             }
             var observations=new List<FileObservation>();
+            var totalDigestBytes = 0L;
+            var lastReport = Stopwatch.GetTimestamp();
+            Task ObserveDigestBytesAsync(int count)
+            {
+                totalDigestBytes = checked(totalDigestBytes + count);
+                var now = Stopwatch.GetTimestamp();
+                // Announce the first consumed chunk, then coalesce actual work.
+                // Neither a stalled read nor an elapsed timer emits a frame.
+                if (totalDigestBytes != count && Stopwatch.GetElapsedTime(lastReport,now) < TimeSpan.FromSeconds(1))
+                    return Task.CompletedTask;
+                lastReport = now;
+                return writeProgress!(totalDigestBytes);
+            }
+            Func<int,Task>? digestProgress = writeProgress == null ? null : ObserveDigestBytesAsync;
             foreach(var path in fullPaths.Concat(digestPaths).OrderBy(p=>p,comparer))
             {
                 var kind=scope.Kind(path);
                 if (digestPaths.Contains(path))
                 {
                     var hash=kind==TrustedLocalNamespaceKind.File
-                        ? await files.ReadExactOrdinarySha256Async(lease,path)
+                        ? await files.ReadExactOrdinarySha256Async(lease,path,digestProgress)
                         : null;
                     if (kind==TrustedLocalNamespaceKind.File && hash==null)
                         throw new IOException("Daemon digest input disappeared during the observation.");

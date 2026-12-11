@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 
@@ -302,7 +303,7 @@ public partial class FileSystemManager
     /// Existing scoped DATA and protected leases use their original byte reader.
     /// With no declared lease, retain public recovery and the same follow-up rule.
     /// </summary>
-    internal async Task<string?> ReadExactOrdinarySha256Async(CanonicalWriteLease? lease, string relativePath)
+    internal async Task<string?> ReadExactOrdinarySha256Async(CanonicalWriteLease? lease, string relativePath, Func<int,Task>? digestProgress = null)
     {
         if (lease != null) EnsureValidCanonicalWriteLease(lease);
         if (_validationReadSet.Value != null || _sourceDataOperation.Value != null ||
@@ -316,15 +317,15 @@ public partial class FileSystemManager
 
         var token = CancellationToken.None;
         if (lease != null)
-            return await ReadFreshOrdinarySha256Async(lease, relativePath, token);
+            return await ReadFreshOrdinarySha256Async(lease, relativePath, token, digestProgress);
 
         await RecoverPendingFilePublicationsBeforeCanonicalReadAsync(token);
-        var digest = await ReadFreshOrdinarySha256Async(null, relativePath, token);
+        var digest = await ReadFreshOrdinarySha256Async(null, relativePath, token, digestProgress);
         await InvokeAfterCanonicalReadAttemptAsync(relativePath);
         if (!HasAmbientCanonicalLease() && (digest == null || HasPendingFilePublications()))
         {
             await using var recovery = await AcquirePublicationReadQuiescenceLeaseAsync(token);
-            digest = await ReadFreshOrdinarySha256Async(null, relativePath, token);
+            digest = await ReadFreshOrdinarySha256Async(null, relativePath, token, digestProgress);
         }
         return digest;
     }
@@ -333,18 +334,40 @@ public partial class FileSystemManager
     /// Hashes an opened ordinary image without retaining its content; checks the
     /// complete extent and performs the regular canonical completion fence.
     /// </summary>
-    private Task<string?> ReadFreshOrdinarySha256Async(CanonicalWriteLease? lease, string relativePath, CancellationToken token) =>
+    private Task<string?> ReadFreshOrdinarySha256Async(CanonicalWriteLease? lease, string relativePath, CancellationToken token, Func<int,Task>? digestProgress) =>
         ReadOrdinaryFileProjectionUncachedAsync(
             relativePath, token, lease, batch: null, observation: null,
-            static async (owner, stream, scope, path, expectedPath, cancellationToken, batch) =>
+            async (owner, stream, scope, path, expectedPath, cancellationToken, batch) =>
             {
                 var length = stream.Length;
-                var digest = await SHA256.HashDataAsync(stream, cancellationToken);
+                var digest = digestProgress == null
+                    ? await SHA256.HashDataAsync(stream, cancellationToken)
+                    : await HashOrdinaryWithProgressAsync(stream, digestProgress, cancellationToken);
                 if (stream.Position != length || stream.Length != length)
                     throw new InvalidDataException("Ordinary file extent changed during hashing.");
                 owner.CompleteOrdinaryRead(scope, path, expectedPath, batch);
                 return (Convert.ToHexString(digest), length);
             });
+
+    // Report bytes once, only after feeding them into the original digest.
+    // An observer exception aborts this read under the original extent/lease owner.
+    internal static async Task<byte[]> HashOrdinaryWithProgressAsync(Stream stream, Func<int,Task> progress, CancellationToken token)
+    {
+        const int BlockBytes = 256 * 1024;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = ArrayPool<byte>.Shared.Rent(BlockBytes);
+        try
+        {
+            while (true)
+            {
+                var count = await stream.ReadAsync(buffer.AsMemory(0,BlockBytes), token);
+                if (count == 0) return hash.GetHashAndReset();
+                hash.AppendData(buffer,0,count);
+                await progress(count);
+            }
+        }
+        finally { ArrayPool<byte>.Shared.Return(buffer,clearArray:true); }
+    }
 
     /// <summary>
     /// Dispatches an ordinary synchronous snapshot through an eligible reserved read set or its original fresh reader.

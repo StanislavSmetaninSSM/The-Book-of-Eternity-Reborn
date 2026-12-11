@@ -1,3 +1,41 @@
+## WIP: same-request digest progress, 2026-12-11
+
+Only the first reply to an explicitly opted-in witnessed digest snapshot may
+contain progress. The original helper reports cumulative bytes actually added
+to SHA-256, with exact sequence and transfer identity, once initially and then
+at most once per elapsed second. The caller waits for the final header on that
+same connection. Wrong identity, malformed or nonadvancing progress and a
+10-second interval without progress still fail closed without replay. Ready,
+ordinary snapshot, conditional mutation, response chunks and close keep their
+ordinary single-reply behavior. No save size cap or game/network dependency is
+added. Progress cannot replace a final checksum, exact extent, fresh closing
+witness, or generation and lease validation.
+
+The opt-in uses one rented 256 KiB buffer and one hash per active ordinary file;
+no second file read, cross-attempt result cache, or permission reuse is added.
+The existing byte readers retain their behavior and do not emit progress.
+Byte counts are local to the admitted batch and dropped on completion or
+failure. Initial and final witnesses must remain fresh because the after-image
+can change between observations.
+
+Linux component evidence: the old PowerShell reader treated the first
+progress frame as an outcome. With the candidate reader a frame-controlled
+peer completed a single exchange after 10.85 s of forward progress; after
+progress followed by silence it timed out without replay. Wrong transfer,
+wrong sequence, duplicate, backwards, fractional, mixed outcome/progress,
+EOF and unsolicited progress were refused. A separately paced single stream
+verified three actual hashed chunks over 10.71 s and exact SHA-256; a stalled
+stream reported no bytes. The exact built C# and packaged PowerShell exchanged
+a 262,144-byte progress count plus a 696-byte result for two distinct
+67,108,865-byte files, verified by independent streamed hashes. A wrong
+witness was refused. These are component controls, not a long-running
+Main-owned digest exchange or an accepted GM turn.
+
+Still open: exact Main-owned slow single-file and final-witness controls,
+official neighboring tests, independent review, explicit cold Load with one
+real GM action and confirmed autosave, then normal shutdown. No Windows
+qualification or merge. Raw diagnostics remain outside Git.
+
 ## WIP: witnessed daemon checksums without transferring file bodies, 2026-12-10
 
 The second daemon snapshot can request digest-only rows with the original
