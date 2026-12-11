@@ -139,6 +139,59 @@ public sealed class SaveLoadServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task PendingTurnReader_LargeUnselectedRollbackUsesBoundedMemoryAndChecksFreshBytes()
+    {
+        const string lore = "lore/authority-mechanics.bin";
+        const string soul = "game_state/meta/soul_state.json";
+        const long length = 64L * 1024 * 1024 + 1;
+        await _fs.WriteFileAtomicAsync(soul,
+            """{"currentRealm":"Chaos Sea","soulName":"Проверочная душа","currentIncarnation":0}""");
+        await using (var file = File.Create(_fs.ResolvePath(lore)))
+        {
+            file.Position = length - 1;
+            file.WriteByte(151);
+        }
+        var engine = ProductionLoadGameEngine.Create(_fs, new GameSettings { GmBridgeEnabled = false });
+        var request = new BookOfEternityClient.Models.TurnRequest
+        {
+            SessionId = Guid.NewGuid().ToString("N"), TurnNumber = 2, PlayerAction = "Осматриваю берег.",
+            ProgressionControl = new() { CurrentRealm = "Chaos Sea" }
+        };
+        var backup = await engine.CaptureOriginalRollbackAsync("mechanics-scale");
+        var physical = _fs.ResolvePath(backup.BackupFiles[lore]);
+        Assert.Equal(length, new FileInfo(physical).Length);
+        var originals = await engine.CaptureOriginalValidationSnapshotAsync(request, backup, "обработки хода");
+        var expected = File.ReadAllBytes(_fs.ResolvePath(originals[soul]));
+        await _fs.WriteFileAtomicAsync("input/turn_request.json",
+            JsonSerializer.Serialize(request, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
+
+        await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
+        _fs.GetOrCreateSessionGeneration(lease);
+        using var owner = _fs.BeginSourceDataOperationIfNeeded();
+        Assert.NotNull(owner);
+        var allocationStart = GC.GetTotalAllocatedBytes(precise: true);
+        var valid = PendingTurnSnapshotReader.ReadCurrent(_fs, lease, [soul]);
+        var allocated = GC.GetTotalAllocatedBytes(precise: true) - allocationStart;
+        Assert.True(valid.Success, string.Join("; ", valid.Issues.Select(x => x.Code + ": " + x.Message)));
+        Assert.Equal(new[] { soul }, valid.Snapshot!.CoveredLogicalPaths);
+        Assert.Equal(expected, valid.Snapshot.ReadRequiredBytes(soul));
+        Assert.True(allocated < length, $"Allocated {allocated:N0} bytes for an unselected {length:N0}-byte rollback.");
+
+        using (var file = File.OpenWrite(physical))
+        {
+            file.Position = length - 1;
+            file.WriteByte(152);
+        }
+        Assert.Equal(length, new FileInfo(physical).Length);
+        Assert.Contains(PendingTurnSnapshotReader.ReadCurrent(_fs, lease, [soul]).Issues,
+            issue => issue.Code == "pending_turn_snapshot_reader_authority_invalid");
+        File.Delete(physical);
+        Assert.Contains(PendingTurnSnapshotReader.ReadCurrent(_fs, lease, [soul]).Issues,
+            issue => issue.Code == "pending_turn_snapshot_reader_authority_invalid");
+        await owner.CompleteAsync();
+    }
+
+    [Fact]
     public async Task AutosaveAsync_LargeAcceptedTurnExcludesOnlyCurrentRollbackCopies()
     {
         const string lore = "lore/scale.bin";

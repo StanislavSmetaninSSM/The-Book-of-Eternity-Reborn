@@ -301,12 +301,15 @@ public partial class FileSystemManager
     /// Returns the fresh exact-byte SHA-256 of an ordinary file, or null
     /// for absence. The caller supplies an already selected canonical path.
     /// Existing scoped DATA and protected leases use their original byte reader.
+    /// A suppressed read with an explicit lease is already an independent fresh
+    /// observation, so it does not enter or settle the surrounding DATA scope.
     /// With no declared lease, retain public recovery and the same follow-up rule.
     /// </summary>
     internal async Task<string?> ReadExactOrdinarySha256Async(CanonicalWriteLease? lease, string relativePath, Func<int,Task>? digestProgress = null)
     {
         if (lease != null) EnsureValidCanonicalWriteLease(lease);
-        if (_validationReadSet.Value != null || _sourceDataOperation.Value != null ||
+        if (((lease == null || ValidationReuseSuppression.Value == 0) &&
+             (_validationReadSet.Value != null || _sourceDataOperation.Value != null)) ||
             (lease != null && (lease.BrowserLocalAccess != null || !UsesTrustedLocalWriter(lease, relativePath))))
         {
             var bytes = lease == null

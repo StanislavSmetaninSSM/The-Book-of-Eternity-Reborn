@@ -1,3 +1,37 @@
+## WIP: fresh plain-reader rollback digest, 2026-12-11
+
+After cold Load of an accepted-play archive with a deliberately synthetic
+1,073,741,825-byte lore member, the new daemon started and the client eventually
+wrote the signed turn-2 request, but the daemon lost its original reply before
+relay dispatch. No turn was accepted. The old request is not replayed. A
+separate actual snapshot producer/reader control isolated unselected rollback
+allocation: selecting only soul allocated 2,675,200 bytes with a 4,097-byte lore
+rollback and 137,025,832 bytes with a 67,108,865-byte rollback. This does not
+establish the cause of the client process exit or identify the daemon command.
+
+Scope: preserve fresh exact rollback authentication before and after the
+ordinary turn projection; use the existing explicit-lease digest for normalized
+ordinary opaque lore siblings instead of retaining their byte arrays. Their
+bytes can change between fresh boundaries, so reuse the digest implementation,
+not a cached outcome. Leave legacy text, protected/browser operations,
+observed-source sessions and selected bytes on their original routes. The
+focused test uses the existing signing path and source DATA owner, checks the
+selected soul plus bounded allocation, and requires same-length drift and
+missing rollback to refuse. Daemon lease contention remains a separate test;
+no timeout or retry policy change is in this slice.
+
+Linux RED under the declared owner allocated 136,101,672 bytes for the
+67,108,865-byte member. The official focused GREEN passed 1/1 with no duplicate,
+skip, timeout or cleanup failure. The existing default-reader compatibility
+category passed 78/78, including explicit-lease, browser-bound input, legacy
+mode and unrelated source drift. In a separate exact producer/reader probe
+under an explicit lease and a source DATA owner, allocations were 1,668,200,
+1,671,208 and 1,794,888 bytes for 4,097, 67,108,865 and 1,073,741,825 bytes,
+respectively. All probes returned exact selected soul bytes, refused
+same-length drift and missing backup, and completed the surrounding source
+owner. This does not establish the cause of the original daemon loss or
+constitute live turn qualification.
+
 ## WIP: same-request digest progress, 2026-12-11
 
 Only the first reply to an explicitly opted-in witnessed digest snapshot may

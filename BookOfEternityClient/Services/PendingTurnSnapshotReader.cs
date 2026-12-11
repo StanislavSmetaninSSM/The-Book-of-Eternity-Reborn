@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Collections;
 using System.Collections.ObjectModel;
 using System.Text.Json;
@@ -265,6 +266,23 @@ internal static partial class PendingTurnSnapshotReader
         var authorityJson = sourceSession is null
             ? fs.ReadFileSync(lease, PendingTurnSnapshotAuthority.AuthorityPath)
             : sourceSession.ReadDetachedAuthorityText();
+        var streamedRollbackPaths = sourceSession is null && lease.BrowserLocalAccess is null &&
+                                    manifest.BrowserActionId is null && manifest.BrowserSessionGeneration is null &&
+                                    manifest.BrowserOriginalMainCondition is null
+            ? PendingTurnSnapshotAuthority.CopyNormalizedRollbackCoordinates(manifest.RollbackBackups)
+                .Where(static row => PendingTurnSnapshotAuthority.IsOpaqueLoreRollbackSibling(row.Key, row.Value))
+                .Select(static row => row.Value)
+                .ToHashSet(StringComparer.Ordinal)
+            : null;
+
+        string? ReadFreshExactRollbackHash(string path)
+        {
+            if (streamedRollbackPaths!.Contains(path) && fs.UsesTrustedLocalWriter(lease, path))
+                return fs.ReadExactOrdinarySha256Async(lease, path).GetAwaiter().GetResult();
+            var bytes = fs.ReadFileBytesSync(lease, path);
+            return bytes == null ? null : Convert.ToHexString(SHA256.HashData(bytes));
+        }
+
         if (!PendingTurnSnapshotAuthority.TryValidateManifestForReaderAuthority(
                 manifest,
                 authorityJson,
@@ -284,7 +302,8 @@ internal static partial class PendingTurnSnapshotReader
                     ? path => fs.ReadFileBytesSync(lease, path)
                     : path => sourceSession.ReadRollbackBytesFromAuthorityCallback(manifest, path),
                 out var payload,
-                out var authorityFailure) ||
+                out var authorityFailure,
+                exactRollbackHash: streamedRollbackPaths?.Count > 0 ? ReadFreshExactRollbackHash : null) ||
             payload is null)
         {
             Add(

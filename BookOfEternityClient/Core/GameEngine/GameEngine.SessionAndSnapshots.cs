@@ -639,7 +639,7 @@ public partial class GameEngine
         using var authorityTiming = _fs.MeasureOperation("OriginalSnapshot.CreateAuthorityJson");
         var streamedRollbackPaths = browserAction is null && writeLease.BrowserLocalAccess is null
             ? PendingTurnSnapshotAuthority.CopyNormalizedRollbackCoordinates(manifest.RollbackBackups)
-                .Where(static row => IsOpaqueLoreRollbackSibling(row.Key, row.Value))
+                .Where(static row => PendingTurnSnapshotAuthority.IsOpaqueLoreRollbackSibling(row.Key, row.Value))
                 .Select(static row => row.Value)
                 .ToHashSet(StringComparer.Ordinal)
             : null;
@@ -1413,7 +1413,7 @@ public partial class GameEngine
         var streamedRollbackPaths = manifest.BrowserActionId is null && manifest.BrowserSessionGeneration is null &&
                                     manifest.BrowserOriginalMainCondition is null && writeLease?.BrowserLocalAccess is null
             ? PendingTurnSnapshotAuthority.CopyNormalizedRollbackCoordinates(manifest.RollbackBackups)
-                .Where(static row => IsOpaqueLoreRollbackSibling(row.Key, row.Value))
+                .Where(static row => PendingTurnSnapshotAuthority.IsOpaqueLoreRollbackSibling(row.Key, row.Value))
                 .Select(static row => row.Value)
                 .ToHashSet(StringComparer.Ordinal)
             : null;
@@ -1530,17 +1530,6 @@ public partial class GameEngine
         {
             return null;
         }
-    }
-
-    private static bool IsOpaqueLoreRollbackSibling(string logicalPath, string backingPath)
-    {
-        const string infix = ".rollback.";
-        var prefixLength = logicalPath.Length + infix.Length;
-        return SaveLoadService.IsOpaqueLoreBinary(logicalPath) &&
-               PendingTurnSnapshotAuthority.IsSafeRelativePath(backingPath) &&
-               backingPath.Length > prefixLength &&
-               backingPath.StartsWith(logicalPath + infix, StringComparison.Ordinal) &&
-               !backingPath.AsSpan(prefixLength).Contains('/');
     }
 
     // The digest is produced afresh on the original lease, not taken from prior

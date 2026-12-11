@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "portable-save-plain-rollback-digest",
+      "responsibility": "#1553 exact physical plain pending-turn reader: bounded memory and fresh verification of an unselected large opaque lore rollback under the declared source DATA owner.",
+      "excludes": "No live relay, observed-source session, browser or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/PendingTurnSnapshotReader.cs",
+        "BookOfEternityClient/Services/PendingTurnSnapshotAuthority.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.PendingTurnReader_LargeUnselectedRollbackUsesBoundedMemoryAndChecksFreshBytes"
+          ]
+        }
+      ]
+    },
+    {
       "id": "portable-save-daemon-status",
       "responsibility": "#1553 runtime daemon status is absent from new saves and never installed from validated historical manifests; changed historical bytes still refuse before publication.",
       "excludes": "No live relay restart, daemon guard changes, unrelated control files, archive size admission, or Windows qualification.",
