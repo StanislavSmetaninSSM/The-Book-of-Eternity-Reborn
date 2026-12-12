@@ -163,3 +163,16 @@ cache: directory membership and current generation must be checked freshly;
 history bytes are unnecessary for this particular projection. The on-demand
 search command and the separate continuity hash, append, Save/Load admission,
 and cursor transport are unchanged. No new live, review or merge claim.
+
+Verification at source commit `196c1e29`: the previous Linux binary failed
+the component control by opening the story once. The candidate opened it
+zero times in both 13,350-byte and 13,669,305-byte cases; managed allocation
+was 568,448 bytes in either case. The unrelated player catalogue opened
+one story and retained the exact count, 4 or 4,096 respectively. The
+latest-turn reader independently returned those values without changing
+its read behavior. Allocation is a component-level total, not peak memory
+or a complete in-game timing. The official Linux category
+`save-runtime-story-turn-streaming` passed 2/2, no skips or duplicates,
+with complete owned cleanup; fresh integration build had zero errors.
+The result does not qualify a new live relay run, independent review,
+the 64 MiB archive limit, or the complete large-history path.
