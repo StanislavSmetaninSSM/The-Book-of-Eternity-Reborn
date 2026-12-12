@@ -145,3 +145,21 @@ Total wall time: 184.194 s.
 
 This qualifies the stated Linux local-relay scenario, not all archive paths,
 arbitrary save sizes, the unrelated native idle-stop fixture, or Windows.
+
+## GM story catalogue before dispatch (WIP, 2026-12-12)
+
+The ordinary player request built an exact-count story catalogue even though
+the GM reminder only needs discoverable paths, realm/incarnation labels and
+the existing scoped lookup. The catalogue read the full story as bytes,
+decoded it and accumulated every physical line under the canonical lease.
+On Linux, the 13,669,305-byte synthetic story required 74,639,880 managed
+bytes allocated for this component. The older gigabyte live proof is for
+opaque lore and did not exercise this cost.
+
+This bounded change lists the same validated top-level JSONL paths and
+display labels without opening story contents for the GM reminder. The
+player-facing catalogue still displays exact physical line counts. No new
+cache: directory membership and current generation must be checked freshly;
+history bytes are unnecessary for this particular projection. The on-demand
+search command and the separate continuity hash, append, Save/Load admission,
+and cursor transport are unchanged. No new live, review or merge claim.

@@ -168,9 +168,9 @@ public partial class StoryService
     /// <summary>
     /// Lists all available story files with basic info.
     /// </summary>
-    public List<StoryFileInfo> GetAvailableStories() => GetAvailableStoriesAsync().GetAwaiter().GetResult();
+    public List<StoryFileInfo> GetAvailableStories() => GetAvailableStoriesAsync(includeEntryCounts: true).GetAwaiter().GetResult();
 
-    private async Task<List<StoryFileInfo>> GetAvailableStoriesAsync()
+    private async Task<List<StoryFileInfo>> GetAvailableStoriesAsync(bool includeEntryCounts)
     {
         await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync().ConfigureAwait(false);
         _fs.VerifyCurrentSessionOperation(lease);
@@ -179,13 +179,16 @@ public partial class StoryService
         {
             var name = Path.GetFileNameWithoutExtension(relativePath);
             var lineCount = 0;
-            try
+            if (includeEntryCounts)
             {
-                lineCount = (await ReadStoryLinesAsync(lease, relativePath).ConfigureAwait(false)).Count;
-            }
-            catch (Exception ex) when (IsOrdinaryReadFailure(ex))
-            {
-                _logger.LogDebug(ex, "Не удалось подсчитать количество записей story file {StoryFile}.", _fs.ResolvePath(relativePath));
+                try
+                {
+                    lineCount = (await ReadStoryLinesAsync(lease, relativePath).ConfigureAwait(false)).Count;
+                }
+                catch (Exception ex) when (IsOrdinaryReadFailure(ex))
+                {
+                    _logger.LogDebug(ex, "Не удалось подсчитать количество записей story file {StoryFile}.", _fs.ResolvePath(relativePath));
+                }
             }
 
             var displayName = name switch
@@ -347,18 +350,18 @@ public partial class StoryService
         failure is not (InvalidDataException or CoordinatedStatePublicationUncertainException or SessionReplacedException);
 
     /// <summary>
-    /// Returns a summary of recent story for the GM system reminder.
-    /// Includes paths to all story files so GM knows they exist.
+    /// Lists story sources for the GM reminder without opening their contents.
+    /// The player-facing catalogue still shows exact physical line counts.
     /// </summary>
     public string BuildStoryContext()
     {
-        var stories = GetAvailableStories();
+        var stories = GetAvailableStoriesAsync(includeEntryCounts: false).GetAwaiter().GetResult();
         if (stories.Count == 0) return "";
 
         var sb = new StringBuilder();
         sb.AppendLine("STORY FILES (full conversation history, JSONL format — one JSON object per line):");
         foreach (var s in stories)
-            sb.AppendLine($"  {s.RelativePath} — {s.DisplayName} ({s.EntryCount} entries)");
+            sb.AppendLine($"  {s.RelativePath} — {s.DisplayName}");
         sb.AppendLine("Curated actor memory also lives in npc_journals, npc_interaction_journal, guardian_thought_journal, guardian_social_journal, and guardian_abode_residents thought/history/interaction logs.");
         sb.AppendLine("If exact details are needed, use Tools/Search-GmMemory.ps1 against the current game_session. The script supports -Source and -Json for narrower or machine-readable lookup.");
         sb.AppendLine("The search tool now covers stories, actor journals, guardian project/power journals, world events, faction chronicles, and character chronicle.");

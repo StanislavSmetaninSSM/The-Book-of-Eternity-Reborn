@@ -1,5 +1,7 @@
 using System.Text;
 using BookOfEternityClient.Core;
+using BookOfEternityClient.Services;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace BookOfEternityClient.Tests;
@@ -39,6 +41,25 @@ public sealed partial class GameEngineTurnLifecycleTests
             observed.Clear();
             await runtime.Engine.BindCurrentSessionRuntimeFromRefreshedStateAsync();
             Assert.Equal(42, runtime.GameLoop.TurnNumber);
+            Assert.Equal(new[] { first, second }, observed);
+
+            // The existing story discovery scope also feeds the GM reminder and
+            // player catalogue, but only the latter should open the files.
+            var stories = new StoryService(_fs, NullLogger<StoryService>.Instance);
+            observed.Clear();
+            var context = stories.BuildStoryContext();
+            Assert.Contains(first, context);
+            Assert.Contains(second, context);
+            Assert.Contains("Tools/Search-GmMemory.ps1", context);
+            Assert.DoesNotContain(nested, context);
+            Assert.DoesNotContain(legacy, context);
+            Assert.DoesNotContain(" entries)", context);
+            Assert.Empty(observed);
+
+            var catalogue = stories.GetAvailableStories();
+            Assert.Collection(catalogue,
+                entry => { Assert.Equal(first, entry.RelativePath); Assert.Equal(3, entry.EntryCount); },
+                entry => { Assert.Equal(second, entry.RelativePath); Assert.Equal(2, entry.EntryCount); });
             Assert.Equal(new[] { first, second }, observed);
         }
         finally
