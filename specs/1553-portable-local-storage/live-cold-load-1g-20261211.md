@@ -218,3 +218,15 @@ legacy JSON, and existing eagerly read documents retain their budgets.
 No new cache: each archive still requires fresh byte and authority checks.
 This does not claim arbitrary ZIP layouts, live relay, Windows or scalable
 active-story append.
+
+Linux verification at `61993016`: real Save/List/Load round trips restored
+exact SHA-256 and turn 42 for 67,108,864, 67,108,865, and separately
+536,870,913 bytes of bounded-row synthetic Mortal JSONL. The last
+component run took 18.37 s end to end and peaked at 102,932 KiB process
+RSS; that is not a gameplay timing or a guarantee for every row layout.
+A same-length content change in a copied archive was refused due to the
+original manifested SHA-256 check, leaving the installed history intact.
+The two selected official Linux categories passed 12/12, with no skips
+or duplicates and full cleanup. Fresh integration build: zero errors.
+No hosted CI, live GM acceptance, native Windows, or independent review
+claimed by this checkpoint.
