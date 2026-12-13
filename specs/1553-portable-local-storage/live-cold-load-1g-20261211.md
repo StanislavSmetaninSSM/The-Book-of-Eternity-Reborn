@@ -1023,3 +1023,32 @@ owner/replacement, due guarded status publication under contention, and a
 fresh actual long-history GM turn through prompt, normal stop and cold
 Load. Independent review remains pending. Windows, browser, QTE, ZIP64
 and disk amplification are not qualified by this block.
+
+### Native before/busy/after and 32 MiB live turn; daemon stop remains open
+
+A fresh Linux run at `45c5cd7c` used the real console Load menu, original
+native Main, maintained bridge and daemon, and a new local GM reply. The
+initial observation, a deliberate physical-lock hold, and a new observation
+after release used distinct pins under the same native identity. Close
+outcomes were Completed, Cancelled (no DATA), Completed in 0.474/0.381/0.417 s.
+Only the fixture's no-effect closed deferral could be sampled again. One signed
+turn was issued, submitted and accepted once; no repair or replay. The existing
+33,557,138-byte story prefix was exact, one 705-byte matching row was appended,
+and the same console returned to the player. The exact input archive was
+unchanged and the turn-2 autosave matched the new story. A separate cold
+menu Load of that autosave matched all 33,557,843 bytes and returned to the
+player, with exit 0, EOF and terminal restoration (8.159 s).
+
+The complete 146.138 s live scenario remains unqualified for final daemon
+settlement. The original bridge completed its scoped Stop, all three PTYs
+exited 0 and restored termios, and the guardian reached ECHILD with no
+emergency/deadline. Immediately at shutdown a due heartbeat had already
+written `running`; its separate readback was refused at seq3 because
+`GmMainOperationClient.Validate` no longer admitted the original owner for
+ordinary reading. That operation's close was observed, not transport-lost.
+The daemon did not confirm its final stopped status/guard pair. Do not
+interpret physical exit as a guard receipt, broadly suppress the refusal,
+or reopen an old pin. First qualify the exact heartbeat/readback and
+shutdown overlap before spending another 1 GiB run on the same known
+terminal gap. A fresh >1 GiB input is prepared, not exercised in this block.
+No production code, official selection, or lifecycle order changed.
