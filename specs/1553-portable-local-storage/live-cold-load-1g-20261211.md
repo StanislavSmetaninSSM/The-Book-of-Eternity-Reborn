@@ -410,3 +410,38 @@ idle heartbeat, request/repair/terminal observation and error-status
 reporting. Preserve unknown outcomes and no-replay behavior; do not
 suppress arbitrary connection errors. No production patch, main merge,
 or whole-feature acceptance in this checkpoint.
+
+### Instrumented Linux repeat above 512 MiB: full console lifecycle passed
+
+A fresh disposable archive still contained the same exact
+536,873,452-byte active history, starting with the real accepted turn-1
+row and enlarged with bounded synthetic prior-turn rows. Explicit cold
+Load returned the prompt. One new player action produced a distinct
+signed turn-2 request in the same world. The maintained local bridge
+and GM relay delivered a newly authored in-role reply. Its original
+consumer exited 0 and drained; no provider API, replay or repair.
+
+A separate streaming readback verified every old history byte, exactly
+one new 684-byte row matching the executed GM reply, identical full
+story bytes in the genuine turn-2 autosave, and an unchanged input save
+archive. Request, Ready, enrolled rollback and staged-story files were
+absent. A fresh post-turn player prompt returned. One ordinary exit via
+the game menu and the original Main stop settled client, bridge and
+daemon, all exit 0, EOF, terminal state restored. The host guardian
+confirmed ECHILD without emergency, deadline or failure. Driver wall
+time: 196.765 s. This is not a throughput comparison. Final story SHA-256:
+`2a894acbebae34e0b836f88572440da97c4340ab2e5128f5d3a908b0327399fb`.
+
+The only diagnostic change was enabling existing original-owner stderr
+observations in the disposable run. All 99 typed idle-heartbeat
+deferrals closed before the first command (sequence 0, original
+Cancelled close observed, no closing failure). They are not lost
+requests. The post-Ready correlated repair check reported that repair
+status was not yet observable; no repair was published or replayed,
+and the client subsequently completed. No fatal transport or status
+error occurred and the daemon reported zero errors. Thus the earlier
+fatal recovery did not recur, and its original cause remains unknown;
+this result does not establish that it was fixed. No production code,
+retry policy or timeout changed. No cached current authority was reused.
+Browser/QTE, Windows, larger active-history thresholds, independent
+review and overall issue acceptance remain separate.
