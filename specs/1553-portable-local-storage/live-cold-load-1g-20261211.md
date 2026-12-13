@@ -881,3 +881,43 @@ browser or accepted QTE/joint story evidence retain their paths. No
 extra ownership, cache, host limits or proof changes. The old producer
 keeps its default decoder buffer. Official GREEN and full live
 requalification are pending.
+
+The scoped change at `ca4cdddc720ae6c2f5fdff43afda2b8f7e222eb7` passed
+the bounded five-category selection, 77/77 in 58.5698056 s, no skips
+or duplicate IDs, complete cleanup, build with zero errors. In the
+signed pairs (262,243 vs 16,783,363 story bytes), the unleased route
+allocated 83,485,184 vs 83,475,912 bytes for the complete measured
+phase, and post-materialized 53,500,896 vs 53,499,376. Their small
+negative deltas are measurement noise, not reductions caused by a
+larger file. No measurable history-proportional growth like the
+82 MB RED remained. The existing selected DATA pair still used two
+opens and allocated 10,171,680 vs 10,283,624, and the actual missing
+initial observation followed up and accepted the published history.
+
+### Actual 1 GiB after both original read paths stream: storage pressure
+
+The first live run on the new production client (pinned DLL SHA-256
+`782bf77d256b2f8d6bfaa27ab273d8ee9a71fb074f6a0d8ba29a910fb7c4f553`)
+cold-loaded the exact story, reached the player prompt, obtained a new
+signed next turn and executed the authored local GM relay reply with
+exit 0 and drained IO. The PID/start-time-qualified client peak was
+233,304 KiB, without the previous multi-GiB memory rise. It reached the
+actual story image publication and installed the 705-byte appended
+image, but no commit/returned-turn prompt or autosave was observed. The
+workspace filled (12,288 bytes available), with the original 2,147,485,373-byte
+publication journal, a partial 1,274,617,856-byte commit frame, the
+1,073,742,725-byte staged image and the equal-size installed image
+coexisting. The tester's final write explicitly failed with ENOSPC.
+Guardian reaped the owned processes without emergency/deadline; this
+does not complete logical acceptance. Original input ZIP retained;
+exact failed-test images were independently checked and losslessly
+packed with per-file hashes before retiring just those expanded copies.
+No recovery replay and no acceptance inferred from the installed row.
+
+The same-code high-headroom retry starts a fresh original console
+session with a separately generated archive and no reused pending
+request. Allowing more workspace space is a diagnostic control, not a
+new game admission rule. Reducing crash-safe disk-image duplication,
+without weakening rollback or durability, remains separate from
+proving this Linux turn and its cold autosave reload. Browser, QTE,
+native Windows and ZIP64 remain unqualified.
