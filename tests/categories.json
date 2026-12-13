@@ -2,6 +2,37 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "save-ordinary-control-history-digest",
+      "responsibility": "#1553 signed ordinary ClientOwnedControlFiles history fingerprint allocation measured alone in a dedicated test process, with original fresh source opens and exact signed digest.",
+      "excludes": "No browser, QTE, joint story proof, live GM acceptance, or whole save-size qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
+        "BookOfEternityClient/Core/FileSystemManager.SourceDataOperation.cs",
+        "BookOfEternityClient.Tests/ControlGameStateDataReuseTests.cs"
+      ],
+      "related": [
+        {
+          "id": "core-control-game-state-data",
+          "when": "Check current-source drift, missing-vs-empty, and ordinary phase parity."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.SignedStoryDigestDoesNotAllocateTheHistory"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-state-story-turn-projection",
       "responsibility": "#1553 StateManager streams the history turn projection with bounded managed allocations while preserving recursive JSONL/legacy scope and regeneration after source changes.",
       "excludes": "No StoryService console-menu contract, cross-refresh result cache, save archive publication, browser, QTE or live relay qualification.",
@@ -20556,7 +20587,13 @@
         {
           "project": "unit",
           "tests": [
-            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.*"
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.OriginalOnlyControlBodyRetainsItsLeaseRoute",
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.OriginalOnlyControlCountsDeclaredHitsWithoutCountingFreshExit",
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.SelectedControlPhasePreservesNegativeContracts",
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.SelectedControlPhasePreservesSourcesAndOrderedIssues",
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.SelectedControlPhaseRejectsSameTimeSourceDrift",
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.SignedEmptyHistoryHasDigestButMissingHistoryDoesNot",
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.SignedHistorySameTimeByteDriftWithSameDecodedTextIsRefused"
           ]
         }
       ]

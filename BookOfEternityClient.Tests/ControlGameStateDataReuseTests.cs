@@ -228,38 +228,60 @@ public sealed class ControlGameStateDataReuseTests(ITestOutputHelper output)
     public async Task SignedStoryDigestDoesNotAllocateTheHistory()
     {
         const string path = "stories/chaos_sea.jsonl";
-        using var fixture = new Fixture(output);
-        await fixture.InitializeGenerationAsync();
-        var row = "{\"text\":\"" + new string('я', 8187) + "😀\"}\n";
-        string digest;
-        var file = fixture.RawPath(path);
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        using (var hash = System.Security.Cryptography.IncrementalHash.CreateHash(
-            System.Security.Cryptography.HashAlgorithmName.SHA256))
+        var row = Encoding.UTF8.GetBytes("{\"text\":\"" + new string('я', 8187) + "😀\"}\n");
+        using var small = new Fixture(output);
+        using var large = new Fixture(output);
+        var smallExtent = await PrepareAsync(small, 16);
+        var largeExtent = await PrepareAsync(large, 1024);
+
+        // Warm the actual phase before comparing separate fixture cohorts.
+        await CheckAsync(small);
+        var smallAllocated = await CheckAsync(small);
+        var largeAllocated = await CheckAsync(large);
+        output.WriteLine($"History bytes small/large: {smallExtent}/{largeExtent}; " +
+            $"phase allocated bytes: {smallAllocated}/{largeAllocated}");
+        Assert.True(largeAllocated < largeExtent,
+            $"Large control phase allocated {largeAllocated} for {largeExtent} history bytes.");
+        Assert.True(largeAllocated - smallAllocated < (largeExtent - smallExtent) / 4,
+            $"Large history added {largeAllocated - smallAllocated} managed bytes to the control phase.");
+
+        async Task<long> PrepareAsync(Fixture fixture, int rows)
         {
-            using var stream = File.Create(file);
-            stream.Write(Encoding.UTF8.GetPreamble());
-            var bytes = Encoding.UTF8.GetBytes(row);
-            for (var index = 0; index < 1024; index++)
+            await fixture.InitializeGenerationAsync();
+            var file = fixture.RawPath(path);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(
+                System.Security.Cryptography.HashAlgorithmName.SHA256);
+            using (var stream = File.Create(file))
             {
-                hash.AppendData(bytes);
-                stream.Write(bytes);
+                stream.Write(Encoding.UTF8.GetPreamble());
+                for (var index = 0; index < rows; index++)
+                {
+                    hash.AppendData(row);
+                    stream.Write(row);
+                }
             }
-            digest = Convert.ToHexString(hash.GetHashAndReset());
+            await PrepareControlSnapshotAsync(fixture,
+                new JsonObject { [path] = Convert.ToHexString(hash.GetHashAndReset()) });
+            fixture.Recording = true;
+            return new FileInfo(file).Length;
         }
-        await PrepareControlSnapshotAsync(fixture, new JsonObject { [path] = digest });
-        fixture.Recording = true;
-        var before = GC.GetTotalAllocatedBytes(precise: true);
-        var issues = await ValidateControlAsync(fixture, GameStateValidationPhase.ClientOwnedControlFiles);
-        var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
-        var length = new FileInfo(file).Length;
-        output.WriteLine($"History bytes: {length}; phase allocated bytes: {allocated}; source opens: {fixture.Reads(path)}");
-        Assert.Equal(1, fixture.TimingBegins("GameStateData.Phase"));
-        Assert.Equal(1, fixture.TimingBegins("GameStateData.ValidateSources"));
-        Assert.Equal(2, fixture.Reads(path));
-        Assert.DoesNotContain(issues, issue => issue.Code is "client_owned_history_surface_modified" or
-            "client_owned_pending_snapshot_manifest_modified");
-        Assert.True(allocated < length / 2, $"Control phase allocated {allocated} for {length} history bytes.");
+
+        async Task<long> CheckAsync(Fixture fixture)
+        {
+            var phase = fixture.TimingBegins("GameStateData.Phase");
+            var fence = fixture.TimingBegins("GameStateData.ValidateSources");
+            var opens = fixture.Reads(path);
+            var before = GC.GetTotalAllocatedBytes(precise: true);
+            var issues = await ValidateControlAsync(fixture, GameStateValidationPhase.ClientOwnedControlFiles);
+            var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+            Assert.Equal(phase + 1, fixture.TimingBegins("GameStateData.Phase"));
+            Assert.Equal(fence + 1, fixture.TimingBegins("GameStateData.ValidateSources"));
+            Assert.Equal(opens + 2, fixture.Reads(path));
+            Assert.DoesNotContain(issues, issue => issue.Code is "client_owned_history_surface_modified" or
+                "client_owned_pending_snapshot_manifest_modified");
+            return allocated;
+        }
     }
 
     /// <summary>

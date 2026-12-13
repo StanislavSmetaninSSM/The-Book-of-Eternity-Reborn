@@ -2,6 +2,11 @@
   "schemaVersion": 1,
   "selections": [
     {
+      "category": "save-ordinary-control-history-digest",
+      "reason": "Measure the signed history allocation regression without sharing a test process with other tests and their diagnostic output.",
+      "contracts": ["#1553 ordinary history control allocation"]
+    },
+    {
       "category": "core-control-game-state-data",
       "reason": "Actual signed history digest acceptance and refusal, ordinary phase allocations, byte drift under unchanged decoded text and timestamp, and adjacent control and realm behavior.",
       "contracts": ["#1553 ordinary client-owned history control validation"]

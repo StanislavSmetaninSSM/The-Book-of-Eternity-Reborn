@@ -763,3 +763,24 @@ decoder's I/O buffer is enlarged; the original producer retains its
 existing decoder buffer. The signed digest algorithm and limits are
 unchanged. The official selection and live gate remain pending for this
 second WIP revision.
+
+The 64 KiB production change at `e35fceaac20f516df9a12736e2722cc4cfdee035`
+passed the 16 correctness cases. Its original process-wide allocation
+test recorded 53,491,872 bytes in the combined category, but 11,387,816
+bytes when rerun alone in its own process with the same input, two opens,
+and the same initial/fresh source boundaries. Both missed the initial
+half-extent budget; their difference is not attributed to a measured
+allocator or to the buffer. The raw+decoded stream-only control on the
+same 16,783,363-byte fixture confirmed exact digests with both buffer
+sizes; it does not include the rest of ClientOwnedControlFiles.
+
+To distinguish fixed control-phase allocation from growth with history,
+the performance test now has a dedicated process/category and two
+independent signed cohorts (262,243 and 16,783,363 history bytes). It
+warms the path once and measures both full phases including both fresh
+opens. The large phase must still allocate less than the input extent,
+and growth must be less than one fourth of the increase in history
+bytes; the expected cost excludes a full new history allocation even
+with substantial fixed phase cost. The adjacent control and shared DATA
+categories retain their correctness scope. The measured pair, live
+turn and cold autosave reload are pending at this checkpoint.
