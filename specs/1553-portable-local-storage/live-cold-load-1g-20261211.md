@@ -669,3 +669,50 @@ limit or persistence format. This narrows processing/allocation but
 does not reduce the number of opens. Official GREEN, production
 1 GiB run, autosave reload and independent review are pending at this
 checkpoint; no browser, QTE, ZIP64 or Windows equivalence is claimed.
+
+The official projection regression passed 1/1 after a fresh build
+(0 errors, 85 warnings), with complete ownership cleanup and no skips
+or duplicates. It allocated 3,859,072 managed bytes for 16,500,862
+story bytes including a long row spanning buffers; the baseline had
+allocated 55,478,608 bytes on the almost identical original fixture
+before the long row was added. The independent same-input refresh
+recheck still opened each of four sources twice, both maxima 77;
+managed allocations were 3.78 and 3.52 MB versus 56.46 and 56.26 MB
+before. These demonstrate reader allocation reduction, not cache hits
+or a wall-clock speedup for a full turn.
+
+### 1 GiB after the projection change: separate large allocation remains
+
+A newly cold-loaded exact 1,073,742,020-byte history reached the new
+signed next request in the same world. The local bridge and relay
+executed and drained one freshly authored GM reply with exit 0. No
+repair, API, replay, or routine post-dispatch status poll. The pinned
+client was the new projection build at 24bd66cf20ace731e02c8a4831892e2750d81a32.
+The post-Ready holder trace again showed the client's existing story
+descriptor, but the process stayed around 200 MiB at that stage.
+Later, after the initial observed history-read intervals and before
+story append, PID/start-time-qualified samples show RSS climbing
+gradually from hundreds of MiB to a peak VmHWM of 3,853,028 KiB.
+The client exited with SIGKILL (-9) before fixture cancellation.
+There was no attributed signal sender, cgroup OOM proof, or captured
+managed stack. Whole-file allocations are a candidate, not a proven
+cause of the signal. Guardian cleanup reaped the scope without
+emergency or deadline. One ordinary live turn remained unaccepted at
+192.993 s. Verified output retained the exact old story and unchanged
+input archive; there was no new row, autosave or returned player
+prompt. The separate autosave reload was correctly not started.
+
+A distinct source candidate is now concrete: the actual signed manifest
+has the 1 GiB story only under `clientOwnedValidationHashes`, not as a
+whole saved pending snapshot member. The producer already hashes decoded
+history with the bounded `ReadDecodedTextSha256Async` projection; the
+receiving ControlFiles validator still calls `ReadFileAsync` then
+`ComputeSha256(string)` for that exact story. That call can materialize
+raw array, decoded UTF-16 string and re-encoded input to obtain just one
+digest. Next, reproduce the allocation on a small real current-history
+fixture and reuse the existing BOM-aware digest projection through the
+original public/scope freshness semantics. Preserve missing vs empty,
+decoded equality, same-length tamper and client-owned story inventory;
+do not skip existing control data source/fence behavior or QTE/joint
+append witness handling. No causal stack link or fix for this remaining
+pre-append allocation is claimed at this checkpoint.
