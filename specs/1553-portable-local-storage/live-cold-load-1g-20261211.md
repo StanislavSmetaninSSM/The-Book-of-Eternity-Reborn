@@ -190,3 +190,17 @@ browser-bound and protected routes keep their original reader. No new cache:
 the digest is fresh evidence of the original under the current owner, not a
 stable object to reuse across turns. This change is not the separate Save/Load
 admission, active-story append, relay paging or browser scalability work.
+
+Linux verification at source commit `abe0ff23`: the real leased capture
+matched 24 legacy digest cases, including missing, empty/BOM-only, Cyrillic,
+supplementary characters, mixed line endings, malformed encoding, and several
+BOM-aware input encodings. For the identical 16,776,586-byte file, capture
+allocated 1,637,328 bytes instead of 85,752,936. A separate 67,108,865-byte
+history allocated 2,188,232 bytes with the same decoded digest as the control.
+These are component allocation totals, not peak memory or relay results.
+The fresh build had zero errors. The official Linux
+`portable-save-plain-rollback-digest` category passed 1/1 with complete
+cleanup and no skips or duplicates; its genuine signed manifest retained
+the exact expected story hashes and existing rollback behavior. Archive
+admission, actual player/GM relay flow with large JSONL, and independent review
+remain unverified by this block.
