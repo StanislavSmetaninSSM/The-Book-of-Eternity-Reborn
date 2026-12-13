@@ -1250,3 +1250,32 @@ fixture using a placeholder generation and a status stub without a result.
 The fixture now supplies two exact generation IDs, checks forwarding, and
 distinguishes an uncommitted refresh from an accepted one. No production
 source changed after the exact 3/3 integration and PDB verification.
+
+### Short real Firefox recheck after the idle-status fix
+
+The runtime was built and source-pinned at the revised Linux idle path;
+the follow-up fixture-only checkpoint is e4fc392c. One disposable Firefox
+tab used the actual Load menu to restore the original 33,557,138-byte
+history and submitted one browser composer action. The current turn 2
+request was staged and captured. There was no relay request, submitted GM
+answer, accepted story row, or autosave. The original archive, active
+history and its prefix match their preflight SHA-256 values. This is not
+live acceptance, a 1 GiB browser check, or a throughput measurement.
+
+The daemon stayed up past the earlier heartbeat cut. The new staged wait
+first surfaced a client preflight refusal inside
+`EnumerateOriginalBrowserPhysicalFiles`, before the original Main lease
+for terminal-signal observation. The exact changing member in that walk
+was not captured. During client cleanup, a separate preflight reached the
+publisher's `intent.tmp` and got a real sharing refusal in
+`HasNamespaceJournalMagic`. The earlier idle observation also lost its
+reply; its helper stderr was not retained in that failure record, so it
+is not attributed to either client exception. Reproduce the two known
+boundaries separately before changing admission or running Firefox again.
+
+Total arm 157.758 s, client error observed at 94.338 s. Original bridge
+Stop and relay IO drain were verified; client repeatedly reached its error
+pause and neither its normal EOF nor the daemon's exact terminal settlement
+was established. The outer guardian reached ECHILD with zero emergency
+signals and no deadline. Do not resume or replay this staged request.
+All raw records remain private.
