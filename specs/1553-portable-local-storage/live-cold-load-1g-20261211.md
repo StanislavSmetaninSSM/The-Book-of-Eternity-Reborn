@@ -1242,3 +1242,11 @@ checksums match the five touched C# client files and the changed integration
 fixture. Build 2:39.17, 167 warnings and zero errors. Adjacent unit categories
 and the new real Firefox turn are separate verification, not established by
 this checkpoint. Old pending requests were not replayed.
+
+Adjacent official Linux unit checks: 45/45 across idle heartbeat,
+terminal progress metadata and Linux daemon singleton DATA, no skips or
+duplicates, complete owned cleanup. The first pass exposed a source-only
+fixture using a placeholder generation and a status stub without a result.
+The fixture now supplies two exact generation IDs, checks forwarding, and
+distinguishes an uncommitted refresh from an accepted one. No production
+source changed after the exact 3/3 integration and PDB verification.
