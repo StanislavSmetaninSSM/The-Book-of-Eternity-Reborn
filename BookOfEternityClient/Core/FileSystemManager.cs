@@ -4877,7 +4877,7 @@ public partial class FileSystemManager
                     // publication recovery or granting mutation authority.
                     writeLease.MainAdmission!.Validate(writeLease);return writeLease;
                 }
-                EnsureMainBeforeRecovery(writeLease, "acquired-lock-before-recovery");
+                EnsureMainBeforeRecovery(writeLease, "acquired-lock-before-recovery", BrowserPhaseCut.BeforeRecovery);
                 // An explicitly bound reader is fenced before any recovery or
                 // evidence classification, including quiescent local admission.
                 EnsureBoundSessionOperationCanWrite(writeLease);

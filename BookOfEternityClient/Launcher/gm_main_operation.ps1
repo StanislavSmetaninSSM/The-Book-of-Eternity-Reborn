@@ -105,6 +105,11 @@ function Read-GmIdleObservation {
     try { $reply=Read-GmOperationReply $context }
     finally { Dispose-GmOperationTransport $context }
 
+    if ($context.exitCode -eq 0 -and $reply.ok -is [bool] -and $reply.ok -and
+        $reply.state -ceq 'idle-deferred-before-admission' -and @($reply.PSObject.Properties).Count -eq 2) {
+        return [pscustomobject]@{deferred=$true}
+    }
+
     if ($context.exitCode -ne 0 -or $reply.ok -isnot [bool] -or !$reply.ok -or
         $reply.completionKind -cne 'original-main' -or $reply.localScopeCompleted -isnot [bool] -or
         $reply.localScopeCompleted -or $reply.closeObserved -isnot [bool] -or !$reply.closeObserved) {

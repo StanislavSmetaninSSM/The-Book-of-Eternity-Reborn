@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BookOfEternityClient.Core;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Win32.SafeHandles;
 
 namespace BookOfEternityClient.Services.GmRuntime;
@@ -101,6 +102,100 @@ public sealed class LinuxDaemonInstanceGuard : IDisposable
         identityBytes=bytes;
         Validate();settled=true;
     }
+
+    // Only the optional running status may decline. The held singleton does
+    // not grant the canonical lock or replace the original Main receipt.
+    public bool TryRefreshRunningStatus(string json, string expectedGeneration)
+    {
+        Validate();
+        var status = Parse(json);
+        var pid = Number(status, "pid");
+        if (settled || pid != Environment.ProcessId || !ExactRunning(status, pid) ||
+            !Guid.TryParseExact(expectedGeneration, "N", out var id) || id.ToString("N") != expectedGeneration)
+            throw new IOException("Exact running daemon and observed generation required.");
+        var bytes = new UTF8Encoding(false, true).GetBytes(json + Environment.NewLine);
+        var result = RefreshRunningStatusAsync(expectedGeneration, pid, bytes).GetAwaiter().GetResult();
+        Validate();
+        return result;
+    }
+
+    private async Task<bool> RefreshRunningStatusAsync(string expectedGeneration, int pid, byte[] bytes)
+    {
+        const string path = "game_state/control/gm_daemon_status.json";
+        var files = new FileSystemManager(rootPath, NullLogger<FileSystemManager>.Instance);
+        await using var main = files.BeginParticipatingMainAdmission();
+        try { await main.AcquireAsync(); }
+        catch (Exception e) when (files.IsPreEffectBrowserPhaseRefusal(e, initialOnly: true, expectedGeneration: expectedGeneration) &&
+                                  !main.Acquired && !main.OwnsRemote)
+        {
+            return false;
+        }
+        if (!main.OwnsRemote)
+            throw new IOException("The idle daemon requires an original Main.");
+        if (main.ActiveGeneration != expectedGeneration)
+        {
+            await main.CompleteAsync(MainOperationOutcome.Failed, closingFailed: false);
+            throw new IOException("Daemon heartbeat generation changed.");
+        }
+
+        var outcome = MainOperationOutcome.Failed;
+        try
+        {
+            FileSystemManager.CanonicalWriteLease? lease;
+            try { lease = await files.AcquireCanonicalWriteLeaseAsync(); }
+            catch (Exception e) when (files.IsPreEffectBrowserPhaseRefusal(e, expectedGeneration: expectedGeneration)) { lease = null; }
+            if (lease != null)
+            {
+                await using (lease)
+                {
+                    Validate();
+                    if (files.ReadExistingSessionGeneration(lease) != expectedGeneration)
+                        throw new IOException("Daemon heartbeat generation changed.");
+                    var scope = new GmHelperCanonicalScope(files, lease, canWrite: false);
+                    var prior = await scope.ReadAsync(path);
+                    if (prior != null && !ExactRunning(Parse(new UTF8Encoding(false, true).GetString(prior)), pid))
+                        throw new IOException("Prior running daemon status no longer belongs to this owner.");
+                    var publication = await files.PublishOrdinaryFileWithOutcomeAsync(lease, path, bytes);
+                    outcome = publication.Disposition switch
+                    {
+                        TrustedLocalPublicationDisposition.Committed => MainOperationOutcome.Committed,
+                        TrustedLocalPublicationDisposition.RolledBack => MainOperationOutcome.RolledBack,
+                        _ => MainOperationOutcome.Uncertain
+                    };
+                    files.RequireCommittedLocalPublication(publication);
+                    if (publication.Failure != null)
+                        throw new IOException("Committed daemon heartbeat requires journal cleanup.", publication.Failure);
+                    if (!(await scope.ReadAsync(path)).AsSpan().SequenceEqual(bytes))
+                        throw new IOException("Guarded daemon status publication readback is not exact.");
+                    files.VerifyCurrentSessionOperation(lease);
+                    Validate();
+                }
+                outcome = MainOperationOutcome.Completed;
+            }
+            else outcome = MainOperationOutcome.Cancelled;
+        }
+        catch (Exception failure)
+        {
+            try
+            {
+                await main.CompleteAsync(failure is CoordinatedStatePublicationUncertainException
+                    ? MainOperationOutcome.Uncertain : outcome, closingFailed: false);
+            }
+            catch (Exception close) { failure.Data["MainOperationCloseFailure"] = close; }
+            throw;
+        }
+        var expectedClose = main.DescribeClose(outcome, closingFailed: false);
+        await main.CompleteAsync(outcome, closingFailed: false);
+        if (expectedClose == null || !main.CloseObserved || main.TerminalClose != expectedClose)
+            throw new IOException("Original daemon heartbeat close is unconfirmed.");
+        return outcome == MainOperationOutcome.Completed;
+    }
+
+    private bool ExactRunning(JsonObject status, int pid) =>
+        Number(status, "daemonGuardVersion") == 1 && Number(status, "pid") == pid &&
+        Text(status, "sessionPath") == SessionPath && Text(status, "daemonGuardOwnerId") == OwnerId &&
+        Text(status, "status") == "running" &&
+        status["terminalSettled"] is JsonValue terminal && terminal.TryGetValue<bool>(out var ended) && !ended;
 
     private static bool ExactStopped(JsonObject status,string session,string owner) =>
         Number(status,"daemonGuardVersion")==1 && Text(status,"sessionPath")==session &&

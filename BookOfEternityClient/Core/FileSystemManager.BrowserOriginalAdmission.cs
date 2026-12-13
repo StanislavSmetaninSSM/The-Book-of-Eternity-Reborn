@@ -36,11 +36,24 @@ public partial class FileSystemManager
 
     // An original pre-publication refusal, not a grant to bypass the browser
     // fence. Only this issuing filesystem can identify it for diagnostics.
-    private sealed class BrowserOriginalPhaseRefusal(FileSystemManager files)
+    private sealed class BrowserOriginalPhaseRefusal(FileSystemManager files, BrowserPhaseCut cut, string generation)
         : InvalidOperationException("Original browser operation is incomplete; recovery retained.")
     {
         internal readonly FileSystemManager Files = files;
+        internal readonly BrowserPhaseCut Cut = cut;
+        internal readonly string Generation = generation;
     }
+
+    private enum BrowserPhaseCut { Other, InitialAdmission, BeforeRecovery }
+
+    // A physical acquisition repeats initial admission before borrowing its
+    // parent's pin. A post-recovery or publication refusal is never optional.
+    internal bool IsPreEffectBrowserPhaseRefusal(Exception failure, bool initialOnly = false, string? expectedGeneration = null) =>
+        failure is BrowserOriginalPhaseRefusal refusal && ReferenceEquals(refusal.Files, this) &&
+        (expectedGeneration == null || refusal.Generation == expectedGeneration) &&
+        (refusal.Cut == BrowserPhaseCut.InitialAdmission ||
+         !initialOnly && refusal.Cut == BrowserPhaseCut.BeforeRecovery);
+
     internal bool IsOriginalBrowserPhaseRefusal(Exception failure) =>
         failure is BrowserOriginalPhaseRefusal refusal && ReferenceEquals(refusal.Files, this);
 
@@ -414,7 +427,7 @@ public partial class FileSystemManager
     }
 
     private BrowserOriginalMainCondition? PreflightBrowserOriginalAdmission(MainAdmission admission,CanonicalWriteLease? physicalLease=null,
-        string diagnosticOrigin="other")
+        string diagnosticOrigin="other", BrowserPhaseCut cut=BrowserPhaseCut.Other)
     {
 #if DEBUG
         using var diagnostic = BrowserDiagnosticContext(diagnosticOrigin, lease: physicalLease);
@@ -464,7 +477,7 @@ public partial class FileSystemManager
             if(marked)throw BrowserOriginalMainCondition.Invalid();
             return null;
         }
-        if(state.Phase is "preparing" or "terminalProcessing")throw new BrowserOriginalPhaseRefusal(this);
+        if(state.Phase is "preparing" or "terminalProcessing")throw new BrowserOriginalPhaseRefusal(this, cut, state.Binding.Generation);
         var staged=PendingPlayerActionService.ReadStaged(state);
         var original=ValidateOriginalBrowserAdmission(staged,verifyPhysical:state.Phase=="staged",physicalLease);
         // Completed receipts retain their existing cleanup-only contract. Their

@@ -20,10 +20,20 @@ internal static partial class GmMainParticipatingControl
         MainOperationClose? terminalClose;
         await using (var main = files.BeginParticipatingMainAdmission())
         {
-            await main.AcquireAsync();
+            try { await main.AcquireAsync(); }
+            catch (Exception failure) when (files.IsPreEffectBrowserPhaseRefusal(failure, initialOnly: true) &&
+                                             !main.Acquired && !main.OwnsRemote)
+            {
+                await MainOperationReader.WriteAsync(output, new
+                { ok = true, state = "idle-deferred-before-admission" }, CancellationToken.None);
+                return 0;
+            }
             try
             {
-                await using (var lease = await files.TryAcquireDaemonObservationLeaseAsync())
+                FileSystemManager.CanonicalWriteLease? lease;
+                try { lease = await files.TryAcquireDaemonObservationLeaseAsync(); }
+                catch (Exception failure) when (files.IsPreEffectBrowserPhaseRefusal(failure)) { lease = null; }
+                await using (lease)
                 {
                     if (lease != null)
                     {
@@ -61,12 +71,13 @@ internal static partial class GmMainParticipatingControl
                 throw;
             }
 
+            var expectedClose = main.DescribeClose(outcome, closingFailed: false);
             await main.CompleteAsync(outcome, closingFailed: false);
             remote = main.WasRemote;
             terminalClose = main.TerminalClose;
             closeObserved = main.CloseObserved;
-            if (remote && (!closeObserved || terminalClose is not { ClosingFailed: false } ||
-                terminalClose.Outcome != outcome ||
+            if (remote && (!closeObserved || !main.OwnsRemote || expectedClose == null ||
+                terminalClose != expectedClose ||
                 (observation != null && terminalClose.Identity.GenerationId != observation.Generation)))
                 throw new IOException("Original idle observation close is unconfirmed.");
         }

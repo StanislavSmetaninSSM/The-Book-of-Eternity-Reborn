@@ -3925,7 +3925,8 @@ function Write-DaemonStatus {
         [object]$FatalError = $null,
         [string]$Reason = "",
         [Nullable[int]]$CurrentTurnNumber = $null,
-        [Nullable[int]]$TurnElapsedSeconds = $null
+        [Nullable[int]]$TurnElapsedSeconds = $null,
+        [string]$IdleGeneration
     )
 
     $payload = [ordered]@{
@@ -3960,7 +3961,11 @@ function Write-DaemonStatus {
         $payload.fatalError = New-DaemonErrorPayload -ErrorRecord $FatalError -Phase "fatal"
     }
 
-    if ($script:LinuxDaemonGuard) { Write-LinuxGmDaemonStatus $payload; return }
+    if ($script:LinuxDaemonGuard) {
+        if ($IdleGeneration) { return Write-LinuxGmDaemonStatus $payload -IdleGeneration $IdleGeneration }
+        Write-LinuxGmDaemonStatus $payload
+        return
+    }
     [void](Write-DaemonJsonFileBestEffort -Path $DaemonStatusFile -Payload $payload -Depth 8)
 }
 
@@ -3993,18 +3998,17 @@ function Update-DaemonHeartbeat {
     } else {
         $statusExists = Test-GmDaemonPath $DaemonStatusFile
     }
-    if (!$statusExists) {
-        $script:DaemonLastHeartbeatUtc = $nowUtc
-        Write-DaemonStatus -Status "running" -Reason "status_file_missing"
+    if ($statusExists -and ($nowUtc - $script:DaemonLastHeartbeatUtc).TotalSeconds -lt 5) { return }
+    $reason = if (!$statusExists) { 'status_file_missing' } else { '' }
+    if ($script:LinuxDaemonGuard -and $null -ne $IdleObservation) {
+        if ($IdleObservation.generation -cnotmatch '^[0-9a-f]{32}$') { throw 'Idle daemon heartbeat has no observed generation.' }
+        if (Write-DaemonStatus -Status 'running' -Reason $reason -IdleGeneration $IdleObservation.generation) {
+            $script:DaemonLastHeartbeatUtc = $nowUtc
+        }
         return
     }
-
-    if (($nowUtc - $script:DaemonLastHeartbeatUtc).TotalSeconds -lt 5) {
-        return
-    }
-
     $script:DaemonLastHeartbeatUtc = $nowUtc
-    Write-DaemonStatus -Status "running"
+    Write-DaemonStatus -Status 'running' -Reason $reason
 }
 
 function Update-DaemonProcessingHeartbeat {

@@ -28,12 +28,15 @@ function Start-LinuxGmDaemonInstance {
 }
 
 function Write-LinuxGmDaemonStatus {
-    param($Payload)
+    param($Payload,[string]$IdleGeneration)
     $script:LinuxDaemonGuard.Validate()
     $Payload.daemonGuardVersion = 1
     $Payload.daemonGuardOwnerId = $script:LinuxDaemonGuard.OwnerId
     $Payload.terminalSettled = ($Payload.status -ceq 'stopped' -and $script:DaemonTerminalSettled -eq $true)
     $json = $Payload | ConvertTo-Json -Depth 12
+    if ($IdleGeneration) {
+        return $script:LinuxDaemonGuard.TryRefreshRunningStatus($json, $IdleGeneration)
+    }
     Write-GmCanonicalText -SessionPath $GameSessionPath -Path $DaemonStatusFile -Value $json
     $observed = Get-GmDaemonText $DaemonStatusFile
     if ($observed -cne ($json + [Environment]::NewLine)) { throw 'Guarded daemon status publication readback is not exact.' }

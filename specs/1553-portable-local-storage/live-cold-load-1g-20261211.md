@@ -1211,3 +1211,34 @@ owned-tree cleanup complete (test bodies 4 s and 3 s). Earlier isolation
 without the prior committed-status control passed 1/1. Independent
 review, product change and live Firefox replay on a fresh action remain
 pending; no hosted CI.
+
+### Stock Linux idle daemon deferral at the actual browser preparation cut
+
+The official two-category selection ran the production PowerShell bootstrap
+and background heartbeat around an actual GameEngine preparation claim.
+Original production RED: 2 controls passed, the new workflow failed with the
+original typed phase refusal before Ready (exit 2 from the helper, exit 1
+from the daemon workflow). The test entered preparing and left the prior
+status intact. Owned native cleanup completed; selection wall 30.446 s.
+
+The guarded idle path now uses one original Main admission and the existing
+canonical lease for ordinary status publication and exact byte readback. Only
+an issuer-typed, positively pre-effect preparing/terminalProcessing refusal
+can defer; after a grant this also requires the exact observed cancellation
+close. The retained daemon guard and observed generation stay fenced.
+Publication uncertainty, cleanup, lost authority and post-effect readback
+errors are not deferrals. Ordinary startup, terminal status, and generic
+admission are unchanged. The stock idle observer can decline with no DATA
+before a grant or after its own exact cancellation close. No cache or timeout
+changed; heartbeat status remains fresh.
+
+Final controlled GREEN: 3/3 selected integration cases, 33.954 s wall,
+no skips/duplicates, complete owned cleanup. The queued guarded status
+refresh reached disk; at real preparing both the due refresh and fresh idle
+poll deferred without replacing status or advancing its timestamp, while
+a deliberately stale generation refused. Original bridge publication resumed
+after staging; controlled original Stop and native cleanup passed. PDB
+checksums match the five touched C# client files and the changed integration
+fixture. Build 2:39.17, 167 warnings and zero errors. Adjacent unit categories
+and the new real Firefox turn are separate verification, not established by
+this checkpoint. Old pending requests were not replayed.
