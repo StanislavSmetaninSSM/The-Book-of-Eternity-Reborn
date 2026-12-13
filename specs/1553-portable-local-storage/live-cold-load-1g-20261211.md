@@ -259,3 +259,29 @@ left its private copy on Linux. The descriptor-oriented runtime directory
 deletion helper called a Windows-only native entry path; use the existing
 owned local staging-tree cleanup used by Save preparation instead. This is
 an ordinary cleanup correction, not a change to committed journal recovery.
+
+On corrected source `ddb01f5e`, the matched 16,916,612-byte case allocated
+4,805,320 managed bytes and preserved the prefix plus one new row. A separate
+537,209,882-byte bounded-row history preserved the exact byte prefix and
+one new Cyrillic/Unicode row; managed allocation was 4,788,392 bytes.
+The append took 33.546 s, and the entire probe took 37.33 s at 67,756 KiB
+peak RSS. Both runs left zero staging descendants. These are single runs
+in a shared Linux environment, not an I/O or elapsed-time improvement claim.
+The temporary after-image and journal still require disk space proportional
+to the history. Abrupt process loss during preparation and stale detached
+staging reclamation are not qualified.
+
+The final selected Linux integration category
+`save-ordinary-story-image-append` passed 2/2 with no skips or duplicates and
+complete runner-owned cleanup. The positive case kept the existing
+generation, exact BOM/prefix and one new row. The separate negative reached
+MemberPublished before commit, restored the exact original prefix and
+generation, and left no journal scratch or detached staging file. Both
+previous candidate cases had failed on the residual detached file, not
+on content or restoration. Final integration build had zero errors.
+
+Next live gate: establish an accepted-playing checkpoint, then prove exactly
+one ordinary console turn on a copy with a deliberately enlarged active JSONL
+through the maintained Linux GM relay, comparing the original request, the
+one accepted row, player prompt, autosave and owned shutdown. No independent
+review, QTE/browser validation, main merge or live large-history turn yet.
