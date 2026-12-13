@@ -2,6 +2,36 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "save-original-control-history-digest",
+      "responsibility": "#1553 bounded signed ordinary history digest growth in the original no-phase-lease validation and in a separate actual post-materialized pending-snapshot invocation.",
+      "excludes": "No browser, QTE, joint append proof or full live qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
+        "BookOfEternityClient.Tests/ControlGameStateDataReuseTests.cs"
+      ],
+      "related": [
+        {
+          "id": "save-ordinary-control-history-digest",
+          "when": "Check the distinct implicit DATA scope and its fresh byte fence."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.SignedHistoryDigestIsBoundedAcrossOriginalValidationRoutes"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-ordinary-control-history-digest",
       "responsibility": "#1553 signed ordinary ClientOwnedControlFiles history fingerprint allocation measured alone in a dedicated test process, with original fresh source opens and exact signed digest.",
       "excludes": "No browser, QTE, joint story proof, live GM acceptance, or whole save-size qualification.",
@@ -20587,6 +20617,7 @@
         {
           "project": "unit",
           "tests": [
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.OriginalHistoryDigestFollowsMissingInitialObservation",
             "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.OriginalOnlyControlBodyRetainsItsLeaseRoute",
             "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.OriginalOnlyControlCountsDeclaredHitsWithoutCountingFreshExit",
             "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.SelectedControlPhasePreservesNegativeContracts",

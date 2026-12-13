@@ -542,7 +542,14 @@ public sealed class GameStateDataReuseTests(ITestOutputHelper output)
         /// <param name="mutableReadHook">
         /// Whether to install a mutation-capable callback, requiring the original fresh fallback.
         /// </param>
-        internal Fixture(ITestOutputHelper output, bool mutableReadHook = false)
+        /// <param name="afterCanonicalReadAttempt">
+        /// Optional test mutation at the original public reader's initial-attempt boundary.
+        /// </param>
+        /// <param name="captureOperationTiming">
+        /// Whether this test is an operation-timing investigation. Source-open counters stay available independently.
+        /// </param>
+        internal Fixture(ITestOutputHelper output, bool mutableReadHook = false,
+            Func<string, Task>? afterCanonicalReadAttempt = null, bool captureOperationTiming = true)
         {
             _output = output;
             Root = Path.Combine(Path.GetTempPath(), "boe-game-state-data-" + _nonce);
@@ -556,12 +563,13 @@ public sealed class GameStateDataReuseTests(ITestOutputHelper output)
                     {
                         if (Recording) _reads.AddOrUpdate(path, 1, (_, count) => count + 1);
                     },
-                    OperationTimingObserver = (name, boundary, elapsed) =>
+                    OperationTimingObserver = captureOperationTiming ? (name, boundary, elapsed) =>
                     {
                         _timings.Enqueue((name, boundary, elapsed.TotalMilliseconds));
                         OnTiming?.Invoke(name, boundary);
-                    },
-                    AfterCanonicalReadInitialValidationAsync = mutableReadHook ? _ => Task.CompletedTask : null
+                    } : null,
+                    AfterCanonicalReadInitialValidationAsync = mutableReadHook ? _ => Task.CompletedTask : null,
+                    AfterCanonicalReadAttemptAsync = afterCanonicalReadAttempt
                 });
         }
 

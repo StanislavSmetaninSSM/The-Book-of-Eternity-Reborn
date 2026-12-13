@@ -846,3 +846,38 @@ Use a fresh small live action with branch and opened-story diagnostics to
 identify the actual hot path before another 1 GiB retry. Keep the
 unscoped public and already-admitted proof routes separate; do not relax
 original admission or skip an authenticated history check.
+
+### Original console fallback identified by a smaller real turn (WIP)
+
+A fresh named diagnostic console process explicitly loaded a signed
+33,557,138-byte history (real original row plus synthetic scale rows).
+The original local relay executed the authored reply on a new signed
+turn 2. Exactly one row was accepted; original prefix and input ZIP
+were byte-exact, autosave included the final story, and all three
+original terminals closed with exit 0, EOF, restored settings and
+guardian ECHILD without emergency/deadline. Duration 114.412 s. This
+was a narrowly instrumented disposable binary, not the 1 GiB gate.
+
+For that same client and turn, the signed history digest reached the
+original public path twice, never the selected DATA branch. The first
+validation held no ambient lease initially and used the original
+follow-up once (second open under ambient read quiescence); that
+digest call allocated 441,222,712 managed bytes cumulatively. The
+post-materialization invocation used an existing ambient proof, no
+DATA owner, and a single whole snapshot open; its digest call allocated
+235,290,672 bytes cumulatively. Both are observed per-call process
+deltas, not RSS or identification of the 1 GiB signal sender.
+
+The official bounded test then reproduced growth on two independent
+262,243/16,783,363-byte signed pairs. The original no-phase-lease
+validation grew by 82,719,936 managed bytes and the original actual
+post-materialization validator by 82,537,168; both exceeded the same
+8,260,560-byte differential budget. The target case failed as intended,
+with complete runner cleanup and no skips/duplicates. Use the selected
+original public recovery/follow-up around the same streaming BOM-aware
+decoded digest in these fresh ordinary reads. Existing optional DATA
+owners, reserved byte read sets, explicit canonical observations, and
+browser or accepted QTE/joint story evidence retain their paths. No
+extra ownership, cache, host limits or proof changes. The old producer
+keeps its default decoder buffer. Official GREEN and full live
+requalification are pending.

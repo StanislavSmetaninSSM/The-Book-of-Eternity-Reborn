@@ -2,6 +2,11 @@
   "schemaVersion": 1,
   "selections": [
     {
+      "category": "save-original-control-history-digest",
+      "reason": "Measure the two ordinary live fallback routes identified by the signed console diagnostic, including the original post-materialization proof.",
+      "contracts": ["#1553 original console validation history digest"]
+    },
+    {
       "category": "save-ordinary-control-history-digest",
       "reason": "Measure the signed history allocation regression without sharing a test process with other tests and their diagnostic output.",
       "contracts": ["#1553 ordinary history control allocation"]

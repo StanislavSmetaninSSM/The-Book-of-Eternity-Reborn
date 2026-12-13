@@ -345,13 +345,16 @@ public partial class FileSystemManager
         return content is null ? null : PendingTurnSnapshotAuthority.ComputeSha256(content);
     }
 
-    private Task<string?> ReadOrdinaryDecodedTextSha256Async(CanonicalWriteLease lease, string relativePath) =>
+    private const int ClientOwnedHistoryReadBufferSize = 64 * 1024;
+
+    private Task<string?> ReadOrdinaryDecodedTextSha256Async(CanonicalWriteLease? lease, string relativePath,
+        int bufferSize = 1024) =>
         ReadOrdinaryFileProjectionUncachedAsync(
             relativePath, CancellationToken.None, lease, batch: null, observation: null,
-            static async (owner, stream, scope, path, expectedPath, token, batch) =>
+            async (owner, stream, scope, path, expectedPath, token, batch) =>
             {
                 var length = stream.Length;
-                var digest = await HashDecodedTextAsync(stream, token);
+                var digest = await HashDecodedTextAsync(stream, token, bufferSize);
                 if (stream.Position != length || stream.Length != length)
                     throw new InvalidDataException("Ordinary file extent changed during text hashing.");
                 owner.CompleteOrdinaryRead(scope, path, expectedPath, batch);
@@ -395,7 +398,7 @@ public partial class FileSystemManager
                     using var hash = SHA256.Create();
                     using var hashingStream = new CryptoStream(stream, hash, CryptoStreamMode.Read, leaveOpen: true);
                     // The signed history may be large; amortize asynchronous stream work.
-                    decoded = await HashDecodedTextAsync(hashingStream, cancellationToken, bufferSize: 64 * 1024);
+                    decoded = await HashDecodedTextAsync(hashingStream, cancellationToken, ClientOwnedHistoryReadBufferSize);
                     raw = Convert.ToHexString(hash.Hash!);
                 }
                 else
@@ -408,8 +411,9 @@ public partial class FileSystemManager
             });
 
     /// <summary>
-    /// Reads a signed history digest through the active ordinary control phase.
-    /// Every other route retains the original public text observation.
+    /// Reads a signed history digest through the active ordinary control phase
+    /// or through an original fresh public read with no byte-data dependency.
+    /// Unsupported scopes and explicit observation retain the text reader.
     /// </summary>
     internal async Task<string?> ReadClientOwnedHistoryDigestAsync(string relativePath)
     {
@@ -419,6 +423,17 @@ public partial class FileSystemManager
         {
             return (await ReadPublicOrdinaryProjectionAsync(relativePath, CancellationToken.None,
                 () => operation.ReadHistoryFingerprintAsync(relativePath, CancellationToken.None)))?.DecodedHash;
+        }
+
+        // Original console validation also runs outside the optional DATA scope,
+        // both unleased and inside its existing post-materialization proof. Keep
+        // the original public recovery/follow-up in either case; do not acquire
+        // another lease or substitute a digest for a retained full-byte witness.
+        if (ValidationReuseSuppression.Value == 0 && CanProjectOrdinaryTrackedComparison &&
+            !HasCanonicalReadObservation)
+        {
+            return await ReadPublicOrdinaryProjectionAsync(relativePath, CancellationToken.None,
+                () => ReadOrdinaryDecodedTextSha256Async(null, relativePath, ClientOwnedHistoryReadBufferSize));
         }
 
         var text = await ReadFileAsync(relativePath);
