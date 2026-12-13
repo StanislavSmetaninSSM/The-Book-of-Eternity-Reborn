@@ -1201,11 +1201,21 @@ public partial class FileSystemManager
         observation?.Published(content);
     }
 
-    public async Task AppendFileAtomicAsync(string relativePath, string content)
+    public Task AppendFileAtomicAsync(string relativePath, string content) =>
+        AppendWithOwnedLeaseAsync(relativePath, content, ordinaryStory: false);
+
+    internal Task AppendOrdinaryStoryFileAtomicAsync(string relativePath, string content) =>
+        AppendWithOwnedLeaseAsync(relativePath, content, ordinaryStory: true);
+
+    private async Task AppendWithOwnedLeaseAsync(string relativePath, string content, bool ordinaryStory)
     {
         var writeLock = await AcquireCanonicalWriteLeaseAsync();
         Exception? publicationUncertainty = null;
-        try { await AppendFileAtomicAsync(writeLock, relativePath, content); }
+        try
+        {
+            if (!ordinaryStory || !await TryAppendOrdinaryStoryImageAsync(writeLock, relativePath, content))
+                await AppendFileAtomicAsync(writeLock, relativePath, content);
+        }
         catch (CoordinatedStatePublicationUncertainException failure)
         {
             publicationUncertainty = failure;

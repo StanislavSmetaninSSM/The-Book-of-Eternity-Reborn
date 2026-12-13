@@ -60,7 +60,7 @@ public partial class StoryService
             };
 
             var line = JsonSerializer.Serialize(entry, JsonOpts);
-            await _fs.AppendFileAtomicAsync(path, line + "\n");
+            await _fs.AppendOrdinaryStoryFileAtomicAsync(path, line + "\n");
         }
         catch (SessionReplacedException)
         {

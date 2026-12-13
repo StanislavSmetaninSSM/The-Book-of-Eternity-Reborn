@@ -230,3 +230,26 @@ The two selected official Linux categories passed 12/12, with no skips
 or duplicates and full cleanup. Fresh integration build: zero errors.
 No hosted CI, live GM acceptance, native Windows, or independent review
 claimed by this checkpoint.
+
+### Next bounded slice: ordinary console story append
+
+Use the actual StoryService writer on a synthetic, LF-terminated Mortal JSONL
+with BOM, Unicode and mixed line endings. First compare exact before prefix,
+one new row, and allocated memory against the old writer; then inject a cut
+after publication and before the commit decision to check exact restoration.
+
+Use the ordinary validated read and the existing file-image journal, not a
+direct append. Prepare a detached after-image in bounded chunks and derive
+both digests from the same copy of the original prefix. Do not introduce a
+history cache: the active story is mutable and the current lease, generation,
+length, SHA and publication checks are required again for every append. The
+existing journal still reads and writes large images; reduced managed
+allocation is not an I/O or elapsed-time speedup claim. Check Linux through
+the selected official test category. The browser and QTE witness paths and a
+real post-Load relay turn are separate acceptance gates.
+
+Baseline at 2ddb7f66: actual StoryService append preserved the exact
+16,916,612-byte synthetic prefix and added one valid Cyrillic/Unicode row,
+but allocated 311,792,424 managed bytes (830 ms). The regression fails on
+allocation, not on row correctness. Streamed candidate and reached rollback
+case are WIP until verified; no normal or live acceptance inferred.

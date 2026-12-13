@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "save-ordinary-story-image-append",
+      "responsibility": "#1553 actual ordinary story append preserves BOM/prefix plus one UTF-8 row with bounded allocation and restores the exact prefix on a pre-commit cut.",
+      "excludes": "No QTE witness, browser, live relay, native Windows or complete Save/Load qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/StoryService.cs",
+        "BookOfEternityClient/Core/FileSystemManager.StoryImageAppend.cs",
+        "BookOfEternityClient.IntegrationTests/OrdinaryStoryAppendTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.OrdinaryStoryAppendTests.AppendTurn_PreservesExactPrefixAndBoundedMemoryOrRestoresOnCut"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-daemon-terminal-progress-metadata",
       "responsibility": "#1553 actual framed helper projects fresh timestamp and length for fixed watch roots without payload allocation, and refuses selector changes.",
       "excludes": "No live relay turn, native Windows, extra watcher guarantees or general reader replacement.",
