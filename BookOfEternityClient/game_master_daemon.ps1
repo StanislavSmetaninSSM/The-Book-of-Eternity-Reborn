@@ -5978,6 +5978,7 @@ function Process-TurnCore {
     if ($script:IsProcessing) { return }
     $script:IsProcessing = $true
     $turnProcessingStarted = $false
+    $primaryDaemonReadFailure = $null
 
     try {
         Start-Sleep -Milliseconds 300
@@ -6339,6 +6340,9 @@ function Process-TurnCore {
         }
     }
     catch {
+        if (Test-GmDaemonReadFailure $_) {
+            $primaryDaemonReadFailure = $_
+        }
         Assert-GmNotDaemonReadFailure $_
         $script:ErrorCount++
         Write-Log "  Error: $_" -Level "ERROR" -Color Red
@@ -6347,8 +6351,17 @@ function Process-TurnCore {
         try {
             # Stale or already-observed hints never entered turn processing.
             # They do not publish a new status while the client is finishing.
-            if ($turnProcessingStarted) {
-                Write-DaemonStatus -Status "running" -Reason "turn_processing_finished"
+            # A lost original scope cannot safely admit a follow-up status write.
+            $lostOriginalRead = $null -ne $primaryDaemonReadFailure -and
+                $global:BoeMainOperationContext -and $global:BoeMainOperationContext.lost
+            if ($turnProcessingStarted -and !$lostOriginalRead) {
+                try {
+                    Write-DaemonStatus -Status "running" -Reason "turn_processing_finished"
+                } catch {
+                    if ($null -eq $primaryDaemonReadFailure) { throw }
+                    $primaryDaemonReadFailure.Exception.Data['GmTurnStatusFinalizationFailure'] = $_.Exception
+                    Write-GmOperationDiagnostic 'turn-status-after-original-read-failure' $_ $global:BoeMainOperationContext
+                }
             }
         } finally {
             $script:IsProcessing = $false

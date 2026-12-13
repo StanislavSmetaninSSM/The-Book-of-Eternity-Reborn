@@ -523,3 +523,48 @@ admission refusal, preserving primary failure reporting and the existing
 repair and terminal guards; do not turn unrelated errors into deferrals
 or raise timeouts. No production code or cache lifetime changed in
 either attempt. Current authority cannot be reused across observations.
+
+### Narrow reproduction: preserve the first post-Ready error (WIP)
+
+The shipped framed Linux helper was exercised against a real held
+physical canonical lock in a disposable local scope. Its fixed
+`repair-marker` command returned typed no-read deferral in 0.016 s.
+An ordinary `snapshot` of the rollback-report path refused the read
+after 10.394 s, beyond the PowerShell caller's 10-second response
+window. The fixture held the lock through both command replies, then
+released it before each explicit close; both local closes completed.
+This establishes the timing conflict independently of large history,
+not an original-Main acceptance or a claim that a larger timeout fixes
+it. A separate original-Main attempt reached its actual helper and pin,
+but its external fixture could not acquire the lock non-blockingly
+before injection; that attempt provides no additional contention proof.
+
+A focused PowerShell fixture executes actual `Process-TurnCore`,
+`Write-GmTrajectoryRecord` and its rollback-event reader with a controlled
+repair-marker defer and read exception. It identified the first ordinary
+read in this exercised path as the rollback-report presence snapshot.
+It reproduced the loss of the original error in two baseline cases
+(lost original operation; typed refusal followed by a separate status
+error). A standalone status error remained visible. This identifies a
+concrete path to the recorded failure, but does not identify the process
+holding the lock in the 1 GiB capture.
+
+The narrow source correction preserves the original read error. It
+does not attempt a status write through an already-lost original scope;
+if the original scope is still available and status publication fails,
+it retains that exception separately. With no primary read error,
+status failure still propagates. The three scripted cases and all seven
+terminal-watcher script modes passed against the actual edited source.
+No authority reuse, wait budget, original close, or repair contract
+changed. The official category runner, independent review, and a
+live retest of the actual lock contention are not yet qualified.
+
+Do not mistake this error-preservation change for the 1 GiB functional
+fix. Existing original operation finalization itself needs a fresh
+canonical lease; simply skipping trajectory collection or moving it
+outside the turn would not prove safe synchronous close under a long
+lock. Before choosing that change, measure the original lock holder and
+its named operation at the failed phase, then address avoidable hold
+time or design a bounded, explicitly observed busy path that preserves
+actual generation proof. No new cached authority or broad error
+deferral is proposed here.

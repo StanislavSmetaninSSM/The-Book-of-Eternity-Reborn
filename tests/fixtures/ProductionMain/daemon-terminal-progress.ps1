@@ -12,6 +12,9 @@ if ($Scenario -ceq 'valid') {
     foreach ($mode in @('duplicate','absent','entered')) {
         & (Join-Path $PSScriptRoot 'daemon-turn-noop-status.ps1') -Mode $mode -DaemonAst $ast
     }
+    foreach ($mode in @('lost','typed-refused-status-error','no-loss-status-error')) {
+        & (Join-Path $PSScriptRoot 'daemon-post-ready-first-failure.ps1') -Repo $RepoRoot -Mode $mode
+    }
 }
 foreach($name in @('Test-GmTerminalPayloadCandidatePath','Get-GmTerminalPayloadFileSnapshot',
     'New-GmOutputWithoutTerminalWatchState','Test-GmOutputWithoutTerminalSignal')){
