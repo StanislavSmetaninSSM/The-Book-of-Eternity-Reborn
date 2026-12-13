@@ -587,3 +587,48 @@ Linux, one complete descriptor, no skips or duplicates, complete owned
 cleanup (25.898 s runner wall). All production code and tests remained
 unchanged from the first-failure-preservation WIP during that rerun.
 Independent review and functional 1 GiB acceptance remain open.
+
+### 1 GiB lock-holder trace: client story scans and separate process loss (WIP)
+
+A fresh instrumented Linux live arm used the first-error-preservation
+script plus diagnostic-only observations, the existing runtime and the
+same exact 1,073,742,020-byte active story. Cold Load passed and one
+new signed request in the same world reached the real local relay. A
+newly authored GM reply executed and drained with exit 0. No polling
+RPC was repeated after dispatch; no repair, replay, or API was used.
+
+In this occurrence the rollback report presence snapshot actually
+completed, returning missing after 0.557 s. There was no reproduction
+of the prior ordinary snapshot response timeout. The test's original
+foreground **game client**, not the bridge or daemon, held the exact
+physical canonical write lock while its descriptors included both the
+story directory and active story. Two sampled, pre-append windows were
+8.840 s and 4.157 s, separated by another holder/lease interval. At
+each sample the original story was still its initial length and no
+detached append image had appeared. This points to the client story
+turn-number scan under the state-refresh lease as a candidate, not a
+stack capture and not proof those two intervals were one lock hold.
+Source inspection finds `StateManager.RefreshGameStateCoreAsync`
+awaiting a full maximum-turn scan under its caller's existing
+canonical lease; JSONL streaming reduces retained memory but still
+decodes/parses every row on every refresh.
+
+The run stopped for a different observed reason: the original client
+exited with signal 9 during passive settlement, before the fixture
+attempted any cancellation or UI abort. There is no attributed signal
+sender or confirmed OOM. The daemon also reported incoming admission
+unavailable while writing idle status; this does not prove it caused
+the client exit. The guardian reaped the scope without emergency or
+deadline. Independent streamed readback of the durable state matched
+every old history byte and the input archive, with no new story row,
+no turn-2 autosave and no returned post-turn prompt. Normal logical stop
+was not proved and the separate cold autosave check had no input.
+
+Next bounded comparison: count the actual story opens, indexed paths,
+bytes/rows read and lock-hold/RSS intervals in cheap refresh fixtures
+and the exact live route. Check whether ordinary hot refresh can reuse
+the already established scoped turn data, with cold entry and
+generation changes still deriving turn numbers from exact current
+history. Do not hide the independent signal-9 outcome or infer OOM
+from the exit code alone. No change to timeout, original close,
+reader policy or cache was made in this diagnostic arm.
