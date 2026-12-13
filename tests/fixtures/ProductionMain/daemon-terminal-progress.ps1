@@ -7,6 +7,9 @@ $ast=[Management.Automation.Language.Parser]::ParseFile(
 if($e.Count){throw $e[0]}
 if ($Scenario -ceq 'valid') {
     & (Join-Path $PSScriptRoot 'daemon-idle-observation-routing.ps1') -DaemonAst $ast
+    foreach ($mode in @('matched','wrong-action','wrong-generation','changed-owner','unconfirmed')) {
+        & (Join-Path $PSScriptRoot 'daemon-terminal-handoff.ps1') -RepoRoot $RepoRoot -Scenario $mode
+    }
     foreach ($mode in @('deferred','present','absent','lost')) {
         & (Join-Path $PSScriptRoot 'daemon-repair-marker-grace.ps1') -Repo $RepoRoot -Mode $mode -DaemonAst $ast
     }

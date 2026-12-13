@@ -1356,3 +1356,30 @@ ECHILD without emergency signals or a deadline. The exact controlled next
 step is the original daemon's read/status behavior at the
 correlated-terminal to client-processing boundary, separately from the
 already reproduced inventory and journal cases. Raw diagnostics are private.
+
+### Controlled original terminal handoff
+
+A staged browser turn on the original Linux helper observed a correlated
+synthetic success signal. The actual GameEngine claimed terminal processing.
+The same admitted helper's source snapshot was refused with no DATA or
+publication; its ordinary status write was also refused. It returned a
+positively observed Failed close for the original pin and operation. The
+request, signal, status and pending evidence remained exact. This is a
+controlled boundary, not a replay of the failed Firefox turn.
+
+The separate daemon behavior fixture was RED on the matching handoff:
+the original failure propagated and a finish status write was attempted.
+GREEN yields only for the correlated post-success source recheck on the
+same action and generation, and only after the same original Failed close
+is positively observed. There is no DATA result, accepted trajectory,
+second dispatch, or follow-up status write in this case. Wrong action,
+wrong generation, changed owner and unconfirmed close still fail. Normal
+read/admission, startup, terminal status and uncertain decisions retain
+their existing behavior. The production marker is emitted only on the
+exact pre-effect terminal-processing refusal of the original prompt
+source snapshot, not on a generic read or a status write.
+
+Fifteen targeted Linux integration cases passed. The affected production
+C# and controlled fixture match their PDB source checksums. The direct
+PowerShell behavior fixture passed all five cases. This checkpoint does
+not claim any new Firefox acceptance or autosave.

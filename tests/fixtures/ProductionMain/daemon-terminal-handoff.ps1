@@ -1,0 +1,86 @@
+param([string]$RepoRoot,[ValidateSet('matched','wrong-action','wrong-generation','changed-owner','unconfirmed')][string]$Scenario)
+$ErrorActionPreference = 'Stop'
+. (Join-Path $RepoRoot 'BookOfEternityClient/Launcher/gm_main_operation.ps1')
+$tokens=$null; $errors=$null
+$ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $RepoRoot 'BookOfEternityClient/game_master_daemon.ps1'),[ref]$tokens,[ref]$errors)
+if($errors.Count){throw $errors[0]}
+foreach($name in @('Test-GmTerminalProcessingHandoff','Process-Turn','Process-TurnCore')){
+    $node=$ast.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true)
+    if($node){. ([scriptblock]::Create($node.Extent.Text))}
+}
+$GameSessionPath='/owned/game/game_session'
+$ReadyDir="$GameSessionPath/ready"
+$generation='51991a122662438794e0ece790a3faba'
+$action='1bc935c29a674170a17ac395ebe74a2a'
+$wrong='9884b9a1a95948c1ad050adaa82bdd729'
+$script:TurnCount=0
+$script:statusWrites=0
+$script:attempts=0
+$script:Identity=[pscustomobject]@{
+    rootKey='/owned/game';backend=2;epoch=1;generationId=$generation
+    runId='c82cd273724746b0acf7bbfb7dd0f98a';hostInstanceId='084099cb37f04a499d1aa29dd2d02ded';bootId='test-boot'
+}
+$script:Projection=[pscustomobject]@{
+    pinId='feda0f16b4ef4abda21a84d473a048c3';closeId='7ff5b8ce4f2446b09c2f05fb5c3a7f24';operationId='79f6d995c9584032ab5617f7fe055292';identity=$script:Identity
+}
+$script:LinuxDaemonGuard=[pscustomobject]@{}
+$script:LinuxDaemonGuard | Add-Member -MemberType ScriptMethod Validate -Value {}
+function Start-Sleep {}
+function Write-Log {}
+function Test-GmDaemonPath { return $true }
+function Read-GmPromptPending {
+    return [pscustomobject]@{
+        Request=[pscustomobject]@{requestId=$action;sessionId='world';turnNumber=2;playerAction='test the handoff'}
+        Observation=[pscustomobject]@{generation=$generation};Hash='current'
+    }
+}
+function Get-TurnRequestKey { return 'world|action|2' }
+function Test-ObservedTerminalRequestKey { return $false }
+function Test-TurnRequestHasPendingSnapshotContext { return $true }
+function Write-GmExperienceLessons {}
+function Get-GmExperiencePromptDigest {}
+function Get-FirstMortalBootstrapPrompt {}
+function New-GmDispatchDiagnostics { param($Status) return [pscustomobject]@{Status=$Status} }
+function Get-CorrelatedTerminalSignal {
+    return [pscustomobject]@{Kind='success';Signal=[pscustomobject]@{status='success';requestId=$action;sessionId='world';turnNumber=2}}
+}
+function Test-GmPromptSourceCurrent {
+    $script:attempts++
+    $failure=New-GmDaemonReadFailure 'Original admitted daemon read refused.' $null
+    $failure.Data['GmTerminalProcessingHandoff']=[pscustomobject]@{
+        actionId=$(if($Scenario -ceq 'wrong-action'){$wrong}else{$action});generation=$(if($Scenario -ceq 'wrong-generation'){$wrong}else{$generation})
+    }
+    throw $failure
+}
+function Write-DaemonStatus { $script:statusWrites++ }
+function Write-GmTrajectoryRecord { throw 'No accepted trajectory may be manufactured.' }
+function Add-ObservedTerminalRequestKey { throw 'No request may be marked accepted or replayed.' }
+function Invoke-GmParticipatingConsumer {
+    param($SessionPath,$Body,[switch]$IdleHeartbeat)
+    if(!$IdleHeartbeat){throw 'The original operation was not used.'}
+    $global:BoeMainOperationContext=[pscustomobject]@{lost=$false;publicationUncertain=$false;originalClose=$script:Projection}
+    try { & $Body }
+    catch {
+        $close=$script:Projection.PSObject.Copy()
+        if($Scenario -ceq 'changed-owner'){
+            $close.identity=$script:Identity.PSObject.Copy()
+            $close.identity.runId=$wrong
+        }
+        $close | Add-Member -NotePropertyName outcome -NotePropertyValue 1
+        $close | Add-Member -NotePropertyName closingFailed -NotePropertyValue $false
+        $_.Exception.Data['OriginalOperationClose']=$close
+        $_.Exception.Data['OriginalOperationCloseObserved']=($Scenario -cne 'unconfirmed')
+        $_.Exception.Data['OriginalOperationTransportLost']=$false
+        $_.Exception.Data['EstablishedOperationOutcome']=1
+        throw
+    } finally { $global:BoeMainOperationContext=$null }
+}
+$failure=$null
+try { Process-Turn -RequestPath "$GameSessionPath/input/turn_request.json" }
+catch { $failure=$_ }
+if($script:attempts -ne 1 -or $script:IsProcessing){throw "Controlled handoff was not reached exactly once: $failure"}
+if($Scenario -ceq 'matched') {
+    if($failure -or $script:statusWrites -ne 0){throw "Same-action positively closed handoff did not yield: $failure; status writes $script:statusWrites"}
+} elseif(!$failure -or !(Test-GmDaemonReadFailure $failure)) {
+    throw "Wrong or unconfirmed ownership was consumed as a known handoff: $Scenario"
+}

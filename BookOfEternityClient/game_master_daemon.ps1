@@ -5956,6 +5956,24 @@ function Process-QteEffectResolutionRequestCore {
     }
 }
 
+function Test-GmTerminalProcessingHandoff {
+    param($Failure,$PendingSnapshot,$TerminalSignal)
+    $context=$global:BoeMainOperationContext
+    $handoff=$Failure.Exception.Data['GmTerminalProcessingHandoff']
+    $request=$PendingSnapshot.Request
+    if (!$script:LinuxDaemonGuard -or !$context -or $context.closed -or $context.lost -or $context.publicationUncertain -or
+        !$context.originalClose -or !(Test-GmDaemonReadFailure $Failure) -or
+        $handoff.actionId -cnotmatch '^[0-9a-f]{32}$' -or $handoff.generation -cnotmatch '^[0-9a-f]{32}$' -or
+        $handoff.actionId -cne $request.requestId -or $handoff.generation -cne $PendingSnapshot.Observation.generation -or
+        $handoff.generation -cne $context.originalClose.identity.generationId -or
+        $TerminalSignal.Kind -cne 'success' -or $TerminalSignal.Signal.status -cne 'success' -or
+        $TerminalSignal.Signal.requestId -cne $request.requestId -or
+        $TerminalSignal.Signal.sessionId -cne $request.sessionId -or
+        $TerminalSignal.Signal.turnNumber -ne $request.turnNumber) { return $false }
+    $Failure.Exception.Data['GmTerminalHandoffOriginalProjection']=$context.originalClose
+    return $true
+}
+
 function Process-Turn {
     param([string]$RequestPath, $IdleObservation)
 
@@ -5985,6 +6003,20 @@ function Process-Turn {
         } -IdleHeartbeat
     } catch {
         if (!$admission.BodyStarted -and $_.Exception.Data['GmIdleHeartbeatDeferred'] -eq $true) { return }
+        $data=$_.Exception.Data
+        $original=$data['GmTerminalHandoffOriginalProjection']
+        $close=$data['OriginalOperationClose']
+        if ($admission.BodyStarted -and $original -and $close -and
+            $data['OriginalOperationCloseObserved'] -eq $true -and
+            $data['OriginalOperationTransportLost'] -eq $false -and
+            $data['EstablishedOperationOutcome'] -eq 1 -and
+            (Test-GmIdleOriginalClose -Close $close -Root ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($GameSessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar))) -Outcome 1) -and
+            $close.pinId -ceq $original.pinId -and $close.operationId -ceq $original.operationId -and $close.closeId -ceq $original.closeId) {
+            foreach($key in @('rootKey','runId','epoch','hostInstanceId','backend','bootId','generationId')){
+                if($close.identity.$key -cne $original.identity.$key) { throw }
+            }
+            return
+        }
         throw
     }
 }
@@ -5996,6 +6028,8 @@ function Process-TurnCore {
     $script:IsProcessing = $true
     $turnProcessingStarted = $false
     $primaryDaemonReadFailure = $null
+    $checkingPostTerminalSource = $false
+    $clientOwnsTerminalHandoff = $false
 
     try {
         Start-Sleep -Milliseconds 300
@@ -6115,8 +6149,10 @@ function Process-TurnCore {
         # Wait for terminal signal
         # A captured correlated terminal may still be logged after client consumption.
         # Replacement bytes never inherit that observation; no new terminal writes use this exception.
+        $checkingPostTerminalSource = $true
         if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash) -and
             ($null -eq $terminalSignal -or (Test-GmDaemonPath $RequestPath))) { return }
+        $checkingPostTerminalSource = $false
         $elapsed = 0
         $artifactWriteStallWatchState = @{}
         # A known terminal result cannot enter the wait loop or use its payload baseline.
@@ -6144,8 +6180,10 @@ function Process-TurnCore {
             }
 
             $terminalSignal = Get-CorrelatedTerminalSignal -TurnRequest $turnRequest -CompletionPath $completionPath -ErrorPath $errorPath
+            $checkingPostTerminalSource = $true
             if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash) -and
                 ($null -eq $terminalSignal -or (Test-GmDaemonPath $RequestPath))) { return }
+            $checkingPostTerminalSource = $false
 
             if ($null -eq $terminalSignal -and $elapsed % 15 -eq 0 -and (Test-GmBridgeReturnedIdleWithoutTerminalSignal -ElapsedSeconds $elapsed)) {
                 if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash)) { return }
@@ -6359,6 +6397,9 @@ function Process-TurnCore {
     catch {
         if (Test-GmDaemonReadFailure $_) {
             $primaryDaemonReadFailure = $_
+            if ($checkingPostTerminalSource) {
+                $clientOwnsTerminalHandoff = Test-GmTerminalProcessingHandoff $_ $pendingSnapshot $terminalSignal
+            }
         }
         Assert-GmNotDaemonReadFailure $_
         $script:ErrorCount++
@@ -6371,7 +6412,7 @@ function Process-TurnCore {
             # A lost original scope cannot safely admit a follow-up status write.
             $lostOriginalRead = $null -ne $primaryDaemonReadFailure -and
                 $global:BoeMainOperationContext -and $global:BoeMainOperationContext.lost
-            if ($turnProcessingStarted -and !$lostOriginalRead) {
+            if ($turnProcessingStarted -and !$lostOriginalRead -and !$clientOwnsTerminalHandoff) {
                 try {
                     Write-DaemonStatus -Status "running" -Reason "turn_processing_finished"
                 } catch {

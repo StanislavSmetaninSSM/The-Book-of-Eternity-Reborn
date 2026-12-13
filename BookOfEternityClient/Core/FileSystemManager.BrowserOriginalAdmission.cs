@@ -36,12 +36,14 @@ public partial class FileSystemManager
 
     // An original pre-publication refusal, not a grant to bypass the browser
     // fence. Only this issuing filesystem can identify it for diagnostics.
-    private sealed class BrowserOriginalPhaseRefusal(FileSystemManager files, BrowserPhaseCut cut, string generation)
+    private sealed class BrowserOriginalPhaseRefusal(FileSystemManager files, BrowserPhaseCut cut, string generation, string phase, string actionId)
         : InvalidOperationException("Original browser operation is incomplete; recovery retained.")
     {
         internal readonly FileSystemManager Files = files;
         internal readonly BrowserPhaseCut Cut = cut;
         internal readonly string Generation = generation;
+        internal readonly string Phase = phase;
+        internal readonly string ActionId = actionId;
     }
 
     private enum BrowserPhaseCut { Other, InitialAdmission, BeforeRecovery }
@@ -53,6 +55,13 @@ public partial class FileSystemManager
         (expectedGeneration == null || refusal.Generation == expectedGeneration) &&
         (refusal.Cut == BrowserPhaseCut.InitialAdmission ||
          !initialOnly && refusal.Cut == BrowserPhaseCut.BeforeRecovery);
+
+    // Refusal metadata is not a read result. A caller can only use it to
+    // yield an optional observation to the client already processing that action.
+    internal (string ActionId, string Generation)? ObserveTerminalProcessingRefusal(Exception failure) =>
+        IsPreEffectBrowserPhaseRefusal(failure) &&
+        failure is BrowserOriginalPhaseRefusal { Phase: "terminalProcessing" } refusal
+            ? (refusal.ActionId, refusal.Generation) : null;
 
     internal bool IsOriginalBrowserPhaseRefusal(Exception failure) =>
         failure is BrowserOriginalPhaseRefusal refusal && ReferenceEquals(refusal.Files, this);
@@ -478,7 +487,7 @@ public partial class FileSystemManager
             if(marked)throw BrowserOriginalMainCondition.Invalid();
             return null;
         }
-        if(state.Phase is "preparing" or "terminalProcessing")throw new BrowserOriginalPhaseRefusal(this, cut, state.Binding.Generation);
+        if(state.Phase is "preparing" or "terminalProcessing")throw new BrowserOriginalPhaseRefusal(this, cut, state.Binding.Generation, state.Phase, state.Binding.ActionId);
         var staged=PendingPlayerActionService.ReadStaged(state);
         var original=ValidateOriginalBrowserAdmission(staged,verifyPhysical:state.Phase=="staged",physicalLease);
         // Completed receipts retain their existing cleanup-only contract. Their

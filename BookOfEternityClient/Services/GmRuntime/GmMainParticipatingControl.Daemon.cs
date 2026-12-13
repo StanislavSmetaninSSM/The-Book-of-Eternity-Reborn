@@ -68,7 +68,16 @@ internal static partial class GmMainParticipatingControl
                             Func<long,Task>? report = command.DigestProgress && WriteDigestProgressAsync is { } write
                                 ? count => write(command,count) : null;
                             try {payload=await SnapshotAsync(files,request,report);}
-                            catch {result.ReadRefused=true;throw;}
+                            catch (Exception failure)
+                            {
+                                result.ReadRefused = true;
+                                if (request.Paths is ["input/turn_request.json"] &&
+                                    request.DigestPaths.Length == 0 && request.Trees.Length == 0 &&
+                                    request.Expected.Count == 0 &&
+                                    files.ObserveTerminalProcessingRefusal(failure) is { } handoff)
+                                    result.TerminalProcessingRefusal = handoff;
+                                throw;
+                            }
                         }
                         else if (request.Action == "repair-marker")
                         {

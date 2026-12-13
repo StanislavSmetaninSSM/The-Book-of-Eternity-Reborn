@@ -229,7 +229,20 @@ function Send-GmOperationCommand {
         Set-GmOperationCloseReceipt $Context $reply
     }
     if (-not $reply.ok) {
-        if($reply.daemonReadRefused -eq $true){throw (New-GmDaemonReadFailure 'Original admitted daemon read refused.' $null)}
+        if($reply.daemonReadRefused -eq $true){
+            $failure=New-GmDaemonReadFailure 'Original admitted daemon read refused.' $null
+            $handoff=$reply.terminalProcessingHandoff
+            if($Command.action -ceq 'daemon-request-end' -and !$Context.publicationUncertain -and
+                $null -eq $reply.publicationDisposition -and $reply.blockedByPriorUncertainty -is [bool] -and
+                !$reply.blockedByPriorUncertainty -and $null -ne $Context.originalClose -and
+                $handoff -is [pscustomobject] -and @($handoff.PSObject.Properties).Count -eq 2 -and
+                $handoff.actionId -is [string] -and $handoff.actionId -cmatch '^[0-9a-f]{32}$' -and
+                $handoff.generation -is [string] -and $handoff.generation -cmatch '^[0-9a-f]{32}$' -and
+                $handoff.generation -ceq $Context.originalClose.identity.generationId) {
+                $failure.Data['GmTerminalProcessingHandoff']=$handoff
+            }
+            throw $failure
+        }
         throw 'Participating canonical mutation or original close refused.'
     }
     return $reply
