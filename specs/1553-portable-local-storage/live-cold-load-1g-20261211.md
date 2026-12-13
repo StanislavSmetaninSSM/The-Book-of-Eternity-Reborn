@@ -1383,3 +1383,28 @@ Fifteen targeted Linux integration cases passed. The affected production
 C# and controlled fixture match their PDB source checksums. The direct
 PowerShell behavior fixture passed all five cases. This checkpoint does
 not claim any new Firefox acceptance or autosave.
+
+### Fresh Firefox after the source-recheck handoff fix
+
+The controlled source-recheck fix (767b10c4) was deployed to a new original
+Firefox run with the exact built web and client binaries and daemon script.
+Cold Load and one real composer action reached the original signed relay
+submission. The single response for that exact new request executed with
+exit 0, child exit and drained I/O. Its same-request turn-complete signal
+said success. No external provider call or replay was used.
+
+This time the first refused daemon read was earlier: `Read-ReadySignal`
+within `Get-CorrelatedTerminalSignal` during post-dispatch polling, before
+the source recheck that the previous controlled fix covers. Original helper
+command 399 was the snapshot end with a browser phase refusal; the same
+helper's status write 400 also refused. The daemon exited during provider
+wait. Retained client phase is terminalProcessing. This is zero accepted
+turns, no new story row, no autosave, no accepted original tab rendering.
+Both seed archive and installed history hashes are unchanged. Do not
+resume or replay this old request.
+
+Elapsed 214.271 s, outer guardian ECHILD, no emergency or deadline.
+Original relay execution closed; daemon settlement and client normal exit
+are not established. A separate controlled readiness-poll behavior case
+reaches this earlier no-DATA refusal. It failed on the original behavior
+before the next candidate change. Raw diagnostics remain private.
