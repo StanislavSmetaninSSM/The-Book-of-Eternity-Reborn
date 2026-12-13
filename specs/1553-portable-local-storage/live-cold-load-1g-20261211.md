@@ -350,3 +350,28 @@ This is live ordinary-console qualification at the old 64 MiB member
 boundary, not a live 512 MiB or 1 GiB active history claim. The previous
 512 MiB+ component evidence remains separate. Browser, QTE, independent
 review, issue-wide acceptance and merge remain outside this checkpoint.
+
+### Linux live control above 512 MiB: accepted state, teardown WIP
+
+A new ordinary Save produced an actual archive from the accepted turn-1
+world with bounded test rows added to its active story. Explicit cold
+Load preserved all 536,873,452 story bytes. The same world issued one
+new signed turn-2 request, the local bridge/relay delivered a newly
+authored GM response, and the original execution exited 0 and drained.
+There was no provider API, replay or validation repair.
+
+Independent readback from the durable game state verified the exact old
+prefix, one 885-byte turn-2 row with the authored narrative, exact story
+digest in the genuine autosave, unchanged input archive, cleared request
+and Ready, and no detached story stage. The console did render a fresh
+player prompt. The daemon logged one canonical-lock contention during an
+idle heartbeat and subsequently resumed publishing heartbeats.
+
+The first observer entered its failure cleanup after the matching story
+became visible but before the still-running post-append autosave and
+player prompt had settled. It sent one Escape; the later genuine player
+prompt is visible in the raw transcript. This run does not qualify the
+normal original-owner teardown. A separate fresh repeat retains the same
+prefix bytes and production runtime but allows 65 seconds in the test
+observer for the player prompt after the matching row. This changes
+neither a game timeout nor the restore/acceptance oracle.
