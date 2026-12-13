@@ -1429,3 +1429,29 @@ close. Ordinary status mutation remains a refusal. Seven PowerShell
 behavior cases and all 22 selected category cases passed. The changed
 client C# and integration fixture match their PDB source checksums.
 These controls do not yet establish acceptance in a fresh Firefox run.
+
+### Fresh Firefox acceptance and independent cold autosave Load
+
+With the readiness-poll handoff fix (8a33b879), a new genuine Firefox
+composer action reached the signed original relay once. The game accepted
+one turn. The 33,557,138-byte prefix retained its exact SHA-256, followed
+by exactly one matching turn 2 record of 807 bytes (33,557,945 bytes
+total). Current request ID and player action match the appended record.
+The original manual archive remained exact. There was one autosave with
+the exact story; relay execution was closed. All three original
+participants (client, daemon, bridge) exited 0 with real EOF and terminal
+restoration. The guardian observed ECHILD and no deadline, emergency
+signal or guardian failure.
+
+This is a game acceptance and closed-runtime pass, not a full original-tab
+proof. The controller exit 1 came after acceptance: Firefox BiDi rejected
+the test driver's optional reload argument `ignoreCache`, so the original
+tab did not produce an accepted-text witness. This does not prove that
+the original tab did or did not render. Overall arm 281.233 s. Do not
+repeat that accepted request to obtain a missing view.
+
+A separately launched Firefox and web host opened a byte-exact copy of
+the single original autosave, using two native trusted UI clicks and
+the ordinary Load path. The committed Load installed all 33,557,945
+accepted story bytes with the same SHA-256 in a clean root. No action
+was submitted during this cold check. No 1 GiB run was attempted.
