@@ -285,3 +285,29 @@ one ordinary console turn on a copy with a deliberately enlarged active JSONL
 through the maintained Linux GM relay, comparing the original request, the
 one accepted row, player prompt, autosave and owned shutdown. No independent
 review, QTE/browser validation, main merge or live large-history turn yet.
+
+## Live active-history gate: ordinary seed and cold preparation, 2026-12-13
+
+On exact runtime source `ddb01f5e`, the maintained Linux NativeLineage
+driver created a disposable world with the ordinary Elyara preset, then
+submitted one real player action through the local bridge and GM relay.
+The authored GM answer and one targeted actor-audit repair each executed
+and drained with exit 0. The repair named an existing Guardian journal
+command; it did not replay the player action or change the scene. The
+client accepted turn 1, stored one story row and a turn-1 autosave, then
+returned the player prompt. One original-owner shutdown joined the exact
+run; all three terminals exited 0 with EOF and restored terminal state.
+The host guardian reaped all owned processes with no deadline or emergency.
+Total wall time: 280.757 seconds. No provider API or model credential.
+
+A copy of that actual world was enlarged with bounded synthetic JSONL
+rows at the old turn number. The ordinary Save producer wrote an archive
+with 67,109,392 exact story bytes; streamed member SHA and source SHA
+matched. In the first cold arm, the tester's non-ANSI capture did not
+support the save picker, so no game action was sent. A separate ANSI PTY
+arm cold-loaded the exact archive and rendered the player prompt, but its
+package had been incorrectly deployed inside the replaced game-session
+directory. Load succeeded; the launcher file no longer existed at bridge
+start. No game action was sent. The repeat uses a clean disposable root
+and an immutable package outside the Load replacement namespace. A
+successful post-Load turn with this enlarged history remains unclaimed.
