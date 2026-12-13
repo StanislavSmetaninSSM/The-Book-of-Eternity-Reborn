@@ -445,3 +445,35 @@ this result does not establish that it was fixed. No production code,
 retry policy or timeout changed. No cached current authority was reused.
 Browser/QTE, Windows, larger active-history thresholds, independent
 review and overall issue acceptance remain separate.
+
+### Active history above 1 GiB: first live arm interrupted by its observer (WIP)
+
+The actual Save producer exported the accepted turn-1 world with bounded
+synthetic history rows, for 1,073,742,020 active story bytes. Explicit
+cold Load verified that exact prefix and returned the player prompt.
+One new signed turn-2 request in the same world reached the maintained
+local bridge and GM relay. The newly authored reply executed and drained
+with exit 0; the daemon observed correlated terminal success. No
+provider API, automatic replay, or repair was used.
+
+The first failure observed by the controller was its own routine
+read-only bridge `status` RPC after dispatch: request at 164.211 s,
+unconfirmed response at 166.719 s under the fixture's 2-second budget
+plus framing allowance. The late response identified a FIFO handshake
+cancellation. The fixture entered cleanup, closed the relay, and sent
+one Escape at 167.422 s while the gameplay client was still settling.
+Only afterward, the daemon's idle heartbeat lost admission before any
+command (no confirmed close), then its error-report status write also
+failed during shutdown. These later errors do not establish a prior
+daemon crash or the cause of the earlier 512 MiB failure. The guardian
+reaped its processes without emergency or deadline; normal original
+stop was not proved. Post-run the original-length story remained and no
+turn-2 autosave existed. This arm does not qualify live acceptance.
+
+Next arm: use a fresh archive and new signed request. Retain original
+bridge observations needed to authorize each actual dispatch, but
+observe the heavy post-dispatch client phase passively; only a newly
+queued relay operation needs a new dispatch observation. Keep terminal,
+request lineage, exact data, autosave, fresh prompt and original stop
+oracles. Do not alter production limits, retry an ambiguous request or
+interpret a delayed status query as a game failure.
