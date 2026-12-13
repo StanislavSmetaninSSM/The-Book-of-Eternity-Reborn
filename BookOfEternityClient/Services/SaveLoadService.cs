@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -750,9 +751,9 @@ public partial class SaveLoadService
             }
 
             var normalizedPath = NormalizeHostArchiveSeparators(entry.Path);
-            // Only opaque top-level lore binaries are qualified for streaming
-            // end to end here. Other files may be buffered by Load preparation
-            // or the first state refresh, so keep their existing admission.
+            // Save and detached extraction stream both opaque lore and writer-named
+            // JSONL histories; Load profiles do not materialize either as a document.
+            // Keep the existing budget for other documents and unqualified paths.
             long? expandedLimit = normalizedPath.Equals(
                     SaveManifestArchivePath,
                     StringComparison.OrdinalIgnoreCase)
@@ -762,8 +763,8 @@ public partial class SaveLoadService
                     StringComparison.OrdinalIgnoreCase)
                     ? budget.MaxSoulStateExpandedBytes
                     : budget.MaxEntryExpandedBytes;
-            var opaqueLoreBinary = IsOpaqueLoreBinary(normalizedPath);
-            if (entry.Length > expandedLimit && !opaqueLoreBinary)
+            var streamedMember = IsOpaqueLoreBinary(normalizedPath) || IsCanonicalStoryArchiveMember(normalizedPath);
+            if (entry.Length > expandedLimit && !streamedMember)
             {
                 throw new InvalidDataException(
                     $"Save archive entry '{entry.Path}' exceeds its trusted expanded-size budget.");
@@ -772,7 +773,7 @@ public partial class SaveLoadService
             // These payloads are streamed through Save, extraction and staged
             // publication, and are not decoded by the Load profile. The total
             // here protects only the remaining unqualified durable namespace.
-            if (!opaqueLoreBinary && !normalizedPath.Equals(
+            if (!streamedMember && !normalizedPath.Equals(
                     SaveManifestArchivePath,
                     StringComparison.OrdinalIgnoreCase) &&
                 !IsEphemeralArchivePath(normalizedPath))
@@ -785,6 +786,26 @@ public partial class SaveLoadService
                 totalExpandedBytes += entry.Length;
             }
         }
+    }
+
+    private static bool IsCanonicalStoryArchiveMember(string path)
+    {
+        if (path is "stories/chaos_sea.jsonl" or "stories/shining_abode.jsonl")
+            return true;
+
+        const string prefix = "stories/mortal_life_";
+        const string suffix = ".jsonl";
+        if (path.Length <= prefix.Length + suffix.Length ||
+            !path.StartsWith(prefix, StringComparison.Ordinal) ||
+            !path.EndsWith(suffix, StringComparison.Ordinal))
+            return false;
+
+        var digits = path.AsSpan(prefix.Length, path.Length - prefix.Length - suffix.Length);
+        foreach (var digit in digits)
+            if (digit is < '0' or > '9') return false;
+        return digits[0] != '0' &&
+            int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var incarnation) &&
+            incarnation > 0;
     }
 
     internal static bool IsOpaqueLoreBinary(string path)

@@ -204,3 +204,17 @@ cleanup and no skips or duplicates; its genuine signed manifest retained
 the exact expected story hashes and existing rollback behavior. Archive
 admission, actual player/GM relay flow with large JSONL, and independent review
 remain unverified by this block.
+
+## Canonical story archive admission (WIP, 2026-12-13)
+
+On the pre-change head an actual ordinary Save wrote exact valid history at
+64 MiB and 64 MiB plus one byte. The first archive listed and loaded; the
+second became invisible and direct Load refused its history on the size
+budget. This change exempts only the exact JSONL names the story writer
+produces from the per-member and aggregate expanded-data budgets. Archive
+structure, raw path validation, length and member digests, detached staging,
+and transactional replacement are unchanged. Noncanonical story names,
+legacy JSON, and existing eagerly read documents retain their budgets.
+No new cache: each archive still requires fresh byte and authority checks.
+This does not claim arbitrary ZIP layouts, live relay, Windows or scalable
+active-story append.

@@ -1123,17 +1123,33 @@ public sealed class SaveLoadServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(2L * 1024 * 1024)]
-    [InlineData(64L * 1024 * 1024 + 1)]
-    [InlineData(512L * 1024 * 1024 + 1)]
-    public async Task GetAvailableSavesAsync_ListsNormalSaveWithHighlyCompressibleMember(long expandedLength)
+    [InlineData(2L * 1024 * 1024, false)]
+    [InlineData(64L * 1024 * 1024 + 1, false)]
+    [InlineData(512L * 1024 * 1024 + 1, false)]
+    [InlineData(64L * 1024 * 1024, true)]
+    [InlineData(64L * 1024 * 1024 + 1, true)]
+    public async Task GetAvailableSavesAsync_ListsNormalSaveWithHighlyCompressibleMember(long expandedLength, bool story)
     {
-        const string relative = "lore/compressible-history-fixture.bin";
+        var relative = story ? StoryService.GetStoryPath("Mortal World", 1) : "lore/compressible-history-fixture.bin";
         const string saveName = "compressible_campaign";
         const string description = "ordinary save list regression";
         var payloadPath = _fs.ResolvePath(relative);
         using (var payload = File.Create(payloadPath))
-            payload.SetLength(expandedLength);
+        {
+            if (story)
+            {
+                const string prefix = "{\"turn\":42,\"narrative\":\"";
+                const string suffix = "\"}\n";
+                var row = Encoding.UTF8.GetBytes(prefix + new string('я', 1024) + suffix);
+                while (expandedLength - payload.Length >= 2 * row.Length)
+                    await payload.WriteAsync(row);
+                var last = prefix + new string('x', (int)(expandedLength - payload.Length) -
+                    prefix.Length - suffix.Length) + suffix;
+                await payload.WriteAsync(Encoding.UTF8.GetBytes(last));
+            }
+            else
+                payload.SetLength(expandedLength);
+        }
         byte[] expectedHash;
         await using (var payload = File.OpenRead(payloadPath))
             expectedHash = await SHA256.HashDataAsync(payload);
@@ -1167,9 +1183,16 @@ public sealed class SaveLoadServiceTests : IDisposable
         Assert.Null(outcome.Failure);
         Assert.False(outcome.NeedsFollowUp);
         Assert.False(outcome.ContinuationBlocked);
-        await using var restored = File.OpenRead(payloadPath);
-        Assert.Equal(expandedLength, restored.Length);
-        Assert.Equal(expectedHash, await SHA256.HashDataAsync(restored));
+        await using (var restored = File.OpenRead(payloadPath))
+        {
+            Assert.Equal(expandedLength, restored.Length);
+            Assert.Equal(expectedHash, await SHA256.HashDataAsync(restored));
+        }
+        if (story)
+        {
+            await freshState.RefreshGameStateAsync();
+            Assert.Equal(42, freshState.CurrentState.TurnNumber);
+        }
     }
 
     [Theory]
@@ -1799,6 +1822,9 @@ public sealed class SaveLoadServiceTests : IDisposable
         foreach (var path in new[]
                  {
                      "config.json", "./CONFIG.JSON", "stories/current.jsonl",
+                     "stories/mortal_life_0.jsonl", "stories/mortal_life_01.jsonl",
+                     "stories/mortal_life_2147483648.jsonl", "stories/nested/chaos_sea.jsonl",
+                     "stories/mortal_life_1.json", "stories/CHAOS_SEA.jsonl",
                      AfterlifeEntityProfileState.StatePath, ShiningAbodeState.StatePath,
                      "lore/document.json", "lore/subdir/large.bin", "lore/../large.bin"
                  })
@@ -1813,6 +1839,16 @@ public sealed class SaveLoadServiceTests : IDisposable
         // Opaque streamed files do not consume the allowance for eager inputs.
         aggregateExact.Add(new("lore/large.bin", IsDirectory: false,
             Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
+        foreach (var story in new[]
+                 {
+                     StoryService.GetStoryPath("Mortal World", 1),
+                     StoryService.GetStoryPath("Chaos Sea", 0),
+                     StoryService.GetStoryPath("Shining Abode", 0)
+                 })
+        {
+            aggregateExact.Add(new(story, IsDirectory: false,
+                Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
+        }
         SaveLoadService.ValidateTrustedArchiveBudget(aggregateExact);
 
         aggregateExact.Add(
