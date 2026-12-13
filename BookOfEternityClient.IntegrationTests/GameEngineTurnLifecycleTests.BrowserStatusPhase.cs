@@ -458,6 +458,16 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.Equal(staged.Binding.ActionId, marker["actionId"]!.GetValue<string>());
         Assert.Equal(staged.Binding.Generation, marker["generation"]!.GetValue<string>());
         Assert.Null(refusal["publicationDisposition"]);
+        Assert.Equal(requestPath, marker["memberPath"]!.GetValue<string>());
+        var (readyRefusal, _) = await SnapshotAsync(readyPath);
+        var readySequence = sequence;
+        Assert.False(readyRefusal["ok"]!.GetValue<bool>());
+        Assert.True(readyRefusal["daemonReadRefused"]!.GetValue<bool>());
+        Assert.Null(readyRefusal["publicationDisposition"]);
+        var readyMarker = readyRefusal["terminalProcessingHandoff"]!;
+        Assert.Equal(staged.Binding.ActionId, readyMarker["actionId"]!.GetValue<string>());
+        Assert.Equal(staged.Binding.Generation, readyMarker["generation"]!.GetValue<string>());
+        Assert.Equal(readyPath, readyMarker["memberPath"]!.GetValue<string>());
 
         var write = await WriteBrowserHeartbeatFrameAsync(daemon, ++sequence, PriorBrowserDaemonStatus, token);
         var writeSequence = sequence;
@@ -476,6 +486,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.Equal(0, daemon.ExitCode);
         var diagnostic = await errors.WaitAsync(token);
         AssertTypedDaemonRefusal(diagnostic, "command", readSequence);
+        AssertTypedDaemonRefusal(diagnostic, "command", readySequence);
         AssertTypedDaemonRefusal(diagnostic, "command", writeSequence);
         Assert.Equal(originalSignal, await File.ReadAllBytesAsync(files.ResolvePath(readyPath), token));
         Assert.Equal(originalRequest, await File.ReadAllBytesAsync(files.ResolvePath(requestPath), token));

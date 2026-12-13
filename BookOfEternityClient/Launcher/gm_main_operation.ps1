@@ -235,7 +235,9 @@ function Send-GmOperationCommand {
             if($Command.action -ceq 'daemon-request-end' -and !$Context.publicationUncertain -and
                 $null -eq $reply.publicationDisposition -and $reply.blockedByPriorUncertainty -is [bool] -and
                 !$reply.blockedByPriorUncertainty -and $null -ne $Context.originalClose -and
-                $handoff -is [pscustomobject] -and @($handoff.PSObject.Properties).Count -eq 2 -and
+                $handoff -is [pscustomobject] -and @($handoff.PSObject.Properties).Count -eq 3 -and
+                $handoff.memberPath -is [string] -and
+                $handoff.memberPath -cin @('input/turn_request.json','ready/turn_complete.json','ready/turn_error.json') -and
                 $handoff.actionId -is [string] -and $handoff.actionId -cmatch '^[0-9a-f]{32}$' -and
                 $handoff.generation -is [string] -and $handoff.generation -cmatch '^[0-9a-f]{32}$' -and
                 $handoff.generation -ceq $Context.originalClose.identity.generationId) {

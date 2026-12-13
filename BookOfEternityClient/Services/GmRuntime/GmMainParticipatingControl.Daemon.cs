@@ -71,11 +71,12 @@ internal static partial class GmMainParticipatingControl
                             catch (Exception failure)
                             {
                                 result.ReadRefused = true;
-                                if (request.Paths is ["input/turn_request.json"] &&
+                                if (request.Paths is [var memberPath] &&
+                                    memberPath is ("input/turn_request.json" or "ready/turn_complete.json" or "ready/turn_error.json") &&
                                     request.DigestPaths.Length == 0 && request.Trees.Length == 0 &&
                                     request.Expected.Count == 0 &&
                                     files.ObserveTerminalProcessingRefusal(failure) is { } handoff)
-                                    result.TerminalProcessingRefusal = handoff;
+                                    result.TerminalProcessingRefusal = (handoff.ActionId, handoff.Generation, memberPath);
                                 throw;
                             }
                         }

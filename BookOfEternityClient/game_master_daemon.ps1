@@ -5957,7 +5957,7 @@ function Process-QteEffectResolutionRequestCore {
 }
 
 function Test-GmTerminalProcessingHandoff {
-    param($Failure,$PendingSnapshot,$TerminalSignal)
+    param($Failure,$PendingSnapshot,$TerminalSignal,[bool]$PollingTerminalAfterDispatch)
     $context=$global:BoeMainOperationContext
     $handoff=$Failure.Exception.Data['GmTerminalProcessingHandoff']
     $request=$PendingSnapshot.Request
@@ -5965,7 +5965,11 @@ function Test-GmTerminalProcessingHandoff {
         !$context.originalClose -or !(Test-GmDaemonReadFailure $Failure) -or
         $handoff.actionId -cnotmatch '^[0-9a-f]{32}$' -or $handoff.generation -cnotmatch '^[0-9a-f]{32}$' -or
         $handoff.actionId -cne $request.requestId -or $handoff.generation -cne $PendingSnapshot.Observation.generation -or
-        $handoff.generation -cne $context.originalClose.identity.generationId -or
+        $handoff.generation -cne $context.originalClose.identity.generationId) { return $false }
+
+    if ($PollingTerminalAfterDispatch) {
+        if ($handoff.memberPath -cnotin @('ready/turn_complete.json','ready/turn_error.json')) { return $false }
+    } elseif ($handoff.memberPath -cne 'input/turn_request.json' -or
         $TerminalSignal.Kind -cne 'success' -or $TerminalSignal.Signal.status -cne 'success' -or
         $TerminalSignal.Signal.requestId -cne $request.requestId -or
         $TerminalSignal.Signal.sessionId -cne $request.sessionId -or
@@ -6029,6 +6033,7 @@ function Process-TurnCore {
     $turnProcessingStarted = $false
     $primaryDaemonReadFailure = $null
     $checkingPostTerminalSource = $false
+    $pollingTerminalAfterDispatch = $false
     $clientOwnsTerminalHandoff = $false
 
     try {
@@ -6179,7 +6184,9 @@ function Process-TurnCore {
                 break
             }
 
+            $pollingTerminalAfterDispatch = $dispatchDiagnostics.Status -ceq 'sent'
             $terminalSignal = Get-CorrelatedTerminalSignal -TurnRequest $turnRequest -CompletionPath $completionPath -ErrorPath $errorPath
+            $pollingTerminalAfterDispatch = $false
             $checkingPostTerminalSource = $true
             if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash) -and
                 ($null -eq $terminalSignal -or (Test-GmDaemonPath $RequestPath))) { return }
@@ -6397,8 +6404,8 @@ function Process-TurnCore {
     catch {
         if (Test-GmDaemonReadFailure $_) {
             $primaryDaemonReadFailure = $_
-            if ($checkingPostTerminalSource) {
-                $clientOwnsTerminalHandoff = Test-GmTerminalProcessingHandoff $_ $pendingSnapshot $terminalSignal
+            if ($checkingPostTerminalSource -or $pollingTerminalAfterDispatch) {
+                $clientOwnsTerminalHandoff = Test-GmTerminalProcessingHandoff $_ $pendingSnapshot $terminalSignal $pollingTerminalAfterDispatch
             }
         }
         Assert-GmNotDaemonReadFailure $_

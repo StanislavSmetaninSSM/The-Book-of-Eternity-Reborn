@@ -139,7 +139,7 @@ internal static partial class GmMainParticipatingControl
                     fields["daemonReadRefused"]=result.ReadRefused;
                     if (!blockedByPriorUncertainty && result.Publication == null && result.TerminalProcessingRefusal is { } handoff &&
                         originalProjection?.Identity.GenerationId == handoff.Generation)
-                        fields["terminalProcessingHandoff"] = new { actionId = handoff.ActionId, generation = handoff.Generation };
+                        fields["terminalProcessingHandoff"] = new { actionId = handoff.ActionId, generation = handoff.Generation, memberPath = handoff.MemberPath };
                     await MainOperationReader.WriteAsync(output,fields,CancellationToken.None);
                 }
                 }
@@ -184,7 +184,7 @@ internal static partial class GmMainParticipatingControl
         internal TrustedLocalPublicationOutcome? Publication;
         internal Exception? Failure;
         internal bool ReadRefused;
-        internal (string ActionId, string Generation)? TerminalProcessingRefusal;
+        internal (string ActionId, string Generation, string MemberPath)? TerminalProcessingRefusal;
         internal Dictionary<string,object?>? Fields;
     }
 

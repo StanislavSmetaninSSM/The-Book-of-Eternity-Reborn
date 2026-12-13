@@ -1408,3 +1408,24 @@ Original relay execution closed; daemon settlement and client normal exit
 are not established. A separate controlled readiness-poll behavior case
 reaches this earlier no-DATA refusal. It failed on the original behavior
 before the next candidate change. Raw diagnostics remain private.
+
+### Controlled earlier readiness-poll handoff
+
+The separate daemon behavior case with an already sent original request
+and a refusal while polling ready evidence was RED on the previous
+source-recheck fix: it propagated the read error and attempted one
+follow-up status write. The new restricted case allows the stock
+post-dispatch readiness poll to yield on the exact client-owned
+terminal-processing refusal of either ready member. It carries no read
+DATA or terminal outcome. Other paths, unbound action/generation, lost
+or changed owner, and unconfirmed original close do not yield. A
+successful terminal read remains required before treating the original
+response as a terminal signal; this case does not mark acceptance.
+
+The actual GameEngine/helper test now checks both the ordinary prompt
+snapshot and ready-member snapshot after the terminal claim, with exact
+member path/action/generation and the same positively observed Failed
+close. Ordinary status mutation remains a refusal. Seven PowerShell
+behavior cases and all 22 selected category cases passed. The changed
+client C# and integration fixture match their PDB source checksums.
+These controls do not yet establish acceptance in a fresh Firefox run.

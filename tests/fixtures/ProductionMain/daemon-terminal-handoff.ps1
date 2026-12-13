@@ -1,4 +1,4 @@
-param([string]$RepoRoot,[ValidateSet('matched','wrong-action','wrong-generation','changed-owner','unconfirmed')][string]$Scenario)
+param([string]$RepoRoot,[ValidateSet('matched','wrong-action','wrong-generation','changed-owner','unconfirmed','ready-matched','ready-wrong-action')][string]$Scenario)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $RepoRoot 'BookOfEternityClient/Launcher/gm_main_operation.ps1')
 $tokens=$null; $errors=$null
@@ -16,6 +16,9 @@ $wrong='9884b9a1a95948c1ad050adaa82bdd729'
 $script:TurnCount=0
 $script:statusWrites=0
 $script:attempts=0
+$script:terminalPolls=0
+$script:ReadyRace=$Scenario.StartsWith('ready-')
+$TurnTimeout=300
 $script:Identity=[pscustomobject]@{
     rootKey='/owned/game';backend=2;epoch=1;generationId=$generation
     runId='c82cd273724746b0acf7bbfb7dd0f98a';hostInstanceId='084099cb37f04a499d1aa29dd2d02ded';bootId='test-boot'
@@ -41,16 +44,30 @@ function Write-GmExperienceLessons {}
 function Get-GmExperiencePromptDigest {}
 function Get-FirstMortalBootstrapPrompt {}
 function New-GmDispatchDiagnostics { param($Status) return [pscustomobject]@{Status=$Status} }
-function Get-CorrelatedTerminalSignal {
-    return [pscustomobject]@{Kind='success';Signal=[pscustomobject]@{status='success';requestId=$action;sessionId='world';turnNumber=2}}
-}
-function Test-GmPromptSourceCurrent {
+function Dispatch-WithRetry { return [pscustomobject]@{Status='sent'} }
+function Test-GmPromptDispatchPaused { return $false }
+function New-GmOutputWithoutTerminalWatchState { return @{} }
+function Throw-EligibleHandoff([string]$MemberPath) {
     $script:attempts++
     $failure=New-GmDaemonReadFailure 'Original admitted daemon read refused.' $null
     $failure.Data['GmTerminalProcessingHandoff']=[pscustomobject]@{
-        actionId=$(if($Scenario -ceq 'wrong-action'){$wrong}else{$action});generation=$(if($Scenario -ceq 'wrong-generation'){$wrong}else{$generation})
+        actionId=$(if($Scenario -in @('wrong-action','ready-wrong-action')){$wrong}else{$action})
+        generation=$(if($Scenario -ceq 'wrong-generation'){$wrong}else{$generation})
+        memberPath=$MemberPath
     }
     throw $failure
+}
+function Get-CorrelatedTerminalSignal {
+    if($script:ReadyRace){
+        $script:terminalPolls++
+        if($script:terminalPolls -eq 1){return $null}
+        Throw-EligibleHandoff 'ready/turn_complete.json'
+    }
+    return [pscustomobject]@{Kind='success';Signal=[pscustomobject]@{status='success';requestId=$action;sessionId='world';turnNumber=2}}
+}
+function Test-GmPromptSourceCurrent {
+    if($script:ReadyRace){return $true}
+    Throw-EligibleHandoff 'input/turn_request.json'
 }
 function Write-DaemonStatus { $script:statusWrites++ }
 function Write-GmTrajectoryRecord { throw 'No accepted trajectory may be manufactured.' }
@@ -79,7 +96,7 @@ $failure=$null
 try { Process-Turn -RequestPath "$GameSessionPath/input/turn_request.json" }
 catch { $failure=$_ }
 if($script:attempts -ne 1 -or $script:IsProcessing){throw "Controlled handoff was not reached exactly once: $failure"}
-if($Scenario -ceq 'matched') {
+if($Scenario -in @('matched','ready-matched')) {
     if($failure -or $script:statusWrites -ne 0){throw "Same-action positively closed handoff did not yield: $failure; status writes $script:statusWrites"}
 } elseif(!$failure -or !(Test-GmDaemonReadFailure $failure)) {
     throw "Wrong or unconfirmed ownership was consumed as a known handoff: $Scenario"
