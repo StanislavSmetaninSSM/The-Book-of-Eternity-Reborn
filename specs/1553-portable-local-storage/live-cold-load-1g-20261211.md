@@ -477,3 +477,49 @@ queued relay operation needs a new dispatch observation. Keep terminal,
 request lineage, exact data, autosave, fresh prompt and original stop
 oracles. Do not alter production limits, retry an ambiguous request or
 interpret a delayed status query as a game failure.
+
+### Passive repeat above 1 GiB: actual post-Ready daemon blocker (WIP)
+
+A second fresh cold archive retained the exact 1,073,742,020-byte active
+prefix (SHA-256 `ebdaab14f50826a7ec04d6950c3436f30e9cd2fdd7bff96f18eaa69a59342493`).
+The real console loaded it, returned the initial prompt, and sent one
+distinct signed next request in the same world. The maintained local
+bridge and relay executed a newly authored response and drained with
+exit 0. There was no repair, replay, or provider API. After the original
+dispatch was joined, the fixture did not poll bridge status while
+awaiting the client. The daemon again observed correlated terminal
+success, with repair status temporarily unknown.
+
+Unlike the first 1 GiB arm, this one produced a real daemon failure
+**before** fixture cleanup. The first failed observation was existing
+PowerShell reply wait at sequence 752 (`daemon-request-end`, no original
+close observed), 10 seconds after terminal success was logged. The
+C# failure at that same sequence is `CanonicalLockContention` inside
+ordinary `DaemonExchange.SnapshotAsync`, while acquiring its original
+physical canonical read-quiescence lock, before the snapshot could read
+its data. This was not the idle heartbeat, fixed post-Ready repair-marker
+probe, input paste limit, or observer status RPC. The helper recorded
+the typed contention shortly after the caller's reply wait expired.
+The post-turn status write in `Process-TurnCore` then failed on the
+already-lost enclosing operation, masking the initial reply message in
+the high-level log. The independent main-loop recovery status attempt
+failed too. No request or operation is safe to replay from this state.
+
+After cleanup, a streamed comparison still matched the entire old
+prefix and found **no appended row**; no turn-2 autosave was produced
+and only the initial player prompt was observed. Reload therefore did
+not run. The guardian reaped all owned processes with no emergency or
+deadline; normal logical stop was not proved. Driver wall time was
+194.196 s. This is a blocked live test, not a completed acceptance.
+
+Next: isolate the exact post-Ready ordinary snapshot caller and verify
+a cheap original-owner contention RED around that path. The current
+call chain points to post-Ready trajectory collection before the
+turn-finished status; the command trace proves the snapshot type and
+physical acquisition failure, not the exact requested file or holder.
+Keep uncertain outcomes absorbing. A possible correction is to defer
+only a genuinely optional observation after a proven no-read/no-write
+admission refusal, preserving primary failure reporting and the existing
+repair and terminal guards; do not turn unrelated errors into deferrals
+or raise timeouts. No production code or cache lifetime changed in
+either attempt. Current authority cannot be reused across observations.
