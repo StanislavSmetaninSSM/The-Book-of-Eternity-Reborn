@@ -716,3 +716,35 @@ decoded equality, same-length tamper and client-owned story inventory;
 do not skip existing control data source/fence behavior or QTE/joint
 append witness handling. No causal stack link or fix for this remaining
 pre-append allocation is claimed at this checkpoint.
+
+### Ordinary signed history hash projection (WIP)
+
+At parent `3720677e250524be2f256068ebe06d490d5f4686`, a targeted
+Linux RED exercised the real signed ClientOwnedControlFiles phase
+and its fresh source fence. A 16,783,363-byte UTF-8 BOM story was
+opened twice and passed the original content/authority assertions,
+but the full phase allocated 243,442,952 managed bytes and failed
+the allocation regression. Official `core-control-game-state-data`
+executed 15 cases (14 passed, the new allocation case failed, no skips
+or duplicates; cleanup complete). Allocation scope includes the
+source service and the exit fence, not just the decoder.
+
+This WIP gives the existing ordinary implicit SourceDataOperation an
+independent immutable fingerprint DATA shape keyed by exact path, async
+history projection family and implicit public reader, under its original
+lease, root-version/segment and current generation. First observation
+hashes file bytes and BOM-aware decoded text in one opening. The original
+fresh exit reopens, hashes exact bytes only, checks extent/absence and
+opened-handle timestamp, and still verifies the original generation.
+There is no cross-phase reuse, stored verdict or authority; original
+mutation, fault, and closing invalidation remain in force. The signed
+manifest comparison is still SHA-256 over decoded text re-encoded to UTF-8,
+not SHA-256 over on-disk bytes. Browser, QTE and joint routes retain their
+old readers for this checkpoint. No save-size or timeout changes.
+
+Targeted GREEN (including same-time raw drift with equal decoded text
+and empty-versus-missing) and shared DATA controls are running. Repeat
+the real Linux 1 GiB cold Load, local relay reply, accepted row, autosave,
+second cold Load and original teardown only after this gate. Independent
+review is pending. No live 1 GiB acceptance, general browser/QTE/Windows
+qualification, or merge is claimed.

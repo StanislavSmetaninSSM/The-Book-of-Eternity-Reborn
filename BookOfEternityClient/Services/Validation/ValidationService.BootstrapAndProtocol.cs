@@ -697,8 +697,18 @@ public partial class ValidationService
             if (!IsClientOwnedHistoryValidationPath(baselinePath) || baselinePath == acceptedStoryAppend?.StoryPath || baselinePath == jointStoryProof?.StoryPath)
                 continue;
 
-            var currentContent = await _fs.ReadFileAsync(baselinePath);
-            var actualHash = currentContent == null ? string.Empty : ComputeSha256(currentContent);
+            string actualHash;
+            if (acceptedStoryAppend is null && jointStoryProof is null &&
+                validatedManifest.BrowserActionId is null && validatedManifest.BrowserSessionGeneration is null &&
+                validatedManifest.BrowserOriginalMainCondition is null)
+            {
+                actualHash = await _fs.ReadClientOwnedHistoryDigestAsync(baselinePath) ?? string.Empty;
+            }
+            else
+            {
+                var currentContent = await _fs.ReadFileAsync(baselinePath);
+                actualHash = currentContent == null ? string.Empty : ComputeSha256(currentContent);
+            }
             if (string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
                 continue;
 

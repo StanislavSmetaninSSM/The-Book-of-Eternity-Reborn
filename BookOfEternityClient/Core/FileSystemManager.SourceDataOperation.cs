@@ -131,6 +131,8 @@ public partial class FileSystemManager
         private readonly ValidationOperation _operation = new DefaultOperationValidationService().BeginOperation();
         private static readonly OperationComputation<CanonicalFileReadSnapshot?> Snapshot = new(
             "Operation.FileSnapshot", 1, value => value == null ? null : new((byte[])value.Content.Clone(), value.LastWriteTimeUtc));
+        private static readonly OperationComputation<OrdinaryHistoryFingerprint?> HistoryFingerprint = new(
+            "Operation.OrdinaryHistoryFingerprint", 1, static value => value);
         private readonly object _gate = new();
         private readonly Dictionary<(string Path, ValidationSnapshotFamily Family, bool Explicit), SourceKey> _keys = new();
         private readonly Dictionary<(string Path, bool Async), SourceKey> _declaredRoutes = new();
@@ -672,23 +674,32 @@ public partial class FileSystemManager
         /// <returns>
         /// Detached source bytes and timestamp, or observed absence.
         /// </returns>
-        internal async Task<CanonicalFileReadSnapshot?> ReadAsync(string path, ValidationSnapshotFamily family,
-            CanonicalWriteLease? declared, CancellationToken token)
+        internal Task<CanonicalFileReadSnapshot?> ReadAsync(string path, ValidationSnapshotFamily family,
+            CanonicalWriteLease? declared, CancellationToken token) => ReadAsyncCore(path, family, declared, Snapshot,
+                (ct, batch) => _files.ReadValidationSourceAsync(path, family, declared, ct, batch), token);
+
+        /// <summary>Uses a separate immutable DATA shape for an ordinary implicit history check.</summary>
+        internal Task<OrdinaryHistoryFingerprint?> ReadHistoryFingerprintAsync(string path, CancellationToken token) =>
+            ReadAsyncCore(path, ValidationSnapshotFamily.OrdinaryHistoryDigestAsync, null, HistoryFingerprint,
+                (ct, batch) => _files.ReadOrdinaryHistoryFingerprintAsync(path, ct, batch, decode: true), token);
+
+        private async Task<T> ReadAsyncCore<T>(string path, ValidationSnapshotFamily family, CanonicalWriteLease? declared,
+            OperationComputation<T> computation, Func<CancellationToken, SourceValidationBatch?, Task<T>> read, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            if (!EnterRead(declared)) return await _files.ReadValidationSourceAsync(path, family, declared, token);
+            if (!EnterRead(declared)) return await read(token, null);
             try
             {
                 using var request = _files.MeasureOperation("OperationFileData.RequestAsync");
                 await BindGenerationAsync(token);
                 var computed = false;
-                var value = await _operation.GetOrComputeAsync(Snapshot, Key(path, family, declared), [this], async ct =>
+                var value = await _operation.GetOrComputeAsync(computation, Key(path, family, declared), [this], async ct =>
                 {
                     computed = true;
                     using var source = _files.MeasureOperation("OperationFileData.SourceAsync");
                     if (SourceReadBarrierForTests is { } barrier) await barrier.WaitAsync(ct);
                     using var batch = BeginDirectoryBatch();
-                    return await _files.ReadValidationSourceAsync(path, family, declared, ct, batch);
+                    return await read(ct, batch);
                 }, token);
                 if (!computed) { using var reuse = _files.MeasureOperation("OperationFileData.ReuseAsync"); }
                 RequireOpen();
@@ -757,6 +768,18 @@ public partial class FileSystemManager
                     foreach (var key in _touched)
                     {
                         // A missing expected cache entry is a refusal, never a newly observed baseline.
+                        if (key.Family == ValidationSnapshotFamily.OrdinaryHistoryDigestAsync)
+                        {
+                            var original = await _operation.GetOrComputeAsync(HistoryFingerprint, key, [this], _ =>
+                                throw new InvalidOperationException("Expected history DATA was retired before its fence."));
+                            using var historySource = _files.MeasureOperation("OperationFileData.FreshSource");
+                            var current = await _files.ReadOrdinaryHistoryFingerprintAsync(
+                                key.Path, CancellationToken.None, batch, decode: false);
+                            if (current != (original is null ? null : original with { DecodedHash = null }))
+                                throw new InvalidDataException("Operation source changed: " + key.Path);
+                            continue;
+                        }
+
                         var expected = await _operation.GetOrComputeAsync(Snapshot, key, [this], _ =>
                             throw new InvalidOperationException("Expected source DATA was retired before its fence."));
                         using var source = _files.MeasureOperation("OperationFileData.FreshSource");

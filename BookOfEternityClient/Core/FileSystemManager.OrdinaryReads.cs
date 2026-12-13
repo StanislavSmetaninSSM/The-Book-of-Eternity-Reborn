@@ -351,23 +351,78 @@ public partial class FileSystemManager
             static async (owner, stream, scope, path, expectedPath, token, batch) =>
             {
                 var length = stream.Length;
-                using var reader = new StreamReader(stream, Encoding.UTF8,
-                    detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
-                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                var encoder = Encoding.UTF8.GetEncoder();
-                var chars = new char[8192];
-                var bytes = new byte[Encoding.UTF8.GetMaxByteCount(chars.Length)];
-                int count;
-                while ((count = await reader.ReadAsync(chars.AsMemory(), token)) != 0)
-                    hash.AppendData(bytes, 0, encoder.GetBytes(chars.AsSpan(0, count), bytes, flush: false));
-
-                // A surrogate pair may straddle char buffers; flush only at EOF.
-                hash.AppendData(bytes, 0, encoder.GetBytes(ReadOnlySpan<char>.Empty, bytes, flush: true));
+                var digest = await HashDecodedTextAsync(stream, token);
                 if (stream.Position != length || stream.Length != length)
                     throw new InvalidDataException("Ordinary file extent changed during text hashing.");
                 owner.CompleteOrdinaryRead(scope, path, expectedPath, batch);
-                return (Convert.ToHexString(hash.GetHashAndReset()), length);
+                return (digest, length);
             });
+
+    private static async Task<string> HashDecodedTextAsync(Stream stream, CancellationToken token)
+    {
+        using var reader = new StreamReader(stream, Encoding.UTF8,
+            detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var encoder = Encoding.UTF8.GetEncoder();
+        var chars = new char[8192];
+        var bytes = new byte[Encoding.UTF8.GetMaxByteCount(chars.Length)];
+        int count;
+        while ((count = await reader.ReadAsync(chars.AsMemory(), token)) != 0)
+            hash.AppendData(bytes, 0, encoder.GetBytes(chars.AsSpan(0, count), bytes, flush: false));
+
+        // A surrogate pair may straddle char buffers; flush only at EOF.
+        hash.AppendData(bytes, 0, encoder.GetBytes(ReadOnlySpan<char>.Empty, bytes, flush: true));
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    // The validation verdict uses decoded text; the original phase's fresh
+    // source fence still witnesses the full byte image and timestamp.
+    internal sealed record OrdinaryHistoryFingerprint(string RawHash, DateTime LastWriteTimeUtc, long Length, string? DecodedHash);
+
+    private Task<OrdinaryHistoryFingerprint?> ReadOrdinaryHistoryFingerprintAsync(string relativePath,
+        CancellationToken token, SourceValidationBatch? batch, bool decode) =>
+        ReadOrdinaryFileProjectionUncachedAsync(
+            relativePath, token, lease: null, batch, observation: null,
+            async (owner, stream, scope, path, expectedPath, cancellationToken, readBatch) =>
+            {
+                var timestamp = File.GetLastWriteTimeUtc(stream.SafeFileHandle);
+                var length = stream.Length;
+                string raw;
+                string? decoded = null;
+                if (decode)
+                {
+                    // Hash the exact opened bytes before BOM detection/decoding, without a second open.
+                    using var hash = SHA256.Create();
+                    using var hashingStream = new CryptoStream(stream, hash, CryptoStreamMode.Read, leaveOpen: true);
+                    decoded = await HashDecodedTextAsync(hashingStream, cancellationToken);
+                    raw = Convert.ToHexString(hash.Hash!);
+                }
+                else
+                    raw = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken));
+
+                if (stream.Position != length || stream.Length != length)
+                    throw new InvalidDataException("Ordinary file extent changed during history hashing.");
+                owner.CompleteOrdinaryRead(scope, path, expectedPath, readBatch);
+                return (new OrdinaryHistoryFingerprint(raw, timestamp, length, decoded), length);
+            });
+
+    /// <summary>
+    /// Reads a signed history digest through the active ordinary control phase.
+    /// Every other route retains the original public text observation.
+    /// </summary>
+    internal async Task<string?> ReadClientOwnedHistoryDigestAsync(string relativePath)
+    {
+        if (ValidationReuseSuppression.Value == 0 && _validationReadSet.Value == null &&
+            !HasBrowserOriginalOperation && _gameStateDataReadLease.Value != null &&
+            _sourceDataOperation.Value is { IsSuspended: false } operation)
+        {
+            return (await ReadPublicOrdinaryProjectionAsync(relativePath, CancellationToken.None,
+                () => operation.ReadHistoryFingerprintAsync(relativePath, CancellationToken.None)))?.DecodedHash;
+        }
+
+        var text = await ReadFileAsync(relativePath);
+        return text is null ? null : PendingTurnSnapshotAuthority.ComputeSha256(text);
+    }
 
     private async Task<T?> ReadPublicOrdinaryProjectionAsync<T>(
         string relativePath, CancellationToken token, Func<Task<T?>> read) where T : class

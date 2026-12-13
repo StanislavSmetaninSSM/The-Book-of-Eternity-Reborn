@@ -129,7 +129,7 @@ public partial class FileSystemManager
     /// <summary>
     /// Selects the original reader contract independently of path spelling and explicit lease mode.
     /// </summary>
-    internal enum ValidationSnapshotFamily { OrdinarySync, OrdinaryAsync, ProtectedSync, ProtectedAsync }
+    internal enum ValidationSnapshotFamily { OrdinarySync, OrdinaryAsync, ProtectedSync, ProtectedAsync, OrdinaryHistoryDigestAsync }
 
     /// <summary>
     /// Reports whether this operation may reuse already parsed current source DATA.

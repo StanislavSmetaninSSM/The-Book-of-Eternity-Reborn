@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "core-control-game-state-data",
+      "reason": "Actual signed history digest acceptance and refusal, ordinary phase allocations, byte drift under unchanged decoded text and timestamp, and adjacent control and realm behavior.",
+      "contracts": ["#1553 ordinary client-owned history control validation"]
+    },
+    {
+      "category": "core-game-state-data-reuse",
+      "reason": "Preserve original implicit phase eligibility, source dependency and generation fences for ordinary DATA.",
+      "contracts": ["Selected GameState source lifetime"]
+    },
+    {
+      "category": "core-operation-source-data",
+      "reason": "Preserve the shared source-operation read and fence behavior after adding a separate fingerprint DATA shape.",
+      "contracts": ["Original operation DATA and fresh verification"]
+    }
+  ]
+}
