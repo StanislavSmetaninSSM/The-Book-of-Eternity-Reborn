@@ -1326,3 +1326,33 @@ without running recovery or changing retained evidence. Six other strict
 refusals have no walk. All 14 focused Linux integration cases passed,
 with owned-tree cleanup and exact PDB/source pins for the affected code
 and fixture. This control is not a live browser acceptance.
+
+### Fresh short Firefox turn reached original relay execution
+
+On the journal-free inventory change, a fresh original Firefox tab loaded the
+33,557,138-byte seed and submitted one new turn 2. The controller observed
+delivery to the signed original relay, and the local authored response was
+published once for that exact request. The relay child executed it with exit
+0, child exited, and I/O drained; the resulting turn-complete signal reported
+success for the same request. No external provider call, readiness override,
+or old pending request replay was used.
+
+The original daemon then failed during its post-signal source recheck
+(`Process-TurnCore` / `Test-GmPromptSourceCurrent`). On the same original
+helper, the `daemon-request-end` snapshot command was refused before
+recovery under the browser phase guard. Its attempted status write also
+received an original phase refusal. A subsequent ordinary admission for
+error/status handling failed; the daemon exited 1. The retained browser
+state is `terminalProcessing`; this shows where the handoff stopped,
+not a successful client finalization. No story row, autosave, accepted text
+in the original tab, or subsequent cold load was observed. Original archive
+and installed history hashes remain unchanged. Do not replay this request.
+
+Elapsed 214.866 s, exit 1. Original bridge exit 0, EOF and termios
+restoration were observed; relay closed. The controller attempted one
+cleanup cancellation after the daemon exit. Client normal exit/EOF and
+daemon terminal settlement were not verified. The outer guardian reached
+ECHILD without emergency signals or a deadline. The exact controlled next
+step is the original daemon's read/status behavior at the
+correlated-terminal to client-processing boundary, separately from the
+already reproduced inventory and journal cases. Raw diagnostics are private.
