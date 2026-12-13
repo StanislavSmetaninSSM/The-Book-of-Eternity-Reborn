@@ -100,7 +100,7 @@ public partial class FileSystemManager
         {
             if (root != null)
             {
-                try { DeleteRuntimeStagingRoot(area, root); }
+                try { new TrustedLocalFileScope([root]).DeleteOwnedTree(root); }
                 catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException or InvalidDataException)
                 {
                     // Once the journal is published it owns both images. An

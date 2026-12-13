@@ -253,3 +253,9 @@ Baseline at 2ddb7f66: actual StoryService append preserved the exact
 but allocated 311,792,424 managed bytes (830 ms). The regression fails on
 allocation, not on row correctness. Streamed candidate and reached rollback
 case are WIP until verified; no normal or live acceptance inferred.
+
+The first streamed candidate proved exact bytes and bounded allocation but
+left its private copy on Linux. The descriptor-oriented runtime directory
+deletion helper called a Windows-only native entry path; use the existing
+owned local staging-tree cleanup used by Save preparation instead. This is
+an ordinary cleanup correction, not a change to committed journal recovery.
