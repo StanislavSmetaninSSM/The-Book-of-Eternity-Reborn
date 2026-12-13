@@ -375,3 +375,38 @@ normal original-owner teardown. A separate fresh repeat retains the same
 prefix bytes and production runtime but allows 65 seconds in the test
 observer for the player prompt after the matching row. This changes
 neither a game timeout nor the restore/acceptance oracle.
+
+### Equal-size repeat: daemon recovery blocker (WIP)
+
+The second attempt used the same exact 536,873,452-byte prefix, a fresh
+cold archive, a distinct real player action and a new authored GM
+response, with only the off-tree observer's prompt wait extended. Cold
+Load, same-world next request, original relay submission, worker
+exit/drain, matching Ready and exact data checks passed. A separate
+readback verified the unchanged real turn-1 row at the head of the
+prefix, one 822-byte new turn-2 row with the executed narrative, the same
+story SHA-256 in the genuine autosave, and an unchanged input archive.
+Request, Ready, rollback copies and detached story stage were absent
+afterward. No repair or ordinary replay was sent.
+
+**The repeat did not pass the full live gate.** Before the fresh player
+prompt, the daemon logged `Original daemon request or reply unavailable;
+no replay`, followed by `IOException; original-connection; AcquireAsync`
+when reporting main-loop recovery. The daemon exited 1 and the console
+rendered an error pause instead of the fresh prompt. The owned fixture
+recorded one genuine player action, stopped the relay, and the guardian
+drained the process tree with one emergency signal; normal scoped
+teardown was not demonstrated. The already-published row and autosave
+were not rolled back. Driver wall time 225.021 s includes this failed
+settlement; do not compare it as throughput.
+
+The two arms differ: the first had an independently visible player
+prompt but its observer began cleanup before that prompt; the repeat hit
+a real daemon admission failure even with the longer observer wait. This
+is not a fixed save-size refusal and not evidence that a longer game
+timeout or replay would fix it. Next isolate the first failing daemon
+operation under the existing original-owner diagnostics, distinguishing
+idle heartbeat, request/repair/terminal observation and error-status
+reporting. Preserve unknown outcomes and no-replay behavior; do not
+suppress arbitrary connection errors. No production patch, main merge,
+or whole-feature acceptance in this checkpoint.
