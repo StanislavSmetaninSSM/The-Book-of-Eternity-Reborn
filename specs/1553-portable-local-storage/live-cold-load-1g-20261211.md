@@ -568,3 +568,22 @@ its named operation at the failed phase, then address avoidable hold
 time or design a bounded, explicitly observed busy path that preserves
 actual generation proof. No new cached authority or broad error
 deferral is proposed here.
+
+A bounded setup retry also reproduced the timing gap under a real
+original Linux Main. The controlled held lock yielded marker no-effect
+deferral in 0.0305 s and the ordinary snapshot refusal in 10.4616 s.
+The fixture waited beyond the caller's normal read window only to
+observe those actual diagnostic outcomes, then released its artificial
+lock before each explicit operation close. Both original pin/close
+joins passed. No turn was sent; the single scoped stop and both PTYs
+settled normally, with guardian ECHILD and no emergency. This is not a
+live turn or proof of finalization under a held lock.
+
+The first official runner attempt failed during build before discovery.
+Using the existing offline feed, a new unit build completed with
+0 errors and 85 warnings; the official
+`gm-daemon-terminal-progress-metadata` selection then passed 17/17 on
+Linux, one complete descriptor, no skips or duplicates, complete owned
+cleanup (25.898 s runner wall). All production code and tests remained
+unchanged from the first-failure-preservation WIP during that rerun.
+Independent review and functional 1 GiB acceptance remain open.
