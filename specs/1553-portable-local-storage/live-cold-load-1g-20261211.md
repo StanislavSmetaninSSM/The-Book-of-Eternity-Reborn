@@ -311,3 +311,42 @@ directory. Load succeeded; the launcher file no longer existed at bridge
 start. No game action was sent. The repeat uses a clean disposable root
 and an immutable package outside the Load replacement namespace. A
 successful post-Load turn with this enlarged history remains unclaimed.
+
+### Live Linux turn after explicit cold Load (64 MiB boundary)
+
+The external-package arm also identified an independent setup error:
+the archive restored the seed run's configured relay command, and that
+original queue correctly refused replay. It sent zero player actions.
+Each unsuccessful pre-action arm exited under its guardian; none
+established normal logical Main stop. For the decisive run the ordinary
+Save producer exported the same exact enlarged story under rebased
+disposable relay settings and an external immutable runtime package.
+No production settings or archive-format code changed.
+
+The real cold console loaded that archive, verified the exact
+67,109,392-byte history, and rendered the player's prompt before starting
+Main and daemon. One player action produced signed turn 2 under the same
+world session and a new request identity. The real local GM relay handled
+one ordinary submission and two targeted validation repairs with the
+same request: Guardian audit/journal coverage for the client-advanced
+profile, then fresh prose after canonical repair. All consumers exited
+0 and drained their I/O. This was not a replay, another player action,
+manual Ready marker or provider/API run.
+
+The client accepted exactly one new 745-byte JSONL row, matching the
+final authored response; streaming verification matched every prefix
+byte and the full story in the real turn-2 autosave. The input save
+archive digest remained unchanged. Request, terminal and enrolled
+rollback work settled, and the player prompt returned. The original
+Main acknowledged one scoped stop, daemon settled, and client/bridge/
+daemon each exited 0 with EOF and restored terminal state. Independent
+guardian accounting reached ECHILD with no emergency or deadline.
+No story staging file remained. Driver wall time was 205.399 s, including
+Load, startup, writing, repairs and shutdown; this is not a speedup
+measurement. Story prefix SHA-256:
+`91ee38d7d5b219f72f1ec102eebb24aaf01ab8c7e76865cf7d8965d310802ffd`.
+
+This is live ordinary-console qualification at the old 64 MiB member
+boundary, not a live 512 MiB or 1 GiB active history claim. The previous
+512 MiB+ component evidence remains separate. Browser, QTE, independent
+review, issue-wide acceptance and merge remain outside this checkpoint.
