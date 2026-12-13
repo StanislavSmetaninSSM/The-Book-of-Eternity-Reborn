@@ -921,3 +921,49 @@ new game admission rule. Reducing crash-safe disk-image duplication,
 without weakening rollback or durability, remains separate from
 proving this Linux turn and its cold autosave reload. Browser, QTE,
 native Windows and ZIP64 remain unqualified.
+
+### High-headroom 1 GiB: persisted story and separate explicit reload pass; original daemon lifecycle fails
+
+A fresh original Linux console session with the same production
+client and new signed request cold-loaded 1,073,742,020 history bytes.
+The actual local bridge submitted, executed and drained one new
+authored GM reply with exit 0. The exact original prefix remained
+unchanged and one 705-byte turn-2 row matched that request's action
+and response. The final 1,073,742,725 story bytes were identical in
+the installed history and committed turn-2 autosave. The original
+input ZIP remained unchanged. The client peak VmHWM was 233,484 KiB;
+the observed workspace minimum free space was 1,922,789,376 bytes.
+This arm did not run out of disk space or repeat the prior large RSS
+rise. The native driver stopped at 211.768 s.
+
+The ordinary turn's full live acceptance bar remains unmet: the
+original daemon exited before the driver's post-turn player-prompt/
+logical-shutdown gate. The client showed a failure rather than a
+new ready prompt in that original session. An exact daemon
+diagnostic on sequence 9 `daemon-request-end` identifies
+`DaemonExchange.SnapshotAsync` waiting for the canonical write
+lease and failing with `CanonicalLockContention`; PID-bound
+observations overlap this with the client holding the lease while
+publishing the large story. The first error was retained, its read
+was not replayed, and the native guardian physically reaped the
+scope with no emergency/deadline. This is not a normal original
+logical exit, even though the game persisted an exact autosave.
+Do not replace the failed native result with the disk witness.
+
+Independently, a separate fresh console process selected that
+actual autosave through the real Load menu (not Continue), returned
+to the player prompt, and restored exactly the 1,073,742,725
+history bytes, SHA-256
+`ae1ebe2a31045de0c86455035a2f3cb9ed676ff53b4ac1e351ff18843cb90f80`.
+The archive was unchanged; clean exit 0, EOF, terminal state
+restored and guardian ECHILD with no deadline/emergency. Elapsed
+46.731 s. No new turn or old request replay during this check.
+
+Next reproduce the daemon's exact post-reply snapshot and closing/
+idle behavior with a cheap held ordinary publication, separating a
+temporary busy writer from genuinely lost original authority. Do not
+simply lengthen the timeout or replay a lost request; keep the original
+recovery/finality/owner fences. Re-run the 1 GiB original prompt and
+shutdown gate once resolved. Browser, QTE, Windows, ZIP64, lowering the
+temporary on-disk image duplication, and independent review are not
+qualified by this result. No main merge or hosted CI.
