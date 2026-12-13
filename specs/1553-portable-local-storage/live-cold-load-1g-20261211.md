@@ -784,3 +784,28 @@ bytes; the expected cost excludes a full new history allocation even
 with substantial fixed phase cost. The adjacent control and shared DATA
 categories retain their correctness scope. The measured pair, live
 turn and cold autosave reload are pending at this checkpoint.
+
+The isolated signed pair passed on Linux at
+`ac81d88a3a983bcaffc50fd312e242142a127e7e` (production source
+`e35fceaac20f516df9a12736e2722cc4cfdee035`). The 262,243-byte and
+16,783,363-byte histories allocated 10,108,464 and 10,179,472 managed
+bytes in the warmed full phase, respectively: +71,008 bytes for
++16,521,120 input bytes. Both phases opened their history exactly twice:
+first signed digest and fresh byte-image fence. The negative controls
+still reject a byte-only rewrite with equal decoded text and timestamp,
+and distinguish changed, empty and absent history. These are process
+allocation observations, not peak RSS or whole-turn performance.
+
+The official bounded selection
+`scripts/test-csharp.ps1 -SelectionFile tests/selections/1553-control-history-digest.json -Parallelism 1 -NoBuild`
+ran 75/75 cases in four descriptors, no skips or duplicate IDs and
+complete owned-tree cleanup, in 50.5751091 s. Build has 0 errors/85
+warnings on Debian 13 x86-64, SDK 10.0.404, .NET runtime 8.0.34 and
+PowerShell 7.7.0. No hosted CI or independent review. The next live
+console process uses a pinned client built from the latter production
+revision, not the test/documentation-only descendant. It is a fresh
+explicit Load of 1,073,742,020 story bytes, including an actual prior
+accepted row and inert synthetic scale rows. The acceptance bar is
+one newly authored local relay answer accepted exactly once, byte-exact
+story prefix and autosave, normal original shutdown, and separate
+explicit cold reload of that autosave.
