@@ -809,3 +809,40 @@ accepted row and inert synthetic scale rows. The acceptance bar is
 one newly authored local relay answer accepted exactly once, byte-exact
 story prefix and autosave, normal original shutdown, and separate
 explicit cold reload of that autosave.
+
+### Post-digest live retry: exact Load and bridge pass; acceptance remains blocked
+
+One attempt exhausted workspace headroom during cold Load (workspace
+reached 12 KiB available and an unrelated local index write reported
+disk full). The driver timed out before its loaded-prompt observation
+at 115.255 s, with zero actions and zero relay replies. No app exception
+is attributed from the filesystem observation. Created space by removing
+only verified disposable restore clones and losslessly compressing two
+older, byte-identical expanded synthetic story copies; archive inputs,
+actual game saves and diagnostic journals were retained. No production
+size, relay or timeout change.
+
+The fresh retry cold-loaded exactly 1,073,742,020 history bytes via
+the real Load menu and reached the player prompt. It staged one genuine
+new signed turn 2 in the original world, and the maintained local bridge
+executed and drained the new in-role GM answer with exit 0. The sampled
+workspace remained above 874,049,536 available bytes through this run,
+with about 3.9 GB available after Load. No reply replay or repair answer.
+
+The client's PID-qualified peak VmHWM reached 3,829,156 KiB after relay
+response and before append. Client exited with -9 during passive
+observation, not a scoped cleanup request. Signal sender and managed
+allocation stack are unverified. Zero accepted turns, no new story row or
+autosave, and no post-turn player prompt. Original input archive and full
+history bytes still match. Driver stopped at 182.686 s. Native guardian
+reaped its scope without emergency or deadline, but logical shutdown
+assertion did not complete after the client exit. The second Load gate
+was not started. Browser, QTE, Windows and ZIP64 remain unqualified.
+
+The isolated ControlFiles optimization is verified only for the ordinary
+DATA phase it actually enters. These live timings do not establish
+whether that phase ran or which later branch materialized the story.
+Use a fresh small live action with branch and opened-story diagnostics to
+identify the actual hot path before another 1 GiB retry. Keep the
+unscoped public and already-admitted proof routes separate; do not relax
+original admission or skip an authenticated history check.
