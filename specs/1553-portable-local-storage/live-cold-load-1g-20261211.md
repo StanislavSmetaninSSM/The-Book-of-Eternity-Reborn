@@ -748,3 +748,18 @@ the real Linux 1 GiB cold Load, local relay reply, accepted row, autosave,
 second cold Load and original teardown only after this gate. Independent
 review is pending. No live 1 GiB acceptance, general browser/QTE/Windows
 qualification, or merge is claimed.
+
+The first 1 KiB reader at `215b617c3f540225d7943367525a96ca7d77a0fd`
+passed 16/17 cases in the control category: both new correctness controls
+passed, while 11,652,384 allocated bytes still missed the declared
+half-extent budget on the same 16,783,363-byte file. No broader category
+or live test was reached at that revision. A separate Linux stream-only
+comparison on the exact 1,073,742,020-byte input matched both digests for
+every buffer tested: the 1 KiB input buffer allocated 107,011,048 bytes
+and the 64 KiB buffer 8,366,416 in warm observations (6.490 s vs 3.506 s
+in that ordering). This is not a prediction of whole-turn wall time,
+and does not include the source exit fence. Only the selected history
+decoder's I/O buffer is enlarged; the original producer retains its
+existing decoder buffer. The signed digest algorithm and limits are
+unchanged. The official selection and live gate remain pending for this
+second WIP revision.

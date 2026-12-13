@@ -358,10 +358,10 @@ public partial class FileSystemManager
                 return (digest, length);
             });
 
-    private static async Task<string> HashDecodedTextAsync(Stream stream, CancellationToken token)
+    private static async Task<string> HashDecodedTextAsync(Stream stream, CancellationToken token, int bufferSize = 1024)
     {
         using var reader = new StreamReader(stream, Encoding.UTF8,
-            detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
+            detectEncodingFromByteOrderMarks: true, bufferSize: bufferSize, leaveOpen: true);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var encoder = Encoding.UTF8.GetEncoder();
         var chars = new char[8192];
@@ -394,7 +394,8 @@ public partial class FileSystemManager
                     // Hash the exact opened bytes before BOM detection/decoding, without a second open.
                     using var hash = SHA256.Create();
                     using var hashingStream = new CryptoStream(stream, hash, CryptoStreamMode.Read, leaveOpen: true);
-                    decoded = await HashDecodedTextAsync(hashingStream, cancellationToken);
+                    // The signed history may be large; amortize asynchronous stream work.
+                    decoded = await HashDecodedTextAsync(hashingStream, cancellationToken, bufferSize: 64 * 1024);
                     raw = Convert.ToHexString(hash.Hash!);
                 }
                 else
