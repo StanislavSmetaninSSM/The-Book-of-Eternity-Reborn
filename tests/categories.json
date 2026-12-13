@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "save-state-story-turn-projection",
+      "responsibility": "#1553 StateManager streams the history turn projection with bounded managed allocations while preserving recursive JSONL/legacy scope and regeneration after source changes.",
+      "excludes": "No StoryService console-menu contract, cross-refresh result cache, save archive publication, browser, QTE or live relay qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/StateManager.cs",
+        "BookOfEternityClient/Core/StateManager.StoryTurnProjection.cs",
+        "BookOfEternityClient.Tests/StateManagerTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.StateManagerTests.RefreshGameStateAsync_StoryProjectionPreservesLegacyScopeWithBoundedAllocations"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-ordinary-story-image-append",
       "responsibility": "#1553 actual ordinary story append preserves BOM/prefix plus one UTF-8 row with bounded allocation and restores the exact prefix on a pre-commit cut.",
       "excludes": "No QTE witness, browser, live relay, native Windows or complete Save/Load qualification.",

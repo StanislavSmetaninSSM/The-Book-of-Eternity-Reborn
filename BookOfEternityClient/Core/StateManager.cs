@@ -456,21 +456,6 @@ public partial class StateManager
         return maxTurn;
     }
 
-    private static async Task<int> ReadMaxTurnFromJsonLinesStoryAsync(string file)
-    {
-        var maxTurn = 0;
-        await foreach (var line in File.ReadLinesAsync(file).ConfigureAwait(false))
-        {
-            if (string.IsNullOrWhiteSpace(line))
-                continue;
-
-            if (JsonNode.Parse(line) is JsonObject obj)
-                maxTurn = Math.Max(maxTurn, GetJsonObjectInt(obj, "turn", "turnNumber") ?? 0);
-        }
-
-        return maxTurn;
-    }
-
     private static int? GetJsonObjectInt(JsonObject root, params string[] names)
     {
         foreach (var name in names)

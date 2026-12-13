@@ -698,6 +698,56 @@ public sealed class StateManagerTests
         }
     }
 
+    [Fact]
+    public async Task RefreshGameStateAsync_StoryProjectionPreservesLegacyScopeWithBoundedAllocations()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            var fs = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance);
+            fs.EnsureDirectoryStructure();
+            var manager = new StateManager(fs, new GameSettings(), NullLogger<StateManager>.Instance);
+            await manager.RefreshGameStateAsync(); // Warm only fixed-cost setup; there is no history yet.
+            var story = fs.ResolvePath("stories/current.jsonl");
+            var longRow = "{\"turn\":35,\"narrative\":\"Лес " + new string('s', 3960) + "\"}";
+            await using (var writer = new StreamWriter(story, false, new System.Text.UTF8Encoding(true)))
+            {
+                for (var i = 0; i < 4096; i++)
+                {
+                    await writer.WriteAsync(longRow);
+                    await writer.WriteAsync(i % 3 == 0 ? "\r\n" : i % 3 == 1 ? "\n" : "\r");
+                }
+                await writer.WriteAsync("{\"turn\":40,\"narrative\":\"" + new string('ж', 70000) + "\"}\r\n");
+                await writer.WriteAsync("{\"turn\":\"not an integer\",\"turnNumber\":46}");
+            }
+            var nested = fs.ResolvePath("stories/nested");
+            Directory.CreateDirectory(nested);
+            await File.WriteAllTextAsync(Path.Combine(nested, "past.jsonl"), "{\"turn\":60}", System.Text.Encoding.Unicode);
+            await File.WriteAllTextAsync(fs.ResolvePath("stories/legacy.json"), "[{\"turnNumber\":77}]");
+            await File.WriteAllTextAsync(fs.ResolvePath("stories/discarded.jsonl"), "{\"turn\":900}\n{malformed}\n");
+
+            var before = GC.GetTotalAllocatedBytes(precise: true);
+            await manager.RefreshGameStateAsync();
+            var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+            Assert.Equal(77, manager.CurrentState.TurnNumber);
+            var length = new FileInfo(story).Length;
+            Assert.True(allocated < length,
+                $"Story refresh allocated {allocated} bytes for {length} story bytes.");
+            _output.WriteLine($"History payload {length}; managed refresh allocations {allocated}.");
+
+            File.Delete(fs.ResolvePath("stories/legacy.json"));
+            await manager.RefreshGameStateAsync();
+            Assert.Equal(60, manager.CurrentState.TurnNumber);
+            Directory.Delete(nested, recursive: true);
+            await manager.RefreshGameStateAsync();
+            Assert.Equal(46, manager.CurrentState.TurnNumber);
+        }
+        finally
+        {
+            CleanupTempRoot(root);
+        }
+    }
+
     private static string CreateTempRoot()
     {
         var root = Path.Combine(Path.GetTempPath(), "boe-state-manager-" + Guid.NewGuid().ToString("N"));

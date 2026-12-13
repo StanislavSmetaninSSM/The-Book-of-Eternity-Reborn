@@ -632,3 +632,40 @@ generation changes still deriving turn numbers from exact current
 history. Do not hide the independent signal-9 outcome or infer OOM
 from the exit code alone. No change to timeout, original close,
 reader policy or cache was made in this diagnostic arm.
+
+### StateManager story-turn projection: allocation RED and bounded-reader WIP
+
+Two real StateManager refresh calls on an independent small Linux
+fixture opened each of four story files exactly twice, including a
+nested JSONL, a legacy JSON array and a malformed JSONL. The active
+file was 16,439,357 bytes. Both calls selected 77 and allocated 56.46
+and 56.26 MB respectively. Kernel observations counted opens, not
+kernel bytes read. An accepted console runtime turn cannot be a
+generic substitute: the maintained console test deliberately has
+StateManager choosing 1100 from recursive/legacy history while the
+current console loop selects 42 from typed top-level JSONL files.
+No cross-refresh cache or authority reuse is added by this block.
+
+The exact official StateManager regression reproduced the allocation
+problem: 55,478,608 managed bytes for 16,360,834 story bytes with the
+correct maximum. A candidate decoder on the same actual JSONL shape
+agreed with the old parser in 105/105 exact scalar/error comparisons
+across UTF-8 with/without BOM, UTF-16 LE/BE, UTF-32, mixed CR/LF/CRLF,
+invalid rows, escaped and repeated property names, numeric alias
+edges and a row crossing buffer boundaries. The standalone matched
+projection allocated roughly 0.69 MB instead of 53.2 MB per scan;
+observed warm parser time was about 101–109 ms versus 218 ms old,
+not a claim of live speedup or reduced physical opens.
+
+The WIP production decoder keeps a fresh per-file scan under the
+original caller's existing boundary. Decoded chunks and the longest
+line's char/UTF-8 buffers are pooled only within that scan and returned
+cleared. Full JSON structure is validated, only numeric turn aliases
+are projected, and duplicates or uncommon numeric representations
+go through the original parser. Legacy JSON, discovery scope,
+malformed-file behavior, original generation checks and the separate
+console reader are unchanged. There is no new fixed row/file size
+limit or persistence format. This narrows processing/allocation but
+does not reduce the number of opens. Official GREEN, production
+1 GiB run, autosave reload and independent review are pending at this
+checkpoint; no browser, QTE, ZIP64 or Windows equivalence is claimed.
