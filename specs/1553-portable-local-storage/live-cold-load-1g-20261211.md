@@ -1052,3 +1052,41 @@ or reopen an old pin. First qualify the exact heartbeat/readback and
 shutdown overlap before spending another 1 GiB run on the same known
 terminal gap. A fresh >1 GiB input is prepared, not exercised in this block.
 No production code, official selection, or lifecycle order changed.
+
+### Fresh 1 GiB Linux console lifecycle (single accepted turn)
+
+A short controlled original-Main test first held the real due-status reader
+after Ready until the same persistent owner entered Stopping. The exact
+ordinary readback refusal reproduced. That time the original pin closed, Main
+Stop completed, and the daemon did confirm its matching stopped status and
+settled guard before all three clean terminal exits. This confirms that the
+heartbeat refusal alone does not inevitably cause the earlier 32 MiB missing
+settlement. That earlier full-lifecycle failure remains recorded separately.
+The diagnostic hook was in an isolated runtime copy, not in this branch or the
+long run. No game action was issued in the short control.
+
+The fresh long run used unchanged production source `45c5cd7c`: explicit
+console Load, prior accepted story plus synthetic scale entries totaling
+1,073,742,020 bytes, and the maintained native local bridge and daemon. A
+separate GM role authored a response for one fresh signed request in the same
+world. One bridge submission, one executed/drained response, no repair or
+replay, one accepted turn. Exactly one 705-byte matching row appended, for
+1,073,742,725 bytes. The old complete prefix and input archive were unchanged.
+The new story SHA-256 is
+`cb9d50902358d885266df85eb0f3fd4bbb49273ad64ea46a50712132e00b538d`.
+The original console returned to the player. The exact new story was verified
+in the turn-2 autosave. Original Main Stop, same-owner stopped daemon status
+and settled guard, all three exit-0/EOF/termios restorations and guardian
+ECHILD with no emergency/deadline/failures were independently verified.
+Daemon reported one turn, zero errors. Run wall 221.721 s; sampled client
+peak 233,320 KiB. This does not quantify total memory or a throughput gain.
+Temporary journal/staging amplification remains; no new save-file size cap.
+
+A separate fresh-process Load via the actual menu restored the turn-2
+autosave bit-for-bit, returned to the player, and exited normally with
+EOF and termios restored. The copied archive remained unchanged.
+Reload wall 50.832 s; guardian ECHILD, exit 0, no emergency or deadline.
+
+Scope: one frozen ordinary Linux console journey and a separate cold load
+of its own autosave. No merge, full-platform claim, independent review,
+browser/QTE, Windows, ZIP64 or broader large-state profile qualification.
