@@ -410,6 +410,7 @@ public partial class FileSystemManager
     }
     private string[] EnumerateOriginalBrowserPhysicalFiles()
     {
+        using var timing = MeasureOriginalBrowserAdmission("physical-inventory-walk");
         var scope=new TrustedLocalFileScope([BasePath]);var result=new List<string>();
         void Walk(string directory)
         {
@@ -500,9 +501,17 @@ public partial class FileSystemManager
         var history=StrictJsonAuthority.Deserialize<JsonObject>(staged.HistoryJson,
             new System.Text.Json.JsonSerializerOptions(),"original browser history inventory")
             ??throw BrowserOriginalMainCondition.Invalid();
+        // Journal projection needs the physical story inventory only when
+        // an uncommitted journal reaches protected-member comparison.
+        // Do not walk independently changing directories before that decision.
+        IEnumerable<string> CurrentStoryPaths()
+        {
+            foreach (var path in GameEngine.SelectOriginalStoryContinuityFiles(EnumerateOriginalBrowserPhysicalFiles()))
+                yield return path;
+        }
         var paths=manifest.Files.Keys.Concat(manifest.Files.Values).Concat(manifest.RollbackBackups.Values)
             .Concat(history.Select(pair=>pair.Key))
-            .Concat(GameEngine.SelectOriginalStoryContinuityFiles(EnumerateOriginalBrowserPhysicalFiles()))
+            .Concat(CurrentStoryPaths())
             .Concat(new[]{PendingPlayerActionService.PendingPath,"input/turn_request.json",BrowserManifestPath,
                 PendingTurnSnapshotAuthority.AuthorityPath,"ready/turn_complete.json","ready/turn_error.json"});
         var settled=PendingPlayerActionService.Parse(staged.Json,staged.Binding.Generation).Phase=="settled";

@@ -1307,3 +1307,22 @@ the existing join without changing admission or replaying a request.
 
 This fixes the separately reproduced sharing edge, not the earlier inventory
 refusal in the Firefox run. No new Firefox request or acceptance is claimed.
+
+### Separate journal-free staged recovery inventory control
+
+The staged acquisition retained the exact original request and generation
+and selected no journal, yet the timing observer counted four eager whole
+session recovery-inventory walks (3/4 RED in the journal-transition
+category, owned cleanup complete). This establishes redundant work on a
+real staged path, not the identity of the missing entry in the earlier
+Firefox run.
+
+The recovery projection now starts that existing walk only if an
+uncommitted decoded journal reaches protected-member comparison. Stock
+completed-receipt and owner validation are unchanged. The dedicated
+journal-free case now observes zero walks; the actual protected v2 journal
+refusal still observes one and refuses, before physical acquisition,
+without running recovery or changing retained evidence. Six other strict
+refusals have no walk. All 14 focused Linux integration cases passed,
+with owned-tree cleanup and exact PDB/source pins for the affected code
+and fixture. This control is not a live browser acceptance.

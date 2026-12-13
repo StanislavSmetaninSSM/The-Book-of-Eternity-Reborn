@@ -13,6 +13,35 @@ namespace BookOfEternityClient.Tests;
 
 public sealed partial class GameEngineTurnLifecycleTests
 {
+    [Fact]
+    public async Task BrowserOriginalAdmission_StagedRecoveryWithoutJournalDoesNotWalkPhysicalInventory()
+    {
+        var (_, staged) = await PrepareBrowserInputStagingAsync(withRollback: true);
+        var original = OriginalAdmissionTree();
+        var journalRoot = Path.Combine(_fs.RuntimeRootPath, "trusted-local-publication-v1");
+        Assert.False(Directory.Exists(journalRoot) && Directory.EnumerateFileSystemEntries(journalRoot).Any());
+        var physicalWalks = 0;
+        var selectedJournals = 0;
+        var cold = new FileSystemManager(_fs.BasePath, NullLogger<FileSystemManager>.Instance,
+            PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+            {
+                BrowserOriginalAdmissionTimingObserver = (stage, _) =>
+                {
+                    if (stage == "physical-inventory-walk") physicalWalks++;
+                },
+                BrowserRecoveryJournalSelectedObserver = _ => selectedJournals++
+            });
+        await using (var lease = await cold.AcquireCanonicalWriteLeaseAsync())
+        {
+            cold.EnsureCanonicalWriteLeaseActive(lease);
+            Assert.Equal(staged.Binding.Generation, cold.ReadExistingSessionGeneration(lease));
+            Assert.Equal(staged.RequestJson, await cold.ReadFileAsync(lease, "input/turn_request.json"));
+        }
+        AssertOriginalAdmissionTree(original);
+        Assert.Equal(0, selectedJournals);
+        Assert.Equal(0, physicalWalks);
+    }
+
     [Theory]
     [InlineData("protected-v2")]
     [InlineData("generation")]
@@ -80,6 +109,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         var selections = 0;
         var physicalLocks = 0;
         var recoveries = 0;
+        var physicalWalks = 0;
         Dictionary<string, byte[]>? retained = null;
         var cold = new FileSystemManager(_fs.BasePath, NullLogger<FileSystemManager>.Instance,
             PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
@@ -112,7 +142,11 @@ public sealed partial class GameEngineTurnLifecycleTests
                     retained = OriginalAdmissionTree();
                 },
                 AfterCanonicalWriteLockOpenedAsync = () => { physicalLocks++; return Task.CompletedTask; },
-                LocalPublicationRecoveryObserver = (_, _) => recoveries++
+                LocalPublicationRecoveryObserver = (_, _) => recoveries++,
+                BrowserOriginalAdmissionTimingObserver = (stage, _) =>
+                {
+                    if (stage == "physical-inventory-walk") physicalWalks++;
+                }
             });
         var failure = await Record.ExceptionAsync(async () => { await using var lease = await cold.AcquireCanonicalWriteLeaseAsync(); });
         if (damage == "second-disappearance")
@@ -138,6 +172,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
         Assert.Equal(0, physicalLocks);
         Assert.Equal(0, recoveries);
+        Assert.Equal(damage == "protected-v2" ? 1 : 0, physicalWalks);
         Assert.NotNull(retained);
         AssertOriginalAdmissionTree(retained!);
         if (damage == "leaf-directory") Assert.True(Directory.Exists(active));
