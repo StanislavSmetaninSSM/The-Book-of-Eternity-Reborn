@@ -1175,3 +1175,39 @@ exact byte readback that cannot straddle two separate admissions. Continue
 to require fresh owner/generation checks and actual Stop settlement.
 Do not soften unexpected, unconfirmed, or partially published failures.
 No new cache or timeout is justified by the current evidence.
+
+### Deterministic Linux daemon heartbeat admission control
+
+Test-only WIP. The actual GameEngine claims the original browser
+`preparing` phase while an ordinary shipping daemon-operation helper
+already holds Ready. It first commits exact running-status bytes; the
+new write during preparation is refused before publication. The helper
+reports no publication outcome, then returns its exact Failed close:
+same pin, close, operation and original owner; an observed close, not a
+lost or invented receipt. A separate fresh helper at the same pause
+returns the typed browser refusal before any Ready frame or admitted
+pin. The committed status bytes, exact pending action and absent staged
+request survive both refusals. The existing bridge publisher independently
+still defers at preparing, publishes once staging advances, and reaches
+original scoped Stop and guardian cleanup.
+
+The fixture reuses actual C5 preparation and native lifecycle scaffolding
+with independent roots rather than replaying the Firefox failures or
+building full play state. No runtime code, timeout, authority, or cache
+changed. A successful control proves the refusal contract, not an idle
+heartbeat fix, terminalProcessing, a live browser turn or acceptance.
+Next: make a fixed optional running-status publication prove exact
+readback under one ordinary canonical hold; distinguish only the typed
+no-effect/pre-pin or confirmed-close results from loss/uncertainty.
+Preserve mandatory startup/terminal status and original phase checks.
+
+Linux x86-64 (Debian 13), SDK 10.0.404, runtime 8.0.34, PowerShell 7.7.0:
+`dotnet build BookOfEternityClient.IntegrationTests/BookOfEternityClient.IntegrationTests.csproj --no-restore -m:1 -v:q`
+final incremental build 81.01 s, 124 warnings/0 errors. Official
+`scripts/test-csharp.ps1`, explicit categories
+`gm-daemon-browser-heartbeat-phase` and `c5-original-status-phase`,
+`-NoBuild -Parallelism 1`: 2/2, 29.016 s wall, no skips/duplicates,
+owned-tree cleanup complete (test bodies 4 s and 3 s). Earlier isolation
+without the prior committed-status control passed 1/1. Independent
+review, product change and live Firefox replay on a fresh action remain
+pending; no hosted CI.

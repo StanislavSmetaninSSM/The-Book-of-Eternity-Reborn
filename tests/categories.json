@@ -28370,6 +28370,30 @@
       ]
     },
     {
+      "id": "gm-daemon-browser-heartbeat-phase",
+      "responsibility": "#1553 actual daemon status-write control and genuine GameEngine preparing: pre-pin refusal and post-Ready pre-effect refusal with exact failed close; browser and status evidence retained.",
+      "excludes": "No daemon loop, live GM relay acceptance, app transport change, terminalProcessing qualification or restart.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserStatusPhase.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_DaemonHeartbeatRefusesBeforeEffectAtBothAdmissionCuts"
+          ]
+        }
+      ]
+    },
+    {
       "id": "c5-original-status-phase",
       "responsibility": "Actual original NativeLineage Bridge status publisher encountering genuine GameEngine preparing outside its lease: known pre-publication diagnostic refusal defers, exact browser/status bytes preserved, same original owner remains Running, later actual staged publication succeeds and original Stop/physical cleanup completes.",
       "excludes": "No general browser admission bypass, Program/relay gameplay, model/provider or replacement/active-crash settlement claim. Existing genuine status I/O fault and retirement controls selected separately.",
