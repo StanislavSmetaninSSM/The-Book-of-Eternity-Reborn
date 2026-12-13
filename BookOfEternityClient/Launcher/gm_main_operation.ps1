@@ -102,8 +102,14 @@ function Read-GmIdleObservation {
     $process=[Diagnostics.Process]::Start($start)
     $context=[pscustomobject]@{process=$process;errorRead=$process.StandardError.ReadToEndAsync();pendingRead=$null;
         sequence=0L;lastAction='idle-observe';disposed=$false;lost=$false}
+    $replyFailure=$null
     try { $reply=Read-GmOperationReply $context }
+    catch { $replyFailure=$_ }
     finally { Dispose-GmOperationTransport $context }
+    if ($replyFailure) {
+        Write-GmOperationDiagnostic 'idle-observation-reply-failure' $replyFailure $context
+        throw $replyFailure
+    }
 
     if ($context.exitCode -eq 0 -and $reply.ok -is [bool] -and $reply.ok -and
         $reply.state -ceq 'idle-deferred-before-admission' -and @($reply.PSObject.Properties).Count -eq 2) {

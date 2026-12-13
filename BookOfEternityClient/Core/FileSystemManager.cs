@@ -675,7 +675,7 @@ public partial class FileSystemManager
         PropertyNameCaseInsensitive = true
     };
     private const int TransientFileAccessRetryCount = 20;
-    private static readonly TimeSpan TransientFileAccessRetryDelay = TimeSpan.FromMilliseconds(50);
+    internal static readonly TimeSpan TransientFileAccessRetryDelay = TimeSpan.FromMilliseconds(50);
     private const int CanonicalWriteLockRetryCount = 200;
     private const int SessionLifecycleLockRetryCount = 200;
 

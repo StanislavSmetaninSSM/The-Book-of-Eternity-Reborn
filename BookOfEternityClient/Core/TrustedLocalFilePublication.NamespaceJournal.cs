@@ -17,13 +17,27 @@ internal sealed partial class TrustedLocalFilePublication
     /// <returns>
     /// <see langword="true"/> for exact v3 magic; otherwise <see langword="false"/>.
     /// </returns>
-    private bool HasNamespaceJournalMagic(string path)
+    private sealed class BrowserIntentProbeBusyException(IOException original) : IOException(original.Message, original);
+
+    private bool HasNamespaceJournalMagic(string path, bool classifyBrowserIntentProbeSharing = false)
     {
-        using var input = new FileStream(_journalScope.ValidateFile(path, allowMissing: false),
-            FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        Span<byte> magic = stackalloc byte[8];
-        var count = input.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false);
-        return count == magic.Length && magic.SequenceEqual(NamespaceFrameMagic);
+        var exactPath = _journalScope.ValidateFile(path, allowMissing: false);
+        FileStream input;
+        try
+        {
+            input = new FileStream(exactPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        }
+        catch (IOException failure) when (classifyBrowserIntentProbeSharing &&
+            FileSystemManager.IsSupportedConstructorSharingFailure(failure))
+        {
+            throw new BrowserIntentProbeBusyException(failure);
+        }
+        using (input)
+        {
+            Span<byte> magic = stackalloc byte[8];
+            var count = input.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false);
+            return count == magic.Length && magic.SequenceEqual(NamespaceFrameMagic);
+        }
     }
 
     /// <summary>

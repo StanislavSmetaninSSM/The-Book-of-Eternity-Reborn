@@ -1279,3 +1279,31 @@ pause and neither its normal EOF nor the daemon's exact terminal settlement
 was established. The outer guardian reached ECHILD with zero emergency
 signals and no deadline. Do not resume or replay this staged request.
 All raw records remain private.
+
+### Controlled selected intent sharing and staged delivery check
+
+A genuine publisher holds its own canonical lease and an exclusive stream
+on the selected staged intent through the browser's first read attempt. On
+the original implementation the new case refused with the exact constructor
+sharing error at the journal prefix read, then the same publisher committed
+and released its lease. Both previous transition cases passed (2/3 RED);
+no timeout or unowned writer is used as evidence.
+
+The Linux pre-lease prefix read now allows one fresh selection only for
+constructor sharing failure on the exact staged intent. It uses the
+existing file-access retry delay; no accepted decision or publication is
+replayed. A second sharing failure still refuses. The existing disappearance
+handling, exact journal validation, generation checks, protected member
+checks, and held physical proof remain in force.
+
+Verified 13/13 targeted Linux integration tests with owned-tree cleanup.
+This includes three journal races, seven strict refusal cases, and three
+original daemon/bridge controls. Stock staged observation verified the
+generation and request key, preserved pending/request/status bytes, and
+bootstrapped the real staged request after the independent bridge republish
+witness. Exact changed production and fixture sources match the build PDB.
+Idle observer failures now retain nonce-gated helper diagnostic context after
+the existing join without changing admission or replaying a request.
+
+This fixes the separately reproduced sharing edge, not the earlier inventory
+refusal in the Firefox run. No new Firefox request or acceptance is claimed.

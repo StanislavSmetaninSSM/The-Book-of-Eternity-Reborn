@@ -49,7 +49,11 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.False(guardian["deadline"]!.GetValue<bool>());
         var result = JsonNode.Parse(File.ReadAllText(Path.Combine(own, "result.json")))!;
         if (mode == 1) Assert.True(result["DaemonBothCuts"]!.GetValue<bool>(), result.ToJsonString());
-        if (mode == 2) Assert.True(result["OptionalDaemonDeferred"]!.GetValue<bool>(), result.ToJsonString());
+        if (mode == 2)
+        {
+            Assert.True(result["OptionalDaemonDeferred"]!.GetValue<bool>(), result.ToJsonString());
+            Assert.True(result["OriginalStagedObserved"]!.GetValue<bool>(), result.ToJsonString());
+        }
         Assert.True(result["Deferred"]!.GetValue<bool>(), result.ToJsonString());
         Assert.True(result["EvidenceRetained"]!.GetValue<bool>(), result.ToJsonString());
         Assert.True(result["RepublishedAfterStage"]!.GetValue<bool>(), result.ToJsonString());
@@ -64,8 +68,11 @@ public sealed partial class GameEngineTurnLifecycleTests
         var root = Directory.GetParent(launch.Scratch)!.FullName;
         var files = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance);
         files.EnsureDirectoryStructure();
-        await files.WriteFileAtomicAsync("game_state/meta/soul_state.json",
-            "{\"soulName\":\"Проверочная душа\",\"sessionId\":\"browser-recovery-session\",\"currentRealm\":\"Mortal World\",\"currentIncarnation\":1}");
+        var sessionId = mode == 2 ? Guid.NewGuid().ToString("D") : "browser-recovery-session";
+        await files.WriteFileAtomicAsync("game_state/meta/soul_state.json", JsonSerializer.Serialize(new
+        {
+            soulName = "Проверочная душа", sessionId, currentRealm = "Mortal World", currentIncarnation = 1
+        }));
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         var type = Assembly.LoadFrom(Path.Combine(TestRepoPaths.RepoRoot, "BookOfEternityGMBridge/bin", configuration, "net8.0/BookOfEternityGMBridge.dll"))
             .GetType("BookOfEternityGMBridge.BridgeHost", true)!;
@@ -89,6 +96,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         GmSessionRunCoordinator? owner = null;
         var daemonBothCuts = false;
         var optionalDaemonDeferred = false;
+        var originalStagedObserved = false;
         try
         {
             await Call("StartShellAsync");
@@ -138,11 +146,9 @@ public sealed partial class GameEngineTurnLifecycleTests
                 if (daemon != null)
                 {
                     await daemon.StandardInput.WriteLineAsync("preparing");
-                    daemon.StandardInput.Close();
                     var outcome = await daemon.StandardOutput.ReadLineAsync(helperBudget.Token);
-                    await daemon.WaitForExitAsync(helperBudget.Token);
-                    Assert.True(daemon.ExitCode == 0 && outcome == "continued-after-deferral",
-                        $"Idle daemon workflow exit {daemon.ExitCode}; result {outcome}; {await daemonErrors!}");
+                    Assert.True(outcome == "continued-after-deferral",
+                        $"Idle daemon cut result {outcome}; {(outcome == null ? await daemonErrors! : "")}");
                     Assert.Equal(priorHeartbeat, File.ReadAllBytes(files.ResolvePath(BrowserDaemonStatusPath)));
                     Assert.Equal(pending, File.ReadAllBytes(pendingPath));
                     Assert.False(File.Exists(files.ResolvePath("input/turn_request.json")));
@@ -171,7 +177,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 if (!deferred) return false;
                 var request = new TurnRequest
                 {
-                    SessionId = "browser-recovery-session", RequestId = binding.ActionId, TurnNumber = 1,
+                    SessionId = sessionId, RequestId = binding.ActionId, TurnNumber = 1,
                     PlayerAction = binding.Action, Timestamp = DateTime.UtcNow.ToString("O"), PreGeneratedDices1d20 = [3, 17],
                     ProgressionControl = new ProgressionControl { CurrentRealm = "Mortal World" }
                 };
@@ -184,6 +190,24 @@ public sealed partial class GameEngineTurnLifecycleTests
                     await Task.Delay(10);
                 republished = !publisher.IsCompleted && !owner.IsUncertain && attempts >= 2 &&
                     !File.ReadAllBytes(files.ResolvePath("game_state/control/gm_bridge_status.json")).SequenceEqual(beforeStatus);
+                if (daemon != null)
+                {
+                    var exactStaged = File.ReadAllBytes(pendingPath);
+                    var exactRequest = File.ReadAllBytes(files.ResolvePath("input/turn_request.json"));
+                    await daemon.StandardInput.WriteLineAsync("staged");
+                    daemon.StandardInput.Close();
+                    var receiptLine = await daemon.StandardOutput.ReadLineAsync(helperBudget.Token);
+                    await daemon.WaitForExitAsync(helperBudget.Token);
+                    Assert.True(daemon.ExitCode == 0 && receiptLine != null,
+                        $"Staged observer exit {daemon.ExitCode}; {await daemonErrors!}");
+                    var receipt = JsonNode.Parse(receiptLine!)!;
+                    Assert.Equal(binding.Generation, receipt["generation"]!.GetValue<string>());
+                    Assert.Equal($"{sessionId}|{binding.ActionId}|1", receipt["turnKey"]!.GetValue<string>());
+                    Assert.Equal(priorHeartbeat, File.ReadAllBytes(files.ResolvePath(BrowserDaemonStatusPath)));
+                    Assert.Equal(exactStaged, File.ReadAllBytes(pendingPath));
+                    Assert.Equal(exactRequest, File.ReadAllBytes(files.ResolvePath("input/turn_request.json")));
+                    originalStagedObserved = true;
+                }
                 return true;
             }
 
@@ -221,7 +245,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new
             {
                 Deferred = deferred, EvidenceRetained = retained, RepublishedAfterStage = republished, OriginalStopped = stopped,
-                PhysicalCleanup = physical, DaemonBothCuts = daemonBothCuts, OptionalDaemonDeferred = optionalDaemonDeferred, OriginalUncertain = owner?.IsUncertain, PublisherFailure = publisherFailure?.ToString(),
+                PhysicalCleanup = physical, DaemonBothCuts = daemonBothCuts, OptionalDaemonDeferred = optionalDaemonDeferred, OriginalStagedObserved = originalStagedObserved, OriginalUncertain = owner?.IsUncertain, PublisherFailure = publisherFailure?.ToString(),
                 OperationFailure = operationFailure?.ToString(), CleanupFailure = cleanupFailure?.ToString(), Attempts = attempts,
                 Scope = "Actual GameEngine preparing claim and original NativeLineage Bridge status publisher; controlled pause, no Program/relay/model"
             }));
@@ -284,6 +308,13 @@ public sealed partial class GameEngineTurnLifecycleTests
                 }
                 $script:LinuxDaemonGuard.Validate()
                 [Console]::WriteLine('continued-after-deferral')
+                if ([Console]::ReadLine() -cne 'staged') { throw 'Staged signal unavailable.' }
+                $staged = Read-GmIdleObservation -SessionPath $GameSessionPath
+                if ($staged.deferred -or !$staged.hasPending -or !$staged.statusExists) { throw 'Staged request observation unavailable.' }
+                Invoke-GmParticipatingConsumer $GameSessionPath {
+                    if (!(Test-GmDaemonPath (Join-Path $GameSessionPath 'input/turn_request.json'))) { throw 'Staged turn bootstrap did not reach an admitted request.' }
+                } -IdleHeartbeat
+                [Console]::WriteLine(($staged | ConvertTo-Json -Compress))
             } finally {
                 if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Dispose() }
             }

@@ -475,7 +475,8 @@ internal sealed partial class TrustedLocalFilePublication
     // A read-only refusal projection through the original trusted codec. Visible
     // after-images never substitute for this publisher's committed decision.
     internal void RequireBrowserRecoveryPreservesOriginal(string generation, IEnumerable<string> originalPaths,
-        Func<string,bool>? protectsReceiptNamespace = null, Action<string>? selectedObserver = null)
+        Func<string,bool>? protectsReceiptNamespace = null, Action<string>? selectedObserver = null,
+        bool reselectSharedIntent = false)
     {
         if (!Directory.Exists(_journalRoot)) return;
         var retrySelectedDisappearance = true;
@@ -496,9 +497,19 @@ internal sealed partial class TrustedLocalFilePublication
             try
             {
                 // Namespace recovery may replace the original session and its tuple.
-                if (HasNamespaceJournalMagic(path))
+                if (HasNamespaceJournalMagic(path, reselectSharedIntent && path == IntentStage))
                     throw Conflict("Original browser session has pending namespace publication.");
                 journal = ReadJournal(path);
+            }
+            catch (BrowserIntentProbeBusyException) when (reselectSharedIntent)
+            {
+                // Only the prefix open of this exact Linux staged intent
+                // can defer, and only before taking the physical lease. The
+                // next selection validates the directory and selected journal
+                // afresh; a still-busy name is an ordinary refusal.
+                reselectSharedIntent = false;
+                Thread.Sleep(FileSystemManager.TransientFileAccessRetryDelay);
+                continue;
             }
             catch (FileNotFoundException failure) when (retrySelectedDisappearance &&
                 MemberComparer.Equals(failure.FileName, path))

@@ -486,16 +486,16 @@ public partial class FileSystemManager
         {
             GameEngine.ValidateCompletedBrowserReceipt(state,original,ReadOriginalBrowserBytes,
                 OriginalBrowserFileExists,EnumerateOriginalBrowserPhysicalFiles());
-            RequireOriginalBrowserRecoverySafe(staged,original);
+            RequireOriginalBrowserRecoverySafe(staged,original,physicalLease);
             return null;
         }
         original.BrowserOriginalMainCondition!.RequireCurrent(this);
-        RequireOriginalBrowserRecoverySafe(staged,original);
+        RequireOriginalBrowserRecoverySafe(staged,original,physicalLease);
         return original.BrowserOriginalMainCondition;
     }
 
     private void RequireOriginalBrowserRecoverySafe(PendingPlayerActionService.Staged staged,
-        GameEngine.PendingTurnSnapshotManifest manifest)
+        GameEngine.PendingTurnSnapshotManifest manifest, CanonicalWriteLease? physicalLease)
     {
         var history=StrictJsonAuthority.Deserialize<JsonObject>(staged.HistoryJson,
             new System.Text.Json.JsonSerializerOptions(),"original browser history inventory")
@@ -510,6 +510,7 @@ public partial class FileSystemManager
             .RequireBrowserRecoveryPreservesOriginal(staged.Binding.Generation,paths,relative =>
                 settled && GameEngine.IsOriginalBrowserPhysicalInventoryPath(relative) ||
                 GameEngine.SelectOriginalStoryContinuityFiles([relative]).Any(),
-                _hooks?.BrowserRecoveryJournalSelectedObserver);
+                _hooks?.BrowserRecoveryJournalSelectedObserver,
+                reselectSharedIntent: OperatingSystem.IsLinux() && physicalLease == null && !HasAmbientCanonicalLease());
     }
 }

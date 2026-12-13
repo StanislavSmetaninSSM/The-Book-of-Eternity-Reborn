@@ -13,9 +13,9 @@ public partial class FileSystemManager
         }
     }
 
-    // Used only at the final exact FileStream constructor catch. Linux flock EWOULDBLOCK
+    // Use only at an exact FileStream constructor catch. Linux flock EWOULDBLOCK
     // maps to raw errno 11 in the qualified .NET runtime, not a Win32 low-word code.
-    private static bool IsSupportedConstructorSharingFailure(IOException failure) =>
+    internal static bool IsSupportedConstructorSharingFailure(IOException failure) =>
         OperatingSystem.IsLinux() ? failure.HResult == 11 :
         OperatingSystem.IsWindows() && (failure.HResult & 0xffff) is 32 or 33;
 
