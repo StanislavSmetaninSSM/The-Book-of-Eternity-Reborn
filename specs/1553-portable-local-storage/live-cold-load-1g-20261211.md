@@ -176,3 +176,17 @@ or a complete in-game timing. The official Linux category
 with complete owned cleanup; fresh integration build had zero errors.
 The result does not qualify a new live relay run, independent review,
 the 64 MiB archive limit, or the complete large-history path.
+
+## Ordinary turn history digest (WIP, 2026-12-13)
+
+Staging used to load and re-encode the full chat log and each selected
+story file just to calculate the client-owned continuity digest. A production
+capture control allocated 85,752,936 managed bytes for 16,776,586 bytes of
+synthetic former-incarnation history. The ordinary leased route now uses the
+same BOM-aware decoding and a stateful UTF-8 encoder with bounded buffers.
+Missing remains distinct from present empty or BOM-only input. The original
+open, retry, namespace, extent and lease checks remain in force. Declared DATA,
+browser-bound and protected routes keep their original reader. No new cache:
+the digest is fresh evidence of the original under the current owner, not a
+stable object to reuse across turns. This change is not the separate Save/Load
+admission, active-story append, relay paging or browser scalability work.

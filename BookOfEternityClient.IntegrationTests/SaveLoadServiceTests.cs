@@ -160,6 +160,11 @@ public sealed class SaveLoadServiceTests : IDisposable
         await File.WriteAllBytesAsync(_fs.ResolvePath(blank),
             utf32.GetPreamble().Concat(utf32.GetBytes(" \t\u2003\r\n")).ToArray());
         await File.WriteAllBytesAsync(_fs.ResolvePath(late), Encoding.UTF8.GetBytes(new string(' ', 4500) + "x"));
+        const string story = "stories/mortal_life_1.jsonl";
+        const string bomOnlyStory = "stories/mortal_life_2.jsonl";
+        var storyText = "{\"turn\":1,\"narrative\":\"" + new string('я', 8191) + "🐦\"}\r\n{\"turn\":2}";
+        await File.WriteAllBytesAsync(_fs.ResolvePath(story), utf32.GetPreamble().Concat(utf32.GetBytes(storyText)).ToArray());
+        await File.WriteAllBytesAsync(_fs.ResolvePath(bomOnlyStory), Encoding.UTF8.GetPreamble());
         var engine = ProductionLoadGameEngine.Create(_fs, new GameSettings { GmBridgeEnabled = false });
         var request = new BookOfEternityClient.Models.TurnRequest
         {
@@ -171,6 +176,13 @@ public sealed class SaveLoadServiceTests : IDisposable
         Assert.Equal(length, new FileInfo(physical).Length);
         var originals = await engine.CaptureOriginalValidationSnapshotAsync(request, backup, "обработки хода");
         var expected = File.ReadAllBytes(_fs.ResolvePath(originals[soul]));
+        var storyManifest = JsonSerializer.Deserialize<LiveTurnPendingSnapshotManifest>(
+            (await _fs.ReadFileAsync(LiveTurnPreparationService.PendingTurnSnapshotManifestPath))!,
+            LiveTurnPreparationService.ManifestJsonOptions)!;
+        var continuity = storyManifest.ClientOwnedValidationHashes;
+        Assert.Equal(PendingTurnSnapshotAuthority.ComputeSha256(storyText), continuity[story]);
+        Assert.Equal(PendingTurnSnapshotAuthority.ComputeSha256(string.Empty), continuity[bomOnlyStory]);
+        Assert.DoesNotContain("stories/mortal_life_3.jsonl", continuity.Keys);
         await _fs.WriteFileAtomicAsync("input/turn_request.json",
             JsonSerializer.Serialize(request, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
 

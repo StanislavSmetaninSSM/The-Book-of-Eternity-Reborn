@@ -817,8 +817,7 @@ public partial class GameEngine
         FileSystemManager.CanonicalWriteLease writeLease,
         string relativePath)
     {
-        var content = await _fs.ReadFileAsync(writeLease, relativePath);
-        return content == null ? string.Empty : ComputeSha256(content);
+        return await _fs.ReadDecodedTextSha256Async(writeLease, relativePath) ?? string.Empty;
     }
 
     private IEnumerable<string> EnumerateStoryContinuityFiles(

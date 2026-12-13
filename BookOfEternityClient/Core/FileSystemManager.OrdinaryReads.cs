@@ -1,6 +1,8 @@
 using System.Buffers;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
+using System.Text;
+using BookOfEternityClient.Services;
 
 namespace BookOfEternityClient.Core;
 
@@ -325,6 +327,47 @@ public partial class FileSystemManager
         return await ReadPublicOrdinaryProjectionAsync(relativePath, token,
             () => ReadFreshOrdinarySha256Async(null, relativePath, token, digestProgress));
     }
+
+    /// <summary>
+    /// Hashes the original BOM-aware decoded text as UTF-8, or returns null for
+    /// an absent file. Preserve the existing reader for scoped or protected data.
+    /// </summary>
+    internal async Task<string?> ReadDecodedTextSha256Async(CanonicalWriteLease lease, string relativePath)
+    {
+        if (CanProjectOrdinaryTrackedComparison && lease.BrowserLocalAccess is null)
+        {
+            EnsureValidCanonicalWriteLease(lease);
+            if (UsesTrustedLocalWriter(lease, relativePath))
+                return await ReadOrdinaryDecodedTextSha256Async(lease, relativePath);
+        }
+
+        var content = await ReadFileAsync(lease, relativePath);
+        return content is null ? null : PendingTurnSnapshotAuthority.ComputeSha256(content);
+    }
+
+    private Task<string?> ReadOrdinaryDecodedTextSha256Async(CanonicalWriteLease lease, string relativePath) =>
+        ReadOrdinaryFileProjectionUncachedAsync(
+            relativePath, CancellationToken.None, lease, batch: null, observation: null,
+            static async (owner, stream, scope, path, expectedPath, token, batch) =>
+            {
+                var length = stream.Length;
+                using var reader = new StreamReader(stream, Encoding.UTF8,
+                    detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                var encoder = Encoding.UTF8.GetEncoder();
+                var chars = new char[8192];
+                var bytes = new byte[Encoding.UTF8.GetMaxByteCount(chars.Length)];
+                int count;
+                while ((count = await reader.ReadAsync(chars.AsMemory(), token)) != 0)
+                    hash.AppendData(bytes, 0, encoder.GetBytes(chars.AsSpan(0, count), bytes, flush: false));
+
+                // A surrogate pair may straddle char buffers; flush only at EOF.
+                hash.AppendData(bytes, 0, encoder.GetBytes(ReadOnlySpan<char>.Empty, bytes, flush: true));
+                if (stream.Position != length || stream.Length != length)
+                    throw new InvalidDataException("Ordinary file extent changed during text hashing.");
+                owner.CompleteOrdinaryRead(scope, path, expectedPath, batch);
+                return (Convert.ToHexString(hash.GetHashAndReset()), length);
+            });
 
     private async Task<T?> ReadPublicOrdinaryProjectionAsync<T>(
         string relativePath, CancellationToken token, Func<Task<T?>> read) where T : class
