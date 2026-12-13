@@ -1455,3 +1455,29 @@ the single original autosave, using two native trusted UI clicks and
 the ordinary Load path. The committed Load installed all 33,557,945
 accepted story bytes with the same SHA-256 in a clean root. No action
 was submitted during this cold check. No 1 GiB run was attempted.
+
+### Supported same-tab reload control and independent repeat
+
+A separate local Firefox BiDi control verified that reload without the
+unsupported optional argument retains the exact original tab. A fresh
+short turn then used that corrected test driver. It did not replay the
+earlier accepted request. The newly signed request reached the original
+relay and its sole response executed successfully, but the browser game
+did not accept this new turn. The history and original archive remained
+exact and there was no autosave or accepted text to verify in its tab.
+The earlier accepted turn and separate exact cold autosave Load remain
+verified; repeatability and the original-tab witness remain open.
+
+The new concrete refusal was command 388, the witnessed multi-member
+`Get-GmDaemonSnapshot` batch in
+`Test-TurnRequestHasPendingSnapshotContext` during the post-dispatch
+wait. This is earlier than readiness polling and the source recheck,
+not another unsupported browser command. The same original helper
+then refused status write 389; its daemon exited during provider wait.
+The relay closed. Client cleanup and daemon settlement were not
+established; outer guardian ECHILD with no emergency and no deadline.
+Elapsed 191.693 s. Preserve the fresh request and do not retry it in
+place. No additional Firefox run until the read-only post-dispatch
+observation cohort is tested as a scope, with same-owner/action/generation
+binding and positively observed original closure. Raw evidence remains
+private.
