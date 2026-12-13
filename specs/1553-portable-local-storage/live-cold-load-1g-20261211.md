@@ -1136,3 +1136,42 @@ readback, a lost original pin, unknown outcome and the actual Stop guard.
 Do not spend a 1 GiB browser test until a short real browser action reaches
 the relay and is accepted. Linux console 1 GiB result above is unchanged;
 browser acceptance, QTE, Windows, ZIP64 and independent review remain open.
+
+### Linux Firefox: second live arm locates an earlier refusal
+
+The next disposable Firefox/React journey used the same production source
+`45c5cd7c` and a freshly prepared archive of the same 33,557,138-byte
+scenario. One trusted composer click created a new signed action under a
+new Original generation. No previous action or pending root was replayed.
+No request reached the relay, no GM response was issued, and no turn or
+autosave was accepted. The archive and history both matched their prior
+SHA-256 values exactly.
+
+This time the ordinary running heartbeat received Ready, but its
+canonical **write** at sequence 1 was refused by the original browser
+phase guard before publication; running status did not advance. Its
+sequence-2 Failed close was observed for the exact original pin, without
+transport loss or closing failure. In the first journey the write had
+succeeded and a separate readback was refused. Subsequent error-status
+attempts here failed at initial Ready before an admitted pin was
+observed. Those three boundaries are not interchangeable. Neither the
+later retained terminalProcessing marker nor passive polling establishes
+the exact phase read by the first refused helper.
+
+Scoped bridge Stop succeeded. Daemon exit 1 and client normal shutdown
+were not qualified; guardian reaped the scope to ECHILD with zero
+emergency signals and no deadline. Driver wall time was 129.749 s while
+control tests overlapped startup; this is not a throughput comparison.
+Linux official category runner, NoBuild/Parallelism 1:
+`gm-daemon-idle-heartbeat` 6/6 (30.297 s wall) and
+`c5-original-status-phase` 1/1 (33.915 s wall), no skips or duplicates,
+complete runner-owned cleanup. C5 covers the existing bridge status
+publisher, not the daemon write/readback contract. Source unchanged;
+independent review and a successful live browser turn remain pending.
+
+Next: isolate both no-effect boundaries in a deterministic daemon test
+with original closure evidence, and pair it with a guarded write plus
+exact byte readback that cannot straddle two separate admissions. Continue
+to require fresh owner/generation checks and actual Stop settlement.
+Do not soften unexpected, unconfirmed, or partially published failures.
+No new cache or timeout is justified by the current evidence.
