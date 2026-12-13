@@ -3978,8 +3978,12 @@ function Assert-SingleDaemonInstance {
 }
 
 function Update-DaemonHeartbeat {
+    param($IdleObservation)
     $nowUtc = (Get-Date).ToUniversalTime()
-    if ($script:LinuxDaemonGuard) {
+    if ($null -ne $IdleObservation) {
+        if ($IdleObservation.deferred) { return }
+        $statusExists = $IdleObservation.statusExists
+    } elseif ($script:LinuxDaemonGuard) {
         try {
             $statusExists = Invoke-GmParticipatingConsumer $GameSessionPath { Test-GmDaemonPath $DaemonStatusFile } -IdleHeartbeat
         } catch {
@@ -5949,7 +5953,7 @@ function Process-QteEffectResolutionRequestCore {
 }
 
 function Process-Turn {
-    param([string]$RequestPath)
+    param([string]$RequestPath, $IdleObservation)
 
     if (!$script:LinuxDaemonGuard) {
         Invoke-GmParticipatingConsumer $GameSessionPath { Process-TurnCore -RequestPath $RequestPath }
@@ -5957,6 +5961,15 @@ function Process-Turn {
     }
 
     $script:LinuxDaemonGuard.Validate()
+    if ($null -ne $IdleObservation) {
+        if ($IdleObservation.deferred -or !$IdleObservation.hasPending) { return }
+        # The existing same-generation volatile set includes keys whose durable
+        # write failed. This only suppresses reprocessing, never accepts a turn.
+        if ($IdleObservation.generation -ceq $script:ObservedTerminalGeneration -and
+            $IdleObservation.turnKey -and $script:ObservedTerminalRequestKeys.Contains($IdleObservation.turnKey)) {
+            return
+        }
+    }
     # The outer path hint is not authority. If the original physical bootstrap
     # is busy, a confirmed pre-body cancellation leaves this poll with no effect.
     # The next poll still opens a fresh original scope and verifies the request.
@@ -6987,13 +7000,15 @@ Write-Log "Watching: $InputDir" -Color DarkGray
             # Coalesce hints without reducing the existing polling delay.
             # Event delivery is not a latency guarantee; polling also sees missed hints.
             [void]$daemonWorkSignal.WaitOne(0)
-            Update-DaemonHeartbeat
+            $idleObservation = $null
+            if ($script:LinuxDaemonGuard) { $idleObservation = Read-GmIdleObservation -SessionPath $GameSessionPath }
+            Update-DaemonHeartbeat -IdleObservation $idleObservation
 
             if ((Test-Path $QteEffectResolutionRequestFile) -and !$script:IsProcessing) {
                 Process-QteEffectResolutionRequest -RequestPath $QteEffectResolutionRequestFile
             }
-            if ((Test-Path $TurnRequestFile) -and !$script:IsProcessing) {
-                Process-Turn -RequestPath $TurnRequestFile
+            if (!$script:IsProcessing -and ($null -ne $idleObservation -or (Test-Path $TurnRequestFile))) {
+                Process-Turn -RequestPath $TurnRequestFile -IdleObservation $idleObservation
             }
             if (Test-Path $RepairRequestFile) {
                 Process-RepairRequest -RepairPath $RepairRequestFile

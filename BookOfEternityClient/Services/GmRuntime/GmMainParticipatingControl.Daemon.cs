@@ -122,7 +122,7 @@ internal static partial class GmMainParticipatingControl
         {
             if(request.Generation!=null&&(!SessionOperationContext.TryGetExpectedGeneration(files.BasePath,out var bound)||bound!=request.Generation))return new {matches=false};
             await using var lease = repairMarker
-                ? await files.TryAcquireRepairMarkerObservationLeaseAsync()
+                ? await files.TryAcquireDaemonObservationLeaseAsync()
                 : await files.AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.PublicationReadQuiescence);
             if (lease == null)
                 return new { matches = false, deferred = true };

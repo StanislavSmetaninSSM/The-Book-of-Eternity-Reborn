@@ -967,3 +967,59 @@ recovery/finality/owner fences. Re-run the 1 GiB original prompt and
 shutdown gate once resolved. Browser, QTE, Windows, ZIP64, lowering the
 temporary on-disk image duplication, and independent review are not
 qualified by this result. No main merge or hosted CI.
+
+### Scope for the next Linux idle-read correction (WIP)
+
+The highest-headroom run completed its original post-reply trajectory operation
+and recorded the exact request in the observed-key set. The later failure was
+a new poll's second full snapshot of the same pending input, before duplicate
+suppression. A small local test with the actual daemon PowerShell, helper, and
+held canonical lock reproduced original-connection loss on that second read.
+Another small framed control returned a typed repair-marker deferral promptly,
+but lost confirmation on close while the same writer held the lock. Thus an
+optional read denial after Ready is not sufficient. The heartbeat's presence
+read also reproduced loss under a separately controlled hold, due or not due;
+it was not the cause in the highest-headroom production run.
+
+Prove a fixed one-shot idle observation first: original Main admission,
+one physical acquisition attempt, fixed pending-request/status observations,
+same-generation before/after checks under that lease, release, then the original
+operation closes before the observation becomes usable. Only exact constructor
+contention can defer; recovery, parsing, loss, and failed close stay distinct.
+No raw file DATA, leases or authority are retained across calls. On the script
+side, reuse the existing generation-qualified observed-key set for suppression
+only, including same-generation volatile observations. Candidate work must pass
+all existing fresh request and signed-snapshot checks. Do not qualify heartbeat
+write/readback from mere presence. Linux source/component, native Main lifecycle,
+and original live turn plus normal shutdown are separate gates. No new timeout.
+
+Candidate checkpoint: the fixed Linux one-shot now shares one idle observation
+between the serial status-presence and pending-input consumers. It does not
+replace the ordinary signed input, normal status write/readback, or repair
+admission. Missing, busy, an unrecognizable key, and an unconfirmed close
+remain distinct. No new DATA cache: the original generation-qualified
+in-memory suppression set remains the only reusable result; new/different
+candidates go through the original participating path. The control reduces
+two pending snapshots for an already-observed request to one local read
+under the combined preflight, with no subsequent turn scope; there is no
+measured overall game speedup claim.
+
+Linux app build: 0 errors, 17 warnings. Unit build: 0 errors, 68 warnings.
+Official selected run: 24/24 across terminal-progress and idle-heartbeat,
+no skips/duplicates and complete cleanup (28.656 s runner wall). The
+local standalone before/held/after trio took 397/224/393 ms including
+process start; the busy result contained no DATA and closed before physical
+lock release. Separate cold native Main verification observed correctly
+closed cancellation of the exact pinned owner (no DATA, outcome Cancelled,
+closingFailed=false) when the first probe encountered incidental startup
+contention. An over-strict initial expected-observed assertion halted that
+fixture before the planned release controls, so the **native sequence
+remains unqualified**; normal fixture shutdown nevertheless completed and
+no game action was issued. An earlier attempt was blocked by a stale relay
+path in the disposable save and is not evidence for the candidate.
+
+Remaining: original native busy then release/real new candidate, lost
+owner/replacement, due guarded status publication under contention, and a
+fresh actual long-history GM turn through prompt, normal stop and cold
+Load. Independent review remains pending. Windows, browser, QTE, ZIP64
+and disk amplification are not qualified by this block.

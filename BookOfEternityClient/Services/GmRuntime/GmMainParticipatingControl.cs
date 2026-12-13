@@ -30,7 +30,8 @@ internal static partial class GmMainParticipatingControl
         try
         {
             var idleHeartbeat = OperatingSystem.IsLinux() && args.Length == 4 && args[3] == "--idle-heartbeat";
-            if ((!idleHeartbeat && args.Length != 3) || args[0] != "--gm-main-operation" || args[1] != "--root" || !Directory.Exists(args[2]))
+            var idleObserve = OperatingSystem.IsLinux() && args.Length == 4 && args[3] == "--idle-observe";
+            if ((!idleHeartbeat && !idleObserve && args.Length != 3) || args[0] != "--gm-main-operation" || args[1] != "--root" || !Directory.Exists(args[2]))
                 throw new InvalidDataException("Participating control requires an existing explicit root.");
             // The foreground PowerShell caller owns Ctrl+C and sends the actual
             // immutable close. Keep this retained connection alive for that close;
@@ -38,8 +39,11 @@ internal static partial class GmMainParticipatingControl
             using var foregroundInterrupt = OperatingSystem.IsLinux()
                 ? PosixSignalRegistration.Create(PosixSignal.SIGINT, context => context.Cancel = true)
                 : null;
-            return await RunAsync(new FileSystemManager(args[2], NullLogger<FileSystemManager>.Instance),
-                Console.OpenStandardInput(), Console.OpenStandardOutput(), idleHeartbeat);
+            var files = new FileSystemManager(args[2], NullLogger<FileSystemManager>.Instance);
+            var output = Console.OpenStandardOutput();
+            if (idleObserve)
+                return await RunIdleObservationAsync(files, output);
+            return await RunAsync(files, Console.OpenStandardInput(), output, idleHeartbeat);
         }
         catch (Exception failure)
         {

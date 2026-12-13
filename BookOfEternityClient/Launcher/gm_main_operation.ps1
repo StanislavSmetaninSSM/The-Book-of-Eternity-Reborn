@@ -57,9 +57,13 @@ function Test-GmIdleHeartbeatDeferredReceipt {
         $Reply.ok -isnot [bool] -or $Reply.ok -or $Reply.state -cne 'idle-deferred' -or
         ($Reply.sequence -isnot [long] -and $Reply.sequence -isnot [int]) -or $Reply.sequence -ne 0 -or
         $Reply.closeObserved -isnot [bool] -or -not $Reply.closeObserved){return $false}
-    $close=$Reply.terminalClose
-    if($null -eq $close -or $close.closingFailed -isnot [bool] -or $close.closingFailed -or
-        ($close.outcome -isnot [long] -and $close.outcome -isnot [int]) -or $close.outcome -ne 2){return $false}
+    return Test-GmIdleOriginalClose -Close $Reply.terminalClose -Root $Root -Outcome 2
+}
+
+function Test-GmIdleOriginalClose {
+    param($Close,[string]$Root,[int]$Outcome)
+    if($null -eq $Close -or $Close.closingFailed -isnot [bool] -or $Close.closingFailed -or
+        ($Close.outcome -isnot [long] -and $Close.outcome -isnot [int]) -or $Close.outcome -ne $Outcome){return $false}
     foreach($name in @('pinId','closeId','operationId')){
         $id=[guid]::Empty
         if($close.$name -isnot [string] -or -not [guid]::TryParseExact($close.$name,'N',[ref]$id)){return $false}
@@ -76,15 +80,63 @@ function Test-GmIdleHeartbeatDeferredReceipt {
     return $true
 }
 
+function Get-GmParticipatingAssembly {
+    $candidates = @(Join-Path $global:BoeMainOperationCodeRoot 'BookOfEternityClient.dll') + @(@('Debug','Release') | ForEach-Object { Join-Path $global:BoeMainOperationCodeRoot "bin/$_/net8.0/BookOfEternityClient.dll" })
+    $assembly = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $assembly) { throw 'Built participating client is unavailable.' }
+    return $assembly
+}
+
+function Read-GmIdleObservation {
+    param([string]$SessionPath)
+    if ($global:BoeMainOperationContext) { throw 'Idle observation requires its own original scope.' }
+    $session=[IO.Path]::GetFullPath($SessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar)
+    if ([IO.Path]::GetFileName($session) -cne 'game_session') { throw 'An explicit game_session root is required.' }
+    $root=[IO.Path]::GetDirectoryName($session)
+    $start=[Diagnostics.ProcessStartInfo]::new('dotnet')
+    $start.UseShellExecute=$false
+    $start.RedirectStandardInput=$true; $start.RedirectStandardOutput=$true; $start.RedirectStandardError=$true
+    foreach ($arg in @((Get-GmParticipatingAssembly),'--gm-main-operation','--root',$root,'--idle-observe')) {
+        [void]$start.ArgumentList.Add($arg)
+    }
+    $process=[Diagnostics.Process]::Start($start)
+    $context=[pscustomobject]@{process=$process;errorRead=$process.StandardError.ReadToEndAsync();pendingRead=$null;
+        sequence=0L;lastAction='idle-observe';disposed=$false;lost=$false}
+    try { $reply=Read-GmOperationReply $context }
+    finally { Dispose-GmOperationTransport $context }
+
+    if ($context.exitCode -ne 0 -or $reply.ok -isnot [bool] -or !$reply.ok -or
+        $reply.completionKind -cne 'original-main' -or $reply.localScopeCompleted -isnot [bool] -or
+        $reply.localScopeCompleted -or $reply.closeObserved -isnot [bool] -or !$reply.closeObserved) {
+        throw 'Original idle observation did not close with confirmation.'
+    }
+
+    if ($reply.state -ceq 'idle-deferred') {
+        if ($null -ne $reply.observation -or !(Test-GmIdleOriginalClose $reply.terminalClose $root 2)) {
+            throw 'Invalid deferred idle observation.'
+        }
+        return [pscustomobject]@{deferred=$true}
+    }
+
+    $data=$reply.observation
+    if ($reply.state -cne 'idle-observed' -or !(Test-GmIdleOriginalClose $reply.terminalClose $root 0) -or
+        $data.generation -cne $reply.terminalClose.identity.generationId -or
+        $data.hasPending -isnot [bool] -or $data.statusExists -isnot [bool] -or
+        ($null -ne $data.turnKey -and (!$data.hasPending -or $data.turnKey -isnot [string] -or
+            $data.turnKey -cnotmatch '^[^|]+\|[^|]+\|[1-9][0-9]*$'))) {
+        throw 'Invalid original idle observation.'
+    }
+    return [pscustomobject]@{deferred=$false;generation=$data.generation;hasPending=$data.hasPending;
+        turnKey=$data.turnKey;statusExists=$data.statusExists}
+}
+
 function Open-GmParticipatingOperation {
     param([string]$SessionPath,[switch]$IdleHeartbeat)
     $session = [IO.Path]::GetFullPath($SessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar)
     if ([IO.Path]::GetFileName($session) -cne 'game_session') { throw 'An explicit game_session root is required.' }
     $root = [IO.Path]::GetDirectoryName($session)
     if (-not [IO.Directory]::Exists($root)) { throw 'Participating root must already exist.' }
-    $candidates = @(Join-Path $global:BoeMainOperationCodeRoot 'BookOfEternityClient.dll') + @(@('Debug','Release') | ForEach-Object { Join-Path $global:BoeMainOperationCodeRoot "bin/$_/net8.0/BookOfEternityClient.dll" })
-    $assembly = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if (-not $assembly) { throw 'Built participating client is unavailable.' }
+    $assembly = Get-GmParticipatingAssembly
     $start = [Diagnostics.ProcessStartInfo]::new('dotnet')
     $start.UseShellExecute = $false
     $start.RedirectStandardInput = $true; $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true

@@ -6,6 +6,7 @@ $ast=[Management.Automation.Language.Parser]::ParseFile(
     (Join-Path $RepoRoot 'BookOfEternityClient/game_master_daemon.ps1'),[ref]$t,[ref]$e)
 if($e.Count){throw $e[0]}
 if ($Scenario -ceq 'valid') {
+    & (Join-Path $PSScriptRoot 'daemon-idle-observation-routing.ps1') -DaemonAst $ast
     foreach ($mode in @('deferred','present','absent','lost')) {
         & (Join-Path $PSScriptRoot 'daemon-repair-marker-grace.ps1') -Repo $RepoRoot -Mode $mode -DaemonAst $ast
     }

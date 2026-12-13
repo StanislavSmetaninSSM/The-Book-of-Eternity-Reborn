@@ -75,6 +75,73 @@ public sealed class GmDaemonTerminalProgressTests
         finally { root.Delete(recursive: true); }
     }
 
+    [Fact]
+    public async Task FixedIdleObservationShowsBusyWithoutDataThenFreshPendingUnderSameGeneration()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var root = Directory.CreateTempSubdirectory("boe-fixed-idle-observation-");
+        try
+        {
+            var files = new FileSystemManager(root.FullName, NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            string generation;
+            await using (var bootstrap = await files.AcquireCanonicalWriteLeaseAsync())
+                generation = files.GetOrCreateSessionGeneration(bootstrap);
+            async Task<JsonElement> ObserveAsync()
+            {
+                using var output = new MemoryStream();
+                Assert.Equal(0, await GmMainParticipatingControl.RunIdleObservationAsync(files, output));
+                output.Position = 0;
+                using var message = JsonDocument.Parse(await new StreamReader(output).ReadLineAsync() ??
+                    throw new InvalidDataException("Fixed observation reply missing."));
+                var result = message.RootElement.Clone();
+                Assert.True(result.GetProperty("ok").GetBoolean());
+                Assert.True(result.GetProperty("localScopeCompleted").GetBoolean());
+                Assert.False(result.GetProperty("closeObserved").GetBoolean());
+                return result;
+            }
+
+            var empty = (await ObserveAsync()).GetProperty("observation");
+            Assert.Equal(generation, empty.GetProperty("generation").GetString());
+            Assert.False(empty.GetProperty("hasPending").GetBoolean());
+            Assert.False(empty.GetProperty("statusExists").GetBoolean());
+            var session = Guid.NewGuid().ToString("D");
+            var id = Guid.NewGuid().ToString("N");
+            var request = files.ResolvePath("input/turn_request.json");
+            var status = files.ResolvePath("game_state/control/gm_daemon_status.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(status)!);
+            await File.WriteAllTextAsync(status, "{}");
+            var json = JsonSerializer.Serialize(new { sessionId = session, requestId = id, turnNumber = 2 });
+            await File.WriteAllTextAsync(request, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+            using (var writer = new FileStream(Path.Combine(root.FullName, ".boe_runtime", "locks", "canonical-write.lock"),
+                FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                var deferred = await ObserveAsync();
+                Assert.Equal("idle-deferred", deferred.GetProperty("state").GetString());
+                Assert.Equal(JsonValueKind.Null, deferred.GetProperty("observation").ValueKind);
+            }
+
+            var seen = await ObserveAsync();
+            Assert.Equal("idle-observed", seen.GetProperty("state").GetString());
+            var data = seen.GetProperty("observation");
+            Assert.Equal(generation, data.GetProperty("generation").GetString());
+            Assert.True(data.GetProperty("hasPending").GetBoolean());
+            Assert.True(data.GetProperty("statusExists").GetBoolean());
+            Assert.Equal($"{session}|{id}|2", data.GetProperty("turnKey").GetString());
+
+            var replacement = Guid.NewGuid().ToString("N");
+            await File.WriteAllTextAsync(request, json.Replace(id, replacement, StringComparison.Ordinal));
+            Assert.Equal($"{session}|{replacement}|2",
+                (await ObserveAsync()).GetProperty("observation").GetProperty("turnKey").GetString());
+            await File.WriteAllTextAsync(request, json.Replace("requestId", "RequestId", StringComparison.Ordinal));
+            var nonCanonical = (await ObserveAsync()).GetProperty("observation");
+            Assert.True(nonCanonical.GetProperty("hasPending").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, nonCanonical.GetProperty("turnKey").ValueKind);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
     [Theory]
     [InlineData("""{"action":"terminal-progress","paths":["output/a"]}""")]
     [InlineData("""{"action":"terminal-progress","trees":["lore"]}""")]

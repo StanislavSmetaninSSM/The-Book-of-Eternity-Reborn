@@ -39,9 +39,9 @@ public partial class FileSystemManager
         }
     }
 
-    // The fixed post-Ready marker is observational. Only this exact physical
-    // constructor's contention can decline the observation before any read.
-    internal async Task<CanonicalWriteLease?> TryAcquireRepairMarkerObservationLeaseAsync()
+    // Fixed daemon observations may decline only on this exact physical
+    // constructor's contention before any read.
+    internal async Task<CanonicalWriteLease?> TryAcquireDaemonObservationLeaseAsync()
     {
         var occurrence = new object();
         try
