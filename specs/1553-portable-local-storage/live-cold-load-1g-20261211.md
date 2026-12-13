@@ -1090,3 +1090,49 @@ Reload wall 50.832 s; guardian ECHILD, exit 0, no emergency or deadline.
 Scope: one frozen ordinary Linux console journey and a separate cold load
 of its own autosave. No merge, full-platform claim, independent review,
 browser/QTE, Windows, ZIP64 or broader large-state profile qualification.
+
+### Linux Firefox: exact browser Load; first live browser turn remains blocked
+
+Used the actual local React host in Firefox ESR, with the frontend artifact
+from an identical Git frontend subtree and production code from `45c5cd7c`.
+No UI fallback, browser-command substitute, model API, or direct HTTP
+submission. Separate short/16 MiB inactive-history baseline page loads
+returned HTTP 200 for the real menu and game-screen requests; this is not a
+performance qualification.
+
+A real cold browser menu Load of the roughly 32 MiB save returned Committed
+and a matching generation-bound bundle. No original Main existed during Load,
+so the product correctly did not require a separate fresh-Main completion
+POST. Two trusted UI clicks, exact 33,557,138-byte history, and playable React
+route were verified. A separate load-only control completed with the actual
+Firefox and host in owned scope, guardian ECHILD, exit 0, and no emergency.
+This was a load of the input save, not a new autosave from the unaccepted turn.
+
+In the live arm the original console engine and native relay started after
+that accepted browser Load. One trusted composer click returned HTTP 200 and
+created a canonical `browser-composer` action; its ID and generation joined
+the signed turn-2 request. Queue acknowledgement was not acceptance.
+The ordinary Linux daemon heartbeat published running status, but its
+separate canonical readback failed at helper Ready with the typed
+`BrowserOriginalPhaseRefusal` before any relay submission. Recovery status
+publication and fatal-status publication encountered the same refusal.
+First refusal is in current browser original-state admission, not a long
+history byte-limit, lag claim, or terminal payload refusal. The trace does
+not distinguish preparing from terminalProcessing at that exact instant.
+
+No relay request was issued, no GM response was published or replayed, and
+zero turns were accepted. Original history and input archive were exact;
+no new autosave. Scoped bridge Stop was confirmed, but the daemon guard
+and client shutdown were not; diagnostic guardian reaped the scope with
+emergency signals. The retained pending state is not to be retried. Initial
+harness-only errors (wrong Python dependency runtime and waiting for an
+unrequired completion POST) are separate from this product refusal.
+
+Next: reproduce the original browser phase/heartbeat overlap with a cheap
+explicit gate. Compare the existing bridge status publisher's typed
+no-effect refusal without weakening current browser generation or recovery
+checks. Distinguish a pre-write refusal from committed status with a refused
+readback, a lost original pin, unknown outcome and the actual Stop guard.
+Do not spend a 1 GiB browser test until a short real browser action reaches
+the relay and is accepted. Linux console 1 GiB result above is unchanged;
+browser acceptance, QTE, Windows, ZIP64 and independent review remain open.
