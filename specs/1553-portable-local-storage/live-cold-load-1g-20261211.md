@@ -1505,3 +1505,35 @@ changed or failed close evidence. The guard adds no reread, cache, replay,
 wait budget, or additional storage work: phase metadata comes from the
 existing refusal. No new live browser, 1 GiB browser or Windows result is
 claimed by this checkpoint.
+
+### Live Firefox over the scoped cohort: accepted, original-tab timing open
+
+At `cd7cbd84`, a fresh Firefox composer action joined one exact signed turn
+request `015b642fed964aafa0be0c99d6e037fa`, one relay submission and one
+answer execution (exit 0, drained). The actual post-signal input snapshot was
+refused at helper command 407 while the client owned terminal processing.
+The original helper returned a positively observed Failed close at 408,
+without the optional finish-status write or transport loss. The daemon kept
+polling and the client accepted the turn, without a repeated request or reply.
+The input archive and 33,557,138-byte history prefix stayed exact: one 807-byte
+row, 33,557,945 total bytes, SHA-256
+`daba62f616bcbd96ff4e4a879d8de49bc4e7e0dc1f798cf968d99ab54dce4b8c`.
+The one autosave carried identical history. A separate fresh Firefox loaded
+that exact autosave with two trusted clicks, a committed Load and byte-exact
+history, without submitting an action. Client, daemon and bridge all closed
+with exit 0, EOF and termios restored; guardian reached ECHILD without
+emergency, failure or deadline.
+
+The original-tab witness is still unproven. The observer gave up after 300
+seconds waiting for the engine acceptance file, before its supported reload
+step; matching history appeared at 403.083 seconds from driver start.
+The complete controller ended at 451.049 seconds with exit 1 solely for
+the missing tab witness. Before attested dispatch (223.221 seconds after
+first observing the signed request), the harness issued 986 bridge status
+RPCs and 15 observed original bootstrap attempts deferred on canonical
+sharing. Those RPCs run the bridge automation refresh and can enqueue
+a status-file publication. This is a measured observer confounder, not
+proof of the sole cause. The next controlled browser attempt will only
+query that RPC when a fresh queue entry needs its original dispatch
+attestation; no production timeout or launch policy change is indicated.
+No 1 GiB browser, QTE, or Windows claim follows from this result.
