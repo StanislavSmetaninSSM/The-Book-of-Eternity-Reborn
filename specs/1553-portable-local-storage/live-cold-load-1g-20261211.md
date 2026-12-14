@@ -1537,3 +1537,33 @@ proof of the sole cause. The next controlled browser attempt will only
 query that RPC when a fresh queue entry needs its original dispatch
 attestation; no production timeout or launch policy change is indicated.
 No 1 GiB browser, QTE, or Windows claim follows from this result.
+
+### Queue-gated Firefox observer: same-tab display after one reload
+
+A fresh Linux Firefox run on unchanged runtime code `cd7cbd84` submitted
+one new signed request `1abbaae0bb3b479c9a500fc9e52d9000` through the composer,
+executed one GM relay answer, accepted one turn, and returned player control.
+The original story prefix stayed exact (33,557,138 bytes); exactly one
+807-byte matching row was appended. Full story SHA-256:
+`250a07d5058419facc692ebafe97d206ff40101b52edeefe06714bbbd71fc43e`.
+The source save was unchanged. The single autosave contained identical history
+and was committed in a separate cold Firefox Load with exact bytes and no
+additional action.
+
+After acceptance the observer looked for a unique excerpt from the accepted
+narrative inside the original tab's scene paragraphs. The excerpt was not
+visible at the pre-reload observation. It was visible after one supported
+reload of that same tab, without another composer submission. This proves
+same-tab display after reload, not automatic post-turn rendering. It does
+not measure how long the unchanged tab might eventually take to refresh.
+
+The observer only queried bridge status for a queued request awaiting its
+original attestation. The signed-observation-to-attestation interval was
+106.754 s (one status RPC, eight original readiness deferrals in the run)
+versus the preceding 223.221 s (986 RPCs, 15 deferrals). The matched story
+row appeared at 280.441 s from driver start and the whole run completed
+in 345.713 s. This comparison is observational, not proof of the sole
+cause of the latency or lock contention. Client, daemon and bridge each
+exited 0 with EOF and restored terminal settings; guardian observed ECHILD
+without emergency, failure or deadline. No production adjustment, 1 GiB
+browser run, QTE run, or Windows result is claimed here.
