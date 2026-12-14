@@ -188,7 +188,7 @@ function Open-GmParticipatingOperation {
 }
 
 function Send-GmOperationCommand {
-    param($Context,[hashtable]$Command)
+    param($Context,[hashtable]$Command,$ExpectedTerminalWait=$null)
     if ($Context.closed -or $Context.lost) { throw 'Original operation is closed or lost; no reconnect.' }
     if ($Context.publicationUncertain -and $Command.action -cne 'close') { throw 'Original command publication is uncertain; later mutation refused before admission.' }
     # Shared callers may omit or reject this optional diagnostic slot.
@@ -236,8 +236,11 @@ function Send-GmOperationCommand {
                 $null -eq $reply.publicationDisposition -and $reply.blockedByPriorUncertainty -is [bool] -and
                 !$reply.blockedByPriorUncertainty -and $null -ne $Context.originalClose -and
                 $handoff -is [pscustomobject] -and @($handoff.PSObject.Properties).Count -eq 3 -and
-                $handoff.memberPath -is [string] -and
-                $handoff.memberPath -cin @('input/turn_request.json','ready/turn_complete.json','ready/turn_error.json') -and
+                (($handoff.memberPath -is [string] -and
+                    $handoff.memberPath -cin @('input/turn_request.json','ready/turn_complete.json','ready/turn_error.json')) -or
+                 ($handoff.scope -is [string] -and $handoff.scope -ceq 'post-dispatch-snapshot' -and
+                    $null -ne $ExpectedTerminalWait -and $handoff.actionId -ceq $ExpectedTerminalWait.actionId -and
+                    $handoff.generation -ceq $ExpectedTerminalWait.generation)) -and
                 $handoff.actionId -is [string] -and $handoff.actionId -cmatch '^[0-9a-f]{32}$' -and
                 $handoff.generation -is [string] -and $handoff.generation -cmatch '^[0-9a-f]{32}$' -and
                 $handoff.generation -ceq $Context.originalClose.identity.generationId) {
@@ -577,7 +580,7 @@ function Invoke-GmDaemonStorageRequest {
     # Valid negative storage/decision replies stay outside malformed-wire handling.
     $end=@{action='daemon-request-end';transfer=$transfer}
     if($Request.action -ceq 'snapshot' -and $Request.digestPaths.Count -gt 0){$end.digestProgress=$true}
-    $header=Send-GmOperationCommand $context $end
+    $header=Send-GmOperationCommand $context $end -ExpectedTerminalWait $Request.terminalWait
     } catch {
         if(Test-GmDaemonReadFailure $_){throw}
         if($context.lost -or $Request.action -cin @('snapshot','terminal-progress','repair-marker')){throw (New-GmDaemonReadFailure 'Original daemon request or reply unavailable; no replay.' $_.Exception)}
@@ -638,7 +641,9 @@ function Invoke-GmDaemonStorageRequest {
 function Get-GmDaemonSnapshot {
     param([string[]]$Paths=@(),[string[]]$Trees=@(),$Expected=$null,[string]$Generation=$null,[string[]]$DigestPaths=@())
     if($null -eq $Expected){$Expected=New-GmDaemonPathMap}
-    try {return Invoke-GmParticipatingConsumer $GameSessionPath {Invoke-GmDaemonStorageRequest @{action='snapshot';paths=$Paths;digestPaths=$DigestPaths;trees=$Trees;expected=$Expected;generation=$(if([string]::IsNullOrEmpty($Generation)){$null}else{$Generation})}}}
+    $request=@{action='snapshot';paths=$Paths;digestPaths=$DigestPaths;trees=$Trees;expected=$Expected;generation=$(if([string]::IsNullOrEmpty($Generation)){$null}else{$Generation})}
+    if($gmTerminalWaitIdentity -and $Trees.Length -eq 0){$request.terminalWait=$gmTerminalWaitIdentity}
+    try {return Invoke-GmParticipatingConsumer $GameSessionPath {Invoke-GmDaemonStorageRequest $request}}
     catch {
         if(Test-GmDaemonReadFailure $_){throw}
         throw (New-GmDaemonReadFailure 'Original daemon read admission or completion was refused.' $_.Exception)

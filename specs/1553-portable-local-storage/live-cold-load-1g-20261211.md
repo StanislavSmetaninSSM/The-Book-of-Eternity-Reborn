@@ -1481,3 +1481,27 @@ place. No additional Firefox run until the read-only post-dispatch
 observation cohort is tested as a scope, with same-owner/action/generation
 binding and positively observed original closure. Raw evidence remains
 private.
+
+### Bounded post-dispatch observation cohort (Linux)
+
+The previous one-file characterizations did not cover the witnessed pending
+snapshot. A controlled execution of the stock turn worker reached the second
+pending-context observation after dispatch and reproduced the propagated
+refusal plus one optional finish-status write. The revised worker marks only
+its read-only wait observations after successful dispatch, and still requires
+the original helper's positively observed matching Failed close before yielding.
+The previously correlated terminal path keeps its separate source check.
+The marker is not data, a terminal signal, successful read, or acceptance.
+Admission, source witnesses, writes, and undecided failures remain strict.
+
+Fresh builds passed, all three changed C# source checksums matched their PDBs,
+and the official Linux selection `1553-daemon-terminal-wait-cohort.json`
+passed 22/22 with complete owned-tree cleanup. The original helper test
+exercises a genuine browser terminal claim, a witnessed multi-member batch
+with a digest member, no-DATA refusal, matching/incorrect/unmarked identity,
+strict status write refusal, and the original Failed close. Script controls
+also cover early input, pending context, ready, post-signal input, and absent,
+changed or failed close evidence. The guard adds no reread, cache, replay,
+wait budget, or additional storage work: phase metadata comes from the
+existing refusal. No new live browser, 1 GiB browser or Windows result is
+claimed by this checkpoint.

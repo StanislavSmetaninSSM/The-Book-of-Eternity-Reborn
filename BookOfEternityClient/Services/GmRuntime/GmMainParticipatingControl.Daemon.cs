@@ -27,7 +27,9 @@ internal static partial class GmMainParticipatingControl
             public string? Path {get;set;}
             public string? Bytes {get;set;}
             public string? Generation {get;set;}
+            public TerminalWaitIdentity? TerminalWait {get;set;}
         }
+        private sealed record TerminalWaitIdentity(string ActionId, string Generation);
         private sealed class WitnessChangedException : InvalidOperationException { }
         private sealed record FileObservation(string Path,string Kind,byte[]? Bytes,string? Hash,DateTime? LastWriteTimeUtc,
             [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DigestOnly = false);
@@ -71,12 +73,25 @@ internal static partial class GmMainParticipatingControl
                             catch (Exception failure)
                             {
                                 result.ReadRefused = true;
-                                if (request.Paths is [var memberPath] &&
-                                    memberPath is ("input/turn_request.json" or "ready/turn_complete.json" or "ready/turn_error.json") &&
-                                    request.DigestPaths.Length == 0 && request.Trees.Length == 0 &&
-                                    request.Expected.Count == 0 &&
-                                    files.ObserveTerminalProcessingRefusal(failure) is { } handoff)
-                                    result.TerminalProcessingRefusal = (handoff.ActionId, handoff.Generation, memberPath);
+                                if (files.ObserveTerminalProcessingRefusal(failure) is { } handoff)
+                                {
+                                    if (request.TerminalWait is { } wait)
+                                    {
+                                        // Annotate an existing before-effect refusal only. This grants no
+                                        // read lease, returns no DATA, and cannot satisfy a witness.
+                                        if (request.Trees.Length == 0 &&
+                                            (request.Paths.Length != 0 || request.DigestPaths.Length != 0) &&
+                                            (request.Generation == null || request.Generation == wait.Generation) &&
+                                            wait.ActionId == handoff.ActionId && wait.Generation == handoff.Generation &&
+                                            SessionOperationContext.TryGetExpectedGeneration(files.BasePath, out var bound) &&
+                                            bound == wait.Generation)
+                                            result.TerminalProcessingRefusal = (handoff.ActionId, handoff.Generation, null);
+                                    }
+                                    else if (request.Paths is [var memberPath] &&
+                                        memberPath is ("input/turn_request.json" or "ready/turn_complete.json" or "ready/turn_error.json") &&
+                                        request.DigestPaths.Length == 0 && request.Trees.Length == 0 && request.Expected.Count == 0)
+                                        result.TerminalProcessingRefusal = (handoff.ActionId, handoff.Generation, memberPath);
+                                }
                                 throw;
                             }
                         }

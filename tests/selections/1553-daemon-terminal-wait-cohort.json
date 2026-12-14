@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-daemon-browser-heartbeat-phase",
+      "reason": "Firefox reproduced the terminalProcessing refusal in a witnessed multi-member pending snapshot after successful GM dispatch.",
+      "contracts": [
+        "With actual terminal claim and the original participating helper, only the marked snapshot belonging to the same action and generation can report the typed no-DATA handoff.",
+        "Ordinary unmarked batches, wrong identity, and status writes remain refused. The original Failed close is observed."
+      ]
+    },
+    {
+      "category": "gm-daemon-terminal-progress-metadata",
+      "reason": "The PowerShell turn waiter and its wire changes share the original helper read/progress contract.",
+      "contracts": [
+        "The post-dispatch source, pending context, ready and post-signal checks yield only with matching identity and positive original close.",
+        "Predispatch, changed owner, wrong generation or action, and failed or unobserved close do not yield."
+      ]
+    },
+    {
+      "category": "c5-original-status-phase",
+      "reason": "The neighboring status publisher must retain its separate phase, original-owner and cleanup behavior.",
+      "contracts": [
+        "The read-only waiter cannot expand write admission or substitute a terminal outcome."
+      ]
+    }
+  ]
+}

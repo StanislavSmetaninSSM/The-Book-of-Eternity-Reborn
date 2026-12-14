@@ -1,4 +1,4 @@
-param([string]$RepoRoot,[ValidateSet('matched','wrong-action','wrong-generation','changed-owner','unconfirmed','ready-matched','ready-wrong-action')][string]$Scenario)
+param([string]$RepoRoot,[ValidateSet('matched','wrong-action','wrong-generation','changed-owner','unconfirmed','ready-matched','ready-wrong-action','cohort-matched','cohort-wrong-generation','cohort-before-dispatch','cohort-source','cohort-post-signal','cohort-ready-error','cohort-close-failed')][string]$Scenario)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $RepoRoot 'BookOfEternityClient/Launcher/gm_main_operation.ps1')
 $tokens=$null; $errors=$null
@@ -18,6 +18,8 @@ $script:statusWrites=0
 $script:attempts=0
 $script:terminalPolls=0
 $script:ReadyRace=$Scenario.StartsWith('ready-')
+$script:CohortRace=$Scenario.StartsWith('cohort-')
+$script:cohortObservations=0
 $TurnTimeout=300
 $script:Identity=[pscustomobject]@{
     rootKey='/owned/game';backend=2;epoch=1;generationId=$generation
@@ -39,7 +41,18 @@ function Read-GmPromptPending {
 }
 function Get-TurnRequestKey { return 'world|action|2' }
 function Test-ObservedTerminalRequestKey { return $false }
-function Test-TurnRequestHasPendingSnapshotContext { return $true }
+function Test-TurnRequestHasPendingSnapshotContext {
+    $script:cohortObservations++
+    if($script:cohortObservations -eq 1 -and $Scenario -ceq 'cohort-before-dispatch'){
+        if ($gmTerminalWaitIdentity) {throw 'Scope opened before dispatch.'}
+        Throw-EligibleHandoff 'pending-context-cohort'
+    }
+    if($script:cohortObservations -eq 2 -and $Scenario -in @('cohort-matched','cohort-wrong-generation','cohort-close-failed')){
+        if (!$gmTerminalWaitIdentity) {throw 'Missing dispatch-bound scope.'}
+        Throw-EligibleHandoff 'pending-context-cohort'
+    }
+    return $true
+}
 function Write-GmExperienceLessons {}
 function Get-GmExperiencePromptDigest {}
 function Get-FirstMortalBootstrapPrompt {}
@@ -52,21 +65,36 @@ function Throw-EligibleHandoff([string]$MemberPath) {
     $failure=New-GmDaemonReadFailure 'Original admitted daemon read refused.' $null
     $failure.Data['GmTerminalProcessingHandoff']=[pscustomobject]@{
         actionId=$(if($Scenario -in @('wrong-action','ready-wrong-action')){$wrong}else{$action})
-        generation=$(if($Scenario -ceq 'wrong-generation'){$wrong}else{$generation})
+        generation=$(if($Scenario -cin @('wrong-generation','cohort-wrong-generation')){$wrong}else{$generation})
         memberPath=$MemberPath
+    }
+    if($script:CohortRace){
+        $failure.Data['GmTerminalProcessingHandoff'].PSObject.Properties.Remove('memberPath')
+        $failure.Data['GmTerminalProcessingHandoff'] | Add-Member -NotePropertyName scope -NotePropertyValue 'post-dispatch-snapshot'
     }
     throw $failure
 }
 function Get-CorrelatedTerminalSignal {
-    if($script:ReadyRace){
+    if($script:ReadyRace -or $script:CohortRace){
         $script:terminalPolls++
         if($script:terminalPolls -eq 1){return $null}
+        if ($Scenario -ceq 'cohort-post-signal') {
+            return [pscustomobject]@{Kind='success';Signal=[pscustomobject]@{status='success';requestId=$action;sessionId='world';turnNumber=2}}
+        }
+        if ($Scenario -ceq 'cohort-ready-error') {
+            if (!$gmTerminalWaitIdentity) {throw 'Missing dispatch-bound scope.'}
+            Throw-EligibleHandoff 'ready/turn_error.json'
+        }
         Throw-EligibleHandoff 'ready/turn_complete.json'
     }
     return [pscustomobject]@{Kind='success';Signal=[pscustomobject]@{status='success';requestId=$action;sessionId='world';turnNumber=2}}
 }
 function Test-GmPromptSourceCurrent {
-    if($script:ReadyRace){return $true}
+    if ($Scenario -ceq 'cohort-source' -or ($Scenario -ceq 'cohort-post-signal' -and $script:terminalPolls -eq 2)) {
+        if (!$gmTerminalWaitIdentity) {throw 'Missing dispatch-bound scope.'}
+        Throw-EligibleHandoff 'input/turn_request.json'
+    }
+    if($script:ReadyRace -or $script:CohortRace){return $true}
     Throw-EligibleHandoff 'input/turn_request.json'
 }
 function Write-DaemonStatus { $script:statusWrites++ }
@@ -89,6 +117,7 @@ function Invoke-GmParticipatingConsumer {
         $_.Exception.Data['OriginalOperationCloseObserved']=($Scenario -cne 'unconfirmed')
         $_.Exception.Data['OriginalOperationTransportLost']=$false
         $_.Exception.Data['EstablishedOperationOutcome']=1
+        if($Scenario -ceq 'cohort-close-failed'){$_.Exception.Data['MainOperationCloseFailure']=[IO.IOException]::new('Original continuation refused.')}
         throw
     } finally { $global:BoeMainOperationContext=$null }
 }
@@ -96,7 +125,7 @@ $failure=$null
 try { Process-Turn -RequestPath "$GameSessionPath/input/turn_request.json" }
 catch { $failure=$_ }
 if($script:attempts -ne 1 -or $script:IsProcessing){throw "Controlled handoff was not reached exactly once: $failure"}
-if($Scenario -in @('matched','ready-matched')) {
+if($Scenario -in @('matched','ready-matched','cohort-matched','cohort-source','cohort-post-signal','cohort-ready-error')) {
     if($failure -or $script:statusWrites -ne 0){throw "Same-action positively closed handoff did not yield: $failure; status writes $script:statusWrites"}
 } elseif(!$failure -or !(Test-GmDaemonReadFailure $failure)) {
     throw "Wrong or unconfirmed ownership was consumed as a known handoff: $Scenario"

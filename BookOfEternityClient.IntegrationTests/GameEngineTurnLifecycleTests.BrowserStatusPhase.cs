@@ -429,10 +429,10 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.Equal(sequence, reply["sequence"]!.GetValue<long>());
             return reply;
         }
-        async Task<(JsonNode Reply, string Transfer)> SnapshotAsync(string relative)
+        async Task<(JsonNode Reply, string Transfer)> SnapshotAsync(string relative, object? batch = null)
         {
             var transfer = Guid.NewGuid().ToString("N");
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(new { action = "snapshot", paths = new[] { relative } });
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(batch ?? new { action = "snapshot", paths = new[] { relative } });
             var begin = await FrameAsync(new() { ["action"] = "daemon-request-begin", ["transfer"] = transfer,
                 ["length"] = bytes.Length, ["hash"] = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant() });
             Assert.True(begin["ok"]!.GetValue<bool>(), begin.ToJsonString());
@@ -469,6 +469,41 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.Equal(staged.Binding.Generation, readyMarker["generation"]!.GetValue<string>());
         Assert.Equal(readyPath, readyMarker["memberPath"]!.GetValue<string>());
 
+        var digest = Convert.ToHexString(SHA256.HashData(originalRequest)).ToLowerInvariant();
+        var witnesses = new Dictionary<string, string> { [requestPath] = digest };
+        var batchSequences = new List<long>();
+        foreach (var (actionId, generation, scoped) in new (string?, string?, bool)[]
+        {
+            (null, null, false),
+            (Guid.Empty.ToString("N"), staged.Binding.Generation, false),
+            (staged.Binding.ActionId, Guid.Empty.ToString("N"), false),
+            (staged.Binding.ActionId, staged.Binding.Generation, true)
+        })
+        {
+            var (batchReply, _) = await SnapshotAsync(requestPath, new
+            {
+                action = "snapshot", paths = new[] { requestPath, readyPath },
+                digestPaths = new[] { PendingPlayerActionService.PendingPath },
+                expected = witnesses, generation = staged.Binding.Generation,
+                terminalWait = actionId == null ? null : new { actionId, generation }
+            });
+            batchSequences.Add(sequence);
+            Assert.False(batchReply["ok"]!.GetValue<bool>());
+            Assert.True(batchReply["daemonReadRefused"]!.GetValue<bool>());
+            Assert.Null(batchReply["publicationDisposition"]);
+            Assert.Null(batchReply["bytes"]);
+            Assert.Null(batchReply["length"]);
+            if (!scoped)
+                Assert.Null(batchReply["terminalProcessingHandoff"]);
+            else
+            {
+                var batchMarker = batchReply["terminalProcessingHandoff"]!;
+                Assert.Equal("post-dispatch-snapshot", batchMarker["scope"]!.GetValue<string>());
+                Assert.Equal(staged.Binding.ActionId, batchMarker["actionId"]!.GetValue<string>());
+                Assert.Equal(staged.Binding.Generation, batchMarker["generation"]!.GetValue<string>());
+            }
+        }
+
         var write = await WriteBrowserHeartbeatFrameAsync(daemon, ++sequence, PriorBrowserDaemonStatus, token);
         var writeSequence = sequence;
         Assert.False(write["ok"]!.GetValue<bool>());
@@ -487,6 +522,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         var diagnostic = await errors.WaitAsync(token);
         AssertTypedDaemonRefusal(diagnostic, "command", readSequence);
         AssertTypedDaemonRefusal(diagnostic, "command", readySequence);
+        foreach (var batchSequence in batchSequences) AssertTypedDaemonRefusal(diagnostic, "command", batchSequence);
         AssertTypedDaemonRefusal(diagnostic, "command", writeSequence);
         Assert.Equal(originalSignal, await File.ReadAllBytesAsync(files.ResolvePath(readyPath), token));
         Assert.Equal(originalRequest, await File.ReadAllBytesAsync(files.ResolvePath(requestPath), token));
