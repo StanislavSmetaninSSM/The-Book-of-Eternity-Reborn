@@ -12,7 +12,8 @@ internal static class GmBridgeStatusSealScenario
 {
     internal static async Task<int> RunAsync(string mode, string package, string output)
     {
-        var initial = mode == "terminal-main-status-initial-contention";
+        var cancelling = mode == "terminal-main-status-initial-cancelled";
+        var initial = mode == "terminal-main-status-initial-contention" || cancelling;
         var evidence = new Dictionary<string, object?> { ["Mode"] = mode };
         var priorNonce = Environment.GetEnvironmentVariable(GmSessionRunCoordinator.StopDiagnosticNonceVariable);
         var nonce = Guid.NewGuid().ToString("N");
@@ -21,7 +22,9 @@ internal static class GmBridgeStatusSealScenario
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(35));
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var proceed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        BridgeHost? host = null; Task<int>? running = null; FileStream? held = null;
+        var busyReobserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var attempts = 0;
+        BridgeHost? host = null; Task<int>? running = null; FileStream? held = null; Task? disposing = null;
         var exit = 1;
         try
         {
@@ -35,6 +38,7 @@ internal static class GmBridgeStatusSealScenario
             host.ConfigureNeutral(launch);
             host.BeforeStatusPublication = async () =>
             {
+                if (initial && Interlocked.Increment(ref attempts) == 2) busyReobserved.TrySetResult();
                 if (Interlocked.Exchange(ref armed, 0) == 0) return;
                 held = new FileStream(files.CanonicalWriteLockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
                 entered.TrySetResult();
@@ -71,26 +75,47 @@ internal static class GmBridgeStatusSealScenario
                 original = GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!);
                 evidence["Original"] = original.Identity;
                 proceed.TrySetResult();
-                // Must outlast the former 200-attempt, 50ms lock-open budget.
-                await Task.Delay(TimeSpan.FromSeconds(11), deadline.Token);
-                if (running.IsCompleted || File.Exists(statusPath))
-                    throw new IOException("Initial publication completed or host exited before the held lock was released.");
-                evidence["StayedPendingBeyondOldBudget"] = true;
-                held!.Dispose();
-                held = null;
-                while (status == null)
+                if (cancelling)
                 {
-                    deadline.Token.ThrowIfCancellationRequested();
-                    if (running.IsCompleted) throw new IOException("Host failed before first publication.");
-                    status = await files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json", deadline.Token);
-                    if (status == null) await Task.Delay(10, deadline.Token);
+                    await busyReobserved.Task.WaitAsync(deadline.Token);
+                    disposing = Task.Run(host.Dispose);
+                    try
+                    {
+                        await host.FirstStatusPublication.WaitAsync(deadline.Token);
+                        throw new IOException("Cancelled startup falsely reported first status ready.");
+                    }
+                    catch (OperationCanceledException) when (host.FirstStatusPublication.IsCanceled)
+                    {
+                        if (File.Exists(statusPath)) throw new IOException("Cancelled startup published while held.");
+                        evidence["CancelledBeforePublication"] = true;
+                    }
+                    held!.Dispose();
+                    held = null;
+                    await disposing.WaitAsync(deadline.Token);
                 }
-                if (BridgeTransportConnector.DecodeStatus(status).Kind != "linux-fifo-v1")
-                    throw new IOException("Released first status does not identify the original FIFO.");
-                var publishedOwner = GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!);
-                if (publishedOwner.Identity != original.Identity || publishedOwner.Disposition != GmSessionRunDisposition.Running)
-                    throw new IOException("First publication rebound the owner.");
-                evidence["PublishedAfterRelease"] = true;
+                else
+                {
+                    // Must outlast the former 200-attempt, 50ms lock-open budget.
+                    await Task.Delay(TimeSpan.FromSeconds(11), deadline.Token);
+                    if (running.IsCompleted || File.Exists(statusPath))
+                        throw new IOException("Initial publication completed or host exited before the held lock was released.");
+                    evidence["StayedPendingBeyondOldBudget"] = true;
+                    held!.Dispose();
+                    held = null;
+                    while (status == null)
+                    {
+                        deadline.Token.ThrowIfCancellationRequested();
+                        if (running.IsCompleted) throw new IOException("Host failed before first publication.");
+                        status = await files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json", deadline.Token);
+                        if (status == null) await Task.Delay(10, deadline.Token);
+                    }
+                    if (BridgeTransportConnector.DecodeStatus(status).Kind != "linux-fifo-v1")
+                        throw new IOException("Released first status does not identify the original FIFO.");
+                    var publishedOwner = GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!);
+                    if (publishedOwner.Identity != original.Identity || publishedOwner.Disposition != GmSessionRunDisposition.Running)
+                        throw new IOException("First publication rebound the owner.");
+                    evidence["PublishedAfterRelease"] = true;
+                }
             }
             else
             {
@@ -107,12 +132,15 @@ internal static class GmBridgeStatusSealScenario
                 held!.Dispose();
                 held = null;
             }
-            var stopReply = await BridgeTransportConnector.RequestAsync(status!, JsonSerializer.Serialize(new {
-                command = "shutdown", rootKey = original!.Identity.RootKey, expectedMainIdentity = original.Identity
-            }), 12000, deadline.Token);
-            using var stopAck = JsonDocument.Parse(stopReply);
-            evidence["OriginalShutdown"] = stopAck.RootElement.Clone();
-            if (!stopAck.RootElement.GetProperty("ok").GetBoolean()) throw new IOException("Original shutdown refused.");
+            if (!cancelling)
+            {
+                var stopReply = await BridgeTransportConnector.RequestAsync(status!, JsonSerializer.Serialize(new {
+                    command = "shutdown", rootKey = original!.Identity.RootKey, expectedMainIdentity = original.Identity
+                }), 12000, deadline.Token);
+                using var stopAck = JsonDocument.Parse(stopReply);
+                evidence["OriginalShutdown"] = stopAck.RootElement.Clone();
+                if (!stopAck.RootElement.GetProperty("ok").GetBoolean()) throw new IOException("Original shutdown refused.");
+            }
             if (await running.WaitAsync(deadline.Token) != 0) throw new IOException("Original host failed after shutdown.");
             var stopped = GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!);
             if (stopped.Identity != original.Identity || stopped.Disposition != GmSessionRunDisposition.Stopped ||
@@ -128,7 +156,7 @@ internal static class GmBridgeStatusSealScenario
             using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             try { held?.Dispose(); }
             catch (Exception failure) { evidence["HolderDisposeFailure"] = failure.ToString(); exit = 1; }
-            Task? disposing = host == null ? null : Task.Run(host.Dispose);
+            disposing ??= host == null ? null : Task.Run(host.Dispose);
             if (disposing != null) try { await disposing.WaitAsync(cleanup.Token); }
             catch (Exception failure) { evidence["DisposeFailure"] = failure.ToString(); exit = 1; }
             if (running != null) try { evidence["HostExit"] = await running.WaitAsync(cleanup.Token); }

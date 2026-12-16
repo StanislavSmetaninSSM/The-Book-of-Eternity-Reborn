@@ -56,7 +56,7 @@ internal sealed partial class BridgeHost
         }
         OpenOriginalStatusPublication();
         var input=AttachOwnedTerminal(session,Console.OpenStandardOutput());
-        await _firstStatus.Task;
+        await FirstStatusPublication;
         Console.WriteLine();
         Console.WriteLine($"[Bridge] Hosted PTY shell started (pid={session.Identity.RootPid}).");
         Console.WriteLine($"[Bridge] Working directory: {workingDirectory}");

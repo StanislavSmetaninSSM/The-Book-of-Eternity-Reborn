@@ -7,6 +7,7 @@ public sealed class GmBridgeStatusSealTests
 {
     [Theory]
     [InlineData("terminal-main-status-initial-contention")]
+    [InlineData("terminal-main-status-initial-cancelled")]
     [InlineData("terminal-main-status-seal-contention")]
     public async Task ActualOriginalPublisherContentionRespectsInitialAndSealBoundaries(string mode)
     {
@@ -35,6 +36,13 @@ public sealed class GmBridgeStatusSealTests
             Assert.True(data.GetProperty("PublishedAfterRelease").GetBoolean());
             Assert.Contains(records, record => record.GetProperty("Stage").GetString() == "Published" &&
                 !record.GetProperty("PriorActualPublication").GetBoolean());
+            Assert.Equal((int)BookOfEternityClient.Services.GmRuntime.GmSessionRunDisposition.Stopped,
+                data.GetProperty("Stopped").GetProperty("Disposition").GetInt32());
+        }
+        else if (mode == "terminal-main-status-initial-cancelled")
+        {
+            Assert.True(data.GetProperty("CancelledBeforePublication").GetBoolean());
+            Assert.DoesNotContain(records, record => record.GetProperty("Stage").GetString() == "Published");
             Assert.Equal((int)BookOfEternityClient.Services.GmRuntime.GmSessionRunDisposition.Stopped,
                 data.GetProperty("Stopped").GetProperty("Disposition").GetInt32());
         }

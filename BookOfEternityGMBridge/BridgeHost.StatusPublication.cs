@@ -7,9 +7,13 @@ namespace BookOfEternityGMBridge;
 internal sealed partial class BridgeHost
 {
     internal Func<Task>? BeforeStatusPublication;
+    private sealed class InitialStatusOwnerRetiredException()
+        : IOException("Original terminal retired before first status publication.");
+
     private sealed record StatusPublication(GmSessionRunCoordinator Owner, byte[] Bytes);
     private StatusPublication? _pendingStatus;
     private TaskCompletionSource _firstStatus = SettledStatus();
+    internal Task FirstStatusPublication => _firstStatus.Task;
     private Task _statusPublisher = Task.CompletedTask;
     private bool _statusSealed = true;
     private bool _statusActuallyPublished;
@@ -61,14 +65,18 @@ internal sealed partial class BridgeHost
                 lock (_sync)
                 {
                     publication = _pendingStatus; _pendingStatus = null;
-                    if (_statusSealed) return;
+                    if (_statusSealed)
+                    {
+                        _firstStatus.TrySetCanceled(_cts.Token);
+                        return;
+                    }
                     if (publication == null) continue;
                 }
                 originalPublicationOwner=publication.Owner;
-                try
-                {
                 bool mayDefer;
                 lock (_sync) mayDefer = _statusActuallyPublished;
+                try
+                {
                 bool published;
                 while (true)
                 {
@@ -76,20 +84,27 @@ internal sealed partial class BridgeHost
                     {
                         lock (_sync)
                         {
-                            if (_statusSealed || _cts.IsCancellationRequested)
+                            if (_statusSealed || _inputClosed || _cts.IsCancellationRequested)
                             {
                                 _firstStatus.TrySetCanceled(_cts.Token);
                                 return;
                             }
                         }
                     }
-                    published = await publication.Owner.RunOperationAsync(async () =>
+                    try
                     {
-                        if (BeforeStatusPublication != null) await BeforeStatusPublication();
-                        if (mayDefer) return await _neutralFiles!.TryPublishGmBridgeStatusAsync(publication.Bytes);
-                        lock (_sync) if (_statusSealed || _cts.IsCancellationRequested) return false;
-                        return await _neutralFiles!.TryPublishInitialGmBridgeStatusAsync(publication.Bytes);
-                    });
+                        published = await publication.Owner.RunOperationAsync(async () =>
+                        {
+                            if (BeforeStatusPublication != null) await BeforeStatusPublication();
+                            if (mayDefer) return await _neutralFiles!.TryPublishGmBridgeStatusAsync(publication.Bytes);
+                            lock (_sync) if (_statusSealed || _inputClosed || _cts.IsCancellationRequested) return false;
+                            return await _neutralFiles!.TryPublishInitialGmBridgeStatusAsync(publication.Bytes);
+                        });
+                    }
+                    catch (Exception failure) when (!mayDefer && _neutralFiles!.IsPreEffectBrowserPhaseRefusal(failure))
+                    {
+                        published = false; // An original pre-effect phase refusal cannot make a started terminal ready.
+                    }
                     if (mayDefer || published) break;
 
                     // Exact no-write from the original acquisition. Give up this
@@ -115,8 +130,9 @@ internal sealed partial class BridgeHost
                 // DATA only, after original operation unwind and outside the bridge lock.
                 publication.Owner.ReportStatusPublicationData(publication.Bytes, published,
                     mayDefer, deferredDecision?.ToString());
+                if (published) _firstStatus.TrySetResult();
                 }
-                catch (Exception failure) when (_neutralFiles!.IsOriginalBrowserPhaseRefusal(failure))
+                catch (Exception failure) when (mayDefer && _neutralFiles!.IsOriginalBrowserPhaseRefusal(failure))
                 {
                     // The original browser phase refused before this diagnostic
                     // write. Its real pin/lease has closed; a later snapshot can
@@ -126,9 +142,10 @@ internal sealed partial class BridgeHost
                     (GmSessionRunPersistence.IsAdmissionRefusal(failure) && publication.Owner.AdmissionClosed && !publication.Owner.IsUncertain))
                 {
                     // Revoked before publication; all actual lease disposals completed.
-                    // This snapshot grants no closing write or recovery.
+                    // This snapshot grants no closing write or recovery, and a
+                    // clean original exit before the first write is not readiness.
+                    _firstStatus.TrySetException(new InitialStatusOwnerRetiredException());
                 }
-                _firstStatus.TrySetResult();
 
             }
         }

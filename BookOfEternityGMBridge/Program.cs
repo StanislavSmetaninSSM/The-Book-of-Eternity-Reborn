@@ -245,7 +245,8 @@ internal sealed partial class BridgeHost : IDisposable
             try { await StartShellAsync(); }
             catch(StartupObservationUnavailableException ex) { ReportDiagnosticStartupException(ex); }
             catch(OwnedTerminalStartException ex) { ReportDiagnosticStartupException(ex); }
-            catch(OperationCanceledException) when(_cts.IsCancellationRequested) { throw; }
+            catch(InitialStatusOwnerRetiredException ex) { ReportDiagnosticStartupException(ex); }
+            catch(OperationCanceledException) when(_cts.IsCancellationRequested || Volatile.Read(ref _inputClosed)) { throw; }
             catch(Exception ex) when(_mainRun?.RetainsAuthority==true) { ReportDiagnosticStartupException(ex); MarkTerminalUncertain(); }
             // Queued transport peers cannot reach application dispatch before this startup boundary.
             serverTask = RunServerLoopAsync(_cts.Token);
@@ -269,7 +270,7 @@ internal sealed partial class BridgeHost : IDisposable
                 await Task.Delay(250, _cts.Token);
             }
         }
-        catch (OperationCanceledException) when (_cts.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested || Volatile.Read(ref _inputClosed)) { }
         catch(Exception ex){errors.Add(ex);}
         finally
         {
@@ -509,7 +510,7 @@ internal sealed partial class BridgeHost : IDisposable
                 catch { if(_mainRun?.RetainsAuthority==true)MarkTerminalUncertain();else _mainRun=null;throw; }
                 OpenOriginalStatusPublication();
                 AttachOwnedTerminal(neutralSession, NeutralOutput??Console.OpenStandardOutput());
-                await _firstStatus.Task;
+                await FirstStatusPublication;
                 return;
             }
             if (!OperatingSystem.IsWindows()) {
@@ -536,7 +537,7 @@ internal sealed partial class BridgeHost : IDisposable
                 catch { if(_mainRun?.RetainsAuthority==true)MarkTerminalUncertain();else {_mainRun=null;_productionConfig=null;}throw; }
                 lock(_sync) { _status.CliLaunchCommand=configuration.Command; _status.ShellWorkingDirectory=configuration.Cwd; _status.WorkerStatuses=GmWorkerBridgePool.BuildInitialStatuses(settings.GmWorkerBridgeProfiles).ToList(); }
                 OpenOriginalStatusPublication(); AttachOwnedTerminal(session,Console.OpenStandardOutput());
-                await _firstStatus.Task; return;
+                await FirstStatusPublication; return;
             }
             await StartWindowsShellAsync(expectedGeneration);
 

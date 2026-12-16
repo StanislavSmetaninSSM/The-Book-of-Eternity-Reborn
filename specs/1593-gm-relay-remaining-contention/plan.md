@@ -78,4 +78,8 @@ real faults stay failures. Native fixture holds the original lock for eleven
 seconds, requires status still absent, then verifies first publication and
 normal shutdown under the same owner. Separate seal fixture captures the exact
 before image after its real in-flight writer latch, not an earlier startup
-snapshot. Fresh Linux tests and review pending.
+snapshot. Separate host cancellation case requires first status cancellation before
+the lock holder releases, no publication, and durable same-owner stop afterward.
+Root retirement before the first publication cannot report successful readiness.
+Only a recognized pre-effect phase refusal can be retried during startup.
+Fresh Linux tests and review pending.
