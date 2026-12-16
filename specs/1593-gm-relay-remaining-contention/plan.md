@@ -182,3 +182,36 @@ bounded selection `tests/selections/1593-pre-send-followup.json` passed
 timeouts, or outstanding owned cleanup). Windows native execution, a new
 end-to-end player turn, and attribution of the earlier browser FileNotFound
 are not claimed. No merge, issue closure, or hosted CI dispatch.
+
+## Fourth contention audit and repair loop (WIP, 2026-12-16)
+
+Continue from bda019a3. Repeat the owner's explicit audit after each integrated
+fix, using real blocked I/O plus proven owner/receipt checks. Do not certify
+global absence of races from a source search, a fake reply, or a green suite.
+
+- Scoped shutdown: same-host restart keeps the shell lifecycle gate while the
+  new first status waits; original public caller timed out then stopped late
+  (native FIFO). Keep one exact request/peer and send bounded progress only
+  during known waits. A peer lost before stop admission must not stop later.
+- Stable shutdown: confirmed native terminal retirement while durable Main
+  still Running after contention. Wait on exact metadata and lifecycle lock
+  constructor sharing; don't proceed to native stop without original durable
+  stop admission and required drain. Release failed short acquisitions before
+  waiting. Preserve genuine uncertainty after an attempted effect and bounded
+  native/managed termination gates. No PID fallback, replay, or new authority.
+- Load: separately exercise the retained finish/restart reply under delayed
+  first status; do not reuse a timed-out command or block recent saves because
+  a known current publisher is still progressing. An already submitted command
+  never becomes a new attempt on missing response.
+- Validation repair and deferred QTE: proven zero-write overlap must not
+  fabricate a terminal repair stall, increment a false error, or strand the
+  busy claim. Retain the exact frozen operation/state and confirm the original
+  close before retry; distinct source can progress. QTE must always clear
+  processing in finally, without disguising a genuine status failure.
+
+No source-data/authority cache. Reuse frozen operation bytes and original
+guarded decision, not mutable generation/status. Bound periodic probes to the
+contended leaf/phase; do not rebuild prompts or rescan whole state inside
+waiters. Raw fixtures stay local, no hosted CI or merge. The broad repair
+control had 23 failures of 88 exercised, cause/regression not established;
+the two existing terminal-stall promotion controls passed.
