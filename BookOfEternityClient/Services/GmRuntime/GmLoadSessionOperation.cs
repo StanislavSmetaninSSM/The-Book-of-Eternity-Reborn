@@ -43,7 +43,8 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
         _files.RequireLoadIpcOutsideFileScopes();
         var mayHaveSent = false;
         try {
-            var bytes=GmSessionRunPersistence.Read(_files.BasePath);
+            using var preSend=CancellationTokenSource.CreateLinkedTokenSource(token,beforeSendCancellation);
+            var bytes=await GmSessionRunPersistence.ReadBeforeSendAsync(_files.BasePath,preSend.Token);
             var expected=bytes==null?null:GmSessionRunRecordCodec.Decode(bytes);
             if(expected!=null && expected.Disposition is not (GmSessionRunDisposition.Running or GmSessionRunDisposition.Stopped))
                 throw new InvalidOperationException("Original main is not stoppable from this Load.");
@@ -85,9 +86,9 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
                 throw new InvalidDataException("Stop receipt belongs to another original terminal.");
             State=_stop.State;
         }
-        catch (OperationCanceledException) when (!mayHaveSent)
+        catch (Exception) when (!mayHaveSent)
         {
-            // No frame was attempted; original stop and publication authority were never acquired.
+            // Even a non-cancellation failure here never acquired stop/publication authority.
             State = GmLoadMainState.Refused;
             throw;
         }

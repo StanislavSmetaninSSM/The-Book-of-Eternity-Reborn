@@ -51,9 +51,82 @@ internal sealed class GmSessionRunPersistence
         if(observed.Kind==TrustedLocalNamespaceKind.Missing)return null;
         dir=observeEntry==null?scope.ValidateDirectory(dir,false):scope.ValidateDirectory(dir,false,observeEntry);
         if(ownStage!=null)ownStage=observeEntry==null?scope.ValidateFile(ownStage):scope.ValidateFile(ownStage,true,observeEntry);
+        var main=Path.Combine(dir,"main.json");
+        string? foreign=null;
         foreach(var p in Directory.EnumerateFileSystemEntries(dir))
-            if(p!=Path.Combine(dir,"main.json") && p!=ownStage)throw Invalid();
-        return ReadBounded(scope,Path.Combine(dir,"main.json"),observations);
+        {
+            if(p==main || p==ownStage)continue;
+            if(ownStage!=null || foreign!=null || !IsExactStageName(Path.GetFileName(p)))throw Invalid();
+            foreign=p;
+        }
+        if(foreign!=null)
+        {
+            // A staging name is not evidence of authority. Only an exact
+            // exclusive-open conflict, with the original root guard also held,
+            // can be offered as a short read-only wait to pre-admission callers.
+            if(ProbeExclusiveOpen(scope,foreign)==ExclusiveOpen.Busy &&
+                ProbeExclusiveOpen(scope,Path.Combine(root,".boe_runtime","locks","gm-main-owner.lock"))==ExclusiveOpen.Busy)
+                throw new MetadataPublicationBusy(foreign);
+            throw Invalid();
+        }
+        return ReadBounded(scope,main,observations);
+    }
+
+    private static bool IsExactStageName(string name) =>
+        name.Length==41 && name.StartsWith("main-",StringComparison.Ordinal) &&
+        name.EndsWith(".tmp",StringComparison.Ordinal) &&
+        name.AsSpan(5,32).IndexOfAnyExcept("0123456789abcdef")<0;
+
+    private enum ExclusiveOpen { Available, Missing, Busy }
+
+    private static ExclusiveOpen ProbeExclusiveOpen(TrustedLocalFileScope scope,string path)
+    {
+        var admitted=scope.ValidateFile(path);
+        try
+        {
+            using var stream=new FileStream(admitted,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,1);
+            return ExclusiveOpen.Available;
+        }
+        catch(FileNotFoundException) { return ExclusiveOpen.Missing; }
+        catch(DirectoryNotFoundException) { return ExclusiveOpen.Missing; }
+        catch(IOException failure) when(FileSystemManager.IsSupportedConstructorSharingFailure(failure))
+        { return ExclusiveOpen.Busy; }
+    }
+
+    internal sealed class MetadataPublicationBusy : IOException
+    {
+        internal readonly string Stage;
+        internal MetadataPublicationBusy(string stage) : base("Original Main metadata publication is busy.")
+        { Stage=stage; Data[RefusalMarker]=true; }
+    }
+
+    // The caller must not hold a physical lease, borrowed Main access, or an
+    // open command exchange. This tests availability only, not stage content.
+    internal static async Task WaitForMetadataPublicationAsync(string root,MetadataPublicationBusy busy,CancellationToken cancellation)
+    {
+        var scope=new TrustedLocalFileScope([root]);
+        var guard=Path.Combine(root,".boe_runtime","locks","gm-main-owner.lock");
+        while(true)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if(ProbeExclusiveOpen(scope,busy.Stage)!=ExclusiveOpen.Busy)break;
+            if(ProbeExclusiveOpen(scope,guard)!=ExclusiveOpen.Busy)throw Invalid();
+            await Task.Delay(50,cancellation);
+        }
+        // The real writer closes the stage handle before renaming. Give that
+        // narrowly observed transition one opportunity to settle, then return
+        // to full strict admission. An unlocked leftover is never accepted.
+        await Task.Delay(50,cancellation);
+    }
+
+    internal static async Task<byte[]?> ReadBeforeSendAsync(string root,CancellationToken cancellation)
+    {
+        while(true)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            try { return Read(root); }
+            catch(MetadataPublicationBusy busy) { await WaitForMetadataPublicationAsync(root,busy,cancellation); }
+        }
     }
     /// <summary>
     /// Reads and decodes the original bounded file after ordinary file admission.

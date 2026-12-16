@@ -113,6 +113,7 @@ public partial class FileSystemManager
             // Finalization borrows an actual original closing frame. The purpose
             // value alone cannot bypass admission or acquire recovery authority.
             if(closing && !BoundClosing)throw GmSessionRunPersistence.Invalid();
+        RetryBeforeAdmission:
             BrowserOriginalMainCondition? browserOriginal = null;
             while (!closing)
             {
@@ -120,7 +121,14 @@ public partial class FileSystemManager
                 try
                 {
                     browserOriginal = _files.PreflightBrowserOriginalAdmission(this, diagnosticOrigin: "main-admission-acquire", cut: BrowserPhaseCut.InitialAdmission);
+                    // A quiescent witness cannot become a new active grant while opening.
+                    browserOriginal?.RequireCurrent(_files);
                     break;
+                }
+                catch (GmSessionRunPersistence.MetadataPublicationBusy busy) when (
+                    _participating && !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
+                {
+                    await GmSessionRunPersistence.WaitForMetadataPublicationAsync(_files.BasePath,busy,token);
                 }
                 catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (
                     !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
@@ -130,8 +138,6 @@ public partial class FileSystemManager
                     await _files.WaitForOriginalBrowserIntentAsync(token);
                 }
             }
-            // A quiescent witness cannot become a new active grant while opening.
-            browserOriginal?.RequireCurrent(_files);
             if(browserOriginal!=null && _files._hooks?.AfterBrowserOriginalPreflightAsync is { } originalHook)
                 await originalHook();
             if(quiescentOnly && _requested?.Pin!=null)throw GmSessionRunPersistence.Invalid();
@@ -147,7 +153,14 @@ public partial class FileSystemManager
             {_requested.Pin?.Retain();_access=new(this,null,_requested);_retainedOriginal=_requested;return;}
             // This read can only refuse. Absent/Stopped still requires the original
             // physical guard and validation below, including a pending Stopped ACK.
-            var observed=GmSessionRunPersistence.Read(_files.BasePath);
+            byte[]? observed;
+            try { observed=GmSessionRunPersistence.Read(_files.BasePath); }
+            catch (GmSessionRunPersistence.MetadataPublicationBusy busy) when (
+                _participating && !closing && !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
+            {
+                await GmSessionRunPersistence.WaitForMetadataPublicationAsync(_files.BasePath,busy,token);
+                goto RetryBeforeAdmission;
+            }
             if(observed!=null && GmSessionRunRecordCodec.Decode(observed).Disposition!=GmSessionRunDisposition.Stopped) {
                 if(browserOriginal!=null && browserOriginal.ActiveIdentity==null)throw BrowserOriginalMainCondition.Invalid();
                 if(!_participating || closing)throw GmSessionRunPersistence.Invalid();

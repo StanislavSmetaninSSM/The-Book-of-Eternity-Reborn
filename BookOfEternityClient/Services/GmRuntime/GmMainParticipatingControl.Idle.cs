@@ -23,7 +23,7 @@ internal static partial class GmMainParticipatingControl
             try { await main.AcquireAsync(deferBrowserIntentSharing: true); }
             catch (Exception failure) when (!main.Acquired && !main.OwnsRemote &&
                 (files.IsPreEffectBrowserPhaseRefusal(failure, initialOnly: true) ||
-                 failure is TrustedLocalFilePublication.BrowserIntentProbeBusyException))
+                 failure is TrustedLocalFilePublication.BrowserIntentProbeBusyException or GmSessionRunPersistence.MetadataPublicationBusy))
             {
                 await MainOperationReader.WriteAsync(output, new
                 { ok = true, state = "idle-deferred-before-admission" }, CancellationToken.None);
