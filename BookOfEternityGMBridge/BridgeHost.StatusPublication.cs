@@ -144,7 +144,15 @@ internal sealed partial class BridgeHost
                     // Revoked before publication; all actual lease disposals completed.
                     // This snapshot grants no closing write or recovery, and a
                     // clean original exit before the first write is not readiness.
-                    _firstStatus.TrySetException(new InitialStatusOwnerRetiredException());
+                    lock (_sync)
+                    {
+                        if (!_statusActuallyPublished && ReferenceEquals(_mainRun, publication.Owner))
+                        {
+                            _status.Ready = false;
+                            if (_inputLifetime is { } input) RevokeInputLifetime(input);
+                            _firstStatus.TrySetException(new InitialStatusOwnerRetiredException());
+                        }
+                    }
                 }
 
             }

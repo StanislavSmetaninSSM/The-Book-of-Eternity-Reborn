@@ -142,6 +142,7 @@ internal static class GmBridgeStatusSealScenario
                 if (!stopAck.RootElement.GetProperty("ok").GetBoolean()) throw new IOException("Original shutdown refused.");
             }
             if (await running.WaitAsync(deadline.Token) != 0) throw new IOException("Original host failed after shutdown.");
+            if (cancelling && File.Exists(statusPath)) throw new IOException("Retired startup published after cancellation.");
             var stopped = GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!);
             if (stopped.Identity != original.Identity || stopped.Disposition != GmSessionRunDisposition.Stopped ||
                 stopped.StopEvidence?.Kind != GmSessionRunStopKind.OwnedScopeEmpty || stopped.StopEvidence.Identity != original.Identity)

@@ -365,7 +365,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             }
             if (nestedSharing)
             {
-                var refusal = await Record.ExceptionAsync(async () =>
+                var refusal = await Xunit.Record.ExceptionAsync(async () =>
                 {
                     await using var heldByReader = await cold.AcquireCanonicalWriteLeaseAsync(cancellationToken: deadline.Token);
                 }).WaitAsync(TimeSpan.FromSeconds(2));
