@@ -6713,7 +6713,14 @@ function Test-ProtocolRequestUsesDiagnosticOnlyMetadata {
 function Process-TerminalProtocolFailureRequest {
     param([string]$FailurePath)
     if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Validate() }
-    Invoke-GmParticipatingConsumer $GameSessionPath { Process-TerminalProtocolFailureRequestCore -FailurePath $FailurePath }
+    $ownsConsumer = $null -eq $global:BoeMainOperationContext
+    $deferred = Invoke-GmParticipatingConsumer $GameSessionPath { Process-TerminalProtocolFailureRequestCore -FailurePath $FailurePath }
+    # Only the top-level confirmed consumer return can release this claim. An
+    # uncertain close or an enclosing consumer has not proved safe continuation.
+    if ($ownsConsumer -and $deferred -is [hashtable] -and $deferred.TerminalRepairDeferred -eq $true -and
+        $script:LastTerminalProtocolFailureWrite -eq $deferred.ClaimedWrite) {
+        $script:LastTerminalProtocolFailureWrite = $deferred.PreviousWrite
+    }
 }
 
 function Process-TerminalProtocolFailureRequestCore {
@@ -6780,10 +6787,7 @@ function Process-TerminalProtocolFailureRequestCore {
             $dispatchDiagnostics.PromptDelivery.reason -in @('busy','not-ready')) {
             # Dispatch-WithRetry has verified the identity and confirmed zero writes.
             # Let the next daemon tick recheck the file and reuse the frozen operation.
-            if ($script:LastTerminalProtocolFailureWrite -eq $fileInfo.LastWriteTimeUtc) {
-                $script:LastTerminalProtocolFailureWrite = $previousFailureWrite
-            }
-            return
+            return @{ TerminalRepairDeferred = $true; ClaimedWrite = $fileInfo.LastWriteTimeUtc; PreviousWrite = $previousFailureWrite }
         }
         if (Test-GmPromptDispatchPaused $dispatchDiagnostics) { return }
         Write-GmTrajectoryRecord `

@@ -26,9 +26,18 @@ public sealed class GmDaemonPromptDeliveryTests
     [InlineData("typed-retry")]
     [InlineData("terminal-busy")]
     [InlineData("terminal-deferral")]
+    [InlineData("terminal-close-unconfirmed")]
     public async Task ProvenBusy_RetriesIdenticalFrozenOperation(string scenario) => await Run(scenario, result =>
     {
         var commands = result.GetProperty("commands").EnumerateArray().ToArray();
+        if (scenario == "terminal-close-unconfirmed")
+        {
+            Assert.Single(commands);
+            Assert.Equal("Controlled original consumer close unconfirmed.", result.GetProperty("terminalCloseFailure").GetString());
+            Assert.True(result.GetProperty("pending").GetBoolean());
+            Assert.Equal(0, result.GetProperty("readyFiles").GetInt32());
+            return;
+        }
         Assert.Equal(2, commands.Length);
         Assert.Equal(commands[0].GetRawText(), commands[1].GetRawText());
         Assert.Equal("sent", result.GetProperty(scenario == "typed-retry" ? "status" : "trajectory").GetString());
