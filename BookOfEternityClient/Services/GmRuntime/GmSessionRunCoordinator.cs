@@ -289,34 +289,41 @@ internal sealed partial class GmSessionRunCoordinator
     }
     private void Acknowledge(){_record=_planned??throw GmSessionRunPersistence.Invalid();_acknowledged=GmSessionRunRecordCodec.Encode(_record);_planned=null;}
     internal void NotifyUncertain(){lock(_sync){_uncertain=true;_closed=true;}}
-    internal async Task BeginStopAsync()
+    internal async Task BeginStopAsync(Action? metadataReady = null, Func<Task>? onSharingWait = null,
+        CancellationToken beforeMetadata = default, Action? beginMetadata = null)
     {
-        lock(_sync)
-        {
-            _closed=true;
-            // No activation can interleave. Active/lost pins retain their original close obligations.
-            foreach(var pin in _remotePins.Values.ToArray())pin.RevokeBeforeActivationForStop();
-        }
-        await _transitions.WaitAsync();
+        await _transitions.WaitAsync(beforeMetadata);
         try
         {
-            using(Enter(true))await using(var lease=await _files.AcquireMainMetadataLeaseAsync())
+            using(Enter(true))await using(var lease=await _files.AcquireStopMetadataLeaseAsync(onSharingWait,beforeMetadata))
             {
+                beforeMetadata.ThrowIfCancellationRequested();
+                beginMetadata?.Invoke();
+                lock(_sync)
+                {
+                    _closed=true;
+                    // No activation can interleave. Active/lost pins retain their original close obligations.
+                    foreach(var pin in _remotePins.Values.ToArray())pin.RevokeBeforeActivationForStop();
+                }
                 if(_persistence.HasDebt){_persistence.Retry();Acknowledge();} // exact metadata only; never release replay
-                if(_record==null || _record.Disposition==GmSessionRunDisposition.Stopped)return;
-                var next=_uncertain?GmSessionRunTransitions.MarkUncertain(_record):
-                    _record.Disposition==GmSessionRunDisposition.Stopping?_record:GmSessionRunTransitions.MarkStopping(_record,Identity);
-                if(next!=_record)Publish(next);
+                if(_record!=null && _record.Disposition!=GmSessionRunDisposition.Stopped)
+                {
+                    var next=_uncertain?GmSessionRunTransitions.MarkUncertain(_record):
+                        _record.Disposition==GmSessionRunDisposition.Stopping?_record:GmSessionRunTransitions.MarkStopping(_record,Identity);
+                    if(next!=_record)Publish(next);
+                }
             }
         }
         finally{_transitions.Release();}
+        if(_record==null || _record.Disposition==GmSessionRunDisposition.Stopped)return;
         if(_terminal==null)throw GmSessionRunPersistence.Invalid(); // retained no-child uncertainty cannot claim retirement
+        metadataReady?.Invoke();
         Task drain;lock(_sync)drain=_drained.Task;
         try {await drain.WaitAsync(TimeSpan.FromSeconds(5));}
         catch(TimeoutException failure){RecordStopFailure(failure,"pin_drain_timeout");NotifyUncertain();throw;} // no filesystem locks across pin drain
-        using(Enter(true))if(_stopLifecycle==null)_stopLifecycle=await _files.AcquireSessionLifecycleLeaseAsync();
+        using(Enter(true))if(_stopLifecycle==null)_stopLifecycle=await _files.AcquireStopLifecycleLeaseAsync(onSharingWait);
     }
-    internal async Task ConfirmSettledStopAsync(IOwnedTerminalSession original,TerminalStopEvidence proof)
+    internal async Task ConfirmSettledStopAsync(IOwnedTerminalSession original,TerminalStopEvidence proof,Func<Task>? onSharingWait=null)
     {
         var binding=_retirement;
         var drain=binding?.InputDrain();
@@ -345,7 +352,7 @@ internal sealed partial class GmSessionRunCoordinator
         _settledStop??=proof;
         lock(_sync)failed=_uncertain?"owner_uncertain":_pins!=0?"active_pins":null;
         if(failed!=null)throw StopInvalid(failed,drain,actual);
-        using(Enter(true))await using(var lease=await _files.AcquireMainMetadataLeaseAsync())
+        using(Enter(true))await using(var lease=await _files.AcquireStopMetadataLeaseAsync(onSharingWait))
         {
             if(_persistence.HasDebt){_persistence.Retry();Acknowledge();}
             if(_record?.Disposition is not (GmSessionRunDisposition.Stopping or GmSessionRunDisposition.Stopped))throw StopInvalid("record_disposition_invalid",drain,actual);

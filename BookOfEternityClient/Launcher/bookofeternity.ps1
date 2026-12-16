@@ -652,7 +652,7 @@ function Invoke-BridgeShutdown {
     catch {return New-BridgeShutdownResult $ResolvedSessionPath $false 'original-stop-unconfirmed' $false $null $null 'Original main expectation unavailable; no PID fallback.'}
     if($expected) {
         try {
-            $response=Invoke-BridgeRequest $ResolvedSessionPath @{command='shutdown';rootKey=$expected.root;expectedMainIdentity=$expected.identity}
+            $response=Invoke-BridgeRequest $ResolvedSessionPath @{command='shutdown';rootKey=$expected.root;expectedMainIdentity=$expected.identity;operationId=[guid]::NewGuid().ToString('N');waitForContention=$true}
             Assert-BridgeResponseOk $response
             return New-BridgeShutdownResult $ResolvedSessionPath $true 'original-scoped-stopped' $false $response $null
         } catch {return New-BridgeShutdownResult $ResolvedSessionPath $false 'original-stop-unconfirmed' $false $null $null 'Original scoped stop is unconfirmed; no PID fallback or replay.'}

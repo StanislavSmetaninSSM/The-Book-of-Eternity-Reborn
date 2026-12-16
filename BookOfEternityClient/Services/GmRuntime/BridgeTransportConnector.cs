@@ -78,7 +78,17 @@ public static class BridgeTransportConnector
         deadline.CancelAfter(timeoutMilliseconds);
         await using var stream = await ConnectAsync(endpoint, deadline.Token).ConfigureAwait(false);
         await MainOperationReader.WriteAsync(stream, request.RootElement, deadline.Token, int.MaxValue).ConfigureAwait(false);
-        var response = await new MainOperationReader(stream).ReadAsync<JsonElement?>(deadline.Token, int.MaxValue).ConfigureAwait(false);
+        var reader=new MainOperationReader(stream);
+        var body=request.RootElement;
+        var scopedWait=body.TryGetProperty("command",out var command) && command.ValueKind==JsonValueKind.String &&
+            string.Equals(command.GetString(),"shutdown",StringComparison.OrdinalIgnoreCase) &&
+            body.TryGetProperty("expectedMainIdentity",out var identity) && identity.ValueKind==JsonValueKind.Object &&
+            body.TryGetProperty("waitForContention",out var enabled) && enabled.ValueKind==JsonValueKind.True &&
+            body.TryGetProperty("operationId",out var id) && id.ValueKind==JsonValueKind.String && Guid.TryParseExact(id.GetString(),"N",out _)
+            ? id.GetString():null;
+        var response=scopedWait==null
+            ? await reader.ReadAsync<JsonElement?>(deadline.Token,int.MaxValue).ConfigureAwait(false)
+            : await reader.ReadOriginalWithWaitAsync(scopedWait,TimeSpan.FromMilliseconds(timeoutMilliseconds),token,int.MaxValue).ConfigureAwait(false);
         return response?.GetRawText() ?? throw new IOException("Bridge returned an empty response.");
     }
 

@@ -61,6 +61,40 @@ internal sealed class MainOperationReader(Stream stream)
         };
     }
 
+    // A progress frame renews only the quiet interval for this original
+    // peer. It is neither a grant nor a publication/stop receipt.
+    internal static Func<Task> CreateBridgeWaitPulse(Stream output,string operationId,CancellationToken peerToken)
+    {
+        long last=0;
+        return async () =>
+        {
+            var now=System.Diagnostics.Stopwatch.GetTimestamp();
+            if(last!=0 && System.Diagnostics.Stopwatch.GetElapsedTime(last,now)<TimeSpan.FromSeconds(1))return;
+            last=now;
+            using var write=CancellationTokenSource.CreateLinkedTokenSource(peerToken);
+            write.CancelAfter(TimeSpan.FromSeconds(3));
+            await WriteAsync(output,new { state="bridge-contention-wait", operationId },write.Token);
+        };
+    }
+
+    internal async Task<JsonElement?> ReadOriginalWithWaitAsync(string operationId,TimeSpan quietBudget,CancellationToken token,int maximum=65536)
+    {
+        while(true)
+        {
+            using var quiet=CancellationTokenSource.CreateLinkedTokenSource(token);
+            quiet.CancelAfter(quietBudget);
+            var reply=await ReadAsync<JsonElement?>(quiet.Token,maximum);
+            if(reply is not { ValueKind: JsonValueKind.Object } value ||
+                !value.TryGetProperty("state",out var state) ||
+                state.ValueKind!=JsonValueKind.String || state.GetString()!="bridge-contention-wait")
+                return reply;
+            if(value.EnumerateObject().Count()!=2 ||
+                !value.TryGetProperty("operationId",out var id) || id.ValueKind!=JsonValueKind.String ||
+                id.GetString()!=operationId)
+                throw new InvalidDataException("Original wait progress identity is invalid.");
+        }
+    }
+
     internal static async Task WriteAsync<T>(Stream stream,T value,CancellationToken token,int maximum=65536)
     {
         var bytes=JsonSerializer.SerializeToUtf8Bytes(value,Json);

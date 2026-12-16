@@ -5007,19 +5007,20 @@ public partial class FileSystemManager
     internal Task InvokeSessionOperationClosingHookAsync() =>
         _hooks?.SessionOperationClosingAsync?.Invoke() ?? Task.CompletedTask;
 
-    internal Task<SessionLifecycleLease> AcquireSessionLifecycleLeaseAsync()
+    internal Task<SessionLifecycleLease> AcquireSessionLifecycleLeaseAsync() => AcquireMainLifecycleAsync(false, null);
+
+    internal Task<SessionLifecycleLease> AcquireStopLifecycleLeaseAsync(Func<Task>? onSharingWait) =>
+        AcquireMainLifecycleAsync(true, onSharingWait);
+
+    private async Task<SessionLifecycleLease> AcquireMainLifecycleAsync(bool waitForOriginalSharing, Func<Task>? onSharingWait)
     {
         var main=BeginMainAdmission(false, physicalScope: true);
-        return AcquireMainLifecycleAsync(main);
-    }
-
-    private async Task<SessionLifecycleLease> AcquireMainLifecycleAsync(MainAdmission main)
-    {
-        try { await main.AcquireAsync();return await AcquireSessionLifecycleLeaseCoreAsync(main); }
+        try { await main.AcquireAsync();return await AcquireSessionLifecycleLeaseCoreAsync(main,waitForOriginalSharing,onSharingWait); }
         catch { main.Dispose();throw; }
     }
 
-    private async Task<SessionLifecycleLease> AcquireSessionLifecycleLeaseCoreAsync(MainAdmission main)
+    private async Task<SessionLifecycleLease> AcquireSessionLifecycleLeaseCoreAsync(MainAdmission main,
+        bool waitForOriginalSharing, Func<Task>? onSharingWait)
     {
         EnsureCanonicalSessionRootIsNotReparsePoint();
         var lockPath = SessionLifecycleLockPath;
@@ -5044,12 +5045,16 @@ public partial class FileSystemManager
                     bufferSize: 1,
                     FileOptions.Asynchronous);
             }
-            catch (IOException) when (attempt < SessionLifecycleLockRetryCount - 1)
+            catch (IOException failure) when (waitForOriginalSharing
+                ? IsSupportedConstructorSharingFailure(failure)
+                : attempt < SessionLifecycleLockRetryCount - 1)
             {
                 parentAuthority.Dispose();
                 if (_hooks?.SessionLifecycleLockContendedAsync != null)
                     await _hooks.SessionLifecycleLockContendedAsync();
+                if (onSharingWait != null) await onSharingWait();
                 await Task.Delay(TransientFileAccessRetryDelay);
+                if (waitForOriginalSharing) attempt = -1; // Only actual constructor sharing renews this stop wait.
                 continue;
             }
             catch

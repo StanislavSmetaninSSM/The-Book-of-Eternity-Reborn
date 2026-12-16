@@ -347,6 +347,15 @@ internal sealed partial class BridgeHost : IDisposable
                 {
                     var reader=new MainOperationReader(server);
                     var request = await reader.ReadAsync<BridgeRequest>(deadline.Token,int.MaxValue) ?? new BridgeRequest();
+                    if(string.Equals(request.Command?.Trim(),"shutdown",StringComparison.OrdinalIgnoreCase) && request.ExpectedMainIdentity!=null)
+                    {
+                        if(reader.LastFrameBytes>65536)throw new InvalidDataException("Scoped shutdown frame exceeds bound.");
+                        await shortCapacity.WaitAsync(deadline.Token);
+                        deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                        try {await ServeScopedShutdownAsync(server,reader,request,peerToken);}
+                        finally {shortCapacity.Release();}
+                        return;
+                    }
                     if(string.Equals(request.Command,"beginMainOperation",StringComparison.OrdinalIgnoreCase)) {
                         if(reader.LastFrameBytes>65536)throw new InvalidDataException("Operation begin exceeds bound.");
                         await ServeMainOperationAsync(server,reader,request,peerToken);return;
@@ -461,15 +470,7 @@ internal sealed partial class BridgeHost : IDisposable
                 // Keep retained original peers alive through durable Stopping and
                 // actual local closing. Cancel transport only after stop settlement.
                 await StopExpectedMainAsync(request);
-                lock (_sync)
-                {
-                    _status.Ready = false;
-                    _status.State = "ShuttingDown";
-                    _status.LastError = null;
-                    WriteStatusFile();
-                }
-
-                return BridgeResponse.Shutdown(SnapshotStatus());
+                return FinishShutdownResponse();
 
             default:
                 return BridgeResponse.Failure($"Unknown bridge command '{request.Command}'.", SnapshotStatus());
@@ -584,9 +585,24 @@ internal sealed partial class BridgeHost : IDisposable
         RevokeInputLifetime(input);
     }
 
-    private async Task StopExpectedMainAsync(BridgeRequest request)
+    private BridgeResponse FinishShutdownResponse()
     {
-        await _shellLifecycleLock.WaitAsync();
+        lock (_sync)
+        {
+            _status.Ready = false;
+            _status.State = "ShuttingDown";
+            _status.LastError = null;
+            WriteStatusFile();
+        }
+        return BridgeResponse.Shutdown(SnapshotStatus());
+    }
+
+    private async Task StopExpectedMainAsync(BridgeRequest request, CancellationToken beforeMetadata=default,
+        Func<Task>? onSharingWait=null, Action? beginMetadata=null)
+    {
+        if(onSharingWait==null)await _shellLifecycleLock.WaitAsync(beforeMetadata);
+        else while(!await _shellLifecycleLock.WaitAsync(TimeSpan.FromMilliseconds(100),beforeMetadata))await onSharingWait();
+
         try {
             // Validate after waiting for the lifecycle gate. Metadata is only an
             // expectation; this exact live original coordinator owns the stop.
@@ -600,7 +616,7 @@ internal sealed partial class BridgeHost : IDisposable
                 else if(original.Record?.Disposition!=GmSessionRunDisposition.Stopped)
                     throw new InvalidDataException("Original main stop remains unconfirmed.");
             }
-            await StopShellCoreAsync();
+            await StopShellCoreAsync(onSharingWait,beforeMetadata,beginMetadata);
         } finally {_shellLifecycleLock.Release();}
     }
 
@@ -611,8 +627,10 @@ internal sealed partial class BridgeHost : IDisposable
         finally { _shellLifecycleLock.Release(); }
     }
 
-    private async Task StopShellCoreAsync()
+    private async Task StopShellCoreAsync(Func<Task>? onSharingWait=null, CancellationToken beforeMetadata=default,
+        Action? beginMetadata=null)
     {
+        beforeMetadata.ThrowIfCancellationRequested();
         RequireStartupObservationSettled();
         InputLifetime? input;
         IOwnedTerminalSession? pty;
@@ -623,12 +641,35 @@ internal sealed partial class BridgeHost : IDisposable
             pty = _pty;
             stopOwner = _mainRun;
         }
-        var statusDrain = SealOriginalStatusPublicationAsync();
-        if (input != null)
-            RevokeInputLifetime(input);
+        Task? statusDrain=null;
+        void QuiesceInput()
+        {
+            statusDrain=SealOriginalStatusPublicationAsync();
+            if(input!=null)RevokeInputLifetime(input);
+        }
         Exception? metadataFailure=null;
-        if(_mainRun!=null)try { await _mainRun.BeginStopAsync(); } catch(Exception ex){RecordStopFailure(stopOwner,pty,ex,"begin_stop_metadata");metadataFailure=ex;}
-        try { await statusDrain.WaitAsync(InputDrainTimeout); }
+        if(stopOwner!=null)
+        {
+            try {await stopOwner.BeginStopAsync(QuiesceInput,onSharingWait,beforeMetadata,beginMetadata);}
+            catch(Exception failure)
+            {
+                if(failure is not OperationCanceledException || !beforeMetadata.IsCancellationRequested)
+                    RecordStopFailure(stopOwner,pty,failure,"begin_stop_metadata");
+                // No durable stop fence: do not let the native adapter stop a
+                // verified live terminal. The original owner is still retained.
+                if(statusDrain==null)throw;
+                metadataFailure=failure;
+            }
+            if(statusDrain==null)
+                throw new InvalidOperationException("Original stop metadata did not authorize terminal retirement.");
+        }
+        else
+        {
+            beforeMetadata.ThrowIfCancellationRequested();
+            beginMetadata?.Invoke();
+            QuiesceInput();
+        }
+        try { await statusDrain!.WaitAsync(InputDrainTimeout); }
         catch(Exception ex) { RecordStopFailure(stopOwner,pty,ex,"status_publication_drain");metadataFailure ??= ex; _mainRun?.NotifyUncertain(); }
         if (pty != null)
         {
@@ -662,7 +703,7 @@ internal sealed partial class BridgeHost : IDisposable
         {
             if(metadataFailure!=null)throw metadataFailure;
             if(_mainRun!=null && pty==null)throw new InvalidOperationException("Original main metadata owner remains unresolved without terminal retirement evidence.");
-            if(pty!=null) { await Task.WhenAll(_outputPumpTask??Task.CompletedTask,_resizePumpTask??Task.CompletedTask).WaitAsync(InputDrainTimeout); await RetireTerminalHandlesAsync(pty,stopOwner); }
+            if(pty!=null) { await Task.WhenAll(_outputPumpTask??Task.CompletedTask,_resizePumpTask??Task.CompletedTask).WaitAsync(InputDrainTimeout); await RetireTerminalHandlesAsync(pty,stopOwner,onSharingWait); }
             return;
         }
 
@@ -695,7 +736,7 @@ internal sealed partial class BridgeHost : IDisposable
             }
             throw; // Keep actual tasks, binding and CTS for the next stop attempt.
         }
-        if (pty != null) await RetireTerminalHandlesAsync(pty,stopOwner);
+        if (pty != null) await RetireTerminalHandlesAsync(pty,stopOwner,onSharingWait);
         if(metadataFailure!=null)throw metadataFailure;
         lock (_sync)
         {
@@ -731,7 +772,7 @@ internal sealed partial class BridgeHost : IDisposable
         }
     }
 
-    private async Task RetireTerminalHandlesAsync(IOwnedTerminalSession session,GmSessionRunCoordinator? stopOwner)
+    private async Task RetireTerminalHandlesAsync(IOwnedTerminalSession session,GmSessionRunCoordinator? stopOwner,Func<Task>? onSharingWait=null)
     {
         try
         {
@@ -747,7 +788,7 @@ internal sealed partial class BridgeHost : IDisposable
             throw refusal;
         }
         if(_mainRun!=null) {
-            try { await _mainRun.ConfirmSettledStopAsync(session,await _terminalStopTask!); }
+            try { await _mainRun.ConfirmSettledStopAsync(session,await _terminalStopTask!,onSharingWait); }
             catch(Exception failure) { RecordStopFailure(stopOwner,session,failure,"confirm_settled_stop",inputDrain:_inputLifetime?.DrainTask);if(_mainRun.IsUncertain)MarkTerminalUncertain();throw; }
             _lastMainRun=_mainRun;_mainRun=null;_productionConfig=null;_windowsProductionConfig=null;
         }
@@ -1883,6 +1924,7 @@ internal sealed class BridgeRequest
     public string? Text { get; set; }
     public bool AppendEnter { get; set; } = true;
     public bool? Ready { get; set; }
+    public bool WaitForContention { get; set; }
     public string? OperationId { get; set; }
     public string? OperationKind { get; set; }
     public string? OperationRevision { get; set; }

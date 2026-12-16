@@ -22,6 +22,30 @@ public partial class FileSystemManager
     internal bool IsOriginalCanonicalLockContention(Exception failure) =>
         failure is CanonicalLockContention contention && ReferenceEquals(contention.Manager, this);
 
+    // Stop already has the exact original coordinator, but not a physical
+    // metadata lease. Never advance to native retirement on an exhausted
+    // sharing retry, and never replay a failed write/close as an open.
+    internal async Task<CanonicalWriteLease> AcquireStopMetadataLeaseAsync(
+        Func<Task>? onSharingWait, CancellationToken beforeAcquisition = default)
+    {
+        var occurrence = new object();
+        while (true)
+        {
+            beforeAcquisition.ThrowIfCancellationRequested();
+            try
+            {
+                return await AcquireCanonicalWriteLeaseWithAmbientAsync(CanonicalWritePurpose.MainMetadata,
+                    beforeAcquisition, acquisitionOccurrence: occurrence, tryPhysicalLockOnce: true);
+            }
+            catch (CanonicalLockContention failure) when (
+                ReferenceEquals(failure.Manager, this) && ReferenceEquals(failure.Occurrence, occurrence))
+            {
+                if (onSharingWait != null) await onSharingWait();
+                await Task.Delay(TransientFileAccessRetryDelay, beforeAcquisition);
+            }
+        }
+    }
+
     // Only the physical open of this bootstrap occurrence may defer. Recovery,
     // original Main admission and disposal errors retain their original meaning.
     internal async Task<CanonicalWriteLease> AcquireIdleDaemonBootstrapLeaseAsync()
