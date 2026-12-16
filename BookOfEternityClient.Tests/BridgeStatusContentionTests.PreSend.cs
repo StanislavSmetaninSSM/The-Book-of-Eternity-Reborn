@@ -81,4 +81,52 @@ public sealed partial class BridgeStatusContentionTests
         Assert.Equal("{}", File.ReadAllText(orphan));
     }
 
+    private async Task PreSendStatusWaitKeepsOriginalDecision(bool load, bool replaceOwner)
+    {
+        var files=await SeedAsync();
+        using var guard=await GmMainOwnerGuard.AcquireAsync(_root);
+        var id=new GmSessionRunIdentity(guard.Root,Guid.NewGuid().ToString("N"),Guid.NewGuid().ToString("N"),1,
+            OperatingSystem.IsWindows()?GmSessionRunBackend.WindowsJob:GmSessionRunBackend.LinuxSupervisor,
+            Guid.NewGuid().ToString("N"),"fixture-boot");
+        var running=new GmSessionRunRecord(1,id,GmSessionRunDisposition.Running,null);
+        var writer=new GmSessionRunPersistence(guard);
+        writer.Publish(null,running);
+        using var cancellation=new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        await using var operation=load?GmLoadSessionOperation.Reserve(files,Guid.NewGuid().ToString("N"),"save",id.GenerationId):null;
+        async Task Attempt()
+        {
+            if(operation!=null) await operation.StopAsync(beforeSendCancellation:cancellation.Token);
+            else await using (await GmMainOperationClient.OpenAsync(files,cancellation.Token)) { }
+        }
+        Task pending;
+        using(var held=new FileStream(files.ResolvePath(Status),FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+        {
+            pending=Attempt();
+            Assert.Equal((null,true),await files.PollDiagnosticStatusAsync(Status));
+            var duration=replaceOwner?120:load?15_600:3_600;
+            var delay=Task.Delay(duration);
+            Assert.Same(delay,await Task.WhenAny(pending,delay));
+            if(replaceOwner)
+            {
+                var replacement=running with { Identity=id with { RunId=Guid.NewGuid().ToString("N"),GenerationId=Guid.NewGuid().ToString("N"),Epoch=2 } };
+                writer.Publish(GmSessionRunRecordCodec.Encode(running),replacement);
+            }
+        }
+        var failure=await Record.ExceptionAsync(()=>pending.WaitAsync(TimeSpan.FromSeconds(5)));
+        if(replaceOwner)
+        {
+            Assert.NotNull(failure);
+            if(load) Assert.Contains("changed while Load waited", failure.Message);
+            else Assert.True(GmSessionRunPersistence.IsAdmissionRefusal(failure));
+        }
+        else
+        {
+            // Deliberately invalid endpoint; reaching its own refusal proves
+            // ordinary parsing resumed after release with no transport frame.
+            Assert.Contains("Versioned bridge transport endpoint is absent",Assert.IsType<InvalidDataException>(failure).Message);
+        }
+        if(operation!=null)Assert.Equal(GmLoadMainState.Refused,operation.State);
+        Assert.Equal(_before,File.ReadAllBytes(files.ResolvePath(Status)));
+    }
+
 }

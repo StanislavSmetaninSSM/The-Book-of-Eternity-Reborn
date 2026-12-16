@@ -72,8 +72,17 @@ public sealed partial class BridgeStatusContentionTests : IDisposable
     [InlineData("metadata-release")]
     [InlineData("metadata-cancellation")]
     [InlineData("metadata-orphan")]
+    [InlineData("status-long-main")]
+    [InlineData("status-long-load")]
+    [InlineData("status-replaced-main")]
+    [InlineData("status-replaced-load")]
     public async Task LoadStatusWait_CancelBeforeSendingDoesNotPoisonOriginalRoot(string scenario)
     {
+        if (scenario.StartsWith("status-long-", StringComparison.Ordinal) || scenario.StartsWith("status-replaced-", StringComparison.Ordinal))
+        {
+            await PreSendStatusWaitKeepsOriginalDecision(scenario.EndsWith("-load", StringComparison.Ordinal), scenario.StartsWith("status-replaced-", StringComparison.Ordinal));
+            return;
+        }
         if (scenario == "metadata-orphan") { await OrphanedMetadataStageIsRejectedWithoutPoisoningLoad(); return; }
         if (scenario != "status-cancellation")
         {
