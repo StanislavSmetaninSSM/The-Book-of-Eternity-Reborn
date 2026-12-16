@@ -56,11 +56,31 @@ public sealed class GmMainRunFenceTests : IDisposable
     [InlineData("write-fence")]
     [InlineData("before-command-release")]
     [InlineData("before-command-cancel")]
+    [InlineData("participating-release")]
+    [InlineData("participating-cancel")]
+    [InlineData("idle-defer")]
+    [InlineData("replaced-stopped-predecessor")]
     public async Task HeldLease_RechecksMainRecordBeforeWrite(string boundary)
     {
-        if(boundary!="write-fence")
+        if(boundary.StartsWith("before-command-",StringComparison.Ordinal))
         {
             await AssertExactMainRead(boundary=="before-command-cancel");
+            return;
+        }
+        if(boundary!="write-fence")
+        {
+            if(boundary=="replaced-stopped-predecessor")
+            {
+                if(!OperatingSystem.IsLinux())return;
+                var original=Write(GmSessionRunDisposition.Stopped);
+                var replacement=Write(GmSessionRunDisposition.Stopped);
+                await Assert.ThrowsAsync<IOException>(()=>GmSessionRunCoordinator.OpenNeutralAsync(_files,
+                    stoppedPredecessor:original.Identity,onBoundLaunchSharing:()=>Task.CompletedTask));
+                using var released=await GmMainOwnerGuard.AcquireAsync(_files.BasePath);
+                Assert.Equal(replacement,GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(_files.BasePath)!));
+                return;
+            }
+            await AssertExactParticipatingRead(boundary);
             return;
         }
         await using var lease=await _files.AcquireCanonicalWriteLeaseAsync();Write(GmSessionRunDisposition.Running);
@@ -87,6 +107,43 @@ public sealed class GmMainRunFenceTests : IDisposable
         hold.Dispose();
         if(!cancel)
             Assert.Equal(original,GmSessionRunRecordCodec.Decode((await read)!));
+    }
+    private async Task AssertExactParticipatingRead(string scenario)
+    {
+        if(!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())return;
+        var original=Write(GmSessionRunDisposition.Stopped);
+        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var hold=new FileStream(RecordPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+        using var main=_files.BeginParticipatingMainAdmission();
+        var observed=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var idle=scenario=="idle-defer";
+        var task=main.AcquireAsync(deadline.Token,deferBrowserIntentSharing:idle,onPreSendWait:()=>
+        { observed.TrySetResult();return Task.CompletedTask; });
+        if(idle)
+        {
+            await Assert.ThrowsAsync<GmSessionRunPersistence.MainRecordOpenBusy>(()=>task);
+            Assert.False(observed.Task.IsCompleted);
+            Assert.False(main.Acquired);
+            return;
+        }
+        await Task.WhenAny(observed.Task,task).WaitAsync(deadline.Token);
+        Assert.True(observed.Task.IsCompletedSuccessfully);
+        Assert.False(task.IsCompleted);
+        Assert.False(main.Acquired);
+        Assert.False(main.OwnsRemote);
+        if(scenario=="participating-cancel")
+        {
+            deadline.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>task);
+        }
+        hold.Dispose();
+        if(!deadline.IsCancellationRequested)
+        {
+            await task;
+            Assert.True(main.Acquired);
+            Assert.False(main.OwnsRemote);
+        }
+        Assert.Equal(original,GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(_files.BasePath)!));
     }
     [Fact]
     public async Task StoppedTombstone_ClearRetainsEpochOutsideReplacement()

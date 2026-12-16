@@ -31,7 +31,7 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
         try {
             var bytes=(allowPreSendWait
                 ? await GmSessionRunPersistence.ReadBeforeSendAsync(files.BasePath,preSendToken,onPreSendWait)
-                : GmSessionRunPersistence.Read(files.BasePath))??throw GmSessionRunPersistence.Invalid();
+                : GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(files.BasePath))??throw GmSessionRunPersistence.Invalid();
             expected=GmSessionRunRecordCodec.Decode(bytes);
             if(originalExpectation!=null && !GmSessionRunValidation.IdentityMatches(originalExpectation,expected.Identity))throw GmSessionRunPersistence.Invalid();
             if(expected.Disposition!=GmSessionRunDisposition.Running)throw GmSessionRunPersistence.Invalid();

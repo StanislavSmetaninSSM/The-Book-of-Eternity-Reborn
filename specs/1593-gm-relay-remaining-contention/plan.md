@@ -233,3 +233,15 @@ the two existing terminal-stall promotion controls passed.
 - Wait only on positively classified constructor sharing of the original lock.
   No reset of native lifecycle deadlines, reissue of the submitted finish,
   broad IOException suppression, or admission of another original.
+
+The exact pre-fix Linux replacement fixture was exercised against 6875ee74:
+a held lifecycle lock, a held canonical lock after native preparation, a held
+`main.json` at verification of the fresh Running receipt, and a held stopped
+predecessor record all failed while the hold was still active. The Running
+readback case also interrupted an established status update before recovery;
+the observer must defer that exact constructor conflict and actually publish
+again with the same owner after release. Raw failures and traces remain local.
+No retry of launch or release; a held process that exits no longer emits
+progress. A different same-generation stopped predecessor is not adopted.
+Participating admission likewise waits only before an original pin or frame;
+idle observation may defer instead of blocking authoritative work.

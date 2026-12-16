@@ -149,7 +149,8 @@ internal sealed partial class BridgeHost
                     }
                 }
                 if(operation.Restarting) {
-                    await StartShellCoreAsync(finish.EstablishedGeneration,request.WaitForContention?ReportWaitAsync:null);
+                    await StartShellCoreAsync(finish.EstablishedGeneration,request.WaitForContention?ReportWaitAsync:null,
+                        oldTerminalSettled:true,stoppedPredecessor:operation.Owner!.Identity);
                     var freshOwner=_mainRun??throw new InvalidOperationException("Fresh original main is absent.");
                     result=await freshOwner.RunOperationAsync(()=> {
                         lock(_sync) {

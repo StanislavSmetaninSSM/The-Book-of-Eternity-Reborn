@@ -47,33 +47,65 @@ internal sealed partial class GmSessionRunCoordinator
     private GmSessionRunCoordinator(FileSystemManager files,GmMainOwnerGuard guard,bool production,
         WindowsStartupObservation? windowsStartupObservation,Action<MainRunIoStage>? observe)
     {_files=files;_guard=guard;_production=production;_windowsStartupObservation=windowsStartupObservation;_persistence=new(guard,observe);}
-    internal static Task<GmSessionRunCoordinator> OpenNeutralAsync(FileSystemManager files,Action<MainRunIoStage>? observe=null)=>OpenAsync(files,false,observe);
-    internal static Task<GmSessionRunCoordinator> OpenProductionAsync(FileSystemManager files,Action<MainRunIoStage>? observe=null,Func<Task>? guardContended=null)=>OpenAsync(files,true,observe,guardContended:guardContended);
+    internal static Task<GmSessionRunCoordinator> OpenNeutralAsync(FileSystemManager files,Action<MainRunIoStage>? observe=null,
+        GmSessionRunIdentity? stoppedPredecessor=null,Func<Task>? onBoundLaunchSharing=null,CancellationToken token=default)=>
+        OpenAsync(files,false,observe,stoppedPredecessor:stoppedPredecessor,onBoundLaunchSharing:onBoundLaunchSharing,token:token);
+    internal static Task<GmSessionRunCoordinator> OpenProductionAsync(FileSystemManager files,Action<MainRunIoStage>? observe=null,Func<Task>? guardContended=null,
+        GmSessionRunIdentity? stoppedPredecessor=null,Func<Task>? onBoundLaunchSharing=null,CancellationToken token=default)=>
+        OpenAsync(files,true,observe,guardContended:guardContended,stoppedPredecessor:stoppedPredecessor,onBoundLaunchSharing:onBoundLaunchSharing,token:token);
     internal static Task<GmSessionRunCoordinator> OpenWindowsProductionAsync(FileSystemManager files,
-        WindowsStartupObservation observation,Action<MainRunIoStage>? observe=null)
+        WindowsStartupObservation observation,Action<MainRunIoStage>? observe=null,GmSessionRunIdentity? stoppedPredecessor=null,
+        Func<Task>? onBoundLaunchSharing=null,CancellationToken token=default)
     {
         if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException("Windows original main admission requires Windows.");
         ArgumentNullException.ThrowIfNull(observation);
-        return OpenAsync(files,true,observe,observation);
+        return OpenAsync(files,true,observe,observation,stoppedPredecessor:stoppedPredecessor,onBoundLaunchSharing:onBoundLaunchSharing,token:token);
     }
     private static async Task<GmSessionRunCoordinator> OpenAsync(FileSystemManager files,bool production,
-        Action<MainRunIoStage>? observe,WindowsStartupObservation? windowsStartupObservation=null,Func<Task>? guardContended=null)
+        Action<MainRunIoStage>? observe,WindowsStartupObservation? windowsStartupObservation=null,Func<Task>? guardContended=null,
+        GmSessionRunIdentity? stoppedPredecessor=null,Func<Task>? onBoundLaunchSharing=null,CancellationToken token=default)
     {
         if(OperatingSystem.IsWindows() && (!production || windowsStartupObservation==null))
             throw new PlatformNotSupportedException("Windows main admission requires its captured startup observation.");
-        var guard=await GmMainOwnerGuard.AcquireAsync(files.BasePath,contended:guardContended);
+        var guard=await GmMainOwnerGuard.AcquireAsync(files.BasePath,token,contended:guardContended);
         GmSessionRunCoordinator? owner=null;
         try
         {
             owner=new GmSessionRunCoordinator(files,guard,production,windowsStartupObservation,observe);
+            var waitForPredecessor=stoppedPredecessor!=null && onBoundLaunchSharing!=null;
+            byte[]? predecessorBytes=null;
+            // Do not retain the in-process monitor or acquire a physical
+            // canonical lease while re-opening the exact predecessor record.
+            if(waitForPredecessor)
+            {
+                while(true)
+                {
+                    token.ThrowIfCancellationRequested();
+                    guard.Validate();
+                    try
+                    {
+                        predecessorBytes=GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(files.BasePath);
+                        break;
+                    }
+                    catch(GmSessionRunPersistence.MainRecordOpenBusy)
+                    {
+                        await onBoundLaunchSharing!();
+                        await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,token);
+                    }
+                }
+            }
             lock(files.CanonicalRootAuthorityIdentity.WorkerContextGate)
             {
                 if(files.CanonicalRootAuthorityIdentity.MainCoordinator!=null)throw GmSessionRunPersistence.Invalid();
-                var bytes=GmSessionRunPersistence.Read(files.BasePath);
+                token.ThrowIfCancellationRequested();
+                var bytes=waitForPredecessor?predecessorBytes:GmSessionRunPersistence.Read(files.BasePath);
+                if(bytes==null && stoppedPredecessor!=null)throw GmSessionRunPersistence.Invalid();
                 if(bytes!=null) {
                     var r=GmSessionRunRecordCodec.Decode(bytes);
                     if(r.Disposition!=GmSessionRunDisposition.Stopped || r.Identity.Backend!=owner._backend ||
                         !GmSessionRunValidation.AdmissionRootMatches(r.Identity.RootKey,files.BasePath,owner._backend) || r.Identity.Epoch==long.MaxValue)throw GmSessionRunPersistence.Invalid();
+                    if(stoppedPredecessor!=null && !GmSessionRunValidation.IdentityMatches(stoppedPredecessor,r.Identity))
+                        throw GmSessionRunPersistence.Invalid();
                     owner._acknowledged=bytes;owner._record=r;
                 }
                 if(production) {
@@ -149,7 +181,7 @@ internal sealed partial class GmSessionRunCoordinator
             RequireProductionWorkerConjunction();return;
         }
         var bytes=deferBusyDiagnosticMainRecord
-            ? GmSessionRunPersistence.ReadBeforeDiagnosticRecovery(_files.BasePath)
+            ? GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(_files.BasePath)
             : GmSessionRunPersistence.Read(_files.BasePath);
         if(bytes==null || _acknowledged==null || !bytes.AsSpan().SequenceEqual(_acknowledged))throw GmSessionRunPersistence.Invalid();
         if(finalization && _closed && _record?.Disposition is GmSessionRunDisposition.Stopping or GmSessionRunDisposition.Uncertain)return;

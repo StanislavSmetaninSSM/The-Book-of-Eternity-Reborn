@@ -491,7 +491,8 @@ internal sealed partial class BridgeHost : IDisposable
     }
 
     // Only the original retained Load connection may call this with a generation.
-    private async Task StartShellCoreAsync(string? expectedGeneration=null,Func<Task>? onFirstStatusSharing=null,bool oldTerminalSettled=false)
+    private async Task StartShellCoreAsync(string? expectedGeneration=null,Func<Task>? onFirstStatusSharing=null,bool oldTerminalSettled=false,
+        GmSessionRunIdentity? stoppedPredecessor=null)
     {
             lock (_sync)
                 ObjectDisposedException.ThrowIf(_inputClosed, this);
@@ -502,7 +503,8 @@ internal sealed partial class BridgeHost : IDisposable
                 _terminalLaunchSize=new(80,25); // Same fixed size consumed by the original neutral factory.
                 IOwnedTerminalSession neutralSession;
                 try {
-                    _mainRun=await GmSessionRunCoordinator.OpenNeutralAsync(_neutralFiles!,ObserveMainMetadata);
+                    _mainRun=await GmSessionRunCoordinator.OpenNeutralAsync(_neutralFiles!,ObserveMainMetadata,
+                        stoppedPredecessor,onFirstStatusSharing,_cts.Token);
                     neutralSession=_systemdControlled==null
                         ? await _mainRun.LaunchNeutralAsync(_neutralLaunch,_cts.Token,ObserveMainHeldRoot,expectedGeneration,onFirstStatusSharing)
                         : await _mainRun.LaunchSystemdControlledAsync(_neutralLaunch,_systemdControlled,_cts.Token,ObserveMainHeldRoot,expectedGeneration,onFirstStatusSharing);
@@ -524,7 +526,8 @@ internal sealed partial class BridgeHost : IDisposable
                 _neutralFiles=new BookOfEternityClient.Core.FileSystemManager(_clientRoot,Microsoft.Extensions.Logging.Abstractions.NullLogger<BookOfEternityClient.Core.FileSystemManager>.Instance);
                 IOwnedTerminalSession session;
                 try {
-                    _mainRun=await GmSessionRunCoordinator.OpenProductionAsync(_neutralFiles,ObserveMainMetadata,ObserveMainGuardContention);
+                    _mainRun=await GmSessionRunCoordinator.OpenProductionAsync(_neutralFiles,ObserveMainMetadata,ObserveMainGuardContention,
+                        stoppedPredecessor,onFirstStatusSharing,_cts.Token);
                     session=await _mainRun.LaunchProductionAsync(async lease=> {
                         settings=await ReadAdmittedBridgeConfigAsync(_neutralFiles,lease);
                         configuration=ProductionMainConfiguration.Resolve(settings,_sessionPath,new(columns,rows));
@@ -541,7 +544,7 @@ internal sealed partial class BridgeHost : IDisposable
                 OpenOriginalStatusPublication(onFirstStatusSharing); AttachOwnedTerminal(session,Console.OpenStandardOutput());
                 await FirstStatusPublication; return;
             }
-            await StartWindowsShellAsync(expectedGeneration,onFirstStatusSharing);
+            await StartWindowsShellAsync(expectedGeneration,onFirstStatusSharing,stoppedPredecessor);
 
     }
 
@@ -620,7 +623,7 @@ internal sealed partial class BridgeHost : IDisposable
             }
             await StopShellCoreAsync(onSharingWait,beforeMetadata,beginMetadata);
             if(restart)await StartShellCoreAsync(expectedGeneration:original?.Identity.GenerationId,
-                onFirstStatusSharing:onSharingWait,oldTerminalSettled:true);
+                onFirstStatusSharing:onSharingWait,oldTerminalSettled:true,stoppedPredecessor:original?.Identity);
         } finally {_shellLifecycleLock.Release();}
     }
 

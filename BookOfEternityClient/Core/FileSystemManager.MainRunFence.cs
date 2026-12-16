@@ -158,12 +158,22 @@ public partial class FileSystemManager
             // This read can only refuse. Absent/Stopped still requires the original
             // physical guard and validation below, including a pending Stopped ACK.
             byte[]? observed;
-            try { observed=GmSessionRunPersistence.Read(_files.BasePath); }
+            try { observed=_participating && !closing
+                ? GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(_files.BasePath)
+                : GmSessionRunPersistence.Read(_files.BasePath); }
             catch (GmSessionRunPersistence.MetadataPublicationBusy busy) when (
                 _participating && !closing && !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
             {
                 waitedForMetadata=true;
                 await GmSessionRunPersistence.WaitForMetadataPublicationAsync(_files.BasePath,busy,preSendToken,onPreSendWait);
+                goto RetryBeforeAdmission;
+            }
+            catch (GmSessionRunPersistence.MainRecordOpenBusy) when (
+                _participating && !closing && !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
+            {
+                waitedForMetadata=true;
+                if(onPreSendWait!=null)await onPreSendWait();
+                await Task.Delay(TransientFileAccessRetryDelay,preSendToken);
                 goto RetryBeforeAdmission;
             }
             if(waitedForMetadata && observed==null)throw GmSessionRunPersistence.Invalid();

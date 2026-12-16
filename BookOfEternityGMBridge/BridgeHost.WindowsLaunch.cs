@@ -7,7 +7,8 @@ namespace BookOfEternityGMBridge;
 
 internal sealed partial class BridgeHost
 {
-    private async Task StartWindowsShellAsync(string? expectedGeneration,Func<Task>? onFirstStatusSharing)
+    private async Task StartWindowsShellAsync(string? expectedGeneration,Func<Task>? onFirstStatusSharing,
+        GmSessionRunIdentity? stoppedPredecessor)
     {
         if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException("Windows original shell requires Windows.");
         var config=LoadBridgeConfig();
@@ -22,7 +23,8 @@ internal sealed partial class BridgeHost
         _neutralFiles=new FileSystemManager(_clientRoot,NullLogger<FileSystemManager>.Instance);
         IOwnedTerminalSession session;
         try {
-            _mainRun=await GmSessionRunCoordinator.OpenWindowsProductionAsync(_neutralFiles,observation,ObserveMainMetadata);
+            _mainRun=await GmSessionRunCoordinator.OpenWindowsProductionAsync(_neutralFiles,observation,ObserveMainMetadata,
+                stoppedPredecessor,onFirstStatusSharing,_cts.Token);
             session=await _mainRun.LaunchWindowsPreparedAsync(runId=> {
                 var original=ConPtySession.Prepare(shellExe,shellArgs,workingDirectory,width,height,runId);
                 return Task.FromResult(new OwnedTerminalSessionFactory.PreparedTerminal(original,token=> {
