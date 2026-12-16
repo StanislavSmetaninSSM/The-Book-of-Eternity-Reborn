@@ -21,6 +21,11 @@ function Start-Sleep {param($Milliseconds)}
 function Write-Host {}
 function Write-Log {param($Message,$Level,$Color)}
 function Read-GmPromptPending {param($Path) @{Request=@{turnNumber=2;requestId='fixture-turn';playerAction='wait'};Hash='exact'}}
+function New-GmPromptOperation {
+    param($PendingPath,$ExpectedSourceHash,[switch]$LookupFrozen)
+    if(!$LookupFrozen -or !$PendingPath -or $ExpectedSourceHash -cne 'exact'){throw 'Unexpected frozen operation lookup.'}
+    return $null # This fixture starts with no retained operation; the exercised downstream guard is unchanged.
+}
 function Get-TurnRequestKey {param($TurnRequest) $TurnRequest.requestId}
 function Test-ObservedTerminalRequestKey {param($Key) $false}
 function Test-TurnRequestHasPendingSnapshotContext {param($TurnRequest,$RequestPath,$ExpectedSourceHash,$SamplingMismatch) $true}

@@ -109,12 +109,12 @@ internal static partial class GmBridgeStatusSealScenario
                 }
                 else
                 {
+                    using var heldRoot=coldPrepared?Process.GetProcessById(preparedPid):null;
                     // Distinguish the native five-second held gate from the
                     // separate former 200-attempt first-status lock budget.
                     await Task.Delay(TimeSpan.FromSeconds(coldPrepared?7:11), deadline.Token);
                     if (running.IsCompleted || File.Exists(statusPath))
                         throw new IOException("Initial publication completed or host exited before the held lock was released.");
-                    using var heldRoot=coldPrepared?Process.GetProcessById(preparedPid):null;
                     if(coldPrepared)
                     {
                         var still=GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!);

@@ -40,6 +40,11 @@ function Read-GmPromptPending {
     }
 }
 function Get-TurnRequestKey { return 'world|action|2' }
+function New-GmPromptOperation {
+    param($PendingPath,$ExpectedSourceHash,[switch]$LookupFrozen)
+    if(!$LookupFrozen -or !$PendingPath -or $ExpectedSourceHash -cne 'current'){throw 'Unexpected frozen operation lookup.'}
+    return $null # This fixture starts with no retained operation; the exercised downstream guard is unchanged.
+}
 function Test-ObservedTerminalRequestKey { return $false }
 function Test-TurnRequestHasPendingSnapshotContext {
     $script:cohortObservations++

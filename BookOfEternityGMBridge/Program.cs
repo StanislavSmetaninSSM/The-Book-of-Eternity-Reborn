@@ -497,6 +497,10 @@ internal sealed partial class BridgeHost : IDisposable
             lock (_sync)
                 ObjectDisposedException.ThrowIf(_inputClosed, this);
             if (!oldTerminalSettled) await StopShellCoreAsync();
+            // A cold start has no previous caller to notify. Its exact local
+            // sharing wait still owns the same native Prepared terminal and
+            // must use the same verified watchdog renewal as bound restart.
+            Func<Task> onLaunchSharing=onFirstStatusSharing??(static()=>Task.CompletedTask);
 
             if (_neutralLaunch != null) {
                 _systemdControlled?.RequireAvailable(); // before acquiring a new original guard/Prepared
@@ -504,10 +508,10 @@ internal sealed partial class BridgeHost : IDisposable
                 IOwnedTerminalSession neutralSession;
                 try {
                     _mainRun=await GmSessionRunCoordinator.OpenNeutralAsync(_neutralFiles!,ObserveMainMetadata,
-                        stoppedPredecessor,onFirstStatusSharing,_cts.Token);
+                        stoppedPredecessor,onLaunchSharing,_cts.Token);
                     neutralSession=_systemdControlled==null
-                        ? await _mainRun.LaunchNeutralAsync(_neutralLaunch,_cts.Token,ObserveMainHeldRoot,expectedGeneration,onFirstStatusSharing)
-                        : await _mainRun.LaunchSystemdControlledAsync(_neutralLaunch,_systemdControlled,_cts.Token,ObserveMainHeldRoot,expectedGeneration,onFirstStatusSharing);
+                        ? await _mainRun.LaunchNeutralAsync(_neutralLaunch,_cts.Token,ObserveMainHeldRoot,expectedGeneration,onLaunchSharing)
+                        : await _mainRun.LaunchSystemdControlledAsync(_neutralLaunch,_systemdControlled,_cts.Token,ObserveMainHeldRoot,expectedGeneration,onLaunchSharing);
                     _neutralLaunch=_neutralLaunch.NextEpoch();
                 }
                 catch(OwnedTerminalStartException ex) { AttachOwnedTerminalCore(ex.Owner,NeutralOutput??Console.OpenStandardOutput(),false); MarkTerminalUncertain(); throw; }
@@ -527,7 +531,7 @@ internal sealed partial class BridgeHost : IDisposable
                 IOwnedTerminalSession session;
                 try {
                     _mainRun=await GmSessionRunCoordinator.OpenProductionAsync(_neutralFiles,ObserveMainMetadata,ObserveMainGuardContention,
-                        stoppedPredecessor,onFirstStatusSharing,_cts.Token);
+                        stoppedPredecessor,onLaunchSharing,_cts.Token);
                     session=await _mainRun.LaunchProductionAsync(async lease=> {
                         settings=await ReadAdmittedBridgeConfigAsync(_neutralFiles,lease);
                         configuration=ProductionMainConfiguration.Resolve(settings,_sessionPath,new(columns,rows));
@@ -536,7 +540,7 @@ internal sealed partial class BridgeHost : IDisposable
                         settings.GmCliInputProfile=settings.GmCliInputProfile.Snapshot();
                         _productionConfig=settings;
                         return configuration;
-                    },_cts.Token,ObserveMainHeldRoot,expectedGeneration,onFirstStatusSharing);
+                    },_cts.Token,ObserveMainHeldRoot,expectedGeneration,onLaunchSharing);
                 }
                 catch(OwnedTerminalStartException ex) { AttachOwnedTerminalCore(ex.Owner,Console.OpenStandardOutput(),false);MarkTerminalUncertain();throw; }
                 catch { if(_mainRun?.RetainsAuthority==true)MarkTerminalUncertain();else {_mainRun=null;_productionConfig=null;}throw; }
@@ -544,7 +548,7 @@ internal sealed partial class BridgeHost : IDisposable
                 OpenOriginalStatusPublication(onFirstStatusSharing); AttachOwnedTerminal(session,Console.OpenStandardOutput());
                 await FirstStatusPublication; return;
             }
-            await StartWindowsShellAsync(expectedGeneration,onFirstStatusSharing,stoppedPredecessor);
+            await StartWindowsShellAsync(expectedGeneration,onFirstStatusSharing,stoppedPredecessor,onLaunchSharing);
 
     }
 

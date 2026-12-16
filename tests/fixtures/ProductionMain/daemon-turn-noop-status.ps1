@@ -9,6 +9,11 @@ $n=$DaemonAst.Find({param($x) $x -is [Management.Automation.Language.FunctionDef
 function Start-Sleep {param($Milliseconds)}
 function Test-GmDaemonPath { param($Path) $Mode -cne 'absent' }
 function Read-GmPromptPending { param($Path) @{Request=@{turnNumber=2;requestId='fixture';playerAction='wait'};Hash='exact'} }
+function New-GmPromptOperation {
+    param($PendingPath,$ExpectedSourceHash,[switch]$LookupFrozen)
+    if(!$LookupFrozen -or !$PendingPath -or $ExpectedSourceHash -cne 'exact'){throw 'Unexpected frozen operation lookup.'}
+    return $null # This fixture starts with no retained operation; the exercised downstream guard is unchanged.
+}
 function Get-TurnRequestKey { param($TurnRequest) $TurnRequest.requestId }
 function Test-ObservedTerminalRequestKey { param($Key) $Mode -ceq 'duplicate' }
 function Test-TurnRequestHasPendingSnapshotContext { param($TurnRequest,$RequestPath,$ExpectedSourceHash,$SamplingMismatch) $true }

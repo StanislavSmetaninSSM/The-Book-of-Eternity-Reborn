@@ -511,7 +511,7 @@ internal partial class NativeLineageOwner : GmWorkerOwnedLaunch
             await pulse.Task.WaitAsync(deadline.Token);
             // The helper clock started no earlier than this local send. This
             // conservative estimate cannot outlive the native watchdog.
-            Volatile.Write(ref _heldDeadline,sentAt+5*Stopwatch.Frequency);
+            Volatile.Write(ref _heldDeadline,sentAt+5*Stopwatch.Frequency-Stopwatch.Frequency/1000);
             Volatile.Write(ref _lastHeldWaitAck,sentAt);
             RequireOriginalHeldTerminal();
         }

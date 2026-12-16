@@ -1,10 +1,25 @@
+using System.Text.Json;
 using Xunit;
 namespace BookOfEternityClient.Tests;
 public sealed class GmHeldReadyDiagnosticTests
 {
-    [Fact]
-    public async Task OriginalCanonicalHoldReleasedByActualHelperStdinClose()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OriginalCanonicalHoldReleasedByActualHelperStdinClose(bool coldPrepared)
     {
+        if(coldPrepared)
+        {
+            string? coldFolder=null;
+            await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-status-initial-prepared",value=>coldFolder=value);
+            Assert.NotNull(coldFolder);
+            using var proofDoc=JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(coldFolder!,"scenario.json")));
+            var actual=proofDoc.RootElement;
+            Assert.True(actual.GetProperty("ExactColdPreparedStayedHeld").GetBoolean());
+            Assert.True(actual.GetProperty("ExactColdNativeRelease").GetBoolean());
+            Assert.Equal(0,actual.GetProperty("HostExit").GetInt32());
+            return;
+        }
         // Historical category identity retained; acceptance now requires actual
         // cancellation plus the original serialized publication-loop provenance.
         string? folder=null;

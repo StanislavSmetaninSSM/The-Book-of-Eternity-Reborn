@@ -8,7 +8,6 @@ public sealed class GmBridgeStatusSealTests
     [Theory]
     [InlineData("terminal-main-status-initial-contention")]
     [InlineData("terminal-main-status-initial-cancelled")]
-    [InlineData("terminal-main-status-initial-prepared")]
     [InlineData("terminal-main-status-seal-contention")]
     [InlineData("terminal-main-status-stop-stable")]
     [InlineData("terminal-main-status-stop-restart")]
@@ -57,13 +56,8 @@ public sealed class GmBridgeStatusSealTests
             records.Add(record.Clone());
         }
         Assert.True(data.GetProperty("HostCompleted").GetBoolean());
-        if (mode is "terminal-main-status-initial-contention" or "terminal-main-status-initial-prepared")
+        if (mode == "terminal-main-status-initial-contention")
         {
-            if(mode=="terminal-main-status-initial-prepared")
-            {
-                Assert.True(data.GetProperty("ExactColdPreparedStayedHeld").GetBoolean());
-                Assert.True(data.GetProperty("ExactColdNativeRelease").GetBoolean());
-            }
             Assert.True(data.GetProperty("StayedPendingBeyondOldBudget").GetBoolean());
             Assert.True(data.GetProperty("PublishedAfterRelease").GetBoolean());
             Assert.Contains(records, record => record.GetProperty("Stage").GetString() == "Published" &&

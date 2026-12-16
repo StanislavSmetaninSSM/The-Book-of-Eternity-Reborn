@@ -264,3 +264,9 @@ top-level pre-effect attempt may defer, and the provisional guard is released
 before waiting. The next attempt sees the full strict signed preflight again
 or refuses any changed exact predecessor. A separate cold Prepared process
 fixture checks the five-second native hold independently of retained Load.
+
+The separate real default-cold cut also reproduced the original child gone
+after a seven-second hold, with no first status. A cold launch now uses the
+same validated local wait and original supervisor renewal, without inventing
+an IPC responder when no caller exists. Its native regression stays in the
+existing held-ready category so the restart matrix retains its budget.
