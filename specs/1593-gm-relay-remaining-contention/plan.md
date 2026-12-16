@@ -83,3 +83,37 @@ the lock holder releases, no publication, and durable same-owner stop afterward.
 Root retirement before the first publication cannot report successful readiness.
 Only a recognized pre-effect phase refusal can be retried during startup.
 Fresh Linux tests and review pending.
+
+## Final Linux verification, 2026-12-16
+
+Production/test source checkpoint `3f511ed9b7254fc361f27e9a2d3fd267d7050593`
+was restored into a clean checkout from GitHub. Fresh unit and integration builds
+both completed with zero errors. Official `tests/selections/1593-relay-contention.json`:
+45/45 passed in six descriptors; no skips, duplicate tests or owned cleanup debt.
+Independent review covered each block; the startup holder checked both ownership
+and native terminal cleanup, not just completion of the writer task.
+
+- A: bounded busy retry and next-tick deferral used exactly one frozen operation.
+  Explicitly uncertain consumer close and uncertain delivery did not repaste.
+- B: five launcher sharing probes passed with a separate real file holder.
+  Reads waited, original prompt reported zero writes before IPC, no unbound
+  mutation was sent, and legacy shutdown did not invoke PID fallback.
+- C: the actual writer remained active across the old two-probe window.
+  Original preflight succeeded after release; separately, cancellation returned
+  without touching the holder and nested current Main returned a typed refusal
+  without holding its parent waiting. A direct 300 ms lock/release confirmed
+  the same property. Known strict journal refusals and existing idle phase
+  tests passed; no full native qualification of all idle-heartbeat call paths.
+- D: actual FIFO host waited eleven seconds without publishing early, then
+  published and stopped the exact same original owner. Cancellation while
+  held produced no first status and authentic same-owner stop after release.
+  Later sealing kept the correct pre-seal snapshot and retired the original
+  native scope. Reattempts always run fresh original admission; no cached
+  authorization or hard-coded success for a previously checked owner.
+
+Native Windows, full new gameplay, and root-cause attribution for the historical
+idle FileNotFoundException were not established here. The separate C# status
+pre-connect budgets from #1592 (3s participating / 15s Load) are unchanged, as
+are post-send IPC deadlines and the existing serialized IPC restart lifecycle.
+No merge, issue closure, or hosted build was performed. Raw diagnostics remain
+local.
