@@ -5583,6 +5583,10 @@ function Send-ToCliWindow {
     if ($Operation) {
         # Config is sampled again here: even a change during the retry delay
         # cannot redirect the frozen bridge input to clipboard/SendKeys.
+        if ($Operation.LastDelivery -and $Operation.LastDelivery.disposition -cne 'not-written') { return $Operation.LastDelivery }
+        if (!$Operation.LastDelivery -and $Operation.MayHaveReached) {
+            return (New-GmPromptDelivery $Operation 'unknown-outcome' 'original-bridge-unavailable')
+        }
         return (New-GmPromptDelivery $Operation 'not-written' 'original-bridge-unavailable')
     }
 
@@ -5646,10 +5650,6 @@ function Dispatch-WithRetry {
     $attempts = 0; $busyRetries = 0; $startedAt = Get-Date
     $config = Get-GameConfig
     $bridge = $config.GmBridgeEnabled -and $config.GmBridgeBackend -in @('ConPTYBridge','OwnedTerminal')
-    if ($Operation -and !$bridge) {
-        # A frozen bridge identity never spills into the window fallback.
-        return (Complete-GmPromptDispatch 'bridge-not-written' (New-GmPromptDelivery $Operation 'not-written' 'original-bridge-unavailable') $ReturnDetails 0 0)
-    }
     if ($bridge -and -not $Operation) {
         if ($PendingPath -and !(Test-GmDaemonPath $PendingPath)) { return (Complete-GmPromptDispatch 'cancelled' $null $ReturnDetails 0 0) }
         if (-not $ExpectedSourceHash -and $PendingPath) { $ExpectedSourceHash = (Read-GmPromptPending $PendingPath).Hash }

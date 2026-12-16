@@ -30,9 +30,17 @@ public sealed class GmDaemonPromptDeliveryTests
     [InlineData("ordinary-busy")]
     [InlineData("ordinary-close-unconfirmed")]
     [InlineData("bridge-disabled-during-dispatch")]
+    [InlineData("retained-route-change")]
     public async Task ProvenBusy_RetriesIdenticalFrozenOperation(string scenario) => await Run(scenario, result =>
     {
         var commands = result.GetProperty("commands").EnumerateArray().ToArray();
+        if (scenario == "retained-route-change")
+        {
+            Assert.Single(commands);
+            Assert.Equal(new[] { "sent", "sent", "sent" },
+                result.GetProperty("routeChangeStatuses").EnumerateArray().Select(x => x.GetString()).ToArray());
+            return;
+        }
         if (scenario == "bridge-disabled-during-dispatch")
         {
             Assert.Empty(commands);

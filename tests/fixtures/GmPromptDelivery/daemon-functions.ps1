@@ -101,7 +101,7 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
         $null = Send-ToGmBridge -Message 'controlled bootstrap' -AllowNotReady
         [ordered]@{ commands=@([IO.File]::ReadAllLines($env:BOE_PROMPT_FIXTURE_COMMANDS)) } | ConvertTo-Json -Compress
     }
-    elseif ($Scenario -like 'late-*' -or $Scenario -in @('normal-complete','normal-timeout','consumed-preexisting','consumed-after-dispatch','typed-retry','repair-revisions','source-replaced','callback-replaced','turn-packet-replaced','autostart-binding','consumer-turn','consumer-qte','consumer-repair','consumer-terminal','terminal-busy','terminal-deferral','terminal-close-unconfirmed','ordinary-busy','ordinary-close-unconfirmed','bridge-disabled-during-dispatch','qte-idle','connected-pipe','connected-held-pipe','launcher-lost-response')) {
+    elseif ($Scenario -like 'late-*' -or $Scenario -in @('normal-complete','normal-timeout','consumed-preexisting','consumed-after-dispatch','typed-retry','repair-revisions','source-replaced','callback-replaced','turn-packet-replaced','autostart-binding','consumer-turn','consumer-qte','consumer-repair','consumer-terminal','terminal-busy','terminal-deferral','terminal-close-unconfirmed','ordinary-busy','ordinary-close-unconfirmed','bridge-disabled-during-dispatch','retained-route-change','qte-idle','connected-pipe','connected-held-pipe','launcher-lost-response')) {
         $BridgeControlScript = Join-Path $fixtureRoot 'controlled-launcher.ps1'
         $GameSessionPath = $fixtureRoot
         $env:BOE_PROMPT_FIXTURE_COMMANDS = Join-Path $fixtureRoot 'commands.txt'
@@ -130,6 +130,10 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
                 $script:FixtureBridgeConfigReads++
                 [pscustomobject]@{GmBridgeEnabled=($script:FixtureBridgeConfigReads -eq 1);GmBridgeBackend='OwnedTerminal'}
             }
+        }
+        if ($Scenario -eq 'retained-route-change') {
+            $script:FixtureBridgeEnabled=$true
+            function Get-GameConfig { [pscustomobject]@{GmBridgeEnabled=$script:FixtureBridgeEnabled;GmBridgeBackend='OwnedTerminal'} }
         }
         if ($Scenario -eq 'autostart-binding') {
             function Get-GmBridgeStatus { if ($script:FixtureStarted) { [pscustomobject]@{ready=$true; inputBindingId='started-binding'} } }
@@ -312,6 +316,15 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
                     [IO.File]::WriteAllText($Pending,$saved)
                     Process-Turn $Pending
                 }
+                'retained-route-change' {
+                    $frozen=New-GmPromptOperation -Message 'controlled' -PendingPath $Pending
+                    $first=Dispatch-WithRetry -Message 'controlled' -PendingPath $Pending -Operation $frozen -ReturnDetails
+                    $script:FixtureBridgeEnabled=$false
+                    $second=Dispatch-WithRetry -Message 'controlled' -PendingPath $Pending -Operation $frozen -ReturnDetails
+                    $script:FixtureBridgeEnabled=$true
+                    $reply=Dispatch-WithRetry -Message 'controlled' -PendingPath $Pending -Operation $frozen -ReturnDetails
+                    $script:RouteChangeStatuses=@($first.Status,$second.Status,$reply.Status)
+                }
                 'qte-idle' { Process-QteEffectResolutionRequest $Pending }
                 'repair-revisions' {
                     Process-RepairRequest $Pending
@@ -326,7 +339,7 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
                 readyFiles=@([IO.Directory]::GetFiles($ReadyDir)).Count; errors=$script:FixtureErrors; stops=$script:FixtureStops; observed=@($script:FixtureObserved); validation=$script:FixtureValidation;
                 terminal=$(if ($Scenario -in @('normal-complete','normal-timeout','consumed-preexisting','consumed-after-dispatch')) { [IO.File]::ReadAllText(@([IO.Directory]::GetFiles($ReadyDir))[0]) | ConvertFrom-Json } else { $null });
                 firstBusyReadyFiles=$script:FirstBusyReadyFiles; firstBusyErrors=$script:FirstBusyErrors; firstBusyObserved=$script:FirstBusyObserved;
-                lessonCalls=$script:LessonCalls; turnCount=$script:TurnCount; errorCount=$script:ErrorCount; trajectory=$script:FixtureTrajectory; deferredFirstTick=$script:DeferredFirstTick; terminalCloseFailure=$script:TerminalCloseFailure; processing=$script:IsProcessing; paused=[bool]$script:GmPromptInputPaused } | ConvertTo-Json -Depth 8 -Compress
+                routeChangeStatuses=@($script:RouteChangeStatuses); lessonCalls=$script:LessonCalls; turnCount=$script:TurnCount; errorCount=$script:ErrorCount; trajectory=$script:FixtureTrajectory; deferredFirstTick=$script:DeferredFirstTick; terminalCloseFailure=$script:TerminalCloseFailure; processing=$script:IsProcessing; paused=[bool]$script:GmPromptInputPaused } | ConvertTo-Json -Depth 8 -Compress
         }
     }
     else { throw 'Unknown isolated scenario.' }
