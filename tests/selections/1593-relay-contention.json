@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "portable-gm-daemon-storage-delivery-neighbors",
+      "reason": "A: actual daemon functions, immutable prompt retries and source replacement.",
+      "contracts": [
+        "No same-command replay after uncertain result or consumer close."
+      ]
+    },
+    {
+      "category": "c5-original-browser-journal-selection-race",
+      "reason": "C: actual independent writer, timed staged intent contention, cancellation and nested Main.",
+      "contracts": [
+        "Only pre-admission availability can wait; durable tuple/witness and original recovery stay fresh."
+      ]
+    },
+    {
+      "category": "c5-original-browser-journal-reselection-refusals",
+      "reason": "C: fresh trusted journal negatives under known original paths.",
+      "contracts": [
+        "Refuse conflicting protected evidence, repeated disappearance and invalid namespace before recovery."
+      ]
+    },
+    {
+      "category": "gm-daemon-browser-heartbeat-phase",
+      "reason": "C: existing actual browser phase and idle heartbeat refusal controls.",
+      "contracts": [
+        "Known pre-effect deferral retains original current publication evidence."
+      ]
+    },
+    {
+      "category": "gm-bridge-status-initial-and-seal-fifo",
+      "reason": "D: real original status writer and native owned stop, long initial contention and seal.",
+      "contracts": [
+        "First status only after real release, exact original owner and sealed status preserved."
+      ]
+    },
+    {
+      "category": "gm-bridge-status-prewrite-contention-data",
+      "reason": "D and #1592: existing exact open classification and neighboring Load/status cases.",
+      "contracts": [
+        "Do not relabel late body, publication or disposal faults as pre-effect busy."
+      ]
+    }
+  ]
+}

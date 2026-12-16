@@ -1104,7 +1104,7 @@ public partial class FileSystemManager
                 CanonicalWritePurpose.SessionMutation, default, acquisitionOccurrence: occurrence,
                 tryPhysicalLockOnce: tryPhysicalLockOnce);
         }
-        catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (deferOriginalContention && tryPhysicalLockOnce)
+        catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (deferOriginalContention)
         {
             return false; // No physical status write was attempted.
         }
