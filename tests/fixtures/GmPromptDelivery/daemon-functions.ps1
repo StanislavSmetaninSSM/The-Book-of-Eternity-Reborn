@@ -106,7 +106,7 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
         $null = Send-ToGmBridge -Message 'controlled bootstrap' -AllowNotReady
         [ordered]@{ commands=@([IO.File]::ReadAllLines($env:BOE_PROMPT_FIXTURE_COMMANDS)) } | ConvertTo-Json -Compress
     }
-    elseif ($Scenario -like 'late-*' -or $Scenario -in @('normal-complete','normal-timeout','consumed-preexisting','consumed-after-dispatch','typed-retry','repair-revisions','source-replaced','callback-replaced','turn-packet-replaced','autostart-binding','consumer-turn','consumer-qte','consumer-repair','consumer-terminal','terminal-busy','terminal-deferral','terminal-close-unconfirmed','ordinary-busy','ordinary-close-unconfirmed','bridge-disabled-during-dispatch','retained-route-change','repair-busy','qte-busy','repair-close-unconfirmed','qte-close-unconfirmed','qte-status-fault','qte-read-and-status-fault','qte-retained-route-change','qte-malformed-busy','qte-idle','connected-pipe','connected-held-pipe','launcher-lost-response')) {
+    elseif ($Scenario -like 'late-*' -or $Scenario -in @('normal-complete','normal-timeout','consumed-preexisting','consumed-after-dispatch','typed-retry','repair-revisions','source-replaced','callback-replaced','turn-packet-replaced','autostart-binding','consumer-turn','consumer-qte','consumer-repair','consumer-terminal','terminal-busy','terminal-deferral','terminal-close-unconfirmed','ordinary-busy','ordinary-close-unconfirmed','bridge-disabled-during-dispatch','retained-route-change','repair-busy','qte-busy','repair-close-unconfirmed','qte-close-unconfirmed','qte-status-fault','qte-read-and-status-fault','qte-retained-route-change','qte-malformed-busy','qte-malformed-busy-replaced','qte-idle','connected-pipe','connected-held-pipe','launcher-lost-response')) {
         $BridgeControlScript = Join-Path $fixtureRoot 'controlled-launcher.ps1'
         $GameSessionPath = $fixtureRoot
         $env:BOE_PROMPT_FIXTURE_COMMANDS = Join-Path $fixtureRoot 'commands.txt'
@@ -121,12 +121,12 @@ $count = [IO.File]::ReadAllLines($env:BOE_PROMPT_FIXTURE_COMMANDS).Count
 $d = if ($env:BOE_PROMPT_FIXTURE_SCENARIO -like 'consumer-*' -or $env:BOE_PROMPT_FIXTURE_SCENARIO -eq 'turn-packet-replaced') { 'unknown-outcome' } else { 'submission-observed' }
 $r = 'controlled'
 $phase = 'terminal'
-if ($env:BOE_PROMPT_FIXTURE_SCENARIO -in @('terminal-busy','terminal-deferral','terminal-close-unconfirmed','ordinary-busy','ordinary-close-unconfirmed','repair-busy','qte-busy','repair-close-unconfirmed','qte-close-unconfirmed','qte-malformed-busy') -and $count -eq 1) {
+if ($env:BOE_PROMPT_FIXTURE_SCENARIO -in @('terminal-busy','terminal-deferral','terminal-close-unconfirmed','ordinary-busy','ordinary-close-unconfirmed','repair-busy','qte-busy','repair-close-unconfirmed','qte-close-unconfirmed','qte-malformed-busy','qte-malformed-busy-replaced') -and $count -eq 1) {
     $d='not-written'; $r='busy'
 }
-if ($env:BOE_PROMPT_FIXTURE_SCENARIO -eq 'qte-malformed-busy' -and $count -eq 1) { $phase='awaiting-paste' }
+if ($env:BOE_PROMPT_FIXTURE_SCENARIO -like 'qte-malformed-busy*' -and $count -eq 1) { $phase='awaiting-paste' }
 if ($env:BOE_PROMPT_FIXTURE_SCENARIO -in @('typed-retry','source-replaced') -and $count -eq 1) { $d='not-written'; $r='busy' }
-if ($env:BOE_PROMPT_FIXTURE_SCENARIO -in @('source-replaced','callback-replaced') -and $count -eq 1) { [IO.File]::WriteAllText($env:BOE_PROMPT_FIXTURE_PENDING, '{"replaced":true}') }
+if ($env:BOE_PROMPT_FIXTURE_SCENARIO -in @('source-replaced','callback-replaced','qte-malformed-busy-replaced') -and $count -eq 1) { [IO.File]::WriteAllText($env:BOE_PROMPT_FIXTURE_PENDING, '{"replaced":true}') }
 [ordered]@{ ok=$true; promptDelivery=[ordered]@{ operationId=$payload.operationId; operationKind=$payload.operationKind;
 operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindingId; contentHash=([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("1`n"+[string]$payload.text)))); disposition=$d; reason=$r; phase=$phase } } | ConvertTo-Json -Compress
 '@ | Set-Content -LiteralPath $BridgeControlScript
@@ -395,6 +395,13 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
                     $script:FixtureBridgeEnabled=$false
                     Process-QteEffectResolutionRequest $Pending
                     $script:FixtureBridgeEnabled=$true
+                    Process-QteEffectResolutionRequest $Pending
+                }
+                'qte-malformed-busy-replaced' {
+                    $TurnTimeout=1
+                    $saved = [IO.File]::ReadAllText($Pending)
+                    Process-QteEffectResolutionRequest $Pending
+                    [IO.File]::WriteAllText($Pending,$saved)
                     Process-QteEffectResolutionRequest $Pending
                 }
                 { $_ -in @('qte-status-fault','qte-read-and-status-fault') } {

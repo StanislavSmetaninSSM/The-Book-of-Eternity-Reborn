@@ -37,6 +37,7 @@ public sealed class GmDaemonPromptDeliveryTests
     [InlineData("qte-close-unconfirmed")]
     [InlineData("qte-retained-route-change")]
     [InlineData("qte-malformed-busy")]
+    [InlineData("qte-malformed-busy-replaced")]
     public async Task ProvenBusy_RetriesIdenticalFrozenOperation(string scenario) => await Run(scenario, result =>
     {
         var commands = result.GetProperty("commands").EnumerateArray().ToArray();
@@ -58,6 +59,13 @@ public sealed class GmDaemonPromptDeliveryTests
                 return;
             case "qte-malformed-busy":
                 Assert.Single(commands);
+                Assert.True(result.GetProperty("paused").GetBoolean());
+                Assert.Equal(0, result.GetProperty("errorCount").GetInt32());
+                Assert.False(result.GetProperty("processing").GetBoolean());
+                return;
+            case "qte-malformed-busy-replaced":
+                Assert.Equal(new[] { "dispatchPrompt", "cancelPrompt" }, commands.Select(c => c.GetProperty("command").GetString()));
+                Assert.Equal(commands[0].GetProperty("operationId").GetString(), commands[1].GetProperty("operationId").GetString());
                 Assert.True(result.GetProperty("paused").GetBoolean());
                 Assert.Equal(0, result.GetProperty("errorCount").GetInt32());
                 Assert.False(result.GetProperty("processing").GetBoolean());
