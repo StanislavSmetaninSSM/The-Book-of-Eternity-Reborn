@@ -5984,13 +5984,11 @@ function Test-GmTerminalProcessingHandoff {
 function Process-Turn {
     param([string]$RequestPath, $IdleObservation)
 
-    if (!$script:LinuxDaemonGuard) {
-        Invoke-GmParticipatingConsumer $GameSessionPath { Process-TurnCore -RequestPath $RequestPath }
-        return
-    }
-
-    $script:LinuxDaemonGuard.Validate()
-    if ($null -ne $IdleObservation) {
+    if ($script:GmOrdinaryDeferredClose) { return } # Original close unconfirmed; no ordinary replay.
+    $ownsConsumer = $null -eq $global:BoeMainOperationContext
+    $useIdleHeartbeat = [bool]$script:LinuxDaemonGuard
+    if ($useIdleHeartbeat) { $script:LinuxDaemonGuard.Validate() }
+    if ($useIdleHeartbeat -and $null -ne $IdleObservation) {
         if ($IdleObservation.deferred -or !$IdleObservation.hasPending) { return }
         # The existing same-generation volatile set includes keys whose durable
         # write failed. This only suppresses reprocessing, never accepts a turn.
@@ -6003,12 +6001,20 @@ function Process-Turn {
     # is busy, a confirmed pre-body cancellation leaves this poll with no effect.
     # The next poll still opens a fresh original scope and verifies the request.
     $admission = @{ BodyStarted = $false }
+    $consumerOptions = if ($useIdleHeartbeat) { @{ IdleHeartbeat = $true } } else { @{} }
     try {
-        Invoke-GmParticipatingConsumer $GameSessionPath {
+        $deferred = Invoke-GmParticipatingConsumer $GameSessionPath {
             $admission.BodyStarted = $true
             Process-TurnCore -RequestPath $RequestPath
-        } -IdleHeartbeat
+        } @consumerOptions
+        if ($ownsConsumer -and $deferred -is [hashtable] -and $deferred.OrdinaryDeferredOperationId -and
+            $deferred.OrdinaryDeferredOperationId -ceq $script:GmOrdinaryDeferredClose) {
+            # The original close returned normally. Next tick authenticates the
+            # pending source and can reuse only that source's frozen operation.
+            $script:GmOrdinaryDeferredClose = $null
+        }
     } catch {
+        if (!$useIdleHeartbeat) { throw }
         if (!$admission.BodyStarted -and $_.Exception.Data['GmIdleHeartbeatDeferred'] -eq $true) { return }
         $data=$_.Exception.Data
         $original=$data['GmTerminalHandoffOriginalProjection']
@@ -6032,7 +6038,7 @@ function Process-Turn {
 function Process-TurnCore {
     param([string]$RequestPath)
 
-    if ($script:IsProcessing) { return }
+    if ($script:IsProcessing -or $script:GmOrdinaryDeferredClose) { return }
     $script:IsProcessing = $true
     $turnProcessingStarted = $false
     $primaryDaemonReadFailure = $null
@@ -6121,6 +6127,17 @@ function Process-TurnCore {
 
             if ($dispatchDiagnostics.Status -eq "bridge-dispatch-timeout") {
                 if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash)) { return }
+                $delivery = $dispatchDiagnostics.PromptDelivery
+                if ($delivery.operationId -and $delivery.phase -ceq 'terminal' -and
+                    $delivery.disposition -ceq 'not-written' -and $delivery.reason -cin @('busy','not-ready')) {
+                    # Dispatch-WithRetry correlated the entire immutable operation.
+                    # No input was written: no story outcome, watchdog, or
+                    # terminal error. Release the claim only after original close.
+                    $script:GmOrdinaryDeferredClose = [string]$delivery.operationId
+                    $script:TurnCount--
+                    $turnProcessingStarted = $false
+                    return @{ OrdinaryDeferredOperationId = $script:GmOrdinaryDeferredClose }
+                }
                 $script:ErrorCount++
                 Write-Log "  GM bridge did not accept dispatch before the dispatch timeout; emitting daemon terminal error." -Level "ERROR" -Color Red
                 $missingHarnessTool = "gm_bridge_dispatch_unavailable"
