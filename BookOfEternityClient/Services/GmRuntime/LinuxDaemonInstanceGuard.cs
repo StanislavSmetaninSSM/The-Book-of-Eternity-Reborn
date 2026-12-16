@@ -126,12 +126,9 @@ public sealed class LinuxDaemonInstanceGuard : IDisposable
         var files = new FileSystemManager(rootPath, NullLogger<FileSystemManager>.Instance);
         await using var main = files.BeginParticipatingMainAdmission();
         try { await main.AcquireAsync(deferBrowserIntentSharing: true); }
-        catch (Exception e) when (files.IsPreEffectBrowserPhaseRefusal(e, initialOnly: true, expectedGeneration: expectedGeneration) &&
-                                  !main.Acquired && !main.OwnsRemote)
-        {
-            return false;
-        }
-        catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (!main.Acquired && !main.OwnsRemote)
+        catch (Exception e) when (!main.Acquired && !main.OwnsRemote &&
+            (e is TrustedLocalFilePublication.BrowserIntentProbeBusyException or GmSessionRunPersistence.MetadataPublicationBusy or GmMainOperationClient.PreSendStatusBusy ||
+             files.IsPreEffectBrowserPhaseRefusal(e, initialOnly: true, expectedGeneration: expectedGeneration)))
         {
             return false;
         }

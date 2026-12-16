@@ -201,6 +201,13 @@ internal static partial class GmMainParticipatingControl
     private static async Task MutateAsync(FileSystemManager files, Command command, CommandResult result)
     {
         var path = NormalizeControlPath(command.Path);
+        if (command.Action == "write-active-daemon-status")
+        {
+            if (!OperatingSystem.IsLinux() || path != FileSystemManager.DaemonStatusRelativePath)
+                throw new InvalidDataException("Optional daemon diagnostic requires its exact active status member.");
+            await PublishActiveDaemonDiagnosticAsync(files, command, result);
+            return;
+        }
         await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
         files.EnsureWorkerGeneralMutationAllowed(lease);
         switch (command.Action)
@@ -211,13 +218,6 @@ internal static partial class GmMainParticipatingControl
             case "write":
                 result.Publication = await files.PublishOrdinaryFileWithOutcomeAsync(lease, path, Convert.FromBase64String(command.Bytes ?? throw new InvalidDataException()));
                 break;
-            case "write-active-daemon-status" when OperatingSystem.IsLinux() && path == FileSystemManager.DaemonStatusRelativePath:
-                result.Publication = await LinuxDaemonInstanceGuard.PublishActiveDiagnosticAsync(files, lease,
-                    Convert.FromBase64String(command.Bytes ?? throw new InvalidDataException()));
-                result.Fields = new() { ["daemonStatusDeferred"] = result.Publication == null };
-                if (result.Publication is { Disposition: TrustedLocalPublicationDisposition.Committed, Failure: not null } published)
-                    throw new IOException("Committed daemon diagnostic requires journal cleanup.", published.Failure);
-                break;
             case "append":
                 result.Publication = await files.AppendOrdinaryFileWithOutcomeAsync(lease, path, new System.Text.UTF8Encoding(false, true).GetString(
                     Convert.FromBase64String(command.Bytes ?? throw new InvalidDataException())));
@@ -226,6 +226,29 @@ internal static partial class GmMainParticipatingControl
             default: throw new InvalidDataException("Unknown participating mutation.");
         }
         if (result.Publication != null) files.RequireCommittedLocalPublication(result.Publication);
+    }
+
+    private static async Task PublishActiveDaemonDiagnosticAsync(FileSystemManager files, Command command, CommandResult result)
+    {
+        var bytes = Convert.FromBase64String(command.Bytes ?? throw new InvalidDataException());
+        FileSystemManager.CanonicalWriteLease lease;
+        try { lease = await files.AcquireIdleDaemonBootstrapLeaseAsync(); }
+        catch (IdleDaemonBootstrapBusyException)
+        {
+            result.Fields = new() { ["daemonStatusDeferred"] = true };
+            return;
+        }
+        await using (lease)
+        {
+            result.Publication = await LinuxDaemonInstanceGuard.PublishActiveDiagnosticAsync(files, lease, bytes);
+            result.Fields = new() { ["daemonStatusDeferred"] = result.Publication == null };
+            if (result.Publication is { } published)
+            {
+                files.RequireCommittedLocalPublication(published);
+                if (published.Failure != null)
+                    throw new IOException("Committed daemon diagnostic requires journal cleanup.", published.Failure);
+            }
+        }
     }
 
     private static string NormalizeControlPath(string? path)
