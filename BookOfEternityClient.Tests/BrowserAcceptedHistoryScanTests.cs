@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using BookOfEternityClient.Core;
 using Xunit;
 
@@ -53,8 +54,10 @@ public sealed class BrowserAcceptedHistoryScanTests
         if (fault == "wrong-row-boundary") accepted = old;
         using var file = new ShortReadStream(Encoding.UTF8.GetBytes(current), 9);
         long expectedLength = file.SourceLength + (fault == "truncated" ? 1 : fault == "grew" ? -1 : 0);
-        if (fault is "malformed" or "duplicate-property")
-            Assert.ThrowsAny<Exception>(() => Verify(file, expectedLength, old, accepted, Row));
+        if (fault == "malformed")
+            Assert.ThrowsAny<JsonException>(() => Verify(file, expectedLength, old, accepted, Row));
+        else if (fault == "duplicate-property")
+            Assert.Throws<InvalidDataException>(() => Verify(file, expectedLength, old, accepted, Row));
         else
             Assert.False(Verify(file, expectedLength, old, accepted, Row));
     }
