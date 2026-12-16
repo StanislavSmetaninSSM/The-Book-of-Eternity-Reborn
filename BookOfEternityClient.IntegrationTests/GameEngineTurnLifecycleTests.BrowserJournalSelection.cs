@@ -187,6 +187,7 @@ public sealed partial class GameEngineTurnLifecycleTests
     [InlineData("committed-cleanup")]
     [InlineData("intent-sharing")]
     [InlineData("intent-sharing-cancelled")]
+    [InlineData("intent-sharing-nested")]
     public async Task BrowserOriginalAdmission_SelectedJournalSurvivesOwnedPublicationTransition(string transition)
     {
         var (_, staged) = await PrepareBrowserInputStagingAsync(withRollback: true);
@@ -203,7 +204,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         var active = Path.Combine(journalRoot, "active.json");
         var probe = _fs.ResolvePath("game_state/control/c5_recovery_probe.json");
         var cancelSharing = transition == "intent-sharing-cancelled";
-        var sharing = transition == "intent-sharing" || cancelSharing;
+        var nestedSharing = transition == "intent-sharing-nested";
+        var sharing = transition == "intent-sharing" || cancelSharing || nestedSharing;
         using var readCancellation = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
         var selectsIntent = transition != "committed-cleanup";
         var pausePhase = selectsIntent ? TrustedLocalPublicationPhase.IntentStaged : TrustedLocalPublicationPhase.Committed;
@@ -239,6 +241,11 @@ public sealed partial class GameEngineTurnLifecycleTests
             }
         }
         SaveTree("before", before);
+
+        // A caller already retaining Main must not park that authority in the
+        // pre-lock waiter. The nested variant borrows this real local admission.
+        using var enclosingMain = nestedSharing ? _fs.BeginMainAdmission() : null;
+        if (enclosingMain != null) await enclosingMain.AcquireAsync(deadline.Token);
 
         // The publisher obtains its own real lease in this independent task.
         // The browser participant has no ambient publisher lease to borrow.
@@ -352,6 +359,19 @@ public sealed partial class GameEngineTurnLifecycleTests
                     await using var refused = await cold.AcquireCanonicalWriteLeaseAsync(cancellationToken: readCancellation.Token);
                 });
                 Assert.Equal(2, selectedCount);
+                Assert.False(publisher.IsCompleted);
+                advance.Set();
+                publication = await publisher.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            if (nestedSharing)
+            {
+                var refusal = await Record.ExceptionAsync(async () =>
+                {
+                    await using var heldByReader = await cold.AcquireCanonicalWriteLeaseAsync(cancellationToken: deadline.Token);
+                }).WaitAsync(TimeSpan.FromSeconds(2));
+                Assert.IsType<TrustedLocalFilePublication.BrowserIntentProbeBusyException>(refusal);
+                Assert.Equal(1, selectedCount);
+                Assert.True(enclosingMain!.Acquired);
                 Assert.False(publisher.IsCompleted);
                 advance.Set();
                 publication = await publisher.WaitAsync(TimeSpan.FromSeconds(10));

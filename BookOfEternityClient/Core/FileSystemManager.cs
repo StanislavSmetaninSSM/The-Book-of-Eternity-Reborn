@@ -1091,7 +1091,8 @@ public partial class FileSystemManager
     }
 
     private async Task<bool> WriteOrdinaryFileAtomicBytesAsync(
-        string relativePath, byte[] content, NarrativeWriteObservation? observation, bool deferOriginalContention)
+        string relativePath, byte[] content, NarrativeWriteObservation? observation, bool deferOriginalContention,
+        bool tryPhysicalLockOnce = false)
     {
         var contextFactory = _hooks?.OrdinaryWriteLeaseCloseContextFactory;
         using var freshHookData = contextFactory is null ? null : SuppressValidationReuse();
@@ -1100,7 +1101,12 @@ public partial class FileSystemManager
         try
         {
             writeLock = await AcquireCanonicalWriteLeaseWithAmbientAsync(
-                CanonicalWritePurpose.SessionMutation, default, acquisitionOccurrence: occurrence);
+                CanonicalWritePurpose.SessionMutation, default, acquisitionOccurrence: occurrence,
+                tryPhysicalLockOnce: tryPhysicalLockOnce);
+        }
+        catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (deferOriginalContention && tryPhysicalLockOnce)
+        {
+            return false; // No physical status write was attempted.
         }
         catch (CanonicalLockContention failure) when (deferOriginalContention &&
             ReferenceEquals(failure.Manager, this) && ReferenceEquals(failure.Occurrence, occurrence))

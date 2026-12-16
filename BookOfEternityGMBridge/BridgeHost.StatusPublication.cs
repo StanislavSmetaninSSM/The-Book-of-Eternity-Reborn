@@ -69,13 +69,33 @@ internal sealed partial class BridgeHost
                 {
                 bool mayDefer;
                 lock (_sync) mayDefer = _statusActuallyPublished;
-                var published = await publication.Owner.RunOperationAsync(async () =>
+                bool published;
+                while (true)
                 {
-                    if (BeforeStatusPublication != null) await BeforeStatusPublication();
-                    if (mayDefer) return await _neutralFiles!.TryPublishGmBridgeStatusAsync(publication.Bytes);
-                    await _neutralFiles!.WriteFileAtomicBytesAsync("game_state/control/gm_bridge_status.json", publication.Bytes);
-                    return true;
-                });
+                    if (!mayDefer)
+                    {
+                        lock (_sync)
+                        {
+                            if (_statusSealed || _cts.IsCancellationRequested)
+                            {
+                                _firstStatus.TrySetCanceled(_cts.Token);
+                                return;
+                            }
+                        }
+                    }
+                    published = await publication.Owner.RunOperationAsync(async () =>
+                    {
+                        if (BeforeStatusPublication != null) await BeforeStatusPublication();
+                        if (mayDefer) return await _neutralFiles!.TryPublishGmBridgeStatusAsync(publication.Bytes);
+                        lock (_sync) if (_statusSealed || _cts.IsCancellationRequested) return false;
+                        return await _neutralFiles!.TryPublishInitialGmBridgeStatusAsync(publication.Bytes);
+                    });
+                    if (mayDefer || published) break;
+
+                    // Exact no-write from the original acquisition. Give up this
+                    // operation/pin between attempts and keep startup pending.
+                    await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay);
+                }
                 StatusBackpressureDecision? deferredDecision = null;
                 lock (_sync)
                 {

@@ -65,6 +65,10 @@ public partial class FileSystemManager
         }
     }
 
+    internal Task<bool> TryPublishInitialGmBridgeStatusAsync(byte[] content) =>
+        WriteOrdinaryFileAtomicBytesAsync("game_state/control/gm_bridge_status.json", content, null,
+            deferOriginalContention: true, tryPhysicalLockOnce: true);
+
     internal Task<bool> TryPublishGmBridgeStatusAsync(byte[] content) =>
         WriteOrdinaryFileAtomicBytesAsync("game_state/control/gm_bridge_status.json", content, null,
             deferOriginalContention: true);

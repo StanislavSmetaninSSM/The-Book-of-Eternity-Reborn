@@ -61,3 +61,21 @@ never approve a journal from the probe, reuse an old browser tuple, or relax the
 held recovery checks. Idle observation may skip a busy not-yet-admitted probe.
 The deterministic holder now survives both of the old probes; cancellation
 keeps the original publisher intact. C# build/integration review pending.
+
+C restriction: never await with an already retained same-root Main ancestor,
+requested coordinator access, or active physical lease. Such an invocation gets
+only a typed pre-effect refusal; idle observation can defer it. The live-holder
+tests separately cover longer hold, cancellation and the retained-Main refusal.
+
+## D. First status checkpoint
+
+Previous native fixture confirmed that a held canonical lock through about ten
+seconds failed first status and led to uncertainty. New first status attempts
+try the physical open once and release the original operation before waiting;
+ordinary status snapshots after startup retain existing backpressure behavior.
+Cancellation/seal stops new attempts; previously begun writes are drained and
+real faults stay failures. Native fixture holds the original lock for eleven
+seconds, requires status still absent, then verifies first publication and
+normal shutdown under the same owner. Separate seal fixture captures the exact
+before image after its real in-flight writer latch, not an earlier startup
+snapshot. Fresh Linux tests and review pending.

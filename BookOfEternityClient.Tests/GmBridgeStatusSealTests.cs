@@ -31,11 +31,12 @@ public sealed class GmBridgeStatusSealTests
         Assert.True(data.GetProperty("HostCompleted").GetBoolean());
         if (mode == "terminal-main-status-initial-contention")
         {
-            Assert.Empty(records);
-            Assert.True(data.GetProperty("TypedInitialFatalQualified").GetBoolean());
-            Assert.NotEqual(JsonValueKind.Null, data.GetProperty("ActualInitialFatalStopReport").ValueKind);
-            Assert.True(data.GetProperty("ExpectedInitialLogicalUncertainty").GetBoolean());
-            Assert.Contains("CanonicalLockContention", data.GetProperty("OriginalFirstPublicationFailure").GetString());
+            Assert.True(data.GetProperty("StayedPendingBeyondOldBudget").GetBoolean());
+            Assert.True(data.GetProperty("PublishedAfterRelease").GetBoolean());
+            Assert.Contains(records, record => record.GetProperty("Stage").GetString() == "Published" &&
+                !record.GetProperty("PriorActualPublication").GetBoolean());
+            Assert.Equal((int)BookOfEternityClient.Services.GmRuntime.GmSessionRunDisposition.Stopped,
+                data.GetProperty("Stopped").GetProperty("Disposition").GetInt32());
         }
         else
         {

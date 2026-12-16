@@ -245,6 +245,7 @@ internal sealed partial class BridgeHost : IDisposable
             try { await StartShellAsync(); }
             catch(StartupObservationUnavailableException ex) { ReportDiagnosticStartupException(ex); }
             catch(OwnedTerminalStartException ex) { ReportDiagnosticStartupException(ex); }
+            catch(OperationCanceledException) when(_cts.IsCancellationRequested) { throw; }
             catch(Exception ex) when(_mainRun?.RetainsAuthority==true) { ReportDiagnosticStartupException(ex); MarkTerminalUncertain(); }
             // Queued transport peers cannot reach application dispatch before this startup boundary.
             serverTask = RunServerLoopAsync(_cts.Token);

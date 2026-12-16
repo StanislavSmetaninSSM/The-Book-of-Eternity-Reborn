@@ -122,9 +122,10 @@ public partial class FileSystemManager
                     browserOriginal = _files.PreflightBrowserOriginalAdmission(this, diagnosticOrigin: "main-admission-acquire", cut: BrowserPhaseCut.InitialAdmission);
                     break;
                 }
-                catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (!deferBrowserIntentSharing)
+                catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (
+                    !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
                 {
-                    // No Main or physical admission has yet been borrowed here.
+                    // No Main or physical admission is retained by this caller.
                     // Do not repeatedly read the browser tuple while this leaf is busy.
                     await _files.WaitForOriginalBrowserIntentAsync(token);
                 }
@@ -171,6 +172,17 @@ public partial class FileSystemManager
                 browserOriginal?.RequireCurrent(_files);
             }catch{Dispose();throw;}
         }
+        private bool CanWaitForBrowserIntentWithoutAdmission()
+        {
+            if (_files.HasAmbientCanonicalLease() ||
+                _requested?.Owner.RootIdentity == _files.CanonicalRootAuthorityIdentity)
+                return false;
+            for (var parent = _parent; parent != null; parent = parent._parent)
+                if (parent.Acquired && ReferenceEquals(parent.RootIdentity, RootIdentity))
+                    return false;
+            return true;
+        }
+
         internal bool Acquired=>_access!=null && !_closed;
         internal bool SharesAccess(MainAdmission other)=>_access!=null && ReferenceEquals(_access,other._access);
         /// <summary>
