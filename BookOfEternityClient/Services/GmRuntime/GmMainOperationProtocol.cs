@@ -63,7 +63,7 @@ internal sealed class MainOperationReader(Stream stream)
 
     // A progress frame renews only the quiet interval for this original
     // peer. It is neither a grant nor a publication/stop receipt.
-    internal static Func<Task> CreateBridgeWaitPulse(Stream output,string operationId,CancellationToken peerToken)
+    internal static Func<Task> CreateBridgeWaitPulse(Stream output,string operationId,CancellationToken peerToken,string? phase=null)
     {
         long last=0;
         return async () =>
@@ -73,11 +73,12 @@ internal sealed class MainOperationReader(Stream stream)
             last=now;
             using var write=CancellationTokenSource.CreateLinkedTokenSource(peerToken);
             write.CancelAfter(TimeSpan.FromSeconds(3));
-            await WriteAsync(output,new { state="bridge-contention-wait", operationId },write.Token);
+            if(phase==null)await WriteAsync(output,new { state="bridge-contention-wait", operationId },write.Token);
+            else await WriteAsync(output,new { state="bridge-contention-wait", operationId, phase },write.Token);
         };
     }
 
-    internal async Task<JsonElement?> ReadOriginalWithWaitAsync(string operationId,TimeSpan quietBudget,CancellationToken token,int maximum=65536)
+    internal async Task<JsonElement?> ReadOriginalWithWaitAsync(string operationId,TimeSpan quietBudget,CancellationToken token,int maximum=65536,string? phase=null)
     {
         while(true)
         {
@@ -88,10 +89,12 @@ internal sealed class MainOperationReader(Stream stream)
                 !value.TryGetProperty("state",out var state) ||
                 state.ValueKind!=JsonValueKind.String || state.GetString()!="bridge-contention-wait")
                 return reply;
-            if(value.EnumerateObject().Count()!=2 ||
+            if(value.EnumerateObject().Count()!=(phase==null?2:3) ||
                 !value.TryGetProperty("operationId",out var id) || id.ValueKind!=JsonValueKind.String ||
-                id.GetString()!=operationId)
-                throw new InvalidDataException("Original wait progress identity is invalid.");
+                id.GetString()!=operationId ||
+                (phase!=null && (!value.TryGetProperty("phase",out var phaseField) ||
+                    phaseField.ValueKind!=JsonValueKind.String || phaseField.GetString()!=phase)))
+                throw new InvalidDataException("Original wait progress identity or phase is invalid.");
         }
     }
 

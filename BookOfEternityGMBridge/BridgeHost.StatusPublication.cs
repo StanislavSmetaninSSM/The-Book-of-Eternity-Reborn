@@ -91,6 +91,7 @@ internal sealed partial class BridgeHost
                             }
                         }
                     }
+                    var logicalRefusal=false;
                     try
                     {
                         published = await publication.Owner.RunOperationAsync(async () =>
@@ -103,13 +104,14 @@ internal sealed partial class BridgeHost
                     }
                     catch (Exception failure) when (!mayDefer && _neutralFiles!.IsPreEffectBrowserPhaseRefusal(failure))
                     {
-                        published = false; // An original pre-effect phase refusal cannot make a started terminal ready.
+                        logicalRefusal=true;
+                        published = false; // A logical refusal is neither readiness nor proof of a live lock holder.
                     }
                     if (mayDefer || published) break;
 
                     // Exact no-write from the original acquisition. Give up this
                     // operation/pin between attempts and keep startup pending.
-                    if(onFirstStatusSharing!=null)await onFirstStatusSharing();
+                    if(!logicalRefusal && onFirstStatusSharing!=null)await onFirstStatusSharing();
                     await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay);
                 }
                 StatusBackpressureDecision? deferredDecision = null;

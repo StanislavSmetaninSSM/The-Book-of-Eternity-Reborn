@@ -80,7 +80,14 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
                 loadSourceKey=SourceKey,expectedGeneration=ExpectedGeneration,expectedTerminalRunId=terminal,
                 expectedMainIdentity=expected?.Disposition==GmSessionRunDisposition.Running?expected.Identity:null,
                 waitForContention=true},bounded.Token);
-            _stop=await ReadOriginalReceiptAsync(token,"Original stop receipt lost.");
+            _stop=await ReadOriginalReceiptAsync(token,"stop");
+            if(!_stop.Ok && _stop.OperationId==Id && _stop.State==GmLoadMainState.Refused)
+            {
+                // A bound stop-phase refusal establishes no first stop transition.
+                _stop=null;
+                mayHaveSent=false;
+                throw new IOException("Original stop was refused before execution.");
+            }
             if(!_stop.Ok || _stop.OperationId!=Id || _stop.State is not (GmLoadMainState.Stopped or GmLoadMainState.NoActiveSession))
                 throw new IOException("Original stop/disposal receipt is unconfirmed.");
             if(expected?.Disposition==GmSessionRunDisposition.Running &&
@@ -98,10 +105,14 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
         }
         catch {State=GmLoadMainState.Uncertain;throw;}
     }
-    private async Task<GmLoadSessionReply> ReadOriginalReceiptAsync(CancellationToken token,string onEof)
+    private async Task<GmLoadSessionReply> ReadOriginalReceiptAsync(CancellationToken token,string phase)
     {
-        var reply=await _reader!.ReadOriginalWithWaitAsync(Id,TimeSpan.FromSeconds(15),token)??throw new IOException(onEof);
-        return reply.Deserialize<GmLoadSessionReply>(MainOperationReader.Json)??throw new IOException(onEof);
+        var reply=await _reader!.ReadOriginalWithWaitAsync(Id,TimeSpan.FromSeconds(15),token,phase:phase)
+            ??throw new IOException("Original Load receipt lost.");
+        var receipt=reply.Deserialize<GmLoadSessionReply>(MainOperationReader.Json);
+        if(receipt==null || receipt.ReceiptPhase!=phase)
+            throw new InvalidDataException("Original Load receipt is from another phase.");
+        return receipt;
     }
     private string? ReadGenerationExpectation()
     {
@@ -124,8 +135,12 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
         try {
             using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(15));
             await MainOperationReader.WriteAsync(_pipe,new GmLoadSessionFrame("finishLoadSession",Id,committed,refreshConfirmed,generation),deadline.Token);
-            var reply=await ReadOriginalReceiptAsync(CancellationToken.None,"Original restart receipt lost.");
-            if(!reply.Ok || reply.OperationId!=Id || !Enum.IsDefined(reply.State))throw new IOException("Original Load completion is unconfirmed.");
+            var reply=await ReadOriginalReceiptAsync(CancellationToken.None,"finish");
+            var expectsRestart=committed && refreshConfirmed && HadSession;
+            var acceptedState=reply.State==GmLoadMainState.Cancelled ||
+                (expectsRestart ? reply.State is GmLoadMainState.Running or GmLoadMainState.StartedNotReady :
+                 reply.State==(HadSession?GmLoadMainState.Stopped:GmLoadMainState.NoActiveSession));
+            if(!reply.Ok || reply.OperationId!=Id || !acceptedState)throw new IOException("Original Load completion is unconfirmed.");
             if(reply.State is GmLoadMainState.Running or GmLoadMainState.StartedNotReady) {
                 GmSessionRunValidation.ValidateIdentity(reply.MainIdentity);
                 var trustedBackend=OperatingSystem.IsWindows()?GmSessionRunBackend.WindowsJob:GmSessionRunBackend.LinuxSupervisor;

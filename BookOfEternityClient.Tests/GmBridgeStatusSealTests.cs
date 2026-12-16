@@ -12,6 +12,8 @@ public sealed class GmBridgeStatusSealTests
     [InlineData("terminal-main-status-stop-stable")]
     [InlineData("terminal-main-status-stop-restart")]
     [InlineData("terminal-main-status-stop-abandoned")]
+    [InlineData("terminal-main-status-restart-load")]
+    [InlineData("terminal-main-status-restart-public")]
     public async Task ActualOriginalPublisherContentionRespectsInitialAndSealBoundaries(string mode)
     {
         string? folder = null;
@@ -28,6 +30,11 @@ public sealed class GmBridgeStatusSealTests
         if (mode.StartsWith("terminal-main-status-stop-", StringComparison.Ordinal))
         {
             AssertScopedShutdown(mode, data);
+            return;
+        }
+        if (mode.StartsWith("terminal-main-status-restart-", StringComparison.Ordinal))
+        {
+            AssertHeldFirstStatusRestart(mode, data);
             return;
         }
         var nonce = data.GetProperty("Nonce").GetString();
@@ -97,4 +104,31 @@ public sealed class GmBridgeStatusSealTests
         Assert.Equal(0, data.GetProperty("HostExit").GetInt32());
     }
 
+    private static void AssertHeldFirstStatusRestart(string mode, JsonElement data)
+    {
+        var loadMode = mode == "terminal-main-status-restart-load";
+        Assert.True(data.GetProperty("HoldSeconds").GetDouble() > (loadMode ? 15 : 5));
+        Assert.True(data.GetProperty("HeldOriginalCallerAndUnpublishedStatus").GetBoolean());
+        var fresh = data.GetProperty("FreshOwnerBeforePublication");
+        var previous = data.GetProperty("PreviousOwner");
+        Assert.NotEqual(previous.GetProperty("RunId").GetString(), fresh.GetProperty("RunId").GetString());
+        Assert.Equal(previous.GetProperty("Epoch").GetInt64() + 1, fresh.GetProperty("Epoch").GetInt64());
+        Assert.Equal(fresh.GetRawText(), data.GetProperty("ExactFreshOwnerStopped").GetProperty("Identity").GetRawText());
+        Assert.Equal(2, data.GetProperty("NativeStarts").GetInt32());
+        if (loadMode)
+        {
+            Assert.True(data.GetProperty("OriginalLoadStopReceipt").GetBoolean());
+            Assert.True(data.GetProperty("ActualLoadCommittedAndRefreshed").GetBoolean());
+            Assert.True(data.GetProperty("ExactSamePeerLoadReceipts").GetBoolean());
+            Assert.True(data.GetProperty("SelectedArchiveUnchanged").GetBoolean());
+            Assert.NotEqual(previous.GetProperty("GenerationId").GetString(), fresh.GetProperty("GenerationId").GetString());
+            Assert.Equal(data.GetProperty("InstalledGeneration").GetString(), fresh.GetProperty("GenerationId").GetString());
+        }
+        else
+        {
+            Assert.True(data.GetProperty("ExactPublicRestartReply").GetBoolean());
+            Assert.Equal(previous.GetProperty("GenerationId").GetString(), fresh.GetProperty("GenerationId").GetString());
+        }
+        Assert.Equal(0, data.GetProperty("HostExit").GetInt32());
+    }
 }

@@ -161,7 +161,7 @@ internal static partial class GmBridgeStatusSealScenario
             }
             else
             {
-                publicShutdown = RunPublicScopedShutdownAsync(launch.Scratch, output, processCancellation.Token);
+                publicShutdown = RunPublicBridgeCommandAsync("shutdown-bridge", launch.Scratch, output, processCancellation.Token);
             }
 
             var holdRemaining = TimeSpan.FromSeconds(12) - afterSend.Elapsed;
@@ -285,7 +285,7 @@ internal static partial class GmBridgeStatusSealScenario
         return json.RootElement.Clone();
     }
 
-    private static async Task<JsonElement> RunPublicScopedShutdownAsync(string session, string output, CancellationToken token)
+    private static async Task<JsonElement> RunPublicBridgeCommandAsync(string command, string session, string output, CancellationToken token)
     {
         var repo = TestRepoPaths.RepoRoot;
         var start = new ProcessStartInfo("pwsh")
@@ -294,9 +294,10 @@ internal static partial class GmBridgeStatusSealScenario
             RedirectStandardError = true, WorkingDirectory = repo
         };
         foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-File",
-            Path.Combine(repo, "BookOfEternityClient/Launcher/bookofeternity.ps1"), "shutdown-bridge", "-SessionPath", session })
+            Path.Combine(repo, "BookOfEternityClient/Launcher/bookofeternity.ps1"), command, "-SessionPath", session })
             start.ArgumentList.Add(argument);
-        using var child = Process.Start(start) ?? throw new IOException("Public shutdown launcher did not start.");
+        using var child = Process.Start(start) ?? throw new IOException($"Public bridge launcher {command} did not start.");
+        var label = command == "shutdown-bridge" ? "public-shutdown" : "public-restart";
         child.StandardInput.Close();
         var stdout = child.StandardOutput.ReadToEndAsync();
         var stderr = child.StandardError.ReadToEndAsync();
@@ -308,10 +309,10 @@ internal static partial class GmBridgeStatusSealScenario
                 child.Kill(entireProcessTree: true);
                 await child.WaitForExitAsync();
             }
-            await File.WriteAllTextAsync(Path.Combine(output, "public-shutdown.stdout.log"), await stdout);
-            await File.WriteAllTextAsync(Path.Combine(output, "public-shutdown.stderr.log"), await stderr);
+            await File.WriteAllTextAsync(Path.Combine(output, label + ".stdout.log"), await stdout);
+            await File.WriteAllTextAsync(Path.Combine(output, label + ".stderr.log"), await stderr);
         }
-        if (child.ExitCode != 0) throw new IOException($"Public shutdown launcher exit {child.ExitCode}: {await stderr}");
+        if (child.ExitCode != 0) throw new IOException($"Public bridge launcher {command} exit {child.ExitCode}: {await stderr}");
         using var json = JsonDocument.Parse(await stdout);
         return json.RootElement.Clone();
     }

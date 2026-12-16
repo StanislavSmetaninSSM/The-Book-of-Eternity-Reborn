@@ -674,6 +674,10 @@ internal sealed partial class BridgeHost : IDisposable
         }
         try { await statusDrain!.WaitAsync(InputDrainTimeout); }
         catch(Exception ex) { RecordStopFailure(stopOwner,pty,ex,"status_publication_drain");metadataFailure ??= ex; _mainRun?.NotifyUncertain(); }
+        // Quiescing input is not the final admission barrier. On genuine
+        // failure to drain the original pins, retain the terminal/owner and
+        // never start the native retirement before the lifecycle lease.
+        if(metadataFailure!=null)throw metadataFailure;
         if (pty != null)
         {
             try
@@ -704,7 +708,6 @@ internal sealed partial class BridgeHost : IDisposable
         }
         if (input == null)
         {
-            if(metadataFailure!=null)throw metadataFailure;
             if(_mainRun!=null && pty==null)throw new InvalidOperationException("Original main metadata owner remains unresolved without terminal retirement evidence.");
             if(pty!=null) { await Task.WhenAll(_outputPumpTask??Task.CompletedTask,_resizePumpTask??Task.CompletedTask).WaitAsync(InputDrainTimeout); await RetireTerminalHandlesAsync(pty,stopOwner,onSharingWait); }
             return;
@@ -740,7 +743,6 @@ internal sealed partial class BridgeHost : IDisposable
             throw; // Keep actual tasks, binding and CTS for the next stop attempt.
         }
         if (pty != null) await RetireTerminalHandlesAsync(pty,stopOwner,onSharingWait);
-        if(metadataFailure!=null)throw metadataFailure;
         lock (_sync)
         {
             if (ReferenceEquals(_inputLifetime, input))
