@@ -77,6 +77,21 @@ request_close(Path(sys.argv[2]))
                 waiter.stderr.close()
         assert (queue/'close-request.json').read_bytes() == b'{}\n'
         assert c.read_close(queue) is None
+    elif mode=='close-gate-cancel':
+        attempts = 0
+        def cancel_after_collision():
+            global attempts
+            attempts += 1
+            return attempts > 1
+        with c.execution_gate(queue):
+            def attempt():
+                with c.execution_gate(queue, cancelled=cancel_after_collision):
+                    raise AssertionError('Cancelled acquisition entered the gate')
+            raises(c.RelayGateCancelled, attempt)
+            assert attempts == 2
+            assert not (queue/'close-request.json').exists() and c.read_close(queue) is None
+        c.request_close(queue)
+        assert (queue/'close-request.json').is_file() and c.read_close(queue) is None
     elif mode=='changed-request':
         (session/paths[0]).write_bytes(b'{}');raises(c.RelayMismatch,lambda:c.publish_response(request,packet,adapter_id='inert'))
         assert not (q/'response.json').exists()

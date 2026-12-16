@@ -41,6 +41,10 @@ class RelayAnswered(RelayError):
     """A response winner already exists, including unresolved partial publication."""
 
 
+class RelayGateCancelled(RelayError):
+    """Original owner stopped before publishing any queue operation."""
+
+
 class RelayGateUnavailable(RelayMismatch):
     """Close/start serialization is unconfirmed; no execution or ACK is permitted."""
 
@@ -94,8 +98,8 @@ class RelayLimits:
 
 
 @contextmanager
-def execution_gate(queue):
-    """Stable native queue-local lock, no journal or owner identity; bounded acquisition."""
+def execution_gate(queue, *, cancelled=None):
+    """Wait on the stable queue-local lock until release or caller cancellation."""
     try:
         if os.name == 'nt':
             import msvcrt
@@ -106,8 +110,9 @@ def execution_gate(queue):
         raise RelayGateUnavailable('Queue serialization unavailable') from ex
     acquired = False
     try:
-        deadline = time.monotonic() + 1
         while not acquired:
+            if cancelled is not None and cancelled():
+                raise RelayGateCancelled('Queue wait cancelled before publication')
             try:
                 if os.name == 'nt':
                     stream.seek(0)
@@ -119,9 +124,9 @@ def execution_gate(queue):
                 contended = ex.errno in (errno.EACCES, errno.EAGAIN) if os.name == 'nt' else isinstance(ex, BlockingIOError)
                 if not contended:
                     raise RelayGateUnavailable('Queue serialization unavailable') from ex
-                if time.monotonic() >= deadline:
-                    raise RelayGateUnavailable('Queue serialization timeout') from ex
                 time.sleep(.01)
+        if cancelled is not None and cancelled():
+            raise RelayGateCancelled('Queue wait cancelled before publication')
         yield
     finally:
         try:
