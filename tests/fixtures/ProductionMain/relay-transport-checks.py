@@ -7,7 +7,7 @@ if mode=='close-before-snapshot':
  # Run the actual shared core; pause its last witness read before the real snapshot.
  # No host substitution, response generation, fake execution or network calls.
  wrapper=own/'read-barrier.py'
- wrapper.write_text('''import sys,time
+ wrapper.write_text('''import fcntl,sys,time
 from pathlib import Path
 sys.path.insert(0,sys.argv.pop(1))
 import relay_cli
@@ -23,6 +23,14 @@ def read(path,limit=16*1024*1024):
             time.sleep(.01)
     return data
 relay_cli.read_bounded=read
+original_flock=fcntl.flock
+def observed_flock(fd, operation):
+    try:
+        return original_flock(fd, operation)
+    except BlockingIOError:
+        (queue/'gate-busy-observed').touch()
+        raise
+fcntl.flock=observed_flock
 sys.exit(relay_cli.main())
 ''')
 elif mode=='started-metadata-failure':
@@ -162,8 +170,17 @@ try:
    if mode=='close-before-snapshot':
     until(lambda:(queue/'before-snapshot').exists(),'real last witness read paused')
     sys.path.insert(0,str(repo/'tools/gm-relay'))
-    from relay_contract import request_close
-    request_close(queue);(queue/'release-read').write_text('release')
+    from relay_contract import atomic_write_once, execution_gate
+    with execution_gate(queue):
+     (queue/'release-read').write_text('release')
+     until(lambda:(queue/'gate-busy-observed').is_file(),'real reservation lock contention')
+     start = time.monotonic()
+     while time.monotonic()-start < 1.25:
+      assert p.poll() is None and not (queue/'failure.json').exists()
+      assert not (q/'executing-response.json').exists() and not (queue/'closed.json').exists()
+      pump()
+     # The holder publishes the original close marker before unblocking the real contender.
+     atomic_write_once(queue/'close-request.json',b'{}\n')
     until(lambda:(queue/'closed.json').exists(),'closed ACK after refused later start')
     assert not (q/'executing-response.json').exists() and not (q/'started.json').exists() and not (session/'applied').exists(),'Close preceded snapshot but real consumer started'
    elif mode=='close-held-child':

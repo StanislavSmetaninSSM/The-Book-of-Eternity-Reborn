@@ -15,6 +15,7 @@ public sealed partial class GameEngineTurnLifecycleTests
     [InlineData("timeout_unknown")]
     [InlineData("runtime_unknown")]
     [InlineData("ready_key_failure")]
+    [InlineData("ready_status_busy")]
     [InlineData("escape")]
     [InlineData("timeout_known")]
     [InlineData("timeout_success")]
@@ -63,8 +64,17 @@ public sealed partial class GameEngineTurnLifecycleTests
         }));
         if (mode == "runtime_unknown")
             await fs.WriteFileAtomicAsync("game_state/control/gm_daemon_status.json", "{\"status\":\"failed\"}");
-        if (mode == "ready_key_failure")
+        if (mode is "ready_key_failure" or "ready_status_busy")
             await fs.WriteFileAtomicAsync("ready/turn_complete.json", "{\"status\":\"success\"}");
+        if (mode == "ready_status_busy")
+            await fs.WriteFileAtomicAsync("game_state/control/gm_daemon_status.json", JsonSerializer.Serialize(new
+            {
+                status = "running", pid = Environment.ProcessId, turnTimeoutSeconds = 0
+            }));
+        using var heldStatus = mode == "ready_status_busy"
+            ? new FileStream(fs.ResolvePath("game_state/control/gm_daemon_status.json"),
+                FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+            : null;
         var prior = probe.Committed.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         var uncertain = mode.EndsWith("_unknown", StringComparison.Ordinal);
         if (uncertain) probe.Target = fs.ResolvePath("ready/turn_error.json");
@@ -113,7 +123,22 @@ public sealed partial class GameEngineTurnLifecycleTests
         finally
         {
             console.ReleaseUi.TrySetResult(); input.Release(); releaseInspection.TrySetResult();
-            if (operation != null) { await operation; originalOperationJoined = true; }
+            if (operation != null)
+            {
+                try
+                {
+                    if (heldStatus == null) await operation;
+                    else await operation.WaitAsync(TimeSpan.FromSeconds(5));
+                    originalOperationJoined = true;
+                }
+                catch (TimeoutException) when (heldStatus != null)
+                {
+                    // Failed assertion later, after releasing and joining the original waiter.
+                    heldStatus.Dispose();
+                    await operation.WaitAsync(TimeSpan.FromSeconds(5));
+                }
+            }
+            heldStatus?.Dispose();
             if (originalWaitTask != null) waitFailure = await Record.ExceptionAsync(() => originalWaitTask);
             if (input.Entered.Task.IsCompleted) await input.CallbackExited.Task;
             AnsiConsole.Console = originalConsole;
@@ -144,6 +169,8 @@ public sealed partial class GameEngineTurnLifecycleTests
             Cut = probe.Cut.Evidence()
         }));
         Assert.True(originalOperationJoined);
+        if (mode == "ready_status_busy")
+            Assert.True(await engine.ResolveTerminalSignalTimeoutSecondsAsync() >= 900);
         Assert.True(inspections > 0);
         Assert.Equal(1, console.Invocations);
         foreach (var pair in prior) Assert.Equal(pair.Value, afterImages[pair.Key]);

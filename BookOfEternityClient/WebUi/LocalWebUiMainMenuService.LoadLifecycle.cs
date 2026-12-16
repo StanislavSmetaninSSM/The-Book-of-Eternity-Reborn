@@ -74,6 +74,9 @@ public sealed partial class LocalWebUiMainMenuService
                 result=BlockLoad(result,result.Disposition==LoadReplacementDisposition.Committed
                     ? "Сохранение загружено; новый ГМ не запущен. Продолжение остановлено."
                     : "Загрузка не подтверждена; исходный ГМ завершён. Продолжение остановлено.");
+        } catch (OperationCanceledException) when (original?.State == GmLoadMainState.Refused) {
+            result = LoadRefusal(operation.Id, "Загрузка отменена до отправки запроса исходному ГМу.")
+                with { NeedsFollowUp = false, ContinuationBlocked = false };
         } catch(Exception) {
             // Retain a confirmed storage decision even if stop/restart/refresh closing fails.
             result=BlockLoad(operation.Retained??result,"Завершение загрузки или новой сессии ГМа не подтверждено. Не повторяйте операцию вслепую.")

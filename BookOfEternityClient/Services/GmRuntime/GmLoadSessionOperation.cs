@@ -41,13 +41,15 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
     internal async Task StopAsync(CancellationToken token=default)
     {
         _files.RequireLoadIpcOutsideFileScopes();
+        var mayHaveSent = false;
+        using var bounded=CancellationTokenSource.CreateLinkedTokenSource(token);bounded.CancelAfter(TimeSpan.FromSeconds(15));
         try {
             var bytes=GmSessionRunPersistence.Read(_files.BasePath);
             var expected=bytes==null?null:GmSessionRunRecordCodec.Decode(bytes);
             if(expected!=null && expected.Disposition is not (GmSessionRunDisposition.Running or GmSessionRunDisposition.Stopped))
                 throw new InvalidOperationException("Original main is not stoppable from this Load.");
             ExpectedGeneration??=expected?.Disposition==GmSessionRunDisposition.Running?expected.Identity.GenerationId:ReadGenerationExpectation();
-            var status=await _files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json");
+            var status=await _files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json", bounded.Token);
             if(string.IsNullOrWhiteSpace(status)) {
                 if(expected?.Disposition==GmSessionRunDisposition.Running)throw new IOException("Original running bridge endpoint is absent.");
                 State=GmLoadMainState.NoActiveSession;_stop=new(true,Id,State);return;
@@ -55,8 +57,9 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
             using var doc=JsonDocument.Parse(status);
             var endpoint=BridgeTransportConnector.DecodeStatus(doc.RootElement);
             var terminal=doc.RootElement.TryGetProperty("terminalRunId",out var run)?run.GetString():null;
-            using var bounded=CancellationTokenSource.CreateLinkedTokenSource(token);bounded.CancelAfter(TimeSpan.FromSeconds(15));
             _pipe=await BridgeTransportConnector.ConnectAsync(endpoint,bounded.Token);_reader=new(_pipe);
+            bounded.Token.ThrowIfCancellationRequested();
+            mayHaveSent = true;
             await MainOperationReader.WriteAsync(_pipe,new {command="beginLoadSession",operationId=Id,rootKey=_files.BasePath,
                 loadSourceKey=SourceKey,expectedGeneration=ExpectedGeneration,expectedTerminalRunId=terminal,
                 expectedMainIdentity=expected?.Disposition==GmSessionRunDisposition.Running?expected.Identity:null},bounded.Token);
@@ -69,7 +72,14 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
             if(_stop.State==GmLoadMainState.Stopped && (_stop.TerminalIdentity==null || _stop.TerminalIdentity.RunId!=terminal))
                 throw new InvalidDataException("Stop receipt belongs to another original terminal.");
             State=_stop.State;
-        } catch {State=GmLoadMainState.Uncertain;throw;}
+        }
+        catch (OperationCanceledException) when (!mayHaveSent)
+        {
+            // No frame was attempted; original stop and publication authority were never acquired.
+            State = GmLoadMainState.Refused;
+            throw;
+        }
+        catch {State=GmLoadMainState.Uncertain;throw;}
     }
     private string? ReadGenerationExpectation()
     {

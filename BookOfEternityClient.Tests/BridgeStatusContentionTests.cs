@@ -1,5 +1,7 @@
 using BookOfEternityClient.Core;
 using BookOfEternityClient.Services;
+using BookOfEternityClient.Services.GmRuntime;
+using BookOfEternityClient.WebUi;
 using BookOfEternityGMBridge;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -30,11 +32,78 @@ public sealed class BridgeStatusContentionTests : IDisposable
         using (var held = new FileStream(files.ResolvePath(Status), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             read = files.ReadDiagnosticStatusAsync(Status);
+            Assert.Equal((null, true), await files.PollDiagnosticStatusAsync(Status)
+                .WaitAsync(TimeSpan.FromSeconds(4)));
             var duringHold = await Task.WhenAny(read, Task.Delay(300));
             if (ReferenceEquals(duringHold, read))
                 Assert.True(false, $"Status read ended while the original file was still held: {await Record.ExceptionAsync(() => read)}");
         }
         Assert.Equal(System.Text.Encoding.UTF8.GetString(_before), await read.WaitAsync(TimeSpan.FromSeconds(4)));
+    }
+
+    [Fact]
+    public async Task DiagnosticStatusRead_CancellationDoesNotWaitForRelease()
+    {
+        var files = await SeedAsync();
+        using var cancellation = new CancellationTokenSource();
+        using (var held = new FileStream(files.ResolvePath(Status), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var read = files.ReadDiagnosticStatusAsync(Status, cancellation.Token);
+            Assert.False(read.IsCompleted);
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read.WaitAsync(TimeSpan.FromSeconds(4)));
+        }
+        Assert.Equal(System.Text.Encoding.UTF8.GetString(_before), await files.ReadDiagnosticStatusAsync(Status));
+    }
+
+    [Fact]
+    public async Task DiagnosticStatusRead_MissingStaysAbsentAndOversizeDoesNotLookBusy()
+    {
+        var files = Create();
+        files.EnsureDirectoryStructure();
+        Assert.Null(await files.ReadDiagnosticStatusAsync(Status));
+        File.WriteAllBytes(files.ResolvePath(Status), new byte[65_537]);
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            files.ReadDiagnosticStatusAsync(Status).WaitAsync(TimeSpan.FromSeconds(4)));
+    }
+
+    [Fact]
+    public async Task LoadStatusWait_CancelBeforeSendingDoesNotPoisonOriginalRoot()
+    {
+        var files = await SeedAsync();
+        using var cancellation = new CancellationTokenSource();
+        using (var held = new FileStream(files.ResolvePath(Status), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        await using (var operation = GmLoadSessionOperation.Reserve(files, Guid.NewGuid().ToString("N"), "save", null))
+        {
+            var stop = operation.StopAsync(cancellation.Token);
+            Assert.False(stop.IsCompleted);
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stop.WaitAsync(TimeSpan.FromSeconds(4)));
+            Assert.Equal(GmLoadMainState.Refused, operation.State);
+        }
+        await using var later = GmLoadSessionOperation.Reserve(files, Guid.NewGuid().ToString("N"), "save", null);
+        Assert.Equal(GmLoadMainState.Refused, later.State);
+    }
+
+    [Fact]
+    public async Task BrowserLoadStatusWait_KnownPreSendCancellationLeavesContinuationAvailable()
+    {
+        var files = await SeedAsync();
+        // These dependencies belong to post-admission work and must not be reached.
+        var menu = new LocalWebUiMainMenuService(files, null!, null!, null!, null!);
+        using var cancellation = new CancellationTokenSource();
+        using (var held = new FileStream(files.ResolvePath(Status), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var load = menu.LoadSaveAsync(new BrowserLoadSaveRequest("save"), cancelled: cancellation.Token);
+            Assert.False(load.IsCompleted);
+            cancellation.Cancel();
+            var result = await load.WaitAsync(TimeSpan.FromSeconds(4));
+            Assert.Equal(LoadReplacementDisposition.NotLoaded, result.Disposition);
+            Assert.Equal(GmLoadMainState.Refused, result.MainSessionState);
+            Assert.False(result.Success || result.ContinuationBlocked || result.NeedsFollowUp);
+        }
+        await using var later = GmLoadSessionOperation.Reserve(files, Guid.NewGuid().ToString("N"), "save", null);
+        Assert.Equal(GmLoadMainState.Refused, later.State);
     }
 
     [Fact]

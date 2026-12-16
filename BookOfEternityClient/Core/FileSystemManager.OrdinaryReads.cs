@@ -10,20 +10,38 @@ public partial class FileSystemManager
 {
     // Endpoint/status discovery is diagnostic only. It must neither recover a
     // canonical journal nor acquire a write lease or infer authority from a PID.
-    internal async Task<string?> ReadDiagnosticStatusAsync(string relativePath)
+    internal async Task<string?> ReadDiagnosticStatusAsync(string relativePath, CancellationToken cancellationToken = default) =>
+        (await ReadDiagnosticStatusCoreAsync(relativePath, waitForSharing: true, cancellationToken)).Content;
+
+    internal Task<(string? Content, bool Busy)> PollDiagnosticStatusAsync(string relativePath) =>
+        ReadDiagnosticStatusCoreAsync(relativePath, waitForSharing: false, CancellationToken.None);
+
+    private async Task<(string? Content, bool Busy)> ReadDiagnosticStatusCoreAsync(
+        string relativePath, bool waitForSharing, CancellationToken cancellationToken)
     {
         if(relativePath is not ("game_state/control/gm_bridge_status.json" or "game_state/control/gm_daemon_status.json"))
             throw new InvalidDataException("Unsupported diagnostic status path.");
         var path=ResolvePath(relativePath);
         var scope=new TrustedLocalFileScope([GameSessionPath]);
-        if(!File.Exists(scope.ValidateFile(path)))return null;
-        await using var stream=OpenValidatedOrdinaryFile(scope,path,asynchronous:true);
-        if(stream==null)return null;
+        FileStream? opened;
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!File.Exists(scope.ValidateFile(path))) return (null, false);
+            opened = OpenValidatedOrdinaryFile(scope, path, asynchronous: true, out var busy,
+                nullableDataFailure: false, retriesExhausted: false, deferDiagnosticSharing: true);
+            if (busy == null) break;
+            // Diagnostic-only pollers can try again without delaying their authoritative work.
+            if (!waitForSharing) return (null, true);
+            await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
+        }
+        await using var stream = opened;
+        if (stream == null) return (null, false);
         if(stream.Length>65536)throw new InvalidDataException("Diagnostic status exceeds its bound.");
         var bytes=new byte[65537];var count=0;
-        while(count<bytes.Length){var n=await stream.ReadAsync(bytes.AsMemory(count));if(n==0)break;count+=n;}
+        while(count<bytes.Length){var n=await stream.ReadAsync(bytes.AsMemory(count), cancellationToken);if(n==0)break;count+=n;}
         if(count>65536)throw new InvalidDataException("Diagnostic status exceeds its bound.");
-        return new System.Text.UTF8Encoding(false,true).GetString(bytes,0,count).TrimStart('\uFEFF');
+        return (new System.Text.UTF8Encoding(false,true).GetString(bytes,0,count).TrimStart('\uFEFF'), false);
     }
 
     // .NET's Linux FileStream reports an existing sharing lock as raw errno 11
@@ -908,7 +926,8 @@ public partial class FileSystemManager
     /// </returns>
     private FileStream? OpenValidatedOrdinaryFile(TrustedLocalFileScope scope,
         string expectedPath, bool asynchronous, out ExceptionDispatchInfo? dataFailure,
-        bool nullableDataFailure, bool retriesExhausted, SourceValidationBatch? batch = null)
+        bool nullableDataFailure, bool retriesExhausted, SourceValidationBatch? batch = null,
+        bool deferDiagnosticSharing = false)
     {
         dataFailure = null;
         string path;
@@ -936,6 +955,12 @@ public partial class FileSystemManager
             using (MeasureOperation("OrdinaryRead.Open.RevalidateMissing"))
             using (EnterOperationTimingContext())
                 scope.ValidateFile(path);
+            return null;
+        }
+        catch (IOException failure) when (deferDiagnosticSharing && IsSupportedConstructorSharingFailure(failure))
+        {
+            // Exact FileStream open only: path admission, read and close never defer.
+            dataFailure = ExceptionDispatchInfo.Capture(failure);
             return null;
         }
         catch (Exception error) when (nullableDataFailure &&

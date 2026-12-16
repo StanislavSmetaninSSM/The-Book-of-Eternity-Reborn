@@ -133,8 +133,12 @@ once. The tiny `relay_contract.py` API is also available to a local adapter:
 `read_request`, `publish_response`, `request_close`, `read_close`. `RelayRequest`
 is frozen; it carries bytes/correlation, never a main pin or ownership. Typed
 `RelayPending`, `RelayMismatch`, `RelayClosed`, `RelayAnswered` refuse incomplete,
-stale/wrong, closed or already answered work. OS/filesystem publication errors
-remain errors; do not regenerate an unknown response.
+stale/wrong, closed or already answered work. If the relay is already using the
+queue gate, `close` waits for that operation to release it before publishing the
+close request. Ctrl+C can stop a waiting worker; a close request is not a close
+acknowledgement. If execution reserved the gate first, the original response
+child may finish once; a close posted first prevents a new reservation.
+OS/filesystem publication errors remain errors; do not regenerate an unknown response.
 Worker stdout is newline-delimited UTF8 JSON with standard Unicode escapes, so
 Windows pipe readers using legacy codepages still recover the exact prompt.
 Prompt, game-request and response files retain their original bytes.

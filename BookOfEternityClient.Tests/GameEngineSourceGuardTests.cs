@@ -758,7 +758,7 @@ public sealed class GameEngineSourceGuardTests
         Assert.Contains("TryWriteHarnessTerminalErrorAsync(", waitMethod, StringComparison.Ordinal);
         Assert.Contains("TerminalSignalWaitOutcome.Completed", waitMethod, StringComparison.Ordinal);
 
-        Assert.Contains("private async Task<int> ResolveTerminalSignalTimeoutSecondsAsync()", turnLifecycleSource, StringComparison.Ordinal);
+        Assert.Contains("internal async Task<int?> ResolveTerminalSignalTimeoutSecondsAsync()", turnLifecycleSource, StringComparison.Ordinal);
         Assert.Contains("GmDaemonTerminalTimeoutGraceSeconds", turnLifecycleSource, StringComparison.Ordinal);
         Assert.Contains("_stateManager.Settings.GmTimeoutSeconds", turnLifecycleSource, StringComparison.Ordinal);
         Assert.Contains("\"turnTimeoutSeconds\"", turnLifecycleSource, StringComparison.Ordinal);
