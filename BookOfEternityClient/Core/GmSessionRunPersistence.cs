@@ -44,7 +44,8 @@ internal sealed class GmSessionRunPersistence
     internal static byte[]? Read(string root,string? ownStage=null,AdmissionDirectoryObservations? observations=null) =>
         ReadCore(root,ownStage,observations,allowReselection:true);
 
-    private static byte[]? ReadCore(string root,string? ownStage,AdmissionDirectoryObservations? observations,bool allowReselection)
+    private static byte[]? ReadCore(string root,string? ownStage,AdmissionDirectoryObservations? observations,bool allowReselection,
+        bool retryableFinalRecordOpen=false)
     {
         // Join tolerates null so construction retains the original invalid-root refusal before target admission.
         var dir=Path.Join(root,".boe_runtime","gm-runs");
@@ -72,10 +73,10 @@ internal sealed class GmSessionRunPersistence
                 ProbeExclusiveOpen(scope,Path.Combine(root,".boe_runtime","locks","gm-main-owner.lock"))==ExclusiveOpen.Busy)
                 throw new MetadataPublicationBusy(foreign);
             if(open==ExclusiveOpen.Missing && allowReselection)
-                return ReadCore(root,null,null,allowReselection:false);
+                return ReadCore(root,null,null,allowReselection:false,retryableFinalRecordOpen:retryableFinalRecordOpen);
             throw Invalid();
         }
-        return ReadBounded(scope,main,observations);
+        return ReadBounded(scope,main,observations,retryableFinalRecordOpen);
     }
 
     private static bool IsExactStageName(string name) =>
@@ -105,8 +106,8 @@ internal sealed class GmSessionRunPersistence
         { Stage=stage; Data[RefusalMarker]=true; }
     }
 
-    // The caller must not hold a physical lease, borrowed Main access, or an
-    // open command exchange. This tests availability only, not stage content.
+    // The caller must not hold a physical lease, borrowed Main access, or
+    // still owe the bridge a command frame. This tests only availability.
     internal static async Task WaitForMetadataPublicationAsync(string root,MetadataPublicationBusy busy,CancellationToken cancellation,Func<Task>? onPreSendWait=null)
     {
         var scope=new TrustedLocalFileScope([root]);
@@ -125,21 +126,38 @@ internal sealed class GmSessionRunPersistence
         await Task.Delay(50,cancellation);
     }
 
-    internal static async Task<byte[]?> ReadBeforeSendAsync(string root,CancellationToken cancellation,Func<Task>? onPreSendWait=null)
+    private sealed class MainRecordOpenBusy(IOException inner)
+        : IOException("Original Main record is busy before it can be read.",inner);
+
+    internal static Task<byte[]?> ReadBeforeSendAsync(string root,CancellationToken cancellation,Func<Task>? onPreSendWait=null)
+        => ReadWithPublicationWaitAsync(root,cancellation,onPreSendWait);
+
+    // A completed, bound receipt is already retained. Waiting on this
+    // consistency check cannot send, retry, or authorize any command.
+    internal static Task<byte[]?> ReadForReceiptVerificationAsync(string root)
+        => ReadWithPublicationWaitAsync(root,CancellationToken.None,null);
+
+    private static async Task<byte[]?> ReadWithPublicationWaitAsync(string root,CancellationToken cancellation,Func<Task>? onWait)
     {
-        var sawLiveStage=false;
+        var witnessedExistingRecordOrStage=false;
         while(true)
         {
             cancellation.ThrowIfCancellationRequested();
             try
             {
-                var result=Read(root);
-                return sawLiveStage && result==null?throw Invalid():result;
+                var result=ReadCore(root,null,null,allowReselection:true,retryableFinalRecordOpen:true);
+                return witnessedExistingRecordOrStage && result==null?throw Invalid():result;
             }
             catch(MetadataPublicationBusy busy)
             {
-                sawLiveStage=true;
-                await WaitForMetadataPublicationAsync(root,busy,cancellation,onPreSendWait);
+                witnessedExistingRecordOrStage=true;
+                await WaitForMetadataPublicationAsync(root,busy,cancellation,onWait);
+            }
+            catch(MainRecordOpenBusy)
+            {
+                witnessedExistingRecordOrStage=true;
+                if(onWait!=null)await onWait();
+                await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,cancellation);
             }
         }
     }
@@ -158,10 +176,15 @@ internal sealed class GmSessionRunPersistence
     /// <returns>
     /// Fresh complete bytes after length, exact EOF and schema validation.
     /// </returns>
-    internal static byte[] ReadBounded(TrustedLocalFileScope scope,string path,AdmissionDirectoryObservations? observations=null)
+    internal static byte[] ReadBounded(TrustedLocalFileScope scope,string path,AdmissionDirectoryObservations? observations=null,
+        bool retryableFinalRecordOpen=false)
     {
         var admitted=observations==null?scope.ValidateFile(path,false):scope.ValidateFile(path,false,observations.Observe);
-        using var f=new FileStream(admitted,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+        FileStream stream;
+        try { stream=new FileStream(admitted,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete); }
+        catch(IOException failure) when(retryableFinalRecordOpen && FileSystemManager.IsSupportedConstructorSharingFailure(failure))
+        { throw new MainRecordOpenBusy(failure); }
+        using var f=stream;
         var length=f.Length;if(length is <1 or >GmSessionRunRecordCodec.MaximumBytes)throw Invalid();
         var bytes=new byte[(int)length];f.ReadExactly(bytes);if(f.ReadByte()!=-1)throw Invalid();
         _=GmSessionRunRecordCodec.Decode(bytes);return bytes;

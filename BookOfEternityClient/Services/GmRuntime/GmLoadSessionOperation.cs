@@ -144,7 +144,7 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
             if(reply.State is GmLoadMainState.Running or GmLoadMainState.StartedNotReady) {
                 GmSessionRunValidation.ValidateIdentity(reply.MainIdentity);
                 var trustedBackend=OperatingSystem.IsWindows()?GmSessionRunBackend.WindowsJob:GmSessionRunBackend.LinuxSupervisor;
-                var currentBytes=GmSessionRunPersistence.Read(_files.BasePath);
+                var currentBytes=await GmSessionRunPersistence.ReadForReceiptVerificationAsync(_files.BasePath);
                 var current=currentBytes==null?null:GmSessionRunRecordCodec.Decode(currentBytes);
                 // Current metadata is a refusal/consistency check paired with this
                 // retained original connection, never authority to adopt a run.

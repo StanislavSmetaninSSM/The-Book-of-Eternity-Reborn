@@ -59,6 +59,29 @@ public sealed class GmMainRunFenceTests : IDisposable
         var error=await Record.ExceptionAsync(()=>_files.WriteFileAtomicAsync(lease,"game_state/blocked.txt","blocked"));
         Assert.NotNull(error);Assert.False(File.Exists(_files.ResolvePath("game_state/blocked.txt")));
     }
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task ExactMainRecordOpenWaitsOrCancelsBeforeAnyCommand(bool cancel)
+    {
+        if(!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())return;
+        var original=Write(GmSessionRunDisposition.Running);
+        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var witnessed=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var hold=new FileStream(RecordPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+        var read=GmSessionRunPersistence.ReadBeforeSendAsync(_files.BasePath,deadline.Token,()=>
+        { witnessed.TrySetResult();return Task.CompletedTask; });
+        await Task.WhenAny(witnessed.Task,read).WaitAsync(deadline.Token);
+        Assert.True(witnessed.Task.IsCompletedSuccessfully);
+        Assert.False(read.IsCompleted);
+        if(cancel)
+        {
+            deadline.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async()=> { await read; });
+        }
+        hold.Dispose();
+        if(!cancel)
+            Assert.Equal(original,GmSessionRunRecordCodec.Decode((await read)!));
+    }
     [Fact]
     public async Task StoppedTombstone_ClearRetainsEpochOutsideReplacement()
     {
