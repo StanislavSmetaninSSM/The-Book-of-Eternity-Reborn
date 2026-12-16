@@ -8,7 +8,7 @@ using Xunit;
 
 namespace BookOfEternityClient.Tests;
 
-public sealed class BridgeStatusContentionTests : IDisposable
+public sealed partial class BridgeStatusContentionTests : IDisposable
 {
     private const string Status = "game_state/control/gm_bridge_status.json";
     private readonly string _root = Path.Combine(Path.GetTempPath(), "boe-status-contention-" + Guid.NewGuid().ToString("N"));
@@ -67,9 +67,19 @@ public sealed class BridgeStatusContentionTests : IDisposable
             files.ReadDiagnosticStatusAsync(Status).WaitAsync(TimeSpan.FromSeconds(4)));
     }
 
-    [Fact]
-    public async Task LoadStatusWait_CancelBeforeSendingDoesNotPoisonOriginalRoot()
+    [Theory]
+    [InlineData("status-cancellation")]
+    [InlineData("metadata-release")]
+    [InlineData("metadata-cancellation")]
+    [InlineData("metadata-orphan")]
+    public async Task LoadStatusWait_CancelBeforeSendingDoesNotPoisonOriginalRoot(string scenario)
     {
+        if (scenario == "metadata-orphan") { await OrphanedMetadataStageIsRejectedWithoutPoisoningLoad(); return; }
+        if (scenario != "status-cancellation")
+        {
+            await RealMetadataPublication_LoadWaitsOrCancelsWithNoFrameAndCanReserveAgain(scenario == "metadata-cancellation");
+            return;
+        }
         var files = await SeedAsync();
         using var cancellation = new CancellationTokenSource();
         using (var held = new FileStream(files.ResolvePath(Status), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
