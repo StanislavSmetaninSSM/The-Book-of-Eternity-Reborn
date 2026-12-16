@@ -12,9 +12,13 @@ namespace BookOfEternityClient.Tests;
 
 internal static partial class GmBridgeStatusSealScenario
 {
-    internal static async Task<int> RunHeldFirstStatusRestartAsync(string mode, string package, string output)
+    internal static async Task<int> RunHeldRestartAsync(string mode, string package, string output)
     {
-        var loadMode = mode == "terminal-main-status-restart-load";
+        var holdLifecycle = mode == "terminal-main-status-restart-load-lifecycle";
+        var holdPrepared = mode == "terminal-main-status-restart-load-prepared";
+        var holdReadback = mode == "terminal-main-status-restart-load-readback";
+        var scopedLoadCut = holdLifecycle || holdPrepared || holdReadback;
+        var loadMode = mode != "terminal-main-status-restart-public";
         var launch = NeutralTerminalLaunch.Create(package, output);
         var root = Directory.GetParent(launch.Scratch)!.FullName;
         var files = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance);
@@ -24,13 +28,16 @@ internal static partial class GmBridgeStatusSealScenario
         using var launcherCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         var lockAcquired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var blockedWriteRetried = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finishReceiptReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var receipts = new ConcurrentQueue<(Stream Stream, GmLoadMainState State)>();
+        var durableRestartOrder = new ConcurrentQueue<GmSessionRunRecord>();
         GmLoadSessionOperation? load = null;
         Task<GmLoadMainState>? finishing = null;
         Task<JsonElement>? publicRestart = null;
         Task<int>? running = null;
         BridgeHost? host = null;
         FileStream? held = null;
+        GmSessionRunRecord? beforeReadbackHold = null;
         string? originalRun = null;
         int attempts = 0, rootPid = 0, nativeStarts = 0;
         var exit = 1;
@@ -39,6 +46,13 @@ internal static partial class GmBridgeStatusSealScenario
 
         GmSessionRunRecord ReadRun() =>
             GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root) ?? throw new IOException("Missing durable main record."));
+
+        void RequireLockedCurrentMainReadback()
+        {
+            try { _ = ReadRun(); }
+            catch (IOException failure) when (FileSystemManager.IsSupportedConstructorSharingFailure(failure)) { return; }
+            throw new IOException("Fixture did not physically deny a fresh read of the exact Main record.");
+        }
 
         async Task<string> ReadCurrentPublication(string? runId = null)
         {
@@ -80,24 +94,67 @@ internal static partial class GmBridgeStatusSealScenario
 
             host = new BridgeHost(launch.Scratch, "held-restart-" + Guid.NewGuid().ToString("N"));
             host.ConfigureNeutral(launch);
+            void AcquirePhysicalHold(string path)
+            {
+                if (held is not null || lockAcquired.Task.IsCompleted)
+                    throw new IOException("The hold hook was entered a second time.");
+                held = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                lockAcquired.SetResult();
+            }
+
             host.ObserveMainHeldRoot = pid =>
             {
                 Volatile.Write(ref rootPid, pid);
-                Interlocked.Increment(ref nativeStarts);
-            };
-            host.BeforeStatusPublication = () =>
-            {
-                var prior = Volatile.Read(ref originalRun);
-                if (prior is null || ReadRun().Identity.RunId == prior) return Task.CompletedTask;
-                if (Interlocked.Increment(ref attempts) == 1)
+                if (Interlocked.Increment(ref nativeStarts) == 2 && holdPrepared)
                 {
-                    held = new FileStream(files.CanonicalWriteLockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-                    lockAcquired.TrySetResult();
+                    if (ReadRun().Disposition != GmSessionRunDisposition.Prepared)
+                        throw new IOException("Held native root did not follow a durable Prepared record.");
+                    // Not a scheduling latch: the hook returns and the owner
+                    // attempts its actual canonical metadata lock.
+                    AcquirePhysicalHold(files.CanonicalWriteLockPath);
                 }
-                else blockedWriteRetried.TrySetResult();
-                return Task.CompletedTask;
             };
-            if (loadMode) host.BeforeLoadReceipt = (stream, state) => receipts.Enqueue((stream, state));
+            if (holdLifecycle)
+                host.BeforeLoadRestart = () =>
+                {
+                    // Return immediately. It is the public lifecycle file,
+                    // not this hook, that holds the subsequent acquisition.
+                    AcquirePhysicalHold(files.SessionLifecycleLockPath);
+                    return Task.CompletedTask;
+                };
+            if (holdReadback)
+                host.BeforeLoadRestartReply = () =>
+                {
+                    beforeReadbackHold = ReadRun();
+                    if (beforeReadbackHold.Disposition != GmSessionRunDisposition.Running)
+                        throw new IOException("Main readback hold preceded the authenticated Running record.");
+                    AcquirePhysicalHold(Path.Combine(root, ".boe_runtime", "gm-runs", "main.json"));
+                    // The original typed finish reply is published normally.
+                    // Only the client's physical follow-up read is contended.
+                    return Task.CompletedTask;
+                };
+            if (scopedLoadCut)
+                host.ObserveMainMetadata = stage =>
+                {
+                    var prior = Volatile.Read(ref originalRun);
+                    if (stage != MainRunIoStage.Readback || prior is null) return;
+                    var observed = ReadRun();
+                    if (observed.Identity.RunId != prior) durableRestartOrder.Enqueue(observed);
+                };
+            else
+                host.BeforeStatusPublication = () =>
+                {
+                    var prior = Volatile.Read(ref originalRun);
+                    if (prior is null || ReadRun().Identity.RunId == prior) return Task.CompletedTask;
+                    if (Interlocked.Increment(ref attempts) == 1) AcquirePhysicalHold(files.CanonicalWriteLockPath);
+                    else blockedWriteRetried.TrySetResult();
+                    return Task.CompletedTask;
+                };
+            if (loadMode) host.BeforeLoadReceipt = (stream, state) =>
+            {
+                receipts.Enqueue((stream, state));
+                if (state == GmLoadMainState.Running) finishReceiptReached.TrySetResult();
+            };
             running = host.RunAsync();
             var initialStatus = await ReadCurrentPublication();
             var endpoint = BridgeTransportConnector.DecodeStatus(initialStatus);
@@ -150,36 +207,87 @@ internal static partial class GmBridgeStatusSealScenario
 
             await lockAcquired.Task.WaitAsync(token);
             var heldSince = Stopwatch.StartNew();
-            await blockedWriteRetried.Task.WaitAsync(token);
-            var fresh = ReadRun();
-            using var freshRoot = Process.GetProcessById(Volatile.Read(ref rootPid));
-            if (fresh.Disposition != GmSessionRunDisposition.Running || fresh.Identity.RunId == priorOwner.RunId ||
-                fresh.Identity.Epoch != priorOwner.Epoch + 1 || fresh.Identity.GenerationId != expectedGeneration ||
-                fresh.Identity.HostInstanceId == priorOwner.HostInstanceId || nativeStarts != 2 ||
-                !priorRoot.HasExited || freshRoot.HasExited)
-                throw new IOException("Expected exactly one new native owner and epoch before first publication.");
-            evidence["FreshOwnerBeforePublication"] = fresh.Identity;
+            if (!scopedLoadCut) await blockedWriteRetried.Task.WaitAsync(token);
+            if (holdReadback) await finishReceiptReached.Task.WaitAsync(token);
+
+            var observedAtHold = holdReadback ? beforeReadbackHold! : ReadRun();
+            var startsAtHold = Volatile.Read(ref nativeStarts);
+            var heldFreshPid = Volatile.Read(ref rootPid);
+            using var physicallyObservedRoot = holdLifecycle ? null : Process.GetProcessById(heldFreshPid);
+            if (!priorRoot.HasExited)
+                throw new IOException("Previous native owner still lives at the restart hold.");
+            if (holdLifecycle)
+            {
+                if (observedAtHold.Identity != priorOwner || observedAtHold.Disposition != GmSessionRunDisposition.Stopped ||
+                    startsAtHold != 1 || !durableRestartOrder.IsEmpty)
+                    throw new IOException("Lifecycle hold did not precede fresh Prepared and native construction.");
+            }
+            else
+            {
+                var expectedDisposition = holdPrepared ? GmSessionRunDisposition.Prepared : GmSessionRunDisposition.Running;
+                if (observedAtHold.Disposition != expectedDisposition || observedAtHold.Identity.RunId == priorOwner.RunId ||
+                    observedAtHold.Identity.Epoch != priorOwner.Epoch + 1 || observedAtHold.Identity.GenerationId != expectedGeneration ||
+                    observedAtHold.Identity.HostInstanceId == priorOwner.HostInstanceId || startsAtHold != 2 ||
+                    physicallyObservedRoot!.HasExited)
+                    throw new IOException("The new native owner is not at the intended prepublication restart cut.");
+                if (holdPrepared && !durableRestartOrder.ToArray().SequenceEqual(new[] { observedAtHold }))
+                    throw new IOException("The held native root lacks exactly one prior authenticated Prepared transition.");
+            }
+            evidence["RecordAtHold"] = observedAtHold;
+            evidence["NativeStartsAtHold"] = startsAtHold;
+            if (holdReadback)
+            {
+                RequireLockedCurrentMainReadback();
+                evidence["ExactMainReadPhysicallyContended"] = true;
+            }
 
             var remaining = TimeSpan.FromSeconds(loadMode ? 17 : 7) - heldSince.Elapsed;
             if (remaining > TimeSpan.Zero) await Task.Delay(remaining, token);
             evidence["HoldSeconds"] = heldSince.Elapsed.TotalSeconds;
+            evidence["SettledWhileHeld"] = finishing?.IsCompleted == true || publicRestart?.IsCompleted == true;
+            GmSessionRunRecord? beforeRelease = null;
+            if (holdReadback) RequireLockedCurrentMainReadback();
+            else
+            {
+                beforeRelease = ReadRun();
+                evidence["RecordBeforeRelease"] = beforeRelease;
+            }
+            evidence["NativeStartsBeforeRelease"] = Volatile.Read(ref nativeStarts);
             if (finishing?.IsCompleted == true || publicRestart?.IsCompleted == true)
-                throw new IOException("Original restart caller completed while the actual first status was blocked.",
+                throw new IOException("Original restart caller completed while its physical lock remained held.",
                     finishing?.Exception?.GetBaseException() ?? publicRestart?.Exception?.GetBaseException());
             var blockedStatus = await files.ReadDiagnosticStatusAsync(ScopedStatusPath, token);
-            if (blockedStatus is not null && (ScopedTerminalRun(blockedStatus) == fresh.Identity.RunId ||
+            if (holdReadback)
+            {
+                if (blockedStatus is null || ScopedTerminalRun(blockedStatus) != observedAtHold.Identity.RunId ||
+                    BridgeTransportConnector.DecodeStatus(blockedStatus) != endpoint || receipts.Count != 2)
+                    throw new IOException("Physical readback hold did not retain the one published fresh owner and original receipt.");
+                evidence["HeldSamePublishedOwnerAndOriginalReceipt"] = true;
+            }
+            else if (blockedStatus is not null && ((!holdLifecycle && ScopedTerminalRun(blockedStatus) == observedAtHold.Identity.RunId) ||
                 BridgeTransportConnector.DecodeStatus(blockedStatus) != endpoint))
                 throw new IOException("New status was published or transport was replaced under the lock.");
-            if (ReadRun() != fresh || freshRoot.HasExited || nativeStarts != 2)
-                throw new IOException("Fresh owner changed while its first status remained pending.");
-            evidence["HeldOriginalCallerAndUnpublishedStatus"] = true;
+            if ((!holdReadback && beforeRelease != observedAtHold) || physicallyObservedRoot?.HasExited == true || nativeStarts != startsAtHold ||
+                (holdLifecycle && !durableRestartOrder.IsEmpty) ||
+                (holdPrepared && !durableRestartOrder.ToArray().SequenceEqual(new[] { observedAtHold })))
+                throw new IOException("Fresh lifecycle or native owner advanced while its exact acquisition remained held.");
+            if (!holdReadback) evidence["HeldOriginalCallerAndUnpublishedStatus"] = true;
             held!.Dispose();
             held = null;
 
+            if (loadMode && (await finishing!.WaitAsync(token) != GmLoadMainState.Running || load!.State != GmLoadMainState.Running))
+                throw new IOException("Original retained FinishAsync did not acknowledge the running replacement.");
+            var fresh = ReadRun();
+            using var freshRoot = Process.GetProcessById(Volatile.Read(ref rootPid));
+            if (fresh.Disposition != GmSessionRunDisposition.Running || fresh.Identity.RunId == priorOwner.RunId ||
+                fresh.Identity.Epoch != priorOwner.Epoch + 1 || fresh.Identity.GenerationId != expectedGeneration ||
+                fresh.Identity.HostInstanceId == priorOwner.HostInstanceId || nativeStarts != 2 || freshRoot.HasExited ||
+                (!holdLifecycle && (fresh.Identity != observedAtHold.Identity || freshRoot.Id != heldFreshPid)))
+                throw new IOException("Restart did not confirm exactly one newly installed native owner after release.");
+            evidence["FreshOwner"] = fresh.Identity;
+
             if (loadMode)
             {
-                if (await finishing!.WaitAsync(token) != GmLoadMainState.Running || load!.State != GmLoadMainState.Running)
-                    throw new IOException("Original retained FinishAsync did not acknowledge the running replacement.");
                 var samePeer = receipts.ToArray();
                 if (samePeer.Length != 2 || samePeer[0].State != GmLoadMainState.Stopped ||
                     samePeer[1].State != GmLoadMainState.Running || !ReferenceEquals(samePeer[0].Stream, samePeer[1].Stream))
@@ -220,6 +328,16 @@ internal static partial class GmBridgeStatusSealScenario
                 final.StopEvidence?.Identity != fresh.Identity || final.StopEvidence.Kind != GmSessionRunStopKind.OwnedScopeEmpty ||
                 nativeStarts != 2)
                 throw new IOException("Original fresh terminal did not durably settle without replay.");
+            if (scopedLoadCut)
+            {
+                var transitions = durableRestartOrder.ToArray();
+                var expected = new[] { GmSessionRunDisposition.Prepared, GmSessionRunDisposition.Running,
+                    GmSessionRunDisposition.Stopping, GmSessionRunDisposition.Stopped };
+                if (transitions.Any(record => record.Identity != fresh.Identity) ||
+                    !transitions.Select(record => record.Disposition).SequenceEqual(expected))
+                    throw new IOException("Fresh retained Load did not publish the exact ordered four transitions once.");
+                evidence["ExactFreshDurableTransitionOrder"] = transitions.Select(record => record.Disposition.ToString()).ToArray();
+            }
             evidence["ExactFreshOwnerStopped"] = final;
             evidence["NativeStarts"] = nativeStarts;
             exit = 0;

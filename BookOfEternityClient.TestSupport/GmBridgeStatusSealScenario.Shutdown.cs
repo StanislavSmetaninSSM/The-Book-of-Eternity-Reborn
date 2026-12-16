@@ -124,7 +124,16 @@ internal static partial class GmBridgeStatusSealScenario
             else
             {
                 target = initialRun;
-                held = new FileStream(files.CanonicalWriteLockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                // Seeing status on disk can precede disposal of the publishing
+                // lease. The fixture must obtain its independent hold before
+                // the actual stop clock starts; wait only on constructor sharing.
+                while (held == null)
+                {
+                    token.ThrowIfCancellationRequested();
+                    try { held = new FileStream(files.CanonicalWriteLockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
+                    catch (IOException error) when (FileSystemManager.IsSupportedConstructorSharingFailure(error))
+                    { await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay, token); }
+                }
             }
 
             var targetIdentity = target.Identity;
