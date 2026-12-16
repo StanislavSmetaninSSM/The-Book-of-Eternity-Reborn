@@ -1,5 +1,6 @@
 using BookOfEternityClient.Core;
 using BookOfEternityClient.Services.GmRuntime;
+using BookOfEternityClient.WebUi;
 using Xunit;
 namespace BookOfEternityClient.Tests;
 
@@ -71,6 +72,11 @@ public sealed partial class BridgeStatusContentionTests
             await Assert.ThrowsAsync<IOException>(() => load.StopAsync().WaitAsync(TimeSpan.FromSeconds(2)));
             Assert.Equal(GmLoadMainState.Refused, load.State);
         }
+        var menu = new LocalWebUiMainMenuService(files, null!, null!, null!, null!);
+        var result = await menu.LoadSaveAsync(new BrowserLoadSaveRequest("save", Guid.NewGuid().ToString("N")))
+            .WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(result.Success || result.ContinuationBlocked || result.NeedsFollowUp);
+        Assert.Equal(GmLoadMainState.Refused, result.MainSessionState);
         await using var later = GmLoadSessionOperation.Reserve(files, Guid.NewGuid().ToString("N"), "save", Guid.NewGuid().ToString("N"));
         Assert.Equal("{}", File.ReadAllText(orphan));
     }

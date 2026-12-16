@@ -51,7 +51,7 @@ internal sealed class GmSessionRunPersistence
         Func<string,TrustedLocalFileScope.EntryKind>? observeEntry=observations==null?null:observations.Observe;
         var scope=TrustedLocalFileScope.CreateAndObserveNamespace(root,dir,out var observed,observeEntry);
         if(observed.BlockingFileAncestor!=null)throw Invalid();
-        if(observed.Kind==TrustedLocalNamespaceKind.Missing)return null;
+        if(observed.Kind==TrustedLocalNamespaceKind.Missing)return allowReselection?null:throw Invalid();
         dir=observeEntry==null?scope.ValidateDirectory(dir,false):scope.ValidateDirectory(dir,false,observeEntry);
         if(ownStage!=null)ownStage=observeEntry==null?scope.ValidateFile(ownStage):scope.ValidateFile(ownStage,true,observeEntry);
         var main=Path.Combine(dir,"main.json");
@@ -126,11 +126,20 @@ internal sealed class GmSessionRunPersistence
 
     internal static async Task<byte[]?> ReadBeforeSendAsync(string root,CancellationToken cancellation)
     {
+        var sawLiveStage=false;
         while(true)
         {
             cancellation.ThrowIfCancellationRequested();
-            try { return Read(root); }
-            catch(MetadataPublicationBusy busy) { await WaitForMetadataPublicationAsync(root,busy,cancellation); }
+            try
+            {
+                var result=Read(root);
+                return sawLiveStage && result==null?throw Invalid():result;
+            }
+            catch(MetadataPublicationBusy busy)
+            {
+                sawLiveStage=true;
+                await WaitForMetadataPublicationAsync(root,busy,cancellation);
+            }
         }
     }
     /// <summary>

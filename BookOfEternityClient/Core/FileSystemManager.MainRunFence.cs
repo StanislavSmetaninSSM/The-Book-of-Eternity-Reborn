@@ -113,6 +113,7 @@ public partial class FileSystemManager
             // Finalization borrows an actual original closing frame. The purpose
             // value alone cannot bypass admission or acquire recovery authority.
             if(closing && !BoundClosing)throw GmSessionRunPersistence.Invalid();
+            var waitedForMetadata=false;
         RetryBeforeAdmission:
             BrowserOriginalMainCondition? browserOriginal = null;
             while (!closing)
@@ -128,6 +129,7 @@ public partial class FileSystemManager
                 catch (GmSessionRunPersistence.MetadataPublicationBusy busy) when (
                     _participating && !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
                 {
+                    waitedForMetadata=true;
                     await GmSessionRunPersistence.WaitForMetadataPublicationAsync(_files.BasePath,busy,token);
                 }
                 catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (
@@ -158,9 +160,11 @@ public partial class FileSystemManager
             catch (GmSessionRunPersistence.MetadataPublicationBusy busy) when (
                 _participating && !closing && !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
             {
+                waitedForMetadata=true;
                 await GmSessionRunPersistence.WaitForMetadataPublicationAsync(_files.BasePath,busy,token);
                 goto RetryBeforeAdmission;
             }
+            if(waitedForMetadata && observed==null)throw GmSessionRunPersistence.Invalid();
             var runRecord=observed==null?null:GmSessionRunRecordCodec.Decode(observed);
             if(runRecord!=null && runRecord.Disposition!=GmSessionRunDisposition.Stopped) {
                 if(browserOriginal!=null && browserOriginal.ActiveIdentity==null)throw BrowserOriginalMainCondition.Invalid();
