@@ -22,3 +22,29 @@ The first block uses the existing per-owner frozen prompt operation; no new cach
 or replay state. Extra hashes before each dispatch remain fresh authority checks.
 Re-evaluate cost and locks for the next three blocks before changing them.
 Historic idle FileNotFoundException is not assigned to any of these findings.
+
+## A. Terminal-repair checkpoint
+
+Reproduced one terminal-repair call ending in dispatch timeout,
+and the next unchanged observation suppressing it. Uses the existing dispatch
+budget now, unlike the previous immediate branch. If the budget ends with a
+matching terminal zero-write response, only a confirmed top-level consumer close
+may release the claim. Next tick reads the live source and reuses the original
+operation; unknown delivery or unknown close stays claimed. Independent source
+review accepted the close boundary. Direct fixture probes cover held/released
+delivery, one deferral, no repaste after uncertain close/unknown result, and
+ordinary immutable retry. The first official selected run passed 7/7; the
+post-review extra close case also passed the actual-function fixture.
+No generated lesson cache: no lesson re-run inside the bounded dispatch loop;
+a later safe observation can refresh mutable sources if earlier work has ended.
+
+## B. Launcher checkpoint
+
+Baseline inspection returned absent and raw command failed while the exact status
+file was held by a separate live process. Shared open helper waits only on exact
+sharing for lookup/observation or explicitly identity-bound stop/cancel without
+using the IPC budget. Unbound mutations refuse before IPC. Prompt dispatch
+returns a frozen-id pre-IPC busy refusal; the daemon verifies current pending
+source before reconsidering it. Unknown transport still only queries the same
+original. Fixture verifies both waiting paths and the prompt no-write result on
+Linux; native Windows is not yet run.
