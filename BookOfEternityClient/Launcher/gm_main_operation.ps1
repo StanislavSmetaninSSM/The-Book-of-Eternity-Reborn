@@ -36,8 +36,8 @@ function Get-GmOperationFailureKind {
 
 function Test-GmPreAdmissionWaitProgress {
     param($Reply)
-    return ($null -ne $Reply -and @($Reply.PSObject.Properties).Count -eq 2 -and
-        $Reply.state -ceq 'pre-admission-wait' -and
+    return ($Reply -is [pscustomobject] -and @($Reply.PSObject.Properties).Count -eq 2 -and
+        $Reply.state -is [string] -and $Reply.state -ceq 'pre-admission-wait' -and
         ($Reply.sequence -is [int] -or $Reply.sequence -is [long]) -and $Reply.sequence -eq 0)
 }
 
@@ -57,8 +57,8 @@ function Read-GmOperationReply {
         $line = $read.Result
         if ($null -eq $line -or [Text.Encoding]::UTF8.GetByteCount($line) -gt 65536) { $Context.lost = $true; throw 'Original operation connection lost; no replay.' }
         $reply=$line | ConvertFrom-Json -ErrorAction Stop
-        if ($Context.sequence -eq 0 -and $Context.lastAction -cin @('helper-ready','idle-observe') -and
-            (Test-GmPreAdmissionWaitProgress $reply)) { continue }
+        if ((Test-GmPreAdmissionWaitProgress $reply) -and $Context.sequence -eq 0 -and
+            $Context.PSObject.Properties['lastAction'] -and $Context.lastAction -cin @('helper-ready','idle-observe')) { continue }
         return $reply
     }
 }

@@ -36,8 +36,15 @@ internal static partial class GmMainParticipatingControl
             // The foreground PowerShell caller owns Ctrl+C and sends the actual
             // immutable close. Keep this retained connection alive for that close;
             // stdin loss still follows the ordinary Unresolved path below.
+            using var earlyCancellation = new CancellationTokenSource();
             using var foregroundInterrupt = OperatingSystem.IsLinux()
-                ? PosixSignalRegistration.Create(PosixSignal.SIGINT, context => context.Cancel = true)
+                ? PosixSignalRegistration.Create(PosixSignal.SIGINT, context =>
+                {
+                    context.Cancel = true;
+                    // Only the no-frame admission path observes this token.
+                    // After IPC begins the caller still supplies the actual close.
+                    earlyCancellation.Cancel();
+                })
                 : null;
             var files = new FileSystemManager(args[2], NullLogger<FileSystemManager>.Instance);
             var output = Console.OpenStandardOutput();
@@ -51,8 +58,8 @@ internal static partial class GmMainParticipatingControl
                 return MainOperationReader.WriteAsync(output,new { state="pre-admission-wait", sequence=0 },CancellationToken.None);
             }
             if (idleObserve)
-                return await RunIdleObservationAsync(files, output, PublishPreSendWaitAsync);
-            return await RunAsync(files, Console.OpenStandardInput(), output, idleHeartbeat, PublishPreSendWaitAsync);
+                return await RunIdleObservationAsync(files, output, PublishPreSendWaitAsync,earlyCancellation.Token);
+            return await RunAsync(files, Console.OpenStandardInput(), output, idleHeartbeat, PublishPreSendWaitAsync,earlyCancellation.Token);
         }
         catch (Exception failure)
         {
@@ -66,7 +73,7 @@ internal static partial class GmMainParticipatingControl
         }
     }
 
-    internal static async Task<int> RunAsync(FileSystemManager files, Stream input, Stream output, bool idleHeartbeat = false, Func<Task>? onPreSendWait=null)
+    internal static async Task<int> RunAsync(FileSystemManager files, Stream input, Stream output, bool idleHeartbeat = false, Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default)
     {
         var diagnosticNonce=MainOperationFailureDiagnostic.ReadNonce();
         MainOperationClose? originalProjection=null;
@@ -157,7 +164,7 @@ internal static partial class GmMainParticipatingControl
                 finally { if (!explicitClose) files.MarkMainOperationUnresolved(); }
             }, () => outcome, (close, observed, remote) => { terminalClose = close; closeObserved = observed; remoteAdmission = remote; },
                 beforeCurrentGeneration: diagnosticNonce==null ? null : _ => { MainOperationFailureDiagnostic.Mark(diagnosticNonce,"canonical-current-generation-lease-acquired"); return Task.CompletedTask; },
-                idleDaemonBootstrap: idleHeartbeat,onPreSendWait:onPreSendWait);
+                idleDaemonBootstrap: idleHeartbeat,onPreSendWait:onPreSendWait,earlyCancellation:earlyCancellation);
             // Successful return includes actual bound finalization and scoped
             // disposal. A guarded local scope does not invent a remote receipt.
             localScopeCompleted = !remoteAdmission;

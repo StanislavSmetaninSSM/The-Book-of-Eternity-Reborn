@@ -107,8 +107,10 @@ public partial class FileSystemManager
         /// <returns>
         /// Completion after this frame has acquired or retained and validated its original access.
         /// </returns>
-        internal async Task AcquireAsync(CancellationToken token=default,bool closing=false,bool quiescentOnly=false, GmWorkerCanonicalPurpose? workerPurpose=null,bool deferBrowserIntentSharing=false,Func<Task>? onPreSendWait=null)
+        internal async Task AcquireAsync(CancellationToken token=default,bool closing=false,bool quiescentOnly=false, GmWorkerCanonicalPurpose? workerPurpose=null,bool deferBrowserIntentSharing=false,Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default)
         {
+            using var early=earlyCancellation.CanBeCanceled?CancellationTokenSource.CreateLinkedTokenSource(token,earlyCancellation):null;
+            var preSendToken=early?.Token??token;
             _workerPurpose=workerPurpose;
             // Finalization borrows an actual original closing frame. The purpose
             // value alone cannot bypass admission or acquire recovery authority.
@@ -118,7 +120,7 @@ public partial class FileSystemManager
             BrowserOriginalMainCondition? browserOriginal = null;
             while (!closing)
             {
-                token.ThrowIfCancellationRequested();
+                preSendToken.ThrowIfCancellationRequested();
                 try
                 {
                     browserOriginal = _files.PreflightBrowserOriginalAdmission(this, diagnosticOrigin: "main-admission-acquire", cut: BrowserPhaseCut.InitialAdmission);
@@ -130,14 +132,14 @@ public partial class FileSystemManager
                     _participating && !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
                 {
                     waitedForMetadata=true;
-                    await GmSessionRunPersistence.WaitForMetadataPublicationAsync(_files.BasePath,busy,token,onPreSendWait);
+                    await GmSessionRunPersistence.WaitForMetadataPublicationAsync(_files.BasePath,busy,preSendToken,onPreSendWait);
                 }
                 catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (
                     !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
                 {
                     // No Main or physical admission is retained by this caller.
                     // Do not repeatedly read the browser tuple while this leaf is busy.
-                    await _files.WaitForOriginalBrowserIntentAsync(token);
+                    await _files.WaitForOriginalBrowserIntentAsync(preSendToken);
                 }
             }
             if(browserOriginal!=null && _files._hooks?.AfterBrowserOriginalPreflightAsync is { } originalHook)
@@ -161,7 +163,7 @@ public partial class FileSystemManager
                 _participating && !closing && !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
             {
                 waitedForMetadata=true;
-                await GmSessionRunPersistence.WaitForMetadataPublicationAsync(_files.BasePath,busy,token,onPreSendWait);
+                await GmSessionRunPersistence.WaitForMetadataPublicationAsync(_files.BasePath,busy,preSendToken,onPreSendWait);
                 goto RetryBeforeAdmission;
             }
             if(waitedForMetadata && observed==null)throw GmSessionRunPersistence.Invalid();
@@ -173,7 +175,7 @@ public partial class FileSystemManager
                 var knownWorkers=!OperatingSystem.IsWindows() && _files.HasKnownMainWorkerInventory();
                 var originalIdentity=browserOriginal?.ActiveIdentity??runRecord.Identity;
                 var remote=await GmMainOperationClient.OpenAsync(_files,token,originalIdentity,
-                    allowPreSendWait:!deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission(),onPreSendWait:onPreSendWait);
+                    allowPreSendWait:!deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission(),onPreSendWait:onPreSendWait,earlyCancellation:earlyCancellation);
                 _access=new(this,null,null,remote,workerObservationRequired:knownWorkers);_retainedRemote=remote;_ownsRemote=true;WasRemote=true;return;
             }
             var mainOwnerContended = _files._hooks?.MainOwnerLockContendedAsync;

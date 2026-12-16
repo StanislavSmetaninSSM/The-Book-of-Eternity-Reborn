@@ -107,8 +107,8 @@ internal static class SessionOperationContext
         return result!;
     }
 
-    internal static Task<T> RunParticipatingCurrentSessionAsync<T>(FileSystemManager files,Func<Task<T>> operation,Func<MainOperationOutcome>? establishedOutcome=null,Action<MainOperationClose?,bool,bool>? observeOriginalClose=null,Func<FileSystemManager.CanonicalWriteLease,Task>? beforeCurrentGeneration=null, bool idleDaemonBootstrap=false,Func<Task>? onPreSendWait=null) =>
-        RunParticipatingSessionAsync(files, operation, null, establishedOutcome, observeOriginalClose, default, beforeCurrentGeneration, idleDaemonBootstrap, onPreSendWait);
+    internal static Task<T> RunParticipatingCurrentSessionAsync<T>(FileSystemManager files,Func<Task<T>> operation,Func<MainOperationOutcome>? establishedOutcome=null,Action<MainOperationClose?,bool,bool>? observeOriginalClose=null,Func<FileSystemManager.CanonicalWriteLease,Task>? beforeCurrentGeneration=null, bool idleDaemonBootstrap=false,Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default) =>
+        RunParticipatingSessionAsync(files, operation, null, establishedOutcome, observeOriginalClose, default, beforeCurrentGeneration, idleDaemonBootstrap, onPreSendWait, earlyCancellation);
 
     // Dedicated Init-bound callers never bootstrap or adopt a later generation.
     internal static Task<T> RunParticipatingExpectedSessionAsync<T>(FileSystemManager files,string expectedGeneration,Func<Task<T>> operation,Func<MainOperationOutcome>? establishedOutcome=null,Action<MainOperationClose?,bool,bool>? observeOriginalClose=null,CancellationToken admissionCancellation=default)
@@ -118,10 +118,10 @@ internal static class SessionOperationContext
         return RunParticipatingSessionAsync(files, operation, expectedGeneration, establishedOutcome, observeOriginalClose, admissionCancellation, null, false);
     }
 
-    private static async Task<T> RunParticipatingSessionAsync<T>(FileSystemManager files,Func<Task<T>> operation,string? initializedGeneration,Func<MainOperationOutcome>? establishedOutcome,Action<MainOperationClose?,bool,bool>? observeOriginalClose,CancellationToken admissionCancellation,Func<FileSystemManager.CanonicalWriteLease,Task>? beforeCurrentGeneration, bool idleDaemonBootstrap,Func<Task>? onPreSendWait=null)
+    private static async Task<T> RunParticipatingSessionAsync<T>(FileSystemManager files,Func<Task<T>> operation,string? initializedGeneration,Func<MainOperationOutcome>? establishedOutcome,Action<MainOperationClose?,bool,bool>? observeOriginalClose,CancellationToken admissionCancellation,Func<FileSystemManager.CanonicalWriteLease,Task>? beforeCurrentGeneration, bool idleDaemonBootstrap,Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default)
     {
         ArgumentNullException.ThrowIfNull(files);ArgumentNullException.ThrowIfNull(operation);
-        await using var main=files.BeginParticipatingMainAdmission();await main.AcquireAsync(admissionCancellation,onPreSendWait:onPreSendWait);
+        await using var main=files.BeginParticipatingMainAdmission();await main.AcquireAsync(admissionCancellation,onPreSendWait:onPreSendWait,earlyCancellation:earlyCancellation);
         Exception? failure=null;T? result=default;MainOperationOutcome outcome=MainOperationOutcome.Completed;
         try {
             string generation;

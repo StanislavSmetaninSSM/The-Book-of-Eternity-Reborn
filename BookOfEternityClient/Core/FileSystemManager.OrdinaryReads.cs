@@ -13,8 +13,8 @@ public partial class FileSystemManager
     internal async Task<string?> ReadDiagnosticStatusAsync(string relativePath, CancellationToken cancellationToken = default, Func<Task>? onSharingWait = null) =>
         (await ReadDiagnosticStatusCoreAsync(relativePath, waitForSharing: true, cancellationToken, onSharingWait)).Content;
 
-    internal Task<(string? Content, bool Busy)> PollDiagnosticStatusAsync(string relativePath) =>
-        ReadDiagnosticStatusCoreAsync(relativePath, waitForSharing: false, CancellationToken.None);
+    internal Task<(string? Content, bool Busy)> PollDiagnosticStatusAsync(string relativePath, CancellationToken cancellationToken = default) =>
+        ReadDiagnosticStatusCoreAsync(relativePath, waitForSharing: false, cancellationToken);
 
     private async Task<(string? Content, bool Busy)> ReadDiagnosticStatusCoreAsync(
         string relativePath, bool waitForSharing, CancellationToken cancellationToken, Func<Task>? onSharingWait = null)

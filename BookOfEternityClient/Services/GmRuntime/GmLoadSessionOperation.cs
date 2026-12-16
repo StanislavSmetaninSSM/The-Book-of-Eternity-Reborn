@@ -55,7 +55,7 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
             if(waited)
             {
                 var current=await GmSessionRunPersistence.ReadBeforeSendAsync(_files.BasePath,preSend.Token);
-                if((current==null?null:GmSessionRunRecordCodec.Decode(current))!=expected || status==null)
+                if((current==null?null:GmSessionRunRecordCodec.Decode(current))!=expected || string.IsNullOrWhiteSpace(status))
                     throw new InvalidDataException("Original Main changed while Load waited for status.");
             }
             preSend.Token.ThrowIfCancellationRequested();
