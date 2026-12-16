@@ -711,6 +711,9 @@ function Invoke-BridgeShutdown {
             -ErrorMessage "Graceful shutdown did not stop all tracked session-local processes within timeout."
     }
     catch {
+        if ($_.Exception.Data['BoeBridgeStatusSharingBeforeRequest'] -eq $true) {
+            return New-BridgeShutdownResult $ResolvedSessionPath $false 'status-busy' $false $null $null 'Status is busy; no shutdown request or PID fallback was attempted.'
+        }
         $fallback = Stop-SessionLocalBridgeProcesses -Status $statusBefore
         $ok = @($fallback.remainingProcessIds).Count -eq 0
         if ($ok) {

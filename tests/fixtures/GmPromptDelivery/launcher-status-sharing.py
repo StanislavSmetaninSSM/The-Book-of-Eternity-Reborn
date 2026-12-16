@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 $tokens=$null; $errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile($Launcher,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw 'Launcher source did not parse.'}
-$names=@('Get-BridgeStatusPath','Read-BridgeStatusText','Read-BridgeStatus','Test-BridgeHelperAlive','Invoke-BridgeRequest','Invoke-BridgePromptDeliveryCore','Get-BridgePromptContentHash')
+$names=@('Get-BridgeStatusPath','Read-BridgeStatusText','Read-BridgeStatus','Test-BridgeHelperAlive','Invoke-BridgeRequest','Invoke-BridgePromptDeliveryCore','Get-BridgePromptContentHash','Invoke-BridgeShutdown','New-BridgeShutdownResult')
 foreach($f in $ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst]},$true)){
     if($f.Name -in $names){. ([scriptblock]::Create($f.Extent.Text))}
 }
@@ -40,6 +40,13 @@ if($Mode -eq 'lookup'){
         command='DispatchPrompt'; operationId='original-operation'; operationKind='turn'; operationRevision='live';
         inputBindingId='original-binding'; text='Кириллица'; appendEnter=$true
     } | ConvertTo-Json -Depth 6 -Compress
+} elseif($Mode -eq 'shutdown') {
+    # Exact simulated lookup/open interleaving of the legacy (unbound) path.
+    # The RPC reader still opens the real locked file; no process stop is allowed.
+    function Read-BridgeStatus { param($Ignored) @{helperPid=1; terminalRunId=$null} }
+    function Get-OriginalMainStopExpectation { param($Ignored) $null }
+    function Stop-SessionLocalBridgeProcesses { throw 'Unexpected PID fallback' }
+    Invoke-BridgeShutdown $Session | ConvertTo-Json -Depth 6 -Compress
 } else {
     try { Invoke-BridgeRequest -ResolvedSessionPath $Session -Payload @{command=$(if ($Mode -eq 'unbound') {'sendEnter'} else {'status'})} }
     catch { @{error=$_.Exception.Message} | ConvertTo-Json -Compress }
@@ -60,6 +67,13 @@ def hold_and_probe(root, mode):
                                    str(REPO / 'BookOfEternityClient/Launcher/bookofeternity.ps1'), str(session), mode],
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         assert reader.stdout.readline().strip() == 'reader-entered'
+        if mode == 'shutdown':
+            result, error = reader.communicate(timeout=3)
+            assert reader.returncode == 0, error
+            result = json.loads(result)
+            assert not result['ok'] and result['status'] == 'status-busy' and not result['fallbackUsed']
+            print('legacy shutdown: busy pre-IPC refuses without PID fallback or status deletion')
+            return
         if mode == 'unbound':
             result, error = reader.communicate(timeout=3)
             assert reader.returncode == 0, error
@@ -108,5 +122,5 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='boe-1593-launcher-status-') as temporary:
         root = Path(temporary)
         (root / 'probe.ps1').write_text(READER, encoding='utf-8')
-        for mode in ('lookup', 'request', 'dispatch', 'unbound'):
+        for mode in ('lookup', 'request', 'dispatch', 'unbound', 'shutdown'):
             hold_and_probe(root, mode)
