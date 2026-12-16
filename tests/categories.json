@@ -2,6 +2,31 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "browser-accepted-history-stream",
+      "responsibility": "#1591 typed bounded one-pass accepted story SHA witnesses and strict single action row, preservation and negative cases.",
+      "excludes": "No filesystem publication/admission, QTE, GM relay or live performance claim.",
+      "changeHints": [
+        "BookOfEternityClient/Core/BrowserAcceptedHistoryScan.cs",
+        "BookOfEternityClient.Tests/BrowserAcceptedHistoryScanTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 1,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.BrowserAcceptedHistoryScanTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-original-control-history-digest",
       "responsibility": "#1553 bounded signed ordinary history digest growth in the original no-phase-lease validation and in a separate actual post-materialized pending-snapshot invocation.",
       "excludes": "No browser, QTE, joint append proof or full live qualification.",
