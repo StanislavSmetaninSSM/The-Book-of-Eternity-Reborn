@@ -5580,6 +5580,11 @@ function Send-ToCliWindow {
     if ($config.GmBridgeEnabled -and $config.GmBridgeBackend -in @('ConPTYBridge','OwnedTerminal')) {
         return (Send-ToGmBridge -Message $Message -Operation $Operation)
     }
+    if ($Operation) {
+        # Config is sampled again here: even a change during the retry delay
+        # cannot redirect the frozen bridge input to clipboard/SendKeys.
+        return (New-GmPromptDelivery $Operation 'not-written' 'original-bridge-unavailable')
+    }
 
     if (-not ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT)) { throw 'Linux requires the configured owned bridge; no window/clipboard transport fallback.' }
     # Explicit Windows desktop transport only; bridge delivery never falls back.
@@ -6127,7 +6132,7 @@ function Process-TurnCore {
 
         if ($null -eq $terminalSignal) {
             $dispatchMaxWaitSeconds = if ($TurnTimeout -gt 0 -and $TurnTimeout -lt $script:BridgeDispatchMaxWaitSeconds) { $TurnTimeout } else { $script:BridgeDispatchMaxWaitSeconds }
-            $dispatchDiagnostics = Dispatch-WithRetry -Message $message -PendingPath $RequestPath -ExpectedSourceHash $pendingSnapshot.Hash -OperationKind turn -ReturnDetails -MaxWaitSeconds $dispatchMaxWaitSeconds -Operation $retryFrozen
+            $dispatchDiagnostics = Dispatch-WithRetry -Message $message -PendingPath $RequestPath -ExpectedSourceHash $pendingSnapshot.Hash -OperationKind turn -ReturnDetails -MaxWaitSeconds $dispatchMaxWaitSeconds -Operation $frozen
             if (Test-GmPromptDispatchPaused $dispatchDiagnostics) {
                 Write-Log "  Turn cancelled while waiting for bridge turn dispatch" -Level "WARN" -Color Yellow
                 Write-GmTrajectoryRecord `

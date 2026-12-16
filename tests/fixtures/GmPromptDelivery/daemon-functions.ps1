@@ -101,7 +101,7 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
         $null = Send-ToGmBridge -Message 'controlled bootstrap' -AllowNotReady
         [ordered]@{ commands=@([IO.File]::ReadAllLines($env:BOE_PROMPT_FIXTURE_COMMANDS)) } | ConvertTo-Json -Compress
     }
-    elseif ($Scenario -like 'late-*' -or $Scenario -in @('normal-complete','normal-timeout','consumed-preexisting','consumed-after-dispatch','typed-retry','repair-revisions','source-replaced','callback-replaced','turn-packet-replaced','autostart-binding','consumer-turn','consumer-qte','consumer-repair','consumer-terminal','terminal-busy','terminal-deferral','terminal-close-unconfirmed','ordinary-busy','ordinary-close-unconfirmed','qte-idle','connected-pipe','connected-held-pipe','launcher-lost-response')) {
+    elseif ($Scenario -like 'late-*' -or $Scenario -in @('normal-complete','normal-timeout','consumed-preexisting','consumed-after-dispatch','typed-retry','repair-revisions','source-replaced','callback-replaced','turn-packet-replaced','autostart-binding','consumer-turn','consumer-qte','consumer-repair','consumer-terminal','terminal-busy','terminal-deferral','terminal-close-unconfirmed','ordinary-busy','ordinary-close-unconfirmed','bridge-disabled-during-dispatch','qte-idle','connected-pipe','connected-held-pipe','launcher-lost-response')) {
         $BridgeControlScript = Join-Path $fixtureRoot 'controlled-launcher.ps1'
         $GameSessionPath = $fixtureRoot
         $env:BOE_PROMPT_FIXTURE_COMMANDS = Join-Path $fixtureRoot 'commands.txt'
@@ -124,6 +124,13 @@ if ($env:BOE_PROMPT_FIXTURE_SCENARIO -in @('source-replaced','callback-replaced'
 operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindingId; contentHash=([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("1`n"+[string]$payload.text)))); disposition=$d; reason=$r; phase='terminal' } } | ConvertTo-Json -Compress
 '@ | Set-Content -LiteralPath $BridgeControlScript
         function Ensure-GmBridgeStarted { $script:FixtureStarted=$true }
+        if ($Scenario -eq 'bridge-disabled-during-dispatch') {
+            $script:FixtureBridgeConfigReads=0
+            function Get-GameConfig {
+                $script:FixtureBridgeConfigReads++
+                [pscustomobject]@{GmBridgeEnabled=($script:FixtureBridgeConfigReads -eq 1);GmBridgeBackend='OwnedTerminal'}
+            }
+        }
         if ($Scenario -eq 'autostart-binding') {
             function Get-GmBridgeStatus { if ($script:FixtureStarted) { [pscustomobject]@{ready=$true; inputBindingId='started-binding'} } }
         }

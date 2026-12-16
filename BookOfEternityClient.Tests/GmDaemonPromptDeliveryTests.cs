@@ -29,9 +29,17 @@ public sealed class GmDaemonPromptDeliveryTests
     [InlineData("terminal-close-unconfirmed")]
     [InlineData("ordinary-busy")]
     [InlineData("ordinary-close-unconfirmed")]
+    [InlineData("bridge-disabled-during-dispatch")]
     public async Task ProvenBusy_RetriesIdenticalFrozenOperation(string scenario) => await Run(scenario, result =>
     {
         var commands = result.GetProperty("commands").EnumerateArray().ToArray();
+        if (scenario == "bridge-disabled-during-dispatch")
+        {
+            Assert.Empty(commands);
+            Assert.Equal("bridge-not-written", result.GetProperty("status").GetString());
+            Assert.Equal(0, result.GetProperty("readyFiles").GetInt32());
+            return;
+        }
         if (scenario == "ordinary-close-unconfirmed")
         {
             Assert.Equal("Controlled original consumer close unconfirmed.", result.GetProperty("terminalCloseFailure").GetString());
