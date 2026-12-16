@@ -117,3 +117,28 @@ pre-connect budgets from #1592 (3s participating / 15s Load) are unchanged, as
 are post-send IPC deadlines and the existing serialized IPC restart lifecycle.
 No merge, issue closure, or hosted build was performed. Raw diagnostics remain
 local.
+
+## Follow-up: three pre-send contention reproductions (WIP, 2026-12-16)
+
+Continue #1593 atop verified 748f3cb0. Sequence:
+1. Original Main stage: the actual publisher paused at Staged; the participating
+   client refused immediately and Load poisoned its live reservation before
+   reading the endpoint. Recognize only an exclusively held exact metadata
+   staging leaf, outside retained Main or physical access; wait on that leaf
+   then repeat strict original admission. Unowned/invalid/orphaned evidence is
+   not a success. Any Load failure before frame attempt stays Refused, never
+   claiming a successful stop or bypassing immutable identity validation.
+2. Status: the native constructor wait was cut off at 3 s in Main and 15 s in
+   Load with the publisher still alive. Use cancellable pre-send waiting with
+   separate unchanged IPC budgets and fresh original owner checks after the
+   wait. Bound only original handshake/close, not harmless sharing.
+3. Ordinary dispatch: confirmed zero-write busy budget currently produces a
+   correlated terminal error. Defer that exact case with the existing frozen
+   prompt operation and fresh pending source; never repeat after uncertainty
+   or unconfirmed close. Retain true post-send terminal expiry.
+
+Checks use deterministic existing holder/frozen-delivery fixtures, then select
+affected Linux categories. Do not cache owner, generation or authorization:
+fresh checks after every actual wait and immediately before IPC. Probe the
+exact leaf only whilst busy, avoiding repeated whole namespace traversal.
+No hosted CI, merge, raw publication or Windows qualification.
