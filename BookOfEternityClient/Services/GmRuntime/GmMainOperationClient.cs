@@ -20,13 +20,15 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
     internal MainOperationClose? TerminalClose {get;private set;}
     internal bool CloseObserved=>_closedReply.Task.IsCompletedSuccessfully;
     private GmMainOperationClient(Stream pipe,MainOperationReader reader,MainOperationReply grant,string? nonce){_pipe=pipe;_reader=reader;_grant=grant;_diagnosticNonce=nonce;}
-    internal static async Task<GmMainOperationClient> OpenAsync(FileSystemManager files,CancellationToken token,GmSessionRunIdentity? originalExpectation=null)
+    internal static async Task<GmMainOperationClient> OpenAsync(FileSystemManager files,CancellationToken token,GmSessionRunIdentity? originalExpectation=null,bool allowPreSendWait=true)
     {
         var diagnosticNonce=MainOperationFailureDiagnostic.ReadNonce();
         var handshake="read-record";MainOperationReply? observedGrant=null;
         GmSessionRunRecord expected;
         try {
-            var bytes=await GmSessionRunPersistence.ReadBeforeSendAsync(files.BasePath,token)??throw GmSessionRunPersistence.Invalid();
+            var bytes=(allowPreSendWait
+                ? await GmSessionRunPersistence.ReadBeforeSendAsync(files.BasePath,token)
+                : GmSessionRunPersistence.Read(files.BasePath))??throw GmSessionRunPersistence.Invalid();
             expected=GmSessionRunRecordCodec.Decode(bytes);
             if(originalExpectation!=null && !GmSessionRunValidation.IdentityMatches(originalExpectation,expected.Identity))throw GmSessionRunPersistence.Invalid();
             if(expected.Disposition!=GmSessionRunDisposition.Running)throw GmSessionRunPersistence.Invalid();

@@ -161,12 +161,15 @@ public partial class FileSystemManager
                 await GmSessionRunPersistence.WaitForMetadataPublicationAsync(_files.BasePath,busy,token);
                 goto RetryBeforeAdmission;
             }
-            if(observed!=null && GmSessionRunRecordCodec.Decode(observed).Disposition!=GmSessionRunDisposition.Stopped) {
+            var runRecord=observed==null?null:GmSessionRunRecordCodec.Decode(observed);
+            if(runRecord!=null && runRecord.Disposition!=GmSessionRunDisposition.Stopped) {
                 if(browserOriginal!=null && browserOriginal.ActiveIdentity==null)throw BrowserOriginalMainCondition.Invalid();
                 if(!_participating || closing)throw GmSessionRunPersistence.Invalid();
                 if(OperatingSystem.IsWindows())_files.RequireAbsentMainWorkerInventory();
                 var knownWorkers=!OperatingSystem.IsWindows() && _files.HasKnownMainWorkerInventory();
-                var remote=await GmMainOperationClient.OpenAsync(_files,token,browserOriginal?.ActiveIdentity);
+                var originalIdentity=browserOriginal?.ActiveIdentity??runRecord.Identity;
+                var remote=await GmMainOperationClient.OpenAsync(_files,token,originalIdentity,
+                    allowPreSendWait:!deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission());
                 _access=new(this,null,null,remote,workerObservationRequired:knownWorkers);_retainedRemote=remote;_ownsRemote=true;WasRemote=true;return;
             }
             var mainOwnerContended = _files._hooks?.MainOwnerLockContendedAsync;

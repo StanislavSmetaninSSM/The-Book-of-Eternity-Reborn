@@ -41,7 +41,10 @@ internal sealed class GmSessionRunPersistence
     /// The complete bounded record bytes, or <see langword="null"/> when the admitted run namespace is absent.
     /// Invalid namespace contents and metadata read failures propagate.
     /// </returns>
-    internal static byte[]? Read(string root,string? ownStage=null,AdmissionDirectoryObservations? observations=null)
+    internal static byte[]? Read(string root,string? ownStage=null,AdmissionDirectoryObservations? observations=null) =>
+        ReadCore(root,ownStage,observations,allowReselection:true);
+
+    private static byte[]? ReadCore(string root,string? ownStage,AdmissionDirectoryObservations? observations,bool allowReselection)
     {
         // Join tolerates null so construction retains the original invalid-root refusal before target admission.
         var dir=Path.Join(root,".boe_runtime","gm-runs");
@@ -64,9 +67,12 @@ internal sealed class GmSessionRunPersistence
             // A staging name is not evidence of authority. Only an exact
             // exclusive-open conflict, with the original root guard also held,
             // can be offered as a short read-only wait to pre-admission callers.
-            if(ProbeExclusiveOpen(scope,foreign)==ExclusiveOpen.Busy &&
+            var open=ProbeExclusiveOpen(scope,foreign);
+            if(open==ExclusiveOpen.Busy &&
                 ProbeExclusiveOpen(scope,Path.Combine(root,".boe_runtime","locks","gm-main-owner.lock"))==ExclusiveOpen.Busy)
                 throw new MetadataPublicationBusy(foreign);
+            if(open==ExclusiveOpen.Missing && allowReselection)
+                return ReadCore(root,null,null,allowReselection:false);
             throw Invalid();
         }
         return ReadBounded(scope,main,observations);
@@ -82,15 +88,14 @@ internal sealed class GmSessionRunPersistence
     private static ExclusiveOpen ProbeExclusiveOpen(TrustedLocalFileScope scope,string path)
     {
         var admitted=scope.ValidateFile(path);
-        try
-        {
-            using var stream=new FileStream(admitted,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,1);
-            return ExclusiveOpen.Available;
-        }
+        FileStream stream;
+        try { stream=new FileStream(admitted,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,1); }
         catch(FileNotFoundException) { return ExclusiveOpen.Missing; }
         catch(DirectoryNotFoundException) { return ExclusiveOpen.Missing; }
         catch(IOException failure) when(FileSystemManager.IsSupportedConstructorSharingFailure(failure))
         { return ExclusiveOpen.Busy; }
+        stream.Dispose();
+        return ExclusiveOpen.Available;
     }
 
     internal sealed class MetadataPublicationBusy : IOException
