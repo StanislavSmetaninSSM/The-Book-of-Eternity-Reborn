@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-bridge-status-prewrite-contention-data",
+      "reason": "Exact status sharing, retry controls, cancellation and Load pre-send outcome.",
+      "contracts": ["No diagnostic recovery, publication, or root poisoning before a stop frame; no retry of malformed or post-open IO."]
+    },
+    {
+      "category": "portable-terminal-wait-storage-linux",
+      "reason": "Changed diagnostic polling must not block existing Ready and terminal ownership.",
+      "contracts": ["Ready while status remains busy, exact terminal proof and preservation of the configured/deferred timeout hint."]
+    },
+    {
+      "category": "gm-relay-reusable-contract",
+      "reason": "Close waits across true process contention and writes only under the original gate.",
+      "contracts": ["No pre-release close publication, no false ACK, cancellation before effect, immutable response evidence."]
+    },
+    {
+      "category": "gm-relay-transport",
+      "reason": "Real persistent PTY relay must preserve close-versus-execution ordering.",
+      "contracts": ["Reached lock collision, close beats late reservation, already-running child drains, no duplicate execution."]
+    },
+    {
+      "category": "gm-load-stop-faults",
+      "reason": "Existing original Load boundaries remain fail-closed after actual stop IPC.",
+      "contracts": ["Lost original stop reply and post-stop/rebind cancellation do not authorize replay or fresh launch."]
+    }
+  ]
+}

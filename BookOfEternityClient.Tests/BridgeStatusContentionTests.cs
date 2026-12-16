@@ -85,8 +85,10 @@ public sealed class BridgeStatusContentionTests : IDisposable
         Assert.Equal(GmLoadMainState.Refused, later.State);
     }
 
-    [Fact]
-    public async Task BrowserLoadStatusWait_KnownPreSendCancellationLeavesContinuationAvailable()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BrowserLoadStatusWait_KnownPreSendCancellationLeavesContinuationAvailable(bool explicitCancel)
     {
         var files = await SeedAsync();
         // These dependencies belong to post-admission work and must not be reached.
@@ -94,10 +96,14 @@ public sealed class BridgeStatusContentionTests : IDisposable
         using var cancellation = new CancellationTokenSource();
         using (var held = new FileStream(files.ResolvePath(Status), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            var load = menu.LoadSaveAsync(new BrowserLoadSaveRequest("save"), cancelled: cancellation.Token);
+            var operationId = Guid.NewGuid().ToString("N");
+            var load = menu.LoadSaveAsync(new BrowserLoadSaveRequest("save", operationId), cancelled: cancellation.Token);
             Assert.False(load.IsCompleted);
-            cancellation.Cancel();
+            Task<BrowserLoadSaveResultDto>? cancel = null;
+            if (explicitCancel) cancel = menu.CancelLoadAsync(new BrowserLoadCompletionRequest(operationId, null, false));
+            else cancellation.Cancel();
             var result = await load.WaitAsync(TimeSpan.FromSeconds(4));
+            if (cancel != null) Assert.Equal(result, await cancel.WaitAsync(TimeSpan.FromSeconds(4)));
             Assert.Equal(LoadReplacementDisposition.NotLoaded, result.Disposition);
             Assert.Equal(GmLoadMainState.Refused, result.MainSessionState);
             Assert.False(result.Success || result.ContinuationBlocked || result.NeedsFollowUp);

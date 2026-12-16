@@ -38,18 +38,23 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
             return root.Active=new(files,root,id,source,generation);
         }
     }
-    internal async Task StopAsync(CancellationToken token=default)
+    internal async Task StopAsync(CancellationToken token = default, CancellationToken beforeSendCancellation = default)
     {
         _files.RequireLoadIpcOutsideFileScopes();
         var mayHaveSent = false;
-        using var bounded=CancellationTokenSource.CreateLinkedTokenSource(token);bounded.CancelAfter(TimeSpan.FromSeconds(15));
         try {
             var bytes=GmSessionRunPersistence.Read(_files.BasePath);
             var expected=bytes==null?null:GmSessionRunRecordCodec.Decode(bytes);
             if(expected!=null && expected.Disposition is not (GmSessionRunDisposition.Running or GmSessionRunDisposition.Stopped))
                 throw new InvalidOperationException("Original main is not stoppable from this Load.");
             ExpectedGeneration??=expected?.Disposition==GmSessionRunDisposition.Running?expected.Identity.GenerationId:ReadGenerationExpectation();
-            var status=await _files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json", bounded.Token);
+            string? status;
+            using (var statusWait = CancellationTokenSource.CreateLinkedTokenSource(token, beforeSendCancellation))
+            {
+                statusWait.CancelAfter(TimeSpan.FromSeconds(15));
+                status = await _files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json", statusWait.Token);
+            }
+            beforeSendCancellation.ThrowIfCancellationRequested();
             if(string.IsNullOrWhiteSpace(status)) {
                 if(expected?.Disposition==GmSessionRunDisposition.Running)throw new IOException("Original running bridge endpoint is absent.");
                 State=GmLoadMainState.NoActiveSession;_stop=new(true,Id,State);return;
@@ -57,8 +62,15 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
             using var doc=JsonDocument.Parse(status);
             var endpoint=BridgeTransportConnector.DecodeStatus(doc.RootElement);
             var terminal=doc.RootElement.TryGetProperty("terminalRunId",out var run)?run.GetString():null;
-            _pipe=await BridgeTransportConnector.ConnectAsync(endpoint,bounded.Token);_reader=new(_pipe);
+            // Give the original stop its normal full reply budget after waiting for status.
+            using var bounded=CancellationTokenSource.CreateLinkedTokenSource(token);bounded.CancelAfter(TimeSpan.FromSeconds(15));
+            using (var connect = CancellationTokenSource.CreateLinkedTokenSource(bounded.Token, beforeSendCancellation))
+                _pipe=await BridgeTransportConnector.ConnectAsync(endpoint,connect.Token);
+            _reader=new(_pipe);
             bounded.Token.ThrowIfCancellationRequested();
+            beforeSendCancellation.ThrowIfCancellationRequested();
+            // From here the original frame may commit. Explicit UI cancellation no
+            // longer cancels its receipt; caller/transport uncertainty still applies.
             mayHaveSent = true;
             await MainOperationReader.WriteAsync(_pipe,new {command="beginLoadSession",operationId=Id,rootKey=_files.BasePath,
                 loadSourceKey=SourceKey,expectedGeneration=ExpectedGeneration,expectedTerminalRunId=terminal,

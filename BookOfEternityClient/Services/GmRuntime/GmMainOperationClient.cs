@@ -31,14 +31,19 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
             if(originalExpectation!=null && !GmSessionRunValidation.IdentityMatches(originalExpectation,expected.Identity))throw GmSessionRunPersistence.Invalid();
             if(expected.Disposition!=GmSessionRunDisposition.Running)throw GmSessionRunPersistence.Invalid();
         } catch(Exception failure){failure.Data["ParticipatingAdmissionPhase"]="read-record";MainOperationFailureDiagnostic.Report(diagnosticNonce,"read-record",null,failure,owner:originalExpectation);throw;}
-        using var bounded=CancellationTokenSource.CreateLinkedTokenSource(token);bounded.CancelAfter(TimeSpan.FromSeconds(3));
         string status;
-        try {status=await files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json", bounded.Token)??throw GmSessionRunPersistence.Invalid();}
+        try {
+            using var statusWait = CancellationTokenSource.CreateLinkedTokenSource(token);
+            statusWait.CancelAfter(TimeSpan.FromSeconds(3));
+            status=await files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json", statusWait.Token)??throw GmSessionRunPersistence.Invalid();
+        }
         catch(Exception failure){failure.Data["ParticipatingAdmissionPhase"]="read-endpoint";MainOperationFailureDiagnostic.Report(diagnosticNonce,"read-endpoint",null,failure,owner:expected.Identity);throw;}
         using var doc=JsonDocument.Parse(status);
         var endpoint=BridgeTransportConnector.DecodeStatus(doc.RootElement);
         Stream? pipe=null;
         try {
+            // A wait before opening the IPC connection must not consume its reply budget.
+            using var bounded=CancellationTokenSource.CreateLinkedTokenSource(token);bounded.CancelAfter(TimeSpan.FromSeconds(3));
             handshake="connect";pipe=await BridgeTransportConnector.ConnectAsync(endpoint,bounded.Token);var reader=new MainOperationReader(pipe);var operation=Guid.NewGuid().ToString("N");
             handshake="begin-write";await MainOperationReader.WriteAsync(pipe,new{command="beginMainOperation",rootKey=files.BasePath,operationId=operation,expectedMainIdentity=originalExpectation??expected.Identity},bounded.Token);
             handshake="grant-read";var grant=await reader.ReadAsync<MainOperationReply>(bounded.Token)??throw GmSessionRunPersistence.Invalid();

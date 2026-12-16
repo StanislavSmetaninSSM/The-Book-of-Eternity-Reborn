@@ -9,6 +9,8 @@ public sealed partial class LocalWebUiMainMenuService
     {
         internal readonly string Id=id;
         internal readonly object Gate=new();
+        internal readonly CancellationTokenSource BeforeStopFrame = new();
+        internal bool StopFrameCancellationDisposed;
         internal readonly TaskCompletionSource<BrowserLoadSaveResultDto> Ready=new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource<bool> Applied=new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal Task<BrowserLoadSaveResultDto> Execution=null!;
@@ -40,7 +42,7 @@ public sealed partial class LocalWebUiMainMenuService
         try {
             original=GmLoadSessionOperation.Reserve(_fs,operation.Id,request.SaveId??"missing-selection",request.ExpectedGeneration);
             using var cancelRegistration=cancelled.Register(()=>CancelOriginal(operation));
-            await original.StopAsync(cancelled); // no client filesystem lease during stop/IPC
+            await original.StopAsync(cancelled, operation.BeforeStopFrame.Token); // no client filesystem lease during stop/IPC
             var applied=false;
             using(var admission=_fs.BeginMainAdmission()) {
                 await admission.AcquireAsync(quiescentOnly:true);
@@ -85,6 +87,11 @@ public sealed partial class LocalWebUiMainMenuService
                 try {await original.FinishAsync(false,false,result.EstablishedGeneration);}catch {result=result with{MainSessionState=GmLoadMainState.Uncertain};}
         } finally {
             if(original!=null)await original.DisposeAsync();
+            lock (operation.Gate)
+            {
+                operation.StopFrameCancellationDisposed = true;
+                operation.BeforeStopFrame.Dispose();
+            }
             operation.Retained=result;operation.Ready.TrySetResult(result);
             lock(_loadGate)if(ReferenceEquals(_browserLoad,operation))_browserLoad=null;
         }
@@ -117,6 +124,7 @@ public sealed partial class LocalWebUiMainMenuService
         lock(operation.Gate) {
             if(operation.Restarting)return; // accepted restart decision cannot be replaced by a stale callback
             operation.Cancelled=true;operation.Applied.TrySetResult(false);
+            if (!operation.StopFrameCancellationDisposed) operation.BeforeStopFrame.Cancel();
         }
     }
     private static BrowserLoadSaveResultDto LoadRefusal(string id,string error)=>new(false,error,"",null,

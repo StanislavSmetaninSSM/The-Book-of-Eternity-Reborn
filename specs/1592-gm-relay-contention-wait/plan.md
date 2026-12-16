@@ -4,8 +4,11 @@ Base: #1591 at 65b579201701985a1849591cc9937daa35826ae6.
 The diagnostic status reader retries only the actual FileStream constructor's
 supported sharing error. Fresh path admission on each attempt; no retained lease
 and no retry of reading, format validation, admission protocol or publication.
-Propagate IPC caller cancellation and cover acquisition with the existing 3s/15s
-operation budgets. Cancellation before the first Load frame is a known refusal. Game-only timeout/health hints skip an exact busy
+Propagate IPC caller cancellation and give status acquisition its own 3s/15s
+participating/Load deadlines without spending the subsequent original IPC
+deadline. Cancellation before the first Load frame is a known refusal, not a
+blocked continuation. Explicit browser cancellation cancels pre-send waiting
+without cancelling the receipt of an already-started stop. Game-only timeout/health hints skip an exact busy
 open and let the authoritative Ready/deadline loop proceed. Retry an explicitly
 busy startup timeout hint on later ticks, after checking Ready; truly absent
 or invalid hints retain the configured fallback. The relay queue waits on the same gate
