@@ -73,6 +73,21 @@ public sealed class BrowserAcceptedHistoryScanTests
         Assert.Equal(file.SourceLength, file.Consumed);
     }
 
+    [Fact]
+    public void RetainedChapterPrefix_ReadsPhysicalExtentAndRejectsBadHashOrGrowth()
+    {
+        var original = Older + "\r\n";
+        var bytes = Encoding.UTF8.GetBytes(original + "unwitnessed tail need not be JSON");
+        using var valid = new ShortReadStream(bytes, 7);
+        Assert.True(BrowserAcceptedHistoryScan.VerifyPrefix(valid, bytes.LongLength, Prefix(original)));
+        Assert.Equal(bytes.LongLength, valid.Consumed);
+        using var badHash = new ShortReadStream(bytes, 4);
+        Assert.False(BrowserAcceptedHistoryScan.VerifyPrefix(badHash, bytes.LongLength,
+            Prefix(original) with { Sha256 = new string('0', 64) }));
+        using var grew = new ShortReadStream(bytes, 3);
+        Assert.False(BrowserAcceptedHistoryScan.VerifyPrefix(grew, bytes.LongLength - 1, Prefix(original)));
+    }
+
     private static bool Verify(Stream source, long length, BrowserAcceptedHistoryScan.Prefix old,
         BrowserAcceptedHistoryScan.Prefix accepted, string row) =>
         BrowserAcceptedHistoryScan.VerifyStory(source, length, old, accepted, row, "action", "current", "Лада", 2);

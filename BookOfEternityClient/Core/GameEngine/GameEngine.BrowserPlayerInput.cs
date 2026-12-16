@@ -533,7 +533,7 @@ public partial class GameEngine
     }
 
     private static BrowserAcceptedHistoryScan.Prefix ReadAcceptedBrowserHistoryPrefix(JsonNode witness) =>
-        new(witness["bytes"]!.GetValue<long>(), witness["hash"]?.GetValue<string>() ?? "");
+        new(witness["bytes"]!.GetValue<int>(), witness["hash"]?.GetValue<string>() ?? "");
 
     private static async Task ValidateAcceptedBrowserRecordCoreAsync(PendingPlayerActionService.State state,
         PendingTurnSnapshotManifest manifest,Func<string,Task<byte[]?>> read,Func<string,bool> exists,string[] physicalInventory,

@@ -352,8 +352,16 @@ public partial class FileSystemManager
         Func<Stream, long, bool> verify)
     {
         EnsureValidCanonicalWriteLease(lease);
-        if (!CanProjectOrdinaryTrackedComparison || lease.BrowserLocalAccess is not null ||
-            !UsesTrustedLocalWriter(lease, relativePath))
+        // Immediate native/browser finalization still owns its original scope.
+        // Only its already published accepted cleanup may project the existing
+        // ordinary reader; preparing, processing and other scoped DATA cannot.
+        var original = CurrentBrowserOriginalScope();
+        var acceptedCleanup = original is { Cleanup: true, ExpectedState.Phase: "accepted" };
+        if (acceptedCleanup) original!.ValidateOwner(lease.MainAdmission);
+        var canProject = CanProjectOrdinaryTrackedComparison ||
+            acceptedCleanup && _validationReadSet.Value is null && _sourceDataOperation.Value is null &&
+            _gameStateDataReadLease.Value is null;
+        if (!canProject || lease.BrowserLocalAccess is not null || !UsesTrustedLocalWriter(lease, relativePath))
         {
             var bytes = await ReadFileBytesAsync(lease, relativePath);
             if (bytes is null) return null;
@@ -371,6 +379,7 @@ public partial class FileSystemManager
                 owner.CompleteOrdinaryRead(scope, path, expectedPath, batch);
                 return Task.FromResult((new BrowserHistoryInspection(matches), stream.Position));
             });
+        if (acceptedCleanup) original!.ValidateOwner(lease.MainAdmission);
         return projection?.Matches;
     }
 

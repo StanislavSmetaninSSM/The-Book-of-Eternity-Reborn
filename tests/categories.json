@@ -29029,6 +29029,7 @@
         {
           "project": "integration",
           "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserInput_ActiveAcceptedCleanupUsesPhysicalHistoryStream",
             "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserInput_AcceptedRecordReentryOnlyDequeuesOriginalSlotAndKeepsHistory",
             "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserInput_CompetingRequestAfterSelectionCannotBeOverwrittenByClaim",
             "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserInput_DamagedAcceptedRecordRefusesAndPreservesAllRemainingEvidence",

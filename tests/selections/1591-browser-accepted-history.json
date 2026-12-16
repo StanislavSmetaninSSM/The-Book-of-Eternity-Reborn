@@ -4,17 +4,37 @@
     {
       "category": "browser-accepted-history-stream",
       "reason": "Typed exact-byte sequential scanner and corruption controls.",
-      "contracts": ["Both prefix hashes, exact boundary row, strict JSON and one matching action; short reads and length changes."]
+      "contracts": [
+        "Both prefix hashes, exact boundary row, strict JSON and one matching action; short reads and length changes."
+      ]
     },
     {
       "category": "c5-accepted-terminal-cleanup-order",
       "reason": "Warm accepted-receipt cleanup and existing protected artifact negatives.",
-      "contracts": ["Only the original receipt can be dequeued; changed or unowned artifacts block cleanup."]
+      "contracts": [
+        "Only the original receipt can be dequeued; changed or unowned artifacts block cleanup."
+      ]
     },
     {
       "category": "browser-player-input-recovery",
-      "reason": "Existing original receipt reentry, cold classification and damaged evidence controls.",
-      "contracts": ["Warm and cold owner routes preserve original artifact and publication authority and never replay a turn."]
+      "reason": "Warm receipt reentry, protected published evidence and exact accepted-owner physical stream.",
+      "contracts": [
+        "Warm and cold owner routes preserve original artifact and publication authority and never replay a turn."
+      ]
+    },
+    {
+      "category": "browser-original-phase-refusal",
+      "reason": "Separate-process cold owner and protected terminal/recovery positions.",
+      "contracts": [
+        "Original pending slot only; unchanged refusal and no replay."
+      ]
+    },
+    {
+      "category": "c5-original-browser-story-inventory",
+      "reason": "Exact raw story path spellings in signed and completed receipt routes.",
+      "contracts": [
+        "Case aliases and substituted inventory must fail closed."
+      ]
     }
   ]
 }

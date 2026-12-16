@@ -508,7 +508,28 @@ public sealed partial class GameEngineTurnLifecycleTests
         });
     }
 
-    private async Task PrepareAcceptedBrowserRecordAsync()
+    [Fact]
+    public async Task BrowserInput_ActiveAcceptedCleanupUsesPhysicalHistoryStream()
+    {
+        await PrepareAcceptedBrowserRecordAsync(async story =>
+        {
+            Assert.True(_fs.HasBrowserOriginalOperation);
+            await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
+            int inspected = 0;
+            var verified = await _fs.InspectAcceptedBrowserHistoryAsync(lease, story.Path, (source, length) =>
+            {
+                Assert.IsType<FileStream>(source);
+                Assert.Equal((long)story.PrefixBytes, length);
+                inspected++;
+                return BrowserAcceptedHistoryScan.VerifyPrefix(source, length,
+                    new BrowserAcceptedHistoryScan.Prefix(story.PrefixBytes, story.PrefixHash));
+            });
+            Assert.True(verified);
+            Assert.Equal(1, inspected);
+        });
+    }
+
+    private async Task PrepareAcceptedBrowserRecordAsync(Func<PendingPlayerActionService.StoryProof, Task>? observeOwned = null)
     {
         var (engine, staged) = await PrepareBrowserInputStagingAsync();
         await SessionOperationContext.RunParticipatingExpectedSessionAsync(_fs, staged.Binding.Generation, async () =>
@@ -523,6 +544,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             _fs.DeleteFile("input/turn_request.json");
             await InvokePrivateTaskAsync(engine, "CleanupPendingTurnSnapshotAsync");
             await InvokePrivateTaskAsync(engine, "FinishAcceptedBrowserActionAsync", staged, story);
+            if (observeOwned is not null) await observeOwned(story);
             return true;
         });
     }
