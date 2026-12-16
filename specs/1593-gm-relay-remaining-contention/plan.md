@@ -142,3 +142,43 @@ affected Linux categories. Do not cache owner, generation or authorization:
 fresh checks after every actual wait and immediately before IPC. Probe the
 exact leaf only whilst busy, avoiding repeated whole namespace traversal.
 No hosted CI, merge, raw publication or Windows qualification.
+
+### Follow-up verification, 2026-12-16
+
+Implementation tree: `e5280e0fe6ca3fd291e35d56cd6276969f0e9bb8` /
+`a3fd7f36b2f736cd33e98d152cccdf9809dd3393`, verified from a clean GitHub
+checkout. Source review accepted the final no-frame boundaries and route guard.
+No raw test logs or temporary peers are committed.
+
+- Metadata and Load. The three new Load regression cases originally failed;
+  live stage wait/release, cancellation and strict orphan refusal now keep a
+  new original reservation available. A missing namespace after a witnessed
+  stage refuses rather than becoming NoActiveSession. Known pre-frame
+  refusal does not retain a browser/console continuation block or imply the
+  bridge stopped. After first frame, original decisions and close rules hold.
+- Status and helper admission. Actual held status on Linux survived the old
+  3/15-second application pre-connect budgets. The default and dedicated
+  PowerShell entry points each stayed pending 11.6 s with no connection on
+  the actual Linux FIFO, then one begin/activate/close passed against a
+  controlled peer using the exact original owner and close identity. Separate
+  Linux SIGINT fixture cancelled pre-frame, while the original writer still
+  held status. The peer tests do not qualify a newly accepted game turn.
+  Progress frames are informational, emitted at most once per second, and
+  neither grant a lease nor extend admitted command/reply deadlines.
+- Ordinary dispatch. Exact terminal not-written busy no longer publishes
+  false terminal/error evidence. A confirmed top-level close permits the
+  unchanged source to retry the identical frozen operation; an unconfirmed
+  close quarantines only that exact source. Its independent successor runs;
+  the old request is still not replayed. Proven zero-write retry performs
+  lesson preparation once, with fresh input/owner checks. Route changes
+  cannot cross to clipboard or discard known delivery, and genuine
+  post-submission timeouts still apply.
+
+Official Linux verification: fresh Unit and Integration builds both had zero
+errors. Between the build's source checkpoint and the verified tree, the only
+changed file was the PowerShell daemon script loaded at test runtime. The
+bounded selection `tests/selections/1593-pre-send-followup.json` passed
+106/106 across eight descriptors (3m 12.829s, no skips, duplicate test IDs,
+timeouts, or outstanding owned cleanup). Windows native execution, a new
+end-to-end player turn, and attribution of the earlier browser FileNotFound
+are not claimed. No merge, issue closure, or hosted CI dispatch.
