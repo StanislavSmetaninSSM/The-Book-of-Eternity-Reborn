@@ -6725,6 +6725,8 @@ function Process-TerminalProtocolFailureRequestCore {
         $pendingSnapshot = Read-GmPromptPending -Path $FailurePath
         $fileInfo = [pscustomobject]@{LastWriteTimeUtc=$pendingSnapshot.LastWriteTimeUtc}
         if ($fileInfo.LastWriteTimeUtc -le $script:LastTerminalProtocolFailureWrite) { return }
+        $previousFailureWrite = $script:LastTerminalProtocolFailureWrite
+        # Claim before dispatch so an uncertain effect cannot be replayed.
         $script:LastTerminalProtocolFailureWrite = $fileInfo.LastWriteTimeUtc
         $failure = $pendingSnapshot.Request
         $turnNumber = if ($failure.turnNumber) { [int]$failure.turnNumber } else { -1 }
@@ -6771,7 +6773,18 @@ function Process-TerminalProtocolFailureRequestCore {
 
         $null = Write-GmExperienceLessons
 
-        $dispatchDiagnostics = Dispatch-WithRetry -Message $message -PendingPath $FailurePath -ExpectedSourceHash $pendingSnapshot.Hash -OperationKind terminal-repair -ReturnDetails
+        $dispatchMaxWaitSeconds = if ($TurnTimeout -gt 0 -and $TurnTimeout -lt $script:BridgeDispatchMaxWaitSeconds) { $TurnTimeout } else { $script:BridgeDispatchMaxWaitSeconds }
+        $dispatchDiagnostics = Dispatch-WithRetry -Message $message -PendingPath $FailurePath -ExpectedSourceHash $pendingSnapshot.Hash -OperationKind terminal-repair -ReturnDetails -MaxWaitSeconds $dispatchMaxWaitSeconds
+        if ($dispatchDiagnostics.Status -eq 'bridge-dispatch-timeout' -and
+            $dispatchDiagnostics.PromptDelivery.disposition -eq 'not-written' -and
+            $dispatchDiagnostics.PromptDelivery.reason -in @('busy','not-ready')) {
+            # Dispatch-WithRetry has verified the identity and confirmed zero writes.
+            # Let the next daemon tick recheck the file and reuse the frozen operation.
+            if ($script:LastTerminalProtocolFailureWrite -eq $fileInfo.LastWriteTimeUtc) {
+                $script:LastTerminalProtocolFailureWrite = $previousFailureWrite
+            }
+            return
+        }
         if (Test-GmPromptDispatchPaused $dispatchDiagnostics) { return }
         Write-GmTrajectoryRecord `
             -Kind "terminal" `
