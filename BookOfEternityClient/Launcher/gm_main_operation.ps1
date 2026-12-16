@@ -536,6 +536,23 @@ function Write-GmCanonicalText {
     $text = (@($Value) -join [Environment]::NewLine) + [Environment]::NewLine
     Invoke-GmCanonicalControl $SessionPath $(if($Append){'append'}else{'write'}) $Path ([Text.UTF8Encoding]::new($false).GetBytes($text))
 }
+function Write-GmActiveDaemonStatus {
+    param([string]$Json)
+    $context = $global:BoeMainOperationContext
+    if (!$context -or $context.closed -or $context.lost) { throw 'Active daemon status requires its original participating scope.' }
+    $command = @{action='write-active-daemon-status';path='game_state/control/gm_daemon_status.json'
+        bytes=[Convert]::ToBase64String([Text.UTF8Encoding]::new($false).GetBytes($Json + [Environment]::NewLine))}
+    $reply = Send-GmOperationCommand $context $command
+    if ($reply.ok -isnot [bool] -or !$reply.ok -or $reply.daemonStatusDeferred -isnot [bool] -or
+        $reply.blockedByPriorUncertainty -isnot [bool] -or $reply.blockedByPriorUncertainty -or
+        $reply.cleanupPending -isnot [bool] -or $reply.cleanupPending -or
+        $reply.commandFollowUpRequired -isnot [bool] -or $reply.commandFollowUpRequired) {
+        throw 'Active daemon diagnostic result is not confirmed.'
+    }
+    if ($reply.daemonStatusDeferred -and $null -eq $reply.publicationDisposition) { return $false }
+    if (!$reply.daemonStatusDeferred -and $reply.publicationDisposition -ceq 'Committed') { return $true }
+    throw 'Active daemon diagnostic result is inconsistent.'
+}
 function Remove-GmCanonicalFile {
     param([string]$SessionPath,[string]$Path)
     Invoke-GmCanonicalControl $SessionPath 'delete' $Path $null

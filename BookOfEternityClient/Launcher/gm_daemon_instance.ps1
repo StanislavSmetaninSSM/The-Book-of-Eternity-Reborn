@@ -28,7 +28,7 @@ function Start-LinuxGmDaemonInstance {
 }
 
 function Write-LinuxGmDaemonStatus {
-    param($Payload,[string]$IdleGeneration)
+    param($Payload,[string]$IdleGeneration,[switch]$OptionalActive)
     $script:LinuxDaemonGuard.Validate()
     $Payload.daemonGuardVersion = 1
     $Payload.daemonGuardOwnerId = $script:LinuxDaemonGuard.OwnerId
@@ -36,6 +36,17 @@ function Write-LinuxGmDaemonStatus {
     $json = $Payload | ConvertTo-Json -Depth 12
     if ($IdleGeneration) {
         return $script:LinuxDaemonGuard.TryRefreshRunningStatus($json, $IdleGeneration)
+    }
+    if ($OptionalActive) {
+        if ($Payload.status -cnotin @('running','processing')) { throw 'Only active daemon diagnostics may defer.' }
+        $result = Invoke-GmParticipatingConsumer $GameSessionPath {
+            if (!(Write-GmActiveDaemonStatus $json)) { return $false }
+            $observed = Get-GmDaemonText $DaemonStatusFile
+            if ($observed -cne ($json + [Environment]::NewLine)) { throw 'Guarded daemon status publication readback is not exact.' }
+            return $true
+        }
+        $script:LinuxDaemonGuard.Validate()
+        return $result
     }
     Write-GmCanonicalText -SessionPath $GameSessionPath -Path $DaemonStatusFile -Value $json
     $observed = Get-GmDaemonText $DaemonStatusFile

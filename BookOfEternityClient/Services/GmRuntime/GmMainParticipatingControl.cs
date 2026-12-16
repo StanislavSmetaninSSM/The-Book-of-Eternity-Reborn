@@ -211,6 +211,13 @@ internal static partial class GmMainParticipatingControl
             case "write":
                 result.Publication = await files.PublishOrdinaryFileWithOutcomeAsync(lease, path, Convert.FromBase64String(command.Bytes ?? throw new InvalidDataException()));
                 break;
+            case "write-active-daemon-status" when OperatingSystem.IsLinux() && path == FileSystemManager.DaemonStatusRelativePath:
+                result.Publication = await LinuxDaemonInstanceGuard.PublishActiveDiagnosticAsync(files, lease,
+                    Convert.FromBase64String(command.Bytes ?? throw new InvalidDataException()));
+                result.Fields = new() { ["daemonStatusDeferred"] = result.Publication == null };
+                if (result.Publication is { Disposition: TrustedLocalPublicationDisposition.Committed, Failure: not null } published)
+                    throw new IOException("Committed daemon diagnostic requires journal cleanup.", published.Failure);
+                break;
             case "append":
                 result.Publication = await files.AppendOrdinaryFileWithOutcomeAsync(lease, path, new System.Text.UTF8Encoding(false, true).GetString(
                     Convert.FromBase64String(command.Bytes ?? throw new InvalidDataException())));

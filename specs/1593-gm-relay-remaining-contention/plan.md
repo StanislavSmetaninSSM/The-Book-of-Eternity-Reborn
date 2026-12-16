@@ -215,3 +215,21 @@ contended leaf/phase; do not rebuild prompts or rescan whole state inside
 waiters. Raw fixtures stay local, no hosted CI or merge. The broad repair
 control had 23 failures of 88 exercised, cause/regression not established;
 the two existing terminal-stall promotion controls passed.
+
+### Repeat audit: daemon status and replacement admission
+
+- Real daemon helper RED: after strict bootstrap, another process holds the
+  exact existing active daemon status file. Running/processing observations
+  must not terminate otherwise valid work. A named optional observation may
+  defer only before any write, with exact ownership and closing receipt;
+  bootstrap, stopped, failure and effect/terminal receipts remain strict.
+- Separate Load replacement checkpoints: before Prepared, hold the documented
+  lifecycle lock; after the original worker is durably Prepared, hold the
+  canonical lock before Running. In each case the exact original finish peer
+  must stay pending past 15 s, no second native launch may occur, and release
+  must allow one fresh Running owner in the committed generation. If blocked
+  before Prepared, still no fresh native process; if blocked at Prepared,
+  still no terminal release or Running until the lock actually becomes free.
+- Wait only on positively classified constructor sharing of the original lock.
+  No reset of native lifecycle deadlines, reissue of the submitted finish,
+  broad IOException suppression, or admission of another original.

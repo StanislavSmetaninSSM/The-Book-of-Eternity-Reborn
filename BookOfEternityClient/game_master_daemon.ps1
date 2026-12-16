@@ -3946,7 +3946,8 @@ function Write-DaemonStatus {
         [string]$Reason = "",
         [Nullable[int]]$CurrentTurnNumber = $null,
         [Nullable[int]]$TurnElapsedSeconds = $null,
-        [string]$IdleGeneration
+        [string]$IdleGeneration,
+        [switch]$ReturnActiveDiagnosticResult
     )
 
     $payload = [ordered]@{
@@ -3983,6 +3984,11 @@ function Write-DaemonStatus {
 
     if ($script:LinuxDaemonGuard) {
         if ($IdleGeneration) { return Write-LinuxGmDaemonStatus $payload -IdleGeneration $IdleGeneration }
+        if ($Status -cin @('running','processing')) {
+            $published = Write-LinuxGmDaemonStatus $payload -OptionalActive
+            if ($ReturnActiveDiagnosticResult) { return $published }
+            return
+        }
         Write-LinuxGmDaemonStatus $payload
         return
     }
@@ -4042,6 +4048,12 @@ function Update-DaemonProcessingHeartbeat {
         return
     }
 
+    if ($script:LinuxDaemonGuard) {
+        if (Write-DaemonStatus -Status 'processing' -Reason 'turn_processing_waiting' -CurrentTurnNumber $TurnNumber -TurnElapsedSeconds $ElapsedSeconds -ReturnActiveDiagnosticResult) {
+            $script:DaemonLastHeartbeatUtc = $nowUtc
+        }
+        return
+    }
     $script:DaemonLastHeartbeatUtc = $nowUtc
     Write-DaemonStatus -Status "processing" -Reason "turn_processing_waiting" -CurrentTurnNumber $TurnNumber -TurnElapsedSeconds $ElapsedSeconds
 }

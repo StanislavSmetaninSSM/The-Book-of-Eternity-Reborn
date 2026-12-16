@@ -468,7 +468,7 @@ public partial class FileSystemManager
     }
 
     private async Task<byte[]?> ReadLocalFileBytesAsyncT607Original(CanonicalWriteLease lease, string relativePath,
-        CancellationToken cancellationToken, FileReadObservation? observation)
+        CancellationToken cancellationToken, FileReadObservation? observation, bool deferDaemonStatusOpen = false)
     {
         VerifyCurrentSessionOperation(lease);
         if (!UsesTrustedLocalWriter(lease, relativePath))
@@ -486,10 +486,13 @@ public partial class FileSystemManager
             EnsureCanonicalPathStillSafe(relativePath, expectedPath);
             scope.ValidateFile(path); // Revalidate after the read boundary hook, before opening.
             FileStream? stream;
+            ExceptionDispatchInfo? statusBusy = null;
             try
             {
-                stream = OpenValidatedOrdinaryFile(scope, path, asynchronous: true);
-                if (stream == null) { observation?.Snapshot(null); return null; }
+                stream = deferDaemonStatusOpen
+                    ? OpenValidatedOrdinaryFile(scope, path, asynchronous: true, out statusBusy,
+                        nullableDataFailure: false, retriesExhausted: false, deferDiagnosticSharing: true)
+                    : OpenValidatedOrdinaryFile(scope, path, asynchronous: true);
             }
             catch (Exception ex) when (IsTransientOrdinaryReadOpenException(ex) && attempt < TransientFileAccessRetryCount)
             {
@@ -497,6 +500,8 @@ public partial class FileSystemManager
                 await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
                 continue;
             }
+            if (statusBusy != null) throw new ActiveDaemonStatusBeforeOpenBusy(statusBusy.SourceException);
+            if (stream == null) { observation?.Snapshot(null); return null; }
             await using (stream)
             {
                 if (_hooks?.AfterCanonicalReadInitialValidationAsync != null)
@@ -508,6 +513,34 @@ public partial class FileSystemManager
                 return snapshot.Content;
             }
         }
+    }
+
+    private sealed class ActiveDaemonStatusBeforeOpenBusy(Exception cause) : IOException("Active daemon status before-image is busy.", cause);
+
+    internal const string DaemonStatusRelativePath = "game_state/control/gm_daemon_status.json";
+
+    // This fixed optional member may decline only before any publication. The
+    // admitted before-image both validates its owner and feeds the ordinary
+    // publisher; its fresh byte/namespace checks at publication still apply.
+    internal async Task<TrustedLocalPublicationOutcome?> TryPublishActiveDaemonStatusAsync(
+        CanonicalWriteLease lease, byte[] desired, Action<byte[]?> validateBefore)
+    {
+        using var validationMutation = BeginValidationMutation(lease);
+        EnsureWorkerGeneralMutationAllowed(lease);
+        lease.EnsureNoPendingLocalDecision();
+        var path = DaemonStatusRelativePath;
+        byte[]? before;
+        try
+        {
+            before = await ReadLocalFileBytesAsyncT607Original(lease, path, default, null, deferDaemonStatusOpen: true);
+        }
+        catch (ActiveDaemonStatusBeforeOpenBusy)
+        {
+            VerifyCurrentSessionOperation(lease);
+            return null;
+        }
+        validateBefore(before);
+        return await PublishLocalFilesAsync(lease, [new(path, before, desired)]);
     }
 
     /// <summary>
