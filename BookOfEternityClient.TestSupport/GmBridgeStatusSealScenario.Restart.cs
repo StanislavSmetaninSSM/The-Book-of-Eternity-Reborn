@@ -17,7 +17,10 @@ internal static partial class GmBridgeStatusSealScenario
         var holdLifecycle = mode == "terminal-main-status-restart-load-lifecycle";
         var holdPrepared = mode == "terminal-main-status-restart-load-prepared";
         var holdReadback = mode == "terminal-main-status-restart-load-readback";
-        var scopedLoadCut = holdLifecycle || holdPrepared || holdReadback;
+        var holdPredecessor = mode == "terminal-main-status-restart-load-predecessor";
+        var beforePrepared = holdLifecycle || holdPredecessor;
+        var holdMainRecord = holdReadback || holdPredecessor;
+        var scopedLoadCut = beforePrepared || holdPrepared || holdReadback;
         var loadMode = mode != "terminal-main-status-restart-public";
         var launch = NeutralTerminalLaunch.Create(package, output);
         var root = Directory.GetParent(launch.Scratch)!.FullName;
@@ -37,31 +40,34 @@ internal static partial class GmBridgeStatusSealScenario
         Task<int>? running = null;
         BridgeHost? host = null;
         FileStream? held = null;
-        GmSessionRunRecord? beforeReadbackHold = null;
+        GmSessionRunRecord? mainRecordBeforeHold = null;
         string? originalRun = null;
         int attempts = 0, rootPid = 0, nativeStarts = 0;
+        int establishedAttemptsDuringReadback = 0, readbackReleased = 0;
         var exit = 1;
         const string archivedSoul = "Сохранённая душа";
         const string soulPath = "game_state/meta/soul_state.json";
+        var mainRecordPath = Path.Combine(root, ".boe_runtime", "gm-runs", "main.json");
 
         GmSessionRunRecord ReadRun() =>
             GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root) ?? throw new IOException("Missing durable main record."));
 
-        void RequireLockedCurrentMainReadback()
+        void RequirePhysicalMainReadRefusal()
         {
             try { _ = ReadRun(); }
             catch (IOException failure) when (FileSystemManager.IsSupportedConstructorSharingFailure(failure)) { return; }
             throw new IOException("Fixture did not physically deny a fresh read of the exact Main record.");
         }
 
-        async Task<string> ReadCurrentPublication(string? runId = null)
+        async Task<string> ReadCurrentPublication(string? runId = null, string? differentFrom = null)
         {
             while (true)
             {
                 token.ThrowIfCancellationRequested();
                 if (running?.IsCompleted != false) throw new IOException("Bridge ended before required status publication.");
                 var diskStatus = await files.ReadDiagnosticStatusAsync(ScopedStatusPath, token);
-                if (diskStatus is not null && (runId is null || ScopedTerminalRun(diskStatus) == runId)) return diskStatus;
+                if (diskStatus is not null && diskStatus != differentFrom &&
+                    (runId is null || ScopedTerminalRun(diskStatus) == runId)) return diskStatus;
                 await Task.Delay(20, token);
             }
         }
@@ -114,25 +120,40 @@ internal static partial class GmBridgeStatusSealScenario
                     AcquirePhysicalHold(files.CanonicalWriteLockPath);
                 }
             };
-            if (holdLifecycle)
+            if (beforePrepared)
                 host.BeforeLoadRestart = () =>
                 {
-                    // Return immediately. It is the public lifecycle file,
-                    // not this hook, that holds the subsequent acquisition.
-                    AcquirePhysicalHold(files.SessionLifecycleLockPath);
+                    if (holdPredecessor)
+                    {
+                        mainRecordBeforeHold = ReadRun();
+                        if (mainRecordBeforeHold.Disposition != GmSessionRunDisposition.Stopped)
+                            throw new IOException("Predecessor hold did not follow the original durable Stopped receipt.");
+                    }
+                    // Return immediately. Only the actual constructor/read
+                    // gate is held, not this fixture callback or the IPC.
+                    AcquirePhysicalHold(holdPredecessor ? mainRecordPath : files.SessionLifecycleLockPath);
                     return Task.CompletedTask;
                 };
             if (holdReadback)
+            {
                 host.BeforeLoadRestartReply = () =>
                 {
-                    beforeReadbackHold = ReadRun();
-                    if (beforeReadbackHold.Disposition != GmSessionRunDisposition.Running)
+                    mainRecordBeforeHold = ReadRun();
+                    if (mainRecordBeforeHold.Disposition != GmSessionRunDisposition.Running)
                         throw new IOException("Main readback hold preceded the authenticated Running record.");
-                    AcquirePhysicalHold(Path.Combine(root, ".boe_runtime", "gm-runs", "main.json"));
-                    // The original typed finish reply is published normally.
-                    // Only the client's physical follow-up read is contended.
+                    AcquirePhysicalHold(mainRecordPath);
+                    // Do not quiet the working publisher to isolate the client.
+                    // Its real subsequent status updates reach the held Main
+                    // metadata concurrently with the original receipt readback.
                     return Task.CompletedTask;
                 };
+                host.BeforeStatusPublication = () =>
+                {
+                    if (lockAcquired.Task.IsCompletedSuccessfully && Volatile.Read(ref readbackReleased) == 0)
+                        Interlocked.Increment(ref establishedAttemptsDuringReadback);
+                    return Task.CompletedTask;
+                };
+            }
             if (scopedLoadCut)
                 host.ObserveMainMetadata = stage =>
                 {
@@ -210,17 +231,17 @@ internal static partial class GmBridgeStatusSealScenario
             if (!scopedLoadCut) await blockedWriteRetried.Task.WaitAsync(token);
             if (holdReadback) await finishReceiptReached.Task.WaitAsync(token);
 
-            var observedAtHold = holdReadback ? beforeReadbackHold! : ReadRun();
+            var observedAtHold = holdMainRecord ? mainRecordBeforeHold! : ReadRun();
             var startsAtHold = Volatile.Read(ref nativeStarts);
             var heldFreshPid = Volatile.Read(ref rootPid);
-            using var physicallyObservedRoot = holdLifecycle ? null : Process.GetProcessById(heldFreshPid);
+            using var physicallyObservedRoot = beforePrepared ? null : Process.GetProcessById(heldFreshPid);
             if (!priorRoot.HasExited)
                 throw new IOException("Previous native owner still lives at the restart hold.");
-            if (holdLifecycle)
+            if (beforePrepared)
             {
                 if (observedAtHold.Identity != priorOwner || observedAtHold.Disposition != GmSessionRunDisposition.Stopped ||
                     startsAtHold != 1 || !durableRestartOrder.IsEmpty)
-                    throw new IOException("Lifecycle hold did not precede fresh Prepared and native construction.");
+                    throw new IOException("Pre-Prepared hold did not precede fresh durable and native construction.");
             }
             else
             {
@@ -235,18 +256,22 @@ internal static partial class GmBridgeStatusSealScenario
             }
             evidence["RecordAtHold"] = observedAtHold;
             evidence["NativeStartsAtHold"] = startsAtHold;
-            if (holdReadback)
+            if (holdMainRecord)
             {
-                RequireLockedCurrentMainReadback();
+                RequirePhysicalMainReadRefusal();
                 evidence["ExactMainReadPhysicallyContended"] = true;
             }
 
-            var remaining = TimeSpan.FromSeconds(loadMode ? 17 : 7) - heldSince.Elapsed;
+            var remaining = TimeSpan.FromSeconds(holdReadback ? 6 : loadMode ? 17 : 7) - heldSince.Elapsed;
             if (remaining > TimeSpan.Zero) await Task.Delay(remaining, token);
             evidence["HoldSeconds"] = heldSince.Elapsed.TotalSeconds;
             evidence["SettledWhileHeld"] = finishing?.IsCompleted == true || publicRestart?.IsCompleted == true;
             GmSessionRunRecord? beforeRelease = null;
-            if (holdReadback) RequireLockedCurrentMainReadback();
+            if (holdMainRecord)
+            {
+                RequirePhysicalMainReadRefusal();
+                if (holdReadback) evidence["EstablishedStatusAttemptsWhileMainHeld"] = Volatile.Read(ref establishedAttemptsDuringReadback);
+            }
             else
             {
                 beforeRelease = ReadRun();
@@ -262,16 +287,19 @@ internal static partial class GmBridgeStatusSealScenario
                 if (blockedStatus is null || ScopedTerminalRun(blockedStatus) != observedAtHold.Identity.RunId ||
                     BridgeTransportConnector.DecodeStatus(blockedStatus) != endpoint || receipts.Count != 2)
                     throw new IOException("Physical readback hold did not retain the one published fresh owner and original receipt.");
+                if (Volatile.Read(ref establishedAttemptsDuringReadback) < 2)
+                    throw new IOException("The established publisher did not return for another real attempt under the held Main record.");
                 evidence["HeldSamePublishedOwnerAndOriginalReceipt"] = true;
             }
-            else if (blockedStatus is not null && ((!holdLifecycle && ScopedTerminalRun(blockedStatus) == observedAtHold.Identity.RunId) ||
+            else if (blockedStatus is not null && ((!beforePrepared && ScopedTerminalRun(blockedStatus) == observedAtHold.Identity.RunId) ||
                 BridgeTransportConnector.DecodeStatus(blockedStatus) != endpoint))
                 throw new IOException("New status was published or transport was replaced under the lock.");
-            if ((!holdReadback && beforeRelease != observedAtHold) || physicallyObservedRoot?.HasExited == true || nativeStarts != startsAtHold ||
-                (holdLifecycle && !durableRestartOrder.IsEmpty) ||
+            if ((!holdMainRecord && beforeRelease != observedAtHold) || physicallyObservedRoot?.HasExited == true || nativeStarts != startsAtHold ||
+                (beforePrepared && !durableRestartOrder.IsEmpty) ||
                 (holdPrepared && !durableRestartOrder.ToArray().SequenceEqual(new[] { observedAtHold })))
                 throw new IOException("Fresh lifecycle or native owner advanced while its exact acquisition remained held.");
             if (!holdReadback) evidence["HeldOriginalCallerAndUnpublishedStatus"] = true;
+            Volatile.Write(ref readbackReleased, 1);
             held!.Dispose();
             held = null;
 
@@ -282,7 +310,7 @@ internal static partial class GmBridgeStatusSealScenario
             if (fresh.Disposition != GmSessionRunDisposition.Running || fresh.Identity.RunId == priorOwner.RunId ||
                 fresh.Identity.Epoch != priorOwner.Epoch + 1 || fresh.Identity.GenerationId != expectedGeneration ||
                 fresh.Identity.HostInstanceId == priorOwner.HostInstanceId || nativeStarts != 2 || freshRoot.HasExited ||
-                (!holdLifecycle && (fresh.Identity != observedAtHold.Identity || freshRoot.Id != heldFreshPid)))
+                (!beforePrepared && (fresh.Identity != observedAtHold.Identity || freshRoot.Id != heldFreshPid)))
                 throw new IOException("Restart did not confirm exactly one newly installed native owner after release.");
             evidence["FreshOwner"] = fresh.Identity;
 
@@ -307,7 +335,9 @@ internal static partial class GmBridgeStatusSealScenario
                 evidence["ExactPublicRestartReply"] = true;
             }
 
-            var published = await ReadCurrentPublication(fresh.Identity.RunId);
+            // For the settled-status case, a stale first image is not resumed publication.
+            var published = await ReadCurrentPublication(fresh.Identity.RunId, holdReadback ? blockedStatus : null);
+            if (holdReadback) evidence["EstablishedStatusPublishedAgainAfterRelease"] = true;
             if (BridgeTransportConnector.DecodeStatus(published) != endpoint || ReadRun() != fresh ||
                 freshRoot.HasExited || nativeStarts != 2)
                 throw new IOException("Restart confirmation changed current owner or same-host endpoint.");
@@ -349,6 +379,7 @@ internal static partial class GmBridgeStatusSealScenario
         }
         finally
         {
+            Volatile.Write(ref readbackReleased, 1);
             held?.Dispose();
             using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(7));
             if (exit != 0) launcherCancellation.Cancel();

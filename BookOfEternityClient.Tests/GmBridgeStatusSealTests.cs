@@ -17,6 +17,7 @@ public sealed class GmBridgeStatusSealTests
     [InlineData("terminal-main-status-restart-load-lifecycle")]
     [InlineData("terminal-main-status-restart-load-prepared")]
     [InlineData("terminal-main-status-restart-load-readback")]
+    [InlineData("terminal-main-status-restart-load-predecessor")]
     public async Task ActualOriginalPublisherContentionRespectsInitialAndSealBoundaries(string mode)
     {
         string? folder = null;
@@ -110,12 +111,14 @@ public sealed class GmBridgeStatusSealTests
     private static void AssertHeldFirstStatusRestart(string mode, JsonElement data)
     {
         var loadMode = mode != "terminal-main-status-restart-public";
-        Assert.True(data.GetProperty("HoldSeconds").GetDouble() > (loadMode ? 15 : 5));
         var readback = mode == "terminal-main-status-restart-load-readback";
+        Assert.True(data.GetProperty("HoldSeconds").GetDouble() > (loadMode && !readback ? 15 : 5));
         if (readback)
         {
             Assert.True(data.GetProperty("ExactMainReadPhysicallyContended").GetBoolean());
             Assert.True(data.GetProperty("HeldSamePublishedOwnerAndOriginalReceipt").GetBoolean());
+            Assert.True(data.GetProperty("EstablishedStatusAttemptsWhileMainHeld").GetInt32() >= 2);
+            Assert.True(data.GetProperty("EstablishedStatusPublishedAgainAfterRelease").GetBoolean());
         }
         else Assert.True(data.GetProperty("HeldOriginalCallerAndUnpublishedStatus").GetBoolean());
         var fresh = data.GetProperty("FreshOwner");
@@ -124,16 +127,19 @@ public sealed class GmBridgeStatusSealTests
         Assert.Equal(previous.GetProperty("Epoch").GetInt64() + 1, fresh.GetProperty("Epoch").GetInt64());
         Assert.Equal(fresh.GetRawText(), data.GetProperty("ExactFreshOwnerStopped").GetProperty("Identity").GetRawText());
         Assert.Equal(2, data.GetProperty("NativeStarts").GetInt32());
-        if (mode is "terminal-main-status-restart-load-lifecycle" or "terminal-main-status-restart-load-prepared")
+        var predecessor = mode == "terminal-main-status-restart-load-predecessor";
+        var lifecycle = mode == "terminal-main-status-restart-load-lifecycle";
+        var prepared = mode == "terminal-main-status-restart-load-prepared";
+        if (predecessor || lifecycle || prepared)
         {
-            var lifecycle = mode.EndsWith("lifecycle", StringComparison.Ordinal);
             var atHold = data.GetProperty("RecordAtHold");
-            Assert.Equal(atHold.GetRawText(), data.GetProperty("RecordBeforeRelease").GetRawText());
-            Assert.Equal(lifecycle ? 1 : 2, data.GetProperty("NativeStartsAtHold").GetInt32());
-            Assert.Equal(lifecycle ? 1 : 2, data.GetProperty("NativeStartsBeforeRelease").GetInt32());
-            Assert.Equal(lifecycle ? previous.GetRawText() : fresh.GetRawText(), atHold.GetProperty("Identity").GetRawText());
+            if (predecessor) Assert.True(data.GetProperty("ExactMainReadPhysicallyContended").GetBoolean());
+            else Assert.Equal(atHold.GetRawText(), data.GetProperty("RecordBeforeRelease").GetRawText());
+            Assert.Equal(prepared ? 2 : 1, data.GetProperty("NativeStartsAtHold").GetInt32());
+            Assert.Equal(prepared ? 2 : 1, data.GetProperty("NativeStartsBeforeRelease").GetInt32());
+            Assert.Equal(prepared ? fresh.GetRawText() : previous.GetRawText(), atHold.GetProperty("Identity").GetRawText());
         }
-        if (readback || mode is "terminal-main-status-restart-load-lifecycle" or "terminal-main-status-restart-load-prepared")
+        if (readback || predecessor || lifecycle || prepared)
             Assert.Equal(new[] { "Prepared", "Running", "Stopping", "Stopped" },
                 data.GetProperty("ExactFreshDurableTransitionOrder").EnumerateArray().Select(item => item.GetString()).ToArray());
         if (loadMode)
