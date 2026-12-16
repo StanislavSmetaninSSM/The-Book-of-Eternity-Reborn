@@ -1,6 +1,10 @@
 """Inert execution of actual driver receipt/close functions, never a live turn."""
-import ast,copy,json,tempfile
+import ast,copy,json,sys,tempfile
 from pathlib import Path
+
+# The live driver loads its packaged relay directory; this isolated fixture uses the checkout.
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools/gm-relay"))
+from relay_contract import RelayMismatch
 source=Path(__file__).with_name('live-game-one-turn.py');tree=ast.parse(source.read_text())
 names={'retain_turn_delivery','close_relay_execution'}
 nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names]
@@ -18,7 +22,12 @@ with tempfile.TemporaryDirectory(prefix='own-relay-driver-') as folder:
  assert ns['close_relay_execution'](queue,1) is False,'Unknown close enabled rollback'
  assert (queue/'close-request.json').exists()
  (queue/'closed.json').write_text(json.dumps(dict(ExecutionDisabled=True,ChildExited=True,IoDrained=False)))
- assert ns['close_relay_execution'](queue,1) is False,'Undrained I/O enabled rollback'
+ try:
+    ns['close_relay_execution'](queue,1)
+ except RelayMismatch:
+    pass # A present but invalid close receipt is a refusal, not a missing receipt.
+ else:
+    raise AssertionError('Undrained I/O did not refuse rollback')
  (queue/'closed.json').write_text(json.dumps(dict(ExecutionDisabled=True,ChildExited=True,IoDrained=True)))
  assert ns['close_relay_execution'](queue,1) is True
 print('Actual driver original/repair receipts and unclosed rollback gate passed;0 model calls')
