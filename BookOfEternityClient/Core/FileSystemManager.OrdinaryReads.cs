@@ -345,6 +345,35 @@ public partial class FileSystemManager
         return content is null ? null : PendingTurnSnapshotAuthority.ComputeSha256(content);
     }
 
+    private sealed record BrowserHistoryInspection(bool Matches);
+
+    /// <summary>Checks one accepted-history witness through its original leased reader family.</summary>
+    internal async Task<bool?> InspectAcceptedBrowserHistoryAsync(CanonicalWriteLease lease, string relativePath,
+        Func<Stream, long, bool> verify)
+    {
+        EnsureValidCanonicalWriteLease(lease);
+        if (!CanProjectOrdinaryTrackedComparison || lease.BrowserLocalAccess is not null ||
+            !UsesTrustedLocalWriter(lease, relativePath))
+        {
+            var bytes = await ReadFileBytesAsync(lease, relativePath);
+            if (bytes is null) return null;
+            using var input = new MemoryStream(bytes, writable: false);
+            return verify(input, bytes.LongLength);
+        }
+
+        var projection = await ReadOrdinaryFileProjectionUncachedAsync(relativePath, CancellationToken.None, lease,
+            batch: null, observation: null, (owner, stream, scope, path, expectedPath, _, batch) =>
+            {
+                var length = stream.Length;
+                var matches = verify(stream, length);
+                if (stream.Length != length)
+                    throw new InvalidDataException("Accepted browser history changed length during verification.");
+                owner.CompleteOrdinaryRead(scope, path, expectedPath, batch);
+                return Task.FromResult((new BrowserHistoryInspection(matches), stream.Position));
+            });
+        return projection?.Matches;
+    }
+
     private const int ClientOwnedHistoryReadBufferSize = 64 * 1024;
 
     private Task<string?> ReadOrdinaryDecodedTextSha256Async(CanonicalWriteLease? lease, string relativePath,

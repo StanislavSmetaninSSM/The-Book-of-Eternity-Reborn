@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "browser-accepted-history-stream",
+      "reason": "Typed exact-byte sequential scanner and corruption controls.",
+      "contracts": ["Both prefix hashes, exact boundary row, strict JSON and one matching action; short reads and length changes."]
+    },
+    {
+      "category": "c5-accepted-terminal-cleanup-order",
+      "reason": "Warm accepted-receipt cleanup and existing protected artifact negatives.",
+      "contracts": ["Only the original receipt can be dequeued; changed or unowned artifacts block cleanup."]
+    },
+    {
+      "category": "browser-player-input-recovery",
+      "reason": "Existing original receipt reentry, cold classification and damaged evidence controls.",
+      "contracts": ["Warm and cold owner routes preserve original artifact and publication authority and never replay a turn."]
+    }
+  ]
+}

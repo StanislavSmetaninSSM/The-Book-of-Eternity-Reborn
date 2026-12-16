@@ -13,6 +13,32 @@ internal static class BrowserAcceptedHistoryScan
 {
     internal sealed record Prefix(long Bytes, string Sha256);
 
+    /// <summary>Checks raw prefix bytes without retaining the chapter or its unwitnessed tail.</summary>
+    internal static bool VerifyPrefix(Stream source, long length, Prefix expected)
+    {
+        if (expected.Bytes < 0 || expected.Bytes > length) return false;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        const int chunkSize = 64 * 1024;
+        var buffer = ArrayPool<byte>.Shared.Rent(chunkSize);
+        try
+        {
+            long offset = 0;
+            while (offset < length)
+            {
+                int read = source.Read(buffer.AsSpan(0, (int)Math.Min(chunkSize, length - offset)));
+                if (read == 0) return false;
+                if (offset < expected.Bytes)
+                    hash.AppendData(buffer.AsSpan(0, (int)Math.Min(read, expected.Bytes - offset)));
+                offset += read;
+            }
+            return source.ReadByte() == -1 && Convert.ToHexString(hash.GetHashAndReset()) == expected.Sha256;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
+        }
+    }
+
     /// <summary>Verifies the witnessed prefixes, the accepted boundary row, and uniqueness across the entire chapter.</summary>
     internal static bool VerifyStory(Stream source, long length, Prefix? original, Prefix accepted, string rowJson,
         string actionId, string generation, string action, int turn)

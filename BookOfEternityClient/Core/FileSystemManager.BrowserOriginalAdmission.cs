@@ -293,6 +293,25 @@ public partial class FileSystemManager
         if(stream.ReadByte()!=-1)throw BrowserOriginalMainCondition.Invalid();
         scope.ValidateFile(path,false);return bytes;
     }
+    // Completed receipt preflight must not enter a recovery-capable reader.
+    private bool? InspectOriginalBrowserHistory(string relative, Func<Stream, long, bool> verify)
+    {
+        if (!PendingTurnSnapshotAuthority.IsSafeRelativePath(relative)) throw BrowserOriginalMainCondition.Invalid();
+        var scope = CreateOriginalBrowserFileScope();
+        var path = scope.ValidateFile(ResolvePath(relative));
+        if (!File.Exists(path)) return null;
+        using var stream = new FileStream(scope.ValidateFile(path, false), FileMode.Open, FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete);
+        var length = stream.Length;
+        var matches = verify(stream, length);
+        if (stream.Length != length) throw BrowserOriginalMainCondition.Invalid();
+        scope.ValidateFile(path, false);
+#if DEBUG
+        _browserAdmissionDiagnostic?.Read("other", stream.Position);
+#endif
+        return matches;
+    }
+
     private string? HashOriginalBrowserRollback(string relative,TrustedLocalFileScope? scope,bool held,byte[] scratch)
     {
         if(!PendingTurnSnapshotAuthority.IsSafeRelativePath(relative))throw BrowserOriginalMainCondition.Invalid();
@@ -495,7 +514,7 @@ public partial class FileSystemManager
         if(state.Phase is "accepted" or "settled")
         {
             GameEngine.ValidateCompletedBrowserReceipt(state,original,ReadOriginalBrowserBytes,
-                OriginalBrowserFileExists,EnumerateOriginalBrowserPhysicalFiles());
+                OriginalBrowserFileExists,EnumerateOriginalBrowserPhysicalFiles(), InspectOriginalBrowserHistory);
             RequireOriginalBrowserRecoverySafe(staged,original,physicalLease);
             return null;
         }
