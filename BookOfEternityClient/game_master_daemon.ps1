@@ -3722,23 +3722,27 @@ function Get-GmPromptContentHash {
 }
 
 function New-GmPromptOperation {
-    param([string]$Message, [string]$PendingPath = '', [string]$OperationKind = 'turn', [string]$OperationRevision = 'live', [string]$ExpectedSourceHash = '')
+    param([string]$Message, [string]$PendingPath = '', [string]$OperationKind = 'turn', [string]$OperationRevision = 'live', [string]$ExpectedSourceHash = '', [switch]$LookupFrozen)
+    # Only the already observed hash may look up a quarantine. Such a result
+    # can refuse replay, never authorize it or mint another operation.
+    if ($LookupFrozen -and (!$PendingPath -or !$ExpectedSourceHash)) { return $null }
     $sourceHash = ''
     if ($PendingPath) {
         $sourceHash = if ($ExpectedSourceHash) { $ExpectedSourceHash } else { (Read-GmPromptPending $PendingPath).Hash }
-        if (-not (Test-GmPromptSourceCurrent $PendingPath $sourceHash)) { return $null }
+        if (!$LookupFrozen -and !(Test-GmPromptSourceCurrent $PendingPath $sourceHash)) { return $null }
     }
     $key = $OperationKind + '|' + $OperationRevision + '|' + $PendingPath + '|' + $sourceHash
     if (-not $PendingPath) { $key += '|' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Message))) }
     if ($null -eq $script:GmPromptOperations) { $script:GmPromptOperations = @{} }
     if ($script:GmPromptOperations.ContainsKey($key)) { return $script:GmPromptOperations[$key] }
+    if ($LookupFrozen) { return $null }
     $status = Get-GmBridgeStatus
     if (-not $status -or [string]::IsNullOrWhiteSpace([string]$status.inputBindingId)) { return $null }
     $operation = [pscustomobject]@{
         PayloadJson = ([ordered]@{ command='dispatchPrompt'; operationId=[guid]::NewGuid().ToString('N');
             operationKind=$OperationKind; operationRevision=$OperationRevision; inputBindingId=[string]$status.inputBindingId;
             text=$Message; appendEnter=$true } | ConvertTo-Json -Depth 6 -Compress)
-        PendingPath=$PendingPath; SourceHash=$sourceHash; LastDelivery=$null; MayHaveReached=$false
+        PendingPath=$PendingPath; SourceHash=$sourceHash; LastDelivery=$null; MayHaveReached=$false; OrdinaryDeferredClosePending=$false
     }
     # A live owner retains all possibly delivered identities. Overflow never evicts or rebinds them.
     if ($script:GmPromptOperations.Count -ge 256) { return $null }
@@ -5637,6 +5641,10 @@ function Dispatch-WithRetry {
     $attempts = 0; $busyRetries = 0; $startedAt = Get-Date
     $config = Get-GameConfig
     $bridge = $config.GmBridgeEnabled -and $config.GmBridgeBackend -in @('ConPTYBridge','OwnedTerminal')
+    if ($Operation -and !$bridge) {
+        # A frozen bridge identity never spills into the window fallback.
+        return (Complete-GmPromptDispatch 'bridge-not-written' (New-GmPromptDelivery $Operation 'not-written' 'original-bridge-unavailable') $ReturnDetails 0 0)
+    }
     if ($bridge -and -not $Operation) {
         if ($PendingPath -and !(Test-GmDaemonPath $PendingPath)) { return (Complete-GmPromptDispatch 'cancelled' $null $ReturnDetails 0 0) }
         if (-not $ExpectedSourceHash -and $PendingPath) { $ExpectedSourceHash = (Read-GmPromptPending $PendingPath).Hash }
@@ -5689,7 +5697,7 @@ function Dispatch-WithRetry {
                 if ($delivery.reason -notin @('busy','not-ready')) { return (Complete-GmPromptDispatch 'bridge-not-written' $delivery $ReturnDetails $attempts $busyRetries) }
                 $busyRetries++
                 if ($MaxWaitSeconds -le 0 -or ((Get-Date)-$startedAt).TotalSeconds -ge $MaxWaitSeconds) {
-                    return (Complete-GmPromptDispatch 'bridge-dispatch-timeout' $delivery $ReturnDetails $attempts $busyRetries)
+                    return (Complete-GmPromptDispatch 'bridge-dispatch-timeout' $delivery $ReturnDetails $attempts $busyRetries $Operation)
                 }
                 Start-Sleep -Seconds 1
             }
@@ -5702,10 +5710,11 @@ function Dispatch-WithRetry {
 }
 
 function Complete-GmPromptDispatch {
-    param([string]$Status, [object]$Delivery, [bool]$Details, [int]$Attempts, [int]$BusyRetries)
+    param([string]$Status, [object]$Delivery, [bool]$Details, [int]$Attempts, [int]$BusyRetries, [object]$FrozenOperation)
     if (-not $Details) { return $Status }
     $result = New-GmDispatchDiagnostics -Status $Status -Attempts $Attempts -BusyRetries $BusyRetries -Timeout:($Status -eq 'bridge-dispatch-timeout')
     $result | Add-Member -NotePropertyName PromptDelivery -NotePropertyValue $Delivery -Force
+    if ($FrozenOperation) { $result | Add-Member -NotePropertyName FrozenOperation -NotePropertyValue $FrozenOperation }
     return $result
 }
 
@@ -5984,7 +5993,6 @@ function Test-GmTerminalProcessingHandoff {
 function Process-Turn {
     param([string]$RequestPath, $IdleObservation)
 
-    if ($script:GmOrdinaryDeferredClose) { return } # Original close unconfirmed; no ordinary replay.
     $ownsConsumer = $null -eq $global:BoeMainOperationContext
     $useIdleHeartbeat = [bool]$script:LinuxDaemonGuard
     if ($useIdleHeartbeat) { $script:LinuxDaemonGuard.Validate() }
@@ -6007,11 +6015,11 @@ function Process-Turn {
             $admission.BodyStarted = $true
             Process-TurnCore -RequestPath $RequestPath
         } @consumerOptions
-        if ($ownsConsumer -and $deferred -is [hashtable] -and $deferred.OrdinaryDeferredOperationId -and
-            $deferred.OrdinaryDeferredOperationId -ceq $script:GmOrdinaryDeferredClose) {
+        if ($ownsConsumer -and $deferred -is [hashtable] -and $deferred.OrdinaryDeferredOperation -and
+            $deferred.OrdinaryDeferredOperation.OrdinaryDeferredClosePending) {
             # The original close returned normally. Next tick authenticates the
             # pending source and can reuse only that source's frozen operation.
-            $script:GmOrdinaryDeferredClose = $null
+            $deferred.OrdinaryDeferredOperation.OrdinaryDeferredClosePending = $false
         }
     } catch {
         if (!$useIdleHeartbeat) { throw }
@@ -6038,7 +6046,7 @@ function Process-Turn {
 function Process-TurnCore {
     param([string]$RequestPath)
 
-    if ($script:IsProcessing -or $script:GmOrdinaryDeferredClose) { return }
+    if ($script:IsProcessing) { return }
     $script:IsProcessing = $true
     $turnProcessingStarted = $false
     $primaryDaemonReadFailure = $null
@@ -6054,6 +6062,8 @@ function Process-TurnCore {
         Start-Sleep -Milliseconds 300
         if (!(Test-GmDaemonPath $RequestPath)) { return }
         $pendingSnapshot = Read-GmPromptPending -Path $RequestPath
+        $frozen = New-GmPromptOperation -PendingPath $RequestPath -ExpectedSourceHash $pendingSnapshot.Hash -LookupFrozen
+        if ($frozen -and $frozen.OrdinaryDeferredClosePending) { return }
         $turnRequest = $pendingSnapshot.Request
         $turnNumber = $turnRequest.turnNumber
         $turnRequestKey = Get-TurnRequestKey -TurnRequest $turnRequest
@@ -6080,26 +6090,34 @@ function Process-TurnCore {
         Write-Host ""
         Write-Log "Turn #${turnNumber}: $playerAction" -Level "TURN" -Color Green
 
-        $null = Write-GmExperienceLessons
-        $experiencePrompt = Get-GmExperiencePromptDigest
-        $firstMortalBootstrapPrompt = Get-FirstMortalBootstrapPrompt -TurnRequest $turnRequest
+        # The same signed source uses the already frozen advisory packet. Do
+        # not rebuild lessons/scan the ledger just to discard the new text.
+        # Re-validate source and identity in Dispatch-WithRetry, regardless.
+        $retryFrozen = if ($frozen -and $frozen.LastDelivery.disposition -ceq 'not-written' -and
+            $frozen.LastDelivery.phase -ceq 'terminal' -and $frozen.LastDelivery.reason -cin @('busy','not-ready')) { $frozen }
+        $message = ''
+        if (!$retryFrozen) {
+            $null = Write-GmExperienceLessons
+            $experiencePrompt = Get-GmExperiencePromptDigest
+            $firstMortalBootstrapPrompt = Get-FirstMortalBootstrapPrompt -TurnRequest $turnRequest
 
-        # Send processing command to CLI window
-        $requestId = if ($turnRequest.requestId) { $turnRequest.requestId } else { "<missing-requestId>" }
-        $message = $null
-        if (-not [string]::IsNullOrWhiteSpace($firstMortalBootstrapPrompt)) {
-            $message = Build-FirstMortalBootstrapDispatchMessage `
-                -TurnRequest $turnRequest `
-                -TurnNumber $turnNumber `
-                -RequestId $requestId `
-                -ExperiencePrompt $experiencePrompt `
-                -FirstMortalBootstrapPrompt $firstMortalBootstrapPrompt
-        }
+            # Send processing command to CLI window
+            $requestId = if ($turnRequest.requestId) { $turnRequest.requestId } else { "<missing-requestId>" }
+            $message = $null
+            if (-not [string]::IsNullOrWhiteSpace($firstMortalBootstrapPrompt)) {
+                $message = Build-FirstMortalBootstrapDispatchMessage `
+                    -TurnRequest $turnRequest `
+                    -TurnNumber $turnNumber `
+                    -RequestId $requestId `
+                    -ExperiencePrompt $experiencePrompt `
+                    -FirstMortalBootstrapPrompt $firstMortalBootstrapPrompt
+            }
 
-        if ($null -eq $message) {
-        $message = "Process turn #$turnNumber (requestId=$requestId).$($script:GmContextPackDirective)$($script:GmDocPathDirective)$($script:GmSafeProbeDirective)$($script:GmSourceFallbackDirective)$($script:GmCompactTemplateDirective)$($script:GmExperienceLessonsDirective)$($experiencePrompt)$($firstMortalBootstrapPrompt)$($script:GmLiveTestRubricDirective)$($script:GmTurnHelperDirective) Read $GameSessionPath\input\turn_request.json and follow CLI_Agent_Daemon_Specification.md phases 0-4. You MUST read '$($script:CompactTurnOutputTemplatePath)', '$($script:CompactProgressionReportTemplatePath)', '$($script:CompactActorReasoningTemplatePath)', '$($script:CompactMortalNpcTemplatePath)', '$($script:CompactMortalFactionTemplatePath)', '$($script:CompactMortalLocationTemplatePath)', '$($script:CompactMortalSkillTemplatePath)', '$($script:CompactMortalExperienceTemplatePath)', '$($script:CompactAfterlifeChronicleTemplatePath)', and '$($script:CompactTempoAdvantageTemplatePath)' before opening large copied examples. Read '$($script:TaskGuideMainPath)' for phase rules; use '$($script:ExampleMainPath)' only when compact templates do not cover a route-specific shape.$($script:AfterlifeRealmGateDirective)$($script:AfterlifeExamplesDirective)$($script:AfterlifeCombatConditionsDirective)$($script:AfterlifeSpecialArtCombatEffectDirective) $($script:WeatherContractDirective) If this turn uses any GM-side [INK_FEATHER_ACTION: TAG], you MUST also read '$($script:InkFeatherExamplePath)' and write output/ink_feather_action_result.json with exact metadata, actionTag, resolved=true, costInFeathers, resolutionType, summary, and stateEvidence. The client validates correlated metadata, valid JSON, realm restrictions, progressionControl/progression report, gm_thoughts_markdown scope/reasoning, and structured actor coverage. Relevant actors in NPC scope MUST cover any structured actor updates such as NPCCoreChanges, UpdateNPCs, NPCGoalUpdates, or UpdateGuardians. If a Mortal World turn creates or updates NPCs, use '$($script:CompactMortalNpcTemplatePath)' before editing game_state/npcs/npc_core.json. If a Mortal World turn creates or updates factions, ranks, branches, chronicles, projects, faction relations, or faction sidecars, use '$($script:CompactMortalFactionTemplatePath)' before editing game_state/factions/*. If a Mortal World turn creates a durable location, changes current_location, edits world_map, or moves NPCs between map locations, use '$($script:CompactMortalLocationTemplatePath)' before editing game_state/world/* or NPC location ids. If a Mortal World turn teaches, practices, unlocks, or uses a concrete player skill, use '$($script:CompactMortalSkillTemplatePath)' before writing output/state; do not leave learned skills or active-skill mastery as prose-only text. If a Mortal World turn grants XP, resolves combat rewards, or crosses a level-up threshold, use '$($script:CompactMortalExperienceTemplatePath)' before editing game_state/player/experience.json; do not leave level progress prose-only. Use preGeneratedDices1d20 from the FIRST die for normal checks; afterlife spiritual conflicts use visible d20 values through diceAudit on contested exchange/resolve; gachaBaseResult is separate and does not consume visible dice. If playerAction contains [CHAOS_SEA_DIRECT_GACHA], treat it as a neutral direct pull from the Chaos Sea, not a Guardian-mediated pull, and preserve the exact cost phrase '<N> Чернильных Перьев' or '<N> Ink Feathers' because validation extracts prepaid cost from it. Guardian-mediated gacha is limited per Guardian per return from mortal life: Hostile=0, Wary/Neutral=1, Friendly=2, Devoted/Legendary=3. Guardian-mediated rarity upgrades are limited to Abode Power rarity ceiling bonus and completed relic_forging project bonus; Guardian reputation does not improve rarity odds. Charges reset only when the Soul returns to the Chaos Sea after a new mortal life. If a Guardian has no remaining charges this return, do NOT emit UpdateGuardians.processGacha for that Guardian. Direct /gacha remains neutral and does NOT consume Guardian charges. progressionControl in the request is authoritative. If progression is processed, write game_state/control/progression_report.json with exact sessionId/requestId/turnNumber copied from the CURRENT turn_request.json plus exact bounded processed cycle counts and new last-* markers. If progressionControl.afterlifeCatchupRequired=true, process only afterlifeCatchupSummaryEventsRequired summary outcomes and do NOT simulate raw elapsed cycles one by one. TERMINAL CHECKLIST: write EXACTLY ONE terminal signal for this request; use either ready/turn_complete.json OR ready/turn_error.json, never both; copy exact sessionId/requestId/turnNumber from the CURRENT turn_request.json; never delete or rewrite input/turn_request.json; write the terminal signal as the LAST step. If you write both terminal files or wrong metadata, the client will reject the terminal phase as protocol failure and write game_state/control/terminal_protocol_failure_request.json. validation_repair_request.json is only for accepted terminal completion with invalid resulting state."
+            if ($null -eq $message) {
+            $message = "Process turn #$turnNumber (requestId=$requestId).$($script:GmContextPackDirective)$($script:GmDocPathDirective)$($script:GmSafeProbeDirective)$($script:GmSourceFallbackDirective)$($script:GmCompactTemplateDirective)$($script:GmExperienceLessonsDirective)$($experiencePrompt)$($firstMortalBootstrapPrompt)$($script:GmLiveTestRubricDirective)$($script:GmTurnHelperDirective) Read $GameSessionPath\input\turn_request.json and follow CLI_Agent_Daemon_Specification.md phases 0-4. You MUST read '$($script:CompactTurnOutputTemplatePath)', '$($script:CompactProgressionReportTemplatePath)', '$($script:CompactActorReasoningTemplatePath)', '$($script:CompactMortalNpcTemplatePath)', '$($script:CompactMortalFactionTemplatePath)', '$($script:CompactMortalLocationTemplatePath)', '$($script:CompactMortalSkillTemplatePath)', '$($script:CompactMortalExperienceTemplatePath)', '$($script:CompactAfterlifeChronicleTemplatePath)', and '$($script:CompactTempoAdvantageTemplatePath)' before opening large copied examples. Read '$($script:TaskGuideMainPath)' for phase rules; use '$($script:ExampleMainPath)' only when compact templates do not cover a route-specific shape.$($script:AfterlifeRealmGateDirective)$($script:AfterlifeExamplesDirective)$($script:AfterlifeCombatConditionsDirective)$($script:AfterlifeSpecialArtCombatEffectDirective) $($script:WeatherContractDirective) If this turn uses any GM-side [INK_FEATHER_ACTION: TAG], you MUST also read '$($script:InkFeatherExamplePath)' and write output/ink_feather_action_result.json with exact metadata, actionTag, resolved=true, costInFeathers, resolutionType, summary, and stateEvidence. The client validates correlated metadata, valid JSON, realm restrictions, progressionControl/progression report, gm_thoughts_markdown scope/reasoning, and structured actor coverage. Relevant actors in NPC scope MUST cover any structured actor updates such as NPCCoreChanges, UpdateNPCs, NPCGoalUpdates, or UpdateGuardians. If a Mortal World turn creates or updates NPCs, use '$($script:CompactMortalNpcTemplatePath)' before editing game_state/npcs/npc_core.json. If a Mortal World turn creates or updates factions, ranks, branches, chronicles, projects, faction relations, or faction sidecars, use '$($script:CompactMortalFactionTemplatePath)' before editing game_state/factions/*. If a Mortal World turn creates a durable location, changes current_location, edits world_map, or moves NPCs between map locations, use '$($script:CompactMortalLocationTemplatePath)' before editing game_state/world/* or NPC location ids. If a Mortal World turn teaches, practices, unlocks, or uses a concrete player skill, use '$($script:CompactMortalSkillTemplatePath)' before writing output/state; do not leave learned skills or active-skill mastery as prose-only text. If a Mortal World turn grants XP, resolves combat rewards, or crosses a level-up threshold, use '$($script:CompactMortalExperienceTemplatePath)' before editing game_state/player/experience.json; do not leave level progress prose-only. Use preGeneratedDices1d20 from the FIRST die for normal checks; afterlife spiritual conflicts use visible d20 values through diceAudit on contested exchange/resolve; gachaBaseResult is separate and does not consume visible dice. If playerAction contains [CHAOS_SEA_DIRECT_GACHA], treat it as a neutral direct pull from the Chaos Sea, not a Guardian-mediated pull, and preserve the exact cost phrase '<N> Чернильных Перьев' or '<N> Ink Feathers' because validation extracts prepaid cost from it. Guardian-mediated gacha is limited per Guardian per return from mortal life: Hostile=0, Wary/Neutral=1, Friendly=2, Devoted/Legendary=3. Guardian-mediated rarity upgrades are limited to Abode Power rarity ceiling bonus and completed relic_forging project bonus; Guardian reputation does not improve rarity odds. Charges reset only when the Soul returns to the Chaos Sea after a new mortal life. If a Guardian has no remaining charges this return, do NOT emit UpdateGuardians.processGacha for that Guardian. Direct /gacha remains neutral and does NOT consume Guardian charges. progressionControl in the request is authoritative. If progression is processed, write game_state/control/progression_report.json with exact sessionId/requestId/turnNumber copied from the CURRENT turn_request.json plus exact bounded processed cycle counts and new last-* markers. If progressionControl.afterlifeCatchupRequired=true, process only afterlifeCatchupSummaryEventsRequired summary outcomes and do NOT simulate raw elapsed cycles one by one. TERMINAL CHECKLIST: write EXACTLY ONE terminal signal for this request; use either ready/turn_complete.json OR ready/turn_error.json, never both; copy exact sessionId/requestId/turnNumber from the CURRENT turn_request.json; never delete or rewrite input/turn_request.json; write the terminal signal as the LAST step. If you write both terminal files or wrong metadata, the client will reject the terminal phase as protocol failure and write game_state/control/terminal_protocol_failure_request.json. validation_repair_request.json is only for accepted terminal completion with invalid resulting state."
 
-        $message += " If a Mortal World turn resolves open combat, enemy exchange, combat XP, active-skill combat mastery, or combat resource changes, you MUST read '$($script:CompactMortalCombatTemplatePath)' before writing output/state and leave /бой useful through game_state/combat/combat_log.json plus enemies/allies when relevant."
+            $message += " If a Mortal World turn resolves open combat, enemy exchange, combat XP, active-skill combat mastery, or combat resource changes, you MUST read '$($script:CompactMortalCombatTemplatePath)' before writing output/state and leave /бой useful through game_state/combat/combat_log.json plus enemies/allies when relevant."
+            }
         }
         $completionPath = Join-Path $ReadyDir "turn_complete.json"
         $errorPath = Join-Path $ReadyDir "turn_error.json"
@@ -6109,7 +6127,7 @@ function Process-TurnCore {
 
         if ($null -eq $terminalSignal) {
             $dispatchMaxWaitSeconds = if ($TurnTimeout -gt 0 -and $TurnTimeout -lt $script:BridgeDispatchMaxWaitSeconds) { $TurnTimeout } else { $script:BridgeDispatchMaxWaitSeconds }
-            $dispatchDiagnostics = Dispatch-WithRetry -Message $message -PendingPath $RequestPath -ExpectedSourceHash $pendingSnapshot.Hash -OperationKind turn -ReturnDetails -MaxWaitSeconds $dispatchMaxWaitSeconds
+            $dispatchDiagnostics = Dispatch-WithRetry -Message $message -PendingPath $RequestPath -ExpectedSourceHash $pendingSnapshot.Hash -OperationKind turn -ReturnDetails -MaxWaitSeconds $dispatchMaxWaitSeconds -Operation $retryFrozen
             if (Test-GmPromptDispatchPaused $dispatchDiagnostics) {
                 Write-Log "  Turn cancelled while waiting for bridge turn dispatch" -Level "WARN" -Color Yellow
                 Write-GmTrajectoryRecord `
@@ -6128,15 +6146,15 @@ function Process-TurnCore {
             if ($dispatchDiagnostics.Status -eq "bridge-dispatch-timeout") {
                 if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash)) { return }
                 $delivery = $dispatchDiagnostics.PromptDelivery
-                if ($delivery.operationId -and $delivery.phase -ceq 'terminal' -and
+                if ($dispatchDiagnostics.FrozenOperation -and $delivery.operationId -and $delivery.phase -ceq 'terminal' -and
                     $delivery.disposition -ceq 'not-written' -and $delivery.reason -cin @('busy','not-ready')) {
                     # Dispatch-WithRetry correlated the entire immutable operation.
                     # No input was written: no story outcome, watchdog, or
                     # terminal error. Release the claim only after original close.
-                    $script:GmOrdinaryDeferredClose = [string]$delivery.operationId
+                    $dispatchDiagnostics.FrozenOperation.OrdinaryDeferredClosePending = $true
                     $script:TurnCount--
                     $turnProcessingStarted = $false
-                    return @{ OrdinaryDeferredOperationId = $script:GmOrdinaryDeferredClose }
+                    return @{ OrdinaryDeferredOperation = $dispatchDiagnostics.FrozenOperation }
                 }
                 $script:ErrorCount++
                 Write-Log "  GM bridge did not accept dispatch before the dispatch timeout; emitting daemon terminal error." -Level "ERROR" -Color Red

@@ -18,7 +18,7 @@ try {
         $result = & $Body
         if ($result -is [hashtable] -and
             (($Scenario -eq 'terminal-close-unconfirmed' -and $result.TerminalRepairDeferred) -or
-             ($Scenario -eq 'ordinary-close-unconfirmed' -and $result.OrdinaryDeferredOperationId))) {
+             ($Scenario -eq 'ordinary-close-unconfirmed' -and $result.OrdinaryDeferredOperation))) {
             throw 'Controlled original consumer close unconfirmed.'
         }
         return $result
@@ -127,10 +127,10 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
         if ($Scenario -eq 'autostart-binding') {
             function Get-GmBridgeStatus { if ($script:FixtureStarted) { [pscustomobject]@{ready=$true; inputBindingId='started-binding'} } }
         }
-        function Get-TurnRequestKey { param($TurnRequest) 'controlled-turn' }
+        function Get-TurnRequestKey { param($TurnRequest) if ($Scenario -like 'ordinary-*') { [string]$TurnRequest.requestId } else { 'controlled-turn' } }
         function Test-ObservedTerminalRequestKey { param($Key) ($Scenario -like 'ordinary-*' -and $script:FixtureObserved -ccontains $Key) }
         function Test-TurnRequestHasPendingSnapshotContext { param($TurnRequest) $true }
-        function Write-GmExperienceLessons { }
+        function Write-GmExperienceLessons { $script:LessonCalls++ }
         function Get-GmExperiencePromptDigest { '' }
         function Get-FirstMortalBootstrapPrompt { param($TurnRequest) if ($Scenario -eq 'turn-packet-replaced') { [IO.File]::WriteAllText($Pending,'{"replaced":true}') }; '' }
         function Get-CorrelatedTerminalSignal { param($TurnRequest,$CompletionPath,$ErrorPath) $null }
@@ -153,7 +153,7 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
         $ReadyDir = Join-Path $fixtureRoot 'ready'; [void][IO.Directory]::CreateDirectory($ReadyDir)
         $QteEffectResolutionReadyFile=Join-Path $ReadyDir 'qte.json'
         [IO.File]::WriteAllText($Pending, '{"requestKind":"qte_deferred_effect_resolution","safePacket":{},"sessionId":"fixture","requestId":"request","turnNumber":1,"playerAction":"controlled","waveOrdinal":1,"acceptedSourceTurn":1}')
-        $script:FixtureStops=0; $script:FixtureObserved=@()
+        $script:FixtureStops=0; $script:FixtureObserved=@(); $script:LessonCalls=0
     if ($Scenario -in @('terminal-deferral','terminal-close-unconfirmed','ordinary-busy','ordinary-close-unconfirmed')) {
         $TurnTimeout=1; $script:FixtureClock=[datetime]'2026-01-01T00:00:00Z'
         function Get-Date { $script:FixtureClock }
@@ -296,6 +296,13 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
                 'ordinary-close-unconfirmed' {
                     try { Process-Turn $Pending }
                     catch { $script:TerminalCloseFailure=$_.Exception.Message }
+                    $saved = [IO.File]::ReadAllText($Pending)
+                    Process-Turn $Pending
+                    $script:DeferredFirstTick=@([IO.File]::ReadAllLines($env:BOE_PROMPT_FIXTURE_COMMANDS)).Count
+                    $script:FirstBusyReadyFiles=@([IO.Directory]::GetFiles($ReadyDir)).Count
+                    [IO.File]::WriteAllText($Pending,($saved.Replace('"request","turnNumber":1','"new-request","turnNumber":2')))
+                    Process-Turn $Pending
+                    [IO.File]::WriteAllText($Pending,$saved)
                     Process-Turn $Pending
                 }
                 'qte-idle' { Process-QteEffectResolutionRequest $Pending }
@@ -312,7 +319,7 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
                 readyFiles=@([IO.Directory]::GetFiles($ReadyDir)).Count; errors=$script:FixtureErrors; stops=$script:FixtureStops; observed=@($script:FixtureObserved); validation=$script:FixtureValidation;
                 terminal=$(if ($Scenario -in @('normal-complete','normal-timeout','consumed-preexisting','consumed-after-dispatch')) { [IO.File]::ReadAllText(@([IO.Directory]::GetFiles($ReadyDir))[0]) | ConvertFrom-Json } else { $null });
                 firstBusyReadyFiles=$script:FirstBusyReadyFiles; firstBusyErrors=$script:FirstBusyErrors; firstBusyObserved=$script:FirstBusyObserved;
-                turnCount=$script:TurnCount; errorCount=$script:ErrorCount; trajectory=$script:FixtureTrajectory; deferredFirstTick=$script:DeferredFirstTick; terminalCloseFailure=$script:TerminalCloseFailure; processing=$script:IsProcessing; paused=[bool]$script:GmPromptInputPaused } | ConvertTo-Json -Depth 8 -Compress
+                lessonCalls=$script:LessonCalls; turnCount=$script:TurnCount; errorCount=$script:ErrorCount; trajectory=$script:FixtureTrajectory; deferredFirstTick=$script:DeferredFirstTick; terminalCloseFailure=$script:TerminalCloseFailure; processing=$script:IsProcessing; paused=[bool]$script:GmPromptInputPaused } | ConvertTo-Json -Depth 8 -Compress
         }
     }
     else { throw 'Unknown isolated scenario.' }
