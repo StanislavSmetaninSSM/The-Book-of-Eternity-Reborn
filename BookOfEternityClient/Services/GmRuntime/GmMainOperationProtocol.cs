@@ -46,6 +46,21 @@ internal sealed class MainOperationReader(Stream stream)
         var text=new UTF8Encoding(false,true).GetString(bytes.ToArray());
         return JsonSerializer.Deserialize<T>(text,Json)??throw new InvalidDataException("Empty operation frame.");
     }
+    // Fixed informational frame, emitted only from a positively observed
+    // pre-send busy callback. It is not Ready and carries no authority or ID.
+    internal static Func<Task> CreatePreAdmissionWaitPulse(Stream output)
+    {
+        var lastWait=0L;
+        return () =>
+        {
+            var now=System.Diagnostics.Stopwatch.GetTimestamp();
+            if(lastWait!=0 && System.Diagnostics.Stopwatch.GetElapsedTime(lastWait,now)<TimeSpan.FromSeconds(1))
+                return Task.CompletedTask;
+            lastWait=now;
+            return WriteAsync(output,new { state="pre-admission-wait", sequence=0 },CancellationToken.None);
+        };
+    }
+
     internal static async Task WriteAsync<T>(Stream stream,T value,CancellationToken token,int maximum=65536)
     {
         var bytes=JsonSerializer.SerializeToUtf8Bytes(value,Json);

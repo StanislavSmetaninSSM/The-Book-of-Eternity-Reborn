@@ -87,6 +87,9 @@ internal static class GmTurnHelperControl
                 sequence,completionKind=remote?"original-main":"local",localScopeCompleted=localCompleted,effectiveOutcome=outcome,
                 terminalClose,closeObserved=observed,continuationFailed=failed},CancellationToken.None);
         }
+        // CLI startup only: its caller can recognize the busy pulse. Inert
+        // test/control consumers keep ordinary result framing.
+        var publishPreSendWait=beginActive==null?null:MainOperationReader.CreatePreAdmissionWaitPulse(output);
         try
         {
             await SessionOperationContext.RunParticipatingExpectedSessionAsync(files,generation,async()=>
@@ -202,7 +205,7 @@ internal static class GmTurnHelperControl
                     }
                 }
                 finally {if(becameActive&&!explicitClose)files.MarkMainOperationUnresolved();}
-            },()=>outcome,(close,ack,wasRemote)=>{terminalClose=close;observed=ack;remote=wasRemote;},admissionCancellation);
+            },()=>outcome,(close,ack,wasRemote)=>{terminalClose=close;observed=ack;remote=wasRemote;},admissionCancellation,publishPreSendWait);
             localCompleted=!remote;await CloseReply(false);return 0;
         }
         catch(OperationCanceledException) when(!becameActive && admissionCancellation.IsCancellationRequested)

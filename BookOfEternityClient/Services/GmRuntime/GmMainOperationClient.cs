@@ -67,7 +67,12 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
         try {
             // A wait before opening the IPC connection must not consume its reply budget.
             using var bounded=CancellationTokenSource.CreateLinkedTokenSource(token);bounded.CancelAfter(TimeSpan.FromSeconds(3));
-            handshake="connect";pipe=await BridgeTransportConnector.ConnectAsync(endpoint,bounded.Token);var reader=new MainOperationReader(pipe);var operation=Guid.NewGuid().ToString("N");
+            handshake="connect";
+            using (var connect=CancellationTokenSource.CreateLinkedTokenSource(bounded.Token,preSendToken))
+                pipe=await BridgeTransportConnector.ConnectAsync(endpoint,connect.Token);
+            var reader=new MainOperationReader(pipe);var operation=Guid.NewGuid().ToString("N");
+            preSendToken.ThrowIfCancellationRequested();
+            bounded.Token.ThrowIfCancellationRequested();
             handshake="begin-write";await MainOperationReader.WriteAsync(pipe,new{command="beginMainOperation",rootKey=files.BasePath,operationId=operation,expectedMainIdentity=originalExpectation??expected.Identity},bounded.Token);
             handshake="grant-read";var grant=await reader.ReadAsync<MainOperationReply>(bounded.Token)??throw GmSessionRunPersistence.Invalid();
             observedGrant=grant;

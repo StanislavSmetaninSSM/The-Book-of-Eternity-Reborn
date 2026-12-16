@@ -48,18 +48,10 @@ internal static partial class GmMainParticipatingControl
                 : null;
             var files = new FileSystemManager(args[2], NullLogger<FileSystemManager>.Instance);
             var output = Console.OpenStandardOutput();
-            var lastWait = 0L;
-            Task PublishPreSendWaitAsync()
-            {
-                var now=System.Diagnostics.Stopwatch.GetTimestamp();
-                if(lastWait!=0 && System.Diagnostics.Stopwatch.GetElapsedTime(lastWait,now)<TimeSpan.FromSeconds(1))
-                    return Task.CompletedTask;
-                lastWait=now;
-                return MainOperationReader.WriteAsync(output,new { state="pre-admission-wait", sequence=0 },CancellationToken.None);
-            }
+            var publishPreSendWait = MainOperationReader.CreatePreAdmissionWaitPulse(output);
             if (idleObserve)
-                return await RunIdleObservationAsync(files, output, PublishPreSendWaitAsync,earlyCancellation.Token);
-            return await RunAsync(files, Console.OpenStandardInput(), output, idleHeartbeat, PublishPreSendWaitAsync,earlyCancellation.Token);
+                return await RunIdleObservationAsync(files, output, publishPreSendWait,earlyCancellation.Token);
+            return await RunAsync(files, Console.OpenStandardInput(), output, idleHeartbeat, publishPreSendWait,earlyCancellation.Token);
         }
         catch (Exception failure)
         {

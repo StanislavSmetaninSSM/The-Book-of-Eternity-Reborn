@@ -48,13 +48,17 @@ function Start-BoeHelperProcess {
     return [Diagnostics.Process]::Start($start)
 }
 function Read-BoeHelperFrame {
-    param($Context)
+    param($Context,[switch]$Admission)
     try {
-        $Context.pendingRead=$Context.process.StandardOutput.ReadLineAsync()
-        if(-not $Context.pendingRead.Wait(10000)){throw 'Original helper reply unavailable.'}
-        $line=$Context.pendingRead.GetAwaiter().GetResult()
-        if($null -eq $line -or [Text.Encoding]::UTF8.GetByteCount($line) -gt 65536){throw 'Original helper reply lost or oversized.'}
-        return ConvertFrom-Json -InputObject $line -ErrorAction Stop
+        while ($true) {
+            $Context.pendingRead=$Context.process.StandardOutput.ReadLineAsync()
+            if(-not $Context.pendingRead.Wait(10000)){throw 'Original helper reply unavailable.'}
+            $line=$Context.pendingRead.GetAwaiter().GetResult()
+            if($null -eq $line -or [Text.Encoding]::UTF8.GetByteCount($line) -gt 65536){throw 'Original helper reply lost or oversized.'}
+            $reply=ConvertFrom-Json -InputObject $line -ErrorAction Stop
+            if($Admission -and $Context.sequence -eq 0 -and (Test-GmPreAdmissionWaitProgress $reply)){continue}
+            return $reply
+        }
     } catch {$Context.lost=$true;throw (New-BoeStorageFailure 'Original helper transport unavailable; no replay.' $_.Exception)}
 }
 function Send-BoeHelperFrame {
@@ -99,7 +103,7 @@ function Open-BoeHelperScope {
     $context=[pscustomobject]@{process=$process;errorRead=$process.StandardError.ReadToEndAsync();session=$session;sequence=0L;closed=$false;lost=$false;disposed=$false;pendingRead=$null;originalClose=$null;closeObserved=$false;closeOutcome=0;terminalClose=$null;lastCommandReply=$null;publicationUncertain=$false;uncertainCommandReply=$null;localScopeCompleted=$false;generation=$null;mode=$Mode}
     try {
         $process.StandardInput.WriteLine((@{sequence=0L;action='open';mode=$Mode}|ConvertTo-Json -Compress));$process.StandardInput.Flush()
-        $reply=Read-BoeHelperFrame $context
+        $reply=Read-BoeHelperFrame $context -Admission
         if($reply.state -ceq 'admission-cancelled' -and $reply.effectiveOutcome -eq 2){
             $context.closed=$true;$context.closeOutcome=2;$context.terminalClose=$reply.terminalClose;$context.closeObserved=$reply.closeObserved
             $cancelled=[OperationCanceledException]::new('Original helper admission was cancelled.')
