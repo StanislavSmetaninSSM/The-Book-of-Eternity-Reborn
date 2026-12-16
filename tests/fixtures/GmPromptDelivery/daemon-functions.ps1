@@ -16,7 +16,9 @@ try {
     function Invoke-GmParticipatingConsumer {
         param($SessionPath,[scriptblock]$Body)
         $result = & $Body
-        if ($Scenario -eq 'terminal-close-unconfirmed' -and $result -is [hashtable] -and $result.TerminalRepairDeferred) {
+        if ($result -is [hashtable] -and
+            (($Scenario -eq 'terminal-close-unconfirmed' -and $result.TerminalRepairDeferred) -or
+             ($Scenario -eq 'ordinary-close-unconfirmed' -and $result.OrdinaryDeferredOperationId))) {
             throw 'Controlled original consumer close unconfirmed.'
         }
         return $result
@@ -99,7 +101,7 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
         $null = Send-ToGmBridge -Message 'controlled bootstrap' -AllowNotReady
         [ordered]@{ commands=@([IO.File]::ReadAllLines($env:BOE_PROMPT_FIXTURE_COMMANDS)) } | ConvertTo-Json -Compress
     }
-    elseif ($Scenario -like 'late-*' -or $Scenario -in @('normal-complete','normal-timeout','consumed-preexisting','consumed-after-dispatch','typed-retry','repair-revisions','source-replaced','callback-replaced','turn-packet-replaced','autostart-binding','consumer-turn','consumer-qte','consumer-repair','consumer-terminal','terminal-busy','terminal-deferral','terminal-close-unconfirmed','qte-idle','connected-pipe','connected-held-pipe','launcher-lost-response')) {
+    elseif ($Scenario -like 'late-*' -or $Scenario -in @('normal-complete','normal-timeout','consumed-preexisting','consumed-after-dispatch','typed-retry','repair-revisions','source-replaced','callback-replaced','turn-packet-replaced','autostart-binding','consumer-turn','consumer-qte','consumer-repair','consumer-terminal','terminal-busy','terminal-deferral','terminal-close-unconfirmed','ordinary-busy','ordinary-close-unconfirmed','qte-idle','connected-pipe','connected-held-pipe','launcher-lost-response')) {
         $BridgeControlScript = Join-Path $fixtureRoot 'controlled-launcher.ps1'
         $GameSessionPath = $fixtureRoot
         $env:BOE_PROMPT_FIXTURE_COMMANDS = Join-Path $fixtureRoot 'commands.txt'
@@ -113,7 +115,7 @@ $payload = ($Arguments -join ' ') | ConvertFrom-Json
 $count = [IO.File]::ReadAllLines($env:BOE_PROMPT_FIXTURE_COMMANDS).Count
 $d = if ($env:BOE_PROMPT_FIXTURE_SCENARIO -like 'consumer-*' -or $env:BOE_PROMPT_FIXTURE_SCENARIO -eq 'turn-packet-replaced') { 'unknown-outcome' } else { 'submission-observed' }
 $r = 'controlled'
-if ($env:BOE_PROMPT_FIXTURE_SCENARIO -in @('terminal-busy','terminal-deferral','terminal-close-unconfirmed') -and $count -eq 1) {
+if ($env:BOE_PROMPT_FIXTURE_SCENARIO -in @('terminal-busy','terminal-deferral','terminal-close-unconfirmed','ordinary-busy','ordinary-close-unconfirmed') -and $count -eq 1) {
     $d='not-written'; $r='busy'
 }
 if ($env:BOE_PROMPT_FIXTURE_SCENARIO -in @('typed-retry','source-replaced') -and $count -eq 1) { $d='not-written'; $r='busy' }
@@ -126,7 +128,7 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
             function Get-GmBridgeStatus { if ($script:FixtureStarted) { [pscustomobject]@{ready=$true; inputBindingId='started-binding'} } }
         }
         function Get-TurnRequestKey { param($TurnRequest) 'controlled-turn' }
-        function Test-ObservedTerminalRequestKey { param($Key) $false }
+        function Test-ObservedTerminalRequestKey { param($Key) ($Scenario -like 'ordinary-*' -and $script:FixtureObserved -ccontains $Key) }
         function Test-TurnRequestHasPendingSnapshotContext { param($TurnRequest) $true }
         function Write-GmExperienceLessons { }
         function Get-GmExperiencePromptDigest { '' }
@@ -152,7 +154,7 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
         $QteEffectResolutionReadyFile=Join-Path $ReadyDir 'qte.json'
         [IO.File]::WriteAllText($Pending, '{"requestKind":"qte_deferred_effect_resolution","safePacket":{},"sessionId":"fixture","requestId":"request","turnNumber":1,"playerAction":"controlled","waveOrdinal":1,"acceptedSourceTurn":1}')
         $script:FixtureStops=0; $script:FixtureObserved=@()
-    if ($Scenario -in @('terminal-deferral','terminal-close-unconfirmed')) {
+    if ($Scenario -in @('terminal-deferral','terminal-close-unconfirmed','ordinary-busy','ordinary-close-unconfirmed')) {
         $TurnTimeout=1; $script:FixtureClock=[datetime]'2026-01-01T00:00:00Z'
         function Get-Date { $script:FixtureClock }
         function Send-ToCliWindow {
@@ -179,6 +181,18 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
                     return [pscustomobject]@{Path=$CompletionPath; Kind='success'; Signal=$signal}
                 }
                 return $null
+            }
+        }
+        if ($Scenario -like 'ordinary-*') {
+            function New-GmOutputWithoutTerminalWatchState { @{} }
+            function Add-ObservedTerminalRequestKey { param($Key) $script:FixtureObserved += $Key }
+            function Wait-CorrelatedValidationRepairRequest { param($TurnRequest,$GraceMilliseconds) $null }
+            function Get-CorrelatedTerminalSignal {
+                param($TurnRequest,$CompletionPath,$ErrorPath)
+                if (![IO.File]::Exists($env:BOE_PROMPT_FIXTURE_COMMANDS) -or [IO.File]::ReadAllLines($env:BOE_PROMPT_FIXTURE_COMMANDS).Count -lt 2) { return $null }
+                $signal=[pscustomobject]@{sessionId=$TurnRequest.sessionId; requestId=$TurnRequest.requestId; turnNumber=$TurnRequest.turnNumber; status='success'}
+                [IO.File]::WriteAllText($CompletionPath,($signal | ConvertTo-Json -Compress))
+                return [pscustomobject]@{Path=$CompletionPath; Kind='success'; Signal=$signal}
             }
         }
         if ($Scenario -like 'late-*') {
@@ -270,6 +284,20 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
                     catch { $script:TerminalCloseFailure = $_.Exception.Message }
                     Process-TerminalProtocolFailureRequest $Pending
                 }
+                'ordinary-busy' {
+                    Process-Turn $Pending
+                    $script:DeferredFirstTick=@([IO.File]::ReadAllLines($env:BOE_PROMPT_FIXTURE_COMMANDS)).Count
+                    $script:FirstBusyReadyFiles=@([IO.Directory]::GetFiles($ReadyDir)).Count
+                    $script:FirstBusyErrors=$script:ErrorCount
+                    $script:FirstBusyObserved=@($script:FixtureObserved).Count
+                    Process-Turn $Pending
+                    Process-Turn $Pending
+                }
+                'ordinary-close-unconfirmed' {
+                    try { Process-Turn $Pending }
+                    catch { $script:TerminalCloseFailure=$_.Exception.Message }
+                    Process-Turn $Pending
+                }
                 'qte-idle' { Process-QteEffectResolutionRequest $Pending }
                 'repair-revisions' {
                     Process-RepairRequest $Pending
@@ -283,7 +311,8 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
             [ordered]@{ commands=@($commands); status=$reply.Status; pending=[IO.File]::Exists($Pending);
                 readyFiles=@([IO.Directory]::GetFiles($ReadyDir)).Count; errors=$script:FixtureErrors; stops=$script:FixtureStops; observed=@($script:FixtureObserved); validation=$script:FixtureValidation;
                 terminal=$(if ($Scenario -in @('normal-complete','normal-timeout','consumed-preexisting','consumed-after-dispatch')) { [IO.File]::ReadAllText(@([IO.Directory]::GetFiles($ReadyDir))[0]) | ConvertFrom-Json } else { $null });
-                errorCount=$script:ErrorCount; trajectory=$script:FixtureTrajectory; deferredFirstTick=$script:DeferredFirstTick; terminalCloseFailure=$script:TerminalCloseFailure; processing=$script:IsProcessing; paused=[bool]$script:GmPromptInputPaused } | ConvertTo-Json -Depth 8 -Compress
+                firstBusyReadyFiles=$script:FirstBusyReadyFiles; firstBusyErrors=$script:FirstBusyErrors; firstBusyObserved=$script:FirstBusyObserved;
+                turnCount=$script:TurnCount; errorCount=$script:ErrorCount; trajectory=$script:FixtureTrajectory; deferredFirstTick=$script:DeferredFirstTick; terminalCloseFailure=$script:TerminalCloseFailure; processing=$script:IsProcessing; paused=[bool]$script:GmPromptInputPaused } | ConvertTo-Json -Depth 8 -Compress
         }
     }
     else { throw 'Unknown isolated scenario.' }

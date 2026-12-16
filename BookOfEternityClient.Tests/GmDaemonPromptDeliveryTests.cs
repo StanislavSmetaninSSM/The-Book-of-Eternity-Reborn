@@ -27,10 +27,12 @@ public sealed class GmDaemonPromptDeliveryTests
     [InlineData("terminal-busy")]
     [InlineData("terminal-deferral")]
     [InlineData("terminal-close-unconfirmed")]
+    [InlineData("ordinary-busy")]
+    [InlineData("ordinary-close-unconfirmed")]
     public async Task ProvenBusy_RetriesIdenticalFrozenOperation(string scenario) => await Run(scenario, result =>
     {
         var commands = result.GetProperty("commands").EnumerateArray().ToArray();
-        if (scenario == "terminal-close-unconfirmed")
+        if (scenario is "terminal-close-unconfirmed" or "ordinary-close-unconfirmed")
         {
             Assert.Single(commands);
             Assert.Equal("Controlled original consumer close unconfirmed.", result.GetProperty("terminalCloseFailure").GetString());
@@ -41,6 +43,17 @@ public sealed class GmDaemonPromptDeliveryTests
         Assert.Equal(2, commands.Length);
         Assert.Equal(commands[0].GetRawText(), commands[1].GetRawText());
         Assert.Equal("sent", result.GetProperty(scenario == "typed-retry" ? "status" : "trajectory").GetString());
+        if (scenario == "ordinary-busy")
+        {
+            Assert.Equal(1, result.GetProperty("deferredFirstTick").GetInt32());
+            Assert.Equal(0, result.GetProperty("firstBusyReadyFiles").GetInt32());
+            Assert.Equal(0, result.GetProperty("firstBusyErrors").GetInt32());
+            Assert.Equal(0, result.GetProperty("firstBusyObserved").GetInt32());
+            Assert.Equal(1, result.GetProperty("turnCount").GetInt32());
+            Assert.Single(result.GetProperty("observed").EnumerateArray());
+            Assert.Equal(1, result.GetProperty("readyFiles").GetInt32());
+            return;
+        }
         if (scenario != "typed-retry")
         {
             Assert.True(result.GetProperty("pending").GetBoolean());
