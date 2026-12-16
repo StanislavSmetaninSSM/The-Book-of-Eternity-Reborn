@@ -432,7 +432,8 @@ public partial class FileSystemManager
         /// Optional same-manager bounded read observations; only positive directory DATA can be
         /// shared. Guard-file, native handle, worker and persistence checks remain fresh.
         /// </param>
-        internal void Validate(CanonicalWriteLease? lease, IReadPathObservations? readPathPhase = null)
+        internal void Validate(CanonicalWriteLease? lease, IReadPathObservations? readPathPhase = null,
+            bool deferBusyDiagnosticMainRecord = false)
         {
             if(_closed || _access==null)throw GmSessionRunPersistence.Invalid();
             lease?.RetiredWorkerAdmission?.RequireLocalPair(_files, lease);
@@ -465,7 +466,7 @@ public partial class FileSystemManager
                 using var originalTiming = _files.MeasureOperation("MainAdmission.Validate.OriginalOwner");
                 if(a.Pin!=null && lease?.Purpose==CanonicalWritePurpose.SessionReplacement)throw GmSessionRunPersistence.Invalid();
                 using (_files.MeasureOperation("MainAdmission.Validate.OriginalOwnerCheck"))
-                    a.Owner.ValidateAccess(a,lease?.Purpose==CanonicalWritePurpose.SessionFinalization);
+                    a.Owner.ValidateAccess(a,lease?.Purpose==CanonicalWritePurpose.SessionFinalization,deferBusyDiagnosticMainRecord);
                 if(a.Pin!=null && lease!=null)
                     using (_files.MeasureOperation("MainAdmission.Validate.GenerationRead"))
                         if(_files.ReadLocalGenerationSnapshotBelowWorkerFence(lease).Binding.Id!=a.Owner.Identity.GenerationId)
@@ -965,9 +966,10 @@ public partial class FileSystemManager
     }
     internal Task<CanonicalWriteLease> AcquireMainMetadataLeaseAsync()=>
         AcquireCanonicalWriteLeaseWithAmbientAsync(CanonicalWritePurpose.MainMetadata,CancellationToken.None);
-    private void EnsureMainBeforeRecovery(CanonicalWriteLease lease,string diagnosticOrigin="other",BrowserPhaseCut cut=BrowserPhaseCut.Other)
+    private void EnsureMainBeforeRecovery(CanonicalWriteLease lease,string diagnosticOrigin="other",BrowserPhaseCut cut=BrowserPhaseCut.Other,
+        bool deferBusyDiagnosticMainRecord=false)
     {
-        lease.MainAdmission!.Validate(lease);
+        lease.MainAdmission!.Validate(lease,deferBusyDiagnosticMainRecord:deferBusyDiagnosticMainRecord);
         if(lease.MainAdmission.MetadataOnly)throw GmSessionRunPersistence.Invalid();
         _ = PreflightBrowserOriginalAdmission(lease.MainAdmission,lease,diagnosticOrigin,cut);
         // Original active recovery must inspect generation-changing intent before

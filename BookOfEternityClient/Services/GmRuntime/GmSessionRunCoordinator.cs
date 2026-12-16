@@ -137,7 +137,7 @@ internal sealed partial class GmSessionRunCoordinator
         if(access.Pin!=null && !access.MetadataOnly && AdmissionClosed && !closing)throw GmSessionRunPersistence.Invalid();
         if(!access.MetadataOnly && !(closing && (_backend==GmSessionRunBackend.WindowsJob || AdmissionClosed)))RequireProductionWorkerConjunction();
     }
-    internal void ValidateAccess(Access access,bool finalization)
+    internal void ValidateAccess(Access access,bool finalization,bool deferBusyDiagnosticMainRecord=false)
     {
         ValidateOriginalAccessPin(access);
         _guard.Validate();if(_retired)throw GmSessionRunPersistence.Invalid();
@@ -148,7 +148,9 @@ internal sealed partial class GmSessionRunCoordinator
             if(_record!=null && _record.Disposition!=GmSessionRunDisposition.Stopped || _persistence.HasDebt)throw GmSessionRunPersistence.Invalid();
             RequireProductionWorkerConjunction();return;
         }
-        var bytes=GmSessionRunPersistence.Read(_files.BasePath);
+        var bytes=deferBusyDiagnosticMainRecord
+            ? GmSessionRunPersistence.ReadBeforeDiagnosticRecovery(_files.BasePath)
+            : GmSessionRunPersistence.Read(_files.BasePath);
         if(bytes==null || _acknowledged==null || !bytes.AsSpan().SequenceEqual(_acknowledged))throw GmSessionRunPersistence.Invalid();
         if(finalization && _closed && _record?.Disposition is GmSessionRunDisposition.Stopping or GmSessionRunDisposition.Uncertain)return;
         if(!finalization || _backend!=GmSessionRunBackend.WindowsJob)RequireProductionWorkerConjunction();
@@ -248,13 +250,23 @@ internal sealed partial class GmSessionRunCoordinator
         }
             var prepared=await prepare(Identity.RunId);
             _terminal=prepared.Session;
-            using(Enter(true))await using(var lease=await (onBoundLaunchSharing==null?_files.AcquireMainMetadataLeaseAsync():
-                _files.AcquireBoundLaunchWriteLeaseAsync(CanonicalWritePurpose.MainMetadata,onBoundLaunchSharing,token)))
+            void RequireOriginalPreparedTerminal()
             {
-                if(_terminal.Identity.RunId!=Identity.RunId ||
+                if(!ReferenceEquals(_terminal,prepared.Session) || _terminal.Identity.RunId!=Identity.RunId ||
                     !(_backend==GmSessionRunBackend.WindowsJob ? _terminal.Identity.Backend=="windows-job"
                         : _terminal.Identity.Backend is "native-lineage" or "systemd-user") ||
                     _terminal.AuthorityLost.IsCompleted || _terminal.RootExited.IsCompleted)throw GmSessionRunPersistence.Invalid();
+            }
+            using(Enter(true))await using(var lease=await (onBoundLaunchSharing==null?_files.AcquireMainMetadataLeaseAsync():
+                _files.AcquireBoundLaunchWriteLeaseAsync(CanonicalWritePurpose.MainMetadata,()=>
+                {
+                    // A released physical lock cannot revive an original
+                    // held process that exited or lost native authority.
+                    RequireOriginalPreparedTerminal();
+                    return onBoundLaunchSharing();
+                },token)))
+            {
+                RequireOriginalPreparedTerminal();
                 RequireOriginalLaunchGeneration(lease);
                 RequireProductionWorkerConjunction();
                 Publish(GmSessionRunTransitions.MarkRunning(_record!,Identity));

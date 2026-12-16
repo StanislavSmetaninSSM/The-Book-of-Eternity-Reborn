@@ -1102,11 +1102,17 @@ public partial class FileSystemManager
         {
             writeLock = await AcquireCanonicalWriteLeaseWithAmbientAsync(
                 CanonicalWritePurpose.SessionMutation, default, acquisitionOccurrence: occurrence,
-                tryPhysicalLockOnce: tryPhysicalLockOnce);
+                tryPhysicalLockOnce: tryPhysicalLockOnce,deferBusyDiagnosticMainRecord:deferOriginalContention);
         }
         catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (deferOriginalContention)
         {
             return false; // No physical status write was attempted.
+        }
+        catch (GmSessionRunPersistence.MainRecordOpenBusy) when (deferOriginalContention)
+        {
+            // The exact original Main read was blocked before recovery. The
+            // failed lease and pin unwind before the next diagnostic attempt.
+            return false;
         }
         catch (CanonicalLockContention failure) when (deferOriginalContention &&
             ReferenceEquals(failure.Manager, this) && ReferenceEquals(failure.Occurrence, occurrence))
@@ -4736,7 +4742,7 @@ public partial class FileSystemManager
         AcquireCanonicalWriteLeaseWithAmbientAsync(
             CanonicalWritePurpose purpose,
             CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose = null, ValidationReadReservation? worldIssuance = null, object? acquisitionOccurrence = null, bool tryPhysicalLockOnce = false,
-            Func<Task>? onBoundLaunchSharing = null)
+            Func<Task>? onBoundLaunchSharing = null,bool deferBusyDiagnosticMainRecord = false)
     {
         var mainAdmission=BeginMainAdmission(false, worldIssuance, physicalScope: true);
         var registration = new AmbientCanonicalLeaseRegistration(
@@ -4745,14 +4751,14 @@ public partial class FileSystemManager
         return CompleteCanonicalWriteLeaseAcquisitionAsync(
             registration,
             purpose,
-            cancellationToken, workerPurpose, mainAdmission, acquisitionOccurrence ?? new object(), tryPhysicalLockOnce,onBoundLaunchSharing);
+            cancellationToken, workerPurpose, mainAdmission, acquisitionOccurrence ?? new object(), tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord);
     }
 
     private async Task<CanonicalWriteLease>
         CompleteCanonicalWriteLeaseAcquisitionAsync(
             AmbientCanonicalLeaseRegistration registration,
             CanonicalWritePurpose purpose,
-        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, MainAdmission mainAdmission, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing)
+        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, MainAdmission mainAdmission, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord)
     {
         try
         {
@@ -4760,7 +4766,7 @@ public partial class FileSystemManager
                 workerPurpose:workerPurpose,deferBrowserIntentSharing:tryPhysicalLockOnce);
             var writeLease = await AcquireCanonicalWriteLeaseCoreAsync(
                 purpose,
-                cancellationToken, workerPurpose, acquisitionOccurrence, tryPhysicalLockOnce,onBoundLaunchSharing);
+                cancellationToken, workerPurpose, acquisitionOccurrence, tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord);
             writeLease.MainAdmission=mainAdmission;
             registration.Activate();
             writeLease.AmbientRegistration = registration;
@@ -4792,7 +4798,7 @@ public partial class FileSystemManager
     /// </returns>
     private async Task<CanonicalWriteLease> AcquireCanonicalWriteLeaseCoreAsync(
         CanonicalWritePurpose purpose,
-        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing)
+        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord)
     {
         EnsureCanonicalSessionRootIsNotReparsePoint();
         var lockPath = CanonicalWriteLockPath;
@@ -4893,7 +4899,7 @@ public partial class FileSystemManager
                     // publication recovery or granting mutation authority.
                     writeLease.MainAdmission!.Validate(writeLease);return writeLease;
                 }
-                EnsureMainBeforeRecovery(writeLease, "acquired-lock-before-recovery", BrowserPhaseCut.BeforeRecovery);
+                EnsureMainBeforeRecovery(writeLease, "acquired-lock-before-recovery", BrowserPhaseCut.BeforeRecovery,deferBusyDiagnosticMainRecord);
                 // An explicitly bound reader is fenced before any recovery or
                 // evidence classification, including quiescent local admission.
                 EnsureBoundSessionOperationCanWrite(writeLease);
