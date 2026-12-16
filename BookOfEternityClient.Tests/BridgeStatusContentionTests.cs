@@ -23,6 +23,21 @@ public sealed class BridgeStatusContentionTests : IDisposable
     }
 
     [Fact]
+    public async Task DiagnosticStatusRead_WaitsForHeldStatusFileAndReturnsExactBytes()
+    {
+        var files = await SeedAsync();
+        Task<string?> read;
+        using (var held = new FileStream(files.ResolvePath(Status), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            read = files.ReadDiagnosticStatusAsync(Status);
+            var duringHold = await Task.WhenAny(read, Task.Delay(300));
+            if (ReferenceEquals(duringHold, read))
+                Assert.True(false, $"Status read ended while the original file was still held: {await Record.ExceptionAsync(() => read)}");
+        }
+        Assert.Equal(System.Text.Encoding.UTF8.GetString(_before), await read.WaitAsync(TimeSpan.FromSeconds(4)));
+    }
+
+    [Fact]
     public async Task RealHeldLockRefusal_IsOriginBoundAndCannotBeReusedAfterAcquisition()
     {
         Exception? lateFailure = null;

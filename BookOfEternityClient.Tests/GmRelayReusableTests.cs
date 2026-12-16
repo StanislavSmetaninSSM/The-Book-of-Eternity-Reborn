@@ -23,7 +23,7 @@ public sealed class GmRelayReusableTests
     [InlineData("wrong-turn")]
     [InlineData("changed-authority")]
     [InlineData("repair-read")]
-    [InlineData("close-gate-timeout")]
+    [InlineData("close-gate-waits")]
     public async Task WorkerContract_ExactBytesIdentityPublicationAndClose(string scenario)
     {
         var own=Path.Combine(TestRepoPaths.RepoRoot,"TestResults/relay-reusable",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(own);

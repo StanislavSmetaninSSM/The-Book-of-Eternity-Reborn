@@ -1,5 +1,5 @@
 """Shared worker protocol on isolated synthetic bytes; no terminal/model/network."""
-import hashlib, importlib, json, sys
+import hashlib, importlib, json, subprocess, sys, time
 from pathlib import Path
 
 repo=Path(__file__).resolve().parents[3];mode=sys.argv[1];own=Path(sys.argv[2])
@@ -46,10 +46,37 @@ else:
         (session/paths[2]).write_bytes(b'{"changed":true}')
         raises(c.RelayMismatch,lambda:c.publish_response(request,packet,adapter_id='inert'))
         assert not (q/'response.json').exists()
-    elif mode=='close-gate-timeout':
-        with c.execution_gate(queue):
-            raises(c.RelayGateUnavailable,lambda:c.request_close(queue))
-        assert not (queue/'close-request.json').exists() and c.read_close(queue) is None
+    elif mode=='close-gate-waits':
+        # Actual worker process; a signal before entering its gate establishes the
+        # contender is running rather than mistaking startup latency for waiting.
+        contender = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from relay_contract import request_close
+print('starting', flush=True)
+request_close(Path(sys.argv[2]))
+"""
+        waiter = None
+        try:
+            with c.execution_gate(queue):
+                waiter = subprocess.Popen([sys.executable, '-B', '-c', contender, str(tools), str(queue)],
+                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                assert waiter.stdout.readline().strip() == 'starting'
+                time.sleep(1.25)
+                assert waiter.poll() is None, waiter.stderr.read()
+                assert not (queue/'close-request.json').exists() and c.read_close(queue) is None
+            _, error = waiter.communicate(timeout=3)
+            assert waiter.returncode == 0, error
+        finally:
+            if waiter is not None:
+                if waiter.poll() is None:
+                    waiter.kill()
+                    waiter.wait(timeout=3)
+                waiter.stdout.close()
+                waiter.stderr.close()
+        assert (queue/'close-request.json').read_bytes() == b'{}\n'
+        assert c.read_close(queue) is None
     elif mode=='changed-request':
         (session/paths[0]).write_bytes(b'{}');raises(c.RelayMismatch,lambda:c.publish_response(request,packet,adapter_id='inert'))
         assert not (q/'response.json').exists()
