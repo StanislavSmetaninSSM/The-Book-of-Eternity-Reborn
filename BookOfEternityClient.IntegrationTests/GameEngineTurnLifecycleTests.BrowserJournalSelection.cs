@@ -186,6 +186,7 @@ public sealed partial class GameEngineTurnLifecycleTests
     [InlineData("intent-rename")]
     [InlineData("committed-cleanup")]
     [InlineData("intent-sharing")]
+    [InlineData("intent-sharing-cancelled")]
     public async Task BrowserOriginalAdmission_SelectedJournalSurvivesOwnedPublicationTransition(string transition)
     {
         var (_, staged) = await PrepareBrowserInputStagingAsync(withRollback: true);
@@ -201,7 +202,9 @@ public sealed partial class GameEngineTurnLifecycleTests
         var intent = Path.Combine(journalRoot, "intent.tmp");
         var active = Path.Combine(journalRoot, "active.json");
         var probe = _fs.ResolvePath("game_state/control/c5_recovery_probe.json");
-        var sharing = transition == "intent-sharing";
+        var cancelSharing = transition == "intent-sharing-cancelled";
+        var sharing = transition == "intent-sharing" || cancelSharing;
+        using var readCancellation = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
         var selectsIntent = transition != "committed-cleanup";
         var pausePhase = selectsIntent ? TrustedLocalPublicationPhase.IntentStaged : TrustedLocalPublicationPhase.Committed;
         var witnessPhase = selectsIntent ? TrustedLocalPublicationPhase.IntentPublished : TrustedLocalPublicationPhase.CleanupComplete;
@@ -312,13 +315,16 @@ public sealed partial class GameEngineTurnLifecycleTests
                         return remaining;
                     }
                         var attempt = Interlocked.Increment(ref selectedCount);
-                        Assert.InRange(attempt, 1, sharing ? 2 : 1);
+                        Assert.InRange(attempt, 1, sharing ? 3 : 1);
                         selectedPath = path;
                         Assert.Equal(selectsIntent ? intent : active, path);
                         if (sharing)
                         {
                             Record("browser-selected-under-owned-sharing", new { attempt, publisherLease!.IsActive });
-                            if (attempt == 1) return;
+                            // Hold through both old prefix attempts. Only the
+                            // new cancellable wait reaches the third selection.
+                            if (attempt == 2 && cancelSharing) readCancellation.Cancel();
+                            if (attempt <= 2) return;
                         }
                         else
                         {
@@ -339,6 +345,17 @@ public sealed partial class GameEngineTurnLifecycleTests
                     }
                 });
             await paused.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            if (cancelSharing)
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                {
+                    await using var refused = await cold.AcquireCanonicalWriteLeaseAsync(cancellationToken: readCancellation.Token);
+                });
+                Assert.Equal(2, selectedCount);
+                Assert.False(publisher.IsCompleted);
+                advance.Set();
+                publication = await publisher.WaitAsync(TimeSpan.FromSeconds(10));
+            }
             await using var fresh = await cold.AcquireCanonicalWriteLeaseAsync(cancellationToken: deadline.Token);
             cold.EnsureCanonicalWriteLeaseActive(fresh);
             Assert.True(fresh.IsActive);

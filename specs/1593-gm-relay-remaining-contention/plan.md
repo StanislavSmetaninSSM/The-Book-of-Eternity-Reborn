@@ -48,3 +48,16 @@ returns a frozen-id pre-IPC busy refusal; the daemon verifies current pending
 source before reconsidering it. Unknown transport still only queries the same
 original. Fixture verifies both waiting paths and the prompt no-write result on
 Linux; native Windows is not yet run.
+
+
+## C. Journal checkpoint
+
+The pre-lock staged prefix refused after 52 ms while the original publisher was
+still holding it (raw Linux sharing error); original publication succeeded on
+release. Known contention now leaves the unchanged projection and performs
+only an asynchronous leaf availability probe outside Main/physical admission.
+When it can progress, rerun the complete original preflight before admission;
+never approve a journal from the probe, reuse an old browser tuple, or relax the
+held recovery checks. Idle observation may skip a busy not-yet-admitted probe.
+The deterministic holder now survives both of the old probes; cancellation
+keeps the original publisher intact. C# build/integration review pending.

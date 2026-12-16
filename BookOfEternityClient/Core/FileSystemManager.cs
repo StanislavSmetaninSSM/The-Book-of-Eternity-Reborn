@@ -4749,7 +4749,8 @@ public partial class FileSystemManager
     {
         try
         {
-            await mainAdmission.AcquireAsync(cancellationToken,purpose==CanonicalWritePurpose.SessionFinalization,workerPurpose:workerPurpose);
+            await mainAdmission.AcquireAsync(cancellationToken,purpose==CanonicalWritePurpose.SessionFinalization,
+                workerPurpose:workerPurpose,deferBrowserIntentSharing:tryPhysicalLockOnce);
             var writeLease = await AcquireCanonicalWriteLeaseCoreAsync(
                 purpose,
                 cancellationToken, workerPurpose, acquisitionOccurrence, tryPhysicalLockOnce);

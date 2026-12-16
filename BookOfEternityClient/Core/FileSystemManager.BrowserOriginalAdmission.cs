@@ -523,6 +523,10 @@ public partial class FileSystemManager
         return original.BrowserOriginalMainCondition;
     }
 
+    private Task WaitForOriginalBrowserIntentAsync(CancellationToken cancellationToken) =>
+        new TrustedLocalFilePublication(this, new TrustedLocalFileScope([BasePath]))
+            .WaitForOriginalBrowserIntentAsync(_hooks?.BrowserRecoveryJournalSelectedObserver, cancellationToken);
+
     private void RequireOriginalBrowserRecoverySafe(PendingPlayerActionService.Staged staged,
         GameEngine.PendingTurnSnapshotManifest manifest, CanonicalWriteLease? physicalLease)
     {

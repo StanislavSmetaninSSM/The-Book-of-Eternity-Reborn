@@ -20,9 +20,10 @@ internal static partial class GmMainParticipatingControl
         MainOperationClose? terminalClose;
         await using (var main = files.BeginParticipatingMainAdmission())
         {
-            try { await main.AcquireAsync(); }
-            catch (Exception failure) when (files.IsPreEffectBrowserPhaseRefusal(failure, initialOnly: true) &&
-                                             !main.Acquired && !main.OwnsRemote)
+            try { await main.AcquireAsync(deferBrowserIntentSharing: true); }
+            catch (Exception failure) when (!main.Acquired && !main.OwnsRemote &&
+                (files.IsPreEffectBrowserPhaseRefusal(failure, initialOnly: true) ||
+                 failure is TrustedLocalFilePublication.BrowserIntentProbeBusyException))
             {
                 await MainOperationReader.WriteAsync(output, new
                 { ok = true, state = "idle-deferred-before-admission" }, CancellationToken.None);

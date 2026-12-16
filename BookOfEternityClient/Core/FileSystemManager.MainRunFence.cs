@@ -107,13 +107,28 @@ public partial class FileSystemManager
         /// <returns>
         /// Completion after this frame has acquired or retained and validated its original access.
         /// </returns>
-        internal async Task AcquireAsync(CancellationToken token=default,bool closing=false,bool quiescentOnly=false, GmWorkerCanonicalPurpose? workerPurpose=null)
+        internal async Task AcquireAsync(CancellationToken token=default,bool closing=false,bool quiescentOnly=false, GmWorkerCanonicalPurpose? workerPurpose=null,bool deferBrowserIntentSharing=false)
         {
             _workerPurpose=workerPurpose;
             // Finalization borrows an actual original closing frame. The purpose
             // value alone cannot bypass admission or acquire recovery authority.
             if(closing && !BoundClosing)throw GmSessionRunPersistence.Invalid();
-            var browserOriginal=closing?null:_files.PreflightBrowserOriginalAdmission(this,diagnosticOrigin:"main-admission-acquire",cut:BrowserPhaseCut.InitialAdmission);
+            BrowserOriginalMainCondition? browserOriginal = null;
+            while (!closing)
+            {
+                token.ThrowIfCancellationRequested();
+                try
+                {
+                    browserOriginal = _files.PreflightBrowserOriginalAdmission(this, diagnosticOrigin: "main-admission-acquire", cut: BrowserPhaseCut.InitialAdmission);
+                    break;
+                }
+                catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (!deferBrowserIntentSharing)
+                {
+                    // No Main or physical admission has yet been borrowed here.
+                    // Do not repeatedly read the browser tuple while this leaf is busy.
+                    await _files.WaitForOriginalBrowserIntentAsync(token);
+                }
+            }
             // A quiescent witness cannot become a new active grant while opening.
             browserOriginal?.RequireCurrent(_files);
             if(browserOriginal!=null && _files._hooks?.AfterBrowserOriginalPreflightAsync is { } originalHook)

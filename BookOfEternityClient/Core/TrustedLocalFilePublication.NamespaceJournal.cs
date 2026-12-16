@@ -17,7 +17,7 @@ internal sealed partial class TrustedLocalFilePublication
     /// <returns>
     /// <see langword="true"/> for exact v3 magic; otherwise <see langword="false"/>.
     /// </returns>
-    private sealed class BrowserIntentProbeBusyException(IOException original) : IOException(original.Message, original);
+    internal sealed class BrowserIntentProbeBusyException(IOException original) : IOException(original.Message, original);
 
     private bool HasNamespaceJournalMagic(string path, bool classifyBrowserIntentProbeSharing = false)
     {

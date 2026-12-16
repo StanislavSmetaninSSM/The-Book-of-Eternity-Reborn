@@ -37,6 +37,10 @@ public partial class FileSystemManager
         {
             throw new IdleDaemonBootstrapBusyException(failure);
         }
+        catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException failure)
+        {
+            throw new IdleDaemonBootstrapBusyException(failure);
+        }
     }
 
     // Fixed daemon observations may decline only on this exact physical
@@ -52,6 +56,10 @@ public partial class FileSystemManager
         }
         catch (CanonicalLockContention failure) when (
             ReferenceEquals(failure.Manager, this) && ReferenceEquals(failure.Occurrence, occurrence))
+        {
+            return null;
+        }
+        catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException)
         {
             return null;
         }

@@ -474,6 +474,31 @@ internal sealed partial class TrustedLocalFilePublication
 
     // A read-only refusal projection through the original trusted codec. Visible
     // after-images never substitute for this publisher's committed decision.
+    // Availability observation only. It cannot approve a journal, reuse an
+    // original staged tuple, or acquire publication/recovery authority.
+    internal async Task WaitForOriginalBrowserIntentAsync(Action<string>? selectedObserver, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!File.Exists(_journalScope.ValidateFile(IntentStage))) return;
+            selectedObserver?.Invoke(IntentStage);
+            try
+            {
+                _ = HasNamespaceJournalMagic(IntentStage, classifyBrowserIntentProbeSharing: true);
+                return;
+            }
+            catch (FileNotFoundException failure) when (MemberComparer.Equals(failure.FileName, IntentStage))
+            {
+                return; // The next original preflight selects current evidence afresh.
+            }
+            catch (BrowserIntentProbeBusyException)
+            {
+                await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay, cancellationToken);
+            }
+        }
+    }
+
     internal void RequireBrowserRecoveryPreservesOriginal(string generation, IEnumerable<string> originalPaths,
         Func<string,bool>? protectsReceiptNamespace = null, Action<string>? selectedObserver = null,
         bool reselectSharedIntent = false)
@@ -500,16 +525,6 @@ internal sealed partial class TrustedLocalFilePublication
                 if (HasNamespaceJournalMagic(path, reselectSharedIntent && path == IntentStage))
                     throw Conflict("Original browser session has pending namespace publication.");
                 journal = ReadJournal(path);
-            }
-            catch (BrowserIntentProbeBusyException) when (reselectSharedIntent)
-            {
-                // Only the prefix open of this exact Linux staged intent
-                // can defer, and only before taking the physical lease. The
-                // next selection validates the directory and selected journal
-                // afresh; a still-busy name is an ordinary refusal.
-                reselectSharedIntent = false;
-                Thread.Sleep(FileSystemManager.TransientFileAccessRetryDelay);
-                continue;
             }
             catch (FileNotFoundException failure) when (retrySelectedDisappearance &&
                 MemberComparer.Equals(failure.FileName, path))
