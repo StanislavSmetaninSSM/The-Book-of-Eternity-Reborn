@@ -7,7 +7,7 @@ namespace BookOfEternityGMBridge;
 
 internal sealed partial class BridgeHost
 {
-    private async Task StartWindowsShellAsync(string? expectedGeneration)
+    private async Task StartWindowsShellAsync(string? expectedGeneration,Func<Task>? onFirstStatusSharing)
     {
         if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException("Windows original shell requires Windows.");
         var config=LoadBridgeConfig();
@@ -54,7 +54,7 @@ internal sealed partial class BridgeHost
             _status.WorkerStatuses=GmWorkerBridgePool.BuildInitialStatuses(config.GmWorkerBridgeProfiles).ToList();
             _status.Ready=false;_status.State="OperatorNotReady";_status.LastError=null;
         }
-        OpenOriginalStatusPublication();
+        OpenOriginalStatusPublication(onFirstStatusSharing);
         var input=AttachOwnedTerminal(session,Console.OpenStandardOutput());
         await FirstStatusPublication;
         Console.WriteLine();

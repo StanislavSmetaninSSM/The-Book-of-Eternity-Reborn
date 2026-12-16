@@ -25,7 +25,7 @@ internal sealed partial class BridgeHost
         settled.SetResult(); return settled;
     }
 
-    private void OpenOriginalStatusPublication()
+    private void OpenOriginalStatusPublication(Func<Task>? onFirstStatusSharing=null)
     {
         lock (_sync)
         {
@@ -36,7 +36,7 @@ internal sealed partial class BridgeHost
             _statusSettlement = new(TaskCreationOptions.RunContinuationsAsynchronously);
             var signal = new SemaphoreSlim(0, 1);
             _statusSignal = signal;
-            _statusPublisher = Task.Run(() => PublishOriginalStatusAsync(signal));
+            _statusPublisher = Task.Run(() => PublishOriginalStatusAsync(signal,onFirstStatusSharing));
         }
     }
 
@@ -53,7 +53,7 @@ internal sealed partial class BridgeHost
         }
     }
 
-    private async Task PublishOriginalStatusAsync(SemaphoreSlim signal)
+    private async Task PublishOriginalStatusAsync(SemaphoreSlim signal,Func<Task>? onFirstStatusSharing)
     {
         GmSessionRunCoordinator? originalPublicationOwner=null;
         try
@@ -109,6 +109,7 @@ internal sealed partial class BridgeHost
 
                     // Exact no-write from the original acquisition. Give up this
                     // operation/pin between attempts and keep startup pending.
+                    if(onFirstStatusSharing!=null)await onFirstStatusSharing();
                     await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay);
                 }
                 StatusBackpressureDecision? deferredDecision = null;

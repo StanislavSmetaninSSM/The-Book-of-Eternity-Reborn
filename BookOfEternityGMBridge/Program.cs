@@ -347,12 +347,13 @@ internal sealed partial class BridgeHost : IDisposable
                 {
                     var reader=new MainOperationReader(server);
                     var request = await reader.ReadAsync<BridgeRequest>(deadline.Token,int.MaxValue) ?? new BridgeRequest();
-                    if(string.Equals(request.Command?.Trim(),"shutdown",StringComparison.OrdinalIgnoreCase) && request.ExpectedMainIdentity!=null)
+                    var scopedCommand=request.Command?.Trim().ToLowerInvariant();
+                    if(scopedCommand is ("shutdown" or "restartshell" or "restartcli") && request.ExpectedMainIdentity!=null)
                     {
                         if(reader.LastFrameBytes>65536)throw new InvalidDataException("Scoped shutdown frame exceeds bound.");
                         await shortCapacity.WaitAsync(deadline.Token);
                         deadline.CancelAfter(Timeout.InfiniteTimeSpan);
-                        try {await ServeScopedShutdownAsync(server,reader,request,peerToken);}
+                        try {await ServeScopedTerminalControlAsync(server,reader,request,scopedCommand!="shutdown",peerToken);}
                         finally {shortCapacity.Release();}
                         return;
                     }
@@ -490,11 +491,11 @@ internal sealed partial class BridgeHost : IDisposable
     }
 
     // Only the original retained Load connection may call this with a generation.
-    private async Task StartShellCoreAsync(string? expectedGeneration=null)
+    private async Task StartShellCoreAsync(string? expectedGeneration=null,Func<Task>? onFirstStatusSharing=null,bool oldTerminalSettled=false)
     {
             lock (_sync)
                 ObjectDisposedException.ThrowIf(_inputClosed, this);
-            await StopShellCoreAsync();
+            if (!oldTerminalSettled) await StopShellCoreAsync();
 
             if (_neutralLaunch != null) {
                 _systemdControlled?.RequireAvailable(); // before acquiring a new original guard/Prepared
@@ -509,7 +510,7 @@ internal sealed partial class BridgeHost : IDisposable
                 }
                 catch(OwnedTerminalStartException ex) { AttachOwnedTerminalCore(ex.Owner,NeutralOutput??Console.OpenStandardOutput(),false); MarkTerminalUncertain(); throw; }
                 catch { if(_mainRun?.RetainsAuthority==true)MarkTerminalUncertain();else _mainRun=null;throw; }
-                OpenOriginalStatusPublication();
+                OpenOriginalStatusPublication(onFirstStatusSharing);
                 AttachOwnedTerminal(neutralSession, NeutralOutput??Console.OpenStandardOutput());
                 await FirstStatusPublication;
                 return;
@@ -537,10 +538,10 @@ internal sealed partial class BridgeHost : IDisposable
                 catch(OwnedTerminalStartException ex) { AttachOwnedTerminalCore(ex.Owner,Console.OpenStandardOutput(),false);MarkTerminalUncertain();throw; }
                 catch { if(_mainRun?.RetainsAuthority==true)MarkTerminalUncertain();else {_mainRun=null;_productionConfig=null;}throw; }
                 lock(_sync) { _status.CliLaunchCommand=configuration.Command; _status.ShellWorkingDirectory=configuration.Cwd; _status.WorkerStatuses=GmWorkerBridgePool.BuildInitialStatuses(settings.GmWorkerBridgeProfiles).ToList(); }
-                OpenOriginalStatusPublication(); AttachOwnedTerminal(session,Console.OpenStandardOutput());
+                OpenOriginalStatusPublication(onFirstStatusSharing); AttachOwnedTerminal(session,Console.OpenStandardOutput());
                 await FirstStatusPublication; return;
             }
-            await StartWindowsShellAsync(expectedGeneration);
+            await StartWindowsShellAsync(expectedGeneration,onFirstStatusSharing);
 
     }
 
@@ -598,12 +599,13 @@ internal sealed partial class BridgeHost : IDisposable
     }
 
     private async Task StopExpectedMainAsync(BridgeRequest request, CancellationToken beforeMetadata=default,
-        Func<Task>? onSharingWait=null, Action? beginMetadata=null)
+        Func<Task>? onSharingWait=null, Action? beginMetadata=null,bool restart=false)
     {
         if(onSharingWait==null)await _shellLifecycleLock.WaitAsync(beforeMetadata);
         else while(!await _shellLifecycleLock.WaitAsync(TimeSpan.FromMilliseconds(100),beforeMetadata))await onSharingWait();
-
         try {
+            if(restart)
+                lock(_sync)if(_loadSession!=null)throw new InvalidOperationException("An original Load operation retains this terminal lifecycle.");
             // Validate after waiting for the lifecycle gate. Metadata is only an
             // expectation; this exact live original coordinator owns the stop.
             var original=_mainRun??_lastMainRun;
@@ -617,6 +619,7 @@ internal sealed partial class BridgeHost : IDisposable
                     throw new InvalidDataException("Original main stop remains unconfirmed.");
             }
             await StopShellCoreAsync(onSharingWait,beforeMetadata,beginMetadata);
+            if(restart)await StartShellCoreAsync(onFirstStatusSharing:onSharingWait,oldTerminalSettled:true);
         } finally {_shellLifecycleLock.Release();}
     }
 

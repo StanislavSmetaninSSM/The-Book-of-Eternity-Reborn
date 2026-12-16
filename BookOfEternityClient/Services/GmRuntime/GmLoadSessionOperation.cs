@@ -78,8 +78,9 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
             mayHaveSent = true;
             await MainOperationReader.WriteAsync(_pipe,new {command="beginLoadSession",operationId=Id,rootKey=_files.BasePath,
                 loadSourceKey=SourceKey,expectedGeneration=ExpectedGeneration,expectedTerminalRunId=terminal,
-                expectedMainIdentity=expected?.Disposition==GmSessionRunDisposition.Running?expected.Identity:null},bounded.Token);
-            _stop=await _reader.ReadAsync<GmLoadSessionReply>(bounded.Token)??throw new IOException("Original stop receipt lost.");
+                expectedMainIdentity=expected?.Disposition==GmSessionRunDisposition.Running?expected.Identity:null,
+                waitForContention=true},bounded.Token);
+            _stop=await ReadOriginalReceiptAsync(token,"Original stop receipt lost.");
             if(!_stop.Ok || _stop.OperationId!=Id || _stop.State is not (GmLoadMainState.Stopped or GmLoadMainState.NoActiveSession))
                 throw new IOException("Original stop/disposal receipt is unconfirmed.");
             if(expected?.Disposition==GmSessionRunDisposition.Running &&
@@ -96,6 +97,11 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
             throw;
         }
         catch {State=GmLoadMainState.Uncertain;throw;}
+    }
+    private async Task<GmLoadSessionReply> ReadOriginalReceiptAsync(CancellationToken token,string onEof)
+    {
+        var reply=await _reader!.ReadOriginalWithWaitAsync(Id,TimeSpan.FromSeconds(15),token)??throw new IOException(onEof);
+        return reply.Deserialize<GmLoadSessionReply>(MainOperationReader.Json)??throw new IOException(onEof);
     }
     private string? ReadGenerationExpectation()
     {
@@ -118,7 +124,7 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
         try {
             using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(15));
             await MainOperationReader.WriteAsync(_pipe,new GmLoadSessionFrame("finishLoadSession",Id,committed,refreshConfirmed,generation),deadline.Token);
-            var reply=await _reader!.ReadAsync<GmLoadSessionReply>(deadline.Token)??throw new IOException("Original restart receipt lost.");
+            var reply=await ReadOriginalReceiptAsync(CancellationToken.None,"Original restart receipt lost.");
             if(!reply.Ok || reply.OperationId!=Id || !Enum.IsDefined(reply.State))throw new IOException("Original Load completion is unconfirmed.");
             if(reply.State is GmLoadMainState.Running or GmLoadMainState.StartedNotReady) {
                 GmSessionRunValidation.ValidateIdentity(reply.MainIdentity);

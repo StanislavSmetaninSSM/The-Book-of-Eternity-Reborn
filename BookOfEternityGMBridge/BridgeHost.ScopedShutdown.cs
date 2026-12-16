@@ -8,7 +8,7 @@ internal sealed partial class BridgeHost
     // A scoped shutdown is a single request and a single original receipt.
     // Its duplex peer may withdraw before the first durable stop attempt;
     // loss afterwards is uncertainty, not authority to repeat the request.
-    private async Task ServeScopedShutdownAsync(Stream stream,MainOperationReader reader,BridgeRequest request,CancellationToken peerToken)
+    private async Task ServeScopedTerminalControlAsync(Stream stream,MainOperationReader reader,BridgeRequest request,bool restart,CancellationToken peerToken)
     {
         if(request.WaitForContention && !Guid.TryParseExact(request.OperationId,"N",out _))
             throw new InvalidDataException("Scoped shutdown wait lacks an original operation identity.");
@@ -60,9 +60,17 @@ internal sealed partial class BridgeHost
         {
             await ProcessConnectedRequestAsync(stream,async () =>
             {
-                await StopExpectedMainAsync(request,beforeMetadata.Token,
-                    request.WaitForContention ? ReportWaitAsync : null,BeginMetadata);
-                var response=FinishShutdownResponse();
+                try
+                {
+                    await StopExpectedMainAsync(request,beforeMetadata.Token,
+                        request.WaitForContention ? ReportWaitAsync : null,BeginMetadata,restart:restart);
+                }
+                catch(OperationCanceledException) when(beforeMetadata.IsCancellationRequested && !began)
+                {
+                    // Original peer withdrew before metadata or terminal effect.
+                    return;
+                }
+                var response=restart?BridgeResponse.Success(SnapshotStatus()):FinishShutdownResponse();
                 try
                 {
                     using var reply=CancellationTokenSource.CreateLinkedTokenSource(peerToken);
@@ -73,7 +81,7 @@ internal sealed partial class BridgeHost
                 {
                     // Scoped stop is already durably acknowledged; never
                     // leave an empty keeper serving stale status after loss.
-                    _cts.Cancel();
+                    if(!restart)_cts.Cancel();
                 }
             },peerToken);
         }

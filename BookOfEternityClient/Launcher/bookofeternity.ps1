@@ -288,7 +288,7 @@ function Test-BridgeHelperAlive {
 }
 
 function Read-BridgeStatusText {
-    param([string]$StatusPath, [switch]$DeferSharing)
+    param([string]$StatusPath, [switch]$DeferSharing,[int]$MaximumBytes=0)
     $sharing = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
     while ($true) {
         try {
@@ -320,6 +320,12 @@ function Read-BridgeStatusText {
     }
 
     try {
+        if ($MaximumBytes -gt 0) {
+            $buffer=[byte[]]::new($MaximumBytes+1);$count=0
+            while($count -lt $buffer.Length){$read=$stream.Read($buffer,$count,$buffer.Length-$count);if($read -eq 0){break};$count+=$read}
+            if($count -eq 0 -or $count -gt $MaximumBytes){throw 'Original bridge metadata is absent or exceeds its bound.'}
+            return [Text.UTF8Encoding]::new($false,$true).GetString($buffer,0,$count)
+        }
         $reader = [IO.StreamReader]::new($stream, [Text.Encoding]::UTF8, $true, 4096, $true)
         try { return $reader.ReadToEnd() }
         finally { $reader.Dispose() }
@@ -356,7 +362,7 @@ function Invoke-BridgeRequest {
     # Waiting across endpoint replacement is safe for observations and for an
     # explicitly bound stop/cancel, not for unbound terminal mutations.
     $mayWaitForStatus = $Payload.command -in @('status','diagnostics','promptStatus','cancelPrompt') -or
-        ($Payload.command -ieq 'shutdown' -and $null -ne $Payload.expectedMainIdentity)
+        ($Payload.command -in @('shutdown','restartShell','restartCli') -and $null -ne $Payload.expectedMainIdentity)
     $statusJson = Read-BridgeStatusText (Get-BridgeStatusPath $ResolvedSessionPath) -DeferSharing:(-not $mayWaitForStatus)
     if ($null -eq $statusJson) { throw "GM bridge status file not found." }
     $status = $statusJson | ConvertFrom-Json -ErrorAction Stop
@@ -627,14 +633,9 @@ function Get-OriginalMainStopExpectation {
     $retained=$global:BoeMainOperationContext.originalClose
     if(-not (Test-Path -LiteralPath $record) -and -not $retained){return $null}
     $identity=if($retained){$retained.identity}else{
-        $stream=[IO.File]::Open($record,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
-        try {
-            $buffer=[byte[]]::new(65537);$count=0
-            while($count -lt $buffer.Length){$read=$stream.Read($buffer,$count,$buffer.Length-$count);if($read -eq 0){break};$count+=$read}
-            if($count -eq 0 -or $count -gt 65536){throw 'Original main record unavailable.'}
-            $bytes=$buffer[0..($count-1)]
-        } finally {$stream.Dispose()}
-        $decoded=([Text.UTF8Encoding]::new($false,$true).GetString($bytes) | ConvertFrom-Json -ErrorAction Stop)
+        $raw=Read-BridgeStatusText $record -MaximumBytes 65536
+        if($null -eq $raw){throw 'Original main record unavailable.'}
+        $decoded=$raw | ConvertFrom-Json -ErrorAction Stop
         if($decoded.SchemaVersion -ne 1 -or -not $decoded.Identity){throw 'Original main record unavailable.'}
         $id=$decoded.Identity
         $backend=switch -CaseSensitive ($id.Backend){'WindowsJob'{1};'LinuxSupervisor'{2};default{throw 'Original main backend unavailable.'}}
@@ -1039,8 +1040,11 @@ switch ($Command.ToLowerInvariant()) {
         break
     }
     "restart-shell" {
+        $expected=Get-OriginalMainStopExpectation $resolvedSessionPath
+        if(!$expected){throw 'Original Main expectation is unavailable; restart not sent.'}
         Invoke-BridgeRequestChecked -ResolvedSessionPath $resolvedSessionPath -Payload @{
-            command = "restartShell"
+            command='restartShell'; rootKey=$expected.root; expectedMainIdentity=$expected.identity;
+            operationId=[guid]::NewGuid().ToString('N'); waitForContention=$true
         } | ConvertTo-Json -Depth 8
         break
     }

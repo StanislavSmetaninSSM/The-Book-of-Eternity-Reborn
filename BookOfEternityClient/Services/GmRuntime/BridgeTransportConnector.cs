@@ -81,7 +81,7 @@ public static class BridgeTransportConnector
         var reader=new MainOperationReader(stream);
         var body=request.RootElement;
         var scopedWait=body.TryGetProperty("command",out var command) && command.ValueKind==JsonValueKind.String &&
-            string.Equals(command.GetString(),"shutdown",StringComparison.OrdinalIgnoreCase) &&
+            command.GetString()?.Trim().ToLowerInvariant() is ("shutdown" or "restartshell" or "restartcli") &&
             body.TryGetProperty("expectedMainIdentity",out var identity) && identity.ValueKind==JsonValueKind.Object &&
             body.TryGetProperty("waitForContention",out var enabled) && enabled.ValueKind==JsonValueKind.True &&
             body.TryGetProperty("operationId",out var id) && id.ValueKind==JsonValueKind.String && Guid.TryParseExact(id.GetString(),"N",out _)

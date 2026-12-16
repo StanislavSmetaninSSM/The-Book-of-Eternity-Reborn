@@ -33,10 +33,29 @@ internal sealed partial class BridgeHost
     private async Task ServeLoadSessionAsync(Stream stream,MainOperationReader reader,BridgeRequest request,CancellationToken token)
     {
         LoadSession? operation=null;
+        if(request.WaitForContention && !Guid.TryParseExact(request.OperationId,"N",out _))
+            throw new InvalidDataException("Original Load wait lacks an operation identity.");
+        var pulse=request.WaitForContention?MainOperationReader.CreateBridgeWaitPulse(stream,request.OperationId!,token):null;
+        async Task ReportWaitAsync()
+        {
+            if(pulse==null)return;
+            try {await pulse();}
+            catch(Exception failure) when(failure is IOException or OperationCanceledException or ObjectDisposedException)
+            {
+                // The original retained Load/stop was already submitted. Loss
+                // of progress cannot settle it or authorize starting it again.
+                pulse=null;
+            }
+        }
+        async Task EnterLifecycleAsync()
+        {
+            if(pulse==null)await _shellLifecycleLock.WaitAsync(token);
+            else while(!await _shellLifecycleLock.WaitAsync(TimeSpan.FromMilliseconds(100),token))await ReportWaitAsync();
+        }
         GmLoadSessionReply Reply(GmLoadMainState state,bool ok=true,string? error=null)=>new(ok,request.OperationId??"",state,
             (_mainRun??operation?.Owner??_lastMainRun)?.Record?.Identity,_pty?.Identity??operation?.Terminal?.Identity,error);
         try {
-            await _shellLifecycleLock.WaitAsync(token);
+            await EnterLifecycleAsync();
             try {
                 if(!GmSessionRunValidation.AdmissionRootMatches(request.RootKey??"",_clientRoot,
                         OperatingSystem.IsWindows()?GmSessionRunBackend.WindowsJob:GmSessionRunBackend.LinuxSupervisor) || !Guid.TryParseExact(request.OperationId,"N",out _) ||
@@ -68,7 +87,7 @@ internal sealed partial class BridgeHost
                         throw new InvalidOperationException("Original Load reservation is retained or already used.");
                     operation=new(request.OperationId!,terminal,owner);_loadSession=operation;
                 }
-                await StopShellCoreAsync(); // all short filesystem leases above have unwound
+                await StopShellCoreAsync(request.WaitForContention?ReportWaitAsync:null); // no prepare lease spans original stop
                 if(terminal!=null && (_pty!=null || (owner!=null && (owner.RetainsAuthority || owner.Record?.Disposition!=GmSessionRunDisposition.Stopped))))
                     throw new InvalidOperationException("Original stop/disposal/Stopped ACK remains unconfirmed.");
             } finally {_shellLifecycleLock.Release();}
@@ -82,7 +101,7 @@ internal sealed partial class BridgeHost
             var finish=await reader.ReadAsync<GmLoadSessionFrame>(wait.Token)??throw new IOException("Original Load connection lost.");
             if(finish.Command!="finishLoadSession" || finish.OperationId!=operation!.Id)
                 throw new InvalidDataException("Original immutable Load finish mismatch.");
-            await _shellLifecycleLock.WaitAsync(token);
+            await EnterLifecycleAsync();
             GmLoadMainState result;
             try {
                 if(BeforeLoadRestart!=null)await BeforeLoadRestart();
@@ -97,7 +116,7 @@ internal sealed partial class BridgeHost
                     }
                 }
                 if(operation.Restarting) {
-                    await StartShellCoreAsync(finish.EstablishedGeneration);
+                    await StartShellCoreAsync(finish.EstablishedGeneration,request.WaitForContention?ReportWaitAsync:null);
                     var freshOwner=_mainRun??throw new InvalidOperationException("Fresh original main is absent.");
                     result=await freshOwner.RunOperationAsync(()=> {
                         lock(_sync) {
