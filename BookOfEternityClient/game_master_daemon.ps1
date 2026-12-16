@@ -3785,8 +3785,17 @@ function Invoke-GmPromptControl {
 
 function Send-ToGmBridge {
     param([string]$Message, [switch]$AllowNotReady, [object]$Operation)
+    if ($Operation -and $Operation.LastDelivery -and $Operation.LastDelivery.disposition -cne 'not-written') {
+        return $Operation.LastDelivery
+    }
     $config = Get-GameConfig
-    if (-not $config.GmBridgeEnabled -or $config.GmBridgeBackend -notin @('ConPTYBridge','OwnedTerminal')) { return $null }
+    if (-not $config.GmBridgeEnabled -or $config.GmBridgeBackend -notin @('ConPTYBridge','OwnedTerminal')) {
+        if (!$Operation) { return $null }
+        if (!$Operation.LastDelivery -and $Operation.MayHaveReached) {
+            return (New-GmPromptDelivery $Operation 'unknown-outcome' 'original-bridge-unavailable')
+        }
+        return (New-GmPromptDelivery $Operation 'not-written' 'original-bridge-unavailable')
+    }
     Ensure-GmBridgeStarted
     if (-not $Operation) { $Operation = New-GmPromptOperation -Message $Message -OperationKind 'automatic' }
     if (-not $Operation) { return (New-GmPromptDelivery $null 'not-written' 'retention-full') }
@@ -5576,18 +5585,12 @@ function Send-ToCliWindow {
         [string]$Message, [object]$Operation
     )
 
+    # The only policy decision for frozen input is inside Send-ToGmBridge.
+    # Do not double-sample settings or redirect frozen input to clipboard/SendKeys.
+    if ($Operation) { return (Send-ToGmBridge -Message $Message -Operation $Operation) }
     $config = Get-GameConfig
     if ($config.GmBridgeEnabled -and $config.GmBridgeBackend -in @('ConPTYBridge','OwnedTerminal')) {
         return (Send-ToGmBridge -Message $Message -Operation $Operation)
-    }
-    if ($Operation) {
-        # Config is sampled again here: even a change during the retry delay
-        # cannot redirect the frozen bridge input to clipboard/SendKeys.
-        if ($Operation.LastDelivery -and $Operation.LastDelivery.disposition -cne 'not-written') { return $Operation.LastDelivery }
-        if (!$Operation.LastDelivery -and $Operation.MayHaveReached) {
-            return (New-GmPromptDelivery $Operation 'unknown-outcome' 'original-bridge-unavailable')
-        }
-        return (New-GmPromptDelivery $Operation 'not-written' 'original-bridge-unavailable')
     }
 
     if (-not ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT)) { throw 'Linux requires the configured owned bridge; no window/clipboard transport fallback.' }
