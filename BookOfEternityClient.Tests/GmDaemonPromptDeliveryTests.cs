@@ -22,13 +22,22 @@ public sealed class GmDaemonPromptDeliveryTests
             Assert.Equal(new[] { "dispatch-operation" }, commands);
         });
 
-    [Fact]
-    public async Task ProvenBusy_RetriesIdenticalFrozenOperation() => await Run("typed-retry", result =>
+    [Theory]
+    [InlineData("typed-retry")]
+    [InlineData("terminal-busy")]
+    [InlineData("terminal-deferral")]
+    public async Task ProvenBusy_RetriesIdenticalFrozenOperation(string scenario) => await Run(scenario, result =>
     {
         var commands = result.GetProperty("commands").EnumerateArray().ToArray();
         Assert.Equal(2, commands.Length);
         Assert.Equal(commands[0].GetRawText(), commands[1].GetRawText());
-        Assert.Equal("sent", result.GetProperty("status").GetString());
+        Assert.Equal("sent", result.GetProperty(scenario == "typed-retry" ? "status" : "trajectory").GetString());
+        if (scenario != "typed-retry")
+        {
+            Assert.True(result.GetProperty("pending").GetBoolean());
+            Assert.Equal(0, result.GetProperty("readyFiles").GetInt32());
+            if (scenario == "terminal-deferral") Assert.Equal(1, result.GetProperty("deferredFirstTick").GetInt32());
+        }
     });
 
     [Fact]
