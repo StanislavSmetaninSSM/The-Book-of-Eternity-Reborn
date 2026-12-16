@@ -301,6 +301,7 @@ internal sealed partial class GmSessionRunCoordinator
                 },token)))
             {
                 RequireOriginalPreparedTerminal();
+                prepared.OriginalNative?.RequireOriginalHeldTerminal();
                 RequireOriginalLaunchGeneration(lease);
                 RequireProductionWorkerConjunction();
                 Publish(GmSessionRunTransitions.MarkRunning(_record!,Identity));

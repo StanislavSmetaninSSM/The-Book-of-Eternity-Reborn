@@ -17,6 +17,7 @@ public sealed partial class GameEngineTurnLifecycleTests
     [InlineData(2)] // genuine stopped -> absent at physical guard
     [InlineData(3)] // genuine stopped -> different genuine stopped at guard
     [InlineData(4)] // genuine stopped unchanged positive
+    [InlineData(5)] // signed staged Stopped; exact pre-admission Main read waits and resumes
     public async Task BrowserOriginalAdmission_ActualQuiescentEvidenceMustRemainExactBeforeOpening(int mode)
     {
         var own = Path.Combine("/tmp","gc-"+Guid.NewGuid().ToString("N")[..12]);
@@ -59,6 +60,10 @@ public sealed partial class GameEngineTurnLifecycleTests
         var blocked = false;
         var minted = false;
         var hookReached = false;
+        var sawPhysicalMainHold = false;
+        var waitedBeforeAdmission = false;
+        var resumedOriginalStaged = false;
+        string? refusal = null;
         Exception? cleanupFailure = null;
         GmSessionRunRecord? originalStopped = null;
         try
@@ -95,15 +100,50 @@ public sealed partial class GameEngineTurnLifecycleTests
             {
                 try
                 {
-                    await admission.AcquireAsync();
+                    if(mode==5)
+                    {
+                        // Stage first using the real original stopped owner. The
+                        // only interference with the cold replay is an open
+                        // handle; none of the signed original bytes are changed.
+                        var recordPath=Path.Combine(root,".boe_runtime","gm-runs","main.json");
+                        var beforeMain=File.ReadAllBytes(recordPath);
+                        var beforePending=File.ReadAllBytes(files.ResolvePath(PendingPlayerActionService.PendingPath));
+                        var beforeManifest=File.ReadAllBytes(files.ResolvePath("game_state/control/pending_turn_snapshot.json"));
+                        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                        var waitObserved=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        Task acquiring;
+                        using(var hold=new FileStream(recordPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+                        {
+                            var physical=Record.Exception(()=>GmSessionRunPersistence.Read(root));
+                            sawPhysicalMainHold=physical is IOException io &&
+                                FileSystemManager.IsSupportedConstructorSharingFailure(io);
+                            if(!sawPhysicalMainHold)throw new InvalidOperationException("Fixture did not physically deny an ordinary read of exact main.json.");
+                            acquiring=admission.AcquireAsync(deadline.Token,onPreSendWait:()=>
+                            {
+                                waitObserved.TrySetResult();
+                                return Task.CompletedTask;
+                            });
+                            await Task.WhenAny(acquiring,waitObserved.Task);
+                            waitedBeforeAdmission=waitObserved.Task.IsCompletedSuccessfully && !acquiring.IsCompleted &&
+                                !admission.Acquired && !admission.OwnsRemote;
+                        }
+                        await acquiring; // observe the original refusal or finish; never launch a second admission
+                        resumedOriginalStaged=admission.Acquired && !admission.OwnsRemote &&
+                            beforeMain.AsSpan().SequenceEqual(File.ReadAllBytes(recordPath)) &&
+                            beforePending.AsSpan().SequenceEqual(File.ReadAllBytes(files.ResolvePath(PendingPlayerActionService.PendingPath))) &&
+                            beforeManifest.AsSpan().SequenceEqual(File.ReadAllBytes(files.ResolvePath("game_state/control/pending_turn_snapshot.json")));
+                    }
+                    else await admission.AcquireAsync();
                     minted=admission.WasRemote;
                     // A causal RED must close the genuine mistakenly granted
                     // original connection before asserting or fixture stopping.
                     await admission.CompleteAsync(MainOperationOutcome.Completed,false);
                 }
-                catch(Exception failure) when(failure is IOException or InvalidDataException or InvalidOperationException) { blocked=true; }
+                catch(Exception failure) when(failure is IOException or InvalidDataException or InvalidOperationException)
+                { blocked=true; refusal=failure.ToString(); }
             }
-            matched=hookReached && (mode==4 ? !blocked && !minted : blocked && !minted);
+            matched=hookReached && (mode==5 ? sawPhysicalMainHold && waitedBeforeAdmission && resumedOriginalStaged && !blocked && !minted
+                : mode==4 ? !blocked && !minted : blocked && !minted);
         }
         finally
         {
@@ -121,6 +161,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             ((IDisposable)host).Dispose();
         }
         await File.WriteAllTextAsync(output,JsonSerializer.Serialize(new{Mode=mode,BehaviorMatched=matched && cleanupFailure==null,Blocked=blocked,MintedRemotePin=minted,
-            HookReached=hookReached,OriginalStopped=originalStopped,OriginalUncertain=Owner()?.IsUncertain,CleanupFailure=cleanupFailure?.ToString(),Scope="genuine NativeLineage original owner and guarded original browser staging; no Program/relay/model"}));
+            HookReached=hookReached,SawPhysicalMainHold=sawPhysicalMainHold,WaitedBeforeAdmission=waitedBeforeAdmission,
+            ResumedOriginalStaged=resumedOriginalStaged,Refusal=refusal,OriginalStopped=originalStopped,OriginalUncertain=Owner()?.IsUncertain,CleanupFailure=cleanupFailure?.ToString(),Scope="genuine NativeLineage original owner and guarded original browser staging; no Program/relay/model"}));
     }
 }

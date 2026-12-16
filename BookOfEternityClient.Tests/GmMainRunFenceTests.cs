@@ -60,6 +60,7 @@ public sealed class GmMainRunFenceTests : IDisposable
     [InlineData("participating-cancel")]
     [InlineData("idle-defer")]
     [InlineData("replaced-stopped-predecessor")]
+    [InlineData("guarded-second-read-release")]
     public async Task HeldLease_RechecksMainRecordBeforeWrite(string boundary)
     {
         if(boundary.StartsWith("before-command-",StringComparison.Ordinal))
@@ -69,6 +70,11 @@ public sealed class GmMainRunFenceTests : IDisposable
         }
         if(boundary!="write-fence")
         {
+            if(boundary=="guarded-second-read-release")
+            {
+                await AssertExactGuardedSecondRead();
+                return;
+            }
             if(boundary=="replaced-stopped-predecessor")
             {
                 if(!OperatingSystem.IsLinux())return;
@@ -143,6 +149,50 @@ public sealed class GmMainRunFenceTests : IDisposable
             Assert.True(main.Acquired);
             Assert.False(main.OwnsRemote);
         }
+        Assert.Equal(original,GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(_files.BasePath)!));
+    }
+    private async Task AssertExactGuardedSecondRead()
+    {
+        if(!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())return;
+        var original=Write(GmSessionRunDisposition.Stopped);
+        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var independentGuard=await GmMainOwnerGuard.AcquireAsync(_files.BasePath,deadline.Token);
+        FileStream? heldMain=null;
+        var sawPhysicalSharing=false;
+        var observed=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var contender=new FileSystemManager(_files.BasePath,NullLogger<FileSystemManager>.Instance,
+            PhysicalLoadTransactionOperations.Instance,new FileSystemManagerHooks{MainOwnerLockContendedAsync=()=>
+            {
+                if(heldMain!=null)return Task.CompletedTask;
+                heldMain=new FileStream(RecordPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                var failure=Record.Exception(()=>GmSessionRunPersistence.Read(_files.BasePath));
+                sawPhysicalSharing=failure is IOException io && FileSystemManager.IsSupportedConstructorSharingFailure(io);
+                independentGuard.Dispose();
+                return Task.CompletedTask;
+            }});
+        await using var main=contender.BeginParticipatingMainAdmission();
+        Task? attempt=null;
+        try
+        {
+            attempt=main.AcquireAsync(deadline.Token,onPreSendWait:()=>
+            { observed.TrySetResult();return Task.CompletedTask; });
+            await Task.WhenAny(observed.Task,attempt).WaitAsync(deadline.Token);
+            Assert.True(sawPhysicalSharing);
+            if(attempt.IsFaulted)await attempt;
+            Assert.True(observed.Task.IsCompletedSuccessfully);
+            Assert.False(main.Acquired);
+            Assert.False(main.OwnsRemote);
+            // The short speculative guard must be released before signalling
+            // this wait, while the independent holder of main.json remains.
+            using(await GmMainOwnerGuard.AcquireAsync(_files.BasePath,deadline.Token,attempts:1)) { }
+        }
+        finally
+        {
+            heldMain?.Dispose();
+            if(attempt!=null)await attempt;
+        }
+        Assert.True(main.Acquired);
+        Assert.False(main.OwnsRemote);
         Assert.Equal(original,GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(_files.BasePath)!));
     }
     [Fact]

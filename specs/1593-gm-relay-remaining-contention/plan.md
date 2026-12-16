@@ -255,3 +255,12 @@ authenticated control channel, with an acknowledgement before extending the
 managed deadline. No held child is released by the renewal, no pulse can revive
 an expired or exited owner, an old helper keeps its existing deadline, and
 other bootstrap/stop deadlines do not change.
+
+Independent half-open checks added: a real staged browser turn still used an
+untagged read before admission (one causal failure, five unchanged neighbors
+passed on Linux), and a provisional quiescent Main guard reread the record
+while newly held (direct actual read errno 11, no IPC or wait). Only a
+top-level pre-effect attempt may defer, and the provisional guard is released
+before waiting. The next attempt sees the full strict signed preflight again
+or refuses any changed exact predecessor. A separate cold Prepared process
+fixture checks the five-second native hold independently of retained Load.

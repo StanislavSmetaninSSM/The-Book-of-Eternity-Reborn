@@ -456,7 +456,7 @@ public partial class FileSystemManager
     }
 
     private BrowserOriginalMainCondition? PreflightBrowserOriginalAdmission(MainAdmission admission,CanonicalWriteLease? physicalLease=null,
-        string diagnosticOrigin="other", BrowserPhaseCut cut=BrowserPhaseCut.Other)
+        string diagnosticOrigin="other", BrowserPhaseCut cut=BrowserPhaseCut.Other,bool tagFinalRecordOpenBeforeAdmission=false)
     {
 #if DEBUG
         using var diagnostic = BrowserDiagnosticContext(diagnosticOrigin, lease: physicalLease);
@@ -518,7 +518,7 @@ public partial class FileSystemManager
             RequireOriginalBrowserRecoverySafe(staged,original,physicalLease);
             return null;
         }
-        original.BrowserOriginalMainCondition!.RequireCurrent(this);
+        original.BrowserOriginalMainCondition!.RequireCurrent(this,tagFinalRecordOpenBeforeAdmission);
         RequireOriginalBrowserRecoverySafe(staged,original,physicalLease);
         return original.BrowserOriginalMainCondition;
     }

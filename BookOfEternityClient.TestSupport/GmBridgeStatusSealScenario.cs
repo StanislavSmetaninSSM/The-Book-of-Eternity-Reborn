@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Diagnostics;
 using System.Text.Json;
 using BookOfEternityClient.Core;
 using BookOfEternityClient.Services.GmRuntime;
@@ -13,7 +14,8 @@ internal static partial class GmBridgeStatusSealScenario
     internal static async Task<int> RunAsync(string mode, string package, string output)
     {
         var cancelling = mode == "terminal-main-status-initial-cancelled";
-        var initial = mode == "terminal-main-status-initial-contention" || cancelling;
+        var coldPrepared = mode == "terminal-main-status-initial-prepared";
+        var initial = mode == "terminal-main-status-initial-contention" || cancelling || coldPrepared;
         var evidence = new Dictionary<string, object?> { ["Mode"] = mode };
         var priorNonce = Environment.GetEnvironmentVariable(GmSessionRunCoordinator.StopDiagnosticNonceVariable);
         var nonce = Guid.NewGuid().ToString("N");
@@ -24,6 +26,8 @@ internal static partial class GmBridgeStatusSealScenario
         var proceed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var busyReobserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var attempts = 0;
+        var nativeStarts = 0;
+        var preparedPid = 0;
         BridgeHost? host = null; Task<int>? running = null; FileStream? held = null; Task? disposing = null;
         var exit = 1;
         try
@@ -36,7 +40,17 @@ internal static partial class GmBridgeStatusSealScenario
             var armed = initial ? 1 : 0;
             host = new BridgeHost(launch.Scratch, "status-seal-" + Guid.NewGuid().ToString("N"));
             host.ConfigureNeutral(launch);
-            host.BeforeStatusPublication = async () =>
+            if(coldPrepared)
+            {
+                host.ObserveMainHeldRoot=pid=>
+                {
+                    if(Interlocked.Increment(ref nativeStarts)!=1)throw new IOException("Cold start created a second native process.");
+                    preparedPid=pid;
+                    held=new FileStream(files.CanonicalWriteLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                    entered.TrySetResult();
+                };
+            }
+            else host.BeforeStatusPublication = async () =>
             {
                 if (initial && Interlocked.Increment(ref attempts) == 2) busyReobserved.TrySetResult();
                 if (Interlocked.Exchange(ref armed, 0) == 0) return;
@@ -95,10 +109,20 @@ internal static partial class GmBridgeStatusSealScenario
                 }
                 else
                 {
-                    // Must outlast the former 200-attempt, 50ms lock-open budget.
-                    await Task.Delay(TimeSpan.FromSeconds(11), deadline.Token);
+                    // Distinguish the native five-second held gate from the
+                    // separate former 200-attempt first-status lock budget.
+                    await Task.Delay(TimeSpan.FromSeconds(coldPrepared?7:11), deadline.Token);
                     if (running.IsCompleted || File.Exists(statusPath))
                         throw new IOException("Initial publication completed or host exited before the held lock was released.");
+                    using var heldRoot=coldPrepared?Process.GetProcessById(preparedPid):null;
+                    if(coldPrepared)
+                    {
+                        var still=GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!);
+                        if(original.Disposition!=GmSessionRunDisposition.Prepared || still!=original ||
+                            heldRoot!.HasExited || nativeStarts!=1)
+                            throw new IOException("Cold native Prepared did not retain the original live unreleased child.");
+                        evidence["ExactColdPreparedStayedHeld"]=true;
+                    }
                     evidence["StayedPendingBeyondOldBudget"] = true;
                     held!.Dispose();
                     held = null;
@@ -114,6 +138,13 @@ internal static partial class GmBridgeStatusSealScenario
                     var publishedOwner = GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!);
                     if (publishedOwner.Identity != original.Identity || publishedOwner.Disposition != GmSessionRunDisposition.Running)
                         throw new IOException("First publication rebound the owner.");
+                    if(coldPrepared)
+                    {
+                        using var published=JsonDocument.Parse(status);
+                        if(heldRoot!.HasExited || nativeStarts!=1 || published.RootElement.GetProperty("shellPid").GetInt32()!=preparedPid)
+                            throw new IOException("Cold native release acknowledged a different child.");
+                        evidence["ExactColdNativeRelease"]=true;
+                    }
                     evidence["PublishedAfterRelease"] = true;
                 }
             }

@@ -116,6 +116,9 @@ public partial class FileSystemManager
             // value alone cannot bypass admission or acquire recovery authority.
             if(closing && !BoundClosing)throw GmSessionRunPersistence.Invalid();
             var waitedForMetadata=false;
+            var retryingQuiescentValidation=false;
+            byte[]? quiescentOriginal=null;
+            var canDeferTopLevelMainRead=_participating && !closing && CanWaitForBrowserIntentWithoutAdmission();
         RetryBeforeAdmission:
             BrowserOriginalMainCondition? browserOriginal = null;
             while (!closing)
@@ -123,9 +126,10 @@ public partial class FileSystemManager
                 preSendToken.ThrowIfCancellationRequested();
                 try
                 {
-                    browserOriginal = _files.PreflightBrowserOriginalAdmission(this, diagnosticOrigin: "main-admission-acquire", cut: BrowserPhaseCut.InitialAdmission);
+                    browserOriginal = _files.PreflightBrowserOriginalAdmission(this, diagnosticOrigin: "main-admission-acquire",
+                        cut: BrowserPhaseCut.InitialAdmission,tagFinalRecordOpenBeforeAdmission:canDeferTopLevelMainRead);
                     // A quiescent witness cannot become a new active grant while opening.
-                    browserOriginal?.RequireCurrent(_files);
+                    browserOriginal?.RequireCurrent(_files,canDeferTopLevelMainRead);
                     break;
                 }
                 catch (GmSessionRunPersistence.MetadataPublicationBusy busy) when (
@@ -133,6 +137,12 @@ public partial class FileSystemManager
                 {
                     waitedForMetadata=true;
                     await GmSessionRunPersistence.WaitForMetadataPublicationAsync(_files.BasePath,busy,preSendToken,onPreSendWait);
+                }
+                catch (GmSessionRunPersistence.MainRecordOpenBusy) when (canDeferTopLevelMainRead && !deferBrowserIntentSharing)
+                {
+                    waitedForMetadata=true;
+                    if(onPreSendWait!=null)await onPreSendWait();
+                    await Task.Delay(TransientFileAccessRetryDelay,preSendToken);
                 }
                 catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (
                     !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
@@ -177,6 +187,8 @@ public partial class FileSystemManager
                 goto RetryBeforeAdmission;
             }
             if(waitedForMetadata && observed==null)throw GmSessionRunPersistence.Invalid();
+            if(retryingQuiescentValidation && (quiescentOriginal==null ? observed!=null :
+                observed==null || !observed.AsSpan().SequenceEqual(quiescentOriginal)))throw GmSessionRunPersistence.Invalid();
             var runRecord=observed==null?null:GmSessionRunRecordCodec.Decode(observed);
             if(runRecord!=null && runRecord.Disposition!=GmSessionRunDisposition.Stopped) {
                 if(browserOriginal!=null && browserOriginal.ActiveIdentity==null)throw BrowserOriginalMainCondition.Invalid();
@@ -200,9 +212,22 @@ public partial class FileSystemManager
                     var workers=GmWorkerRootContext.Attach(_files,true,null);
                     _access.Workers=workers;workers.ValidateMainAdmission(_files,_workerPurpose);
                 }
-                Validate(null);
-                browserOriginal?.RequireCurrent(_files);
-            }catch{Dispose();throw;}
+                Validate(null,deferBusyGuardedMainRecord:canDeferTopLevelMainRead);
+                browserOriginal?.RequireCurrent(_files,canDeferTopLevelMainRead);
+            }
+            catch(GmSessionRunPersistence.MainRecordOpenBusy) when(canDeferTopLevelMainRead && !deferBrowserIntentSharing)
+            {
+                // This provisional local guard/client has granted no command
+                // authority to the caller. Drop it before notifying or waiting;
+                // do not permanently close the not-yet-acquired frame.
+                _access!.Release(this,PhysicalScope?_worldIssuance:null,()=>_access=null);
+                if(!retryingQuiescentValidation)quiescentOriginal=observed;
+                retryingQuiescentValidation=true;
+                if(onPreSendWait!=null)await onPreSendWait();
+                await Task.Delay(TransientFileAccessRetryDelay,preSendToken);
+                goto RetryBeforeAdmission;
+            }
+            catch{Dispose();throw;}
         }
         private bool CanWaitForBrowserIntentWithoutAdmission()
         {
@@ -443,7 +468,7 @@ public partial class FileSystemManager
         /// shared. Guard-file, native handle, worker and persistence checks remain fresh.
         /// </param>
         internal void Validate(CanonicalWriteLease? lease, IReadPathObservations? readPathPhase = null,
-            bool deferBusyDiagnosticMainRecord = false)
+            bool deferBusyDiagnosticMainRecord = false,bool deferBusyGuardedMainRecord=false)
         {
             if(_closed || _access==null)throw GmSessionRunPersistence.Invalid();
             lease?.RetiredWorkerAdmission?.RequireLocalPair(_files, lease);
@@ -498,7 +523,9 @@ public partial class FileSystemManager
                         workers.ValidateMainAdmission(_files,_workerPurpose);
                 byte[]? bytes;
                 using (_files.MeasureOperation("MainAdmission.Validate.PersistenceRead"))
-                    bytes=GmSessionRunPersistence.Read(_files.BasePath,observations:observations);
+                    bytes=deferBusyGuardedMainRecord
+                        ? GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(_files.BasePath)
+                        : GmSessionRunPersistence.Read(_files.BasePath,observations:observations);
                 if(bytes==null)return;
                 GmSessionRunRecord r;
                 using (_files.MeasureOperation("MainAdmission.Validate.DecodePersistence"))
