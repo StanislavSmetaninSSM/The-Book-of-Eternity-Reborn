@@ -245,3 +245,13 @@ No retry of launch or release; a held process that exits no longer emits
 progress. A different same-generation stopped predecessor is not adopted.
 Participating admission likewise waits only before an original pin or frame;
 idle observation may defer instead of blocking authoritative work.
+
+The first integrated native check exposed a second independent watchdog: after
+five seconds the Linux supervisor closed the already Prepared child even
+though the retained managed Load command was still waiting on the exact lock.
+Keep the native watchdog and one-use release. Only actual bound pre-Running
+constructor contention can refresh the already held original PID through its
+authenticated control channel, with an acknowledgement before extending the
+managed deadline. No held child is released by the renewal, no pulse can revive
+an expired or exited owner, an old helper keeps its existing deadline, and
+other bootstrap/stop deadlines do not change.

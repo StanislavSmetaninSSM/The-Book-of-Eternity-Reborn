@@ -431,7 +431,10 @@ internal partial class NativeLineageOwner : GmWorkerOwnedLaunch
 
     private int _terminalRelease;
     private long _heldDeadline;
-    internal TimeSpan HeldTerminalRemaining=>TimeSpan.FromSeconds(Math.Max(0,(_heldDeadline-Stopwatch.GetTimestamp())/(double)Stopwatch.Frequency));
+    private long _lastHeldWaitAck;
+    private bool _heldWaitSupported;
+    private TaskCompletionSource? _heldWaitAck;
+    internal TimeSpan HeldTerminalRemaining=>TimeSpan.FromSeconds(Math.Max(0,(Volatile.Read(ref _heldDeadline)-Stopwatch.GetTimestamp())/(double)Stopwatch.Frequency));
     internal void RequireOriginalHeldTerminal()
     {
         if(!_terminalMode || _terminalRelease!=0 || !HasHeldBootstrap() || !AuthorityValid() || HeldTerminalRemaining<=TimeSpan.Zero)
@@ -467,6 +470,61 @@ internal partial class NativeLineageOwner : GmWorkerOwnedLaunch
             else { GmWorkerNativeDescriptors.Send(_bootstrap!,"A1:"+_run); _bootstrap!.Dispose(); _bootstrap=null; }
             await _startedHost.Task.WaitAsync(TimeSpan.FromSeconds(5),token);_identity.EnsureLive();
         }catch{Lose("terminal-release-unconfirmed");await CloseBootstrapAsync();throw;}
+    }
+
+    // Only the original bound replacement calls this, after the exact
+    // canonical acquisition reported constructor sharing. No effect or
+    // additional bootstrap request is minted while refreshing the hold.
+    internal async Task RenewVerifiedTerminalHoldAsync(CancellationToken token)
+    {
+        RequireOriginalHeldTerminal();
+        lock(_stateGate) if(!_heldWaitSupported) return; // older helpers retain the original watchdog
+        if(Stopwatch.GetTimestamp()-Volatile.Read(ref _lastHeldWaitAck)<Stopwatch.Frequency) return;
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
+        var remaining=HeldTerminalRemaining;
+        if(remaining<=TimeSpan.Zero)throw new IOException("Original held terminal renewal deadline expired.");
+        deadline.CancelAfter(remaining);
+        var acquired=false;
+        var attempted=false;
+        var pulse=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            await _controlGate.WaitAsync(deadline.Token);
+            acquired=true;
+            RequireOriginalHeldTerminal();
+            if(_inheritedTerminal)EnsureOriginalInheritedSupervisor();
+            lock(_stateGate)
+            {
+                if(_heldWaitAck!=null || _phase!=1 || _terminalRelease!=0 || !AuthorityValid())
+                    throw new IOException("Original held terminal renewal lost its phase.");
+                _heldWaitAck=pulse;
+            }
+            deadline.Token.ThrowIfCancellationRequested();
+            var sentAt=Stopwatch.GetTimestamp();
+            attempted=true;
+            if(_inheritedTerminal) await _inheritedControl!.WriteAsync(new byte[]{(byte)'W'},deadline.Token);
+            else
+            {
+                await _supervisor.StandardInput.WriteAsync("W".AsMemory(),deadline.Token);
+                await _supervisor.StandardInput.FlushAsync(deadline.Token);
+            }
+            await pulse.Task.WaitAsync(deadline.Token);
+            // The helper clock started no earlier than this local send. This
+            // conservative estimate cannot outlive the native watchdog.
+            Volatile.Write(ref _heldDeadline,sentAt+5*Stopwatch.Frequency);
+            Volatile.Write(ref _lastHeldWaitAck,sentAt);
+            RequireOriginalHeldTerminal();
+        }
+        catch
+        {
+            if(attempted)Lose("held-terminal-renewal-unconfirmed");
+            throw;
+        }
+        finally
+        {
+            lock(_stateGate) if(ReferenceEquals(_heldWaitAck,pulse))_heldWaitAck=null;
+            if(acquired)_controlGate.Release();
+        }
     }
 
     /// <summary>
@@ -647,7 +705,14 @@ internal partial class NativeLineageOwner : GmWorkerOwnedLaunch
             if (_terminal != null) throw new InvalidDataException();
             switch (state)
             {
-                case "Ready" when _phase == 0 && !complete: _phase = 1; _ready.TrySetResult(); break;
+                case "Ready" when _phase == 0 && !complete:
+                    _heldWaitSupported=_terminalMode && reason=="held-wait-v1";
+                    _phase = 1; _ready.TrySetResult(); break;
+                case "HeldWait" when _heldWaitSupported && _phase==1 && !complete && reason=="held-wait-v1" &&
+                    exitCode<0 && _terminalRelease==0 && _heldWaitAck is { } ack &&
+                    (!_inheritedTerminal || _inheritedPhase==3):
+                    if(!ack.TrySetResult()) throw new InvalidDataException("Duplicate original held-terminal renewal.");
+                    break;
                 case "Started" when _phase == 1 && !complete: _phase = 2; _startedHost.TrySetResult(); break;
                 case "Stopping" when _phase < 3 && !complete: _phase = 3; _sealed = true; break;
                 case "Uncertain":

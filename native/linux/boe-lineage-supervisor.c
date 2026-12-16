@@ -183,6 +183,12 @@ static void emit(const char *state, bool complete) {
     if (written != n) { int error = errno; status_usable = false; lose("status-unavailable", error); }
 }
 static void on_signal(int sig) { (void)sig; signal_stop = 1; }
+static void emit_terminal_wait_state(const char *state) {
+    const char *previous = reason;
+    reason = "held-wait-v1";
+    emit(state, false);
+    if (!stopping) reason = previous;
+}
 static int parse_ms(const char *arg) {
     char *end; errno = 0; long n = strtol(arg, &end, 10);
     return errno || !*arg || *end || n < 1 || n > 30000 ? -1 : (int)n;
@@ -261,7 +267,7 @@ static void pipe_challenge(char command) {
     if (command != '\n') { lose("bootstrap-challenge", EPROTO); return; }
     if (!prepare_terminal()) return;
     emit_pipe_bootstrap(true);
-    if (!stopping) { bootstrap_phase = 2; emit("Ready", false); }
+    if (!stopping) { bootstrap_phase = 2; emit_terminal_wait_state("Ready"); }
 }
 static void observe_bootstrap(void) {
     if (terminal_pipe_v1) {
@@ -300,7 +306,8 @@ static void observe_bootstrap(void) {
             if (terminal_v1) {
                 if (!prepare_terminal()) return;
             } else { output_fds[0] = received[0]; output_fds[1] = received[1]; count = 0; }
-            bootstrap_phase = 2; emit("Ready", false);
+            bootstrap_phase = 2;
+            if (terminal_v1) emit_terminal_wait_state("Ready"); else emit("Ready", false);
         }
     } else if (bootstrap_phase == 3 && count == 0 && valid) {
         if (write(held_gate, "L", 1) != 1) lose("bootstrap-release", errno);
@@ -465,6 +472,16 @@ int main(int argc, char **argv) {
             else if (commands[i] == 'C') seal("cancelled");
             else if (commands[i] == 'U') lose("scope-breach", 0);
             else if (terminal_pipe_v1 && bootstrap_phase == 1 && !stopping) pipe_challenge(commands[i]);
+            else if ((terminal_v1 || terminal_pipe_v1) && commands[i] == 'W' && bootstrap_phase == 3 && !stopping) {
+                // Never release exec here, and never resurrect an expired or
+                // exited original. This command can arrive only from the
+                // retained supervisor-control stream, not game or GM input.
+                long long at = now_ms();
+                struct pollfd root = { .fd = root_fd, .events = POLLIN };
+                if (clock_failed || at - bootstrap_at >= 5000 || held_gate < 0 || root_fd < 0 || poll(&root, 1, 0) != 0)
+                    lose("held-wait-owner-unavailable", 0);
+                else { bootstrap_at = at; emit_terminal_wait_state("HeldWait"); }
+            }
             else if (terminal_pipe_v1 && commands[i] == 'A' && bootstrap_phase == 3 && !stopping) {
                 if (write(held_gate, "L", 1) != 1) lose("bootstrap-release", errno);
                 close(held_gate); held_gate = -1; bootstrap_phase = 4;

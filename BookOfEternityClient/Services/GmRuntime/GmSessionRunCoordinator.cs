@@ -290,12 +290,14 @@ internal sealed partial class GmSessionRunCoordinator
                     _terminal.AuthorityLost.IsCompleted || _terminal.RootExited.IsCompleted)throw GmSessionRunPersistence.Invalid();
             }
             using(Enter(true))await using(var lease=await (onBoundLaunchSharing==null?_files.AcquireMainMetadataLeaseAsync():
-                _files.AcquireBoundLaunchWriteLeaseAsync(CanonicalWritePurpose.MainMetadata,()=>
+                _files.AcquireBoundLaunchWriteLeaseAsync(CanonicalWritePurpose.MainMetadata,async()=>
                 {
                     // A released physical lock cannot revive an original
                     // held process that exited or lost native authority.
                     RequireOriginalPreparedTerminal();
-                    return onBoundLaunchSharing();
+                    if(prepared.OriginalNative!=null)await prepared.OriginalNative.RenewVerifiedTerminalHoldAsync(token);
+                    RequireOriginalPreparedTerminal();
+                    await onBoundLaunchSharing();
                 },token)))
             {
                 RequireOriginalPreparedTerminal();
