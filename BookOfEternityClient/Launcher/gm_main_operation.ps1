@@ -34,21 +34,33 @@ function Get-GmOperationFailureKind {
     return 'Unspecified'
 }
 
+function Test-GmPreAdmissionWaitProgress {
+    param($Reply)
+    return ($null -ne $Reply -and @($Reply.PSObject.Properties).Count -eq 2 -and
+        $Reply.state -ceq 'pre-admission-wait' -and
+        ($Reply.sequence -is [int] -or $Reply.sequence -is [long]) -and $Reply.sequence -eq 0)
+}
+
 function Read-GmOperationReply {
     param($Context)
-    $read = $Context.process.StandardOutput.ReadLineAsync(); $Context.pendingRead=$read
-    if (-not $read.Wait(10000)) {
-        $Context.lost = $true
-        # Optional observation metadata must never replace the transport failure.
-        try {
-            if($Context.sequence -eq 0 -and $Context.PSObject.Properties['lastAction'] -and $Context.lastAction -ceq 'helper-ready'){
-                $Context | Add-Member -NotePropertyName readyTimedOut -NotePropertyValue $true -Force -ErrorAction Stop
-            }
-        } catch { }
-        Write-GmOperationDiagnostic 'reply-timeout' $null $Context; throw 'Original operation reply unavailable; no replay.' }
-    $line = $read.Result
-    if ($null -eq $line -or [Text.Encoding]::UTF8.GetByteCount($line) -gt 65536) { $Context.lost = $true; throw 'Original operation connection lost; no replay.' }
-    return ($line | ConvertFrom-Json -ErrorAction Stop)
+    while ($true) {
+        $read = $Context.process.StandardOutput.ReadLineAsync(); $Context.pendingRead=$read
+        if (-not $read.Wait(10000)) {
+            $Context.lost = $true
+            # Optional observation metadata must never replace the transport failure.
+            try {
+                if($Context.sequence -eq 0 -and $Context.PSObject.Properties['lastAction'] -and $Context.lastAction -ceq 'helper-ready'){
+                    $Context | Add-Member -NotePropertyName readyTimedOut -NotePropertyValue $true -Force -ErrorAction Stop
+                }
+            } catch { }
+            Write-GmOperationDiagnostic 'reply-timeout' $null $Context; throw 'Original operation reply unavailable; no replay.' }
+        $line = $read.Result
+        if ($null -eq $line -or [Text.Encoding]::UTF8.GetByteCount($line) -gt 65536) { $Context.lost = $true; throw 'Original operation connection lost; no replay.' }
+        $reply=$line | ConvertFrom-Json -ErrorAction Stop
+        if ($Context.sequence -eq 0 -and $Context.lastAction -cin @('helper-ready','idle-observe') -and
+            (Test-GmPreAdmissionWaitProgress $reply)) { continue }
+        return $reply
+    }
 }
 
 function Test-GmIdleHeartbeatDeferredReceipt {
@@ -305,9 +317,13 @@ function Stop-GmTimedOutReadiness {
         $null=Wait-GmReadinessCleanupTask $Context ($Context.process.StandardInput.FlushAsync())
         Write-GmOperationDiagnostic 'readiness-cancel-sent' $null $Context
         # Consume the original ready reader exactly once. No second read while pending.
-        $line=Wait-GmReadinessCleanupTask $Context $Context.pendingRead
-        if($null -eq $line -or [Text.Encoding]::UTF8.GetByteCount($line) -gt 65536){throw 'Original late ready unavailable.'}
-        $ready=$line|ConvertFrom-Json -ErrorAction Stop
+        while ($true) {
+            $line=Wait-GmReadinessCleanupTask $Context $Context.pendingRead
+            if($null -eq $line -or [Text.Encoding]::UTF8.GetByteCount($line) -gt 65536){throw 'Original late ready unavailable.'}
+            $ready=$line|ConvertFrom-Json -ErrorAction Stop
+            if (!(Test-GmPreAdmissionWaitProgress $ready)) { break }
+            $Context.pendingRead=$Context.process.StandardOutput.ReadLineAsync()
+        }
         if($ready.ok -isnot [bool] -or -not $ready.ok -or $ready.state -cne 'active' -or ($ready.sequence -isnot [long] -and $ready.sequence -isnot [int]) -or $ready.sequence -ne 0 -or
             $null -eq $ready.PSObject.Properties['originalClose']){throw 'Original late ready refused.'}
         $projection=$ready.originalClose

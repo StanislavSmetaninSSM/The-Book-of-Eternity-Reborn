@@ -49,13 +49,16 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
             if(expected!=null && expected.Disposition is not (GmSessionRunDisposition.Running or GmSessionRunDisposition.Stopped))
                 throw new InvalidOperationException("Original main is not stoppable from this Load.");
             ExpectedGeneration??=expected?.Disposition==GmSessionRunDisposition.Running?expected.Identity.GenerationId:ReadGenerationExpectation();
-            string? status;
-            using (var statusWait = CancellationTokenSource.CreateLinkedTokenSource(token, beforeSendCancellation))
+            var waited=false;
+            var status=await _files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json",preSend.Token,() =>
+            { waited=true; return Task.CompletedTask; });
+            if(waited)
             {
-                statusWait.CancelAfter(TimeSpan.FromSeconds(15));
-                status = await _files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json", statusWait.Token);
+                var current=await GmSessionRunPersistence.ReadBeforeSendAsync(_files.BasePath,preSend.Token);
+                if((current==null?null:GmSessionRunRecordCodec.Decode(current))!=expected || status==null)
+                    throw new InvalidDataException("Original Main changed while Load waited for status.");
             }
-            beforeSendCancellation.ThrowIfCancellationRequested();
+            preSend.Token.ThrowIfCancellationRequested();
             if(string.IsNullOrWhiteSpace(status)) {
                 if(expected?.Disposition==GmSessionRunDisposition.Running)throw new IOException("Original running bridge endpoint is absent.");
                 State=GmLoadMainState.NoActiveSession;_stop=new(true,Id,State);return;

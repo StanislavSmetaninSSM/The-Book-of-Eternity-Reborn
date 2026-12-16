@@ -9,7 +9,7 @@ internal static partial class GmMainParticipatingControl
     // This fixed preflight neither dispatches a request nor owns a writable
     // scope in PowerShell. Its response becomes usable only after disposal and
     // closure of the same Main admission. No lease spans an IPC exchange.
-    internal static async Task<int> RunIdleObservationAsync(FileSystemManager files, Stream output)
+    internal static async Task<int> RunIdleObservationAsync(FileSystemManager files, Stream output, Func<Task>? onPreSendWait=null)
     {
         if (!OperatingSystem.IsLinux())
             throw new PlatformNotSupportedException();
@@ -20,10 +20,10 @@ internal static partial class GmMainParticipatingControl
         MainOperationClose? terminalClose;
         await using (var main = files.BeginParticipatingMainAdmission())
         {
-            try { await main.AcquireAsync(deferBrowserIntentSharing: true); }
+            try { await main.AcquireAsync(deferBrowserIntentSharing: true, onPreSendWait:onPreSendWait); }
             catch (Exception failure) when (!main.Acquired && !main.OwnsRemote &&
                 (files.IsPreEffectBrowserPhaseRefusal(failure, initialOnly: true) ||
-                 failure is TrustedLocalFilePublication.BrowserIntentProbeBusyException or GmSessionRunPersistence.MetadataPublicationBusy))
+                 failure is TrustedLocalFilePublication.BrowserIntentProbeBusyException or GmSessionRunPersistence.MetadataPublicationBusy or GmMainOperationClient.PreSendStatusBusy))
             {
                 await MainOperationReader.WriteAsync(output, new
                 { ok = true, state = "idle-deferred-before-admission" }, CancellationToken.None);

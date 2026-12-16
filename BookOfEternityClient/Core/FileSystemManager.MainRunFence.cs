@@ -107,7 +107,7 @@ public partial class FileSystemManager
         /// <returns>
         /// Completion after this frame has acquired or retained and validated its original access.
         /// </returns>
-        internal async Task AcquireAsync(CancellationToken token=default,bool closing=false,bool quiescentOnly=false, GmWorkerCanonicalPurpose? workerPurpose=null,bool deferBrowserIntentSharing=false)
+        internal async Task AcquireAsync(CancellationToken token=default,bool closing=false,bool quiescentOnly=false, GmWorkerCanonicalPurpose? workerPurpose=null,bool deferBrowserIntentSharing=false,Func<Task>? onPreSendWait=null)
         {
             _workerPurpose=workerPurpose;
             // Finalization borrows an actual original closing frame. The purpose
@@ -130,7 +130,7 @@ public partial class FileSystemManager
                     _participating && !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
                 {
                     waitedForMetadata=true;
-                    await GmSessionRunPersistence.WaitForMetadataPublicationAsync(_files.BasePath,busy,token);
+                    await GmSessionRunPersistence.WaitForMetadataPublicationAsync(_files.BasePath,busy,token,onPreSendWait);
                 }
                 catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (
                     !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
@@ -161,7 +161,7 @@ public partial class FileSystemManager
                 _participating && !closing && !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
             {
                 waitedForMetadata=true;
-                await GmSessionRunPersistence.WaitForMetadataPublicationAsync(_files.BasePath,busy,token);
+                await GmSessionRunPersistence.WaitForMetadataPublicationAsync(_files.BasePath,busy,token,onPreSendWait);
                 goto RetryBeforeAdmission;
             }
             if(waitedForMetadata && observed==null)throw GmSessionRunPersistence.Invalid();
@@ -173,7 +173,7 @@ public partial class FileSystemManager
                 var knownWorkers=!OperatingSystem.IsWindows() && _files.HasKnownMainWorkerInventory();
                 var originalIdentity=browserOriginal?.ActiveIdentity??runRecord.Identity;
                 var remote=await GmMainOperationClient.OpenAsync(_files,token,originalIdentity,
-                    allowPreSendWait:!deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission());
+                    allowPreSendWait:!deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission(),onPreSendWait:onPreSendWait);
                 _access=new(this,null,null,remote,workerObservationRequired:knownWorkers);_retainedRemote=remote;_ownsRemote=true;WasRemote=true;return;
             }
             var mainOwnerContended = _files._hooks?.MainOwnerLockContendedAsync;

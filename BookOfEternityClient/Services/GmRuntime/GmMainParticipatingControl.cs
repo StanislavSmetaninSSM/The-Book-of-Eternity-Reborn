@@ -41,9 +41,18 @@ internal static partial class GmMainParticipatingControl
                 : null;
             var files = new FileSystemManager(args[2], NullLogger<FileSystemManager>.Instance);
             var output = Console.OpenStandardOutput();
+            var lastWait = 0L;
+            Task PublishPreSendWaitAsync()
+            {
+                var now=System.Diagnostics.Stopwatch.GetTimestamp();
+                if(lastWait!=0 && System.Diagnostics.Stopwatch.GetElapsedTime(lastWait,now)<TimeSpan.FromSeconds(1))
+                    return Task.CompletedTask;
+                lastWait=now;
+                return MainOperationReader.WriteAsync(output,new { state="pre-admission-wait", sequence=0 },CancellationToken.None);
+            }
             if (idleObserve)
-                return await RunIdleObservationAsync(files, output);
-            return await RunAsync(files, Console.OpenStandardInput(), output, idleHeartbeat);
+                return await RunIdleObservationAsync(files, output, PublishPreSendWaitAsync);
+            return await RunAsync(files, Console.OpenStandardInput(), output, idleHeartbeat, PublishPreSendWaitAsync);
         }
         catch (Exception failure)
         {
@@ -57,7 +66,7 @@ internal static partial class GmMainParticipatingControl
         }
     }
 
-    internal static async Task<int> RunAsync(FileSystemManager files, Stream input, Stream output, bool idleHeartbeat = false)
+    internal static async Task<int> RunAsync(FileSystemManager files, Stream input, Stream output, bool idleHeartbeat = false, Func<Task>? onPreSendWait=null)
     {
         var diagnosticNonce=MainOperationFailureDiagnostic.ReadNonce();
         MainOperationClose? originalProjection=null;
@@ -148,7 +157,7 @@ internal static partial class GmMainParticipatingControl
                 finally { if (!explicitClose) files.MarkMainOperationUnresolved(); }
             }, () => outcome, (close, observed, remote) => { terminalClose = close; closeObserved = observed; remoteAdmission = remote; },
                 beforeCurrentGeneration: diagnosticNonce==null ? null : _ => { MainOperationFailureDiagnostic.Mark(diagnosticNonce,"canonical-current-generation-lease-acquired"); return Task.CompletedTask; },
-                idleDaemonBootstrap: idleHeartbeat);
+                idleDaemonBootstrap: idleHeartbeat,onPreSendWait:onPreSendWait);
             // Successful return includes actual bound finalization and scoped
             // disposal. A guarded local scope does not invent a remote receipt.
             localScopeCompleted = !remoteAdmission;

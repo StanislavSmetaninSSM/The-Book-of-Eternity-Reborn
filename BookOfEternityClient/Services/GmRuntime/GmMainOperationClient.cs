@@ -20,14 +20,14 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
     internal MainOperationClose? TerminalClose {get;private set;}
     internal bool CloseObserved=>_closedReply.Task.IsCompletedSuccessfully;
     private GmMainOperationClient(Stream pipe,MainOperationReader reader,MainOperationReply grant,string? nonce){_pipe=pipe;_reader=reader;_grant=grant;_diagnosticNonce=nonce;}
-    internal static async Task<GmMainOperationClient> OpenAsync(FileSystemManager files,CancellationToken token,GmSessionRunIdentity? originalExpectation=null,bool allowPreSendWait=true)
+    internal static async Task<GmMainOperationClient> OpenAsync(FileSystemManager files,CancellationToken token,GmSessionRunIdentity? originalExpectation=null,bool allowPreSendWait=true,Func<Task>? onPreSendWait=null)
     {
         var diagnosticNonce=MainOperationFailureDiagnostic.ReadNonce();
         var handshake="read-record";MainOperationReply? observedGrant=null;
         GmSessionRunRecord expected;
         try {
             var bytes=(allowPreSendWait
-                ? await GmSessionRunPersistence.ReadBeforeSendAsync(files.BasePath,token)
+                ? await GmSessionRunPersistence.ReadBeforeSendAsync(files.BasePath,token,onPreSendWait)
                 : GmSessionRunPersistence.Read(files.BasePath))??throw GmSessionRunPersistence.Invalid();
             expected=GmSessionRunRecordCodec.Decode(bytes);
             if(originalExpectation!=null && !GmSessionRunValidation.IdentityMatches(originalExpectation,expected.Identity))throw GmSessionRunPersistence.Invalid();
@@ -35,9 +35,26 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
         } catch(Exception failure){failure.Data["ParticipatingAdmissionPhase"]="read-record";MainOperationFailureDiagnostic.Report(diagnosticNonce,"read-record",null,failure,owner:originalExpectation);throw;}
         string status;
         try {
-            using var statusWait = CancellationTokenSource.CreateLinkedTokenSource(token);
-            statusWait.CancelAfter(TimeSpan.FromSeconds(3));
-            status=await files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json", statusWait.Token)??throw GmSessionRunPersistence.Invalid();
+            if(!allowPreSendWait)
+            {
+                var snapshot=await files.PollDiagnosticStatusAsync("game_state/control/gm_bridge_status.json");
+                if(snapshot.Busy)throw new PreSendStatusBusy();
+                status=snapshot.Content??throw GmSessionRunPersistence.Invalid();
+            }
+            else
+            {
+                var waited=false;
+                status=await files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json", token, () =>
+                {
+                    waited=true;
+                    return onPreSendWait?.Invoke()??Task.CompletedTask;
+                })??throw GmSessionRunPersistence.Invalid();
+                if(waited)
+                {
+                    var current=await GmSessionRunPersistence.ReadBeforeSendAsync(files.BasePath,token,onPreSendWait);
+                    if(current==null || GmSessionRunRecordCodec.Decode(current)!=expected)throw GmSessionRunPersistence.Invalid();
+                }
+            }
         }
         catch(Exception failure){failure.Data["ParticipatingAdmissionPhase"]="read-endpoint";MainOperationFailureDiagnostic.Report(diagnosticNonce,"read-endpoint",null,failure,owner:expected.Identity);throw;}
         using var doc=JsonDocument.Parse(status);
@@ -65,6 +82,8 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
             throw;
         }
     }
+    internal sealed class PreSendStatusBusy() : IOException("Original Main status is busy before IPC.");
+
     private async Task ReadRepliesAsync()
     {
         try {

@@ -107,7 +107,7 @@ internal sealed class GmSessionRunPersistence
 
     // The caller must not hold a physical lease, borrowed Main access, or an
     // open command exchange. This tests availability only, not stage content.
-    internal static async Task WaitForMetadataPublicationAsync(string root,MetadataPublicationBusy busy,CancellationToken cancellation)
+    internal static async Task WaitForMetadataPublicationAsync(string root,MetadataPublicationBusy busy,CancellationToken cancellation,Func<Task>? onPreSendWait=null)
     {
         var scope=new TrustedLocalFileScope([root]);
         var guard=Path.Combine(root,".boe_runtime","locks","gm-main-owner.lock");
@@ -116,6 +116,7 @@ internal sealed class GmSessionRunPersistence
             cancellation.ThrowIfCancellationRequested();
             if(ProbeExclusiveOpen(scope,busy.Stage)!=ExclusiveOpen.Busy)break;
             if(ProbeExclusiveOpen(scope,guard)!=ExclusiveOpen.Busy)throw Invalid();
+            if(onPreSendWait!=null)await onPreSendWait();
             await Task.Delay(50,cancellation);
         }
         // The real writer closes the stage handle before renaming. Give that
@@ -124,7 +125,7 @@ internal sealed class GmSessionRunPersistence
         await Task.Delay(50,cancellation);
     }
 
-    internal static async Task<byte[]?> ReadBeforeSendAsync(string root,CancellationToken cancellation)
+    internal static async Task<byte[]?> ReadBeforeSendAsync(string root,CancellationToken cancellation,Func<Task>? onPreSendWait=null)
     {
         var sawLiveStage=false;
         while(true)
@@ -138,7 +139,7 @@ internal sealed class GmSessionRunPersistence
             catch(MetadataPublicationBusy busy)
             {
                 sawLiveStage=true;
-                await WaitForMetadataPublicationAsync(root,busy,cancellation);
+                await WaitForMetadataPublicationAsync(root,busy,cancellation,onPreSendWait);
             }
         }
     }

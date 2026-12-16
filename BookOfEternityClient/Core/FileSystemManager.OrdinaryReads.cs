@@ -10,14 +10,14 @@ public partial class FileSystemManager
 {
     // Endpoint/status discovery is diagnostic only. It must neither recover a
     // canonical journal nor acquire a write lease or infer authority from a PID.
-    internal async Task<string?> ReadDiagnosticStatusAsync(string relativePath, CancellationToken cancellationToken = default) =>
-        (await ReadDiagnosticStatusCoreAsync(relativePath, waitForSharing: true, cancellationToken)).Content;
+    internal async Task<string?> ReadDiagnosticStatusAsync(string relativePath, CancellationToken cancellationToken = default, Func<Task>? onSharingWait = null) =>
+        (await ReadDiagnosticStatusCoreAsync(relativePath, waitForSharing: true, cancellationToken, onSharingWait)).Content;
 
     internal Task<(string? Content, bool Busy)> PollDiagnosticStatusAsync(string relativePath) =>
         ReadDiagnosticStatusCoreAsync(relativePath, waitForSharing: false, CancellationToken.None);
 
     private async Task<(string? Content, bool Busy)> ReadDiagnosticStatusCoreAsync(
-        string relativePath, bool waitForSharing, CancellationToken cancellationToken)
+        string relativePath, bool waitForSharing, CancellationToken cancellationToken, Func<Task>? onSharingWait = null)
     {
         if(relativePath is not ("game_state/control/gm_bridge_status.json" or "game_state/control/gm_daemon_status.json"))
             throw new InvalidDataException("Unsupported diagnostic status path.");
@@ -33,6 +33,7 @@ public partial class FileSystemManager
             if (busy == null) break;
             // Diagnostic-only pollers can try again without delaying their authoritative work.
             if (!waitForSharing) return (null, true);
+            if (onSharingWait != null) await onSharingWait();
             await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
         }
         await using var stream = opened;
