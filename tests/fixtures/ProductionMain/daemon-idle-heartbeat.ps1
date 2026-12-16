@@ -5,6 +5,57 @@ $t=$null;$e=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile(
     (Join-Path $RepoRoot 'BookOfEternityClient/game_master_daemon.ps1'),[ref]$t,[ref]$e)
 if($e.Count){throw $e[0]}
+if ($Scenario -ceq 'held-active-status') {
+    . (Join-Path $RepoRoot 'BookOfEternityClient/Launcher/gm_daemon_instance.ps1')
+    $node=$ast.Find({param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -ceq 'Write-DaemonStatus'},$true)
+    . ([scriptblock]::Create($node.Extent.Text))
+    $owned=[IO.Directory]::CreateTempSubdirectory('boe-active-daemon-status-').FullName
+    try {
+        $GameSessionPath=Join-Path $owned 'game_session'
+        $ControlDir=Join-Path $GameSessionPath 'game_state/control'
+        $DaemonStatusFile=Join-Path $ControlDir 'gm_daemon_status.json'
+        [void][IO.Directory]::CreateDirectory($ControlDir)
+        $script:StartTime=[datetime]::UtcNow; $script:TurnCount=0; $script:ErrorCount=0; $TurnTimeout=8
+        Start-LinuxGmDaemonInstance
+        $before=[IO.File]::ReadAllText($DaemonStatusFile)
+        $initial=$before | ConvertFrom-Json
+        $owner=$script:LinuxDaemonGuard.OwnerId
+        if ($initial.status -cne 'running' -or $initial.daemonGuardOwnerId -cne $owner) { throw 'Strict bootstrap did not publish live original status.' }
+        $holder=[IO.File]::Open($DaemonStatusFile,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+        try {
+            Write-DaemonStatus -Status 'processing' -Reason 'held-active-status' -CurrentTurnNumber 42 -TurnElapsedSeconds 61
+            $observed=[byte[]]::new([int]$holder.Length); $holder.ReadExactly($observed)
+            if ([Text.Encoding]::UTF8.GetString($observed) -cne $before) { throw 'An exact held status file changed on diagnostic deferral.' }
+        } finally { $holder.Dispose() }
+        Write-DaemonStatus -Status 'processing' -Reason 'available-active-status' -CurrentTurnNumber 42 -TurnElapsedSeconds 62
+        $processed=[IO.File]::ReadAllText($DaemonStatusFile) | ConvertFrom-Json
+        if ($processed.status -cne 'processing' -or $processed.daemonGuardOwnerId -cne $owner -or $processed.turnElapsedSeconds -ne 62) { throw 'Released status did not publish current processing for the same owner.' }
+        Write-DaemonStatus -Status 'running' -Reason 'processing-finished'
+        $available=[IO.File]::ReadAllText($DaemonStatusFile)
+        if (($available | ConvertFrom-Json).status -cne 'running') { throw 'Same-owner processing could not return to running.' }
+        $other=$available.Replace($owner,[guid]::NewGuid().ToString('N'))
+        [IO.File]::WriteAllText($DaemonStatusFile,$other)
+        $failure=$null
+        try { Write-DaemonStatus -Status 'running' -Reason 'foreign-status' } catch { $failure=$_ }
+        if (!$failure -or [IO.File]::ReadAllText($DaemonStatusFile) -cne $other) { throw 'A foreign status was reclassified as an optional diagnostic refusal.' }
+        [IO.File]::WriteAllText($DaemonStatusFile,$available)
+        $script:DaemonTerminalSettled=$true
+        $holder=[IO.File]::Open($DaemonStatusFile,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+        try {
+            $failure=$null
+            try { Write-DaemonStatus -Status 'stopped' } catch { $failure=$_ }
+            if (!$failure) { throw 'Required stopped status was treated as an optional diagnostic.' }
+        } finally { $holder.Dispose() }
+        Write-DaemonStatus -Status 'stopped'
+        $closed=[IO.File]::ReadAllText($DaemonStatusFile) | ConvertFrom-Json
+        if ($closed.status -cne 'stopped' -or !$closed.terminalSettled -or $closed.daemonGuardOwnerId -cne $owner) { throw 'Original terminal settlement was not confirmed.' }
+    } finally {
+        if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Dispose() }
+        [IO.Directory]::Delete($owned,$true)
+        if ([IO.Directory]::Exists($owned)) { throw 'Owned test root was not removed.' }
+    }
+    exit 0
+}
 # Share the actual source AST across receipt and turn-poll contracts.
 $turnHintScenario = @{
     busy='busy'; lost='lost'; missing='body-failure'

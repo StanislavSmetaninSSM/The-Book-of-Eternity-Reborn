@@ -12,8 +12,10 @@ public sealed class GmDaemonIdleHeartbeatTests
     [InlineData("recent")]
     [InlineData("due")]
     [InlineData("receipt")]
+    [InlineData("held-active-status")]
     public async Task GuardedIdleObservationPreservesStatusAndOriginalFailure(string scenario)
     {
+        if (scenario == "held-active-status" && !OperatingSystem.IsLinux()) return;
         var root = TestRepoPaths.RepoRoot;
         var start = new ProcessStartInfo("pwsh")
         {
@@ -26,7 +28,11 @@ public sealed class GmDaemonIdleHeartbeatTests
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12));
+        try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12)); }
+        finally
+        {
+            if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
+        }
         Assert.True(process.ExitCode == 0, (await stdout) + (await stderr));
     }
 }
