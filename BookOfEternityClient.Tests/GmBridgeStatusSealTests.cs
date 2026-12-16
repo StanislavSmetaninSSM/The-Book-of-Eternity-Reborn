@@ -9,12 +9,27 @@ public sealed class GmBridgeStatusSealTests
     [InlineData("terminal-main-status-initial-contention")]
     [InlineData("terminal-main-status-initial-cancelled")]
     [InlineData("terminal-main-status-seal-contention")]
+    [InlineData("terminal-main-status-stop-stable")]
+    [InlineData("terminal-main-status-stop-restart")]
+    [InlineData("terminal-main-status-stop-abandoned")]
     public async Task ActualOriginalPublisherContentionRespectsInitialAndSealBoundaries(string mode)
     {
         string? folder = null;
-        await GmOwnedTerminalLinuxTests.RunAsync(mode, value => folder = value);
+        try { await GmOwnedTerminalLinuxTests.RunAsync(mode, value => folder = value); }
+        catch (Xunit.Sdk.XunitException ex) when (folder != null && File.Exists(Path.Combine(folder, "scenario.json")))
+        {
+            using var failure = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(folder!, "scenario.json")));
+            if (failure.RootElement.TryGetProperty("Failure", out var detail))
+                throw new Xunit.Sdk.XunitException(ex.Message + Environment.NewLine + detail.GetString());
+            throw;
+        }
         using var scenario = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(folder!, "scenario.json")));
         var data = scenario.RootElement;
+        if (mode.StartsWith("terminal-main-status-stop-", StringComparison.Ordinal))
+        {
+            AssertScopedShutdown(mode, data);
+            return;
+        }
         var nonce = data.GetProperty("Nonce").GetString();
         var owner = data.GetProperty("Original").GetRawText();
         var records = new List<JsonElement>();
@@ -57,4 +72,29 @@ public sealed class GmBridgeStatusSealTests
             Assert.True(data.GetProperty("SealedSnapshotUnchanged").GetBoolean());
         }
     }
+    private static void AssertScopedShutdown(string mode, JsonElement data)
+    {
+        Assert.True(data.GetProperty("NoNativeEffectBeforeRelease").GetBoolean());
+        Assert.True(data.GetProperty("HoldSeconds").GetDouble() >= 11);
+        if (mode != "terminal-main-status-stop-stable")
+        {
+            Assert.True(data.GetProperty("BlockedRestartOnOriginalEndpoint").GetBoolean());
+            Assert.True(data.GetProperty("OriginalRestartSettled").GetBoolean());
+        }
+        if (mode == "terminal-main-status-stop-abandoned")
+        {
+            Assert.True(data.GetProperty("LegacyPeerTimedOut").GetBoolean());
+            Assert.True(data.GetProperty("LegacyPeerDisposedBeforeRelease").GetBoolean());
+            Assert.True(data.GetProperty("AbandonedPeerHadNoLateEffect").GetBoolean());
+            Assert.False(data.TryGetProperty("PublicShutdown", out _));
+        }
+        else
+        {
+            Assert.True(data.GetProperty("OriginalPeerPendingBeforeRelease").GetBoolean());
+            Assert.True(data.GetProperty("OnePublicScopedStop").GetBoolean());
+            Assert.Equal(data.GetProperty("Original").GetRawText(), data.GetProperty("Stopped").GetProperty("Identity").GetRawText());
+        }
+        Assert.Equal(0, data.GetProperty("HostExit").GetInt32());
+    }
+
 }

@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BookOfEternityClient.Tests;
 
-internal static class GmBridgeStatusSealScenario
+internal static partial class GmBridgeStatusSealScenario
 {
     internal static async Task<int> RunAsync(string mode, string package, string output)
     {
