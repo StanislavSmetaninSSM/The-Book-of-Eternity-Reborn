@@ -4735,7 +4735,8 @@ public partial class FileSystemManager
     private Task<CanonicalWriteLease>
         AcquireCanonicalWriteLeaseWithAmbientAsync(
             CanonicalWritePurpose purpose,
-            CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose = null, ValidationReadReservation? worldIssuance = null, object? acquisitionOccurrence = null, bool tryPhysicalLockOnce = false)
+            CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose = null, ValidationReadReservation? worldIssuance = null, object? acquisitionOccurrence = null, bool tryPhysicalLockOnce = false,
+            Func<Task>? onBoundLaunchSharing = null)
     {
         var mainAdmission=BeginMainAdmission(false, worldIssuance, physicalScope: true);
         var registration = new AmbientCanonicalLeaseRegistration(
@@ -4744,14 +4745,14 @@ public partial class FileSystemManager
         return CompleteCanonicalWriteLeaseAcquisitionAsync(
             registration,
             purpose,
-            cancellationToken, workerPurpose, mainAdmission, acquisitionOccurrence ?? new object(), tryPhysicalLockOnce);
+            cancellationToken, workerPurpose, mainAdmission, acquisitionOccurrence ?? new object(), tryPhysicalLockOnce,onBoundLaunchSharing);
     }
 
     private async Task<CanonicalWriteLease>
         CompleteCanonicalWriteLeaseAcquisitionAsync(
             AmbientCanonicalLeaseRegistration registration,
             CanonicalWritePurpose purpose,
-            CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, MainAdmission mainAdmission, object acquisitionOccurrence, bool tryPhysicalLockOnce)
+        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, MainAdmission mainAdmission, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing)
     {
         try
         {
@@ -4759,7 +4760,7 @@ public partial class FileSystemManager
                 workerPurpose:workerPurpose,deferBrowserIntentSharing:tryPhysicalLockOnce);
             var writeLease = await AcquireCanonicalWriteLeaseCoreAsync(
                 purpose,
-                cancellationToken, workerPurpose, acquisitionOccurrence, tryPhysicalLockOnce);
+                cancellationToken, workerPurpose, acquisitionOccurrence, tryPhysicalLockOnce,onBoundLaunchSharing);
             writeLease.MainAdmission=mainAdmission;
             registration.Activate();
             writeLease.AmbientRegistration = registration;
@@ -4791,7 +4792,7 @@ public partial class FileSystemManager
     /// </returns>
     private async Task<CanonicalWriteLease> AcquireCanonicalWriteLeaseCoreAsync(
         CanonicalWritePurpose purpose,
-        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, object acquisitionOccurrence, bool tryPhysicalLockOnce)
+        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing)
     {
         EnsureCanonicalSessionRootIsNotReparsePoint();
         var lockPath = CanonicalWriteLockPath;
@@ -4817,7 +4818,15 @@ public partial class FileSystemManager
                     bufferSize: 1,
                     FileOptions.Asynchronous);
             }
-            catch (IOException) when (!tryPhysicalLockOnce && attempt < CanonicalWriteLockRetryCount - 1)
+            catch (IOException failure) when (onBoundLaunchSharing!=null && IsSupportedConstructorSharingFailure(failure))
+            {
+                parentAuthority.Dispose();
+                await onBoundLaunchSharing();
+                await Task.Delay(TransientFileAccessRetryDelay,cancellationToken);
+                attempt=-1;
+                continue;
+            }
+            catch (IOException) when (onBoundLaunchSharing==null && !tryPhysicalLockOnce && attempt < CanonicalWriteLockRetryCount - 1)
             {
                 parentAuthority.Dispose();
 #if DEBUG
@@ -5007,20 +5016,23 @@ public partial class FileSystemManager
     internal Task InvokeSessionOperationClosingHookAsync() =>
         _hooks?.SessionOperationClosingAsync?.Invoke() ?? Task.CompletedTask;
 
-    internal Task<SessionLifecycleLease> AcquireSessionLifecycleLeaseAsync() => AcquireMainLifecycleAsync(false, null);
+    internal Task<SessionLifecycleLease> AcquireSessionLifecycleLeaseAsync() => AcquireMainLifecycleAsync(false, null,default);
 
     internal Task<SessionLifecycleLease> AcquireStopLifecycleLeaseAsync(Func<Task>? onSharingWait) =>
-        AcquireMainLifecycleAsync(true, onSharingWait);
+        AcquireMainLifecycleAsync(true, onSharingWait,default);
 
-    private async Task<SessionLifecycleLease> AcquireMainLifecycleAsync(bool waitForOriginalSharing, Func<Task>? onSharingWait)
+    internal Task<SessionLifecycleLease> AcquireBoundLaunchLifecycleLeaseAsync(Func<Task> onSharingWait,CancellationToken token) =>
+        AcquireMainLifecycleAsync(true,onSharingWait,token);
+
+    private async Task<SessionLifecycleLease> AcquireMainLifecycleAsync(bool waitForOriginalSharing, Func<Task>? onSharingWait,CancellationToken token)
     {
         var main=BeginMainAdmission(false, physicalScope: true);
-        try { await main.AcquireAsync();return await AcquireSessionLifecycleLeaseCoreAsync(main,waitForOriginalSharing,onSharingWait); }
+        try { await main.AcquireAsync(token);return await AcquireSessionLifecycleLeaseCoreAsync(main,waitForOriginalSharing,onSharingWait,token); }
         catch { main.Dispose();throw; }
     }
 
     private async Task<SessionLifecycleLease> AcquireSessionLifecycleLeaseCoreAsync(MainAdmission main,
-        bool waitForOriginalSharing, Func<Task>? onSharingWait)
+        bool waitForOriginalSharing, Func<Task>? onSharingWait,CancellationToken token)
     {
         EnsureCanonicalSessionRootIsNotReparsePoint();
         var lockPath = SessionLifecycleLockPath;
@@ -5030,6 +5042,7 @@ public partial class FileSystemManager
         EnsureRuntimeDirectoryExistsAndIsSafe(lockParentPath);
         for (var attempt = 0; attempt < SessionLifecycleLockRetryCount; attempt++)
         {
+            token.ThrowIfCancellationRequested();
             EnsureRuntimePathIsSafe(lockPath);
             if (_hooks?.BeforeSessionLifecycleLockOpenAsync != null)
                 await _hooks.BeforeSessionLifecycleLockOpenAsync();
@@ -5053,8 +5066,8 @@ public partial class FileSystemManager
                 if (_hooks?.SessionLifecycleLockContendedAsync != null)
                     await _hooks.SessionLifecycleLockContendedAsync();
                 if (onSharingWait != null) await onSharingWait();
-                await Task.Delay(TransientFileAccessRetryDelay);
-                if (waitForOriginalSharing) attempt = -1; // Only actual constructor sharing renews this stop wait.
+                await Task.Delay(TransientFileAccessRetryDelay,token);
+                if (waitForOriginalSharing) attempt = -1; // Only actual constructor sharing renews this wait.
                 continue;
             }
             catch

@@ -52,16 +52,22 @@ public sealed class GmMainRunFenceTests : IDisposable
         Assert.Throws<InvalidDataException>(()=>_files.ReadLocalGenerationSnapshot(lease));
         Assert.Equal(text,File.ReadAllText(_files.SessionGenerationPath));
     }
-    [Fact]
-    public async Task HeldLease_RechecksMainRecordBeforeWrite()
+    [Theory]
+    [InlineData("write-fence")]
+    [InlineData("before-command-release")]
+    [InlineData("before-command-cancel")]
+    public async Task HeldLease_RechecksMainRecordBeforeWrite(string boundary)
     {
+        if(boundary!="write-fence")
+        {
+            await AssertExactMainRead(boundary=="before-command-cancel");
+            return;
+        }
         await using var lease=await _files.AcquireCanonicalWriteLeaseAsync();Write(GmSessionRunDisposition.Running);
         var error=await Record.ExceptionAsync(()=>_files.WriteFileAtomicAsync(lease,"game_state/blocked.txt","blocked"));
         Assert.NotNull(error);Assert.False(File.Exists(_files.ResolvePath("game_state/blocked.txt")));
     }
-    [Theory]
-    [InlineData(false)] [InlineData(true)]
-    public async Task ExactMainRecordOpenWaitsOrCancelsBeforeAnyCommand(bool cancel)
+    private async Task AssertExactMainRead(bool cancel)
     {
         if(!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())return;
         var original=Write(GmSessionRunDisposition.Running);

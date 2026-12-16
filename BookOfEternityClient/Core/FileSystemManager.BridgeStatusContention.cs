@@ -22,6 +22,14 @@ public partial class FileSystemManager
     internal bool IsOriginalCanonicalLockContention(Exception failure) =>
         failure is CanonicalLockContention contention && ReferenceEquals(contention.Manager, this);
 
+    // A submitted exact replacement retains its one start. Only the lock
+    // constructor may wait; no generation check, recovery or publish is retried.
+    internal Task<CanonicalWriteLease> AcquireBoundLaunchWriteLeaseAsync(
+        CanonicalWritePurpose purpose,Func<Task> onSharingWait,CancellationToken token) =>
+        purpose is CanonicalWritePurpose.SessionMutation or CanonicalWritePurpose.MainMetadata
+            ? AcquireCanonicalWriteLeaseWithAmbientAsync(purpose,token,onBoundLaunchSharing:onSharingWait)
+            : throw new ArgumentOutOfRangeException(nameof(purpose));
+
     // Stop already has the exact original coordinator, but not a physical
     // metadata lease. Never advance to native retirement on an exhausted
     // sharing retry, and never replay a failed write/close as an open.

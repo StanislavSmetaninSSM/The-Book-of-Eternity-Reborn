@@ -170,20 +170,25 @@ internal sealed partial class GmSessionRunCoordinator
     internal bool IsOriginalRootExitRefusal(Exception failure)=>failure is OriginalRootExitRefusal exit &&
         ReferenceEquals(exit.Owner,this) && ReferenceEquals(exit.Terminal,_terminal) &&
         _terminal.RootExited.IsCompletedSuccessfully && !_terminal.AuthorityLost.IsCompleted && !_uncertain && !_persistence.HasDebt;
-    internal Task<IOwnedTerminalSession> LaunchNeutralAsync(NeutralTerminalLaunch launch,CancellationToken token,Action<int>? held=null)=>LaunchAsync((id)=>OwnedTerminalSessionFactory.PrepareNeutralAsync(launch,id,token,held),token);
-    internal Task<IOwnedTerminalSession> LaunchSystemdControlledAsync(NeutralTerminalLaunch launch,SystemdControlledFixture fixture,CancellationToken token,Action<int>? held=null)
+    internal Task<IOwnedTerminalSession> LaunchNeutralAsync(NeutralTerminalLaunch launch,CancellationToken token,Action<int>? held=null,
+        string? expectedGeneration=null,Func<Task>? onBoundLaunchSharing=null)=>
+        LaunchAsync(id=>OwnedTerminalSessionFactory.PrepareNeutralAsync(launch,id,token,held),token,expectedGeneration,
+            onBoundLaunchSharing:onBoundLaunchSharing);
+    internal Task<IOwnedTerminalSession> LaunchSystemdControlledAsync(NeutralTerminalLaunch launch,SystemdControlledFixture fixture,CancellationToken token,Action<int>? held=null,
+        string? expectedGeneration=null,Func<Task>? onBoundLaunchSharing=null)
     {
         fixture.RequireAvailable();token.ThrowIfCancellationRequested();
-        return LaunchAsync(id=>OwnedTerminalSessionFactory.PrepareSystemdControlledAsync(launch,fixture,id,token,held),token);
+        return LaunchAsync(id=>OwnedTerminalSessionFactory.PrepareSystemdControlledAsync(launch,fixture,id,token,held),token,expectedGeneration,
+            onBoundLaunchSharing:onBoundLaunchSharing);
     }
     internal Task<IOwnedTerminalSession> LaunchProductionAsync(
         Func<FileSystemManager.CanonicalWriteLease,Task<ProductionMainConfiguration>> admitConfiguration,
-        CancellationToken token,Action<int>? held=null,string? expectedGeneration=null)
+        CancellationToken token,Action<int>? held=null,string? expectedGeneration=null,Func<Task>? onBoundLaunchSharing=null)
     {
         ProductionMainConfiguration? admitted=null;
         return LaunchAsync(id=>OwnedTerminalSessionFactory.PrepareProductionAsync(
             new(this,admitted??throw GmSessionRunPersistence.Invalid()),id,token,held),token,expectedGeneration,
-            async lease=>{admitted=await admitConfiguration(lease);});
+            async lease=>{admitted=await admitConfiguration(lease);},onBoundLaunchSharing);
     }
     private void RequireProductionWorkerConjunction()
     {
@@ -195,25 +200,29 @@ internal sealed partial class GmSessionRunCoordinator
     // following consumer slice. This seam cannot admit a caller-selected backend.
     internal Task<IOwnedTerminalSession> LaunchWindowsPreparedAsync(
         Func<string,Task<OwnedTerminalSessionFactory.PreparedTerminal>> prepare,
-        CancellationToken token,string? expectedGeneration=null,Func<FileSystemManager.CanonicalWriteLease,Task>? admitConfiguration=null)
+        CancellationToken token,string? expectedGeneration=null,Func<FileSystemManager.CanonicalWriteLease,Task>? admitConfiguration=null,
+        Func<Task>? onBoundLaunchSharing=null)
     {
         if(!OperatingSystem.IsWindows() || _backend!=GmSessionRunBackend.WindowsJob || !_production || _windowsStartupObservation==null)
             throw GmSessionRunPersistence.Invalid();
-        return LaunchAsync(id=>{ValidateProductionPrepared();return prepare(id);},token,expectedGeneration,admitConfiguration);
+        return LaunchAsync(id=>{ValidateProductionPrepared();return prepare(id);},token,expectedGeneration,admitConfiguration,onBoundLaunchSharing);
     }
     internal void ValidateProductionPrepared()
     {
         _guard.Validate(); RequireProductionWorkerConjunction();
         if(!_production || _retired || _closed || _uncertain || _released || _terminal!=null || _persistence.HasDebt || _record?.Disposition!=GmSessionRunDisposition.Prepared)throw GmSessionRunPersistence.Invalid();
     }
-    private async Task<IOwnedTerminalSession> LaunchAsync(Func<string,Task<OwnedTerminalSessionFactory.PreparedTerminal>> prepare,CancellationToken token,string? expectedGeneration=null,Func<FileSystemManager.CanonicalWriteLease,Task>? beforePrepared=null)
+    private async Task<IOwnedTerminalSession> LaunchAsync(Func<string,Task<OwnedTerminalSessionFactory.PreparedTerminal>> prepare,CancellationToken token,string? expectedGeneration=null,Func<FileSystemManager.CanonicalWriteLease,Task>? beforePrepared=null,
+        Func<Task>? onBoundLaunchSharing=null)
     {
         using var original=Enter(false);
         try
         {
-        await using var lifecycle=await _files.AcquireSessionLifecycleLeaseAsync();
+        await using var lifecycle=await (onBoundLaunchSharing==null?_files.AcquireSessionLifecycleLeaseAsync():
+            _files.AcquireBoundLaunchLifecycleLeaseAsync(onBoundLaunchSharing,token));
         {
-        var lease=await _files.AcquireCanonicalWriteLeaseAsync(cancellationToken:token);
+        var lease=await (onBoundLaunchSharing==null?_files.AcquireCanonicalWriteLeaseAsync(cancellationToken:token):
+            _files.AcquireBoundLaunchWriteLeaseAsync(CanonicalWritePurpose.SessionMutation,onBoundLaunchSharing,token));
         CoordinatedStatePublicationUncertainException? owningPublicationUncertainty=null;
         try
         {
@@ -239,7 +248,8 @@ internal sealed partial class GmSessionRunCoordinator
         }
             var prepared=await prepare(Identity.RunId);
             _terminal=prepared.Session;
-            using(Enter(true))await using(var lease=await _files.AcquireMainMetadataLeaseAsync())
+            using(Enter(true))await using(var lease=await (onBoundLaunchSharing==null?_files.AcquireMainMetadataLeaseAsync():
+                _files.AcquireBoundLaunchWriteLeaseAsync(CanonicalWritePurpose.MainMetadata,onBoundLaunchSharing,token)))
             {
                 if(_terminal.Identity.RunId!=Identity.RunId ||
                     !(_backend==GmSessionRunBackend.WindowsJob ? _terminal.Identity.Backend=="windows-job"

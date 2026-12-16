@@ -5,6 +5,43 @@ $t=$null;$e=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile(
     (Join-Path $RepoRoot 'BookOfEternityClient/game_master_daemon.ps1'),[ref]$t,[ref]$e)
 if($e.Count){throw $e[0]}
+if ($Scenario -ceq 'active-status-prebody-deferral') {
+    . (Join-Path $RepoRoot 'BookOfEternityClient/Launcher/gm_daemon_instance.ps1')
+    $GameSessionPath='/owned/game/game_session'
+    $script:LinuxDaemonGuard=[pscustomobject]@{SessionPath=$GameSessionPath;OwnerId='51991a122662438794e0ece790a3faba'}
+    $script:LinuxDaemonGuard | Add-Member -MemberType ScriptMethod -Name Validate -Value { }
+    $script:opens=0; $script:dispatches=0; $script:failurePoint='bootstrap'
+    function Throw-GmControl { param($Message) $e=[IO.IOException]::new($Message); $e.Data['GmIdleHeartbeatDeferred']=$true; throw $e }
+    function Invoke-GmParticipatingConsumer {
+        param($SessionPath,[scriptblock]$Body,[switch]$IdleHeartbeat)
+        $script:opens++
+        if ($script:failurePoint -ceq 'bootstrap') {
+            if (!$IdleHeartbeat) { throw 'Normal outer admission would block on the held canonical lock.' }
+            Throw-GmControl 'Confirmed pre-body cancellation.'
+        }
+        if ($IdleHeartbeat -and $global:BoeMainOperationContext) { throw 'Nested diagnostics cannot own a new idle admission.' }
+        & $Body
+    }
+    function Write-GmActiveDaemonStatus { param($Json) $script:dispatches++; Throw-GmControl 'Original diagnostic body failure.' }
+    $active=[ordered]@{status='running';pid=$PID;sessionPath=$GameSessionPath}
+    if ((Write-LinuxGmDaemonStatus $active -OptionalActive) -ne $false -or $script:opens -ne 1 -or $script:dispatches -ne 0) {
+        throw 'An optional diagnostic must defer before its original body opens.'
+    }
+    $foreign=[ordered]@{status='running';pid=$PID;sessionPath='/different/game_session'}
+    $failure=$null
+    try { Write-LinuxGmDaemonStatus $foreign -OptionalActive } catch { $failure=$_ }
+    if (!$failure -or $script:opens -ne 1 -or $script:dispatches -ne 0) { throw 'Malformed active status reached an allegedly benign admission.' }
+    $script:failurePoint='body'
+    $global:BoeMainOperationContext=[pscustomobject]@{session=$GameSessionPath}
+    try {
+        $failure=$null
+        try { Write-LinuxGmDaemonStatus $active -OptionalActive } catch { $failure=$_ }
+        if ($failure.Exception.Message -cne 'Original diagnostic body failure.' -or $script:dispatches -ne 1) {
+            throw 'An admitted diagnostic body failure was masked as pre-admission contention.'
+        }
+    } finally { $global:BoeMainOperationContext=$null }
+    exit 0
+}
 if ($Scenario -ceq 'held-active-status') {
     . (Join-Path $RepoRoot 'BookOfEternityClient/Launcher/gm_daemon_instance.ps1')
     $node=$ast.Find({param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -ceq 'Write-DaemonStatus'},$true)
@@ -21,8 +58,18 @@ if ($Scenario -ceq 'held-active-status') {
         $initial=$before | ConvertFrom-Json
         $owner=$script:LinuxDaemonGuard.OwnerId
         if ($initial.status -cne 'running' -or $initial.daemonGuardOwnerId -cne $owner) { throw 'Strict bootstrap did not publish live original status.' }
+        $pending=Join-Path $GameSessionPath 'input/turn_request.json'
+        [void][IO.Directory]::CreateDirectory((Split-Path $pending -Parent))
+        $sessionId=[guid]::NewGuid().ToString('N'); $requestId=[guid]::NewGuid().ToString('N')
+        [IO.File]::WriteAllText($pending,(@{sessionId=$sessionId;requestId=$requestId;turnNumber=42} | ConvertTo-Json -Compress))
         $holder=[IO.File]::Open($DaemonStatusFile,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
         try {
+            $idle = & dotnet (Get-GmParticipatingAssembly) --gm-main-operation --root $owned --idle-observe | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or !$idle.ok -or !$idle.localScopeCompleted -or $idle.closeObserved -or
+                $idle.state -cne 'idle-observed' -or !$idle.observation.statusExists -or !$idle.observation.hasPending -or
+                $idle.observation.turnKey -cne "$sessionId|$requestId|42") {
+                throw 'Held diagnostic status blocked unrelated idle pending-turn observation.'
+            }
             Write-DaemonStatus -Status 'processing' -Reason 'held-active-status' -CurrentTurnNumber 42 -TurnElapsedSeconds 61
             $observed=[byte[]]::new([int]$holder.Length); $holder.ReadExactly($observed)
             if ([Text.Encoding]::UTF8.GetString($observed) -cne $before) { throw 'An exact held status file changed on diagnostic deferral.' }

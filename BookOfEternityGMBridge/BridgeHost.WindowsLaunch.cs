@@ -35,7 +35,7 @@ internal sealed partial class BridgeHost
                 workingDirectory=ResolveGmBridgeShellWorkingDirectory(config.GmBridgeShellWorkingDirectory);
                 config.GmCliInputProfile=config.GmCliInputProfile.Snapshot();
                 _windowsProductionConfig=config;
-            });
+            },onFirstStatusSharing);
         }
         catch(OwnedTerminalStartException failure) {
             AttachOwnedTerminalCore(failure.Owner,Console.OpenStandardOutput(),false);

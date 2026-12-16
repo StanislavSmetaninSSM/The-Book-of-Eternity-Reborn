@@ -504,8 +504,8 @@ internal sealed partial class BridgeHost : IDisposable
                 try {
                     _mainRun=await GmSessionRunCoordinator.OpenNeutralAsync(_neutralFiles!,ObserveMainMetadata);
                     neutralSession=_systemdControlled==null
-                        ? await _mainRun.LaunchNeutralAsync(_neutralLaunch,_cts.Token,ObserveMainHeldRoot)
-                        : await _mainRun.LaunchSystemdControlledAsync(_neutralLaunch,_systemdControlled,_cts.Token,ObserveMainHeldRoot);
+                        ? await _mainRun.LaunchNeutralAsync(_neutralLaunch,_cts.Token,ObserveMainHeldRoot,expectedGeneration,onFirstStatusSharing)
+                        : await _mainRun.LaunchSystemdControlledAsync(_neutralLaunch,_systemdControlled,_cts.Token,ObserveMainHeldRoot,expectedGeneration,onFirstStatusSharing);
                     _neutralLaunch=_neutralLaunch.NextEpoch();
                 }
                 catch(OwnedTerminalStartException ex) { AttachOwnedTerminalCore(ex.Owner,NeutralOutput??Console.OpenStandardOutput(),false); MarkTerminalUncertain(); throw; }
@@ -533,7 +533,7 @@ internal sealed partial class BridgeHost : IDisposable
                         settings.GmCliInputProfile=settings.GmCliInputProfile.Snapshot();
                         _productionConfig=settings;
                         return configuration;
-                    },_cts.Token,ObserveMainHeldRoot,expectedGeneration);
+                    },_cts.Token,ObserveMainHeldRoot,expectedGeneration,onFirstStatusSharing);
                 }
                 catch(OwnedTerminalStartException ex) { AttachOwnedTerminalCore(ex.Owner,Console.OpenStandardOutput(),false);MarkTerminalUncertain();throw; }
                 catch { if(_mainRun?.RetainsAuthority==true)MarkTerminalUncertain();else {_mainRun=null;_productionConfig=null;}throw; }
@@ -619,7 +619,8 @@ internal sealed partial class BridgeHost : IDisposable
                     throw new InvalidDataException("Original main stop remains unconfirmed.");
             }
             await StopShellCoreAsync(onSharingWait,beforeMetadata,beginMetadata);
-            if(restart)await StartShellCoreAsync(onFirstStatusSharing:onSharingWait,oldTerminalSettled:true);
+            if(restart)await StartShellCoreAsync(expectedGeneration:original?.Identity.GenerationId,
+                onFirstStatusSharing:onSharingWait,oldTerminalSettled:true);
         } finally {_shellLifecycleLock.Release();}
     }
 
