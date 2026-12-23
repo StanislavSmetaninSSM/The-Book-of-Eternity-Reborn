@@ -2,6 +2,33 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-ordinary-consumer-before-image-sharing",
+      "responsibility": "#1593 actual ordinary Clear, directory tree removal and backup create/restore/cleanup wait original held exact before-image; one original publication and exact before/after scope.",
+      "excludes": "Browser/worker paths, source guard after capture, late namespace/rename/delete sharing, native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.SessionReplacement.cs",
+        "BookOfEternityClient/Core/FileSystemManager.DirectoryDeletion.cs",
+        "BookOfEternityClient/Core/FileSystemManager.BackupLifecycle.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryConsumerBeforeImageSharingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryConsumerBeforeImageSharingTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-ordinary-retained-main-record-sharing",
       "responsibility": "#1593 actual original stopped Main record held after canonical acquisition, before ordinary before-image and after durable intent; exact same retained guarded admission, cancellation or one original commit, changed record refused.",
       "excludes": "Active GM original/remote pins, bound browser, worker, replacement lifecycle and native Windows execution.",

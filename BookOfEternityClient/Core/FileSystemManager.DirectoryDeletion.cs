@@ -54,7 +54,8 @@ public partial class FileSystemManager
             }
             else
             {
-                var bytes = await ReadLocalFileBytesAsync(lease, relative)
+                var bytes = await ReadLocalFileBytesAsync(lease, relative,
+                waitForOrdinaryMutationSharing:lease.WorkerPurpose==null&&lease.BrowserLocalAccess==null&&!HasBrowserOriginalOperation)
                     ?? throw new InvalidDataException("A selected directory member disappeared before deletion.");
                 if (images != null)
                     images.Add(new(relative, TrustedLocalFileImage.FromBytes(bytes), TrustedLocalFileImage.FromBytes(null)));

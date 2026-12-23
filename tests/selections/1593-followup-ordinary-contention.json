@@ -42,6 +42,20 @@
       "contracts": [
         "Original physical owner, active pin, generation/record identity and worker/terminal refusal unchanged."
       ]
+    },
+    {
+      "category": "gm-ordinary-consumer-before-image-sharing",
+      "reason": "Current dd21 six actual independent source file holds in ordinary replacement/tree/backup before-image.",
+      "contracts": [
+        "Same selected exact bytes and unchanged generation while held, no intent/commit before release, one original correct publication after release."
+      ]
+    },
+    {
+      "category": "gm-namespace-load-publication-sharing-wait",
+      "reason": "Re-run the exact v3 original hold with corrected loader-owned StateManager fixture.",
+      "contracts": [
+        "One original committed replacement, exact saved bytes and successful loader-owned refresh; foreign source refusal unchanged."
+      ]
     }
   ]
 }

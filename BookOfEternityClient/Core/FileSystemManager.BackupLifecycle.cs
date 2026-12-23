@@ -64,7 +64,8 @@ public partial class FileSystemManager
         var source = GetLocalBackupRelativePath(ResolvePath(relativePath));
         ResolveBackupPublicationRecovery(lease);
         var generation = ReadLocalGenerationSnapshot(lease);
-        var bytes = await ReadLocalFileBytesAsync(lease, source);
+        var bytes = await ReadLocalFileBytesAsync(lease, source,
+                waitForOrdinaryMutationSharing:lease.WorkerPurpose==null&&lease.BrowserLocalAccess==null&&!HasBrowserOriginalOperation);
         if (bytes == null) return null;
         var backup = source + $".backup.{Guid.NewGuid():N}";
         await PublishBackupMembersAsync(lease, generation,
@@ -88,9 +89,11 @@ public partial class FileSystemManager
             throw new InvalidDataException("Backup and restoration target must be different names.");
         ResolveBackupPublicationRecovery(lease);
         var generation = ReadLocalGenerationSnapshot(lease);
-        var bytes = await ReadLocalFileBytesAsync(lease, backup)
+        var bytes = await ReadLocalFileBytesAsync(lease, backup,
+                waitForOrdinaryMutationSharing:lease.WorkerPurpose==null&&lease.BrowserLocalAccess==null&&!HasBrowserOriginalOperation)
             ?? throw new FileNotFoundException("Canonical rollback before-image is missing.", backupFullPath);
-        var before = await ReadLocalFileBytesAsync(lease, target);
+        var before = await ReadLocalFileBytesAsync(lease, target,
+                waitForOrdinaryMutationSharing:lease.WorkerPurpose==null&&lease.BrowserLocalAccess==null&&!HasBrowserOriginalOperation);
         await PublishBackupMembersAsync(lease, generation,
             [new(ResolvePath(target), before, bytes), new(ResolvePath(backup), bytes, null)]);
     }
@@ -102,7 +105,8 @@ public partial class FileSystemManager
         if (!UsesTrustedLocalWriter(lease, backup)) { CleanupBackupCore(backupFullPath); return; }
         ResolveBackupPublicationRecovery(lease);
         var generation = ReadLocalGenerationSnapshot(lease);
-        var bytes = await ReadLocalFileBytesAsync(lease, backup);
+        var bytes = await ReadLocalFileBytesAsync(lease, backup,
+                waitForOrdinaryMutationSharing:lease.WorkerPurpose==null&&lease.BrowserLocalAccess==null&&!HasBrowserOriginalOperation);
         if (bytes == null) return;
         await PublishBackupMembersAsync(lease, generation, [new(ResolvePath(backup), bytes, null)]);
     }

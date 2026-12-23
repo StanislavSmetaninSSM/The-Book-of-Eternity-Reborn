@@ -1168,6 +1168,21 @@ budget, leave all test bodies, selector, production limits and CI dispatch
 unchanged. Run it separately. Other independent dd21 descriptors rerun
 without changing compiled outputs. Source notes only, actual full proof pending.
 
+## Ordinary Clear / tree / backup before-images
+Current exact dd21 assembly daded50b... real held constructor callbacks
+for public Clear, ordinary directory deletion, backup create, backup
+restore source or target, backup cleanup. All six failed independently
+with errno11 at about 1.1–1.2s before actual four-second file holder released.
+No intent or commit, original bytes, target/backup and generation retained.
+Explicit only those ordinary nonbrowser/nonworker consumer before-image
+calls use exact constructor sharing wait; retain existing selected set,
+before-image, source guard, generation and publication contract. No
+generic worker reader change or automatic mutation retry. Six causal
+physical holder tests require no intent/commit while held, again exact
+selected data and generation, then one original publish and intended
+tree/Clear/backup effect. Late source guard/rename and actual cold recovery
+are different cutpoints; source-only until runtime.
+
 ### dd21 v3 fixture follow-up owner correction
 Actual official five v3 cases ran after source+target hold. Substitution
 passed. Four positive cases reached committed decision but correctly
