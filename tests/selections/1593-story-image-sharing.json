@@ -1,0 +1,4 @@
+{
+ "schemaVersion":1,
+ "selections":[{"category":"gm-ordinary-story-image-sharing-wait","reason":"Actual public StoryService returned with missing row and create-only image failed while source still held at real open boundary.","contracts":["Original source unchanged while held, operation remains pending; release appends exactly one original story row or exact source snapshot without extra publication."]}]
+}

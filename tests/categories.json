@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-ordinary-story-image-sharing-wait",
+      "responsibility": "#1593 actual ordinary StoryService append and create-only rollback image source stream wait, exact original history and single added row or exact snapshot, one publication.",
+      "excludes": "Browser accepted story or worker path, late journal region/rename conflicts, native Windows and live GM qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.StoryImageAppend.cs",
+        "BookOfEternityClient/Core/FileSystemManager.ImagePublication.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryStoryImageSharingWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryStoryImageSharingWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-ordinary-cold-journal-sharing-wait",
       "responsibility": "#1593 true child-interrupted v1/v3 original publication, independent cold canonical acquisition waits at exact journal or target before recovery effects, cancellable before effects, original rollback exact.",
       "excludes": "Forward/rollback mutation-stage sharing after preflight, active browser and worker recovery, legacy route and native Windows execution.",

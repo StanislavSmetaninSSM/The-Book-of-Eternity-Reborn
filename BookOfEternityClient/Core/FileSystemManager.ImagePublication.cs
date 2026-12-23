@@ -49,7 +49,8 @@ public partial class FileSystemManager
     {
         var open = readOnly
             ? await OpenReadOnlyOrdinaryFileAsync(lease, relativePath)
-            : await OpenOrdinaryReadFileAsync(lease, relativePath, retryTransientOpen: true);
+            : await OpenOrdinaryReadFileAsync(lease,relativePath,retryTransientOpen:true,
+                waitForExactSharing:lease.WorkerPurpose==null&&lease.BrowserLocalAccess==null&&!HasBrowserOriginalOperation);
         if (open == null) return null;
         string hash;
         long length;

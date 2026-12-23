@@ -21,7 +21,7 @@ public partial class FileSystemManager
         lease.EnsureNoPendingLocalDecision();
         var suffix = Encoding.UTF8.GetBytes(content);
         EnsureWorkerAuditAppend(lease, relativePath, suffix);
-        var open = await OpenOrdinaryReadFileAsync(lease, relativePath, retryTransientOpen: true);
+        var open = await OpenOrdinaryReadFileAsync(lease,relativePath,retryTransientOpen:true,waitForExactSharing:true);
         if (open == null) return false; // Preserve the original creation/BOM and admission path.
 
         const string area = "story-staging";

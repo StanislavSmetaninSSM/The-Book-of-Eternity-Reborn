@@ -1115,6 +1115,21 @@ verify no recovery effect while held, proper cancel or one original recovery,
 exact old generation/session/byte inventory. Source-only, separate actual
 full qualification needed.
 
+## Ordinary story append and create-only image exact source waits
+Pinned 6781e58b causal actual open boundary holds four more seconds:
+StoryService reached at154ms, returned at1622ms normally but original
+story still had exactly one row (second omitted); image reached at120ms,
+failed at1615ms errno11 and did not create destination. Exact source bytes
+intact, separate later append created row2 and later image exactly copied.
+The story is particularly consequential because the public service logs
+and suppresses ordinary failure. Explicitly opt the already ordinary
+nonworker/nonbrowser story stream and eligible create-only image capture
+into exact constructor sharing wait. Earlier backup recovery boundary
+semantics unchanged; no rehash/replay/duplicate row. Two genuine held
+source cases require no publication while held, then exact prior story
+prefix plus one real appended row or exact independent image and one
+intent/commit. Source-only, not a live GM proof.
+
 ### dd21 v3 fixture follow-up owner correction
 Actual official five v3 cases ran after source+target hold. Substitution
 passed. Four positive cases reached committed decision but correctly
