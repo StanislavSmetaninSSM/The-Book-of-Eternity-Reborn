@@ -1455,3 +1455,33 @@ function extraction/fixtures and assertions execute. Matched standalone elapsed
 15.627s versus 21.518s, both exit 0; not a general production speed claim.
 A protective 45s process bound only for that valid fixture preserves the 12s
 bounds of the six single negative scenarios. No GM wait limit changed.
+
+## Existing negotiated transport fixture correction (2026-12-23)
+
+Exact 8e2902ba baseline passed 65/73 selected cases. Two real launcher
+fixture rows and six native Main rows were stopped before their intended
+behavior by legacy direct named pipe connections on this Linux executor.
+The user confirmed the project already supplies the correct local
+transport. This is not eight gameplay failures or a reason to change the
+host or the transport implementation.
+
+The fixtures now use the original listener's advertised typed endpoint
+and existing BridgeTransportConnector. They preserve every request,
+operation identity, close outcome and cleanup assertion; named-pipe
+behavior remains available when the listener actually selects it.
+The relocated PowerShell function-only launcher fixture also resolves
+its original trusted repository build root, rather than swallowing the
+missing resolver as an unknown dispatch. No production source change.
+
+Unit build: 0 errors, 70 warnings, 4:24.80. Official native Main 6/6 PASS
+(105.689s runner), every actual descriptor linux-fifo-v1, no duplicate,
+original guardian ECHILD and no emergency/failure/deadline. C5 original
+run admission 8/8 PASS (86.419s). Prompt delivery integration 9/9 and
+unit 24/26 passed before the root resolver correction; the two failed
+functional cases had no socket exception. Exact targeted two-case
+follow-up after resolver correction: 2/2 PASS (14s cases / 53.879s
+runner; complete cleanup, no duplicates), including one original
+paste/submit and held-input unknown without duplicate submit.
+No Windows or feature-wide/live-game qualification implied. Next:
+preserve the two independently reproduced browser constructor-sharing
+failures as causal test work; the long-history live turn remains open.

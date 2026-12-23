@@ -1,4 +1,3 @@
-using System.IO.Pipes;
 using System.Reflection;
 using BookOfEternityClient.Core;
 using BookOfEternityClient.Services.GmRuntime;
@@ -8,7 +7,7 @@ namespace BookOfEternityClient.Tests;
 
 internal static partial class MainOperationScenarioDriver
 {
-    private static async Task VerifyOriginalRunExpectationAsync(string coordinate, string root, string pipeName,
+    private static async Task VerifyOriginalRunExpectationAsync(string coordinate, string root, BridgeTransportEndpoint endpoint,
         object host, Type type, Dictionary<string, object?> result, bool actualClient = false)
     {
         var owner = (GmSessionRunCoordinator)type.GetField("_mainRun", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(host)!;
@@ -59,8 +58,7 @@ internal static partial class MainOperationScenarioDriver
                     pins.Count == before && client == null && (string?)refusal?.Data["ParticipatingAdmissionPhase"] == "read-record");
             return;
         }
-        using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-        await pipe.ConnectAsync(deadline.Token);
+        using var pipe = await BridgeTransportConnector.ConnectAsync(endpoint, deadline.Token);
         var operation = Guid.NewGuid().ToString("N");
         await MainOperationReader.WriteAsync(pipe, new
         {

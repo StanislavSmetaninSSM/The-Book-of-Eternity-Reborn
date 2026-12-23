@@ -1,4 +1,3 @@
-using System.IO.Pipes;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -73,12 +72,18 @@ internal static partial class MainOperationScenarioDriver
                 }
             }
             if(running==null)server=(Task)type.GetMethod("RunServerLoopAsync",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(host,[control.Token])!;
+            // Exercise the original listener's advertised descriptor rather than
+            // assuming its logical pipe name is an actual named-pipe endpoint.
+            var status=type.GetMethod("SnapshotStatus",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(host,null)!;
+            var endpoint=status.GetType().GetProperty("TransportEndpoint")!.GetValue(status) as BridgeTransportEndpoint
+                ?? throw new IOException("Actual original listener endpoint absent.");
+            result["ActualEndpoint"]=endpoint;
             if(mode.StartsWith("terminal-main-operation-expected-run-",StringComparison.Ordinal) ||
                 mode.StartsWith("terminal-main-operation-expected-client-",StringComparison.Ordinal))
             {
                 var actualClient = mode.StartsWith("terminal-main-operation-expected-client-",StringComparison.Ordinal);
                 var prefix = actualClient ? "terminal-main-operation-expected-client-" : "terminal-main-operation-expected-run-";
-                await VerifyOriginalRunExpectationAsync(mode[prefix.Length..], root, pipeName, host!, type, result, actualClient);
+                await VerifyOriginalRunExpectationAsync(mode[prefix.Length..], root, endpoint, host!, type, result, actualClient);
                 await Call("StopShellAsync");
                 result["OriginalStopped"] = GmSessionRunRecordCodec.Decode(File.ReadAllBytes(Path.Combine(root,".boe_runtime/gm-runs/main.json"))).Disposition == GmSessionRunDisposition.Stopped;
                 if(!(bool)result["OriginalStopped"]!)throw new InvalidOperationException("Original owner did not stop after expectation control.");
@@ -88,13 +93,12 @@ internal static partial class MainOperationScenarioDriver
             }
             async Task<JsonElement> Rpc(object message) {
                 using var bounded=new CancellationTokenSource(TimeSpan.FromSeconds(7));
-                using var request=new NamedPipeClientStream(".",pipeName,PipeDirection.InOut,PipeOptions.Asynchronous);await request.ConnectAsync(bounded.Token);
+                using var request=await BridgeTransportConnector.ConnectAsync(endpoint,bounded.Token);
                 await request.WriteAsync(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(message)+"\n"),bounded.Token);
                 using var input=new StreamReader(request,Encoding.UTF8);using var response=JsonDocument.Parse((await input.ReadLineAsync(bounded.Token))!);return response.RootElement.Clone();
             }
             using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            using var pipe=new NamedPipeClientStream(".",pipeName,PipeDirection.InOut,PipeOptions.Asynchronous);
-            await pipe.ConnectAsync(timeout.Token);
+            using var pipe=await BridgeTransportConnector.ConnectAsync(endpoint,timeout.Token);
             var operation=Guid.NewGuid().ToString("N");
             await pipe.WriteAsync(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new{command="beginMainOperation",rootKey=root,operationId=operation})+"\n"),timeout.Token);
             using var reader=new StreamReader(pipe,Encoding.UTF8,false,1024,true);
@@ -142,7 +146,7 @@ internal static partial class MainOperationScenarioDriver
             if(mode.StartsWith("terminal-main-operation-outcome-",StringComparison.Ordinal))
                 await ParticipatingControlOutcomeScenario.RunAsync(mode["terminal-main-operation-outcome-".Length..],root,folder,host!,type,owner,result);
             if(mode=="terminal-main-operation-query") {
-                using var query=new NamedPipeClientStream(".",pipeName,PipeDirection.InOut,PipeOptions.Asynchronous);await query.ConnectAsync(timeout.Token);
+                using var query=await BridgeTransportConnector.ConnectAsync(endpoint,timeout.Token);
                 await query.WriteAsync(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new{command="mainOperationStatus",mainOperationClose=close})+"\n"),timeout.Token);
                 var known=await new MainOperationReader(query).ReadAsync<MainOperationReply>(timeout.Token);
                 if(known?.State!=MainOperationState.ClosedObserved)throw new InvalidOperationException("Original typed close lookup has incompatible encoding.");

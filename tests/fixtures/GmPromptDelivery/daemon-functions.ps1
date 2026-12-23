@@ -303,6 +303,11 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
             else {
                 $GameSessionPath=$SessionRoot
                 function Get-GmBridgeStatus { Read-BridgeStatus $GameSessionPath }
+                # The real launcher resolves its trusted build root from its
+                # installed source path. This function-only shim is relocated;
+                # provide that original fixture repository root, never a path
+                # taken from the bridge status or the request.
+                function Get-ClientRoot { Join-Path $RepoRoot 'BookOfEternityClient' }
                 # Function-backed launcher shim still executes the real Send-ToGmBridge invocation and real RPC helpers.
                 $shim = "param([string]`$Action,[Parameter(ValueFromRemainingArguments=`$true)]`$Arguments,[string]`$SessionPath)`n"
                 $shim += ($defs.Extent.Text -join "`n") + "`n"
