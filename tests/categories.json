@@ -2,6 +2,33 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-ordinary-retained-main-record-sharing",
+      "responsibility": "#1593 actual original stopped Main record held after canonical acquisition, before ordinary before-image and after durable intent; exact same retained guarded admission, cancellation or one original commit, changed record refused.",
+      "excludes": "Active GM original/remote pins, bound browser, worker, replacement lifecycle and native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.cs",
+        "BookOfEternityClient/Core/FileSystemManager.MainRunFence.cs",
+        "BookOfEternityClient/Core/GmSessionRunPersistence.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryRetainedMainRecordSharingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryRetainedMainRecordSharingTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-ordinary-story-image-sharing-wait",
       "responsibility": "#1593 actual ordinary StoryService append and create-only rollback image source stream wait, exact original history and single added row or exact snapshot, one publication.",
       "excludes": "Browser accepted story or worker path, late journal region/rename conflicts, native Windows and live GM qualification.",
@@ -763,7 +790,7 @@
         "exclusive": false,
         "ciRunner": "ubuntu-24.04"
       },
-      "timeoutMinutes": 3,
+      "timeoutMinutes": 10,
       "expectedSeconds": null,
       "selectors": [
         {

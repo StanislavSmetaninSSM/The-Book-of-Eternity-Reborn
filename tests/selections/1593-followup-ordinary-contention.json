@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-public-byte-cas-sharing-wait",
+      "reason": "Three actual physical sharing failures in public byte compare/exchange before exact expected-image comparison.",
+      "contracts": [
+        "Same original comparison pending while held; release leads to one exact Applied replacement/deletion or Conflict without mutation."
+      ]
+    },
+    {
+      "category": "gm-ordinary-cold-journal-sharing-wait",
+      "reason": "Four actual v1/v3 pending-publication cold recovery constructor failures: durable journal header or member comparison.",
+      "contracts": [
+        "Original intent unchanged until independent holder release; no earlier recovery effects, cancellation preserves debt; real cold acquisition settles exact original rollback."
+      ]
+    },
+    {
+      "category": "gm-ordinary-story-image-sharing-wait",
+      "reason": "Actual public StoryService returned with missing row and create-only image failed while source still held at real open boundary.",
+      "contracts": [
+        "Original source unchanged while held, operation remains pending; release appends exactly one original story row or exact source snapshot without extra publication."
+      ]
+    },
+    {
+      "category": "gm-ordinary-retained-main-record-sharing",
+      "reason": "Three actual current dd21 Main record sharing cuts during ordinary original canonical admission and publication.",
+      "contracts": [
+        "Retained exact stopped/absent local record, pending while original holder retains file, cancellation before effects or one original commit, strict changed record refusal."
+      ]
+    },
+    {
+      "category": "pending-snapshot-qte-mutation",
+      "reason": "Retain strict borrowed mutation and reflected original recovery entry behavior on the cumulative source.",
+      "contracts": [
+        "Borrowed proof and mutation exclude one another; original recovery method and lease rejection unchanged."
+      ]
+    },
+    {
+      "category": "gm-main-run-fence",
+      "reason": "Recheck original Main identity and retained validation boundaries after ordinary guarded record wait and cold recovery changes.",
+      "contracts": [
+        "Original physical owner, active pin, generation/record identity and worker/terminal refusal unchanged."
+      ]
+    }
+  ]
+}

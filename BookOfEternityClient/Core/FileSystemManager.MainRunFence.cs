@@ -57,6 +57,9 @@ public partial class FileSystemManager
         private readonly ValidationReadReservation? _worldIssuance;
         internal readonly bool PhysicalScope;
         private GmWorkerCanonicalPurpose? _workerPurpose;
+        private bool _retainOrdinaryGuardedRecord;
+        private byte[]? _ordinaryGuardedRecord;
+        private CancellationToken _ordinaryBeforeRecoveryWaitToken;
         internal bool WasRemote {get;private set;}
         internal bool OwnsRemote=>_ownsRemote;
         internal MainOperationClose? TerminalClose=>_retainedRemote?.TerminalClose;
@@ -107,7 +110,7 @@ public partial class FileSystemManager
         /// <returns>
         /// Completion after this frame has acquired or retained and validated its original access.
         /// </returns>
-        internal async Task AcquireAsync(CancellationToken token=default,bool closing=false,bool quiescentOnly=false, GmWorkerCanonicalPurpose? workerPurpose=null,bool deferBrowserIntentSharing=false,Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default,bool waitForQuiescentOwnerSharing=false)
+        internal async Task AcquireAsync(CancellationToken token=default,bool closing=false,bool quiescentOnly=false, GmWorkerCanonicalPurpose? workerPurpose=null,bool deferBrowserIntentSharing=false,Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default,bool waitForQuiescentOwnerSharing=false,bool retainOrdinaryGuardedRecord=false)
         {
             using var early=earlyCancellation.CanBeCanceled?CancellationTokenSource.CreateLinkedTokenSource(token,earlyCancellation):null;
             var preSendToken=early?.Token??token;
@@ -223,8 +226,10 @@ public partial class FileSystemManager
                     var workers=GmWorkerRootContext.Attach(_files,true,null);
                     _access.Workers=workers;workers.ValidateMainAdmission(_files,_workerPurpose);
                 }
+                var retainGuardedRecord=retainOrdinaryGuardedRecord&&canWaitForOriginalOwner&&
+                    _access.Workers==null&&!_access.WorkerObservationRequired&&_requested==null;
                 byte[]? guardedRecord=null;var guardedObserved=false;
-                Action<byte[]?>? rememberGuardedRecord=waitedForOriginalOwner
+                Action<byte[]?>? rememberGuardedRecord=waitedForOriginalOwner||retainGuardedRecord
                     ? bytes=>{guardedRecord=bytes;guardedObserved=true;} : null;
                 Validate(null,deferBusyGuardedMainRecord:canDeferTopLevelMainRead,
                     observeValidatedGuardedRecord:rememberGuardedRecord);
@@ -233,6 +238,13 @@ public partial class FileSystemManager
                 if(waitedForOriginalOwner && (!guardedObserved||!ExactBytesEqual(observed,guardedRecord)))
                     throw GmSessionRunPersistence.Invalid();
                 browserOriginal?.RequireCurrent(_files,canDeferTopLevelMainRead);
+                if(retainGuardedRecord)
+                {
+                    if(!guardedObserved)throw GmSessionRunPersistence.Invalid();
+                    _ordinaryGuardedRecord=guardedRecord;
+                    _ordinaryBeforeRecoveryWaitToken=token;
+                    _retainOrdinaryGuardedRecord=true;
+                }
             }
             catch(GmSessionRunPersistence.MainRecordOpenBusy) when(canDeferTopLevelMainRead && !deferBrowserIntentSharing)
             {
@@ -486,9 +498,51 @@ public partial class FileSystemManager
         /// Optional same-manager bounded read observations; only positive directory DATA can be
         /// shared. Guard-file, native handle, worker and persistence checks remain fresh.
         /// </param>
+        internal void CompleteOrdinaryRecordWaitAdmission()
+        {
+            _ordinaryBeforeRecoveryWaitToken.ThrowIfCancellationRequested();
+            _ordinaryBeforeRecoveryWaitToken=default;
+        }
+
         internal void Validate(CanonicalWriteLease? lease, IReadPathObservations? readPathPhase = null,
             bool deferBusyDiagnosticMainRecord = false,bool deferBusyGuardedMainRecord=false,
             Action<byte[]?>? observeValidatedGuardedRecord=null)
+        {
+            if(!_retainOrdinaryGuardedRecord)
+            {
+                ValidateCore(lease,readPathPhase,deferBusyDiagnosticMainRecord,deferBusyGuardedMainRecord,observeValidatedGuardedRecord);
+                return;
+            }
+            // This exact original local guard was admitted by the independent
+            // ordinary caller. Every validation retains its exact stopped/absent
+            // record. Existing explicitly tagged callers still receive their
+            // original typed constructor observation, not an implicit wait.
+            if(deferBusyGuardedMainRecord||deferBusyDiagnosticMainRecord)
+            {
+                ValidateCore(lease,readPathPhase,deferBusyDiagnosticMainRecord,true,observeValidatedGuardedRecord);
+                return;
+            }
+            while(true)
+            {
+                try
+                {
+                    ValidateCore(lease,readPathPhase,false,true,observeValidatedGuardedRecord);
+                    return;
+                }
+                catch(GmSessionRunPersistence.MainRecordOpenBusy)
+                {
+                    _ordinaryBeforeRecoveryWaitToken.ThrowIfCancellationRequested();
+                    // The prior validation's observation scope has unwound.
+                    // Retain the exact physical owner and retry no DATA or effect.
+                    readPathPhase=null;
+                    Thread.Sleep(TransientFileAccessRetryDelay);
+                    _ordinaryBeforeRecoveryWaitToken.ThrowIfCancellationRequested();
+                }
+            }
+        }
+
+        private void ValidateCore(CanonicalWriteLease? lease,IReadPathObservations? readPathPhase,
+            bool deferBusyDiagnosticMainRecord,bool deferBusyGuardedMainRecord,Action<byte[]?>? observeValidatedGuardedRecord)
         {
             if(_closed || _access==null)throw GmSessionRunPersistence.Invalid();
             lease?.RetiredWorkerAdmission?.RequireLocalPair(_files, lease);
@@ -544,8 +598,11 @@ public partial class FileSystemManager
                 byte[]? bytes;
                 using (_files.MeasureOperation("MainAdmission.Validate.PersistenceRead"))
                     bytes=deferBusyGuardedMainRecord
-                        ? GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(_files.BasePath)
+                        ? GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(_files.BasePath,
+                            _retainOrdinaryGuardedRecord?observations:null)
                         : GmSessionRunPersistence.Read(_files.BasePath,observations:observations);
+                if(_retainOrdinaryGuardedRecord&&!ExactBytesEqual(_ordinaryGuardedRecord,bytes))
+                    throw GmSessionRunPersistence.Invalid();
                 if(bytes==null){observeValidatedGuardedRecord?.Invoke(null);return;}
                 GmSessionRunRecord r;
                 using (_files.MeasureOperation("MainAdmission.Validate.DecodePersistence"))

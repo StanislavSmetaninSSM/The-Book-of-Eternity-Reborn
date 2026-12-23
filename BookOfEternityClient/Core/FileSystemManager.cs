@@ -4856,9 +4856,11 @@ public partial class FileSystemManager
     {
         try
         {
+            var retainOrdinaryRecord=ordinaryWait&&!HasBrowserOriginalOperation&&
+                !SessionOperationContext.TryGetExpectedGeneration(_basePath,out _)&&CanonicalRootAuthorityIdentity.WorkerContext==null;
             await mainAdmission.AcquireAsync(cancellationToken,purpose==CanonicalWritePurpose.SessionFinalization,
                 workerPurpose:workerPurpose,deferBrowserIntentSharing:tryPhysicalLockOnce,
-                waitForQuiescentOwnerSharing:ordinaryWait);
+                waitForQuiescentOwnerSharing:ordinaryWait,retainOrdinaryGuardedRecord:retainOrdinaryRecord);
             var writeLease = await AcquireCanonicalWriteLeaseCoreAsync(
                 purpose,
                 cancellationToken,workerPurpose,acquisitionOccurrence,tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord,validateReplacementLifecycle,
@@ -5000,6 +5002,10 @@ public partial class FileSystemManager
                     writeLease.MainAdmission!.Validate(writeLease);return writeLease;
                 }
                 EnsureMainBeforeRecovery(writeLease, "acquired-lock-before-recovery", BrowserPhaseCut.BeforeRecovery,deferBusyDiagnosticMainRecord);
+                // Before-effect admission may observe its original token; the
+                // retained validation on the issued ordinary lease is not a new
+                // cancellation decision after recovery/publication starts.
+                writeLease.MainAdmission!.CompleteOrdinaryRecordWaitAdmission();
                 // An explicitly bound reader is fenced before any recovery or
                 // evidence classification, including quiescent local admission.
                 EnsureBoundSessionOperationCanWrite(writeLease);

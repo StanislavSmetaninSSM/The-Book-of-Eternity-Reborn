@@ -135,8 +135,8 @@ internal sealed class GmSessionRunPersistence
     internal sealed class MainRecordOpenBusy(IOException inner)
         : IOException("Original Main record is busy before it can be read.",inner);
 
-    internal static byte[]? ReadWithTaggedFinalRecordOpen(string root) =>
-        ReadCore(root,null,null,allowReselection:true,retryableFinalRecordOpen:true);
+    internal static byte[]? ReadWithTaggedFinalRecordOpen(string root,AdmissionDirectoryObservations? observations=null) =>
+        ReadCore(root,null,observations,allowReselection:true,retryableFinalRecordOpen:true);
 
     internal static Task<byte[]?> ReadBeforeSendAsync(string root,CancellationToken cancellation,Func<Task>? onPreSendWait=null)
         => ReadWithPublicationWaitAsync(root,cancellation,onPreSendWait);

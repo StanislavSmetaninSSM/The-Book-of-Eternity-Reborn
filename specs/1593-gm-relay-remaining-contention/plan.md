@@ -1130,6 +1130,44 @@ source cases require no publication while held, then exact prior story
 prefix plus one real appended row or exact independent image and one
 intent/commit. Source-only, not a live GM proof.
 
+## Retained ordinary local Main record validation after admission
+Actual current dd21 assembly daded50b... triggered a genuine independent
+Main Stopped record holder four seconds at AfterCanonicalWriteLockOpened,
+BeforeCanonicalReadOpen and IntentPublished. Original write failed at
+89/45/93ms: raw IOException in first two, Uncertain after single durable
+intent in third; no commit, data and original record unchanged. Third
+retained journal, separate later recovery cleared debt. Current first
+constructor-wait fixes alone therefore did not qualify these late cuts.
+Scope only newly acquired independent unbound ordinary nonworker local
+quiescent admission, no browser/active/remote or inherited guard. Retain
+the one exact fresh guarded validated absent/stopped record; exact tagged
+constructor may wait in pure revalidation on same original physical
+guard, no body/recovery replay, no changed stopped identity adoption.
+Reuse existing bounded directory DATA on successful no-contention
+validation; after actual holder observe fresh directory phase. Existing
+explicit tagged preadmission/intent deferral is not swallowed. Token
+observed while waiting before initial recovery, no new token cancellation
+after first admission validation and recovery start.
+Six actual rows cover all three held cuts, changed stopped record
+pre-effect refusal, true pre-recovery cancellation and cancellation/release join.
+Independent review required final token check immediately before clearing the pre-effect wait token; added. Exact source-only
+draft until real run. Active GM record/pin validation and replacement
+lifecycle still require distinct actual audit.
+
+## Bridge status native test protective budget
+Current dd21 combined official run reached 6 browser and 3 helper cases
+passed, then the 12-case original status native descriptor exhausted its
+3-minute category budget. Lane message reported 30-minute timeout but
+wall 353.0418671 seconds and descriptor exit 137; eight actual native
+scenario artifacts before termination confirmed host/guardian exit 0
+(status stop-abandoned, seal-contention, stop-restart, restart-lifecycle,
+stop-stable, restart-prepared, initial-cancelled, initial-contention).
+No TRX for interrupted category, no official full PASS. Increase only
+that category protective metadata to 10 minutes per requested testing
+budget, leave all test bodies, selector, production limits and CI dispatch
+unchanged. Run it separately. Other independent dd21 descriptors rerun
+without changing compiled outputs. Source notes only, actual full proof pending.
+
 ### dd21 v3 fixture follow-up owner correction
 Actual official five v3 cases ran after source+target hold. Substitution
 passed. Four positive cases reached committed decision but correctly
