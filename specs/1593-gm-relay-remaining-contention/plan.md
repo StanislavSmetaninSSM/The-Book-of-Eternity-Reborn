@@ -1485,3 +1485,54 @@ paste/submit and held-input unknown without duplicate submit.
 No Windows or feature-wide/live-game qualification implied. Next:
 preserve the two independently reproduced browser constructor-sharing
 failures as causal test work; the long-history live turn remains open.
+
+## Original browser tuple after an independent sharing hold (open)
+
+Two separate real native stopped-original browser staging paths on exact
+8e2902ba failed (0/2, complete test-owned cleanup): the final Main record
+constructor in CaptureBrowserCondition after successful admission, and
+the pending action constructor in preflight before opening admission.
+Each fixture proved the OS sharing failure on its own exact held file and
+released the holder after three seconds; neither minted a remote pin.
+These are actual access failures, not the unrelated socket fixture issue.
+
+For the signed quiescent stopped condition already verified under the
+original top-level participating guard, retain only that observed
+condition. Revalidate the actual guard, fresh exact final record and
+current generation; wait on the tagged exact constructor only, without
+reacquiring the owner, reusing mutable authority or replaying writes. The
+fresh validated read supplies both the condition and original identity;
+do not duplicate the physical record open. Exclude other access modes,
+workers, closing and a held canonical physical scope.
+
+For the original pre-admission pending-action constructor, tag only the
+exact positively identified sharing failure. Wait on the same call's
+pre-send cancellation; reselect the full original tuple before admission,
+and refuse if an observed busy pending file disappeared instead of
+treating it as an empty root. No generic IOException recovery, no new
+grant while waiting. Add separate deletion-after-hold controls to prove
+a genuine logical refusal and surviving original bytes. Other independent
+browser/active-owner/storage phases are not qualified by these rows.
+
+Full current build and exact four-case positive/negative category, old
+six-case quiescent neighbor, and relevant original-sharing checks pending.
+No production gameplay or current player-visible behavior changed.
+
+Initial current build: 0 errors/168 warnings, 16:14.04. Both prior causal
+sharing failures passed their actual native same-owner resume checks
+(14.133s and 11.643s), and the intentional pending disappearance control
+passed. All six prior quiescent neighbor cases passed (50s cases,
+100.169s runner). The remaining stopped-record disappearance control
+actually waited, refused, preserved the signed tuple and minted no
+remote pin; it received the exact required-main-leaf FileNotFoundException
+because the fixture deliberately removed that leaf between trusted
+namespace observation and the next open. The test now accepts only that
+precise missing-original-path refusal in addition to its existing
+InvalidDataException, never a sharing or unrelated IO exception.
+Reverify all four controls after this test-only oracle correction.
+
+Two separate proposed next causal tests exercise a held original
+manifest before admission and a long independent quiescent Main guard.
+They are isolated in c5-original-browser-other-preopen-sharing; they
+may fail on the current source and do not weaken the four earlier
+controls. Do not claim a fix without observing the actual result.

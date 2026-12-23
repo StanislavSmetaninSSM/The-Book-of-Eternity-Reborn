@@ -87,6 +87,10 @@ public partial class FileSystemManager
         private ParticipatingRecordWaitScope? _participatingRecordWaitScope;
         private bool _retainParticipatingGuardedRecord;
         private byte[]? _participatingGuardedRecord;
+        // Only the original signed quiescent condition actually validated under
+        // this top-level physical Main guard. Not a refreshed or caller-supplied grant.
+        private BrowserOriginalMainCondition? _originalQuiescentBrowserCondition;
+        private CancellationToken _originalQuiescentBrowserWaitToken;
         private ParticipatingRecordWait? OriginalParticipatingRecordWait =>
             _participatingRecordWaitScope is {Active:true} scope ? scope.Current : null;
         internal bool WasRemote {get;private set;}
@@ -148,6 +152,7 @@ public partial class FileSystemManager
             // value alone cannot bypass admission or acquire recovery authority.
             if(closing && !BoundClosing)throw GmSessionRunPersistence.Invalid();
             var waitedForMetadata=false;
+            var waitedForPendingBrowserFile=false;
             var retryingQuiescentValidation=false;
             byte[]? quiescentOriginal=null;
             var canDeferTopLevelMainRead=(_participating||waitForQuiescentOwnerSharing) &&
@@ -160,7 +165,8 @@ public partial class FileSystemManager
                 try
                 {
                     browserOriginal = _files.PreflightBrowserOriginalAdmission(this, diagnosticOrigin: "main-admission-acquire",
-                        cut: BrowserPhaseCut.InitialAdmission,tagFinalRecordOpenBeforeAdmission:canDeferTopLevelMainRead);
+                        cut: BrowserPhaseCut.InitialAdmission,tagFinalRecordOpenBeforeAdmission:canDeferTopLevelMainRead,
+                        requirePendingAfterWait:waitedForPendingBrowserFile);
                     // A quiescent witness cannot become a new active grant while opening.
                     browserOriginal?.RequireCurrent(_files,canDeferTopLevelMainRead);
                     break;
@@ -174,6 +180,15 @@ public partial class FileSystemManager
                 catch (GmSessionRunPersistence.MainRecordOpenBusy) when (canDeferTopLevelMainRead && !deferBrowserIntentSharing)
                 {
                     waitedForMetadata=true;
+                    if(onPreSendWait!=null)await onPreSendWait();
+                    await Task.Delay(TransientFileAccessRetryDelay,preSendToken);
+                }
+                catch (BrowserPendingActionOpenBusy failure) when (
+                    canDeferTopLevelMainRead && !deferBrowserIntentSharing && ReferenceEquals(failure.Files,_files))
+                {
+                    // No tuple, physical scope or operation has been admitted.
+                    // Reselect the whole signed tuple; disappearance is not absence.
+                    waitedForPendingBrowserFile=true;
                     if(onPreSendWait!=null)await onPreSendWait();
                     await Task.Delay(TransientFileAccessRetryDelay,preSendToken);
                 }
@@ -278,6 +293,14 @@ public partial class FileSystemManager
                 if(waitedForOriginalOwner && (!guardedObserved||!ExactBytesEqual(observed,guardedRecord)))
                     throw GmSessionRunPersistence.Invalid();
                 browserOriginal?.RequireCurrent(_files,canDeferTopLevelMainRead);
+                if(canDeferTopLevelMainRead && _participating && browserOriginal is {Kind:"quiescentStopped"} &&
+                    _access.Workers==null && !_access.WorkerObservationRequired && _requested==null)
+                {
+                    // This signed original has passed fresh preflight, guard
+                    // validation and the exact current condition check.
+                    _originalQuiescentBrowserCondition=browserOriginal;
+                    _originalQuiescentBrowserWaitToken=token;
+                }
                 if(retainGuardedRecord)
                 {
                     if(!guardedObserved)throw GmSessionRunPersistence.Invalid();
@@ -497,6 +520,9 @@ public partial class FileSystemManager
         internal void BeginPhysicalLeaseClose() => _access?.BeginPhysicalLeaseClose(this, _worldIssuance);
         internal BrowserOriginalMainCondition CaptureBrowserCondition(string generation)
         {
+            if(_originalQuiescentBrowserCondition is { } retained && _access?.Guard!=null &&
+                !MetadataOnly && !PhysicalScope && !BoundClosing && !_files.HasAmbientCanonicalLease())
+                return CaptureRetainedQuiescentBrowserCondition(generation,retained);
             Validate(null);
             if(MetadataOnly)throw BrowserOriginalMainCondition.Invalid();
             var active=_access?.Remote?.Identity ?? (_access?.Original?.Pin!=null?_access.Original.Owner.Identity:null);
@@ -510,6 +536,34 @@ public partial class FileSystemManager
                 condition=stopped==null?new("quiescentAbsent",_files.BasePath,generation):new("quiescentStopped",_files.BasePath,generation,StoppedRecord:stopped);
             }
             condition.RequireCurrent(_files);return condition;
+        }
+        private BrowserOriginalMainCondition CaptureRetainedQuiescentBrowserCondition(string generation,
+            BrowserOriginalMainCondition retained)
+        {
+            while(true)
+            {
+                _originalQuiescentBrowserWaitToken.ThrowIfCancellationRequested();
+                try
+                {
+                    byte[]? bytes=null;var verified=false;
+                    // Revalidate the live guard and exact final Main record in
+                    // a fresh observation. No raw duplicate record open or
+                    // physical mutation is replayed on the constructor wait.
+                    Validate(null,deferBusyGuardedMainRecord:true,
+                        observeValidatedGuardedRecord:value=>{bytes=value;verified=true;});
+                    if(!verified||bytes==null||GmSessionRunRecordCodec.Decode(bytes)!=retained.StoppedRecord)
+                        throw BrowserOriginalMainCondition.Invalid();
+                    retained.Validate(_files.BasePath,generation);
+                    retained.Validate(_files.BasePath,_files.ObserveExistingHelperGeneration());
+                    return retained;
+                }
+                catch(GmSessionRunPersistence.MainRecordOpenBusy)
+                {
+                    // Its exact original guarded scope stays retained; the
+                    // failed validation observations have already unwound.
+                    Thread.Sleep(TransientFileAccessRetryDelay);
+                }
+            }
         }
         internal GmSessionRunCoordinator.Access? Original=>_access?.Original;
         internal bool MetadataOnly=>_requested?.MetadataOnly==true;
