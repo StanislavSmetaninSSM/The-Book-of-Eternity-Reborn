@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-save-stream-metadata-sharing-wait",
+      "responsibility": "#1593 public Save snapshot member and ordinary save-list metadata exact held open, retained original stream path, normal archive and cold Load outcome.",
+      "excludes": "Nonordinary legacy physical archive route, original backup recovery itself, other publication cuts, live GM qualification and native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReadStreams.cs",
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient.Tests/GmSaveStreamSharingWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmSaveStreamSharingWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-namespace-load-publication-sharing-wait",
       "responsibility": "#1593 real public Save/Load v3 namespace target before/after, selected original archive boundary and retained active journal region source holds after durable intent; same original decision or strict refusal on changed source.",
       "excludes": "Cold preflight/recovery journal constructor, other source/copy/rename/delete cuts, live GM qualification and native Windows execution.",

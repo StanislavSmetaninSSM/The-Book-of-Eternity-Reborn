@@ -468,7 +468,7 @@ public partial class SaveLoadService
         FileSystemManager.OrdinaryReadFile? openedFile;
         for (var attempt = 1; ; attempt++)
         {
-            try { openedFile = await _fs.OpenOrdinaryReadFileAsync(lease, relativePath); break; }
+            try { openedFile = await _fs.OpenOrdinaryReadFileAsync(lease,relativePath,waitForExactSharing:true); break; }
             catch (Exception ex) when (IsTransientSaveMetadataOpenException(ex) && attempt < SaveMetadataReadAttempts)
             { await Task.Delay(SaveMetadataReadRetryDelay); }
         }
@@ -614,7 +614,7 @@ public partial class SaveLoadService
     {
         var normalizedPath = RequireUnclaimedArchivePath(entryPath, manifestEntries);
         await using var source = await _fs.OpenOrdinaryReadFileAsync(
-            canonicalSnapshotLease, canonicalRelativePath, retryTransientOpen: true)
+            canonicalSnapshotLease,canonicalRelativePath,retryTransientOpen:true,waitForExactSharing:true)
             ?? throw new FileNotFoundException(
                 "Canonical save-snapshot file disappeared before verified read.", canonicalRelativePath);
         try

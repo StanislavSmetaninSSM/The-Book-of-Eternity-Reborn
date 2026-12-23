@@ -22,8 +22,10 @@ public partial class FileSystemManager
     /// An opened ordinary file requiring completion or abandonment, or <see langword="null"/> when the validated name is absent.
     /// </returns>
     internal Task<OrdinaryReadFile?> OpenOrdinaryReadFileAsync(CanonicalWriteLease lease,
-        string relativePath, CancellationToken cancellationToken = default, bool retryTransientOpen = false) =>
-        OpenOrdinaryReadFileCoreAsync(lease, relativePath, cancellationToken, retryTransientOpen, recoverBackup: true);
+        string relativePath,CancellationToken cancellationToken=default,bool retryTransientOpen=false,
+        bool waitForExactSharing=false) =>
+        OpenOrdinaryReadFileCoreAsync(lease,relativePath,cancellationToken,retryTransientOpen,recoverBackup:true,
+            waitForExactSharing:waitForExactSharing);
 
     /// <summary>
     /// Streams a participating local read without attempting backup publication recovery.
@@ -31,7 +33,8 @@ public partial class FileSystemManager
     /// </summary>
     internal Task<OrdinaryReadFile?> OpenReadOnlyOrdinaryFileAsync(CanonicalWriteLease lease,
         string relativePath, CancellationToken cancellationToken = default) =>
-        OpenOrdinaryReadFileCoreAsync(lease, relativePath, cancellationToken, retryTransientOpen: true, recoverBackup: false);
+        OpenOrdinaryReadFileCoreAsync(lease,relativePath,cancellationToken,retryTransientOpen:true,recoverBackup:false,
+            waitForExactSharing:true);
 
     private void VerifyOrdinaryStreamBoundary(CanonicalWriteLease lease, bool recoverBackup)
     {
@@ -40,7 +43,7 @@ public partial class FileSystemManager
     }
 
     private async Task<OrdinaryReadFile?> OpenOrdinaryReadFileCoreAsync(CanonicalWriteLease lease,
-        string relativePath, CancellationToken cancellationToken, bool retryTransientOpen, bool recoverBackup)
+        string relativePath,CancellationToken cancellationToken,bool retryTransientOpen,bool recoverBackup,bool waitForExactSharing)
     {
         EnsureValidCanonicalWriteLease(lease);
         cancellationToken.ThrowIfCancellationRequested();
@@ -50,34 +53,55 @@ public partial class FileSystemManager
         var expectedPath = ResolvePath(relativePath);
         var scope = new TrustedLocalFileScope([GameSessionPath]);
         FileStream? stream;
+        var waitedForOriginalSharing=false;
         for (var attempt = 0; ; attempt++)
         {
-            if (attempt != 0)
+            if (attempt!=0||waitedForOriginalSharing)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 EnsureValidCanonicalWriteLease(lease);
             }
             EnsureCanonicalPathStillSafe(relativePath, expectedPath);
-            if (!File.Exists(scope.ValidateFile(expectedPath))) return null;
+            if (!File.Exists(scope.ValidateFile(expectedPath)))
+            {
+                if(!waitedForOriginalSharing)return null;
+                VerifyOrdinaryStreamBoundary(lease,recoverBackup);
+                if(!File.Exists(scope.ValidateFile(expectedPath)))return null;
+            }
             await InvokeBeforeCanonicalReadOpenAsync(relativePath);
             cancellationToken.ThrowIfCancellationRequested();
-            VerifyOrdinaryStreamBoundary(lease, recoverBackup);
+            if(waitedForOriginalSharing)
+            {
+                lease.EnsureNoPendingLocalDecision();
+                VerifyCurrentSessionOperation(lease);
+            }
+            else VerifyOrdinaryStreamBoundary(lease,recoverBackup);
             EnsureCanonicalPathStillSafe(relativePath, expectedPath);
             // The common check rejects links and Linux special files before any open.
             try
             {
                 stream = OpenValidatedOrdinaryFile(scope, expectedPath, asynchronous: true,
                     out var originalSharing, nullableDataFailure: false, retriesExhausted: false,
-                    deferDiagnosticSharing: retryTransientOpen && !recoverBackup);
-                if (originalSharing != null)
+                    deferDiagnosticSharing:waitForExactSharing);
+                if(originalSharing!=null)
                 {
-                    // This read-only route does not replay backup recovery
-                    // while the original constructor is held. Backup-recovering
-                    // stream callers keep their existing bounded contract.
-                    await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
+                    // No source, row or archive entry has been opened. The
+                    // retained lease already admitted backup recovery; do not
+                    // replay it on every exact sharing observation.
+                    waitedForOriginalSharing=true;
+                    await Task.Delay(TransientFileAccessRetryDelay,cancellationToken);
+                    attempt--;
                     continue;
                 }
-                if (stream == null) return null;
+                if(stream==null)
+                {
+                    if(waitedForOriginalSharing)
+                    {
+                        VerifyOrdinaryStreamBoundary(lease,recoverBackup);
+                        if(File.Exists(scope.ValidateFile(expectedPath)))continue;
+                    }
+                    return null;
+                }
                 break;
             }
             catch (Exception ex) when (retryTransientOpen && IsTransientOrdinaryReadOpenException(ex) &&

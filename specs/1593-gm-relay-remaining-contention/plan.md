@@ -1046,6 +1046,30 @@ failure or deadline. This does not qualify active helper Ready or ordinary
 file changes/live GM. Current remaining real failures are independently
 recorded in their source-only follow-up plans.
 
+## Ordinary Save snapshot stream and save-list metadata exact holds
+Actual source-pinned 6781e58b causal tests used independent true file
+holders opened by the original BeforeCanonicalReadOpen callback, not
+a deadline before reaching the operation. Save member actual constructor
+held at 2.644 seconds, original Save returned false at 3.851 seconds;
+existing archive metadata actual constructor held at 55 ms, original
+ordinary list returned zero at 628 ms. Both failed while real holder
+continued for four more seconds, exact bytes unchanged; separate later
+Save succeeded and listing returned one. Initial noncausal Save hold
+released before original read and was not counted as a failure.
+
+Only actual Save snapshot member opts explicitly into exact constructor-only
+wait on backup-recovering streams; ordinary save metadata also opts into
+the exact wait without changing its existing unrelated bounded retries.
+Default-off caller retains immediate exact sharing refusal; unrelated image/story backup streams retain previous bounded retry. Earlier reviewed read-only path remains independently opted in. Existing
+initial and successful final backup recovery boundaries preserved; no
+re-execution per exact sharing wait, current lease/binding and pending
+decision reverified. Missing after a real wait revalidates/reconciles
+once before reporting absence. No archive entry/read/hash/write replay.
+Separate two actual Public Save/List tests hold exact source at existing
+read boundary, original bytes and result pending until release, then
+require the same Save and cold Load or the original visible archive.
+Source draft; no runtime GREEN yet.
+
 Independent rereview accepted the exact guarded bytes callback and narrow
 nonworker ordinary before-image opt-in. A further compound-hold concern:
 if an independent final Main record holder starts during actual canonical
