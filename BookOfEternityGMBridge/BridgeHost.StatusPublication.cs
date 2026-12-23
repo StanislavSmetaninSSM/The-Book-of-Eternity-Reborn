@@ -20,6 +20,8 @@ internal sealed partial class BridgeHost
     private static readonly TimeSpan SteadyStatusHeartbeatInterval=TimeSpan.FromSeconds(2);
     private byte[]? _lastQueuedStatusSemantic;
     private long _lastQueuedStatusTick;
+    private bool _statusPublicationInFlight;
+    private bool _statusRetryDue;
     private SemaphoreSlim? _statusSignal;
     private TaskCompletionSource _statusSettlement = SettledStatus();
     private static TaskCompletionSource SettledStatus()
@@ -37,6 +39,8 @@ internal sealed partial class BridgeHost
             _statusActuallyPublished = false;
             _lastQueuedStatusSemantic = null;
             _lastQueuedStatusTick = 0;
+            _statusPublicationInFlight = false;
+            _statusRetryDue = false;
             _firstStatus = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _statusSettlement = new(TaskCreationOptions.RunContinuationsAsynchronously);
             var signal = new SemaphoreSlim(0, 1);
@@ -59,7 +63,11 @@ internal sealed partial class BridgeHost
             // This is not cached authority: owner checks and all actual
             // publication/lease validation remain on their existing path.
             var semantic=JsonSerializer.SerializeToUtf8Bytes(_status with {UpdatedAtUtc=string.Empty},JsonOpts);
-            if (periodic && _statusActuallyPublished && _lastQueuedStatusSemantic!=null &&
+            // An unsettled or deferred publication must retain the previous
+            // next-observation backpressure behavior; only settled Ready DATA
+            // is eligible for the reduced steady heartbeat cadence.
+            if (periodic && _status.Ready && _status.State=="Ready" && _statusActuallyPublished &&
+                !_statusPublicationInFlight && !_statusRetryDue && _pendingStatus==null && _lastQueuedStatusSemantic!=null &&
                 semantic.AsSpan().SequenceEqual(_lastQueuedStatusSemantic) &&
                 System.Diagnostics.Stopwatch.GetElapsedTime(_lastQueuedStatusTick,now)<SteadyStatusHeartbeatInterval)
                 return;
@@ -87,6 +95,7 @@ internal sealed partial class BridgeHost
                         return;
                     }
                     if (publication == null) continue;
+                    _statusPublicationInFlight = true;
                 }
                 originalPublicationOwner=publication.Owner;
                 bool mayDefer;
@@ -135,6 +144,7 @@ internal sealed partial class BridgeHost
                 {
                     if (!ReferenceEquals(_mainRun, publication.Owner))
                         throw new InvalidOperationException("Original status publication owner changed.");
+                    _statusRetryDue = !published;
                     if (published) _statusActuallyPublished = true;
                     else
                     {
@@ -156,6 +166,7 @@ internal sealed partial class BridgeHost
                     // The original browser phase refused before this diagnostic
                     // write. Its real pin/lease has closed; a later snapshot can
                     // publish under the same owner after the phase advances.
+                    lock (_sync) _statusRetryDue=true;
                 }
                 catch (Exception failure) when (publication.Owner.IsOriginalRootExitRefusal(failure) ||
                     (GmSessionRunPersistence.IsAdmissionRefusal(failure) && publication.Owner.AdmissionClosed && !publication.Owner.IsUncertain))
@@ -172,6 +183,10 @@ internal sealed partial class BridgeHost
                             _firstStatus.TrySetException(new InitialStatusOwnerRetiredException());
                         }
                     }
+                }
+                finally
+                {
+                    lock (_sync) _statusPublicationInFlight=false;
                 }
 
             }

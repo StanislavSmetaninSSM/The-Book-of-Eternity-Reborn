@@ -1654,3 +1654,24 @@ handling from zero attempts. Preserve this causal requirement; diagnose
 unsettled/deferred vs confirmed steady publication before re-running.
 Fresh Unit build 0 errors/72 warnings; Integration build 0 errors.
 No live acceptance claim. Only working-branch WIP publication.
+
+WIP a8ca7097 saves the 92 passed category-case executions and the one
+held-readback RED separately. Tighten the periodic coalescing gate:
+only a settled, unchanged Ready diagnostic is eligible. Actual in-flight,
+pending, logically refused or deferred publications keep the prior
+next-observation retry behavior, with original physical validation.
+Non-Ready states retain the old observation cadence. Do not change the
+held-readback fixture or its two real attempts assertion for this first
+follow-up. Reverify against the original category.
+
+Follow-up test result: actual steady Ready 3 publisher attempts in
+8.011s, four distinct timestamps, unchanged semantic owner, original
+Stopped and endpoint removed. Unchanged original initial/seal category
+PASS 12/12. In the previously failing held restart-load-readback case
+the exact original Main record physically denied reads for 6.0004s;
+24 established publisher attempts were observed during that hold,
+original published owner and original receipt retained, no premature
+settlement; native guardian ECHILD, exit0, no failures/deadline/emergency.
+No test oracle changed. Existing held-ready FIFO 2/2, native Main 6/6,
+selected pending 7/7 passed; all cleanup complete. Unit build 0 errors.
+This is bounded Linux causal qualification, not proof of live delivery.
