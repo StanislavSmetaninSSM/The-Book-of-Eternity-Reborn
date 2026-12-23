@@ -1,9 +1,12 @@
-param([string]$RepoRoot,[ValidateSet('matched','wrong-action','wrong-generation','changed-owner','unconfirmed','ready-matched','ready-wrong-action','cohort-matched','cohort-wrong-generation','cohort-before-dispatch','cohort-source','cohort-post-signal','cohort-ready-error','cohort-close-failed')][string]$Scenario)
+param([string]$RepoRoot,[ValidateSet('matched','wrong-action','wrong-generation','changed-owner','unconfirmed','ready-matched','ready-wrong-action','cohort-matched','cohort-wrong-generation','cohort-before-dispatch','cohort-source','cohort-post-signal','cohort-ready-error','cohort-close-failed')][string]$Scenario,[Management.Automation.Language.ScriptBlockAst]$DaemonAst)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $RepoRoot 'BookOfEternityClient/Launcher/gm_main_operation.ps1')
-$tokens=$null; $errors=$null
-$ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $RepoRoot 'BookOfEternityClient/game_master_daemon.ps1'),[ref]$tokens,[ref]$errors)
-if($errors.Count){throw $errors[0]}
+$ast=$DaemonAst
+if($null -eq $ast) {
+    $tokens=$null; $errors=$null
+    $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $RepoRoot 'BookOfEternityClient/game_master_daemon.ps1'),[ref]$tokens,[ref]$errors)
+    if($errors.Count){throw $errors[0]}
+}
 foreach($name in @('Test-GmTerminalProcessingHandoff','Process-Turn','Process-TurnCore')){
     $node=$ast.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true)
     if($node){. ([scriptblock]::Create($node.Extent.Text))}

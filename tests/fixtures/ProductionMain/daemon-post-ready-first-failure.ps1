@@ -1,11 +1,14 @@
-param([Parameter(Mandatory=$true)][string]$Repo, [ValidateSet('lost','typed-refused-status-error','no-loss-status-error')][string]$Mode='lost')
+param([Parameter(Mandatory=$true)][string]$Repo, [ValidateSet('lost','typed-refused-status-error','no-loss-status-error')][string]$Mode='lost',[Management.Automation.Language.ScriptBlockAst]$DaemonAst)
 $ErrorActionPreference='Stop'
 $script:scenario=$Mode
 $script:GmTrajectoryLedgerPath="/owned/game_session/game_state/control/gm_trajectory.jsonl"
 $OutputDir="/owned/game_session/output"
-$parseErrors=$null
-$ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $Repo 'BookOfEternityClient/game_master_daemon.ps1'),[ref]$null,[ref]$parseErrors)
-if($parseErrors.Count){throw $parseErrors[0]}
+$ast=$DaemonAst
+if($null -eq $ast) {
+    $parseErrors=$null
+    $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $Repo 'BookOfEternityClient/game_master_daemon.ps1'),[ref]$null,[ref]$parseErrors)
+    if($parseErrors.Count){throw $parseErrors[0]}
+}
 foreach($name in @('Process-TurnCore','Write-GmTrajectoryRecord','Get-GmTrajectoryRollbackEvents')){
   $block=$ast.Find({param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -ceq $name},$true)
   if($null -eq $block){throw "Missing actual function $name"}

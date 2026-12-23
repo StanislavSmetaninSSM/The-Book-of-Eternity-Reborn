@@ -1422,3 +1422,36 @@ Use an independent holder with finite release, old bytes unchanged during
 the hold, required stopped command returning only following release, exact
 same-owner settled status. No new runtime change for this fixture; retain
 all earlier optional and foreign status checks. New verification pending.
+
+## Test-oracle follow-up after the real status writer GREEN (2026-12-23)
+
+Exact 1d4c97c4 Unit build passed (0 errors/89 warnings, 12:36), Integration
+build passed (0 errors/124 warnings, 7:04). Real original Main helper / parallel
+status mutation physical 13s hold: 1/1 PASS, 31s test / 77.9s runner, clean
+normal shutdown and ownership cleanup; direct response 2/2, ordinary/protected
+reads 12/12, native readiness 6/6, independent response consumers 23/23 and
+idle 8/8 passed. The terminal progress group reached 17/18; old valid fixture
+hit its own 12s xUnit guard. The exact original standalone scenario passed
+in 21.518s, including all nested assertions. Actual separate immutable delivery
+neighbors 18/18 passed, including ordinary/repair/QTE/terminal busy and unknown
+close controls. Old static prompt source tests reported four failures (5/9
+passed); 26 behavior rows were not executed because the runner stops on a failed
+descriptor. These are not new access-error reproductions.
+
+The follow-up preserves the existing one-argument neutral fixture method for
+old reflection drivers; only the new hook-bearing fixture uses a distinct method.
+Static tests now address the actual wrapper/core and preserve the exact original
+close, proved-zero-write deferral versus genuine non-deferred terminal refusal,
+and canonical timeout publication after cleanup and source recheck. Seven
+directly affected static source selectors move from the broad helper category to
+a bounded category; no default selection or production PowerShell change.
+Independent review and fresh selected runtime evidence remain pending.
+
+Performance: the terminal-progress valid fixture had 17 redundant parses of
+the same immutable daemon source in 25 nested checks. Pass the already parsed
+AST, local to this invocation; standalone child calls still parse their own
+current source. No production cache or live authority reuse; all original
+function extraction/fixtures and assertions execute. Matched standalone elapsed
+15.627s versus 21.518s, both exit 0; not a general production speed claim.
+A protective 45s process bound only for that valid fixture preserves the 12s
+bounds of the six single negative scenarios. No GM wait limit changed.

@@ -8,7 +8,7 @@ if($e.Count){throw $e[0]}
 if ($Scenario -ceq 'valid') {
     & (Join-Path $PSScriptRoot 'daemon-idle-observation-routing.ps1') -DaemonAst $ast
     foreach ($mode in @('matched','wrong-action','wrong-generation','changed-owner','unconfirmed','ready-matched','ready-wrong-action','cohort-matched','cohort-wrong-generation','cohort-before-dispatch','cohort-source','cohort-post-signal','cohort-ready-error','cohort-close-failed')) {
-        & (Join-Path $PSScriptRoot 'daemon-terminal-handoff.ps1') -RepoRoot $RepoRoot -Scenario $mode
+        & (Join-Path $PSScriptRoot 'daemon-terminal-handoff.ps1') -RepoRoot $RepoRoot -Scenario $mode -DaemonAst $ast
     }
     foreach ($mode in @('deferred','present','absent','lost')) {
         & (Join-Path $PSScriptRoot 'daemon-repair-marker-grace.ps1') -Repo $RepoRoot -Mode $mode -DaemonAst $ast
@@ -17,7 +17,7 @@ if ($Scenario -ceq 'valid') {
         & (Join-Path $PSScriptRoot 'daemon-turn-noop-status.ps1') -Mode $mode -DaemonAst $ast
     }
     foreach ($mode in @('lost','typed-refused-status-error','no-loss-status-error')) {
-        & (Join-Path $PSScriptRoot 'daemon-post-ready-first-failure.ps1') -Repo $RepoRoot -Mode $mode
+        & (Join-Path $PSScriptRoot 'daemon-post-ready-first-failure.ps1') -Repo $RepoRoot -Mode $mode -DaemonAst $ast
     }
 }
 foreach($name in @('Test-GmTerminalPayloadCandidatePath','Get-GmTerminalPayloadFileSnapshot',

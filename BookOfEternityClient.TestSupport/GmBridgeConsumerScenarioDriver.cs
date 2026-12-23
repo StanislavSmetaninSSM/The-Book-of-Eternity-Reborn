@@ -49,7 +49,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
             files.EnsureDirectoryStructure();
             host = new BridgeHost(launch.Scratch, "consumer-" + Guid.NewGuid().ToString("N"));
             var lateStatusCut=activeMainRecord?new HeldActiveStatusCut(deadline.Token):null;
-            host.ConfigureNeutral(launch,lateStatusCut==null?null:new FileSystemManagerHooks {
+            host.ConfigureNeutralWithTestFileHooks(launch,lateStatusCut==null?null:new FileSystemManagerHooks {
                 BeforeCanonicalMutationBoundaryAsync=lateStatusCut.ObserveAsync
             });
             var stoppingReadback = new TaskCompletionSource<GmSessionRunRecord>(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -124,7 +124,8 @@ internal sealed partial class BridgeHost : IDisposable
     internal Func<FileSystemManager,GmWorkerAuditLog,GmWorkerBridgePool>? WorkerDispatchPoolFactory;
     internal FileSystemManagerHooks? WorkerDispatchFileHooks;
     internal Stream? NeutralOutput;
-    internal void ConfigureNeutral(NeutralTerminalLaunch launch,FileSystemManagerHooks? testFileHooks=null) {
+    internal void ConfigureNeutral(NeutralTerminalLaunch launch) => ConfigureNeutralWithTestFileHooks(launch,null);
+    internal void ConfigureNeutralWithTestFileHooks(NeutralTerminalLaunch launch,FileSystemManagerHooks? testFileHooks) {
         if(_sessionPath!=launch.Scratch)throw new InvalidOperationException("Neutral host requires its fresh admitted scratch."); _neutralLaunch=launch;
         _neutralFiles=new(_clientRoot,Microsoft.Extensions.Logging.Abstractions.NullLogger<BookOfEternityClient.Core.FileSystemManager>.Instance,
             PhysicalLoadTransactionOperations.Instance,testFileHooks);

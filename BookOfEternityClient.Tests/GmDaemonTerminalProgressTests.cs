@@ -187,7 +187,10 @@ public sealed class GmDaemonTerminalProgressTests
         using var process=Process.Start(start)!;
         var stdout=process.StandardOutput.ReadToEndAsync();
         var stderr=process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12));
+        // The valid fixture exercises the complete 25-case source cohort before
+        // checking the watch projection; an exact standalone run took 15.6s even
+        // after immutable AST reuse. This is a test process guard, not a GM timeout.
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(scenario == "valid" ? 45 : 12));
         Assert.True(process.ExitCode==0,(await stdout)+(await stderr));
     }
 

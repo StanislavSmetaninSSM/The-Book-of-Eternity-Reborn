@@ -38377,7 +38377,6 @@
           "project": "integration",
           "tests": [
             "BookOfEternityClient.Tests.GmMemorySearchToolTests.*",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonAutomaticDispatch_UsesCorrelatedRetriesWithoutLegacyBootstrapRequest",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonCompactTemplates_DoNotTeachInvalidValidationShapes",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonCompactTemplates_PreventFirstIncarnationBootstrapRepairPatterns",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonContextPackGuidance_RemainsBoundedWithoutLegacyBootstrapRequest",
@@ -38410,13 +38409,11 @@
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonPendingSnapshotAuthority_AcceptsVersionedExactByteHashContracts",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonPrompt_ExposesSessionLocalGmContextPack",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonPrompt_ExposesSessionLocalGmTurnHelper",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonRepairDispatch_SkipsDiagnosticOnlyRepairRequests",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonRepairPrompt_ExplainsMortalSkillProgressionShapePacket",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonSource_ValidationRepairArtifactWatchTreatsBridgeOutputAsProgress",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonSource_ValidationRepairWatchClearsWhenRequestIsGoneOrChanged",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonStartup_UsesSessionLocalStatusAndRefusesActivePeer",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonStatus_PublishesConfiguredTurnTimeoutForClientTerminalWait",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonStatus_RecoversAfterSessionResetAndTurnCompletion",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonStatus_RefreshesWhileWaitingForGmTurnResponse",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTerminalObservation_DoesNotDeleteClientOwnedTurnRequest",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTerminalSignalConflict_PrefersRealSuccessOverDaemonTimeoutArtifact",
@@ -38428,13 +38425,9 @@
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTrajectoryLedger_RecordsValidationRepairRequest",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTrajectoryLedger_ResolvesRealmFromSoulStateWhenTurnRequestOmitsRealm",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTrajectoryLedger_UnknownRealmIncludesResolutionReason",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnAndRepairPrompts_PreferCompactTemplatesOverLargeExamples",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnCounter_IncrementsOnlyForAcceptedTurnProcessing",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnDispatch_RequiresMatchingPendingSnapshotContext",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnDispatch_ValidatesDetachedPendingSnapshotAuthorityBeforeDispatch",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnPrompt_AddsFirstMortalBootstrapOutputChecklist",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnPrompt_InlinesCompactExperienceLessons",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnPrompt_UsesCompactFirstMortalBootstrapDispatchPacket",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnWait_ClassifiesPendingSnapshotAuthorityTerminalErrorsAsHarnessFriction",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnWait_DoesNotTreatCodexWorkingScreenAsIdle",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.Daemon_QteEffectResolutionDispatchesWithoutOrdinaryTurnAuthority",
@@ -48147,6 +48140,37 @@
       ]
     },
     {
+      "id": "gm-daemon-correlated-source-contracts",
+      "responsibility": "#1593 exact static source routing of existing turn/repair/terminal wrapper and core, idle heartbeat and compact prompt contracts.",
+      "excludes": "No live relay, provider dispatch or other helper process tests; actual delivery is covered by separate behavior categories.",
+      "changeHints": [
+        "BookOfEternityClient/game_master_daemon.ps1",
+        "BookOfEternityClient.IntegrationTests/GmTurnHelperContractTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonAutomaticDispatch_UsesCorrelatedRetriesWithoutLegacyBootstrapRequest",
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonRepairDispatch_SkipsDiagnosticOnlyRepairRequests",
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonStatus_RecoversAfterSessionResetAndTurnCompletion",
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnAndRepairPrompts_PreferCompactTemplatesOverLargeExamples",
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnPrompt_AddsFirstMortalBootstrapOutputChecklist",
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnPrompt_InlinesCompactExperienceLessons",
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnPrompt_UsesCompactFirstMortalBootstrapDispatchPacket"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-daemon-prompt-delivery",
       "responsibility": "Typed immutable prompt delivery through real inert PowerShell launcher/daemon/QTE/repair consumers; no ambiguous automatic replay.",
       "excludes": "Cold durable delivery, main/native PTY, systemd, production GM/worker Release, real saves and unrelated accepted cohorts.",
@@ -48185,9 +48209,9 @@
           "project": "integration",
           "tests": [
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonRepairDispatch_RetriesWhenGmBridgeIsBusy",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonRepairDispatch_TimesOutAndPublishesStallReportWhenBridgeNeverAcceptsPrompt",
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonRepairDispatch_ProvenBusyDefersWithoutTerminalStallReport",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTerminalProtocolDispatch_RetriesWhenGmBridgeIsBusy",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnDispatch_EmitsTerminalErrorWhenBridgePipeNeverAcceptsDispatch",
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnDispatch_OnlyNonDeferredTimeoutPublishesTerminalError",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnTimeout_ShutsDownBridgeBeforeWritingTimeoutTerminalError",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnWait_EmitsEarlyTerminalErrorWhenBridgeStallsWhilePreparingArtifacts",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnWait_EmitsEarlyTerminalErrorWhenGmWritesPayloadWithoutTerminalSignal",
