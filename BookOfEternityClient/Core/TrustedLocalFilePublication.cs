@@ -575,15 +575,15 @@ internal sealed partial class TrustedLocalFilePublication
     }
 
     internal void Recover(FileSystemManager.CanonicalWriteLease lease,
-        Action<TrustedLocalPublicationPhase, int>? observer = null)
+        Action<TrustedLocalPublicationPhase, int>? observer = null,CancellationToken? coldBeforeMutationWait=null)
     {
         _files.EnsureWorkerRecoveryAdmission(lease,"publication-recovery-body");
         lease.EnsureNoPendingLocalDecision();
-        RecoverCore(lease, observer);
+        RecoverCore(lease,observer,coldBeforeMutationWait);
     }
 
     private void RecoverCore(FileSystemManager.CanonicalWriteLease lease,
-        Action<TrustedLocalPublicationPhase, int>? observer = null)
+        Action<TrustedLocalPublicationPhase, int>? observer = null,CancellationToken? coldBeforeMutationWait=null)
     {
         _files.EnsureCanonicalWriteLeaseActive(lease);
         _journalScope.EnsureDirectory(_journalRoot);
@@ -598,13 +598,23 @@ internal sealed partial class TrustedLocalFilePublication
             return;
         }
 
-        if (HasNamespaceJournalMagic(Active))
+        // Only independent ordinary cold admission is eligible. The exact
+        // existing intent remains selected under the original canonical lease;
+        // cancellation is observed before the first recovery effect.
+        Action? validateColdWait=coldBeforeMutationWait.HasValue?()=>
         {
-            RecoverNamespace(lease, ReadNamespaceJournal(Active), observer);
+            coldBeforeMutationWait.Value.ThrowIfCancellationRequested();
+            _files.EnsureCanonicalWriteLeaseActive(lease);
+        }:null;
+        validateColdWait?.Invoke();
+        if (HasNamespaceJournalMagic(Active,validateColdWait:validateColdWait))
+        {
+            RecoverNamespace(lease,ReadNamespaceJournal(Active,validateColdWait),observer,validateColdWait);
             return;
         }
-        var journal = ReadJournal(Active);
-        Preflight(lease, journal, requireAfter: journal.Committed);
+        var journal=ReadJournal(Active,validateColdWait);
+        Preflight(lease,journal,requireAfter:journal.Committed,validateColdTargetWait:validateColdWait);
+        validateColdWait?.Invoke();
         if (!journal.Committed)
         {
             var scratch = ScratchScope(journal);
@@ -630,7 +640,8 @@ internal sealed partial class TrustedLocalFilePublication
         Cleanup(lease, journal, observer);
     }
 
-    private void Preflight(FileSystemManager.CanonicalWriteLease lease,Journal journal,bool requireAfter,bool waitForOriginalTargetSharing=false)
+    private void Preflight(FileSystemManager.CanonicalWriteLease lease,Journal journal,bool requireAfter,bool waitForOriginalTargetSharing=false,
+        Action? validateColdTargetWait=null)
     {
         _files.EnsureCanonicalWriteLeaseActive(lease);
         ValidateJournalDirectory();
@@ -639,8 +650,9 @@ internal sealed partial class TrustedLocalFilePublication
             throw Conflict("The journal belongs to a different session generation.");
         // All canonical members and scratch path types are checked before the
         // first rollback or cleanup. No earlier member is restored on conflict.
-        bool Match(string path,TrustedLocalFileImage image)=>waitForOriginalTargetSharing
-            ? Matches(lease,path,image):Matches(path,image);
+        bool Match(string path,TrustedLocalFileImage image)=>validateColdTargetWait!=null
+            ? image.MatchesFile(_scope,path,validateColdTargetWait)
+            : waitForOriginalTargetSharing?Matches(lease,path,image):Matches(path,image);
         foreach (var member in journal.Members)
             if (!Match(member.Path,member.After) && (requireAfter||!Match(member.Path,member.Before)))
                 throw Conflict("A publication member contains unknown bytes; evidence retained.");

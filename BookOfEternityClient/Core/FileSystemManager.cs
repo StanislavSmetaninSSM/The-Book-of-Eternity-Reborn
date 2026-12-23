@@ -4861,7 +4861,9 @@ public partial class FileSystemManager
                 waitForQuiescentOwnerSharing:ordinaryWait);
             var writeLease = await AcquireCanonicalWriteLeaseCoreAsync(
                 purpose,
-                cancellationToken, workerPurpose, acquisitionOccurrence, tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord,validateReplacementLifecycle);
+                cancellationToken,workerPurpose,acquisitionOccurrence,tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord,validateReplacementLifecycle,
+                ordinaryWait&&!mainAdmission.WasRemote&&mainAdmission.ActiveGeneration==null&&CanonicalRootAuthorityIdentity.WorkerContext==null&&
+                !HasBrowserOriginalOperation&&!SessionOperationContext.TryGetExpectedGeneration(_basePath,out _));
             writeLease.MainAdmission=mainAdmission;
             registration.Activate();
             writeLease.AmbientRegistration = registration;
@@ -4893,7 +4895,7 @@ public partial class FileSystemManager
     /// </returns>
     private async Task<CanonicalWriteLease> AcquireCanonicalWriteLeaseCoreAsync(
         CanonicalWritePurpose purpose,
-        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord,Action? validateReplacementLifecycle)
+        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord,Action? validateReplacementLifecycle,bool waitForColdOrdinarySharing)
     {
         EnsureCanonicalSessionRootIsNotReparsePoint();
         var lockPath = CanonicalWriteLockPath;
@@ -5014,7 +5016,7 @@ public partial class FileSystemManager
                     try
                     {
                         // A pending member/manifest publication must settle before browser rollback.
-                        RecoverTrustedLocalStorage(writeLease);
+                        RecoverTrustedLocalStorageCore(writeLease,waitForColdOrdinarySharing?cancellationToken:null);
                         if (purpose is CanonicalWritePurpose.SessionMutation or CanonicalWritePurpose.SessionReplacement)
                             await ExplorerLocalTurnRollbackArtifacts.RecoverLocalBrowserEvidenceAsync(this, writeLease);
                     }

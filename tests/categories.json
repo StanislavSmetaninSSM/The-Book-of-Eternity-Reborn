@@ -2,6 +2,36 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-ordinary-cold-journal-sharing-wait",
+      "responsibility": "#1593 true child-interrupted v1/v3 original publication, independent cold canonical acquisition waits at exact journal or target before recovery effects, cancellable before effects, original rollback exact.",
+      "excludes": "Forward/rollback mutation-stage sharing after preflight, active browser and worker recovery, legacy route and native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.cs",
+        "BookOfEternityClient/Core/FileSystemManager.TrustedLocalStorage.cs",
+        "BookOfEternityClient/Core/TrustedLocalFilePublication.cs",
+        "BookOfEternityClient/Core/TrustedLocalFilePublication.Namespace.cs",
+        "BookOfEternityClient/Core/TrustedLocalFilePublication.Journal.cs",
+        "BookOfEternityClient/Core/TrustedLocalFilePublication.NamespaceJournal.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryColdJournalSharingWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 6,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryColdJournalSharingWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-public-byte-cas-sharing-wait",
       "responsibility": "#1593 public ordinary byte CAS waits on actual held before-image and then compares exact expected bytes, one replacement/delete or conflict with no publication.",
       "excludes": "Worker reservation, internal prepared namespace CAS, nonordinary physical route and native Windows execution.",

@@ -314,7 +314,7 @@ internal sealed partial class TrustedLocalFilePublication
     /// Requires the complete before-state when true; otherwise pending states may be mixed.
     /// </param>
     private void PreflightNamespace(FileSystemManager.CanonicalWriteLease lease, NamespaceJournal journal,
-        bool exactAfter,bool exactBefore,bool waitForOriginalSharing=false)
+        bool exactAfter,bool exactBefore,bool waitForOriginalSharing=false,Action? validateColdTargetWait=null)
     {
         _files.ObserveLoadOperation("NamespacePreflightStarted");
         _files.EnsureCanonicalWriteLeaseActive(lease);
@@ -330,17 +330,17 @@ internal sealed partial class TrustedLocalFilePublication
         var scratch = NamespaceScratchScope(scratchNames);
         scratch.ValidateFiles(scratchNames);
         foreach (var boundary in journal.Boundaries)
-            if (!MatchesNamespaceBoundary(lease,boundary,waitForOriginalSharing)) throw Conflict("A protected namespace boundary changed.");
+            if (!MatchesNamespaceBoundary(lease,boundary,waitForOriginalSharing,validateColdTargetWait)) throw Conflict("A protected namespace boundary changed.");
         foreach (var member in journal.Members.OrderBy(member => NamespaceDepth(member.Path)))
         {
             var actual = _scope.ObserveNamespace(member.Path);
             if (actual.BlockingFileAncestor != null)
             {
                 if (!nodes.TryGetValue(actual.BlockingFileAncestor, out var blocker) ||
-                    !NodeMatchesAllowed(lease,blocker,_scope.ObserveNamespace(blocker.Path),exactAfter,exactBefore,waitForOriginalSharing))
+                    !NodeMatchesAllowed(lease,blocker,_scope.ObserveNamespace(blocker.Path),exactAfter,exactBefore,waitForOriginalSharing,validateColdTargetWait))
                     throw Conflict("An undeclared file blocks a namespace descendant.");
             }
-            if (!NodeMatchesAllowed(lease,member,actual,exactAfter,exactBefore,waitForOriginalSharing))
+            if (!NodeMatchesAllowed(lease,member,actual,exactAfter,exactBefore,waitForOriginalSharing,validateColdTargetWait))
                 throw Conflict("A namespace member has unknown kind or bytes; evidence retained.");
             if (actual.Kind != TrustedLocalNamespaceKind.Directory) continue;
             foreach (var entry in Directory.EnumerateFileSystemEntries(_scope.ValidateDirectory(member.Path, false)))
@@ -372,12 +372,12 @@ internal sealed partial class TrustedLocalFilePublication
     /// True for an exact target or an allowed pending snapshot/conversion gap.
     /// </returns>
     private bool NodeMatchesAllowed(FileSystemManager.CanonicalWriteLease lease,TrustedLocalNamespaceChange member, TrustedLocalNamespaceObservation actual,
-        bool exactAfter,bool exactBefore,bool waitForOriginalSharing)
+        bool exactAfter,bool exactBefore,bool waitForOriginalSharing,Action? validateColdTargetWait=null)
     {
-        if (exactAfter) return NamespaceImageMatches(lease,member.Path,member.After,actual,waitForOriginalSharing);
-        if (exactBefore) return NamespaceImageMatches(lease,member.Path,member.Before,actual,waitForOriginalSharing);
-        return NamespaceImageMatches(lease,member.Path,member.Before,actual,waitForOriginalSharing) ||
-            NamespaceImageMatches(lease,member.Path,member.After,actual,waitForOriginalSharing) ||
+        if (exactAfter) return NamespaceImageMatches(lease,member.Path,member.After,actual,waitForOriginalSharing,validateColdTargetWait);
+        if (exactBefore) return NamespaceImageMatches(lease,member.Path,member.Before,actual,waitForOriginalSharing,validateColdTargetWait);
+        return NamespaceImageMatches(lease,member.Path,member.Before,actual,waitForOriginalSharing,validateColdTargetWait) ||
+            NamespaceImageMatches(lease,member.Path,member.After,actual,waitForOriginalSharing,validateColdTargetWait) ||
             (actual.Kind == TrustedLocalNamespaceKind.Missing &&
              ((member.Before.Kind == TrustedLocalNamespaceKind.File && member.After.Kind == TrustedLocalNamespaceKind.Directory) ||
               (member.Before.Kind == TrustedLocalNamespaceKind.Directory && member.After.Kind == TrustedLocalNamespaceKind.File)));
@@ -399,9 +399,9 @@ internal sealed partial class TrustedLocalFilePublication
     /// True only when kind and, for a file, length/digest match.
     /// </returns>
     private bool NamespaceImageMatches(FileSystemManager.CanonicalWriteLease lease,string path,TrustedLocalNamespaceImage image,
-        TrustedLocalNamespaceObservation actual,bool waitForOriginalSharing) =>
+        TrustedLocalNamespaceObservation actual,bool waitForOriginalSharing,Action? validateColdTargetWait=null) =>
         actual.Kind==image.Kind&&(image.Kind!=TrustedLocalNamespaceKind.File||image.FileImage!.MatchesFile(_scope,path,
-            waitForOriginalSharing?()=>_files.EnsureCanonicalWriteLeaseActive(lease):null));
+            validateColdTargetWait??(waitForOriginalSharing?()=>_files.EnsureCanonicalWriteLeaseActive(lease):null)));
 
     /// <summary>
     /// Validates a protected library/source without enumerating the library or obtaining mutation authority.
@@ -412,13 +412,13 @@ internal sealed partial class TrustedLocalFilePublication
     /// <returns>
     /// True when its ordinary kind and optional exact file content remain admitted.
     /// </returns>
-    private bool MatchesNamespaceBoundary(FileSystemManager.CanonicalWriteLease lease,TrustedLocalNamespaceBoundary boundary,bool waitForOriginalSharing)
+    private bool MatchesNamespaceBoundary(FileSystemManager.CanonicalWriteLease lease,TrustedLocalNamespaceBoundary boundary,bool waitForOriginalSharing,Action? validateColdTargetWait=null)
     {
         var actual = _scope.ObserveNamespace(boundary.Path);
         if (actual.BlockingFileAncestor != null || actual.Kind != boundary.Kind) return false;
         if (boundary.Kind != TrustedLocalNamespaceKind.File) return true;
         return TrustedLocalFileImage.MatchesExactFile(_scope,boundary.Path,true,boundary.Length,boundary.Sha256,
-            waitForOriginalSharing?()=>_files.EnsureCanonicalWriteLeaseActive(lease):null);
+            validateColdTargetWait??(waitForOriginalSharing?()=>_files.EnsureCanonicalWriteLeaseActive(lease):null));
     }
 
     /// <summary>
@@ -455,9 +455,10 @@ internal sealed partial class TrustedLocalFilePublication
     /// Optional owned recovery interruption callbacks.
     /// </param>
     private void RecoverNamespace(FileSystemManager.CanonicalWriteLease lease, NamespaceJournal journal,
-        Action<TrustedLocalPublicationPhase, int>? observer)
+        Action<TrustedLocalPublicationPhase, int>? observer,Action? validateColdTargetWait=null)
     {
-        PreflightNamespace(lease, journal, exactAfter: journal.Committed, exactBefore: false);
+        PreflightNamespace(lease,journal,exactAfter:journal.Committed,exactBefore:false,validateColdTargetWait:validateColdTargetWait);
+        validateColdTargetWait?.Invoke();
         if (!journal.Committed)
         {
             ReconcileNamespace(lease, journal, after: false, observer);

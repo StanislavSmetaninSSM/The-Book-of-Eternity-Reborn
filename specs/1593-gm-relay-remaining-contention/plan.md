@@ -1094,6 +1094,27 @@ reservation and prepared namespace default unchanged. Three real held test
 cases require no plan/commit while holder remains, then one original
 successful comparison publication or an unmodified Conflict.
 
+## Cold ordinary recovery from actual retained publication evidence
+Actual pinned predecessor 6781e58b: independent true v1 write/v3 Load
+pending publication retained after original failure. In four fresh
+canonical acquisitions held existing active journal or target for four
+seconds. Exact sharing on header or target comparison produced raw
+IOException at 273/300/196/556ms respectively. Original journal and
+held bytes retained; separate later acquisition settled exact prior
+bytes and removed journal. Failure stacks identify HasNamespaceJournalMagic
+or Preflight/PreflightNamespace before any recovery effect.
+Only eligible independent ordinary quiescent nonworker canonical
+acquisition opts into exact cold pre-effect constructor wait under same
+canonical admission. Initial header/format decode/complete target preflight
+remain authoritative, no replay; caller cancellation before recovery
+mutation retains original journal. Once recovery effects begin preserved
+existing strict semantics; deferred worker, active browser, other recovery
+paths unchanged. Six tests create actual interrupted child publications
+(v1/v3 first member), physically hold original exact journal/target,
+verify no recovery effect while held, proper cancel or one original recovery,
+exact old generation/session/byte inventory. Source-only, separate actual
+full qualification needed.
+
 ### dd21 v3 fixture follow-up owner correction
 Actual official five v3 cases ran after source+target hold. Substitution
 passed. Four positive cases reached committed decision but correctly

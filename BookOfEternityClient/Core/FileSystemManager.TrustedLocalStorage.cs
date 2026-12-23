@@ -145,7 +145,10 @@ public partial class FileSystemManager
     /// <param name="lease">
     /// Original active canonical lease; ownership and disposal remain with its caller.
     /// </param>
-    private void RecoverTrustedLocalStorage(CanonicalWriteLease lease)
+    private void RecoverTrustedLocalStorage(CanonicalWriteLease lease) =>
+        RecoverTrustedLocalStorageCore(lease,null);
+
+    private void RecoverTrustedLocalStorageCore(CanonicalWriteLease lease,CancellationToken? coldBeforeMutationWait)
     {
         bool hasEvidence;
         try
@@ -174,7 +177,7 @@ public partial class FileSystemManager
         if (!HasStorageEvidence(LocalPublicationRoot)) return;
         var before = ReadExistingSessionGeneration(lease);
         new TrustedLocalFilePublication(this, new TrustedLocalFileScope([BasePath]))
-            .Recover(lease, _hooks?.LocalPublicationRecoveryObserver);
+            .Recover(lease,_hooks?.LocalPublicationRecoveryObserver,coldBeforeMutationWait);
         if (before != ReadExistingSessionGeneration(lease))
             CanonicalRootAuthorityIdentity.AdvanceSessionGenerationRevision();
     }
