@@ -34,4 +34,65 @@ public sealed class GmLoadSessionProtocolTests
             Assert.Equal(bytes,File.ReadAllBytes(files.SessionGenerationPath));Assert.Null(GmSessionRunPersistence.Read(root));
         } finally {if(Directory.Exists(root))Directory.Delete(root,true);}
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ColdLoadWaitsForGenerationFileOrCancelsBeforeAnyStop(bool cancel)
+    {
+        var root=Path.Combine(Path.GetTempPath(),"boe-load-generation-"+Guid.NewGuid().ToString("N"));
+        try {
+            var files=new FileSystemManager(root,NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            string generation;
+            await using(var lease=await files.AcquireCanonicalWriteLeaseAsync())
+                generation=files.GetOrCreateSessionGeneration(lease);
+            var bytes=File.ReadAllBytes(files.SessionGenerationPath);
+            using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            await using(var original=GmLoadSessionOperation.Reserve(files,Guid.NewGuid().ToString("N"),"cold-save",null))
+            {
+                using var held=new FileStream(files.SessionGenerationPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                var stop=original.StopAsync(deadline.Token);
+                if(ReferenceEquals(await Task.WhenAny(stop,Task.Delay(300)),stop))
+                    Assert.Fail($"Cold stop ended with the original generation still held: {await Record.ExceptionAsync(()=>stop)}");
+                Assert.Null(original.ExpectedGeneration);
+                if(cancel)
+                {
+                    deadline.Cancel();
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>stop.WaitAsync(TimeSpan.FromSeconds(4)));
+                    Assert.Equal(GmLoadMainState.Refused,original.State);
+                }
+                held.Dispose();
+                if(!cancel)
+                {
+                    await stop.WaitAsync(TimeSpan.FromSeconds(4));
+                    Assert.Equal(generation,original.ExpectedGeneration);
+                    Assert.Equal(GmLoadMainState.NoActiveSession,original.State);
+                    await original.FinishAsync(false,false,null);
+                }
+            }
+            Assert.Null(GmSessionRunPersistence.Read(root));
+            Assert.Equal(bytes,File.ReadAllBytes(files.SessionGenerationPath));
+            await using var later=GmLoadSessionOperation.Reserve(files,Guid.NewGuid().ToString("N"),"cold-save",null);
+            await later.StopAsync();
+            Assert.Equal(GmLoadMainState.NoActiveSession,later.State);
+            Assert.Equal(generation,later.ExpectedGeneration);
+            await later.FinishAsync(false,false,null);
+        } finally {if(Directory.Exists(root))Directory.Delete(root,true);}
+    }
+    [Fact]
+    public async Task ColdLoadWithoutGenerationRemainsQuiescent()
+    {
+        var root=Path.Combine(Path.GetTempPath(),"boe-load-missing-generation-"+Guid.NewGuid().ToString("N"));
+        try {
+            var files=new FileSystemManager(root,NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            Assert.False(File.Exists(files.SessionGenerationPath));
+            await using var original=GmLoadSessionOperation.Reserve(files,Guid.NewGuid().ToString("N"),"cold-save",null);
+            await original.StopAsync();
+            Assert.Null(original.ExpectedGeneration);
+            Assert.Equal(GmLoadMainState.NoActiveSession,original.State);
+            await original.FinishAsync(false,false,null);
+            Assert.False(File.Exists(files.SessionGenerationPath));
+        } finally {if(Directory.Exists(root))Directory.Delete(root,true);}
+    }
 }

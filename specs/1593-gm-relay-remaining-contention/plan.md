@@ -270,3 +270,30 @@ after a seven-second hold, with no first status. A cold launch now uses the
 same validated local wait and original supervisor renewal, without inventing
 an IPC responder when no caller exists. Its native regression stays in the
 existing held-ready category so the restart matrix retains its budget.
+
+### 2026-12-23 recovery and cold generation read (WIP)
+
+Recovered the exact remote c4000b5a tree into a new Linux checkout after the
+previous environment was reset. Verified the supplied archive checksums;
+.NET SDK 10.0.404/8.0.428, runtime 8.0.34 and PowerShell 7.7.0.
+Seven independent relay reusable-contract diagnostics passed on that exact
+source (close-gate-waits, close-gate-cancel, close-unconfirmed, duplicate,
+changed-authority, changed-request, partial-publication); no live model or
+gameplay claim. The other exact-tip targeted build/run is separate.
+
+A new isolated friend-assembly probe on c4000b5a observed actual errno 11
+from a physically held session-generation/current.json: cold Load with a
+null expectation returned Refused before any stop; it did not wait. A later
+new reservation was available and original bytes unchanged. This does not
+attribute any historic browser FileNotFoundException or prove a normal
+atomic writer holds this file.
+
+Change: cold Load only retries exact constructor sharing on the existing
+generation reader, outside any original IPC or canonical scope. It keeps
+fresh observation, refuses disappearance after a witnessed hold, rechecks
+the original Main metadata after waiting, and preserves later in-lease
+generation verification. No cache (small changing authority); no new
+authority, post-send retry, or broadened exception handling. New protocol
+tests cover release, cancellation, and initially missing generation.
+Formal regression tests, changed-source build, independent review, and
+live long-history verification are pending, not accepted. No CI or merge.

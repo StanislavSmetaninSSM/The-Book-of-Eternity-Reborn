@@ -48,7 +48,21 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
             var expected=bytes==null?null:GmSessionRunRecordCodec.Decode(bytes);
             if(expected!=null && expected.Disposition is not (GmSessionRunDisposition.Running or GmSessionRunDisposition.Stopped))
                 throw new InvalidOperationException("Original main is not stoppable from this Load.");
-            ExpectedGeneration??=expected?.Disposition==GmSessionRunDisposition.Running?expected.Identity.GenerationId:ReadGenerationExpectation();
+            if(ExpectedGeneration==null)
+            {
+                if(expected?.Disposition==GmSessionRunDisposition.Running)ExpectedGeneration=expected.Identity.GenerationId;
+                else
+                {
+                    var observed=await _files.ReadColdLoadGenerationExpectationAsync(preSend.Token);
+                    if(observed.Waited)
+                    {
+                        var current=await GmSessionRunPersistence.ReadBeforeSendAsync(_files.BasePath,preSend.Token);
+                        if((current==null?null:GmSessionRunRecordCodec.Decode(current))!=expected)
+                            throw new InvalidDataException("Original Main changed while Load waited for its generation.");
+                    }
+                    ExpectedGeneration=observed.Generation;
+                }
+            }
             var waited=false;
             var status=await _files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json",preSend.Token,() =>
             { waited=true; return Task.CompletedTask; });
@@ -113,12 +127,6 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
         if(receipt==null || receipt.ReceiptPhase!=phase)
             throw new InvalidDataException("Original Load receipt is from another phase.");
         return receipt;
-    }
-    private string? ReadGenerationExpectation()
-    {
-        if(!File.Exists(_files.SessionGenerationPath))return null;
-        // Share the actual writer/reader schema; this expectation cannot grant authority.
-        return FileSystemManager.ParseSessionGenerationText(File.ReadAllText(_files.SessionGenerationPath));
     }
     internal async Task ValidateLoadGenerationAsync()
     {
