@@ -4781,12 +4781,52 @@ public partial class FileSystemManager
             validateReplacementLifecycle:ValidateLifecycle);
     }
 
-    private Task<CanonicalWriteLease>
-        AcquirePublicationReadQuiescenceLeaseAsync(
-            CancellationToken cancellationToken = default) =>
-        AcquireCanonicalWriteLeaseWithAmbientAsync(
-            CanonicalWritePurpose.PublicationReadQuiescence,
-            cancellationToken);
+    private Task<CanonicalWriteLease> AcquirePublicationReadQuiescenceLeaseAsync(
+        CancellationToken cancellationToken = default)
+    {
+        // The read's initial missing/pending observation is not authority.
+        // A bound ordinary caller that already owns its original remote Main
+        // can wait for an independent physical publication reader/writer, then
+        // use the existing fresh follow-up/recovery path. Do not wait under
+        // an inherited physical owner or invent/reconnect an original pin.
+        if(CanWaitForIndependentReplacementPhysicalScope(null) && !HasBrowserOriginalOperation &&
+            CanonicalRootAuthorityIdentity.WorkerContext==null &&
+            SessionOperationContext.TryGetExpectedGeneration(BasePath,out var generation))
+        {
+            MainAdmission? original=null;
+            for(var candidate=MainAdmissions.Value;candidate!=null;candidate=candidate.Parent)
+            {
+                if(candidate.RootIdentity!=CanonicalRootAuthorityIdentity||candidate.Closed||!candidate.Acquired)continue;
+                if(!candidate.WasRemote||candidate.ActiveGeneration!=generation)break;
+                if(candidate.OwnsRemote){original=candidate;break;}
+            }
+            if(original!=null)
+            {
+                void ValidateOriginalReadQuiescence()
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var current=MainAdmissions.Value;
+                    if(original.Closed||!original.Acquired||!original.OwnsRemote||
+                        current==null||!current.Acquired||!current.PhysicalScope||
+                        current.RootIdentity!=CanonicalRootAuthorityIdentity||
+                        !current.SharesAccess(original)||current.ActiveGeneration!=generation||
+                        HasBrowserOriginalOperation||CanonicalRootAuthorityIdentity.WorkerContext!=null||
+                        !SessionOperationContext.TryGetExpectedGeneration(BasePath,out var currentGeneration)||
+                        currentGeneration!=generation)
+                        throw GmSessionRunPersistence.Invalid();
+                    current.Validate(null);
+                }
+                return AcquireCanonicalWriteLeaseWithAmbientAsync(
+                    CanonicalWritePurpose.PublicationReadQuiescence,cancellationToken,
+                    onBoundLaunchSharing:()=>{
+                        ValidateOriginalReadQuiescence();
+                        return Task.CompletedTask;
+                    },validateOriginalCommandWait:ValidateOriginalReadQuiescence);
+            }
+        }
+        return AcquireCanonicalWriteLeaseWithAmbientAsync(
+            CanonicalWritePurpose.PublicationReadQuiescence,cancellationToken);
+    }
 
     /// <summary>
     /// Installs ambient registration in the caller before starting the existing canonical lease acquisition.

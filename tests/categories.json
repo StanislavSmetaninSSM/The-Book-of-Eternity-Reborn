@@ -33786,6 +33786,24 @@
       ]
     },
     {
+      "id": "gm-main-bound-read-quiescence",
+      "responsibility": "#1593 actual original native active Main bound public sync read: missing initial source, independent canonical lock hold beyond prior budget, exact newly available source read and confirmed original close.",
+      "excludes": "No gameplay, browser/worker recovery, other canonical routes or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.cs",
+        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.ReadQuiescence.cs"
+      ],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {"project": "unit", "tests": [
+          "BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_BoundPublicSyncReadWaitsForExactPublicationReadLock"
+        ]}
+      ]
+    },
+    {
       "id": "gm-daemon-idle-active-record",
       "responsibility": "#1593 genuine original native Main grant, after physical canonical constructor exact Main record held, original idle observation waits and returns exact pending data after release, then fresh repeat from same owner.",
       "excludes": "No gameplay, production wait of sent commands, Windows or full relay qualification.",

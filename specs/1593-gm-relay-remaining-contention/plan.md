@@ -1750,3 +1750,59 @@ Previously failing actual RED retained and not reclassified as pass.
 Next: fresh real live turn with bounded fixture autosave/prompt observer,
 exact independent accepted row/Load and normal foreground shutdown,
 then repeat broader contention audit. No main merge.
+
+## Fourth actual live phase: canonical read-quiescence contention (open)
+
+At 3b355a8 the new actual console run held original main.json 3.012s,
+selected the actual pending request and passed it through the relay.
+One freshly authored GM response executed once, child exit0 and I/O
+drained; the previous daemon observation connection loss was not
+observed in this run. But before actual acceptance, foreground
+validation failed on a supported physical sharing IOException from
+canonical-write.lock, through ReadObservedFileSyncCoreT607Original's
+second AcquirePublicationReadQuiescenceLeaseAsync, then detached pending
+request authority and afterlife actor materialization continuity.
+No accepted story row or autosave from this run. This is an actual
+different race, not fixture prompt timeout or cleanup-induced error.
+The prior accepted 145MiB row and exact independent cold Load remain
+separate valid evidence; no global qualification.
+
+New actual native causal test under original bound active Main uses
+existing public sync read initial absence, independent canonical lock
+holder 18s beyond former bound, and fixture-only fresh source before
+release. Verify physical denial, wait, exact returned fresh bytes,
+unchanged original Main record, and confirmed original Completed close.
+Test-only RED first. Do not mask arbitrary IO or any actual recovery
+failure; reject inherited conflicting physical scope, changed original
+owner or generation instead of adopting replacement authority.
+
+Actual neutral NativeLineage RED reproduced the precise failure:
+initial absence hook reached, independent canonical lock physically
+contended, original remote close confirmed and exact Main bytes
+preserved; public sync follow-up raised CanonicalLockContention after
+the old bounded attempts instead of waiting for its original holder.
+Original terminal Stopped/endpoint removed, guardian ECHILD/no
+emergency/deadline/failures, driver1 due causal RED. Fresh Unit build
+0 errors/89 warnings; one actual case failed, no duplicate/cleanup error.
+
+Candidate limits the existing exact physical constructor sharing wait
+to a bound independent read-quiescence caller with an already acquired
+ordinary remote Main and matching session generation, no browser or
+worker context and no inherited physical admission. Recheck same
+original access and generation during wait and after physical
+acquisition before canonical recovery, retain prior fresh source read.
+Other ambiguous or inherited scopes keep existing behavior. No new
+permission, command replay, cache, or generic exception handling.
+Fresh exact native and affected source-reader controls pending.
+
+Current actual native public sync follow-up PASS: initial absence hook
+and physical independent canonical lock denial confirmed, waited
+past prior budget (18s holder), exact new fixture source returned,
+same original remote Completed close observed, original durable Main
+bytes unchanged. Original Stopped/endpoint removed; guardian ECHILD,
+driver0/no failures/emergency/deadline. Actual old RED remains separate.
+Fresh source and native neighbors PASS core shared consumers 22/22,
+Linux operation source DATA 8/8, idle-active-record 1/1,
+held-ready FIFO 2/2 and native Main 6/6. All owned cleanup complete,
+40 current category-case executions PASS; fresh Unit build 0 errors.
+No broad qualification or main merge. Live acceptance rerun pending.

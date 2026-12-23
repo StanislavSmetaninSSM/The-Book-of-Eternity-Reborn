@@ -15,12 +15,14 @@ internal static partial class GmBridgeConsumerScenarioDriver
 {
     internal static async Task<int> RunAsync(string mode, string package, string output)
     {
-        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-held-active-main-record" or "terminal-main-status-steady-cadence" or "terminal-main-idle-active-record"))
+        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-held-active-main-record" or "terminal-main-status-steady-cadence" or "terminal-main-idle-active-record" or "terminal-main-bound-read-quiescence"))
             throw new ArgumentException("Unknown bridge consumer mode.", nameof(mode));
         var soak = mode == "terminal-main-consumer-pidfd-soak";
         var steady = mode == "terminal-main-status-steady-cadence";
         var idleActiveRecord=mode=="terminal-main-idle-active-record";
         var idleActiveMatched=false;
+        var boundRead=mode=="terminal-main-bound-read-quiescence";
+        var boundReadMatched=false;
         var statusAttempts=0;
         var steadyMatched=false;
         var race = mode == "terminal-main-prepared-stop-race";
@@ -28,7 +30,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
         var nested = mode == "terminal-main-nested-heartbeat";
         var activeMainRecord = mode=="terminal-main-held-active-main-record";
         var heldReady = activeMainRecord || mode is "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature";
-        var diagnostic = soak || race || loss || nested || heldReady || steady || idleActiveRecord;
+        var diagnostic = soak || race || loss || nested || heldReady || steady || idleActiveRecord || boundRead;
         var expectedLossProven = false;
         var priorNonce = Environment.GetEnvironmentVariable(GmSessionRunCoordinator.StopDiagnosticNonceVariable);
         if (diagnostic) Environment.SetEnvironmentVariable(GmSessionRunCoordinator.StopDiagnosticNonceVariable, Guid.NewGuid().ToString("N"));
@@ -41,7 +43,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
         Task<int>? running = null;
         GmMainOperationClient? pin = null;
         var exit = 1;
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(soak ? 140 : heldReady ? 40 : steady || idleActiveRecord ? 36 : nested ? 30 : race || loss ? 20 : 25));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(soak ? 140 : heldReady ? 40 : steady || idleActiveRecord || boundRead ? 42 : nested ? 30 : race || loss ? 20 : 25));
         try
         {
             var expectedKind = "named-pipe-v1";
@@ -78,7 +80,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
             running = host.RunAsync();
 
             using var startupDeadline = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
-            startupDeadline.CancelAfter(TimeSpan.FromSeconds(steady||idleActiveRecord?10:5));
+            startupDeadline.CancelAfter(TimeSpan.FromSeconds(steady||idleActiveRecord||boundRead?10:5));
             while (status == null)
             {
                 startupDeadline.Token.ThrowIfCancellationRequested();
@@ -155,6 +157,11 @@ internal static partial class GmBridgeConsumerScenarioDriver
                 // per-250ms identical writes should not persist at this cadence.
                 steadyMatched=stable && attempts>=1 && attempts<=6 && stamps.Count>=2;
                 result["SteadyStatusCadenceMatched"]=steadyMatched;
+                await StopOriginalSoakAsync(status,original!,output);
+            }
+            else if(boundRead)
+            {
+                boundReadMatched=await VerifyBoundReadQuiescenceWaitAsync(files,original!,result,deadline.Token);
                 await StopOriginalSoakAsync(status,original!,output);
             }
             else if(idleActiveRecord)
@@ -275,8 +282,8 @@ internal static partial class GmBridgeConsumerScenarioDriver
             if (TransportEntryExists(endpoint.Address)) throw new IOException("Original transport entry survived actual host shutdown.");
             result["OriginalStoppedAndEndpointRemoved"] = true;
             }
-            result["Success"] = (!steady || steadyMatched) && (!idleActiveRecord || idleActiveMatched);
-            exit = (!steady || steadyMatched) && (!idleActiveRecord || idleActiveMatched) ? 0 : 1;
+            result["Success"] = (!steady || steadyMatched) && (!idleActiveRecord || idleActiveMatched) && (!boundRead || boundReadMatched);
+            exit = (!steady || steadyMatched) && (!idleActiveRecord || idleActiveMatched) && (!boundRead || boundReadMatched) ? 0 : 1;
         }
         catch (Exception error) { result["Failure"] = error.ToString(); }
         finally
