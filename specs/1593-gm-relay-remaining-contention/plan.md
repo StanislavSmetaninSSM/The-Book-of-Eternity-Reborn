@@ -1081,3 +1081,28 @@ causally enters the first canonical wait, holds original Stopped record
 during next retry, releases record then canonical, expects one original
 commit. This is a source review finding, not previously observed runtime
 failure. Source-only until tests.
+
+## Public ordinary byte compare/exchange held original target
+Actual pinned 6781e58b physical target held four seconds, three independent
+public ordinary byte CAS cases: replacement 2477ms, deletion 2000ms,
+wrong-expected 1881ms, all IOException errno11 before holder release.
+Original bytes unchanged, separate later CAS returned Applied, Applied,
+Conflict respectively. Source-only correction opts in only the public
+ordinary before-image exact constructor wait before a single expected-image
+comparison. Nonworker/no prepared validation only, internal worker
+reservation and prepared namespace default unchanged. Three real held test
+cases require no plan/commit while holder remains, then one original
+successful comparison publication or an unmodified Conflict.
+
+### dd21 v3 fixture follow-up owner correction
+Actual official five v3 cases ran after source+target hold. Substitution
+passed. Four positive cases reached committed decision but correctly
+reported ContinuationBlocked in follow-up because the newly constructed
+SaveLoadService used StateManager from the fixture seed manager instead
+of the original loader's exact FileSystemManager. Two independent current
+assembly reruns captured the same committed disposition, exact saved
+bytes, no active journal, one original intent/commit and explicit
+EnsurePhysicalCanonicalWriteLease refusal in StateManager.RefreshGameStateAsync.
+The fixture now creates StateManager from the loader's own manager before
+calling real Load. No production relaxation or skipped postcommit assertion.
+Corrected direct current assembly proof: all four independently held cases returned Committed, blocked=false, followup=false, plan1/member9/commit1, saved bytes and no active journal, elapsed 6.199–6.282s. Official corrected fixture rerun remains required.

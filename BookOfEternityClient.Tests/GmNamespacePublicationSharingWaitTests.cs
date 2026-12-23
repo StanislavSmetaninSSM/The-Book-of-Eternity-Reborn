@@ -1,3 +1,4 @@
+using BookOfEternityClient.Configuration;
 using BookOfEternityClient.Core;
 using BookOfEternityClient.Services;
 using BookOfEternityClient.Services.GmRuntime;
@@ -51,7 +52,10 @@ public sealed class GmNamespacePublicationSharingWaitTests
                         if(!reached.TrySetResult(holder))holder.Dispose();
                     }
                 });
-            var loader=new SaveLoadService(files,state,NullLogger<SaveLoadService>.Instance);
+            // The original issued replacement lease must be consumed by
+            // the same manager in the real post-commit refresh.
+            var loaderState=new StateManager(files,new GameSettings(),NullLogger<StateManager>.Instance);
+            var loader=new SaveLoadService(files,loaderState,NullLogger<SaveLoadService>.Instance);
             Task<LoadReplacementResult> pending;
             using(ExecutionContext.SuppressFlow())pending=Task.Run(()=>loader.LoadGameWithOutcomeAsync(archive));
             var holder=await reached.Task.WaitAsync(TimeSpan.FromSeconds(15));

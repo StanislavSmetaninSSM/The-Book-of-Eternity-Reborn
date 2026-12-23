@@ -1375,7 +1375,7 @@ public partial class FileSystemManager
     {
         var writeLock = await AcquireCanonicalWriteLeaseAsync();
         Exception? publicationUncertainty = null;
-        try { return await CompareExchangeFileBytesAsync(writeLock, relativePath, expectedContent, desiredContent); }
+        try { return await CompareExchangeFileBytesAsync(writeLock,relativePath,expectedContent,desiredContent,waitForOrdinarySharing:true); }
         catch (CoordinatedStatePublicationUncertainException failure)
         {
             publicationUncertainty = failure;
@@ -1414,7 +1414,7 @@ public partial class FileSystemManager
         string relativePath,
         byte[]? expectedContent,
         byte[]? desiredContent,
-        Func<Task>? validatePreparedNamespace = null)
+        Func<Task>? validatePreparedNamespace = null,bool waitForOrdinarySharing=false)
     {
         using var validationMutation = BeginValidationMutation(writeLease);
         if (writeLease.WorkerPurpose?.Dispatch is { } dispatch)
@@ -1425,7 +1425,8 @@ public partial class FileSystemManager
         if (!useLocalWriter && validatePreparedNamespace != null)
             throw new InvalidOperationException("A prepared ordinary guard cannot replace legacy publication authority.");
         var currentContent = useLocalWriter
-            ? await ReadLocalFileBytesAsync(writeLease, relativePath)
+            ? await ReadLocalFileBytesAsync(writeLease,relativePath,
+                waitForOrdinaryMutationSharing:waitForOrdinarySharing&&writeLease.WorkerPurpose==null&&validatePreparedNamespace==null)
             : await ReadFileBytesCoreAsync(relativePath);
 
         if (!ExactBytesEqual(currentContent, expectedContent))

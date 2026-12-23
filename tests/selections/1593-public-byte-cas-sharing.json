@@ -1,0 +1,4 @@
+{
+ "schemaVersion":1,
+ "selections":[{"category":"gm-public-byte-cas-sharing-wait","reason":"Three actual physical sharing failures in public byte compare/exchange before exact expected-image comparison.","contracts":["Same original comparison pending while held; release leads to one exact Applied replacement/deletion or Conflict without mutation."]}]
+}
