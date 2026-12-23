@@ -461,22 +461,68 @@ internal sealed partial class GmSessionRunCoordinator
         await _transitions.WaitAsync(beforeMetadata);
         try
         {
-            using(Enter(true))await using(var lease=await _files.AcquireStopMetadataLeaseAsync(onSharingWait,beforeMetadata))
+            var originalBeforeStop=_record;
+            var frozenBeforeStop=_acknowledged?.ToArray();
+            if(originalBeforeStop!=null &&
+                originalBeforeStop.Disposition is (GmSessionRunDisposition.Prepared or GmSessionRunDisposition.Running) &&
+                frozenBeforeStop!=null && _planned==null && !_persistence.HasDebt)
             {
-                beforeMetadata.ThrowIfCancellationRequested();
-                beginMetadata?.Invoke();
-                lock(_sync)
+                while(true)
                 {
-                    _closed=true;
-                    // No activation can interleave. Active/lost pins retain their original close obligations.
-                    foreach(var pin in _remotePins.Values.ToArray())pin.RevokeBeforeActivationForStop();
+                    bool published;
+                    using(Enter(true))await using(var lease=await _files.AcquireStopMetadataLeaseAsync(onSharingWait,beforeMetadata))
+                    {
+                        beforeMetadata.ThrowIfCancellationRequested();
+                        RequireOriginalBeforeStop();
+                        published=_persistence.TryPublishOriginalStopTransition(frozenBeforeStop,()=>
+                        {
+                            // This is the first stop-effect/cancellation boundary:
+                            // no original pin was closed while waiting to read.
+                            beforeMetadata.ThrowIfCancellationRequested();
+                            lock(_sync)RequireOriginalBeforeStop();
+                            beginMetadata?.Invoke();
+                            lock(_sync)
+                            {
+                                RequireOriginalBeforeStop();
+                                var next=_uncertain?GmSessionRunTransitions.MarkUncertain(originalBeforeStop):
+                                    GmSessionRunTransitions.MarkStopping(originalBeforeStop,originalBeforeStop.Identity);
+                                CloseStopAdmissionUnderLock();
+                                return next;
+                            }
+                        },next=>_planned=next);
+                        if(published)Acknowledge();
+                    }
+                    if(published)break;
+                    // Keep the same serialized stop and physical Main guard,
+                    // but do not keep the physical canonical scope across a wait.
+                    _guard.Validate();
+                    beforeMetadata.ThrowIfCancellationRequested();
+                    if(onSharingWait!=null)await onSharingWait();
+                    await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,beforeMetadata);
                 }
-                if(_persistence.HasDebt){_persistence.Retry();Acknowledge();} // exact metadata only; never release replay
-                if(_record!=null && _record.Disposition!=GmSessionRunDisposition.Stopped)
+                void RequireOriginalBeforeStop()
                 {
-                    var next=_uncertain?GmSessionRunTransitions.MarkUncertain(_record):
-                        _record.Disposition==GmSessionRunDisposition.Stopping?_record:GmSessionRunTransitions.MarkStopping(_record,Identity);
-                    if(next!=_record)Publish(next);
+                    if(_retired || !ReferenceEquals(_record,originalBeforeStop) || _planned!=null ||
+                        _persistence.HasDebt || _acknowledged==null ||
+                        !_acknowledged.AsSpan().SequenceEqual(frozenBeforeStop))throw GmSessionRunPersistence.Invalid();
+                }
+            }
+            else
+            {
+                // Existing debt/already-begun transitions and empty/stopped
+                // owners retain their strict original stop path, not this retry.
+                using(Enter(true))await using(var lease=await _files.AcquireStopMetadataLeaseAsync(onSharingWait,beforeMetadata))
+                {
+                    beforeMetadata.ThrowIfCancellationRequested();
+                    beginMetadata?.Invoke();
+                    lock(_sync)CloseStopAdmissionUnderLock();
+                    if(_persistence.HasDebt){_persistence.Retry();Acknowledge();} // exact metadata only; never release replay
+                    if(_record!=null && _record.Disposition!=GmSessionRunDisposition.Stopped)
+                    {
+                        var next=_uncertain?GmSessionRunTransitions.MarkUncertain(_record):
+                            _record.Disposition==GmSessionRunDisposition.Stopping?_record:GmSessionRunTransitions.MarkStopping(_record,Identity);
+                        if(next!=_record)Publish(next);
+                    }
                 }
             }
         }
@@ -488,6 +534,12 @@ internal sealed partial class GmSessionRunCoordinator
         try {await drain.WaitAsync(TimeSpan.FromSeconds(5));}
         catch(TimeoutException failure){RecordStopFailure(failure,"pin_drain_timeout");NotifyUncertain();throw;} // no filesystem locks across pin drain
         using(Enter(true))if(_stopLifecycle==null)_stopLifecycle=await _files.AcquireStopLifecycleLeaseAsync(onSharingWait);
+    }
+    private void CloseStopAdmissionUnderLock()
+    {
+        _closed=true;
+        // No activation can interleave. Active/lost pins retain their original close obligations.
+        foreach(var pin in _remotePins.Values.ToArray())pin.RevokeBeforeActivationForStop();
     }
     internal async Task ConfirmSettledStopAsync(IOwnedTerminalSession original,TerminalStopEvidence proof,Func<Task>? onSharingWait=null)
     {

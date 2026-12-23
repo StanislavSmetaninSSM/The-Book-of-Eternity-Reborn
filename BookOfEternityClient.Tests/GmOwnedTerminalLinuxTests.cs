@@ -36,7 +36,7 @@ public sealed class GmOwnedTerminalLinuxTests
             or "terminal-main-status-stop-stable" or "terminal-main-status-stop-restart" or "terminal-main-status-stop-abandoned"
             or "terminal-main-status-restart-load" or "terminal-main-status-restart-public"
             or "terminal-main-status-restart-load-lifecycle" or "terminal-main-status-restart-load-prepared" or "terminal-main-status-restart-load-readback"
-            or "terminal-main-status-restart-load-predecessor" or "terminal-main-status-initial-prepared" or "terminal-main-prepared-cas-contention" or "terminal-main-running-cas-contention";
+            or "terminal-main-status-restart-load-predecessor" or "terminal-main-status-initial-prepared" or "terminal-main-prepared-cas-contention" or "terminal-main-running-cas-contention" or "terminal-main-stop-cas-release" or "terminal-main-stop-cas-legacy" or "terminal-main-stop-cas-cancel";
         var heldReady = mode == "terminal-main-held-ready";
         var soak = mode == "terminal-main-consumer-pidfd-soak";
         var consumer = mode is "terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-prepared-stop-race";

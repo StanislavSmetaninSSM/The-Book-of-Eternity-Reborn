@@ -553,3 +553,46 @@ may be replayed. Further targeted debt qualification remains needed.
 The isolated official third/fourth selection completed 6/6 with no
 skip, duplicate, timeout or cleanup failure (runner 76.232 seconds).
 This qualifies those two categories, not the independent failed Ready row.
+
+## Fifth target: exact first stop CAS under an ordinary held Main record
+
+A genuine neutral native expected-owner shutdown on ff4266b3 encountered
+a real exclusive main.json holder at the first Running-to-Stopping CAS.
+The original request returned false before release; user-visible shutdown
+could not be confirmed even though eventual physical guardian cleanup
+occurred. The original record remained Running. The capture explicitly
+separated a constructor errno11 at the initial comparison (no pending
+durability debt) from native stop or later metadata debt.
+
+The source change retains the exact original Main owner, transition gate,
+shell serialization, original record and acknowledged byte image. Only a
+tagged initial record open can release the canonical scope and await the
+same original record before closing admission, consuming peer cancellation
+or planning durable Stopping/Uncertain. Revalidate exact guard, original
+bytes and owner state; no stage or pending plan on this path. Once first
+metadata begins, preserve the existing postcommit semantics. Legacy
+non-progress peer gets a single original reply; progress-aware peer is
+not relabelled as a new shutdown. Existing debt recovery and already
+begun state remain strict. No new cache or authority reuse; each comparison
+remains fresh, only immutable original before image retained.
+
+Native targeted modes: real holder released while the progress-aware
+peer waits, legacy peer same wait with no interim frames, and peer
+cancellation before first metadata followed by the independent still
+valid original pin and a fresh explicitly requested original shutdown.
+All require exact Main owner and original terminal, complete clean
+guardian, no duplicate stop/restart, and unchanged Running bytes while
+held. Runtime and native Windows qualification pending; the separate
+late Stopping-to-Stopped failure and planned second-read/readback debt
+remain open. No broad suite, raw log publication, hosted CI or merge.
+
+The sixth original Main lifecycle scope correction was checkpointed at
+6781e58b9399c53ce398825164607b4bfcfe6b67. The exact original Clear probe
+now terminates in 0.535 s (Stopped) and 0.280 s (absent), compared with
+the two previously confirmed self-contention errors around 10.5 s.
+Original Stopped bytes/absence and post-close guard availability were
+preserved. Official gm-main-run-fence completed 65/65 (21 s cases,
+63.795 s runner, cleanup complete, no skip/duplicate/timeout);
+the two actual native Prepared/Running predecessor scenarios also passed
+separately on the fresh rebuilt same tree. Consumer Save/Load coverage
+has a separate run and is not implied by this evidence.

@@ -221,13 +221,43 @@ internal sealed class GmSessionRunPersistence
         Execute(); // second read and all later effects retain strict/debt semantics
         return true;
     }
-    private Pending PlanPublication(byte[]? before,GmSessionRunRecord after,bool tagInitialRead)
+    // Before-effects stop admission is distinct from a started publication.
+    // In particular, the original scoped peer may cancel at beginStop, and
+    // that must leave both persistence and coordinator plans unassigned.
+    internal bool TryPublishOriginalStopTransition(byte[] before,Func<GmSessionRunRecord> beginStop,
+        Action<GmSessionRunRecord> admitPlan)
+    {
+        var prior=GmSessionRunRecordCodec.Decode(before);
+        if(prior.Disposition is not (GmSessionRunDisposition.Prepared or GmSessionRunDisposition.Running))
+            throw Invalid();
+        RequirePublicationAvailable();
+        try { RequirePublicationBeforeImage(before,tagInitialRead:true); }
+        catch(MainRecordOpenBusy) {return false;}
+        var after=beginStop();
+        if(after.Disposition is not (GmSessionRunDisposition.Stopping or GmSessionRunDisposition.Uncertain) ||
+            !GmSessionRunValidation.IdentityMatches(prior.Identity,after.Identity))throw Invalid();
+        _pending=MakePending(before,GmSessionRunRecordCodec.Encode(after));
+        admitPlan(after);
+        Execute();
+        return true;
+    }
+    private void RequirePublicationAvailable()
     {
         if(_pending!=null)throw Invalid();_guard.Validate();
-        var bytes=GmSessionRunRecordCodec.Encode(after);
+    }
+    private void RequirePublicationBeforeImage(byte[]? before,bool tagInitialRead)
+    {
         var actual=tagInitialRead?ReadWithTaggedFinalRecordOpen(_guard.Root):Read(_guard.Root);
         if(!Equal(actual,before))throw Invalid();
-        return new(before?.ToArray(),bytes,Path.Combine(DirectoryPath,"main-"+Guid.NewGuid().ToString("N")+".tmp"));
+    }
+    private Pending MakePending(byte[]? before,byte[] bytes) =>
+        new(before?.ToArray(),bytes,Path.Combine(DirectoryPath,"main-"+Guid.NewGuid().ToString("N")+".tmp"));
+    private Pending PlanPublication(byte[]? before,GmSessionRunRecord after,bool tagInitialRead)
+    {
+        RequirePublicationAvailable();
+        var bytes=GmSessionRunRecordCodec.Encode(after);
+        RequirePublicationBeforeImage(before,tagInitialRead);
+        return MakePending(before,bytes);
     }
     internal void Retry(){if(_pending==null)throw Invalid();Execute();}
     private void Execute()

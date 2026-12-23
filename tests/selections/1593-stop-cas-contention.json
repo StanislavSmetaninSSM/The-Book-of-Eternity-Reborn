@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-main-stop-cas-contention",
+      "reason": "Actual held Running record before first Stopping durable attempt, legacy/progress/cancel cases.",
+      "contracts": [
+        "Original peer premetadata cancellation leaves Running; exact original stop after release, no replay."
+      ]
+    },
+    {
+      "category": "gm-main-running-cas-contention",
+      "reason": "Independent original Prepared\u2192Running hold and eventual scoped terminal retirement.",
+      "contracts": [
+        "Same native owner renewed and released once; existing stop path preserves identity."
+      ]
+    },
+    {
+      "category": "gm-main-prepared-cas-contention",
+      "reason": "Shared zero-effect initial CAS comparison and original launch cleanup boundaries.",
+      "contracts": [
+        "No pending or plan on exact initial busy; late effects remain strict."
+      ]
+    }
+  ]
+}
