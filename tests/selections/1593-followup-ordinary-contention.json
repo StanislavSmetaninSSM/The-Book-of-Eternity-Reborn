@@ -78,6 +78,20 @@
       "contracts": [
         "Exact validated lifecycle then replacement write, no generation/authority relaxation."
       ]
+    },
+    {
+      "category": "gm-state-manager-story-turn-sharing",
+      "reason": "Actual StateManager original refresh returns turn 2 instead of 77 when either highest ordinary JSONL or JSON story is physically held.",
+      "contracts": [
+        "Wait for exact original constructor, retain previous aggregate during wait, one fresh correct max projection after release."
+      ]
+    },
+    {
+      "category": "save-state-story-turn-projection",
+      "reason": "Retain existing recursive scope, legacy JSON/BOM and JSONL streaming allocation proof under the original read-only stream.",
+      "contracts": [
+        "Fresh maximum projection retains same data and bounded allocation."
+      ]
     }
   ]
 }

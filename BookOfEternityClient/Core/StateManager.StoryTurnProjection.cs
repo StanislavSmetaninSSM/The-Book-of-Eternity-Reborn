@@ -9,9 +9,8 @@ public partial class StateManager
 {
     // A fresh scan on the caller's existing lease. Only storage for this
     // file's decoded chunks and the longest row is reused, never turn data.
-    private static async Task<int> ReadMaxTurnFromJsonLinesStoryAsync(string file)
+    private static async Task<int> ReadMaxTurnFromJsonLinesStoryAsync(StreamReader reader)
     {
-        using var reader = new StreamReader(file, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         var block = ArrayPool<char>.Shared.Rent(32 * 1024);
         var pending = ArrayPool<char>.Shared.Rent(4096);
         var utf8 = ArrayPool<byte>.Shared.Rent(4096);

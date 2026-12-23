@@ -1309,3 +1309,30 @@ change execution, publication, ownership or resource limits. No cache or
 new computation. Independent source review accepted this wording; close
 request uses the same gate without an optional cancellation callback.
 Managed native/Windows and gameplay acceptance separate.
+
+
+### WIP: ordinary StateManager turn projection, 2026-12-23
+Two actual original public RefreshGameStateAsync REDs against the exact
+dd21 assembly (PowerShell real StateManager and manager, not simulation):
+warm highest chapter 77, separate lower chapter 2; independent exact
+physical exclusive FileStream/flock holder on highest chapter. Both
+JSONL and JSON refresh returned success with turn 2 while holder held
+and all bytes unchanged; after release separate fresh refresh returned
+77. JSONL command result 0.153s / holder 0.409s; JSON 0.071s / holder
+0.254s; actual native guardian ECHILD, no emergency/failure/deadline.
+
+Use the state refresh's existing active canonical lease with the existing
+read-only ordinary stream (constructor wait and original completion/
+abandonment), once per selected chapter. Keep recursive JSON/JSONL
+discovery, existing typed turn parsers, BOM and bounded JSONL ArrayPool
+behavior; retain the old caller-bound/browser/worker/read-only and legacy recorder/recovery
+reader, which isn't qualified by these ordinary public cases. No new cache, no second
+open, no altered gameplay identity or generic read retry. The two tests
+hold the changed highest chapter through actual constructor contention,
+require previous aggregate intact while held, exact chapter bytes and
+correct updated max after release. Existing bounded-allocation/scope case
+must rerun. Initial review caught the caller-bound browser and read-only scope widening;
+opt-in now only from the public owned ordinary refresh, final generation
+check before CurrentState even if stories absent. Independent re-review accepted the narrowed scope. JSON fallback uses
+the same raw-path authority and BOM/UTF-8 semantics via StreamReader.
+Build and run pending.

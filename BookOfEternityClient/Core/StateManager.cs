@@ -145,7 +145,8 @@ public partial class StateManager
             {
                 _logger.LogDebug(ex, "Не удалось синхронизировать клиентские зеркала профилей перед refresh.");
             }
-            await RefreshGameStateCoreAsync(writeLease);
+            await RefreshGameStateCoreAsync(writeLease,
+                waitForOrdinaryStorySharing:writeLease.WorkerPurpose==null&&writeLease.BrowserLocalAccess==null&&!_fs.HasBrowserOriginalOperation);
         }
         catch (CoordinatedStatePublicationUncertainException failure)
         {
@@ -187,7 +188,7 @@ public partial class StateManager
     }
 
     private async Task RefreshGameStateCoreAsync(
-        FileSystemManager.CanonicalWriteLease writeLease)
+        FileSystemManager.CanonicalWriteLease writeLease,bool waitForOrdinaryStorySharing=false)
     {
         var state = new AggregatedGameState();
 
@@ -377,9 +378,10 @@ public partial class StateManager
                 state.SessionId = sid.GetString() ?? "";
         });
 
-        state.TurnNumber = await DetectCurrentSessionTurnNumberAsync();
+        state.TurnNumber = await DetectCurrentSessionTurnNumberAsync(writeLease,waitForOrdinaryStorySharing);
 
         state.LastUpdated = DateTime.UtcNow;
+        if(waitForOrdinaryStorySharing)_fs.VerifyCurrentSessionOperation(writeLease);
         CurrentState = state;
     }
 
@@ -403,7 +405,7 @@ public partial class StateManager
         }
     }
 
-    private async Task<int> DetectCurrentSessionTurnNumberAsync()
+    private async Task<int> DetectCurrentSessionTurnNumberAsync(FileSystemManager.CanonicalWriteLease writeLease,bool waitForOrdinaryStorySharing)
     {
         var storiesPath = _fs.ResolvePath("stories");
         if (!Directory.Exists(storiesPath))
@@ -421,9 +423,39 @@ public partial class StateManager
 
             try
             {
-                maxTurn = Math.Max(maxTurn, string.Equals(extension, ".jsonl", StringComparison.OrdinalIgnoreCase)
-                    ? await ReadMaxTurnFromJsonLinesStoryAsync(file)
-                    : await ReadMaxTurnFromJsonStoryAsync(file));
+                var relativePath=Path.GetRelativePath(_fs.GameSessionPath,file).Replace('\\','/');
+                var jsonLines=string.Equals(extension,".jsonl",StringComparison.OrdinalIgnoreCase);
+                if(waitForOrdinaryStorySharing&&_fs.UsesTrustedLocalWriter(writeLease,relativePath))
+                {
+                    // Existing original refresh lease, one read-only ordinary
+                    // stream; actual constructor sharing waits rather than
+                    // turning the highest chapter into a false missing turn.
+                    await using var opened=await _fs.OpenReadOnlyOrdinaryFileAsync(writeLease,relativePath);
+                    if(opened==null)continue;
+                    try
+                    {
+                        using var reader=new StreamReader(opened.Stream,Encoding.UTF8,
+                            detectEncodingFromByteOrderMarks:true,bufferSize:1024,leaveOpen:true);
+                        var fileTurn=jsonLines?await ReadMaxTurnFromJsonLinesStoryAsync(reader)
+                            :await ReadMaxTurnFromJsonStoryAsync(reader);
+                        opened.Complete();
+                        maxTurn=Math.Max(maxTurn,fileTurn);
+                    }
+                    catch
+                    {
+                        opened.Abandon();
+                        throw;
+                    }
+                }
+                else
+                {
+                    // Original caller-retained browser/worker/read-only or
+                    // legacy recovery routes retain their existing reader;
+                    // only the public owned ordinary refresh opted in.
+                    using var reader=new StreamReader(file,Encoding.UTF8,detectEncodingFromByteOrderMarks:true);
+                    maxTurn=Math.Max(maxTurn,jsonLines?await ReadMaxTurnFromJsonLinesStoryAsync(reader)
+                        :await ReadMaxTurnFromJsonStoryAsync(reader));
+                }
             }
             catch (JsonException ex)
             {
@@ -438,9 +470,9 @@ public partial class StateManager
         return maxTurn;
     }
 
-    private static async Task<int> ReadMaxTurnFromJsonStoryAsync(string file)
+    private static async Task<int> ReadMaxTurnFromJsonStoryAsync(StreamReader reader)
     {
-        var json = await File.ReadAllTextAsync(file);
+        var json = await reader.ReadToEndAsync();
         var root = JsonNode.Parse(json);
         var maxTurn = 0;
         if (root is JsonArray array)

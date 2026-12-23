@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-state-manager-story-turn-sharing",
+      "responsibility": "#1593 actual StateManager original refresh waits for held highest ordinary JSONL or JSON story rather than silently projecting lower current turn.",
+      "excludes": "Legacy transaction recorder/recovery, source mutation, new story parsing, browser-specific publication and Windows native qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/StateManager.cs",
+        "BookOfEternityClient/Core/StateManager.StoryTurnProjection.cs",
+        "BookOfEternityClient.Tests/GmStateManagerStoryTurnSharingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmStateManagerStoryTurnSharingTests.OriginalStateRefreshWaitsForHighestChapterWithoutProjectingFalseLowerTurn"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-original-helper-active-main-record",
       "responsibility": "#1593 original real native bridge Running record held after exact helper Ready; same original Active grant, one append and exact close after release, normal scoped stop.",
       "excludes": "No fake provider, no whole-game or Windows qualification, no broad metadata state change retry.",
