@@ -15,7 +15,8 @@ internal static partial class GmBridgeStatusSealScenario
     {
         var cancelling = mode == "terminal-main-status-initial-cancelled";
         var coldPrepared = mode == "terminal-main-status-initial-prepared";
-        var initial = mode == "terminal-main-status-initial-contention" || cancelling || coldPrepared;
+        var beforePreparedCas = mode == "terminal-main-prepared-cas-contention";
+        var initial = mode == "terminal-main-status-initial-contention" || cancelling || coldPrepared || beforePreparedCas;
         var evidence = new Dictionary<string, object?> { ["Mode"] = mode };
         var priorNonce = Environment.GetEnvironmentVariable(GmSessionRunCoordinator.StopDiagnosticNonceVariable);
         var nonce = Guid.NewGuid().ToString("N");
@@ -37,10 +38,44 @@ internal static partial class GmBridgeStatusSealScenario
             var files = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance);
             files.EnsureDirectoryStructure();
             var statusPath = files.ResolvePath("game_state/control/gm_bridge_status.json");
+            GmSessionRunRecord? priorStopped=null;byte[]? priorBytes=null;
+            var mainPath=Path.Combine(root,".boe_runtime/gm-runs/main.json");
+            if(beforePreparedCas)
+            {
+                string generation;
+                await using(var lease=await files.AcquireCanonicalWriteLeaseAsync())
+                    generation=files.GetOrCreateSessionGeneration(lease);
+                var identity=new GmSessionRunIdentity(files.BasePath,Guid.NewGuid().ToString("N"),generation,1,
+                    GmSessionRunBackend.LinuxSupervisor,Guid.NewGuid().ToString("N"),"fixture-boot");
+                priorStopped=new(1,identity,GmSessionRunDisposition.Stopped,
+                    new(identity,GmSessionRunStopKind.OwnedScopeEmpty,identity.BootId));
+                priorBytes=GmSessionRunRecordCodec.Encode(priorStopped);
+                Directory.CreateDirectory(Path.GetDirectoryName(mainPath)!);File.WriteAllBytes(mainPath,priorBytes);
+            }
             var armed = initial ? 1 : 0;
             host = new BridgeHost(launch.Scratch, "status-seal-" + Guid.NewGuid().ToString("N"));
             host.ConfigureNeutral(launch);
-            if(coldPrepared)
+            if(beforePreparedCas)
+            {
+                host.ObserveMainMetadata=stage=>
+                {
+                    if(stage!=MainRunIoStage.BeforePreparedCas || Interlocked.Exchange(ref armed,0)==0)return;
+                    held=new FileStream(mainPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                    try
+                    {
+                        using var probe=new FileStream(mainPath,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+                        throw new InvalidOperationException("Exact initial CAS constructor did not contend.");
+                    }
+                    catch(IOException error)when(FileSystemManager.IsSupportedConstructorSharingFailure(error)){ }
+                    entered.TrySetResult();
+                };
+                host.ObserveMainHeldRoot=pid=>
+                {
+                    if(Interlocked.Increment(ref nativeStarts)!=1)throw new IOException("CAS wait created a second native process.");
+                    preparedPid=pid;
+                };
+            }
+            else if(coldPrepared)
             {
                 host.ObserveMainHeldRoot=pid=>
                 {
@@ -84,7 +119,55 @@ internal static partial class GmBridgeStatusSealScenario
                 if (!ack.RootElement.GetProperty("ok").GetBoolean()) throw new IOException("Original status update refused.");
             }
             await entered.Task.WaitAsync(deadline.Token);
-            if (initial)
+            if(beforePreparedCas)
+            {
+                // Do not use an ordinary metadata reader while the original file
+                // is deliberately exclusive: the holder verifies its own bytes.
+                var available=false;
+                while(!available)
+                {
+                    deadline.Token.ThrowIfCancellationRequested();
+                    if(running.IsCompleted)throw new IOException("Host refused before initial CAS retry.");
+                    try
+                    {
+                        using var lifecycle=new FileStream(files.SessionLifecycleLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                        using var canonical=new FileStream(files.CanonicalWriteLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                        available=true;
+                    }
+                    catch(IOException error)when(FileSystemManager.IsSupportedConstructorSharingFailure(error))
+                    {await Task.Delay(10,deadline.Token);}
+                }
+                evidence["PhysicalScopesReleasedWhileWaiting"]=true;
+                await Task.Delay(500,deadline.Token);
+                held!.Position=0;
+                var unchanged=new byte[priorBytes!.Length];held.ReadExactly(unchanged);
+                if(!unchanged.AsSpan().SequenceEqual(priorBytes) || held.ReadByte()!=-1 ||
+                    Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(mainPath)!).Count()!=1 ||
+                    File.Exists(statusPath) || Volatile.Read(ref nativeStarts)!=0 || running.IsCompleted)
+                    throw new IOException("CAS wait advanced original Stopped before release.");
+                evidence["PriorStoppedRetainedBeforeRelease"]=true;
+                held.Dispose();held=null;
+                while(status==null)
+                {
+                    deadline.Token.ThrowIfCancellationRequested();
+                    if(running.IsCompleted)throw new IOException("Released original CAS failed before first publication.");
+                    status=await files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json",deadline.Token);
+                    if(status==null)await Task.Delay(10,deadline.Token);
+                }
+                if(BridgeTransportConnector.DecodeStatus(status).Kind!="linux-fifo-v1")
+                    throw new IOException("Released CAS did not publish genuine FIFO.");
+                original=GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!);
+                using var published=JsonDocument.Parse(status);
+                if(original.Disposition!=GmSessionRunDisposition.Running ||
+                    original.Identity.GenerationId!=priorStopped!.Identity.GenerationId ||
+                    original.Identity.RunId==priorStopped.Identity.RunId ||
+                    original.Identity.Epoch!=priorStopped.Identity.Epoch+1 ||
+                    Volatile.Read(ref nativeStarts)!=1 ||
+                    published.RootElement.GetProperty("shellPid").GetInt32()!=preparedPid)
+                    throw new IOException("Released CAS did not start exactly one next original native owner.");
+                evidence["ExactNextNativePublished"]=true;evidence["Original"]=original.Identity;
+            }
+            else if (initial)
             {
                 original = GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!);
                 evidence["Original"] = original.Identity;

@@ -529,18 +529,21 @@ internal sealed partial class BridgeHost : IDisposable
                 _terminalLaunchSize=configuration.Size;
                 _neutralFiles=new BookOfEternityClient.Core.FileSystemManager(_clientRoot,Microsoft.Extensions.Logging.Abstractions.NullLogger<BookOfEternityClient.Core.FileSystemManager>.Instance);
                 IOwnedTerminalSession session;
+                string? admittedConfigSource=null;
                 try {
                     _mainRun=await GmSessionRunCoordinator.OpenProductionAsync(_neutralFiles,ObserveMainMetadata,ObserveMainGuardContention,
                         stoppedPredecessor,onLaunchSharing,_cts.Token);
                     session=await _mainRun.LaunchProductionAsync(async lease=> {
-                        settings=await ReadAdmittedBridgeConfigAsync(_neutralFiles,lease);
+                        var admitted=await ReadAdmittedBridgeConfigAsync(_neutralFiles,lease);
+                        settings=admitted.Settings;admittedConfigSource=admitted.Source;
                         configuration=ProductionMainConfiguration.Resolve(settings,_sessionPath,new(columns,rows));
                         configuration=ConfigureDraftObservation(configuration,settings.GmCliInputProfile.Snapshot());
                         _terminalLaunchSize=configuration.Size;
                         settings.GmCliInputProfile=settings.GmCliInputProfile.Snapshot();
                         _productionConfig=settings;
                         return configuration;
-                    },_cts.Token,ObserveMainHeldRoot,expectedGeneration,onLaunchSharing);
+                    },_cts.Token,ObserveMainHeldRoot,expectedGeneration,onLaunchSharing,
+                        lease=>VerifyAdmittedBridgeConfigAsync(_neutralFiles,lease,admittedConfigSource));
                 }
                 catch(OwnedTerminalStartException ex) { AttachOwnedTerminalCore(ex.Owner,Console.OpenStandardOutput(),false);MarkTerminalUncertain();throw; }
                 catch { if(_mainRun?.RetainsAuthority==true)MarkTerminalUncertain();else {_mainRun=null;_productionConfig=null;}throw; }
@@ -1579,12 +1582,19 @@ internal sealed partial class BridgeHost : IDisposable
         catch { return new GameSettings(); }
     }
 
-    private static async Task<GameSettings> ReadAdmittedBridgeConfigAsync(FileSystemManager files,FileSystemManager.CanonicalWriteLease lease)
+    private static async Task<(GameSettings Settings,string? Source)> ReadAdmittedBridgeConfigAsync(
+        FileSystemManager files,FileSystemManager.CanonicalWriteLease lease)
     {
-        // Storage/refusal failures propagate. Only the existing JSON/default
-        // configuration decoding policy is shared with tentative preflight.
+        // Capture exactly the original source used to decode settings (including
+        // absence). No duplicate read on the ordinary launch path.
         var json=await files.ReadFileAsync(lease,"config.json");
-        return DecodeBridgeConfig(json);
+        return (DecodeBridgeConfig(json),json);
+    }
+    private static async Task VerifyAdmittedBridgeConfigAsync(FileSystemManager files,
+        FileSystemManager.CanonicalWriteLease lease,string? originalSource)
+    {
+        if(!string.Equals(await files.ReadFileAsync(lease,"config.json"),originalSource,StringComparison.Ordinal))
+            throw new InvalidDataException("Original launch configuration changed while Prepared metadata waited.");
     }
 
     private static GameSettings DecodeBridgeConfig(string? json)

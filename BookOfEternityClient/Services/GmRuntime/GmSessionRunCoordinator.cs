@@ -222,12 +222,13 @@ internal sealed partial class GmSessionRunCoordinator
     }
     internal Task<IOwnedTerminalSession> LaunchProductionAsync(
         Func<FileSystemManager.CanonicalWriteLease,Task<ProductionMainConfiguration>> admitConfiguration,
-        CancellationToken token,Action<int>? held=null,string? expectedGeneration=null,Func<Task>? onBoundLaunchSharing=null)
+        CancellationToken token,Action<int>? held=null,string? expectedGeneration=null,Func<Task>? onBoundLaunchSharing=null,
+        Func<FileSystemManager.CanonicalWriteLease,Task>? revalidateAdmittedConfiguration=null)
     {
         ProductionMainConfiguration? admitted=null;
         return LaunchAsync(id=>OwnedTerminalSessionFactory.PrepareProductionAsync(
             new(this,admitted??throw GmSessionRunPersistence.Invalid()),id,token,held),token,expectedGeneration,
-            async lease=>{admitted=await admitConfiguration(lease);},onBoundLaunchSharing);
+            async lease=>{admitted=await admitConfiguration(lease);},onBoundLaunchSharing,revalidateAdmittedConfiguration);
     }
     private void RequireProductionWorkerConjunction()
     {
@@ -240,11 +241,12 @@ internal sealed partial class GmSessionRunCoordinator
     internal Task<IOwnedTerminalSession> LaunchWindowsPreparedAsync(
         Func<string,Task<OwnedTerminalSessionFactory.PreparedTerminal>> prepare,
         CancellationToken token,string? expectedGeneration=null,Func<FileSystemManager.CanonicalWriteLease,Task>? admitConfiguration=null,
-        Func<Task>? onBoundLaunchSharing=null)
+        Func<Task>? onBoundLaunchSharing=null,Func<FileSystemManager.CanonicalWriteLease,Task>? revalidateAdmittedConfiguration=null)
     {
         if(!OperatingSystem.IsWindows() || _backend!=GmSessionRunBackend.WindowsJob || !_production || _windowsStartupObservation==null)
             throw GmSessionRunPersistence.Invalid();
-        return LaunchAsync(id=>{ValidateProductionPrepared();return prepare(id);},token,expectedGeneration,admitConfiguration,onBoundLaunchSharing);
+        return LaunchAsync(id=>{ValidateProductionPrepared();return prepare(id);},token,expectedGeneration,
+            admitConfiguration,onBoundLaunchSharing,revalidateAdmittedConfiguration);
     }
     internal void ValidateProductionPrepared()
     {
@@ -252,12 +254,25 @@ internal sealed partial class GmSessionRunCoordinator
         if(!_production || _retired || _closed || _uncertain || _released || _terminal!=null || _persistence.HasDebt || _record?.Disposition!=GmSessionRunDisposition.Prepared)throw GmSessionRunPersistence.Invalid();
     }
     private async Task<IOwnedTerminalSession> LaunchAsync(Func<string,Task<OwnedTerminalSessionFactory.PreparedTerminal>> prepare,CancellationToken token,string? expectedGeneration=null,Func<FileSystemManager.CanonicalWriteLease,Task>? beforePrepared=null,
-        Func<Task>? onBoundLaunchSharing=null)
+        Func<Task>? onBoundLaunchSharing=null,Func<FileSystemManager.CanonicalWriteLease,Task>? revalidateAdmittedConfiguration=null)
     {
         using var original=Enter(false);
         try
         {
-        await using var lifecycle=await (onBoundLaunchSharing==null?_files.AcquireSessionLifecycleLeaseAsync():
+        FileSystemManager.SessionLifecycleLease? launchLifecycle=null;
+        async ValueTask ReleaseLaunchLifecycleAsync()
+        {
+            var lease=launchLifecycle;launchLifecycle=null;
+            if(lease!=null)await lease.DisposeAsync();
+        }
+        try
+        {
+        GmSessionRunRecord? deferredPrepared=null;
+        // Waiting is legal only for a known existing Stopped before-image.
+        // A witnessed record after original absence is never initial absence.
+        var allowPreparedCasWait=_acknowledged!=null && onBoundLaunchSharing!=null &&
+            (beforePrepared==null || revalidateAdmittedConfiguration!=null);
+        launchLifecycle=await (onBoundLaunchSharing==null?_files.AcquireSessionLifecycleLeaseAsync():
             _files.AcquireBoundLaunchLifecycleLeaseAsync(onBoundLaunchSharing,token));
         {
         var lease=await (onBoundLaunchSharing==null?_files.AcquireCanonicalWriteLeaseAsync(cancellationToken:token):
@@ -279,12 +294,54 @@ internal sealed partial class GmSessionRunCoordinator
                 ? (_windowsStartupObservation??throw GmSessionRunPersistence.Invalid()).Value : ReadBootIdentity();
             var identity=new GmSessionRunIdentity(_files.BasePath,Guid.NewGuid().ToString("N"),generation,
                 _record==null?1:checked(_record.Identity.Epoch+1),_backend,Guid.NewGuid().ToString("N"),boot);
-            Publish(new(1,identity,GmSessionRunDisposition.Prepared,null));
-            BindStopDiagnosticIdentity(identity);
+            var next=new GmSessionRunRecord(1,identity,GmSessionRunDisposition.Prepared,null);
+            if(allowPreparedCasWait && !TryPublishPrepared(next))deferredPrepared=next;
+            else
+            {
+                if(!allowPreparedCasWait)Publish(next);
+                BindStopDiagnosticIdentity(identity);
+            }
         }
         catch(CoordinatedStatePublicationUncertainException failure){owningPublicationUncertainty=failure;throw;}
         finally{await CoordinatedStateWriteHelper.ReleaseOwnedLeaseAsync(_files,lease,false,owningPublicationUncertainty);}
         }
+            if(deferredPrepared!=null)
+            {
+                // The original recovery and configuration have already completed.
+                // Both original physical scopes must have released before a wait,
+                // and only the exact frozen Prepared plan can be admitted later.
+                // Keep the successful lifecycle lease through native release as
+                // in the original one-attempt launch.
+                while(true)
+                {
+                    await ReleaseLaunchLifecycleAsync();
+                    token.ThrowIfCancellationRequested();
+                    await onBoundLaunchSharing!();
+                    await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,token);
+                    launchLifecycle=await _files.AcquireBoundLaunchLifecycleLeaseAsync(onBoundLaunchSharing!,token);
+                    bool published;
+                    using(Enter(true))
+                    await using(var lease=await _files.AcquireBoundLaunchWriteLeaseAsync(
+                        CanonicalWritePurpose.MainMetadata,onBoundLaunchSharing!,token))
+                    {
+                        if(revalidateAdmittedConfiguration!=null)
+                        {
+                            RequireProductionWorkerConjunction();
+                            await revalidateAdmittedConfiguration(lease);
+                        }
+                        token.ThrowIfCancellationRequested();
+                        // The awaited configuration observation cannot make a
+                        // stale pre-Prepared generation or worker proof fresh.
+                        if(_files.ReadLocalGenerationSnapshotBelowWorkerFence(lease).Binding!=
+                            TrustedLocalGeneration.Existing(deferredPrepared.Identity.GenerationId))
+                            throw GmSessionRunPersistence.Invalid();
+                        RequireProductionWorkerConjunction();
+                        published=TryPublishPrepared(deferredPrepared);
+                        if(published)BindStopDiagnosticIdentity(deferredPrepared.Identity);
+                    }
+                    if(published)break;
+                }
+            }
             var prepared=await prepare(Identity.RunId);
             _terminal=prepared.Session;
             void RequireOriginalPreparedTerminal()
@@ -318,6 +375,8 @@ internal sealed partial class GmSessionRunCoordinator
             RequireProductionWorkerConjunction();
             await prepared.ReleaseAsync(token);lock(_sync)_released=true;return _terminal;
         }
+        finally{await ReleaseLaunchLifecycleAsync();}
+        }
         catch(OwnedTerminalStartException ex){_terminal=ex.Owner;NotifyUncertain();throw;}
         catch(Exception ex)
         {
@@ -348,6 +407,12 @@ internal sealed partial class GmSessionRunCoordinator
     {
         if(_planned!=null)throw GmSessionRunPersistence.Invalid();_planned=next;
         _persistence.Publish(_acknowledged,next);Acknowledge();
+    }
+    private bool TryPublishPrepared(GmSessionRunRecord next)
+    {
+        if(_planned!=null || _persistence.HasDebt)throw GmSessionRunPersistence.Invalid();
+        if(!_persistence.TryPublishPrepared(_acknowledged,next,()=>_planned=next))return false;
+        Acknowledge();return true;
     }
     private void Acknowledge(){_record=_planned??throw GmSessionRunPersistence.Invalid();_acknowledged=GmSessionRunRecordCodec.Encode(_record);_planned=null;}
     internal void NotifyUncertain(){lock(_sync){_uncertain=true;_closed=true;}}

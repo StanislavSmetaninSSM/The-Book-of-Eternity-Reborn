@@ -4,7 +4,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace BookOfEternityClient.Core;
 
-internal enum MainRunIoStage { NamespaceCreated, BeforeNamespaceParentFlush, Staged, FileFlushed, Renamed, DirectoryFlushed, Readback, WindowsFileAcknowledged }
+internal enum MainRunIoStage { NamespaceCreated, BeforeNamespaceParentFlush, Staged, FileFlushed, Renamed, DirectoryFlushed, Readback, WindowsFileAcknowledged, BeforePreparedCas }
 
 // One bounded schema1 metadata CAS, below canonical recovery. The original guard
 // lives outside the initialization namespace and is never released on metadata debt.
@@ -194,11 +194,32 @@ internal sealed class GmSessionRunPersistence
     }
     internal void Publish(byte[]? before,GmSessionRunRecord after)
     {
+        _pending=PlanPublication(before,after,tagInitialRead:false);
+        Execute();
+    }
+
+    // Only this original pre-Prepared CAS can report a zero-effect busy
+    // observation. No stage, _pending, _planned or publication callback
+    // exists before its initial exact record comparison succeeds.
+    internal bool TryPublishPrepared(byte[]? before,GmSessionRunRecord after,Action admitPlan)
+    {
+        if(before==null || after.Disposition!=GmSessionRunDisposition.Prepared)throw Invalid();
+        _observe?.Invoke(MainRunIoStage.BeforePreparedCas);
+        Pending plan;
+        try { plan=PlanPublication(before,after,tagInitialRead:true); }
+        catch(MainRecordOpenBusy) { return false; }
+        _pending=plan;
+        admitPlan();
+        Execute(); // second read and all later effects retain strict/debt semantics
+        return true;
+    }
+    private Pending PlanPublication(byte[]? before,GmSessionRunRecord after,bool tagInitialRead)
+    {
         if(_pending!=null)throw Invalid();_guard.Validate();
         var bytes=GmSessionRunRecordCodec.Encode(after);
-        var actual=Read(_guard.Root);if(!Equal(actual,before))throw Invalid();
-        _pending=new(before?.ToArray(),bytes,Path.Combine(DirectoryPath,"main-"+Guid.NewGuid().ToString("N")+".tmp"));
-        Execute();
+        var actual=tagInitialRead?ReadWithTaggedFinalRecordOpen(_guard.Root):Read(_guard.Root);
+        if(!Equal(actual,before))throw Invalid();
+        return new(before?.ToArray(),bytes,Path.Combine(DirectoryPath,"main-"+Guid.NewGuid().ToString("N")+".tmp"));
     }
     internal void Retry(){if(_pending==null)throw Invalid();Execute();}
     private void Execute()

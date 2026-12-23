@@ -153,6 +153,114 @@ public sealed class GmMainRunFenceTests : IDisposable
         using var later=await GmMainOwnerGuard.AcquireAsync(_files.BasePath);
         if(scenario!="cold-main-disappear")Assert.Equal(before,File.ReadAllBytes(RecordPath));
     }
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("generation-changed")]
+    [InlineData("configuration-changed")]
+    [InlineData("generation-during-config")]
+    public async Task PreparedCasWaitsWithoutBorrowedPhysicalScopes(string boundary)
+    {
+        if(!OperatingSystem.IsLinux())return;
+        string generation;
+        await using(var lease=await _files.AcquireCanonicalWriteLeaseAsync())
+            generation=_files.GetOrCreateSessionGeneration(lease);
+        var original=Write(GmSessionRunDisposition.Stopped);
+        var before=File.ReadAllBytes(RecordPath);
+        var generationBefore=File.ReadAllBytes(_files.SessionGenerationPath);
+        var configPath=_files.ResolvePath("config.json");
+        File.WriteAllText(configPath,"{}");
+        var withConfig=boundary is "configuration-changed" or "generation-during-config";
+        void ReplaceGeneration()
+        {
+            var replacement=System.Text.Json.Nodes.JsonNode.Parse(generationBefore)!;
+            replacement["generationId"]=Guid.NewGuid().ToString("N");
+            File.WriteAllText(_files.SessionGenerationPath,replacement.ToJsonString());
+        }
+        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var waiting=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var continueAfterWitness=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var admissions=0;var verifications=0;
+        string? configSource=null;
+        Func<Task> onWait=async()=>
+        {
+            waiting.TrySetResult();
+            await continueAfterWitness.Task.WaitAsync(deadline.Token);
+        };
+        var owner=withConfig
+            ? await GmSessionRunCoordinator.OpenProductionAsync(_files,onBoundLaunchSharing:onWait,token:deadline.Token)
+            : await GmSessionRunCoordinator.OpenNeutralAsync(_files,onBoundLaunchSharing:onWait,token:deadline.Token);
+        using var held=new FileStream(RecordPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+        var sharing=Assert.ThrowsAny<IOException>(()=>
+        {
+            using var probe=new FileStream(RecordPath,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+        });
+        Assert.True(FileSystemManager.IsSupportedConstructorSharingFailure(sharing));
+        var launching=withConfig
+            ? owner.LaunchProductionAsync(async lease=>
+            {
+                admissions++;
+                configSource=await _files.ReadFileAsync(lease,"config.json");
+                // The negative case must never reach native preparation.
+                return new ProductionMainConfiguration("unused","unused","unused",_root,new(80,25));
+            },deadline.Token,expectedGeneration:generation,onBoundLaunchSharing:onWait,
+            revalidateAdmittedConfiguration:async lease=>
+            {
+                verifications++;
+                if(!string.Equals(configSource,await _files.ReadFileAsync(lease,"config.json"),StringComparison.Ordinal))
+                    throw new InvalidDataException("Original config changed.");
+                if(boundary=="generation-during-config")ReplaceGeneration();
+            })
+            : owner.LaunchNeutralAsync(null!,deadline.Token,expectedGeneration:generation,onBoundLaunchSharing:onWait);
+        try
+        {
+            await Task.WhenAny(waiting.Task,launching).WaitAsync(deadline.Token);
+            Assert.True(waiting.Task.IsCompletedSuccessfully);
+            Assert.False(launching.IsCompleted);
+            Assert.True(owner.RetainsAuthority);
+            Assert.False(owner.IsUncertain);
+            Assert.False(owner.HasMetadataDebt);
+            Assert.Equal(original,owner.Record);
+            Assert.Single(Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(RecordPath)!));
+            held.Position=0;
+            var still=new byte[before.Length];held.ReadExactly(still);
+            Assert.Equal(before,still);
+            // Independent physical handles, while the original Main remains
+            // retained. The onWait latch cannot run with either scope held.
+            using(var lifecycle=new FileStream(_files.SessionLifecycleLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+            using(var canonical=new FileStream(_files.CanonicalWriteLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None)) { }
+            if(boundary=="cancel")
+            {
+                deadline.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>launching);
+            }
+            else
+            {
+                if(boundary=="configuration-changed")File.WriteAllText(configPath,"{\"Language\":\"changed\"}");
+                else if(boundary=="generation-changed")ReplaceGeneration();
+                held.Dispose();continueAfterWitness.TrySetResult();
+                var error=await Record.ExceptionAsync(()=>launching);
+                Assert.NotNull(error);
+                if(boundary=="configuration-changed")Assert.IsType<InvalidDataException>(error);
+                else Assert.IsAssignableFrom<IOException>(error);
+                Assert.Equal(withConfig?1:0,admissions);
+                Assert.Equal(withConfig?1:0,verifications);
+            }
+            Assert.False(owner.RetainsAuthority);
+            Assert.False(owner.IsUncertain);
+            Assert.False(owner.HasMetadataDebt);
+            Assert.Null(_files.CanonicalRootAuthorityIdentity.MainCoordinator);
+            held.Dispose();
+            Assert.Equal(before,File.ReadAllBytes(RecordPath));
+            Assert.Single(Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(RecordPath)!));
+            using var next=await GmMainOwnerGuard.AcquireAsync(_files.BasePath);
+        }
+        finally
+        {
+            deadline.Cancel();continueAfterWitness.TrySetResult();held.Dispose();
+            try{await launching.WaitAsync(TimeSpan.FromSeconds(5));}catch(Exception){/* original assertion retains the failure */}
+        }
+    }
+
     private async Task AssertExactMainRead(bool cancel)
     {
         if(!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())return;

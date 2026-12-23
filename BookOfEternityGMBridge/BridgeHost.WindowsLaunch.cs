@@ -22,6 +22,7 @@ internal sealed partial class BridgeHost
         var observation=await ReadStartupObservationAsync();
         _neutralFiles=new FileSystemManager(_clientRoot,NullLogger<FileSystemManager>.Instance);
         IOwnedTerminalSession session;
+        string? admittedConfigSource=null;
         try {
             _mainRun=await GmSessionRunCoordinator.OpenWindowsProductionAsync(_neutralFiles,observation,ObserveMainMetadata,
                 stoppedPredecessor,onLaunchSharing,_cts.Token);
@@ -33,11 +34,12 @@ internal sealed partial class BridgeHost
                     return Task.CompletedTask;
                 }));
             },_cts.Token,expectedGeneration,async lease=> {
-                config=await ReadAdmittedBridgeConfigAsync(_neutralFiles,lease);
+                var admitted=await ReadAdmittedBridgeConfigAsync(_neutralFiles,lease);
+                config=admitted.Settings;admittedConfigSource=admitted.Source;
                 workingDirectory=ResolveGmBridgeShellWorkingDirectory(config.GmBridgeShellWorkingDirectory);
                 config.GmCliInputProfile=config.GmCliInputProfile.Snapshot();
                 _windowsProductionConfig=config;
-            },onLaunchSharing);
+            },onLaunchSharing,lease=>VerifyAdmittedBridgeConfigAsync(_neutralFiles,lease,admittedConfigSource));
         }
         catch(OwnedTerminalStartException failure) {
             AttachOwnedTerminalCore(failure.Owner,Console.OpenStandardOutput(),false);

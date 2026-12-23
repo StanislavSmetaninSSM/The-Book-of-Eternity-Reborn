@@ -349,3 +349,56 @@ zero-effect read, unwind physical scopes before waiting and preserve the
 exact original before-image/generation/owner. Frozen publication debt,
 second Read in Execute, rename/readback, native held Running transition and
 stop/settled publication remain separate causal cuts; no blind replay.
+
+
+### Initial Prepared CAS contention (23 December, WIP)
+
+The reproduced pre-Prepared CAS failure above is now addressed separately.
+Initial tagged final-record constructor contention returns a zero-effect
+deferral before setting the pending persistence plan or coordinator planned
+record. This is opt-in only for a known original Stopped before-image; an
+unexpected record after original absence remains strict. The ordinary strict API
+continues to reject invalid preimages; all post-plan Execute/Retry and later
+transition failures retain their existing semantics.
+
+A first attempt completes the normal lifecycle/canonical recovery and config
+admission exactly once. It freezes the original Prepared identity. If the initial
+CAS is busy both physical scopes release successfully before any wait callback.
+After each wait, reacquire the original lifecycle and metadata-only canonical
+scope; never rerun recovery, config preparation or generation creation.
+Require fresh exact generation, original Main CAS preimage and worker conjunction,
+including generation and worker checks after any awaited configuration check.
+For production, Linux and Windows host callbacks retain the actual config text
+(or absence) from original admission, compare fresh under the metadata lease
+only after a deferral, and refuse any changed source without preparing a child.
+No added normal-path config read. The successful lifecycle scope remains held
+through native Prepared/Running/release as in the original launch; cancellation,
+invalid generation/config, and physical scope disposal failures do not advance
+the original plan. No cache beyond frozen per-start input; metadata and generation
+reads are small and authority-sensitive, not reusable. A later second CAS read,
+pending stage/rename/readback, and Running/Stopping/Stopped are explicitly not
+addressed by this deferral.
+
+New typed Linux cancellation/generation/config cases witness exact constructor
+sharing, original Stopped bytes/no stage/no uncertainty, and independently open
+both physical lock handles before releasing the holder; real Linux guardian
+mode also checks a single actual next native owner/epoch/generation/status and
+normal original shutdown after release. New selection 1593-prepared-cas-contention
+includes its narrowly scoped category, original held Ready/native-release and
+main-run-fence neighbors. Compilation, fresh native execution, independent
+review and live long-history run are pending. Windows code is covered by
+source design only until real Windows execution, not claimed accepted.
+
+Exact predecessor ff4266b3 verification: 0 compiler errors, 87 warnings;
+official two-category selection 27/27 passed, both descriptors complete,
+no duplicate test IDs, owned cleanup complete. Three additional direct
+cold-open probes (release, cancellation, complete namespace disappearance)
+passed against exact ff4266 binary. These results qualify that earlier
+bounded cold-initial/Load block, not this newly edited Prepared CAS block.
+The existing cold-start fixture at the native Prepared→Running cut also
+revealed a separate held-record symptom: exact errno 11 with one live
+prepared PID, first-status task completed without publishing, after holder
+release the persisted identity remained Prepared and logical cleanup refused.
+The guardian reaped the isolated tree without emergency or deadline. Exact
+initial fault capture is a separate follow-up; no fix or successful logical
+stop is claimed for that native cut here.

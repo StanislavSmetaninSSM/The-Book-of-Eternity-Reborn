@@ -511,6 +511,17 @@
       "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.ReadyCancellationCoordinationTests.OriginalReadinessCancellationRetainsCallerFailureAndExactReceipt"]}]
     },
     {
+      "id": "gm-main-prepared-cas-contention",
+      "responsibility": "#1593 initial Prepared CAS only: exact held Main record, release physical scopes, original identity/config/generation refusal and real single native start.",
+      "excludes": "No retry of staged/renamed debt, later Running/Stopping/Stopped publication, real game, Windows native qualification, or broad relay acceptance.",
+      "changeHints": ["BookOfEternityClient/Core/GmSessionRunPersistence.cs", "BookOfEternityClient/Services/GmRuntime/GmSessionRunCoordinator.cs", "BookOfEternityClient.TestSupport/GmBridgeStatusSealScenario.cs"],
+      "related": [{"id": "gm-main-held-ready-fifo", "when": "Change also touches the original prepared native release, held lease or lifecycle retirement."}],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmMainRunFenceTests.PreparedCasWaitsWithoutBorrowedPhysicalScopes", "BookOfEternityClient.Tests.GmHeldReadyDiagnosticTests.InitialStoppedRecordCasHold_ReleasesScopesBeforeSingleNativeLaunch"]}]
+    },
+    {
       "id": "gm-main-held-ready-fifo",
       "responsibility": "#1589 combined genuine held canonical lease, actual original readiness cancellation and status deferral: dual-event release, newest snapshot publication and full owned shutdown; not historical game causality.",
       "excludes": "No game acceptance, timeout changes, retries or authority changes; unproved acquisition ordering fails rather than qualifying a leak.",
