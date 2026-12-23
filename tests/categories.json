@@ -2,6 +2,56 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "pending-snapshot-qte-mutation-descriptor-move-windows",
+      "responsibility": "Spec5 existing writer versus borrowed proof at actual Windows-only descriptor-bound create-only move both before and after boundary.",
+      "excludes": "Linux unsupported refusal, simulated platform capability, gameplay or broad storage qualification.",
+      "changeHints": [
+        "BookOfEternityClient.Tests/PendingSnapshotValidationScopeTests.BorrowedMutation.cs",
+        "BookOfEternityClient/Core/FileSystemManager.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "windows-latest"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.PendingSnapshotValidationScopeTests.DescriptorBoundMove_ExistingWriterRefusesProof"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pending-snapshot-qte-mutation-descriptor-move-linux-refusal",
+      "responsibility": "Spec5 Linux descriptor-bound create-only move unsupported before mutation boundary; exact staging and destination absence preserved, mutation reservation released and original lease remains active for proof.",
+      "excludes": "Successful descriptor-bound move, Windows native qualification, broad storage or gameplay.",
+      "changeHints": [
+        "BookOfEternityClient.Tests/PendingSnapshotValidationScopeTests.BorrowedMutation.cs",
+        "BookOfEternityClient/Core/FileSystemManager.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.PendingSnapshotValidationScopeTests.DescriptorBoundMove_UnsupportedLinuxRefusesBeforeEffects"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-state-manager-story-turn-sharing",
       "responsibility": "#1593 actual StateManager original refresh waits for held highest ordinary JSONL or JSON story rather than silently projecting lower current turn.",
       "excludes": "Legacy transaction recorder/recovery, source mutation, new story parsing, browser-specific publication and Windows native qualification.",
@@ -23958,8 +24008,8 @@
     },
     {
       "id": "pending-snapshot-qte-mutation",
-      "responsibility": "Spec5 shared reservation versus actual same-lease in-flight mutation, recovery, pruning and publication with both ordering directions.",
-      "excludes": "No broad storage suite, gameplay, native qualification or forced platform capabilities.",
+      "responsibility": "Spec5 shared reservation versus actual same-lease in-flight mutation, recovery, pruning and ordinary publication with both ordering directions.",
+      "excludes": "Descriptor-bound successful move is Windows-only and separately selected; no broad storage suite, gameplay, native qualification or forced platform capabilities.",
       "changeHints": [
         "BookOfEternityClient/Core/FileSystemManager.cs",
         "BookOfEternityClient/Core/FileSystemManager.TrustedLocalStorage.cs"

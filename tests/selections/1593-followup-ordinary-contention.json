@@ -92,6 +92,13 @@
       "contracts": [
         "Fresh maximum projection retains same data and bounded allocation."
       ]
+    },
+    {
+      "category": "pending-snapshot-qte-mutation-descriptor-move-linux-refusal",
+      "reason": "Two actual Linux writer-pause fixture failures are before effects at the existing Windows-only descriptor-bound backend guard.",
+      "contracts": [
+        "No Linux successful move is claimed, no forced capability; strict refusal preserves staging, absence and later original borrowed proof."
+      ]
     }
   ]
 }

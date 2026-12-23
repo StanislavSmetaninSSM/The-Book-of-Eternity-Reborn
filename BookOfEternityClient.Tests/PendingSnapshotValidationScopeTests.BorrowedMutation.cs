@@ -28,7 +28,6 @@ public sealed partial class PendingSnapshotValidationScopeTests
     [InlineData("coordinated", false)] [InlineData("coordinated", true)]
     [InlineData("image", false)] [InlineData("image", true)]
     [InlineData("directory", false)] [InlineData("directory", true)]
-    [InlineData("move", false)] [InlineData("move", true)]
     public async Task BorrowedMutation_ExistingWriterRefusesProof(string operation, bool afterBoundary)
     {
         using var fixture = new Fixture();
@@ -63,6 +62,41 @@ public sealed partial class PendingSnapshotValidationScopeTests
         }
         Assert.True(lease.IsActive);
         await fixture.RunBorrowedAsync(lease, () => Task.FromResult(new List<ValidationIssue>()));
+    }
+
+    // The descriptor-bound create-only move backend is Windows-only.
+    // Keep both original successful writer/pause rows under their actual
+    // Windows category, not as silent Linux passes or simulated support.
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public Task DescriptorBoundMove_ExistingWriterRefusesProof(bool afterBoundary)
+    {
+        Assert.True(OperatingSystem.IsWindows(),"The descriptor-bound publication case requires native Windows.");
+        return BorrowedMutation_ExistingWriterRefusesProof("move",afterBoundary);
+    }
+
+    [Fact]
+    public async Task DescriptorBoundMove_UnsupportedLinuxRefusesBeforeEffects()
+    {
+        Assert.True(OperatingSystem.IsLinux(),"This is the real unsupported Linux path.");
+        using var fixture=new Fixture();
+        await fixture.PrepareAsync(false);
+        await using var lease=await fixture.Files.AcquireCanonicalWriteLeaseAsync();
+        var staged=Path.Combine(fixture.Files.RuntimeRootPath,"save-staging","borrowed.bin");
+        var destination=fixture.Files.ResolvePath("game_state/world/moved.json");
+        var boundaryReached=false;
+        fixture.BeforeMutation=_=>{boundaryReached=true;return Task.CompletedTask;};
+        fixture.AfterMutation=_=>{boundaryReached=true;return Task.CompletedTask;};
+        try
+        {
+            await Assert.ThrowsAsync<PlatformNotSupportedException>(()=>RunBorrowedWriterAsync(fixture,lease,"move"));
+            Assert.False(boundaryReached);
+            Assert.False(File.Exists(destination));
+            Assert.Equal(Encoding.UTF8.GetBytes("{\"value\":2}"),File.ReadAllBytes(staged));
+        }
+        finally { fixture.BeforeMutation=fixture.AfterMutation=null; }
+        Assert.True(lease.IsActive);
+        await fixture.RunBorrowedAsync(lease,()=>Task.FromResult(new List<ValidationIssue>()));
     }
 
     /// <summary>

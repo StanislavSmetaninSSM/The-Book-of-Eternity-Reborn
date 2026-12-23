@@ -1336,3 +1336,25 @@ opt-in now only from the public owned ordinary refresh, final generation
 check before CurrentState even if stories absent. Independent re-review accepted the narrowed scope. JSON fallback uses
 the same raw-path authority and BOM/UTF-8 semantics via StreamReader.
 Build and run pending.
+
+
+### Test platform boundary, 2026-12-23
+Exact preceding 304d Unit build passed (0 errors, 89 warnings, 12m47s).
+Official A 16/16 PASS (cold journal6, story/image2, original commands
+including explicit close5, byte CAS3) runner 194.489s, complete/no duplicate,
+run 20261223-083037-262-302-424a89dfa18e4e70bdc7f0b50d37c7fe.
+B Main fence65/65 and retained ordinary Main6/6 PASS; QTE mutation24/26,
+two actual move rows refused at existing SupportsDescriptorBoundCreateOnlyPublication
+before actual writer boundary on Linux. The guard is intentionally Windows-only;
+this is not a new contention failure or qualification. B runner 127.059s.
+C ordinary consumer6/6 and namespace5/5 PASS (corrected StateManager fixture),
+11 total, runner94.816s. No skips, duplicates, cleanup failures in these runs.
+
+Keep the original two successful descriptor-bound writer pause rows under
+an explicit native Windows category; do not make them Linux no-op passes,
+force unsupported capability or alter production. Retain existing QTE
+supported rows; one separate Linux refusal test requires exact staging,
+no destination/no writer boundary, and same-lease later borrowed proof.
+Neither the new Linux refusal nor Windows success has yet executed;
+Windows remains unqualified. No new cache, no expensive independent work
+duplicated; same existing writer test body reused. Independent source review accepted the split and exact staging byte assertion.
