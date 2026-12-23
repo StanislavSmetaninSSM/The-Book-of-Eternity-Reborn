@@ -67,8 +67,8 @@ function Read-GmOperationReply {
         if ((Test-GmPreAdmissionWaitProgress $reply) -and $Context.sequence -eq 0 -and
             $Context.PSObject.Properties['lastAction'] -and $Context.lastAction -cin @('helper-ready','idle-observe')) { continue }
         if ((Test-GmCurrentGenerationWaitProgress $reply) -and $Context.sequence -eq 0 -and
-            $Context.PSObject.Properties['lastAction'] -and $Context.lastAction -ceq 'helper-ready') {
-            Write-GmOperationDiagnostic 'current-generation-wait' $null $Context
+            $Context.PSObject.Properties['lastAction'] -and $Context.lastAction -cin @('helper-ready','idle-observe')) {
+            Write-GmOperationDiagnostic $(if($Context.lastAction -ceq 'idle-observe'){'idle-original-record-wait'}else{'current-generation-wait'}) $null $Context
             continue
         }
         return $reply

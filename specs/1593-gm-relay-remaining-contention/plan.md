@@ -1675,3 +1675,78 @@ settlement; native guardian ECHILD, exit0, no failures/deadline/emergency.
 No test oracle changed. Existing held-ready FIFO 2/2, native Main 6/6,
 selected pending 7/7 passed; all cleanup complete. Unit build 0 errors.
 This is bounded Linux causal qualification, not proof of live delivery.
+
+## Live delivery succeeded; exact post-Active observation race (open)
+
+At 928f991 the third actual isolated Linux console relay run published
+the real turn request, observed pending, dispatched the original prompt,
+and one authored GM response executed exactly once, child exit0 / I/O
+drained. Player-facing narrative was accepted: the original 152,048,332
+history bytes matched their SHA-256, exactly one 1,488-byte row was
+appended, resulting 152,049,820 bytes matched the unique autosave member.
+Canonical Guardian journal, chronicle and progression were materialized.
+Cold independent real console Load of the produced archive restored the
+exact history hash and soul/realm and returned player control. The
+automated foreground shutdown observation was not fully qualified:
+the initial live fixture required a fresh player prompt within ten
+seconds of story append, before the actual autosave finished about 22s
+later; prompt appeared in the real transcript. Independent cold-load
+fixture had actual ANSI menu-exit observation errors after successful
+Load. Do not label the original driver success or foreground EOF.
+Both game bridge and daemon stopped normally; raw diagnostic retention
+is external to Git. Sender did not replay or invoke an external API.
+
+One actual recovered daemon error happened during the precise 3s
+original main.json hold. Active original pin appeared at 21:17:24.161;
+the idle observer then failed IOException / ReadBounded at
+21:17:24.310, while the original holder released at 21:17:27.134.
+This was before actual request publication, not the cancellation
+cleanup. The daemon later handled the turn once. Preserve this as
+a real post-Active optional read contention gap, not a claim of full
+race freedom. Add a deterministic actual native control after the
+physical canonical open under idle observation, holding exactly the
+existing Main record, with exact signed record/fixture pending bytes
+and a fresh observation after release. Expected benign typed original
+deferral and close, not unconfirmed transport loss. Test-only RED first.
+
+Native causal RED reproduced on exact previous production: after the
+real canonical constructor, independent FileShare.None proved the
+exact Main record blocked. Actual idle original operation failed
+IOException from GmSessionRunPersistence.ReadBounded via
+GmMainOperationClient.Validate. Both original record/pending bytes
+preserved and native original Stopped/endpoint removal established;
+guardian ECHILD/no emergency/timeout/failures, driver1 due causal RED.
+The fresh Unit build succeeded (0 errors/89 warnings). No speculative
+causal attribution to all previous errors.
+
+The candidate uses the existing per-flow participating Main record
+wait for the fixed read-only idle observer, on its own original Active
+grant. Exact supported tagged final-record constructor sharing waits
+and revalidates the same original pin/guard; no observation or recovery
+is replayed, and no broad IOException is suppressed. Actual launcher
+accepts the existing exact sequence-zero current-generation-wait DATA
+progress from idle-observe as well as helper-ready; final reply remains
+once. Existing pre-effect typed deferrals, malformed or missing record,
+unconfirmed caller, and earlier no-IPC cancellation semantics remain.
+Test expectation is stricter: actual observer waits until holder releases,
+then returns one exact pending observation and confirmed Completed
+original close, preserves bytes, and a distinct fresh observation under
+the same owner also succeeds. This is actual native verification pending.
+
+Current native wait control PASS 1/1: actual physical Main hold
+established after real canonical open; observer returned only after
+release, emitted three exact sequence-zero original wait progress
+frames, preserved record and pending bytes, returned exact original
+pending key and Completed close, then a distinct fresh pin under the
+same original owner returned the same key and Completed close.
+Original terminal Stopped, endpoint removed; native guardian ECHILD,
+driver0 and no failure/emergency/deadline. Independent existing
+neighbors idle heartbeat 9/9 (including actual PowerShell subprocess
+progress frame and wrong-action/sequence controls), terminal progress
+18/18, selected pending 7/7, held-ready FIFO 2/2, native Main 6/6,
+steady status 1/1. Total 44 current category-case executions, complete
+owned cleanup. Unit build succeeded (0 errors/89 warnings).
+Previously failing actual RED retained and not reclassified as pass.
+Next: fresh real live turn with bounded fixture autosave/prompt observer,
+exact independent accepted row/Load and normal foreground shutdown,
+then repeat broader contention audit. No main merge.

@@ -14,6 +14,7 @@ public sealed class GmDaemonIdleHeartbeatTests
     [InlineData("receipt")]
     [InlineData("held-active-status")]
     [InlineData("active-status-prebody-deferral")]
+    [InlineData("idle-record-wait-progress")]
     public async Task GuardedIdleObservationPreservesStatusAndOriginalFailure(string scenario)
     {
         if (scenario == "held-active-status" && !OperatingSystem.IsLinux()) return;

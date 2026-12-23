@@ -14,6 +14,20 @@ internal static partial class GmMainParticipatingControl
         if (!OperatingSystem.IsLinux())
             throw new PlatformNotSupportedException();
 
+        // The fixed observer is also an original participating caller.
+        // Once its own Active grant exists, a supported exact Main record
+        // constructor hold must not turn into an unknown lost reply. Reuse
+        // the existing per-flow retained record wait; it rechecks the same
+        // original owner on every retry and never repeats observation DATA
+        // or a recovery operation. Only the actual launcher needs pulses.
+        using var recordWaitScope=files.BeginParticipatingRecordWaitScope();
+        var pulse=onPreSendWait==null?null:MainOperationReader.CreateCurrentGenerationWaitPulse(output);
+        recordWaitScope.Current=new FileSystemManager.ParticipatingRecordWait(
+            ()=>{
+                try{pulse?.Invoke().GetAwaiter().GetResult();}
+                catch(Exception failure) when(failure is IOException or OperationCanceledException or ObjectDisposedException)
+                {throw new InvalidDataException("Original idle record wait lost its reply caller.",failure);}
+            },static()=>{});
         IdleObservation? observation = null;
         var outcome = MainOperationOutcome.Failed;
         bool remote, closeObserved;

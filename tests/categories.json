@@ -33786,6 +33786,24 @@
       ]
     },
     {
+      "id": "gm-daemon-idle-active-record",
+      "responsibility": "#1593 genuine original native Main grant, after physical canonical constructor exact Main record held, original idle observation waits and returns exact pending data after release, then fresh repeat from same owner.",
+      "excludes": "No gameplay, production wait of sent commands, Windows or full relay qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/GmRuntime/GmMainParticipatingControl.Idle.cs",
+        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.IdleActiveRecord.cs"
+      ],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {"project": "unit", "tests": [
+          "BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_IdleObservationWaitsOriginalMainRecordHoldAfterActive"
+        ]}
+      ]
+    },
+    {
       "id": "gm-bridge-steady-status-contention",
       "responsibility": "Actual native original Ready status remains fresh without redundant canonical writes for every unchanged periodic observation.",
       "excludes": "Not live gameplay, provider, command retry, cache authority, Windows or a proof of foreground latency improvement.",

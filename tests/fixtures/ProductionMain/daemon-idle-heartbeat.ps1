@@ -5,6 +5,40 @@ $t=$null;$e=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile(
     (Join-Path $RepoRoot 'BookOfEternityClient/game_master_daemon.ps1'),[ref]$t,[ref]$e)
 if($e.Count){throw $e[0]}
+if ($Scenario -ceq 'idle-record-wait-progress') {
+    # The real consumer reader sees actual stdout frames, not a mocked return.
+    # Only exact sequence-zero progress on the original idle-observe reader
+    # extends the per-frame observation; malformed data remains ordinary reply.
+    function Invoke-IdleRecordWaitFrames {
+        param([string]$Progress,[string]$LastAction)
+        $start=[Diagnostics.ProcessStartInfo]::new('pwsh')
+        $start.UseShellExecute=$false
+        $start.RedirectStandardOutput=$true
+        $start.RedirectStandardError=$true
+        $command='[Console]::WriteLine(''' + $Progress + '''); [Console]::WriteLine(''{"ok":true,"state":"idle-observed"}'')'
+        foreach($arg in @('-NoProfile','-Command',$command)){[void]$start.ArgumentList.Add($arg)}
+        $process=[Diagnostics.Process]::Start($start)
+        $context=[pscustomobject]@{process=$process;pendingRead=$null;sequence=0L;lastAction=$LastAction;lost=$false}
+        try {
+            $reply=Read-GmOperationReply $context
+            if(!$process.WaitForExit(5000)){throw 'Owned stdout fixture did not exit.'}
+            if($process.ExitCode -ne 0){throw 'Owned stdout fixture failed.'}
+            return $reply
+        } finally {
+            if(!$process.HasExited){$process.Kill();$process.WaitForExit()}
+            $process.Dispose()
+        }
+    }
+    $exact='{"sequence":0,"state":"current-generation-wait"}'
+    if ((Invoke-IdleRecordWaitFrames $exact 'idle-observe').state -cne 'idle-observed') {
+        throw 'An exact original idle wait frame hid its terminal observation.'
+    }
+    if ((Invoke-IdleRecordWaitFrames '{"sequence":1,"state":"current-generation-wait"}' 'idle-observe').state -cne 'current-generation-wait' -or
+        (Invoke-IdleRecordWaitFrames $exact 'close').state -cne 'current-generation-wait') {
+        throw 'Unrelated or malformed frame was accepted as idle wait progress.'
+    }
+    exit 0
+}
 if ($Scenario -ceq 'active-status-prebody-deferral') {
     . (Join-Path $RepoRoot 'BookOfEternityClient/Launcher/gm_daemon_instance.ps1')
     $GameSessionPath='/owned/game/game_session'

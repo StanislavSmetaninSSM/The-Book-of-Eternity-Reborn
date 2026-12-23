@@ -11,6 +11,10 @@ public sealed partial class GmBridgeFifoTransportTests
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-status-steady-cadence");
 
     [Fact]
+    public async Task ActualHost_IdleObservationWaitsOriginalMainRecordHoldAfterActive()
+        => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-idle-active-record");
+
+    [Fact]
     public async Task ActualHost_LoadStopAndNoReplacementFinishRetainOneOriginalStream()
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-consumer-load-fifo");
 
