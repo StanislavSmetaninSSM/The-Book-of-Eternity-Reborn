@@ -64,8 +64,18 @@ public sealed class GmMainRunFenceTests : IDisposable
     [InlineData("cold-main-release")]
     [InlineData("cold-main-cancel")]
     [InlineData("cold-main-disappear")]
+    [InlineData("lifecycle-absent")]
+    [InlineData("lifecycle-stopped")]
+    [InlineData("lifecycle-try-current")]
+    [InlineData("lifecycle-try-stale")]
+    [InlineData("lifecycle-cancel")]
     public async Task HeldLease_RechecksMainRecordBeforeWrite(string boundary)
     {
+        if(boundary.StartsWith("lifecycle-",StringComparison.Ordinal))
+        {
+            await AssertLifecycleOriginalAdmission(boundary);
+            return;
+        }
         if(boundary.StartsWith("cold-main-",StringComparison.Ordinal))
         {
             await AssertColdMainOpening(boundary);
@@ -100,6 +110,59 @@ public sealed class GmMainRunFenceTests : IDisposable
         await using var lease=await _files.AcquireCanonicalWriteLeaseAsync();Write(GmSessionRunDisposition.Running);
         var error=await Record.ExceptionAsync(()=>_files.WriteFileAtomicAsync(lease,"game_state/blocked.txt","blocked"));
         Assert.NotNull(error);Assert.False(File.Exists(_files.ResolvePath("game_state/blocked.txt")));
+    }
+    private async Task AssertLifecycleOriginalAdmission(string scenario)
+    {
+        if(!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())return;
+        string generation;
+        await using(var seed=await _files.AcquireCanonicalWriteLeaseAsync())
+            generation=_files.GetOrCreateSessionGeneration(seed);
+        if(scenario!="lifecycle-absent")Write(GmSessionRunDisposition.Stopped);
+        var prior=File.Exists(RecordPath)?File.ReadAllBytes(RecordPath):null;
+
+        if(scenario=="lifecycle-cancel")
+        {
+            using var cancelled=new CancellationTokenSource();cancelled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>
+                _files.AcquireBoundLaunchLifecycleLeaseAsync(()=>Task.CompletedTask,cancelled.Token));
+        }
+        else if(scenario=="lifecycle-try-stale")
+        {
+            Assert.Null(await _files.TryAcquireSessionLifecycleLeaseAsync(Guid.NewGuid().ToString("N")));
+        }
+        else
+        {
+            var acquired=scenario=="lifecycle-try-current"
+                ? await _files.TryAcquireSessionLifecycleLeaseAsync(generation)
+                : await _files.AcquireSessionLifecycleLeaseAsync();
+            Assert.NotNull(acquired);
+            await using(var lifecycle=acquired!)
+            {
+                var guardPath=Path.Combine(_root,".boe_runtime/locks/gm-main-owner.lock");
+                var busy=Assert.ThrowsAny<IOException>(()=>
+                {
+                    using var independent=new FileStream(guardPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                });
+                Assert.True(FileSystemManager.IsSupportedConstructorSharingFailure(busy));
+                // A successful child write lease must retain this same Main
+                // admission, not release and reacquire the external guard.
+                await using(var canonical=await _files.AcquireCanonicalWriteLeaseAsync())
+                {
+                    Assert.NotNull(canonical.MainAdmission);
+                    Assert.NotNull(lifecycle.MainAdmission);
+                    Assert.True(canonical.MainAdmission!.SharesAccess(lifecycle.MainAdmission!));
+                    Assert.Equal(generation,_files.ReadExistingSessionGeneration(canonical));
+                }
+                Assert.True(lifecycle.IsActive);
+                var still=Assert.ThrowsAny<IOException>(()=>
+                {
+                    using var independent=new FileStream(guardPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                });
+                Assert.True(FileSystemManager.IsSupportedConstructorSharingFailure(still));
+            }
+        }
+        if(prior==null)Assert.False(File.Exists(RecordPath));else Assert.Equal(prior,File.ReadAllBytes(RecordPath));
+        using var next=await GmMainOwnerGuard.AcquireAsync(_files.BasePath,attempts:1);
     }
     private async Task AssertColdMainOpening(string scenario)
     {

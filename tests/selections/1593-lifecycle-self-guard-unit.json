@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-main-run-fence",
+      "reason": "Real same-root stopped/absent lifecycle scope, nested canonical borrowing, current/stale Try and cancellation controls.",
+      "contracts": [
+        "One physical Main guard across lifecycle/inner canonical; no self-contention, no orphan guard, existing tombstone bytes and generation retained."
+      ]
+    },
+    {
+      "category": "gm-main-running-cas-contention",
+      "reason": "Fourth native waiting Prepared\u2192Running must reborrow only exact metadata-mode access after releasing lifecycle.",
+      "contracts": [
+        "No ordinary-to-metadata authority widening; same original native PID, one release and typed stop."
+      ]
+    },
+    {
+      "category": "gm-main-prepared-cas-contention",
+      "reason": "Third initial CAS physical scope release/reacquire after lifecycle admission becomes visible.",
+      "contracts": [
+        "No unknown plan/debt before exact read; both physical scopes released while waiting; cancel/changed generation remain strict."
+      ]
+    },
+    {
+      "category": "gm-main-held-ready-fifo",
+      "reason": "Prior independent native lifecycle and held Ready controls.",
+      "contracts": [
+        "No duplicate native effect or leaked guard."
+      ]
+    }
+  ]
+}

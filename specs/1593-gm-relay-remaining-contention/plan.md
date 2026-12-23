@@ -478,3 +478,78 @@ before claiming any overall acceptance. A fresh standalone comparison of
 the prior c400 and e6cea binaries is in progress to verify attribution.
 No rerun or pass is claimed for the failing neighbor. The targeted third
 block is verified; this fourth Prepared→Running source remains WIP.
+
+
+### Original lifecycle admission self-contention (23 December, WIP)
+
+The earlier main-run-fence neighbor StoppedTombstone_ClearRetainsEpochOutsideReplacement
+failed at nested ClearGameStateAsync → replacement canonical lease →
+GmMainOwnerGuard.AcquireAsync with a real constructor sharing error. The
+independent friend-assembly probe reproduced both an absent and a valid
+Stopped Main namespace with no externally held lock on the exact c400
+baseline and e6cea production binaries: four failures errno 11 at about
+10.4–10.7 s, original record unchanged and guard subsequently available.
+This is not a race with another process: the async entry installed the
+lifecycle MainAdmission inside its own async context, so the caller retained
+the physical guard but lost the ambient frame required by the nested
+canonical acquisition.
+
+The lifecycle and Try lifecycle entrypoints now install their original
+MainAdmission synchronously in the actual calling flow. Private async
+completion helpers retain the exact existing physical FileStream, owner,
+strict admission and original disposal/refusal semantics; no second guard
+or retry budget adjustment is introduced. Existing closed-frame pruning
+and same-requested-access borrow rules remain: original ordinary access
+and metadata-only access do not become interchangeable. Source review
+specifically considered initial launch, Prepared→Running metadata-mode
+reacquisition and later stop/settlement lifetime. No cache: reused object
+is the live original admission, refcounted and freshly validated, not
+reused file contents or permission from a prior operation.
+
+New rows of the existing Main fence theory cover absent/Stopped nested
+canonical writes, current Try lease, stale Try refusal and entry cancel.
+They require physical independent owner open to refuse while original
+scope is retained, child canonical MainAdmission shares that exact access,
+current generation and prior Main bytes preserved, and a new guard can
+acquire after closure. The entry cancel row does not qualify a mid-wait
+cancel. Dedicated Unit selection covers the Main fence and native
+Prepared/Running/held Ready neighbors; the consumer selection covers
+actual public Clear/Load and existing distinct-holder ordering/generation
+checks, not a full suite. Source and runtime qualification pending; no
+Windows or live game/Save/Load acceptance claim.
+
+### Adjacent contention checkpoints (2026-12-23)
+
+The exact fourth candidate a3077b67 passed its direct actual neutral
+native original Running-CAS trace: the same Prepared identity and native
+PID survived the original deadline, both physical scopes were available
+during the wait, publication occurred only after release, and the original
+shutdown completed with host exit 0 and guardian ECHILD/no emergency/no
+deadline. Formal runner evidence is separate.
+
+Two distinct old native stop failures are reproducible on ff4266b3:
+initial Running-to-Stopping record compare under the expected-owner
+shutdown request before the holder releases; and the Stopping-to-Stopped
+record compare after the original native exit, before logical settlement.
+These are not qualified by the launch correction or the lifecycle
+self-guard correction. They require separate targeted fixes, exact owner
+continuity, one native effect, and committed-stop completion even if the
+requesting peer abandons its connection. No implicit command replay.
+
+The aggregate fourth-block formal runner exposed an independent active
+helper Ready failure: an original Active grant waiting at canonical
+lock construction expired while the actual exclusive holder remained.
+The prior cancelled-readiness scenario must not be counted as passed;
+its explicit cancellation proof and ordinary long-wait success need
+separate treatment. This is outside the synchronous scope propagation
+patch. Run gm-main-run-fence alone first so the known earlier Ready
+category does not prevent execution of the new scope regressions;
+retain all failure evidence and rerun the broader selection after
+the independent wait fix. Two additional storage primitive probes
+of the original planned second read and post-rename readback both
+recorded actual constructor sharing failures and frozen metadata debt.
+They are not initial CAS retries; neither command nor native effect
+may be replayed. Further targeted debt qualification remains needed.
+The isolated official third/fourth selection completed 6/6 with no
+skip, duplicate, timeout or cleanup failure (runner 76.232 seconds).
+This qualifies those two categories, not the independent failed Ready row.

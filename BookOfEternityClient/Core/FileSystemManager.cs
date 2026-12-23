@@ -5030,9 +5030,18 @@ public partial class FileSystemManager
     internal Task<SessionLifecycleLease> AcquireBoundLaunchLifecycleLeaseAsync(Func<Task> onSharingWait,CancellationToken token) =>
         AcquireMainLifecycleAsync(true,onSharingWait,token);
 
-    private async Task<SessionLifecycleLease> AcquireMainLifecycleAsync(bool waitForOriginalSharing, Func<Task>? onSharingWait,CancellationToken token)
+    // Install the exact physical lifecycle admission synchronously in its
+    // caller. AsyncLocal changes made inside an async method do not flow back
+    // to the caller that must later borrow this same Main access.
+    private Task<SessionLifecycleLease> AcquireMainLifecycleAsync(bool waitForOriginalSharing, Func<Task>? onSharingWait,CancellationToken token)
     {
         var main=BeginMainAdmission(false, physicalScope: true);
+        return CompleteMainLifecycleAcquisitionAsync(main,waitForOriginalSharing,onSharingWait,token);
+    }
+
+    private async Task<SessionLifecycleLease> CompleteMainLifecycleAcquisitionAsync(MainAdmission main,
+        bool waitForOriginalSharing,Func<Task>? onSharingWait,CancellationToken token)
+    {
         try { await main.AcquireAsync(token);return await AcquireSessionLifecycleLeaseCoreAsync(main,waitForOriginalSharing,onSharingWait,token); }
         catch { main.Dispose();throw; }
     }
@@ -5107,10 +5116,13 @@ public partial class FileSystemManager
         throw new IOException("Timed out waiting for the game-session lifecycle lock.");
     }
 
-    internal async Task<SessionLifecycleLease?> TryAcquireSessionLifecycleLeaseAsync(
-        string expectedSessionGeneration)
+    internal Task<SessionLifecycleLease?> TryAcquireSessionLifecycleLeaseAsync(string expectedSessionGeneration) =>
+        CompleteTryAcquireSessionLifecycleLeaseAsync(AcquireSessionLifecycleLeaseAsync(),expectedSessionGeneration);
+
+    private async Task<SessionLifecycleLease?> CompleteTryAcquireSessionLifecycleLeaseAsync(
+        Task<SessionLifecycleLease> acquisition,string expectedSessionGeneration)
     {
-        var lifecycleLease = await AcquireSessionLifecycleLeaseAsync();
+        var lifecycleLease = await acquisition;
         try
         {
             await using var writeLease = await AcquireCanonicalWriteLeaseAsync();

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "portable-session-replacement-consumers",
+      "reason": "Actual Clear, TryAcquire stale, nested replacement, generation fence and lifecycle contention participants.",
+      "contracts": [
+        "Outer lifecycle Main admission is borrowed exactly once; still wait for distinct physical holders; stale and invalid inputs fail closed."
+      ]
+    },
+    {
+      "category": "portable-load-public-consumers",
+      "reason": "Actual public Load waits for separate canonical/lifecycle owner, profile repair and bound writer generation fence.",
+      "contracts": [
+        "No original guard re-lock during Load; original caller owns same admission up to final cleanup."
+      ]
+    }
+  ]
+}
