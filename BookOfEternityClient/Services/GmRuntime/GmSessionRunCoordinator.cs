@@ -318,7 +318,15 @@ internal sealed partial class GmSessionRunCoordinator
                     token.ThrowIfCancellationRequested();
                     await onBoundLaunchSharing!();
                     await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,token);
-                    launchLifecycle=await _files.AcquireBoundLaunchLifecycleLeaseAsync(onBoundLaunchSharing!,token);
+                    // A recorded planned wait must never reacquire ordinary
+                    // start/recovery authority while its exact metadata debt exists.
+                    if(_persistence.HasOriginalPublicationWait)
+                    {
+                        if(!ReferenceEquals(_planned,deferredPrepared) ||
+                            !_persistence.IsOriginalPublicationWait(_acknowledged,deferredPrepared))throw GmSessionRunPersistence.Invalid();
+                        using(Enter(true))launchLifecycle=await _files.AcquireBoundLaunchLifecycleLeaseAsync(onBoundLaunchSharing!,token);
+                    }
+                    else launchLifecycle=await _files.AcquireBoundLaunchLifecycleLeaseAsync(onBoundLaunchSharing!,token);
                     bool published;
                     using(Enter(true))
                     await using(var lease=await _files.AcquireBoundLaunchWriteLeaseAsync(
@@ -359,10 +367,13 @@ internal sealed partial class GmSessionRunCoordinator
                     _terminal.AuthorityLost.IsCompleted || _terminal.RootExited.IsCompleted)throw GmSessionRunPersistence.Invalid();
                 prepared.OriginalNative?.RequireOriginalHeldTerminal();
             }
+            var nextRunning=GmSessionRunTransitions.MarkRunning(frozenPrepared,frozenPrepared.Identity);
             void RequireOriginalPreparedTransition()
             {
                 RequireExactHeldTerminal();
-                if(!ReferenceEquals(_record,frozenPrepared) || _planned!=null || _persistence.HasDebt ||
+                var exactPending=ReferenceEquals(_planned,nextRunning) &&
+                    _persistence.IsOriginalPublicationWait(frozenPreparedBefore,nextRunning);
+                if(!ReferenceEquals(_record,frozenPrepared) || (!exactPending && (_planned!=null || _persistence.HasDebt)) ||
                     _acknowledged==null || !_acknowledged.AsSpan().SequenceEqual(frozenPreparedBefore))
                     throw GmSessionRunPersistence.Invalid();
             }
@@ -377,7 +388,6 @@ internal sealed partial class GmSessionRunCoordinator
                 await onBoundLaunchSharing!();
             }
 
-            var nextRunning=GmSessionRunTransitions.MarkRunning(frozenPrepared,frozenPrepared.Identity);
             while(true)
             {
                 bool published;
@@ -398,9 +408,10 @@ internal sealed partial class GmSessionRunCoordinator
                 }
                 if(published)break;
 
-                // This exact first CAS did not create a plan or write anything.
-                // Release both physical scopes before waiting. The live prepared
-                // terminal and original Main guard are retained, not recreated.
+                // Either the exact initial compare had no effect, or the
+                // same immutable pending plan recorded its exact compare/readback
+                // opening. Release both physical scopes while keeping and renewing
+                // the same held terminal. Never release it before acknowledgment.
                 await ReleaseLaunchLifecycleAsync();
                 await RenewOriginalPreparedHoldAsync();
                 await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,token);
@@ -449,8 +460,17 @@ internal sealed partial class GmSessionRunCoordinator
     }
     private bool TryPublishOriginalLaunchTransition(GmSessionRunRecord next)
     {
-        if(_planned!=null || _persistence.HasDebt)throw GmSessionRunPersistence.Invalid();
-        if(!_persistence.TryPublishOriginalLaunchTransition(_acknowledged,next,()=>_planned=next))return false;
+        if(_persistence.HasOriginalPublicationWait)
+        {
+            if(!ReferenceEquals(_planned,next) || !_persistence.IsOriginalPublicationWait(_acknowledged,next))
+                throw GmSessionRunPersistence.Invalid();
+            if(!_persistence.TryResumeOriginalPublication(_acknowledged,next))return false;
+        }
+        else
+        {
+            if(_planned!=null || _persistence.HasDebt)throw GmSessionRunPersistence.Invalid();
+            if(!_persistence.TryPublishOriginalLaunchTransition(_acknowledged,next,()=>_planned=next))return false;
+        }
         Acknowledge();return true;
     }
     private void Acknowledge(){_record=_planned??throw GmSessionRunPersistence.Invalid();_acknowledged=GmSessionRunRecordCodec.Encode(_record);_planned=null;}
@@ -467,14 +487,25 @@ internal sealed partial class GmSessionRunCoordinator
                 originalBeforeStop.Disposition is (GmSessionRunDisposition.Prepared or GmSessionRunDisposition.Running) &&
                 frozenBeforeStop!=null && _planned==null && !_persistence.HasDebt)
             {
+                bool HasOriginalStopContinuation()
+                {
+                    lock(_sync)return _planned!=null && _closed &&
+                        _planned.Identity==originalBeforeStop.Identity &&
+                        _planned.Disposition is (GmSessionRunDisposition.Stopping or GmSessionRunDisposition.Uncertain) &&
+                        _persistence.IsOriginalPublicationWait(frozenBeforeStop,_planned);
+                }
                 while(true)
                 {
                     bool published;
-                    using(Enter(true))await using(var lease=await _files.AcquireStopMetadataLeaseAsync(onSharingWait,beforeMetadata))
+                    var alreadyCommitted=HasOriginalStopContinuation();
+                    using(Enter(true))await using(var lease=await _files.AcquireStopMetadataLeaseAsync(onSharingWait,
+                        alreadyCommitted?CancellationToken.None:beforeMetadata))
                     {
-                        beforeMetadata.ThrowIfCancellationRequested();
+                        if(!alreadyCommitted)beforeMetadata.ThrowIfCancellationRequested();
                         RequireOriginalBeforeStop();
-                        published=_persistence.TryPublishOriginalStopTransition(frozenBeforeStop,()=>
+                        if(alreadyCommitted)
+                            published=_persistence.TryResumeOriginalPublication(frozenBeforeStop,_planned!);
+                        else published=_persistence.TryPublishOriginalStopTransition(frozenBeforeStop,()=>
                         {
                             // This is the first stop-effect/cancellation boundary:
                             // no original pin was closed while waiting to read.
@@ -496,14 +527,17 @@ internal sealed partial class GmSessionRunCoordinator
                     // Keep the same serialized stop and physical Main guard,
                     // but do not keep the physical canonical scope across a wait.
                     _guard.Validate();
-                    beforeMetadata.ThrowIfCancellationRequested();
+                    alreadyCommitted=HasOriginalStopContinuation();
+                    if(!alreadyCommitted)beforeMetadata.ThrowIfCancellationRequested();
                     if(onSharingWait!=null)await onSharingWait();
-                    await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,beforeMetadata);
+                    await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,
+                        alreadyCommitted?CancellationToken.None:beforeMetadata);
                 }
                 void RequireOriginalBeforeStop()
                 {
-                    if(_retired || !ReferenceEquals(_record,originalBeforeStop) || _planned!=null ||
-                        _persistence.HasDebt || _acknowledged==null ||
+                    if(_retired || !ReferenceEquals(_record,originalBeforeStop) ||
+                        (!HasOriginalStopContinuation() && (_planned!=null || _persistence.HasDebt)) ||
+                        _acknowledged==null ||
                         !_acknowledged.AsSpan().SequenceEqual(frozenBeforeStop))throw GmSessionRunPersistence.Invalid();
                 }
             }
@@ -585,7 +619,9 @@ internal sealed partial class GmSessionRunCoordinator
                         throw StopInvalid("retained_stop_owner_changed",drain,actual);
                 if(!ReferenceEquals(_terminal,original) || !ReferenceEquals(_retirement,binding) ||
                     !ReferenceEquals(_settledStop,actual) || !ReferenceEquals(_record,frozenStopping) ||
-                    _planned!=null || _persistence.HasDebt || _acknowledged==null ||
+                    (!(ReferenceEquals(_planned,nextStopped) &&
+                        _persistence.IsOriginalPublicationWait(frozenStoppingBefore,nextStopped)) &&
+                        (_planned!=null || _persistence.HasDebt)) || _acknowledged==null ||
                     !_acknowledged.AsSpan().SequenceEqual(frozenStoppingBefore) ||
                     actual.Identity!=original.Identity || actual.Identity.RunId!=frozenStopping.Identity.RunId ||
                     actual.State!=GmWorkerStopState.StoppedWithinScope || !actual.CleanupComplete || actual.AuthorityRetained ||
@@ -600,7 +636,9 @@ internal sealed partial class GmSessionRunCoordinator
                 using(Enter(true))await using(var lease=await _files.AcquireStopMetadataLeaseAsync(onSharingWait))
                 {
                     RequireFrozenRetirement(requireLifecycle:true);
-                    published=_persistence.TryPublishOriginalSettledStopTransition(frozenStoppingBefore,nextStopped,()=>_planned=nextStopped);
+                    published=_persistence.HasOriginalPublicationWait
+                        ? _persistence.TryResumeOriginalPublication(frozenStoppingBefore,nextStopped)
+                        : _persistence.TryPublishOriginalSettledStopTransition(frozenStoppingBefore,nextStopped,()=>_planned=nextStopped);
                     if(published)Acknowledge();
                 }
                 if(published)break;

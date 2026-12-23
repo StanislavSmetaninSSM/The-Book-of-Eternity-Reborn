@@ -4,7 +4,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace BookOfEternityClient.Core;
 
-internal enum MainRunIoStage { NamespaceCreated, BeforeNamespaceParentFlush, Staged, FileFlushed, Renamed, DirectoryFlushed, Readback, WindowsFileAcknowledged, BeforePreparedCas }
+internal enum MainRunIoStage { NamespaceCreated, BeforeNamespaceParentFlush, Staged, FileFlushed, Renamed, DirectoryFlushed, Readback, WindowsFileAcknowledged, BeforePreparedCas, BeforeOriginalPlannedCompare }
 
 // One bounded schema1 metadata CAS, below canonical recovery. The original guard
 // lives outside the initialization namespace and is never released on metadata debt.
@@ -13,9 +13,15 @@ internal sealed class GmSessionRunPersistence
     private readonly GmMainOwnerGuard _guard;
     private readonly Action<MainRunIoStage>? _observe;
     private Pending? _pending;
+    private enum OriginalOpenWait { None, Compare, DurableReadback }
+    private OriginalOpenWait _originalOpenWait;
     private bool _created;
     private sealed record Pending(byte[]? Before, byte[] After, string Stage);
     internal bool HasDebt => _pending != null;
+    internal bool HasOriginalPublicationWait => _pending!=null && _originalOpenWait!=OriginalOpenWait.None;
+    internal bool IsOriginalPublicationWait(byte[]? before,GmSessionRunRecord after) =>
+        HasOriginalPublicationWait && Equal(_pending!.Before,before) &&
+        Equal(_pending.After,GmSessionRunRecordCodec.Encode(after));
     internal string DirectoryPath => Path.Combine(_guard.Root,".boe_runtime","gm-runs");
     internal string RecordPath => Path.Combine(DirectoryPath,"main.json");
     internal GmSessionRunPersistence(GmMainOwnerGuard guard,Action<MainRunIoStage>? observe=null)
@@ -195,7 +201,7 @@ internal sealed class GmSessionRunPersistence
     internal void Publish(byte[]? before,GmSessionRunRecord after)
     {
         _pending=PlanPublication(before,after,tagInitialRead:false);
-        Execute();
+        _=Execute(allowOriginalOpenWait:false);
     }
 
     // Only these original launch transitions can report a zero-effect
@@ -218,8 +224,7 @@ internal sealed class GmSessionRunPersistence
         catch(MainRecordOpenBusy) { return false; }
         _pending=plan;
         admitPlan();
-        Execute(); // second read and all later effects retain strict/debt semantics
-        return true;
+        return Execute(allowOriginalOpenWait:true);
     }
     // Before-effects stop admission is distinct from a started publication.
     // In particular, the original scoped peer may cancel at beginStop, and
@@ -238,8 +243,7 @@ internal sealed class GmSessionRunPersistence
             !GmSessionRunValidation.IdentityMatches(prior.Identity,after.Identity))throw Invalid();
         _pending=MakePending(before,GmSessionRunRecordCodec.Encode(after));
         admitPlan(after);
-        Execute();
-        return true;
+        return Execute(allowOriginalOpenWait:true);
     }
     // Physical retirement already completed. Wait only on the initial
     // exact known Stopping CAS, never on debt or a late write/readback error.
@@ -251,7 +255,7 @@ internal sealed class GmSessionRunPersistence
         Pending plan;
         try {plan=PlanPublication(before,after,tagInitialRead:true);}
         catch(MainRecordOpenBusy){return false;}
-        _pending=plan;admitPlan();Execute();return true;
+        _pending=plan;admitPlan();return Execute(allowOriginalOpenWait:true);
     }
     private void RequirePublicationAvailable()
     {
@@ -271,22 +275,49 @@ internal sealed class GmSessionRunPersistence
         RequirePublicationBeforeImage(before,tagInitialRead);
         return MakePending(before,bytes);
     }
-    internal void Retry(){if(_pending==null)throw Invalid();Execute();}
-    private void Execute()
+    // Only an exact original pending plan interrupted at one of the two
+    // positively observed constructor boundaries can resume this wait.
+    // No observer/plan callback, native action or generic debt is replayed.
+    internal bool TryResumeOriginalPublication(byte[]? before,GmSessionRunRecord after)
     {
-        var p=_pending??throw Invalid();_guard.Validate();var scope=new TrustedLocalFileScope([_guard.Root]);
-        if(!Directory.Exists(DirectoryPath))
+        if(!IsOriginalPublicationWait(before,after))throw Invalid();
+        return Execute(allowOriginalOpenWait:true,resume:_originalOpenWait);
+    }
+
+    internal void Retry()
+    {
+        if(_pending==null)throw Invalid();
+        // Preserve explicit strict metadata-debt recovery. A recorded durable
+        // readback wait already crossed its original durability fences.
+        _=Execute(allowOriginalOpenWait:false,resume:_originalOpenWait);
+    }
+    private bool Execute(bool allowOriginalOpenWait,OriginalOpenWait resume=OriginalOpenWait.None)
+    {
+        var p=_pending??throw Invalid();_guard.Validate();
+        if(resume!=_originalOpenWait || (resume!=OriginalOpenWait.None && p.Before==null))throw Invalid();
+        // Keep the positively observed wait phase until its exact image
+        // check succeeds. A strict refusal cannot fall through to a generic
+        // debt retry which might accept a foreign after-image or restage.
+        if(resume==OriginalOpenWait.DurableReadback)
+            return CompleteOriginalReadback(p,allowOriginalOpenWait,trackOriginalWait:true);
+        var exactBeforeOnly=p.Before!=null && (allowOriginalOpenWait || resume==OriginalOpenWait.Compare);
+        var scope=new TrustedLocalFileScope([_guard.Root]);
+        if(resume==OriginalOpenWait.None)
         {
-            // Only this live plan that observed the whole namespace absent can initialize.
-            if(p.Before!=null || _created)throw Invalid();
-            CreateMetadataDirectory(scope.ValidateDirectory(DirectoryPath));
-            _created=true;_observe?.Invoke(MainRunIoStage.NamespaceCreated);
-        }
-        if(_created && !OperatingSystem.IsWindows()) {
-            Sync(DirectoryPath);_observe?.Invoke(MainRunIoStage.BeforeNamespaceParentFlush);
-            Sync(Path.GetDirectoryName(DirectoryPath)!);Sync(_guard.Root);
+            if(!Directory.Exists(DirectoryPath))
+            {
+                // Only this live plan that observed the whole namespace absent can initialize.
+                if(p.Before!=null || _created)throw Invalid();
+                CreateMetadataDirectory(scope.ValidateDirectory(DirectoryPath));
+                _created=true;_observe?.Invoke(MainRunIoStage.NamespaceCreated);
+            }
+            if(_created && !OperatingSystem.IsWindows()) {
+                Sync(DirectoryPath);_observe?.Invoke(MainRunIoStage.BeforeNamespaceParentFlush);
+                Sync(Path.GetDirectoryName(DirectoryPath)!);Sync(_guard.Root);
+            }
         }
         scope.ValidateDirectory(DirectoryPath,false);
+        if(exactBeforeOnly && resume==OriginalOpenWait.None)_observe?.Invoke(MainRunIoStage.BeforeOriginalPlannedCompare);
         byte[]? actual;
         if(!File.Exists(RecordPath))
         {
@@ -294,8 +325,24 @@ internal sealed class GmSessionRunPersistence
             foreach(var file in Directory.EnumerateFileSystemEntries(DirectoryPath))if(file!=p.Stage)throw Invalid();
             actual=null;
         }
-        else actual=Read(_guard.Root,p.Stage);
+        else
+        {
+            try {actual=exactBeforeOnly
+                ? ReadCore(_guard.Root,p.Stage,null,allowReselection:true,retryableFinalRecordOpen:true)
+                : Read(_guard.Root,p.Stage);}
+            catch(MainRecordOpenBusy) when(exactBeforeOnly)
+            {
+                _originalOpenWait=OriginalOpenWait.Compare;
+                if(!allowOriginalOpenWait)throw;
+                return false;
+            }
+        }
+        // No stage/rename has been performed for this original live plan.
+        // A raw foreign substitution of the desired after-image or even an
+        // apparently matching stage is not our completed publication.
+        if(exactBeforeOnly && (!Equal(actual,p.Before) || File.Exists(p.Stage)))throw Invalid();
         if(!Equal(actual,p.Before) && !Equal(actual,p.After))throw Invalid();
+        if(resume==OriginalOpenWait.Compare)_originalOpenWait=OriginalOpenWait.None;
         if(!Equal(actual,p.After))
         {
             var stage=scope.ValidateFile(p.Stage);var exists=File.Exists(stage);
@@ -319,8 +366,21 @@ internal sealed class GmSessionRunPersistence
             _observe?.Invoke(MainRunIoStage.WindowsFileAcknowledged);
         }
         else { Sync(DirectoryPath);_observe?.Invoke(MainRunIoStage.DirectoryFlushed); }
-        _guard.Validate();if(!Read(_guard.Root)!.AsSpan().SequenceEqual(p.After))throw Invalid();
+        return CompleteOriginalReadback(p,allowOriginalOpenWait,trackOriginalWait:exactBeforeOnly);
+    }
+    private bool CompleteOriginalReadback(Pending p,bool allowOriginalOpenWait,bool trackOriginalWait)
+    {
+        _guard.Validate();byte[]? actual;
+        try {actual=trackOriginalWait ? ReadWithTaggedFinalRecordOpen(_guard.Root):Read(_guard.Root);}
+        catch(MainRecordOpenBusy) when(trackOriginalWait)
+        {
+            _originalOpenWait=OriginalOpenWait.DurableReadback;
+            if(!allowOriginalOpenWait)throw;
+            return false;
+        }
+        if(!Equal(actual,p.After))throw Invalid();
         _observe?.Invoke(MainRunIoStage.Readback);_guard.Validate();_pending=null;
+        _originalOpenWait=OriginalOpenWait.None;return true;
     }
     private static bool Equal(byte[]? a,byte[]? b)=>a==null?b==null:b!=null && a.AsSpan().SequenceEqual(b);
     private static void CreateMetadataDirectory(string path)

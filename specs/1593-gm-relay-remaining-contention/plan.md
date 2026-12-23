@@ -653,3 +653,74 @@ runner, no skip/duplicate/timeout, owned-tree cleanup complete);
 all 5 Prepared, 1 Running and 3 first-stop cases are qualified on
 the exact WIP source. This is not a claim on settled-stop, subsequent
 planned CAS waits or all busy-file/command paths.
+
+## Exact retained metadata debt continuation, a3077 RED
+
+Two actual open points fail, after original plan exists. Do not fold into
+the earlier zero-effect initial compare wait. Preserve strict legacy Publish
+and Retry for unqualified calls. Limit first new implementation to known
+existing originals and exact existing transitions already using the tagged
+initial-CAS API; absence/create-only path and Windows will need distinct proof.
+
+Storage private state:
+- an existing immutable Pending before/after, unique stage and an exact
+  wait-phase tag (compare before mutation OR final readback after durable
+  fence). Only catch the actual main.json FileStream constructor sharing
+  inside those two reads. Tag no earlier scope, classifier, hook, rename,
+  stage, flush, directory sync, or read/copy error.
+- expose a continuation entry only when the same pending object, unchanged
+  encoded before/after and exact saved phase hold. Initial compare busy means
+  no pending; late compare busy means pending plus no effect on bytes/stage;
+  final readback busy means rename + original durability fences already
+  passed. Resume only the indicated phase, never replan, never rerun
+  admission callbacks, and for final readback never reflush/rename/rewrite.
+- a second busy observation keeps the same plan+phase. Different bytes,
+  invalidated original authority, alien stage or non-constructor exception fail
+  strict with retained debt. Do not imply the previously explicitly invoked
+  debt Retry is a successful native recovery.
+
+Coordinator conditions:
+1. Before Prepared, preserve same identity, generation and raw config
+   authorization. After a plan is made, no second Prepare/plan, no adoption of
+   a new generation. Release both canonical/lifecycle scopes on recorded typed
+   contention; fresh original generation, configuration and worker conjunction
+   before resuming the exact phase. Do not conflate zero-effect cancellation
+   before plan versus planned/committed metadata debt.
+2. Prepared-to-Running: keep exact still-held terminal and physical Main guard,
+   renew native watchdog under original held proof; current code's
+   RequireOriginalPreparedTransition forbids debt, so add a separate
+   exact retained-plan guard comparing original _record, _acknowledged,
+   _planned, immutable storage token and native liveness. Release only once at
+   successfully acknowledged Running. If original authority exits, do not
+   resume on another process or abandon unconfirmed debt.
+3. Running-to-Stopping: preplan peer cancellation only; once original
+   beginMetadata and CloseStopAdmission run, do not apply the old premetadata
+   token or reverse decision. Preserve original serialized stop, no duplicate
+   admission latch, keep pins and exact Uncertain vs Stopping choice frozen.
+4. Stopping-to-Stopped: existing frozen actual retirement proof (same
+   terminal, exact native root exited, loops/drain/Dispose done) remains
+   authoritative; peer disconnect is not abort. Resume recorded exact phase
+   without second native stop or managed retirement. Check both scopes free
+   during wait and fresh original metadata/lifecycle when resuming.
+
+Tests:
+- Existing direct probe after initial compare's admitPlan with actual exclusive
+  holder; verify pending once, old image bytes and stage absence while held.
+- Existing direct probe after Renamed with actual exclusive holder; verify
+  exactly one rename/flush/dir fence, after image, no stage, no Readback yet.
+  Release and verify same plan, one readback, no duplicate durability effects.
+- Real native each branch at actual cut, source-only probe insufficient.
+- Explicit preplan cancel, postplan peer abandon, altered generation,
+  missing/changed exact image, terminal exit and observer failures; these do
+  not qualify as ordinary constructor sharing. Existing external peer and
+  guardian original identity/cleanup retained. No cache or full replay.
+
+Source draft has four direct storage phase tests and ten actual Linux
+native route tests. An independent source review found that an initial
+implementation could discard the phase on a strict mismatch and later
+let generic Retry adopt a foreign After or restage a previously fenced
+image. Corrected by retaining exact Compare provenance until original
+Before/no stage passes; durable readback provenance until actual
+acknowledgment. Both substitution cases now explicitly call Retry
+again and verify debt/phase, unchanged bytes and no duplicate fences,
+rename or readback. This is source-only, not compiled or qualified.

@@ -2,6 +2,35 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-main-late-cas-phase-contention",
+      "responsibility": "#1593 exact original planned Main comparison or durable readback after real constructor contention; storage and Linux native original launch/stop identity, proof, and no repeated native effects.",
+      "excludes": "Unqualified absent initialization, stage/rename/flush general IO, active helper Ready, Windows native qualification, whole issue.",
+      "changeHints": [
+        "BookOfEternityClient/Core/GmSessionRunPersistence.cs",
+        "BookOfEternityClient/Services/GmRuntime/GmSessionRunCoordinator.cs",
+        "BookOfEternityClient.TestSupport/GmBridgeLateCasPhaseScenario.cs",
+        "BookOfEternityClient.Tests/GmLateCasPhaseTests.cs",
+        "BookOfEternityClient.Tests/GmLateCasNativeTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmLateCasPhaseTests.*",
+            "BookOfEternityClient.Tests.GmLateCasNativeTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "browser-accepted-history-stream",
       "responsibility": "#1591 typed bounded one-pass accepted story SHA witnesses and strict single action row, preservation and negative cases.",
       "excludes": "No filesystem publication/admission, QTE, GM relay or live performance claim.",
