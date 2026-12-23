@@ -1387,3 +1387,38 @@ physical Main scope despite no local ambient lease; now the existing
 same-root physical ancestry guard excludes that flow. Two tests witness
 the exact original open boundary under the holder, not just task entry.
 Independent source re-review accepted scope and exact test boundary. Build/run pending.
+
+### Dec 23 late active bridge-status record validation (open)
+
+The original Active helper after-Ready contention run at 9c0f981f
+(TestResults run 20261223-090903, native scenario c8693d2d...) proved one
+original append and completed close after the 13-second physical holder
+released. It still failed overall: the independently scheduled bridge-status
+writer had entered its trusted local writer, then its fresh
+EnsureWorkerPurposePublication -> ValidateAccess read of main.json threw
+Linux errno 11. The status publisher became uncertain and the same owner's
+shutdown was refused. Guardian reported ECHILD, zero emergency/failures and
+no deadline; no normal shutdown claimed. This is a different cut from
+pre-body status acquisition, which was already addressed.
+
+Retain the existing original status publication pin during admitted writer
+checks; retry only the tagged final-record constructor without retrying the
+publication or changing the record/owner/generation. Recheck live original
+pin, guard, worker conjunction and root exit on each actual wait. Existing
+pre-recovery diagnostic deferral still unwinds its original operation; other
+RunOperation consumers and nonsharing failures are unchanged. No cache:
+current record and authority are mutable and fresh validation is essential.
+Use the same actual native owner/fixture, arm the existing mutation boundary
+after helper Ready, then hold the exact Running record so status and helper
+are both tested; expect original append/close, healthy original status,
+normal original shutdown and exact scope cleanup. Test-only neutral hooks do
+not alter production launch. No additional expensive fixture preparation.
+
+Separate 9c0f981f idle-heartbeat test failed on its old same-thread held
+required stopped status oracle. The instrumented 25-second standalone
+control reached that exact stage after all optional/foreign controls and
+then stalled because the original caller could not release its own file.
+Use an independent holder with finite release, old bytes unchanged during
+the hold, required stopped command returning only following release, exact
+same-owner settled status. No new runtime change for this fixture; retain
+all earlier optional and foreign status checks. New verification pending.

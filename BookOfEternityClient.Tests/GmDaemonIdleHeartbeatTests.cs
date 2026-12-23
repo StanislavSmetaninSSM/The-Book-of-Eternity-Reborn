@@ -29,7 +29,7 @@ public sealed class GmDaemonIdleHeartbeatTests
         using var process = Process.Start(start)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
-        try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12)); }
+        try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(scenario=="held-active-status"?35:12)); }
         finally
         {
             if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }

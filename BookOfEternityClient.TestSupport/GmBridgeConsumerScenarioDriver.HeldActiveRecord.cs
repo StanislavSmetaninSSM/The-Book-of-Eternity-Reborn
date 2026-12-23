@@ -7,11 +7,29 @@ namespace BookOfEternityClient.Tests;
 
 internal static partial class GmBridgeConsumerScenarioDriver
 {
+    // Pause the actual status write just before the existing trusted local
+    // mutation boundary, after original admission. No synthetic IO exception.
+    private sealed class HeldActiveStatusCut(CancellationToken token)
+    {
+        private readonly TaskCompletionSource _reached=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _continue=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _armed;
+        internal Task Reached=>_reached.Task;
+        internal void Arm()=>Interlocked.Exchange(ref _armed,1);
+        internal void Continue()=>_continue.TrySetResult();
+        internal async Task ObserveAsync(string path)
+        {
+            if(path!="game_state/control/gm_bridge_status.json"||Interlocked.CompareExchange(ref _armed,2,1)!=1)return;
+            _reached.TrySetResult();
+            await _continue.Task.WaitAsync(token);
+        }
+    }
+
     // The already authenticated original helper reaches usable Ready. An
     // independent physical holder then contests the persisted exact Running
     // record while the original command is pending, not a pre-admission probe.
     private static async Task VerifyHeldActiveMainRecordAsync(FileSystemManager files,string session,string repo,string output,
-        GmSessionRunRecord original,Dictionary<string,object?> evidence,CancellationToken token)
+        GmSessionRunRecord original,Dictionary<string,object?> evidence,HeldActiveStatusCut lateStatus,CancellationToken token)
     {
         const string marker="game_state/control/ready_wait_probe.txt";
         var markerPath=files.ResolvePath(marker);
@@ -35,6 +53,9 @@ internal static partial class GmBridgeConsumerScenarioDriver
                 if(child.HasExited)throw new IOException("Original helper ended before active Ready.");
                 await Task.Delay(30,token);
             }
+            lateStatus.Arm();
+            await lateStatus.Reached.WaitAsync(token);
+            evidence["OriginalLateStatusMutationBoundaryReached"]=true;
             var raw=File.ReadAllBytes(recordPath);
             if(GmSessionRunRecordCodec.Decode(raw)!=original)throw new IOException("Original Running record changed before the holder.");
             using(var holder=new FileStream(recordPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
@@ -44,6 +65,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
                 catch(IOException error) when(FileSystemManager.IsSupportedConstructorSharingFailure(error)){sharing=true;}
                 if(!sharing)throw new IOException("Physical original record holder was not established.");
                 File.WriteAllText(held,"actual original record held");
+                lateStatus.Continue(); // The real post-admission status checks now encounter this holder.
                 await Task.Delay(TimeSpan.FromSeconds(13),token);
                 if(child.HasExited||File.Exists(markerPath))
                     throw new IOException("Original helper refused or published while original Main record remained busy.");
@@ -73,6 +95,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
         }
         finally
         {
+            lateStatus.Continue();
             using var cleanup=new CancellationTokenSource(TimeSpan.FromSeconds(10));
             if(!child.HasExited){child.Kill(entireProcessTree:true);await child.WaitForExitAsync(cleanup.Token);}
             await File.WriteAllTextAsync(Path.Combine(output,"active-record.stdout.json"),await stdout.WaitAsync(cleanup.Token),cleanup.Token);

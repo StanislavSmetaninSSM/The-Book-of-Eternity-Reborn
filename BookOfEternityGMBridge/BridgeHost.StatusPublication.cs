@@ -94,7 +94,7 @@ internal sealed partial class BridgeHost
                     var logicalRefusal=false;
                     try
                     {
-                        published = await publication.Owner.RunOperationAsync(async () =>
+                        published = await publication.Owner.RunStatusPublicationAsync(async () =>
                         {
                             if (BeforeStatusPublication != null) await BeforeStatusPublication();
                             if (mayDefer) return await _neutralFiles!.TryPublishGmBridgeStatusAsync(publication.Bytes);

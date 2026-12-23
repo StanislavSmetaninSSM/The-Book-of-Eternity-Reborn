@@ -130,7 +130,7 @@ internal sealed partial class GmSessionRunCoordinator
             throw;
         }
     }
-    internal sealed record Access(GmSessionRunCoordinator Owner,OperationPin? Pin,bool MetadataOnly);
+    internal sealed record Access(GmSessionRunCoordinator Owner,OperationPin? Pin,bool MetadataOnly,bool WaitForStatusRecord=false);
     private sealed class Scope(Access value) : IDisposable
     {
         private readonly Access? _before=Ambient.Value;
@@ -138,7 +138,7 @@ internal sealed partial class GmSessionRunCoordinator
         internal void Enter()=>Ambient.Value=value;
         public void Dispose(){if(!_disposed){_disposed=true;Ambient.Value=_before;}}
     }
-    private IDisposable Enter(bool metadata,OperationPin? pin=null){var s=new Scope(new(this,pin,metadata));s.Enter();return s;}
+    private IDisposable Enter(bool metadata,OperationPin? pin=null,bool waitForStatusRecord=false){var s=new Scope(new(this,pin,metadata,waitForStatusRecord));s.Enter();return s;}
     // Only an actually exhausted original pin grants cleanup's local-receipt
     // fallback. Metadata/guard failures and closed-but-live pins are distinct.
     private sealed class OriginalOperationPinExpiredException() : IOException("Original main operation pin has expired.");
@@ -160,10 +160,20 @@ internal sealed partial class GmSessionRunCoordinator
         }}
         public void Dispose(){lock(_owner._sync){if(_references==0)return;if(--_references==0 && --_owner._pins==0)_owner._drained.TrySetResult();}}
     }
-    internal async Task<T> RunOperationAsync<T>(Func<Task<T>> operation)
+    internal Task<T> RunOperationAsync<T>(Func<Task<T>> operation) =>
+        RunOperationCoreAsync(operation,waitForStatusRecord:false);
+
+    // Only the actual status publisher owns this opt-in. A pre-recovery
+    // diagnostic refusal still unwinds its pin and lease; subsequent checks
+    // inside the admitted writer wait on the original record, not a retry of
+    // the publication or an adoption of a different coordinator.
+    internal Task<T> RunStatusPublicationAsync<T>(Func<Task<T>> operation) =>
+        RunOperationCoreAsync(operation,waitForStatusRecord:true);
+
+    private async Task<T> RunOperationCoreAsync<T>(Func<Task<T>> operation,bool waitForStatusRecord)
     {
         var pin=CreateOperationPin();
-        using(pin)using(Enter(false,pin))return await operation();
+        using(pin)using(Enter(false,pin,waitForStatusRecord))return await operation();
     }
     internal void ValidateAccessAcquisition(Access access,bool closing=false)
     {
@@ -185,9 +195,29 @@ internal sealed partial class GmSessionRunCoordinator
             if(_record!=null && _record.Disposition!=GmSessionRunDisposition.Stopped || _persistence.HasDebt)throw GmSessionRunPersistence.Invalid();
             RequireProductionWorkerConjunction();return;
         }
-        var bytes=deferBusyDiagnosticMainRecord
-            ? GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(_files.BasePath)
-            : GmSessionRunPersistence.Read(_files.BasePath);
+        byte[]? bytes;
+        while(true)
+        {
+            try
+            {
+                bytes=deferBusyDiagnosticMainRecord||access.WaitForStatusRecord
+                    ? GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(_files.BasePath)
+                    : GmSessionRunPersistence.Read(_files.BasePath);
+                break;
+            }
+            catch(GmSessionRunPersistence.MainRecordOpenBusy) when(access.WaitForStatusRecord&&!deferBusyDiagnosticMainRecord)
+            {
+                // The failed constructor has closed and no publication is replayed.
+                // Preserve the original pin and physical write scope: dropping
+                // that scope here could expose a prepared journal to another owner.
+                ValidateOriginalAccessPin(access);
+                _guard.Validate();
+                if(_retired||_uncertain||_persistence.HasDebt||AdmissionClosed)throw GmSessionRunPersistence.Invalid();
+                RequireProductionWorkerConjunction();
+                RefuseOriginalRootExit();
+                Thread.Sleep(FileSystemManager.TransientFileAccessRetryDelay);
+            }
+        }
         if(bytes==null || _acknowledged==null || !bytes.AsSpan().SequenceEqual(_acknowledged))throw GmSessionRunPersistence.Invalid();
         if(finalization && _closed && _record?.Disposition is GmSessionRunDisposition.Stopping or GmSessionRunDisposition.Uncertain)return;
         if(!finalization || _backend!=GmSessionRunBackend.WindowsJob)RequireProductionWorkerConjunction();

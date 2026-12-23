@@ -87,13 +87,47 @@ if ($Scenario -ceq 'held-active-status') {
         if (!$failure -or [IO.File]::ReadAllText($DaemonStatusFile) -cne $other) { throw 'A foreign status was reclassified as an optional diagnostic refusal.' }
         [IO.File]::WriteAllText($DaemonStatusFile,$available)
         $script:DaemonTerminalSettled=$true
-        $holder=[IO.File]::Open($DaemonStatusFile,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+        # Required settlement waits for a real independent holder. The old
+        # same-thread refusal oracle could never release its own file while
+        # the now-waiting required operation was running.
+        $holdReady=Join-Path $owned 'stopped-holder.ready'
+        $holdReleased=Join-Path $owned 'stopped-holder.released'
+        $job=Start-ThreadJob -ArgumentList $DaemonStatusFile,$holdReady,$holdReleased -ScriptBlock {
+            param($path,$ready,$released)
+            $ErrorActionPreference='Stop'
+            $holder=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+            try {
+                $before=[byte[]]::new([int]$holder.Length); $holder.ReadExactly($before)
+                [IO.File]::WriteAllText($ready,[Convert]::ToBase64String($before))
+                Start-Sleep -Seconds 3
+                $holder.Position=0; $after=[byte[]]::new([int]$holder.Length); $holder.ReadExactly($after)
+                if ([Convert]::ToBase64String($after) -cne [Convert]::ToBase64String($before)) {
+                    throw 'Required status wrote while the exact original was held.'
+                }
+                [IO.File]::WriteAllText($released,'release authorized')
+            } finally { $holder.Dispose() }
+        }
         try {
-            $failure=$null
-            try { Write-DaemonStatus -Status 'stopped' } catch { $failure=$_ }
-            if (!$failure) { throw 'Required stopped status was treated as an optional diagnostic.' }
-        } finally { $holder.Dispose() }
-        Write-DaemonStatus -Status 'stopped'
+            $readyLimit=[DateTime]::UtcNow.AddSeconds(5)
+            while (!(Test-Path -LiteralPath $holdReady)) {
+                if ($job.State -in @('Failed','Completed','Stopped') -or [DateTime]::UtcNow -ge $readyLimit) {
+                    throw 'Independent required status holder did not establish.'
+                }
+                Start-Sleep -Milliseconds 25
+            }
+            if ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([IO.File]::ReadAllText($holdReady))) -cne $available) {
+                throw 'Independent status holder did not retain the exact original.'
+            }
+            if (Test-Path -LiteralPath $holdReleased) { throw 'Required stopped write must start during physical sharing.' }
+            Write-DaemonStatus -Status 'stopped'
+            if (!(Test-Path -LiteralPath $holdReleased)) { throw 'Required stopped status returned without waiting for release.' }
+            Wait-Job -Job $job -Timeout 5 | Out-Null
+            Receive-Job -Job $job -ErrorAction Stop | Out-Null
+            if ($job.State -cne 'Completed') { throw 'Independent holder did not finish cleanly.' }
+        } finally {
+            Stop-Job -Job $job -ErrorAction SilentlyContinue
+            Remove-Job -Job $job -Force -ErrorAction SilentlyContinue
+        }
         $closed=[IO.File]::ReadAllText($DaemonStatusFile) | ConvertFrom-Json
         if ($closed.status -cne 'stopped' -or !$closed.terminalSettled -or $closed.daemonGuardOwnerId -cne $owner) { throw 'Original terminal settlement was not confirmed.' }
     } finally {

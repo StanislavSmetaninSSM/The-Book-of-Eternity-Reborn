@@ -246,6 +246,7 @@ public sealed class GmOriginalCommandSharingProgressTests
         await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-held-active-main-record",value=>folder=value);
         Assert.NotNull(folder);
         using var proof=JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(folder!,"scenario.json")));
+        Assert.True(proof.RootElement.GetProperty("OriginalLateStatusMutationBoundaryReached").GetBoolean());
         Assert.True(proof.RootElement.GetProperty("OriginalActiveRecordHeldAfterReady").GetBoolean());
         Assert.True(proof.RootElement.GetProperty("OneOriginalActiveRecordAppendAndClose").GetBoolean());
         Assert.True(proof.RootElement.GetProperty("OriginalStoppedAndEndpointRemoved").GetBoolean());

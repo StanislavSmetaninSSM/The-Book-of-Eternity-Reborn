@@ -48,7 +48,10 @@ internal static partial class GmBridgeConsumerScenarioDriver
             var files = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance);
             files.EnsureDirectoryStructure();
             host = new BridgeHost(launch.Scratch, "consumer-" + Guid.NewGuid().ToString("N"));
-            host.ConfigureNeutral(launch);
+            var lateStatusCut=activeMainRecord?new HeldActiveStatusCut(deadline.Token):null;
+            host.ConfigureNeutral(launch,lateStatusCut==null?null:new FileSystemManagerHooks {
+                BeforeCanonicalMutationBoundaryAsync=lateStatusCut.ObserveAsync
+            });
             var stoppingReadback = new TaskCompletionSource<GmSessionRunRecord>(TaskCreationOptions.RunContinuationsAsynchronously);
             if (race) host.ObserveMainMetadata = stage =>
             {
@@ -105,7 +108,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
                 while(directory!=null&&!File.Exists(Path.Combine(directory.FullName,"AGENTS.md")))directory=directory.Parent;
                 var repo=directory?.FullName??throw new IOException("Source root missing.");
                 if(activeMainRecord)
-                    await VerifyHeldActiveMainRecordAsync(files,launch.Scratch,repo,output,original!,result,deadline.Token);
+                    await VerifyHeldActiveMainRecordAsync(files,launch.Scratch,repo,output,original!,result,lateStatusCut!,deadline.Token);
                 else if(mode=="terminal-main-held-ready-success")
                     await VerifyHeldReadySuccessAsync(files,status,launch.Scratch,repo,output,original!,result,deadline.Token);
                 else if(mode is "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature")
