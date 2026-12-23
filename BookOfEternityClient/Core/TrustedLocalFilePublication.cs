@@ -816,7 +816,7 @@ internal sealed partial class TrustedLocalFilePublication
     /// <param name="image">
     /// The actual retained image copied by its existing copy operation.
     /// </param>
-    private static void WriteNew(TrustedLocalFileScope scope, string path, TrustedLocalFileImage image)
+    private static void WriteNew(TrustedLocalFileScope scope, string path, TrustedLocalFileImage image,Action? validateOriginalSourceWait=null)
     {
         using var totalTiming = FileSystemManager.MeasureCurrentOperation("TrustedWriteNew.Image.Total");
         using var openTiming = FileSystemManager.MeasureCurrentOperation("TrustedWriteNew.Image.Open");
@@ -828,7 +828,7 @@ internal sealed partial class TrustedLocalFilePublication
             {
                 openTiming?.Dispose();
                 using (FileSystemManager.MeasureCurrentOperation("TrustedWriteNew.Image.Copy"))
-                    image.CopyTo(stream);
+                    image.CopyTo(stream,validateOriginalSourceWait);
                 using (FileSystemManager.MeasureCurrentOperation("TrustedWriteNew.Image.FlushToDisk"))
                     stream.Flush(flushToDisk: true);
             }

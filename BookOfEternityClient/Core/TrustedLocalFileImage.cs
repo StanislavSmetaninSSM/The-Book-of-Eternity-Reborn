@@ -47,7 +47,11 @@ internal sealed record TrustedLocalFileImage
         CopyTo(Stream.Null);
     }
 
-    internal bool MatchesFile(TrustedLocalFileScope scope, string path, Action? validateOriginalWaitScope=null)
+    internal bool MatchesFile(TrustedLocalFileScope scope,string path,Action? validateOriginalWaitScope=null) =>
+        MatchesExactFile(scope,path,Exists,Length,Sha256,validateOriginalWaitScope);
+
+    internal static bool MatchesExactFile(TrustedLocalFileScope scope,string path,bool expectedExists,long expectedLength,
+        string? expectedSha256,Action? validateOriginalWaitScope=null)
     {
         // This optional wait is owned by the exact current journal operation.
         // Only the final FileStream constructor can defer; no hash, image
@@ -58,7 +62,7 @@ internal sealed record TrustedLocalFileImage
             if(waited)validateOriginalWaitScope!();
             var normalized = scope.ValidateFile(path);
             var exists = File.Exists(normalized);
-            if (exists != Exists) return false;
+            if (exists != expectedExists) return false;
             if (!exists) return true;
             var admitted=scope.ValidateFile(normalized,allowMissing:false);
             FileStream stream;
@@ -78,11 +82,11 @@ internal sealed record TrustedLocalFileImage
             using(stream)
             {
                 if(waited)validateOriginalWaitScope!();
-                if (stream.Length != Length) return false;
+                if (stream.Length != expectedLength) return false;
                 var hash = Convert.ToHexString(SHA256.HashData(stream));
                 scope.ValidateFile(normalized, allowMissing: false);
                 if(waited)validateOriginalWaitScope!();
-                return stream.Position == Length && stream.Length == Length && hash == Sha256;
+                return stream.Position == expectedLength && stream.Length == expectedLength && hash == expectedSha256;
             }
         }
     }
@@ -123,11 +127,11 @@ internal sealed record TrustedLocalFileImage
         FileScope = scope, FilePath = scope.ValidateFile(path, allowMissing: false), FileLength = length
     };
 
-    internal void CopyTo(Stream destination)
+    internal void CopyTo(Stream destination,Action? validateOriginalSourceWait=null)
     {
         ArgumentNullException.ThrowIfNull(destination);
         if (!Exists) throw new InvalidOperationException("An absent image has no stream.");
-        using var source = OpenRead();
+        using var source = OpenRead(validateOriginalSourceWait);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = ArrayPool<byte>.Shared.Rent(CopyBufferSize);
         try
@@ -148,12 +152,12 @@ internal sealed record TrustedLocalFileImage
         finally { ArrayPool<byte>.Shared.Return(buffer, clearArray: true); }
     }
 
-    internal Stream OpenRead()
+    internal Stream OpenRead(Action? validateOriginalSourceWait=null)
     {
         if (!Exists) throw new InvalidOperationException("An absent image has no stream.");
         if (!IsFileBacked)
             return new MemoryStream(Bytes ?? throw new InvalidDataException("The present image has no bytes."), writable: false);
-        var stream = OpenFile(FileScope!, FilePath!);
+        var stream = OpenFile(FileScope!, FilePath!,validateOriginalSourceWait);
         if (stream.Length != (IsRegion ? ContainerLength : FileLength))
         {
             stream.Dispose();
@@ -164,9 +168,25 @@ internal sealed record TrustedLocalFileImage
         return new RegionReadStream(stream, FileLength);
     }
 
-    private static FileStream OpenFile(TrustedLocalFileScope scope, string path) => new(
-        scope.ValidateFile(path, allowMissing: false), FileMode.Open, FileAccess.Read,
-        FileShare.Read | FileShare.Delete, CopyBufferSize, FileOptions.SequentialScan);
+    private static FileStream OpenFile(TrustedLocalFileScope scope, string path,Action? validateOriginalSourceWait=null)
+    {
+        var waited=false;
+        while(true)
+        {
+            if(waited)validateOriginalSourceWait!();
+            var exact=scope.ValidateFile(path,allowMissing:false);
+            FileStream source;
+            try{source=new FileStream(exact,FileMode.Open,FileAccess.Read,
+                FileShare.Read|FileShare.Delete,CopyBufferSize,FileOptions.SequentialScan);}
+            catch(IOException failure) when(validateOriginalSourceWait!=null &&
+                FileSystemManager.IsSupportedConstructorSharingFailure(failure))
+            {
+                waited=true;validateOriginalSourceWait();Thread.Sleep(TimeSpan.FromMilliseconds(50));continue;
+            }
+            try{if(waited)validateOriginalSourceWait!();return source;}
+            catch{source.Dispose();throw;}
+        }
+    }
 
     private sealed class RegionReadStream(Stream source, long length) : Stream
     {

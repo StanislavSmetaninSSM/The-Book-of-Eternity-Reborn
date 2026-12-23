@@ -1007,6 +1007,31 @@ bytes on re-selection from the same freshly validated read, not a second constru
 nested/closing/try-once and foreign record semantics remain. Separate actual
 held replacement and mutation test rows required.
 
+## Original public Load v3: target, protected archive and active region
+Pinned 6781e58b actual four independent five-second holds after the v3
+IntentPublished or CommitStaged callback produced original Uncertain
+in about 1.18–1.35 seconds from Load start, all before holder released.
+Target before, selected source boundary and active journal region had
+one durable intent/zero members/zero commit; late target after had one
+intent/nine members/zero commit. Original state remained or already
+published saved bytes, with current active journal retained; explicit
+later recovery returned all four to exact original live bytes.
+Second actual run included original failure stacks, identifying
+NamespaceImageMatches, MatchesNamespaceBoundary, and WriteNew -> region
+source OpenRead as the real constructor failures.
+
+Reuse exact constructor-only matching for retained v3 member and
+protected boundary; pass same canonical lease revalidation to the
+original region source opening in v3 WriteNew. The scratch output can
+remain open but is not replayed or re-created; source hash and length
+remain exact. Normal non-contended hashing stays single-pass; other
+default image readers and journal/command effects stay unchanged.
+Five actual test rows cover all four holds and changed selected source;
+one intent, original journal bytes and no commit while held; committed
+original saved bytes after release, or strict unknown selected-source
+refusal, no replay. Cold recovery journal magic/header open and later
+rename/delete sharing are separate audit cuts. Source-only.
+
 
 ## Verified original late Main metadata phases: e37587ff
 Fresh official Linux build 0 errors, 89 warnings, 11:49.77. Selection

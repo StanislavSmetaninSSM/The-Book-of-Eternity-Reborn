@@ -2,6 +2,33 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-namespace-load-publication-sharing-wait",
+      "responsibility": "#1593 real public Save/Load v3 namespace target before/after, selected original archive boundary and retained active journal region source holds after durable intent; same original decision or strict refusal on changed source.",
+      "excludes": "Cold preflight/recovery journal constructor, other source/copy/rename/delete cuts, live GM qualification and native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/TrustedLocalFileImage.cs",
+        "BookOfEternityClient/Core/TrustedLocalFilePublication.cs",
+        "BookOfEternityClient/Core/TrustedLocalFilePublication.Namespace.cs",
+        "BookOfEternityClient.Tests/GmNamespacePublicationSharingWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmNamespacePublicationSharingWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-ordinary-journal-target-sharing-wait",
       "responsibility": "#1593 real independent target sharing after persisted intent, after member staging, after member publication; authorized exact byte comparisons within one retained original transaction; substitution fails closed.",
       "excludes": "Other constructor/rename/delete/journal-region holder cuts, namespace-v3 comparison, live GM qualification and native Windows execution.",
