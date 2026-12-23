@@ -66,7 +66,17 @@ public partial class FileSystemManager
             // The common check rejects links and Linux special files before any open.
             try
             {
-                stream = OpenValidatedOrdinaryFile(scope, expectedPath, asynchronous: true);
+                stream = OpenValidatedOrdinaryFile(scope, expectedPath, asynchronous: true,
+                    out var originalSharing, nullableDataFailure: false, retriesExhausted: false,
+                    deferDiagnosticSharing: retryTransientOpen && !recoverBackup);
+                if (originalSharing != null)
+                {
+                    // This read-only route does not replay backup recovery
+                    // while the original constructor is held. Backup-recovering
+                    // stream callers keep their existing bounded contract.
+                    await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
+                    continue;
+                }
                 if (stream == null) return null;
                 break;
             }

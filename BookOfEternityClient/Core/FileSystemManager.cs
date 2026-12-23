@@ -2426,17 +2426,17 @@ public partial class FileSystemManager
     /// <param name="observation">Sealed explicit source or writer sink; null preserves existing behavior.</param>
     private Task<CanonicalFileReadSnapshot?> ReadFileSnapshotUncachedAsync(
         string relativePath,
-        CancellationToken cancellationToken, FileReadObservation? observation = null)
+        CancellationToken cancellationToken, FileReadObservation? observation = null,CanonicalWriteLease? declaredLease=null)
     {
         observation = AttachCanonicalReadActivity(relativePath, "physical-async", observation, out var ownsActivity);
-        if (observation?.HasActivity != true) return ReadFileSnapshotUncachedAsyncT607Original(relativePath, cancellationToken, observation);
-        return ObserveAsync(this, relativePath, cancellationToken, observation, ownsActivity);
+        if (observation?.HasActivity != true) return ReadFileSnapshotUncachedAsyncT607Original(relativePath, cancellationToken, observation,declaredLease);
+        return ObserveAsync(this, relativePath, cancellationToken, observation, ownsActivity,declaredLease);
 
-        static async Task<CanonicalFileReadSnapshot?> ObserveAsync(FileSystemManager files, string relativePath, CancellationToken cancellationToken, FileReadObservation observation, bool ownsActivity)
+        static async Task<CanonicalFileReadSnapshot?> ObserveAsync(FileSystemManager files, string relativePath, CancellationToken cancellationToken, FileReadObservation observation, bool ownsActivity,CanonicalWriteLease? declaredLease)
         {
             try
             {
-                var result = await files.ReadFileSnapshotUncachedAsyncT607Original(relativePath, cancellationToken, observation);
+                var result = await files.ReadFileSnapshotUncachedAsyncT607Original(relativePath, cancellationToken, observation,declaredLease);
                 observation.Activity(CanonicalReadEventKind.ReaderReturned);
                 return result;
             }
@@ -2447,18 +2447,29 @@ public partial class FileSystemManager
 
     private async Task<CanonicalFileReadSnapshot?> ReadFileSnapshotUncachedAsyncT607Original(
         string relativePath,
-        CancellationToken cancellationToken, FileReadObservation? observation = null)
+        CancellationToken cancellationToken, FileReadObservation? observation = null,CanonicalWriteLease? declaredLease=null)
     {
         StableReadFile? openedFile = null;
+        var waitedForOriginalSharing=false;
         for (var attempt = 0; ; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
             try
             {
                 openedFile = await OpenCanonicalReadStreamAsync(
                     relativePath,
                     cancellationToken, observation);
                 break;
+            }
+            catch(PhysicalFileAuthority.OriginalProtectedReadSharing busy)
+            {
+                waitedForOriginalSharing=true;
+                observation?.Fault(busy.Original);
+                // Parent/stream scope has unwound in the exact open caller.
+                // Preserve the same declared lease, no completed read replay.
+                await Task.Delay(TransientFileAccessRetryDelay,cancellationToken);
+                attempt=-1;
             }
             catch (Exception ex) when (
                 IsTransientReadOpenException(ex) &&
@@ -2471,6 +2482,7 @@ public partial class FileSystemManager
 
         if (openedFile == null)
         {
+            if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
             observation?.Snapshot(null);
             return null;
         }
@@ -2479,6 +2491,7 @@ public partial class FileSystemManager
         {
             try
             {
+                if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
                 var stream = openedFile.Stream;
                 var lastWriteTimeUtc = File.GetLastWriteTimeUtc(
                     stream.SafeFileHandle);
@@ -2487,8 +2500,10 @@ public partial class FileSystemManager
                     : new MemoryStream();
                 await stream.CopyToAsync(buffer, cancellationToken);
                 var snapshot = new CanonicalFileReadSnapshot(buffer.ToArray(), lastWriteTimeUtc);
-                observation?.Snapshot(snapshot.Content);
+                if(!waitedForOriginalSharing)observation?.Snapshot(snapshot.Content);
+                if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
                 openedFile.Complete();
+                if(waitedForOriginalSharing)observation?.Snapshot(snapshot.Content);
                 return snapshot;
             }
             catch
@@ -2836,13 +2851,13 @@ public partial class FileSystemManager
     /// </returns>
     /// <param name="observation">Sealed explicit source or writer sink; null preserves existing behavior.</param>
     private CanonicalFileReadSnapshot? ReadFileSnapshotUncached(
-        string relativePath, FileReadObservation? observation = null)
+        string relativePath, FileReadObservation? observation = null,CanonicalWriteLease? declaredLease=null)
     {
         observation = AttachCanonicalReadActivity(relativePath, "physical-sync", observation, out var ownsActivity);
-        if (observation?.HasActivity != true) return ReadFileSnapshotUncachedT607Original(relativePath, observation);
+        if (observation?.HasActivity != true) return ReadFileSnapshotUncachedT607Original(relativePath, observation,declaredLease);
         try
         {
-            var result = ReadFileSnapshotUncachedT607Original(relativePath, observation);
+            var result = ReadFileSnapshotUncachedT607Original(relativePath, observation,declaredLease);
             observation.Activity(CanonicalReadEventKind.ReaderReturned);
             return result;
         }
@@ -2851,16 +2866,19 @@ public partial class FileSystemManager
     }
 
     private CanonicalFileReadSnapshot? ReadFileSnapshotUncachedT607Original(
-        string relativePath, FileReadObservation? observation = null)
+        string relativePath, FileReadObservation? observation = null,CanonicalWriteLease? declaredLease=null)
     {
+        var waitedForOriginalSharing=false;
         for (var attempt = 0; ; attempt++)
         {
+            if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
             var initialValidationComplete = false;
             try
             {
                 var expectedFullPath = ResolvePath(relativePath);
                 if (!FileExistsCore(relativePath))
                 {
+                    if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
                     observation?.Snapshot(null);
                     return null;
                 }
@@ -2873,14 +2891,16 @@ public partial class FileSystemManager
                     parentAuthority,
                     expectedFullPath,
                     "Canonical synchronous game-session read",
-                    asynchronous: false);
+                    asynchronous: false,tagOriginalSharing:true);
                 if (stream == null)
                 {
+                    if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
                     observation?.Snapshot(null);
                     return null;
                 }
 
                 initialValidationComplete = true;
+                if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
                 _hooks?.AfterCanonicalReadInitialValidationAsync
                     ?.Invoke(relativePath)
                     .GetAwaiter()
@@ -2893,12 +2913,21 @@ public partial class FileSystemManager
                     : new MemoryStream();
                 stream.CopyTo(buffer);
                 var snapshot = new CanonicalFileReadSnapshot(buffer.ToArray(), lastWriteTimeUtc);
-                observation?.Snapshot(snapshot.Content);
+                if(!waitedForOriginalSharing)observation?.Snapshot(snapshot.Content);
+                if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
                 PhysicalFileAuthority.EnsureRegularFileHandleMatchesExpectedPath(
                     stream.SafeFileHandle,
                     expectedFullPath,
                     "Canonical synchronous game-session read completion");
+                if(waitedForOriginalSharing)observation?.Snapshot(snapshot.Content);
                 return snapshot;
+            }
+            catch(PhysicalFileAuthority.OriginalProtectedReadSharing busy)
+            {
+                waitedForOriginalSharing=true;
+                observation?.Fault(busy.Original);
+                Thread.Sleep(TransientFileAccessRetryDelay);
+                attempt=-1;
             }
             catch (Exception ex) when (
                 !initialValidationComplete &&
@@ -6834,7 +6863,7 @@ public partial class FileSystemManager
                 parentAuthority,
                 expectedFullPath,
                 "Canonical game-session read",
-                asynchronous: true);
+                asynchronous: true,tagOriginalSharing:true);
             if (stream == null)
             {
                 parentAuthority.Dispose();

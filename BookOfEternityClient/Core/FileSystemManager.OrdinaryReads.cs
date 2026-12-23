@@ -65,10 +65,11 @@ public partial class FileSystemManager
     /// <returns>
     /// Original content or <see langword="null"/> for observed absence.
     /// </returns>
-    internal Task<byte[]?> ReadOriginalFileBytesAsync(CanonicalWriteLease lease, string relativePath)
+    internal Task<byte[]?> ReadOriginalFileBytesAsync(CanonicalWriteLease lease, string relativePath,
+        CancellationToken cancellationToken=default)
     {
         EnsureValidCanonicalWriteLease(lease);
-        return ReadFileBytesCoreAsync(relativePath, CancellationToken.None, lease);
+        return ReadFileBytesCoreAsync(relativePath,cancellationToken,lease);
     }
 
     internal bool OriginalFileExists(CanonicalWriteLease lease, string relativePath)
@@ -246,7 +247,20 @@ public partial class FileSystemManager
                 if (lease != null) EnsureValidCanonicalWriteLease(lease, batch);
                 using (MeasureOperation("OrdinaryRead.Async.Open.CanonicalSafety"))
                     EnsureCanonicalPathStillSafe(relativePath, expectedPath, batch);
-                stream = OpenValidatedOrdinaryFile(scope, expectedPath, asynchronous: true, batch);
+                stream = OpenValidatedOrdinaryFile(scope, expectedPath, asynchronous: true,
+                    out var originalSharing, nullableDataFailure: false, retriesExhausted: false,
+                    batch: batch, deferDiagnosticSharing: true);
+                if (originalSharing != null)
+                {
+                    // Only the actual opened-name constructor may wait beyond the
+                    // original short budget. Retire prepared directory DATA; the
+                    // next attempt revalidates the same path and active lease.
+                    observation?.Fault(originalSharing.SourceException);
+                    pathPhase?.Dispose();
+                    batch?.Dispose();
+                    await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
+                    continue;
+                }
                 if (stream == null)
                 {
 #if DEBUG
@@ -785,7 +799,20 @@ public partial class FileSystemManager
                 pathPhase?.Dispose();
                 using var t326SyncOpen = MeasureOperation("OrdinaryRead.Sync.ValidateAndOpen");
                 using var stream = OpenValidatedOrdinaryFile(scope, expectedPath, asynchronous: false,
-                    out dataFailure, nullableDataFailure, attempt >= TransientFileAccessRetryCount, batch);
+                    out dataFailure, nullableDataFailure, attempt >= TransientFileAccessRetryCount, batch,
+                    deferDiagnosticSharing: true);
+                if (stream == null && dataFailure?.SourceException is IOException constructorSharing &&
+                    IsSupportedConstructorSharingFailure(constructorSharing))
+                {
+                    // Ordinary contention is not an absent file or a nullable
+                    // data failure. No read/copy/completion effect occurred.
+                    observation?.Fault(constructorSharing);
+                    dataFailure = null;
+                    pathPhase?.Dispose();
+                    batch?.Dispose();
+                    Thread.Sleep(TransientFileAccessRetryDelay);
+                    continue;
+                }
                 if (stream == null)
                 {
                     // Open failures still prove neither data nor absence. Recheck

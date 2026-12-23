@@ -809,6 +809,85 @@ these exact ID joins, premature frame refusal and bounded progress
 write, now in the draft. No runtime qualification or live GM claim.
 
 
+## Ordinary data reader constructor sharing
+
+On exact a3077 client, real exclusive ordinary file holder produced raw errno
+11 on async public text (1.518 s), sync text (1.069 s) and lease-bound async
+text (1.120 s). All three read exact original bytes after the holder
+released and the file was unchanged. Distinct ordinary read data gap,
+not Main record, process creation, command replay or absent data.
+
+Use only the existing FileStream-constructor captured sharing exception
+from fresh ordinary-file admission. Normal text/bytes/projection reads
+and no-backup-recovery streaming open wait without exhausting the short attempt
+budget, dispose ordinary path and batch observations before an async
+or sync wait, and recheck original path and active lease on every attempt.
+The nullable sync reader must neither return null nor report missing
+while an exact constructor sharing conflict remains. No read/copy,
+decoder, validation hook, close, publication or other IO failure is
+introduced into this indefinite waiting path. Preserve existing default-off and backup-recovering streaming callers
+and existing diagnostic poll deferral. The latter needs a separate
+review: its boundary repeats backup recovery, not just fresh admission. No cache; fresh
+read authority remains required, retired observation is not reused.
+
+Current seven-row test draft: real held file async, sync, bound text,
+read-only stream, explicit cancellable bytes and explicit cancellable
+read-only stream, plus the existing default-off stream refusal.
+Hold past old budget, exact pre/post bytes and original lease, no
+execution before release; cancellation on same pending read. Sync and no-token bound reads retain the original caller lease; this
+does not prove deadlock freedom if a file holder waits on that same
+lease. Scope does not qualify backup-recovering streams, protected
+transaction readers or all data APIs.
+
+
+# Actual protected reads fail immediately on Linux sharing
+
+On exact sixth compiled client, actual ReadOriginalFileBytesAsync (declared
+canonical write lease) failed errno11 in 27 ms while exact file exclusively
+held. Its actual protected synchronous uncached leaf, invoked reflectively
+only in the owned diagnostic fixture, failed errno11 in 11 ms. Release
+restored exact original bytes in both without changes. The older protected
+path's IsTransientReadOpenException is Win32 low-word-only; ordinary data
+reader finite wait correction does not fix this separate path.
+
+Proposed narrow correction:
+- PhysicalFileAuthority.OpenReadFile optional tagged exact constructor
+  sharing only; supported normal Linux errno11/Windows 32/33; no generalized
+  open-admission, handle validation, hook, copy, dispose, generation or
+  namespace failure retry. Keep flag default-off for unrelated callers.
+- Protected async/sync uncached physical leaves opt in to tag, wait only
+  on that exact constructor, dispose original parent/stream scope before
+  retry, preserve fresh ResolvePath/FileExistsCore/native handle checks.
+  Cancellation on async remains original. Synchronous read has no token.
+- Thread optional declared lease through existing protected dispatcher,
+  wrapper, uncached leaf, ReadValidationSource{Async} without bypassing
+  cache or changing route. Revalidate actual declared lease when the
+  first observed constructor sharing requires a deferred retry, before
+  actual read and before completion, preserving existing fast path when
+  uncontended. Do not retain partial data or call copy/complete twice.
+  A validation set still owns its existing generation/authority fence.
+- A holder in a contradictory same-flow lease must not be turned into
+  infinite self-deadlock; review existing caller physical ordering.
+  For explicit original bound read keep caller's lease and verify exact
+  lifecycle; cannot claim deadlock freedom for someone waiting on that
+  same physical scope. Existing synthetic hook failures keep old bounded
+  behavior, no indefinite generic IOException retry.
+- Tests: real protected async API and explicit protected sync leaf path,
+  holder > prior budget, original data unchanged before release and exact
+  after release, cancellation in actual async open, actual wrong/disposed
+  declared lease during wait refuses. Keep browser source guard no pathname
+  absence fallback and canonical stable handle checks. This does not
+  qualify write/rename/flush or every protected cache path.
+
+Source draft threads declared lease through protected dispatch and
+cache-origin physical source, revalidates only after actual sharing
+wait (uncontended path remains existing), and tags only exact protected
+FileStream constructor. Added five focused unit rows, including stale declared lease plus disappearance at the deferred open, source draft not
+compiled or accepted. This touches methods in FileSystemManager and
+OrdinaryReads changed by other drafts: port exact deltas into latest,
+not any whole older partial that would discard other corrections.
+
+
 ## Verified original late Main metadata phases: e37587ff
 Fresh official Linux build 0 errors, 89 warnings, 11:49.77. Selection
 1593-late-cas-phase-contention.json: 25/25, 5/5 descriptors; no skip,

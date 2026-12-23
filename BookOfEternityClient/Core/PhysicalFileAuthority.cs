@@ -582,6 +582,11 @@ internal static partial class PhysicalFileAuthority
         }
     }
 
+    internal sealed class OriginalProtectedReadSharing(IOException failure) : IOException(failure.Message,failure)
+    {
+        internal IOException Original => (IOException)InnerException!;
+    }
+
     internal static FileStream? OpenReadFile(
         StableDirectory parent,
         string expectedPath,
@@ -590,7 +595,8 @@ internal static partial class PhysicalFileAuthority
         bool shareDelete = false,
         Action? afterOpenedBeforeValidation = null,
         bool requireSingleLink = true,
-        bool shareWrite = false)
+        bool shareWrite = false,
+        bool tagOriginalSharing = false)
     {
         EnsureDirectChild(parent, expectedPath, authorityName);
         var normalizedPath = Path.GetFullPath(expectedPath);
@@ -616,6 +622,12 @@ internal static partial class PhysicalFileAuthority
         catch (DirectoryNotFoundException)
         {
             return null;
+        }
+        catch(IOException failure)when(tagOriginalSharing && FileSystemManager.IsSupportedConstructorSharingFailure(failure))
+        {
+            // Only the actual FileStream constructor, never path/handle/hook
+            // validation or data/copy/close failures, can enter protected wait.
+            throw new OriginalProtectedReadSharing(failure);
         }
 
         try

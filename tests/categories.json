@@ -2,6 +2,60 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-ordinary-file-read-sharing",
+      "responsibility": "#1593 real held ordinary file (async/sync/leased and read-only stream), exact same read after release or explicit cancellation before open.",
+      "excludes": "Canonical physical-role acquisition, backup-recovering stream or protected transaction reader, non-sharing IO errors, complete save/load or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReadStreams.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryReadSharingWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryReadSharingWaitTests.OriginalReadWaitsForRealOrdinaryConstructorSharing"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-protected-read-sharing-wait",
+      "responsibility": "#1593 actual protected async declared read and protected physical sync leaf wait on exact constructor sharing, cancellation and invalidated declared lease.",
+      "excludes": "Ordinary read and backup stream recovery, write/rename/general I/O retry, native Windows qualification, all protected cache routes.",
+      "changeHints": [
+        "BookOfEternityClient/Core/PhysicalFileAuthority.cs",
+        "BookOfEternityClient/Core/FileSystemManager.cs",
+        "BookOfEternityClient/Core/FileSystemManager.ValidationReadSet.cs",
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
+        "BookOfEternityClient.Tests/GmProtectedReadSharingWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmProtectedReadSharingWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-active-helper-current-generation-wait",
       "responsibility": "#1593 actual default PowerShell helper retains original Active grant through ordinary current-generation canonical hold beyond former Ready quiet/lock budgets; real vanished or premature body helper retires original scope before holder releases.",
       "excludes": "Other command-stage holders, generic physical mutation waits, full live GM simulation, native Windows qualification.",

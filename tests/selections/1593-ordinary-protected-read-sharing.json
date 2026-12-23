@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-ordinary-file-read-sharing",
+      "reason": "Real ordinary file constructor sharing held beyond the old short budget, observed in exact public/sync/leased readers.",
+      "contracts": [
+        "No missing/error/read/copy decision while actual name held, fresh exact bytes after release, active lease preserved; explicit cancellation for async bytes and read-only stream."
+      ]
+    },
+    {
+      "category": "gm-protected-read-sharing-wait",
+      "reason": "Linux immediate protected stable-handle read failure while actual file exclusively held.",
+      "contracts": [
+        "Exact constructor-only wait, fresh original declared authority, exact bytes after release, real cancellation and disposed lease refusal."
+      ]
+    }
+  ]
+}
