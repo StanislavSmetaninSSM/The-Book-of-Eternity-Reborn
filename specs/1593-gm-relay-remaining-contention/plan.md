@@ -1536,3 +1536,49 @@ manifest before admission and a long independent quiescent Main guard.
 They are isolated in c5-original-browser-other-preopen-sharing; they
 may fail on the current source and do not weaken the four earlier
 controls. Do not claim a fix without observing the actual result.
+
+The corrected four original-sharing cases all passed (4/4, 49s cases,
+97.782s runner). Pending recovery 2/2, recovery admission 9/9, review
+refusals 4/4, journal reselection refusals 7/7, fresh core consumers 22/22,
+and fresh prompt-delivery 35/35 passed; all runner-owned cleanup completed.
+The two separate new actual cases failed as predicted, on the exact
+manifest constructor and original owner lock respectively. Both genuine
+physical contention witnesses had no remote pin and no cleanup failure.
+Published bounded WIP fd968375, not main or global qualification.
+
+Next candidate: when reading the exact original manifest before Main
+admission, carry an already-read pending witness through a positively
+typed constructor hold; do not accept a different or missing pending
+witness or a disappeared manifest. Reselect and validate the whole
+signed tuple. The independent quiescentStopped participating guard may
+use the existing exact constructor wait, with cancellation and full
+fresh guarded-record and condition comparison. Never wait with an
+ambient active or physical scope, and never replay a sent action.
+Add three separate negative controls for disappearance of the manifest,
+drift of the pending witness during the manifest hold, and disappearance
+of the stopped Main record while waiting for the independent guard.
+These changes are unverified until the actual five-case category and
+affected neighbors pass. No additional API, hosted CI, or live proof.
+
+First five-case build succeeded, 0 errors/168 warnings, 15:45.36.
+Manifest and all three intentional refusal controls passed (4/5).
+Long guard case reached successful original admission after actual holder
+release (waited=true), then the test itself attempted an extra separate
+read of the guard file while its own new production admission exclusively
+held it. The IOException originated in the test's File.ReadAllBytes, not
+GmMainOwnerGuard.AcquireAsync. Keep exact same original signed record,
+pending and manifest assertions; additionally assert the actual new
+guard is exclusively held during admission, then compare its bytes
+only after the admission disposes it. Reverify the five actual cases.
+
+Final re-run after the test-only guard observation correction: exact
+five-case category PASS 5/5, 69s cases / 109.880s runner, no skip,
+duplicate, deadline or incomplete cleanup. In the long guard case
+the original admission succeeded after release, held its own
+exclusive guard, then disposed and left guard bytes unchanged.
+Fresh six neighboring categories passed 4/4, 6/6, 2/2, 9/9, 4/4, 7/7
+respectively, total 37 current category-case executions and clean
+owned trees. Integration build 0 errors/124 warnings, 7:02.63.
+Actual re-run identity 20261223-145143-359-207-ef779030d23649388613e098f7aa9c33-categories.
+This qualifies only the specific local Linux scenarios; live long
+history, other contention cuts, Windows and broader scope stay open.

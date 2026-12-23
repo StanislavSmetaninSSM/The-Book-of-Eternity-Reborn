@@ -153,6 +153,7 @@ public partial class FileSystemManager
             if(closing && !BoundClosing)throw GmSessionRunPersistence.Invalid();
             var waitedForMetadata=false;
             var waitedForPendingBrowserFile=false;
+            string? pendingBeforeManifestWait=null;
             var retryingQuiescentValidation=false;
             byte[]? quiescentOriginal=null;
             var canDeferTopLevelMainRead=(_participating||waitForQuiescentOwnerSharing) &&
@@ -166,7 +167,7 @@ public partial class FileSystemManager
                 {
                     browserOriginal = _files.PreflightBrowserOriginalAdmission(this, diagnosticOrigin: "main-admission-acquire",
                         cut: BrowserPhaseCut.InitialAdmission,tagFinalRecordOpenBeforeAdmission:canDeferTopLevelMainRead,
-                        requirePendingAfterWait:waitedForPendingBrowserFile);
+                        requirePendingAfterWait:waitedForPendingBrowserFile,pendingBeforeManifestWait:pendingBeforeManifestWait);
                     // A quiescent witness cannot become a new active grant while opening.
                     browserOriginal?.RequireCurrent(_files,canDeferTopLevelMainRead);
                     break;
@@ -189,6 +190,17 @@ public partial class FileSystemManager
                     // No tuple, physical scope or operation has been admitted.
                     // Reselect the whole signed tuple; disappearance is not absence.
                     waitedForPendingBrowserFile=true;
+                    if(onPreSendWait!=null)await onPreSendWait();
+                    await Task.Delay(TransientFileAccessRetryDelay,preSendToken);
+                }
+                catch (BrowserManifestOpenBusy failure) when (
+                    canDeferTopLevelMainRead && !deferBrowserIntentSharing && ReferenceEquals(failure.Files,_files))
+                {
+                    // The observed pending action is immutable for this wait.
+                    // Re-select and validate its entire tuple before admission.
+                    if(pendingBeforeManifestWait!=null && pendingBeforeManifestWait!=failure.PendingJson)
+                        throw BrowserOriginalMainCondition.Invalid();
+                    pendingBeforeManifestWait=failure.PendingJson;
                     if(onPreSendWait!=null)await onPreSendWait();
                     await Task.Delay(TransientFileAccessRetryDelay,preSendToken);
                 }
@@ -261,7 +273,8 @@ public partial class FileSystemManager
             // An ordinary replacement may wait for its original quiescent
             // outer guard before acquiring either inner physical scope.
             // This is not permission to borrow another active Main run.
-            var canWaitForOriginalOwner=waitForQuiescentOwnerSharing && !closing &&
+            var canWaitForOriginalOwner=(waitForQuiescentOwnerSharing ||
+                _participating && browserOriginal is {Kind:"quiescentStopped"}) && !closing &&
                 !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission();
             var waitedForOriginalOwner=false;
             Func<Task>? ownerWait=mainOwnerContended==null && !canWaitForOriginalOwner?null:async()=>{

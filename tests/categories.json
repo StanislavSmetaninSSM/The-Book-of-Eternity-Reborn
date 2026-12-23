@@ -29110,7 +29110,10 @@
           "project": "integration",
           "tests": [
             "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ActualManifestWaitsBeforeMintingOwner",
-            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ActualIndependentMainGuardWaitsBeforeMintingOwner"
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ActualIndependentMainGuardWaitsBeforeMintingOwner",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ActualHeldManifestDisappearanceRefusesOriginal",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ActualPendingDriftDuringManifestHoldRefusesOriginal",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ActualStoppedDisappearanceDuringGuardHoldRefusesOriginal"
           ]
         }
       ]

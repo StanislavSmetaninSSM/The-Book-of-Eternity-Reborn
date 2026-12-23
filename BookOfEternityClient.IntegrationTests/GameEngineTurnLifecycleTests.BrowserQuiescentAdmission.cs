@@ -45,6 +45,18 @@ public sealed partial class GameEngineTurnLifecycleTests
     public Task BrowserOriginalAdmission_ActualIndependentMainGuardWaitsBeforeMintingOwner() =>
         RunBrowserQuiescentAdmissionScenarioAsync(11);
 
+    [Fact]
+    public Task BrowserOriginalAdmission_ActualHeldManifestDisappearanceRefusesOriginal() =>
+        RunBrowserQuiescentAdmissionScenarioAsync(12);
+
+    [Fact]
+    public Task BrowserOriginalAdmission_ActualPendingDriftDuringManifestHoldRefusesOriginal() =>
+        RunBrowserQuiescentAdmissionScenarioAsync(13);
+
+    [Fact]
+    public Task BrowserOriginalAdmission_ActualStoppedDisappearanceDuringGuardHoldRefusesOriginal() =>
+        RunBrowserQuiescentAdmissionScenarioAsync(14);
+
     private async Task RunBrowserQuiescentAdmissionScenarioAsync(int mode)
     {
         var own = Path.Combine("/tmp","gc-"+Guid.NewGuid().ToString("N")[..12]);
@@ -94,8 +106,11 @@ public sealed partial class GameEngineTurnLifecycleTests
         var waitedAfterAdmission = false;
         var negativeStatePreserved = false;
         var resumedOriginalStaged = false;
+        byte[]? guardBefore = null;
+        string? guardPath = null;
         string? refusalType = null;
         var refusedExactMissingStoppedRecord = false;
+        var refusedExactMissingManifest = false;
         string? refusal = null;
         Exception? cleanupFailure = null;
         GmSessionRunRecord? originalStopped = null;
@@ -261,18 +276,19 @@ public sealed partial class GameEngineTurnLifecycleTests
                             beforePending.AsSpan().SequenceEqual(File.ReadAllBytes(pendingPath)) &&
                             beforeManifest.AsSpan().SequenceEqual(File.ReadAllBytes(files.ResolvePath("game_state/control/pending_turn_snapshot.json")));
                     }
-                    else if(mode is 10 or 11)
+                    else if(mode is >=10 and <=14)
                     {
                         // Actual staged original, with no Main or canonical
                         // admission yet. Only this one private exact file is held.
                         var recordPath=Path.Combine(root,".boe_runtime","gm-runs","main.json");
                         var pendingPath=files.ResolvePath(PendingPlayerActionService.PendingPath);
                         var manifestPath=files.ResolvePath("game_state/control/pending_turn_snapshot.json");
-                        var target=mode==10?manifestPath:Path.Combine(root,".boe_runtime","locks","gm-main-owner.lock");
+                        var target=mode is 10 or 12 or 13?manifestPath:Path.Combine(root,".boe_runtime","locks","gm-main-owner.lock");
                         var beforeMain=File.ReadAllBytes(recordPath);
                         var beforePending=File.ReadAllBytes(pendingPath);
                         var beforeManifest=File.ReadAllBytes(manifestPath);
                         var beforeTarget=File.ReadAllBytes(target);
+                        if(mode==11){guardBefore=beforeTarget;guardPath=target;}
                         using var hold=new FileStream(target,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
                         var physical=Record.Exception(()=>File.ReadAllBytes(target));
                         sawPhysicalBrowserFileHold=physical is IOException io && FileSystemManager.IsSupportedConstructorSharingFailure(io);
@@ -283,7 +299,13 @@ public sealed partial class GameEngineTurnLifecycleTests
                         using(ExecutionContext.SuppressFlow())
                             release=Task.Run(async()=>{
                                 await Task.Delay(TimeSpan.FromSeconds(mode==11?18:3));
+                                // Distinct negative cuts happen while the independent
+                                // holder still owns the original file and preserve every
+                                // other witness. They must refuse, not acquire a pin.
                                 Interlocked.Exchange(ref releaseStarted,1);
+                                if(mode==12)File.Delete(manifestPath);
+                                if(mode==13)File.AppendAllText(pendingPath," ");
+                                if(mode==14)File.Delete(recordPath);
                                 hold.Dispose();
                             });
                         using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(mode==11?28:10));
@@ -293,12 +315,28 @@ public sealed partial class GameEngineTurnLifecycleTests
                             waitedForBrowserFile=Volatile.Read(ref releaseStarted)==1 &&
                                 waitClock.Elapsed>=TimeSpan.FromSeconds(mode==11?17:2);
                             await release;
+                            if(mode>=12)
+                            {
+                                var exactPending=mode==13
+                                    ? beforePending.Concat(new byte[]{(byte)' '}).ToArray()
+                                    : beforePending;
+                                negativeStatePreserved=!admission.Acquired && !admission.OwnsRemote &&
+                                    (mode==14 ? !File.Exists(recordPath) :
+                                        beforeMain.AsSpan().SequenceEqual(File.ReadAllBytes(recordPath))) &&
+                                    exactPending.AsSpan().SequenceEqual(File.ReadAllBytes(pendingPath)) &&
+                                    (mode==12 ? !File.Exists(manifestPath) :
+                                        beforeManifest.AsSpan().SequenceEqual(File.ReadAllBytes(manifestPath))) &&
+                                    (mode!=14 || beforeTarget.AsSpan().SequenceEqual(File.ReadAllBytes(target)));
+                            }
                         }
-                        resumedOriginalStaged=admission.Acquired && !admission.OwnsRemote &&
+                        resumedOriginalStaged=mode is 10 or 11 && admission.Acquired && !admission.OwnsRemote &&
                             beforeMain.AsSpan().SequenceEqual(File.ReadAllBytes(recordPath)) &&
                             beforePending.AsSpan().SequenceEqual(File.ReadAllBytes(pendingPath)) &&
                             beforeManifest.AsSpan().SequenceEqual(File.ReadAllBytes(manifestPath)) &&
-                            beforeTarget.AsSpan().SequenceEqual(File.ReadAllBytes(target));
+                            (mode==11
+                                ? Record.Exception(()=>File.ReadAllBytes(target)) is IOException ownGuard &&
+                                    FileSystemManager.IsSupportedConstructorSharingFailure(ownGuard)
+                                : beforeTarget.AsSpan().SequenceEqual(File.ReadAllBytes(target)));
                     }
                     else await admission.AcquireAsync();
                     minted=admission.WasRemote;
@@ -313,17 +351,26 @@ public sealed partial class GameEngineTurnLifecycleTests
                     // namespace observation and the fresh exact constructor.
                     // Accept that exact missing original record, never a generic
                     // IO/sharing failure or an unrelated missing file.
-                    refusedExactMissingStoppedRecord=mode==8 && failure is FileNotFoundException absent &&
+                    refusedExactMissingStoppedRecord=mode is 8 or 14 && failure is FileNotFoundException absent &&
                         absent.FileName==Path.Combine(root,".boe_runtime","gm-runs","main.json");
+                    refusedExactMissingManifest=mode==12 && failure is FileNotFoundException missingManifest &&
+                        missingManifest.FileName==files.ResolvePath("game_state/control/pending_turn_snapshot.json");
                 }
             }
-            matched=(mode==9||hookReached) && (mode==5 ? sawPhysicalMainHold && waitedBeforeAdmission && resumedOriginalStaged && !blocked && !minted
+            // The original successful admission owns this guard exclusively.
+            // Read its bytes only after the production admission disposed it.
+            if(mode==11 && resumedOriginalStaged)
+                resumedOriginalStaged=guardBefore!=null && guardPath!=null &&
+                    guardBefore.AsSpan().SequenceEqual(File.ReadAllBytes(guardPath));
+            matched=(mode is 9 or 12 or 13||hookReached) && (mode==5 ? sawPhysicalMainHold && waitedBeforeAdmission && resumedOriginalStaged && !blocked && !minted
                 : mode==6 ? sawPhysicalMainHold && waitedAfterAdmission && resumedOriginalStaged && !blocked && !minted
                 : mode==7 ? sawPhysicalBrowserFileHold && waitedForBrowserFile && resumedOriginalStaged && !blocked && !minted
                 : mode==8 ? sawPhysicalMainHold && waitedAfterAdmission && negativeStatePreserved && blocked && !minted &&
                     (refusalType==typeof(InvalidDataException).FullName || refusedExactMissingStoppedRecord)
                 : mode==9 ? sawPhysicalBrowserFileHold && waitedForBrowserFile && negativeStatePreserved && blocked && !minted && refusalType==typeof(InvalidDataException).FullName
                 : mode is 10 or 11 ? sawPhysicalBrowserFileHold && waitedForBrowserFile && resumedOriginalStaged && !blocked && !minted
+                : mode is 12 or 13 or 14 ? sawPhysicalBrowserFileHold && waitedForBrowserFile && negativeStatePreserved && blocked && !minted &&
+                    (refusalType==typeof(InvalidDataException).FullName || refusedExactMissingManifest || refusedExactMissingStoppedRecord)
                 : mode==4 ? !blocked && !minted : blocked && !minted);
         }
         finally
@@ -343,6 +390,6 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
         await File.WriteAllTextAsync(output,JsonSerializer.Serialize(new{Mode=mode,BehaviorMatched=matched && cleanupFailure==null,Blocked=blocked,MintedRemotePin=minted,
             HookReached=hookReached,SawPhysicalMainHold=sawPhysicalMainHold,WaitedBeforeAdmission=waitedBeforeAdmission,WaitedAfterAdmission=waitedAfterAdmission,SawPhysicalBrowserFileHold=sawPhysicalBrowserFileHold,WaitedForBrowserFile=waitedForBrowserFile,
-            ResumedOriginalStaged=resumedOriginalStaged,NegativeStatePreserved=negativeStatePreserved,RefusalType=refusalType,RefusedExactMissingStoppedRecord=refusedExactMissingStoppedRecord,Refusal=refusal,OriginalStopped=originalStopped,OriginalUncertain=Owner()?.IsUncertain,CleanupFailure=cleanupFailure?.ToString(),Scope="genuine NativeLineage original owner and guarded original browser staging; no Program/relay/model"}));
+            ResumedOriginalStaged=resumedOriginalStaged,NegativeStatePreserved=negativeStatePreserved,RefusalType=refusalType,RefusedExactMissingStoppedRecord=refusedExactMissingStoppedRecord,RefusedExactMissingManifest=refusedExactMissingManifest,Refusal=refusal,OriginalStopped=originalStopped,OriginalUncertain=Owner()?.IsUncertain,CleanupFailure=cleanupFailure?.ToString(),Scope="genuine NativeLineage original owner and guarded original browser staging; no Program/relay/model"}));
     }
 }

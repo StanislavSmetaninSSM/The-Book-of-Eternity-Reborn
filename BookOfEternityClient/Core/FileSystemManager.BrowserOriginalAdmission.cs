@@ -54,6 +54,16 @@ public partial class FileSystemManager
         internal readonly FileSystemManager Files=files;
     }
 
+    // The manifest constructor may be temporarily held after the original
+    // pending witness has been read. The witness is carried only within this
+    // pre-admission attempt; it is not authority for an operation.
+    private sealed class BrowserManifestOpenBusy(FileSystemManager files,string pendingJson,IOException inner)
+        : IOException("Original browser manifest is temporarily busy.",inner)
+    {
+        internal readonly FileSystemManager Files=files;
+        internal readonly string PendingJson=pendingJson;
+    }
+
     private enum BrowserPhaseCut { Other, InitialAdmission, BeforeRecovery }
 
     // A physical acquisition repeats initial admission before borrowing its
@@ -283,7 +293,7 @@ public partial class FileSystemManager
     }
     private byte[]? ReadOriginalBrowserBytes(string relative) => ReadOriginalBrowserBytes(relative,null,null);
     private byte[]? ReadOriginalBrowserBytes(string relative,TrustedLocalFileScope? scope,bool? held,
-        bool tagPendingBeforeAdmission=false)
+        bool tagPendingBeforeAdmission=false,string? pendingForManifestWait=null)
     {
         if(!PendingTurnSnapshotAuthority.IsSafeRelativePath(relative))throw BrowserOriginalMainCondition.Invalid();
         scope??=CreateOriginalBrowserFileScope(held);var path=scope.ValidateFile(ResolvePath(relative));
@@ -294,6 +304,9 @@ public partial class FileSystemManager
         catch(IOException failure) when(tagPendingBeforeAdmission && relative==PendingPlayerActionService.PendingPath &&
             IsSupportedConstructorSharingFailure(failure))
         {throw new BrowserPendingActionOpenBusy(this,failure);}
+        catch(IOException failure) when(pendingForManifestWait!=null && relative==BrowserManifestPath &&
+            IsSupportedConstructorSharingFailure(failure))
+        {throw new BrowserManifestOpenBusy(this,pendingForManifestWait,failure);}
         using var stream=opened;
         var length=stream.Length;
         // Same representability limit as the existing complete byte reader, not
@@ -360,9 +373,9 @@ public partial class FileSystemManager
     }
     private string? ReadOriginalBrowserText(string relative) => ReadOriginalBrowserText(relative,null,null);
     private string? ReadOriginalBrowserText(string relative,TrustedLocalFileScope? scope,bool? held,
-        bool tagPendingBeforeAdmission=false)
+        bool tagPendingBeforeAdmission=false,string? pendingForManifestWait=null)
     {
-        var bytes=ReadOriginalBrowserBytes(relative,scope,held,tagPendingBeforeAdmission);if(bytes==null)return null;
+        var bytes=ReadOriginalBrowserBytes(relative,scope,held,tagPendingBeforeAdmission,pendingForManifestWait);if(bytes==null)return null;
         using var stream=new MemoryStream(bytes,false);
         using var reader=new StreamReader(stream,Encoding.UTF8,detectEncodingFromByteOrderMarks:true);
         return reader.ReadToEnd();
@@ -473,7 +486,7 @@ public partial class FileSystemManager
 
     private BrowserOriginalMainCondition? PreflightBrowserOriginalAdmission(MainAdmission admission,CanonicalWriteLease? physicalLease=null,
         string diagnosticOrigin="other", BrowserPhaseCut cut=BrowserPhaseCut.Other,bool tagFinalRecordOpenBeforeAdmission=false,
-        bool requirePendingAfterWait=false)
+        bool requirePendingAfterWait=false,string? pendingBeforeManifestWait=null)
     {
 #if DEBUG
         using var diagnostic = BrowserDiagnosticContext(diagnosticOrigin, lease: physicalLease);
@@ -485,7 +498,12 @@ public partial class FileSystemManager
         var pendingJson=ReadOriginalBrowserText(PendingPlayerActionService.PendingPath,null,null,
             tagPendingBeforeAdmission:tagFinalRecordOpenBeforeAdmission && scope==null && cut==BrowserPhaseCut.InitialAdmission);
         if(requirePendingAfterWait && pendingJson==null)throw BrowserOriginalMainCondition.Invalid();
-        var manifestJson=ReadOriginalBrowserText(BrowserManifestPath);
+        if(pendingBeforeManifestWait!=null && pendingJson!=pendingBeforeManifestWait)
+            throw BrowserOriginalMainCondition.Invalid();
+        var manifestJson=ReadOriginalBrowserText(BrowserManifestPath,null,null,
+            pendingForManifestWait:tagFinalRecordOpenBeforeAdmission && scope==null && cut==BrowserPhaseCut.InitialAdmission
+                ? pendingJson : null);
+        if(pendingBeforeManifestWait!=null && manifestJson==null)throw BrowserOriginalMainCondition.Invalid();
         var raw=manifestJson==null || scope!=null && pendingJson!=null?null:StrictJsonAuthority.Deserialize<JsonObject>(manifestJson,
             new System.Text.Json.JsonSerializerOptions(),"original admission manifest classification");
         var marked=raw!=null && (raw.ContainsKey("browserActionId") || raw.ContainsKey("browserSessionGeneration") ||
