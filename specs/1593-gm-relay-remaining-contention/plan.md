@@ -1294,3 +1294,18 @@ The exact preceding 2ad command-only block built with 0 errors, 89 warnings
 and passed all four official cases (run 20261223-081502-200-206-e6df8bcc88da418bb215faf32040e35e, runner wall 82.216s); no skip, duplicate or
 owned cleanup failure. Subsequent 304d serial Unit and bounded batches
 remain separate; no main merge or hosted execution.
+
+
+### Relay queue documentation recheck, 2026-12-23
+The maintained Python execution gate already waits on its original stable
+queue-local lock through positively classified sharing contention; the
+README's one-second limit was historical, not current code. Existing
+close-gate-waits and close-gate-cancel isolated fixtures both exit0.
+A separate actual POSIX holder kept the same .execution.lock inode for
+13.0008s: original worker remained pending, no close request/ACK while
+held; after release one close request published, no false ACK, original
+contender exit0, same inode. The documentation-only correction does not
+change execution, publication, ownership or resource limits. No cache or
+new computation. Independent source review accepted this wording; close
+request uses the same gate without an optional cancellation callback.
+Managed native/Windows and gameplay acceptance separate.

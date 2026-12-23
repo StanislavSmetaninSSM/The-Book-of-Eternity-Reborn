@@ -202,8 +202,12 @@ Ask the queue to close before cancellation/rollback. `close` requests closure;
 it does not claim ACK. API close publication and final open-check/immutable
 execution-snapshot publication serialize through one stable queue-local
 `.execution.lock`: POSIX flock or a Windows one-byte lock. The file remains for the queue lifetime; it is neither a
-journal nor ownership. Acquisition is bounded to one second. Unavailable, timed
-out or unconfirmed serialization refuses execution/ACK (`RelayGateUnavailable`).
+journal nor ownership. Positively identified contention waits on that same
+gate until the holder releases it, or an optional caller-provided cancellation
+check aborts before publication. Other open/lock errors or an unconfirmed
+release refuse execution/ACK (`RelayGateUnavailable`); an already published
+close request is not erased. Cancellation before publication produces no
+new execution or close decision (`RelayGateCancelled`).
 Legacy direct-file close writers are retained without claiming this stronger
 gated ordering; new workers must use the shared API/entrypoint. New execution is
 disabled; a child whose start was already
