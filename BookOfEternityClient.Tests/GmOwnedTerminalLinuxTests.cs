@@ -32,12 +32,12 @@ public sealed class GmOwnedTerminalLinuxTests
     {
         Assert.True(OperatingSystem.IsLinux(), "This category requires actual Linux native execution.");
         var root = TestRepoPaths.RepoRoot;
-        var race = mode is "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-status-initial-contention" or "terminal-main-status-initial-cancelled" or "terminal-main-status-seal-contention"
+        var race = mode is "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-status-initial-contention" or "terminal-main-status-initial-cancelled" or "terminal-main-status-seal-contention"
             or "terminal-main-status-stop-stable" or "terminal-main-status-stop-restart" or "terminal-main-status-stop-abandoned"
             or "terminal-main-status-restart-load" or "terminal-main-status-restart-public"
             or "terminal-main-status-restart-load-lifecycle" or "terminal-main-status-restart-load-prepared" or "terminal-main-status-restart-load-readback"
             or "terminal-main-status-restart-load-predecessor" or "terminal-main-status-initial-prepared" or "terminal-main-prepared-cas-contention" or "terminal-main-running-cas-contention" or "terminal-main-stop-cas-release" or "terminal-main-stop-cas-legacy" or "terminal-main-stop-cas-cancel" or "terminal-main-settled-cas-release" or "terminal-main-settled-cas-abandoned" || mode.StartsWith("terminal-main-late-cas-",StringComparison.Ordinal);
-        var heldReady = mode == "terminal-main-held-ready";
+        var heldReady = mode is "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature";
         var soak = mode == "terminal-main-consumer-pidfd-soak";
         var consumer = mode is "terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-prepared-stop-race";
         var folder = Path.Combine(TestDiagnosticPaths.Root, "native-terminal", Guid.NewGuid().ToString("N"));

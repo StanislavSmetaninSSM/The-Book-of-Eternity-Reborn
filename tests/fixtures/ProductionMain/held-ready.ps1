@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 . $Helper
 $script:bodyEntered=$false;$returned=$false;$failure=$null
 try {
-    Invoke-GmParticipatingConsumer $GameSessionPath {$script:bodyEntered=$true}
+    Invoke-GmParticipatingConsumer $GameSessionPath {$script:bodyEntered=$true} -LegacyReadiness
     $returned=$true
 }catch {$failure=$_}
 if($script:bodyEntered -or $returned -or $null -eq $failure){throw 'Timed-out readiness executed a body or returned success.'}

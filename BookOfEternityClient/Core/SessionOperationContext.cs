@@ -107,8 +107,9 @@ internal static class SessionOperationContext
         return result!;
     }
 
-    internal static Task<T> RunParticipatingCurrentSessionAsync<T>(FileSystemManager files,Func<Task<T>> operation,Func<MainOperationOutcome>? establishedOutcome=null,Action<MainOperationClose?,bool,bool>? observeOriginalClose=null,Func<FileSystemManager.CanonicalWriteLease,Task>? beforeCurrentGeneration=null, bool idleDaemonBootstrap=false,Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default) =>
-        RunParticipatingSessionAsync(files, operation, null, establishedOutcome, observeOriginalClose, default, beforeCurrentGeneration, idleDaemonBootstrap, onPreSendWait, earlyCancellation);
+    internal static Task<T> RunParticipatingCurrentSessionAsync<T>(FileSystemManager files,Func<Task<T>> operation,Func<MainOperationOutcome>? establishedOutcome=null,Action<MainOperationClose?,bool,bool>? observeOriginalClose=null,Func<FileSystemManager.CanonicalWriteLease,Task>? beforeCurrentGeneration=null, bool idleDaemonBootstrap=false,Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default,
+        Func<Task>? onCurrentGenerationWait=null) =>
+        RunParticipatingSessionAsync(files, operation, null, establishedOutcome, observeOriginalClose, default, beforeCurrentGeneration, idleDaemonBootstrap, onPreSendWait, earlyCancellation,onCurrentGenerationWait);
 
     // Dedicated Init-bound callers never bootstrap or adopt a later generation.
     internal static Task<T> RunParticipatingExpectedSessionAsync<T>(FileSystemManager files,string expectedGeneration,Func<Task<T>> operation,Func<MainOperationOutcome>? establishedOutcome=null,Action<MainOperationClose?,bool,bool>? observeOriginalClose=null,CancellationToken admissionCancellation=default,Func<Task>? onPreSendWait=null)
@@ -118,7 +119,7 @@ internal static class SessionOperationContext
         return RunParticipatingSessionAsync(files, operation, expectedGeneration, establishedOutcome, observeOriginalClose, admissionCancellation, null, false, onPreSendWait);
     }
 
-    private static async Task<T> RunParticipatingSessionAsync<T>(FileSystemManager files,Func<Task<T>> operation,string? initializedGeneration,Func<MainOperationOutcome>? establishedOutcome,Action<MainOperationClose?,bool,bool>? observeOriginalClose,CancellationToken admissionCancellation,Func<FileSystemManager.CanonicalWriteLease,Task>? beforeCurrentGeneration, bool idleDaemonBootstrap,Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default)
+    private static async Task<T> RunParticipatingSessionAsync<T>(FileSystemManager files,Func<Task<T>> operation,string? initializedGeneration,Func<MainOperationOutcome>? establishedOutcome,Action<MainOperationClose?,bool,bool>? observeOriginalClose,CancellationToken admissionCancellation,Func<FileSystemManager.CanonicalWriteLease,Task>? beforeCurrentGeneration, bool idleDaemonBootstrap,Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default,Func<Task>? onCurrentGenerationWait=null)
     {
         ArgumentNullException.ThrowIfNull(files);ArgumentNullException.ThrowIfNull(operation);
         await using var main=files.BeginParticipatingMainAdmission();await main.AcquireAsync(admissionCancellation,onPreSendWait:onPreSendWait,earlyCancellation:earlyCancellation);
@@ -127,7 +128,16 @@ internal static class SessionOperationContext
             string generation;
             if(initializedGeneration != null) generation=initializedGeneration;
             else if(!TryGetExpectedGeneration(files.BasePath,out generation)) {
-                var lease=idleDaemonBootstrap ? await files.AcquireIdleDaemonBootstrapLeaseAsync() : await files.AcquireCanonicalWriteLeaseAsync();
+                async Task WaitForOriginalCurrentGeneration()
+                {
+                    // This is a retained Active (or local guard) admission, not
+                    // a new pre-send observation and not a second command.
+                    main.Validate(null);
+                    await onCurrentGenerationWait!();
+                }
+                var lease=idleDaemonBootstrap ? await files.AcquireIdleDaemonBootstrapLeaseAsync() :
+                    onCurrentGenerationWait==null ? await files.AcquireCanonicalWriteLeaseAsync() :
+                    await files.AcquireParticipatingBootstrapWaitLeaseAsync(WaitForOriginalCurrentGeneration,admissionCancellation);
                 CoordinatedStatePublicationUncertainException? uncertainty=null;
                 try {
                     // A caller may only veto bootstrap under this same admitted

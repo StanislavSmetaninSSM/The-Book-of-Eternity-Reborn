@@ -41,6 +41,13 @@ function Test-GmPreAdmissionWaitProgress {
         ($Reply.sequence -is [int] -or $Reply.sequence -is [long]) -and $Reply.sequence -eq 0)
 }
 
+function Test-GmCurrentGenerationWaitProgress {
+    param($Reply)
+    return ($Reply -is [pscustomobject] -and @($Reply.PSObject.Properties).Count -eq 2 -and
+        $Reply.state -is [string] -and $Reply.state -ceq 'current-generation-wait' -and
+        ($Reply.sequence -is [int] -or $Reply.sequence -is [long]) -and $Reply.sequence -eq 0)
+}
+
 function Read-GmOperationReply {
     param($Context)
     while ($true) {
@@ -59,6 +66,11 @@ function Read-GmOperationReply {
         $reply=$line | ConvertFrom-Json -ErrorAction Stop
         if ((Test-GmPreAdmissionWaitProgress $reply) -and $Context.sequence -eq 0 -and
             $Context.PSObject.Properties['lastAction'] -and $Context.lastAction -cin @('helper-ready','idle-observe')) { continue }
+        if ((Test-GmCurrentGenerationWaitProgress $reply) -and $Context.sequence -eq 0 -and
+            $Context.PSObject.Properties['lastAction'] -and $Context.lastAction -ceq 'helper-ready') {
+            Write-GmOperationDiagnostic 'current-generation-wait' $null $Context
+            continue
+        }
         return $reply
     }
 }
@@ -154,7 +166,7 @@ function Read-GmIdleObservation {
 }
 
 function Open-GmParticipatingOperation {
-    param([string]$SessionPath,[switch]$IdleHeartbeat)
+    param([string]$SessionPath,[switch]$IdleHeartbeat,[switch]$LegacyReadiness)
     $session = [IO.Path]::GetFullPath($SessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar)
     if ([IO.Path]::GetFileName($session) -cne 'game_session') { throw 'An explicit game_session root is required.' }
     $root = [IO.Path]::GetDirectoryName($session)
@@ -165,6 +177,7 @@ function Open-GmParticipatingOperation {
     $start.RedirectStandardInput = $true; $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true
     foreach ($arg in @($assembly,'--gm-main-operation','--root',$root)) { [void]$start.ArgumentList.Add($arg) }
     if($IdleHeartbeat){[void]$start.ArgumentList.Add('--idle-heartbeat')}
+    elseif(!$LegacyReadiness){[void]$start.ArgumentList.Add('--ready-wait')}
     $process = [Diagnostics.Process]::Start($start)
     $context = [pscustomobject]@{ process=$process; errorRead=$process.StandardError.ReadToEndAsync(); session=$session; sequence=0L; lastAction='helper-ready'; closed=$false; lost=$false; disposed=$false; pendingRead=$null; originalClose=$null; closeObserved=$false; closeOutcome=0; terminalClose=$null; lastCommandReply=$null; publicationUncertain=$false; uncertainCommandReply=$null; localScopeCompleted=$false }
     try {
@@ -321,7 +334,7 @@ function Stop-GmTimedOutReadiness {
             $line=Wait-GmReadinessCleanupTask $Context $Context.pendingRead
             if($null -eq $line -or [Text.Encoding]::UTF8.GetByteCount($line) -gt 65536){throw 'Original late ready unavailable.'}
             $ready=$line|ConvertFrom-Json -ErrorAction Stop
-            if (!(Test-GmPreAdmissionWaitProgress $ready)) { break }
+            if (!(Test-GmPreAdmissionWaitProgress $ready) -and !(Test-GmCurrentGenerationWaitProgress $ready)) { break }
             $Context.pendingRead=$Context.process.StandardOutput.ReadLineAsync()
         }
         if($ready.ok -isnot [bool] -or -not $ready.ok -or $ready.state -cne 'active' -or ($ready.sequence -isnot [long] -and $ready.sequence -isnot [int]) -or $ready.sequence -ne 0 -or
@@ -437,13 +450,13 @@ function Dispose-GmOperationTransport {
 }
 
 function Invoke-GmParticipatingConsumer {
-    param([string]$SessionPath,[scriptblock]$Body,[switch]$IdleHeartbeat)
+    param([string]$SessionPath,[scriptblock]$Body,[switch]$IdleHeartbeat,[switch]$LegacyReadiness)
     $session = [IO.Path]::GetFullPath($SessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar)
     if ($global:BoeMainOperationContext) {
         if ($global:BoeMainOperationContext.session -cne $session -or $global:BoeMainOperationContext.closed -or $global:BoeMainOperationContext.lost) { throw 'Enclosing original operation is unavailable; no reconnect.' }
         return (& $Body)
     }
-    $context = if($IdleHeartbeat){Open-GmParticipatingOperation $session -IdleHeartbeat}else{Open-GmParticipatingOperation $session}
+    $context = if($IdleHeartbeat){Open-GmParticipatingOperation $session -IdleHeartbeat}else{Open-GmParticipatingOperation $session -LegacyReadiness:$LegacyReadiness}
     $global:BoeMainOperationContext = $context
     $failure = $null; $result = $null
     try { $result = & $Body }

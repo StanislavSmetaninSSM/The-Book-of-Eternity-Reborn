@@ -2,6 +2,36 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-active-helper-current-generation-wait",
+      "responsibility": "#1593 actual default PowerShell helper retains original Active grant through ordinary current-generation canonical hold beyond former Ready quiet/lock budgets; real vanished or premature body helper retires original scope before holder releases.",
+      "excludes": "Other command-stage holders, generic physical mutation waits, full live GM simulation, native Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/SessionOperationContext.cs",
+        "BookOfEternityClient/Core/FileSystemManager.BridgeStatusContention.cs",
+        "BookOfEternityClient/Services/GmRuntime/GmMainParticipatingControl.cs",
+        "BookOfEternityClient/Services/GmRuntime/GmMainOperationProtocol.cs",
+        "BookOfEternityClient/Launcher/gm_main_operation.ps1",
+        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.HeldReadySuccess.cs",
+        "BookOfEternityClient.Tests/GmReadyWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmReadyWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-main-late-cas-phase-contention",
       "responsibility": "#1593 exact original planned Main comparison or durable readback after real constructor contention; storage and Linux native original launch/stop identity, proof, and no repeated native effects.",
       "excludes": "Unqualified absent initialization, stage/rename/flush general IO, active helper Ready, Windows native qualification, whole issue.",

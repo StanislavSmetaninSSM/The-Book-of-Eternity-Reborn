@@ -724,3 +724,100 @@ Before/no stage passes; durable readback provenance until actual
 acknowledgment. Both substitution cases now explicitly call Retry
 again and verify debt/phase, unchanged bytes and no duplicate fences,
 rename or readback. This is source-only, not compiled or qualified.
+
+
+## Verified seventh checkpoint: 2267b59f
+
+Official selection six of six passed, no failures, skips, duplicates or timeout;
+three completed descriptors, complete owned-tree cleanup, 137.6440826 seconds.
+The two independent actual native final-settlement scenarios separately passed
+same original scope, no command replay, and host/guardian normal cleanup.
+This is not proof of remaining late compare/readback or helper readiness.
+
+# Post-Active original helper Ready: reproduced finite canonical timeout
+
+Actual a3077 official held-ready row, scenario e405b4c46a454e6a9f831fdac9197baa:
+one original Active grant at 10:29:58, actual helper canonical constructor
+failed before ownership holder release, PS readiness timeout 10:30:07,
+cancellation 10:30:08, holder released after cancellation and second real
+status callback. No original current-generation acquisition/Ready marker;
+terminal closed Failed not Cancelled. Guardian physical cleanup passed but
+driver/logical proof failed. Separate cold Prepared neighbor passed. Not
+a failure of the fourth metadata CAS patch.
+
+Scope proposal:
+- Normal CLI helper after original Main Active admission, before current
+  generation bootstrap and before original command body. Use exact physical
+  constructor-sharing wait on same admitted original pin, not an operation
+  replay, not a new original admission. Existing typed idle bootstrap
+  immediate defer (and other try-once pollers) unchanged.
+- Use a purpose-named synchronous wrapper on existing
+  AcquireCanonicalWriteLeaseWithAmbientAsync; reuse typed open-only wait,
+  recheck the same outer Main admission on each exact sharing observation,
+  no recovery until original canonical lock actually acquired. Fresh exact
+  original generation/owner and worker checks after acquisition.
+- Keep original pre-send token/callback distinct. Ordinary helper stdout
+  needs a separate fixed seq0 current-generation-wait pulse, representing
+  actual post-Active/pre-Ready contention, not Ready or a second grant.
+  Wire only to eligible helper. Existing direct internal callers should
+  not silently opt into a new command-wait contract unless independently
+  qualified. No external providers.
+- PowerShell Read-GmOperationReply accepts this exact two-field pulse
+  only in helper-ready state, not idle-observation or command/digest/close
+  replies; validate exact state/type/sequence. Renew only quiet interval.
+  Retain pre-admission pulse policy. Stop-GmTimedOutReadiness may skip
+  either exact seq0 pulse in its bounded late Ready/cancel receipt read,
+  not reset the overall cleanup deadline. Queued original close after
+  activation still belongs to the original immutable command. Do not
+  apply pre-IPC cancellation to retained Active pin. Investigate peer
+  EOF/loss while lock is held so wait cannot strand a native helper.
+- Current old held-ready fixture intentionally releases only when PS
+  timeout/cancel and second real status callback; with healthy progress
+  that causal trigger should no longer happen. Do not merely raise
+  timeout or accept fixture failure. New actual affirmative PS helper
+  scenario: hold distinct canonical lock across >10 seconds, see same
+  Active grant and genuine wait pulses, release by independent test
+  holder, then one original Ready/body/close; no command replay and
+  no status errors. Separate explicit cancellation row: same real
+  helper connection, queue exact close before Ready, then release, one
+  Cancelled close after original ownership. Preserve independent
+  true quiet/transport loss timeout cleanup coverage; do not claim
+  the old exact forced timeout proof for a healthy progressing helper.
+- Existing core busy-file/command APIs with finite ordinary waits are
+  additional review targets, not automatically fixed by this helper path.
+
+Implementation draft uses explicit ready-wait protocol negotiation in
+the shipped ordinary PS helper; legacy 3-arg helper waits on the same
+original constructor but emits no new progress, so the existing
+diagnostic legacy quiet timeout can still queue one real cancellation
+and later observe same original Ready/close. Existing idle observation
+and idle one-shot bootstrap remain separate. A post-Active progress
+pulse has its own bounded transport writer (a non-draining pipe is not
+ordinary file contention). Exactly one original pre-Ready reader detects
+EOF; only an exact sequence-1 Cancelled close is permitted before Ready,
+not an arbitrary mutation. If queued it is consumed once by the original
+Ready body loop; failure before Ready closes original retained admission.
+
+New actual native fixtures: normal shipped PS crosses >12s holder and
+executes one append with exact Active/Ready/close IDs; real EOF before
+Ready and rejected premature body frame must retire the exact original
+Failed close before holder release and leave original owner available
+to a fresh exact pin. Legacy genuine quiet timeout and cancellation
+fixture retained with explicit no-progress negotiation. PS files parse;
+source review found no initial compile/API blocker and recommended
+these exact ID joins, premature frame refusal and bounded progress
+write, now in the draft. No runtime qualification or live GM claim.
+
+
+## Verified original late Main metadata phases: e37587ff
+Fresh official Linux build 0 errors, 89 warnings, 11:49.77. Selection
+1593-late-cas-phase-contention.json: 25/25, 5/5 descriptors; no skip,
+failure, duplicates, timeout or incomplete owned cleanup; wall 266.3772029s.
+The ten actual native late-phase cases and four exact primitive cases
+passed; earlier Prepared/Running/Stopping/Settled eleven cases passed.
+Independent native Running compare and abandoned Settled readback also
+passed with exact original phase, same native owner, physical scopes
+released, no replay, host exit 0 and guardian ECHILD with zero emergency,
+failure or deadline. This does not qualify active helper Ready or ordinary
+file changes/live GM. Current remaining real failures are independently
+recorded in their source-only follow-up plans.

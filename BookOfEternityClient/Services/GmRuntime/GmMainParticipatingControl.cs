@@ -31,7 +31,8 @@ internal static partial class GmMainParticipatingControl
         {
             var idleHeartbeat = OperatingSystem.IsLinux() && args.Length == 4 && args[3] == "--idle-heartbeat";
             var idleObserve = OperatingSystem.IsLinux() && args.Length == 4 && args[3] == "--idle-observe";
-            if ((!idleHeartbeat && !idleObserve && args.Length != 3) || args[0] != "--gm-main-operation" || args[1] != "--root" || !Directory.Exists(args[2]))
+            var readyWait=args.Length==4 && args[3]=="--ready-wait";
+            if ((!idleHeartbeat && !idleObserve && !readyWait && args.Length != 3) || args[0] != "--gm-main-operation" || args[1] != "--root" || !Directory.Exists(args[2]))
                 throw new InvalidDataException("Participating control requires an existing explicit root.");
             // The foreground PowerShell caller owns Ctrl+C and sends the actual
             // immutable close. Keep this retained connection alive for that close;
@@ -51,7 +52,10 @@ internal static partial class GmMainParticipatingControl
             var publishPreSendWait = MainOperationReader.CreatePreAdmissionWaitPulse(output);
             if (idleObserve)
                 return await RunIdleObservationAsync(files, output, publishPreSendWait,earlyCancellation.Token);
-            return await RunAsync(files, Console.OpenStandardInput(), output, idleHeartbeat, publishPreSendWait,earlyCancellation.Token);
+            Func<Task>? generationWait=idleHeartbeat?null:readyWait
+                ? MainOperationReader.CreateCurrentGenerationWaitPulse(output) : (static()=>Task.CompletedTask);
+            return await RunAsync(files, Console.OpenStandardInput(), output, idleHeartbeat, publishPreSendWait,
+                earlyCancellation.Token,generationWait);
         }
         catch (Exception failure)
         {
@@ -65,11 +69,31 @@ internal static partial class GmMainParticipatingControl
         }
     }
 
-    internal static async Task<int> RunAsync(FileSystemManager files, Stream input, Stream output, bool idleHeartbeat = false, Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default)
+    internal static async Task<int> RunAsync(FileSystemManager files, Stream input, Stream output, bool idleHeartbeat = false, Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default,
+        Func<Task>? onCurrentGenerationWait=null)
     {
         var diagnosticNonce=MainOperationFailureDiagnostic.ReadNonce();
         MainOperationClose? originalProjection=null;
         var reader = new MainOperationReader(input);
+        using var originalReaderLifetime=new CancellationTokenSource();
+        Task<Command?>? pendingBeforeReady=null;
+        async Task ValidateCompletedBeforeReadyInput()
+        {
+            if(pendingBeforeReady?.IsCompleted!=true)return;
+            var command=await pendingBeforeReady;
+            if(command==null)throw new IOException("Participating caller ended before original Ready.");
+            if(command.Sequence!=1 || command.Action!="close" || command.Outcome!=MainOperationOutcome.Cancelled)
+                throw new InvalidDataException("Only the original queued cancellation may precede Ready.");
+        }
+        async Task WaitForCurrentGeneration()
+        {
+            // One read may start while the exact Active admission waits. A
+            // queued close stays on this original reader; no body is executed
+            // and no second frame is read until Ready is actually written.
+            pendingBeforeReady ??= reader.ReadAsync<Command>(originalReaderLifetime.Token,FrameLimit);
+            await ValidateCompletedBeforeReadyInput();
+            await onCurrentGenerationWait!();
+        }
         using var daemon = new DaemonExchange
         {
             // Intermediate digest DATA observation only; the final reply is
@@ -101,14 +125,16 @@ internal static partial class GmMainParticipatingControl
             {
                 try
                 {
+                await ValidateCompletedBeforeReadyInput();
                 originalProjection=files.DescribeMainOperationClose(MainOperationOutcome.Completed,false);
                 MainOperationFailureDiagnostic.Mark(diagnosticNonce,"helper-before-ready",close:originalProjection);
                 await MainOperationReader.WriteAsync(output, new { ok = true, state = "active", sequence, originalClose = originalProjection }, CancellationToken.None);
                 MainOperationFailureDiagnostic.Mark(diagnosticNonce,"helper-ready-written",close:originalProjection);
                 while (true)
                 {
-                    var command = await reader.ReadAsync<Command>(CancellationToken.None, FrameLimit)
+                    var command = await (pendingBeforeReady??reader.ReadAsync<Command>(CancellationToken.None, FrameLimit))
                         ?? throw new IOException("Participating caller lost before terminal close.");
+                    pendingBeforeReady=null;
                     if (command.Sequence != checked(sequence + 1)) throw new InvalidDataException("Unexpected control sequence.");
                     sequence = command.Sequence;
                     if (command.Action == "close")
@@ -156,7 +182,8 @@ internal static partial class GmMainParticipatingControl
                 finally { if (!explicitClose) files.MarkMainOperationUnresolved(); }
             }, () => outcome, (close, observed, remote) => { terminalClose = close; closeObserved = observed; remoteAdmission = remote; },
                 beforeCurrentGeneration: diagnosticNonce==null ? null : _ => { MainOperationFailureDiagnostic.Mark(diagnosticNonce,"canonical-current-generation-lease-acquired"); return Task.CompletedTask; },
-                idleDaemonBootstrap: idleHeartbeat,onPreSendWait:onPreSendWait,earlyCancellation:earlyCancellation);
+                idleDaemonBootstrap: idleHeartbeat,onPreSendWait:onPreSendWait,earlyCancellation:earlyCancellation,
+                onCurrentGenerationWait:onCurrentGenerationWait==null?null:WaitForCurrentGeneration);
             // Successful return includes actual bound finalization and scoped
             // disposal. A guarded local scope does not invent a remote receipt.
             localScopeCompleted = !remoteAdmission;
@@ -186,6 +213,17 @@ internal static partial class GmMainParticipatingControl
                 try { await ReplyCloseAsync(true); } catch { /* retain the original failure */ }
             }
             throw;
+        }
+        finally
+        {
+            if(pendingBeforeReady!=null)
+            {
+                originalReaderLifetime.Cancel();
+                // No second reader is started. The CLI owns stdin; its original
+                // process/pipe retirement ends an unresponsive abandoned read.
+                try {await pendingBeforeReady.WaitAsync(TimeSpan.FromSeconds(2));}
+                catch(Exception error) when(error is IOException or OperationCanceledException or TimeoutException or InvalidDataException or ObjectDisposedException or System.Text.Json.JsonException){}
+            }
         }
     }
 

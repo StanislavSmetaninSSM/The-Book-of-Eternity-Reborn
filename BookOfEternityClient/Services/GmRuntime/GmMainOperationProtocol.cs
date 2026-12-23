@@ -61,6 +61,22 @@ internal sealed class MainOperationReader(Stream stream)
         };
     }
 
+    // Post-Active, before usable Ready; informational only. Negotiated
+    // separately so a legacy caller's original quiet-timeout still works.
+    internal static Func<Task> CreateCurrentGenerationWaitPulse(Stream output)
+    {
+        long last=0;
+        return async ()=>{
+            var now=System.Diagnostics.Stopwatch.GetTimestamp();
+            if(last!=0 && System.Diagnostics.Stopwatch.GetElapsedTime(last,now)<TimeSpan.FromSeconds(1))return;
+            last=now;
+            // A non-draining peer is not a busy game file. Bound just this
+            // progress transport write so it cannot strand the original pin.
+            using var transport=new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await WriteAsync(output,new { state="current-generation-wait",sequence=0 },transport.Token);
+        };
+    }
+
     // A progress frame renews only the quiet interval for this original
     // peer. It is neither a grant nor a publication/stop receipt.
     internal static Func<Task> CreateBridgeWaitPulse(Stream output,string operationId,CancellationToken peerToken,string? phase=null)

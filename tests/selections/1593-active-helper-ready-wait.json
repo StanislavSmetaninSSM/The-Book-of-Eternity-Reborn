@@ -1,0 +1,7 @@
+{
+  "schemaVersion":1,
+  "selections":[
+    {"category":"gm-active-helper-current-generation-wait","reason":"Default PS active helper real ordinary holder extends past historic quiet/physical waits; original EOF or premature body before Ready.","contracts":["Same original Active grant, exactly one body/append and close after release; EOF/premature frame retire without Ready, mutation or replay."]},
+    {"category":"gm-main-held-ready-fifo","reason":"Existing genuine legacy no-Ready-progress quiet timeout and actual original cancellation oracle; existing cold Prepared control.","contracts":["Explicit legacy protocol waits on original physical holder until original queued close, genuine quiet timeout and cancellation cleanup/observed receipt remain exact."]}
+  ]
+}

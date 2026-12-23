@@ -54,6 +54,14 @@ public partial class FileSystemManager
         }
     }
 
+    // Eligible ordinary CLI bootstrap has already retained its original Main
+    // admission. The exact canonical constructor can wait without changing the
+    // grant. No generation, recovery, or command body is repeated.
+    internal Task<CanonicalWriteLease> AcquireParticipatingBootstrapWaitLeaseAsync(Func<Task> onOriginalWait,
+        CancellationToken cancellationToken) =>
+        AcquireCanonicalWriteLeaseWithAmbientAsync(CanonicalWritePurpose.SessionMutation,cancellationToken,
+            onBoundLaunchSharing:onOriginalWait);
+
     // Only the physical open of this bootstrap occurrence may defer. Recovery,
     // original Main admission and disposal errors retain their original meaning.
     internal async Task<CanonicalWriteLease> AcquireIdleDaemonBootstrapLeaseAsync()
