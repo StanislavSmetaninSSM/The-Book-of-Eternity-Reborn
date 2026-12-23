@@ -402,3 +402,26 @@ release the persisted identity remained Prepared and logical cleanup refused.
 The guardian reaped the isolated tree without emergency or deadline. Exact
 initial fault capture is a separate follow-up; no fix or successful logical
 stop is claimed for that native cut here.
+
+
+Exact 25896fe5 changed-source Unit build: 0 errors, 87 warnings. Separate
+actual native initial CAS probe passed both-scope release, prior Stopped
+retained, exact next native Running/status and normal original shutdown;
+guardian ECHILD/no emergency/failure/deadline. Direct cancellation probe
+also passed (waited, no uncertainty, unchanged origin and retired guard).
+Official selection: prior held-ready native category 2/2 PASS; new category
+3/5, two generation replacement *fixture* failures before the intended
+semantic check. The generation authority is serialized PascalCase
+GenerationId; the test added a second lower-case generationId property,
+making malformed duplicate-key input rather than a valid replacement.
+The fixture now preserves the actual original property spelling while
+replacing its valid GUID; expected original-generation mismatch remains
+strict and all cleanup assertions remain. No production change in this
+follow-up. Rebuild/re-execution and 60-case remaining fence category pending.
+Fourth real native RED now captured the exact original stack at MarkRunning
+initial Publish CAS with held main.json (not the already-completed first
+status placeholder). Fifth real original shutdown accepted the exact frame
+but replied failure while held, nonce-bound first begin_stop_metadata stack
+at initial CAS read, no prior write and unchanged Running. Subsequent
+logical disposal failed and guardian needed one emergency signal. Separate
+repairs still required; no game, Windows or all-race acceptance.

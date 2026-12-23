@@ -172,8 +172,11 @@ public sealed class GmMainRunFenceTests : IDisposable
         var withConfig=boundary is "configuration-changed" or "generation-during-config";
         void ReplaceGeneration()
         {
-            var replacement=System.Text.Json.Nodes.JsonNode.Parse(generationBefore)!;
-            replacement["generationId"]=Guid.NewGuid().ToString("N");
+            var replacement=System.Text.Json.Nodes.JsonNode.Parse(generationBefore)!.AsObject();
+            var originalKey=replacement.Select(pair=>pair.Key)
+                .Single(key=>string.Equals(key,"generationId",StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(generation,replacement[originalKey]!.GetValue<string>());
+            replacement[originalKey]=Guid.NewGuid().ToString("N");
             File.WriteAllText(_files.SessionGenerationPath,replacement.ToJsonString());
         }
         using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(10));
