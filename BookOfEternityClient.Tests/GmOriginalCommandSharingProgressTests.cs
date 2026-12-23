@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using BookOfEternityClient.Services;
+using BookOfEternityClient.Services.GmRuntime;
 using BookOfEternityClient.Core;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -38,10 +39,15 @@ public sealed class GmOriginalCommandSharingProgressTests
     [InlineData("target")]
     [InlineData("canonical")]
     [InlineData("close")]
+    [InlineData("main-record")]
+    [InlineData("main-record-close")]
+    [InlineData("main-record-replaced")]
     public async Task PowerShellOriginalAppendWaitsBeyondQuietBudgetAfterReady(string phase)
     {
         var canonicalLock=phase!="target";
-        var closeHold=phase=="close";
+        var closeHold=phase is "close" or "main-record-close";
+        var mainRecordHold=phase.StartsWith("main-record",StringComparison.Ordinal);
+        var substitute=phase=="main-record-replaced";
         if(!OperatingSystem.IsLinux()&&!OperatingSystem.IsWindows())return;
         var root=Directory.CreateTempSubdirectory("boe-command-sharing-");
         try
@@ -49,6 +55,24 @@ public sealed class GmOriginalCommandSharingProgressTests
             var files=new FileSystemManager(root.FullName,NullLogger<FileSystemManager>.Instance);files.EnsureDirectoryStructure();
             await files.WriteFileAtomicBytesAsync(Member,Encoding.UTF8.GetBytes("first\n"));
             var target=files.ResolvePath(Member);
+            var record=Path.Combine(root.FullName,".boe_runtime","gm-runs","main.json");
+            byte[]? originalRecord=null,foreignRecord=null;
+            if(mainRecordHold)
+            {
+                string generation;
+                await using(var initial=await files.AcquireCanonicalWriteLeaseAsync())
+                    generation=files.GetOrCreateSessionGeneration(initial);
+                var backend=OperatingSystem.IsWindows()?GmSessionRunBackend.WindowsJob:GmSessionRunBackend.LinuxSupervisor;
+                var identity=new GmSessionRunIdentity(files.BasePath,Guid.NewGuid().ToString("N"),generation,1,
+                    backend,Guid.NewGuid().ToString("N"),"fixture-boot");
+                var foreign=identity with{RunId=Guid.NewGuid().ToString("N"),Epoch=2};
+                originalRecord=GmSessionRunRecordCodec.Encode(new(1,identity,GmSessionRunDisposition.Stopped,
+                    new(identity,GmSessionRunStopKind.OwnedScopeEmpty,identity.BootId)));
+                foreignRecord=GmSessionRunRecordCodec.Encode(new(1,foreign,GmSessionRunDisposition.Stopped,
+                    new(foreign,GmSessionRunStopKind.OwnedScopeEmpty,foreign.BootId)));
+                Directory.CreateDirectory(Path.GetDirectoryName(record)!);
+                File.WriteAllBytes(record,originalRecord);
+            }
             var ready=Path.Combine(root.FullName,"ready.marker");
             var marker=Path.Combine(root.FullName,"holder.marker");
             var script=Path.Combine(root.FullName,"command.ps1");
@@ -61,14 +85,14 @@ public sealed class GmOriginalCommandSharingProgressTests
                 Invoke-GmParticipatingConsumer $Session {
                     $script:ctx=$global:BoeMainOperationContext
                     $script:count++
-                    if($Phase -ceq 'close'){Write-GmCanonicalText $Session $Target 'second' -Append}
+                    if($Phase -cin @('close','main-record-close')){Write-GmCanonicalText $Session $Target 'second' -Append}
                     [IO.File]::WriteAllText($Ready,'ready')
                     $w=[Diagnostics.Stopwatch]::StartNew()
                     while(!(Test-Path -LiteralPath $Marker)){
                         if($w.Elapsed.TotalSeconds -ge 25){throw 'holder not reached'}
                         Start-Sleep -Milliseconds 30
                     }
-                    if($Phase -cne 'close'){Write-GmCanonicalText $Session $Target 'second' -Append}
+                    if($Phase -cnotin @('close','main-record-close')){Write-GmCanonicalText $Session $Target 'second' -Append}
                 } | Out-Null
                 @{bodyCount=$script:count;sequence=$script:ctx.sequence;lost=$script:ctx.lost;
                     localScopeCompleted=$script:ctx.localScopeCompleted}|ConvertTo-Json -Compress
@@ -78,17 +102,30 @@ public sealed class GmOriginalCommandSharingProgressTests
             try
             {
                 await WaitMarker(ready,process);
-                var heldPath=canonicalLock?files.CanonicalWriteLockPath:target;
+                var heldPath=mainRecordHold?record:canonicalLock?files.CanonicalWriteLockPath:target;
                 using(var holder=new FileStream(heldPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
                 {
                     ProveSharing(heldPath);
                     await File.WriteAllTextAsync(marker,"held");
-                    await Task.Delay(TimeSpan.FromSeconds(13));
+                    await Task.Delay(TimeSpan.FromSeconds(substitute?3:13));
                     Assert.False(process.HasExited);
                     if(canonicalLock)Assert.Equal(closeHold?"first\nsecond"+Environment.NewLine:"first\n",await File.ReadAllTextAsync(target));
                     else {holder.Position=0;var bytes=new byte[6];holder.ReadExactly(bytes);Assert.Equal("first\n",Encoding.UTF8.GetString(bytes));Assert.Equal(-1,holder.ReadByte());}
+                    if(mainRecordHold)
+                    {
+                        holder.Position=0;var actual=new byte[originalRecord!.Length];holder.ReadExactly(actual);
+                        Assert.Equal(originalRecord,actual);Assert.Equal(-1,holder.ReadByte());
+                        if(substitute){holder.Position=0;holder.SetLength(0);holder.Write(foreignRecord!);holder.Flush(true);}
+                    }
                 }
                 await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+                if(substitute)
+                {
+                    Assert.NotEqual(0,process.ExitCode);
+                    Assert.Equal("first\n",await File.ReadAllTextAsync(target));
+                    Assert.Equal(foreignRecord,File.ReadAllBytes(record));
+                    return;
+                }
                 Assert.True(process.ExitCode==0,await stderr);
                 using var receipt=JsonDocument.Parse((await stdout).Trim());
                 Assert.Equal(1,receipt.RootElement.GetProperty("bodyCount").GetInt32());
@@ -96,6 +133,7 @@ public sealed class GmOriginalCommandSharingProgressTests
                 Assert.False(receipt.RootElement.GetProperty("lost").GetBoolean());
                 Assert.True(receipt.RootElement.GetProperty("localScopeCompleted").GetBoolean());
                 Assert.Equal("first\nsecond"+Environment.NewLine,await File.ReadAllTextAsync(target));
+                if(mainRecordHold)Assert.Equal(originalRecord,File.ReadAllBytes(record));
             }
             finally
             {
@@ -199,6 +237,51 @@ public sealed class GmOriginalCommandSharingProgressTests
             Assert.False(File.Exists(Path.Combine(root.FullName,".boe_runtime","trusted-local-publication-v1","active.json")));
         }
         finally{holder?.Dispose();root.Delete(true);}
+    }
+
+    [Fact]
+    public async Task ActualActiveOriginalMainRecordWaitsAfterReadyWithoutNewGrant()
+    {
+        string? folder=null;
+        await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-held-active-main-record",value=>folder=value);
+        Assert.NotNull(folder);
+        using var proof=JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(folder!,"scenario.json")));
+        Assert.True(proof.RootElement.GetProperty("OriginalActiveRecordHeldAfterReady").GetBoolean());
+        Assert.True(proof.RootElement.GetProperty("OneOriginalActiveRecordAppendAndClose").GetBoolean());
+        Assert.True(proof.RootElement.GetProperty("OriginalStoppedAndEndpointRemoved").GetBoolean());
+    }
+
+    [Fact]
+    public async Task IndependentHelperFlowsCannotReplaceOrClearOriginalRecordObserver()
+    {
+        var root=Directory.CreateTempSubdirectory("boe-original-record-observer-");
+        try
+        {
+            var files=new FileSystemManager(root.FullName,NullLogger<FileSystemManager>.Instance);
+            using var first=files.BeginParticipatingRecordWaitScope();
+            var original=new FileSystemManager.ParticipatingRecordWait(()=>{},()=>{});
+            first.Current=original;
+            Assert.Throws<InvalidOperationException>(()=>files.BeginParticipatingRecordWaitScope());
+            var secondEntered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task other;
+            using(ExecutionContext.SuppressFlow())other=Task.Run(async()=>{
+                using var second=files.BeginParticipatingRecordWaitScope();
+                var distinct=new FileSystemManager.ParticipatingRecordWait(()=>{},()=>{});
+                second.Current=distinct;
+                secondEntered.TrySetResult();
+                await release.Task;
+                Assert.Same(distinct,second.Current);
+            });
+            try
+            {
+                await secondEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.Same(original,first.Current);Assert.True(first.Active);
+            }
+            finally{release.TrySetResult();await other.WaitAsync(TimeSpan.FromSeconds(5));}
+            Assert.True(first.Active);Assert.Same(original,first.Current);
+        }
+        finally{root.Delete(true);}
     }
 
 }

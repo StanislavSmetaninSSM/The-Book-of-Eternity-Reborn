@@ -106,15 +106,36 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
     }
     internal void Abort(){Interlocked.Exchange(ref _lost,1);_pipe.Dispose();}
     internal void BeginClosing(){Interlocked.Exchange(ref _closing,1);}
-    internal void Validate(string root,bool finalization)
+    internal void Validate(string root,bool finalization,FileSystemManager.ParticipatingRecordWait? originalWait=null)
     {
         var backend=OperatingSystem.IsWindows()?GmSessionRunBackend.WindowsJob:GmSessionRunBackend.LinuxSupervisor;
-        if(Volatile.Read(ref _lost)!=0 || Volatile.Read(ref _locallyClosed)!=0 || Identity.Backend!=backend ||
-            !GmSessionRunValidation.AdmissionRootMatches(root,Identity.RootKey,backend) || (Closing && !finalization))throw GmSessionRunPersistence.Invalid();
-        var r=GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)??throw GmSessionRunPersistence.Invalid());
+        void VerifyOriginal()
+        {
+            if(Volatile.Read(ref _lost)!=0 || Volatile.Read(ref _locallyClosed)!=0 || Identity.Backend!=backend ||
+                !GmSessionRunValidation.AdmissionRootMatches(root,Identity.RootKey,backend) || (Closing && !finalization))throw GmSessionRunPersistence.Invalid();
+        }
+        var waited=false;
+        byte[]? bytes;
+        while(true)
+        {
+            VerifyOriginal();
+            try {bytes=originalWait==null?GmSessionRunPersistence.Read(root):GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(root);}
+            catch(GmSessionRunPersistence.MainRecordOpenBusy) when(originalWait!=null)
+            {
+                waited=true;
+                originalWait.ObserveSharing();
+                Thread.Sleep(FileSystemManager.TransientFileAccessRetryDelay);
+                originalWait.ValidateAfterSharing();
+                continue;
+            }
+            break;
+        }
+        var r=GmSessionRunRecordCodec.Decode(bytes??throw GmSessionRunPersistence.Invalid());
+        VerifyOriginal();
         if(!GmSessionRunValidation.IdentityMatches(r.Identity,Identity) ||
             !(finalization && Closing ? r.Disposition is GmSessionRunDisposition.Running or GmSessionRunDisposition.Stopping or GmSessionRunDisposition.Uncertain : r.Disposition==GmSessionRunDisposition.Running))
             throw GmSessionRunPersistence.Invalid();
+        if(waited)originalWait!.ValidateAfterSharing();
     }
     internal MainOperationClose DescribeClose(MainOperationOutcome outcome,bool closingFailed)=>new(_grant.PinId!,_grant.CloseId!,_grant.OperationId!,Identity,outcome,closingFailed);
     internal async Task CompleteAsync(MainOperationOutcome outcome,bool closingFailed)

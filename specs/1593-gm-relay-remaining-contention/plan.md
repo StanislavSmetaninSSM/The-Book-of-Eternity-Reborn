@@ -1252,3 +1252,45 @@ response, reopening or replay. No change to legacy, generic bound body,
 worker or browser callers; no cache. The third real PowerShell case holds
 canonical after an already-established append and before close, verifies
 same bytes, one body, one original seq2 receipt. Source/compile/run pending.
+
+### WIP: retained CLI helper Main-record sharing, 2026-12-23
+Two actual physical stopped-root REDs: the same real native fixture's
+durable Stopped root, exact dd21 helper proc reached Ready, independent
+main.json holder kept four seconds. Seq1 append failed while held, then
+close seq2 failed; exact first row untouched, no duplicate, guardian
+ECHILD no emergency/failure/deadline. Diagnostic nonce reproduced raw
+IOException from GmSessionRunPersistence.ReadBounded via MainAdmission.
+Validate, EnsureMainBeforeRecovery and original acquisition. Not a new
+admission timeout, no replacement occurred. The remote direct and native
+fixture preparations attempted while the compiler ran did not reach the
+held active cut; they are NOT behavior evidence. Remote Validate currently
+uses the same raw Read in its existing original-grant consistency check.
+
+For the negotiated actual CLI helper only, retain the exact stopped/absent
+record observation of its actual local guard, or same live original
+remote grant. Nested admission copies only the original immutable record
+and original observer owner, never a new grant. The record selector
+revalidates the current exact bytes or remote identity/liveness after
+constructor-only sharing and after successful physical acquisition. No
+metadata-stage, malformed, missing-new-identity, worker/browser or
+unnegotiated wait widening; no recovery/publication replay. The scoped
+observer renews exact pre-Ready, ordinary command, daemon-request-end
+record verification and explicit close progress. Mutable current record
+checks remain fresh; immutable observation belongs only to the original
+helper physical guard scope. No parallel data cache or background keepalive.
+On the current helper test fixture, hold the stopped Main record after
+Ready for both original append and explicit close, and replace it under
+actual held scope as a negative control. The separate native Active test
+retains real Running record after ready for 13s, then exact original
+grant/one append/one close/scoped stop. No provider or game claim from
+neutral host. Independent review identified manager-wide observer scope interference
+and pre-Ready EOF/pipe IOException retry after generation bootstrap intent.
+Observer is now a per-flow owned scope with captured original reference,
+and the new pre-Ready record callback maps peer/pipe abort to nonretryable
+InvalidDataException. A cheap independent-flow test exercises overlap and
+original observer retention. Source re-review accepted the scoped observer and nonretryable peer abort; native fixture startup remains an independent preparation boundary. Build and new native execution still pending.
+
+The exact preceding 2ad command-only block built with 0 errors, 89 warnings
+and passed all four official cases (run 20261223-081502-200-206-e6df8bcc88da418bb215faf32040e35e, runner wall 82.216s); no skip, duplicate or
+owned cleanup failure. Subsequent 304d serial Unit and bounded batches
+remain separate; no main merge or hosted execution.

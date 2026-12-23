@@ -14,13 +14,14 @@ internal static partial class GmBridgeConsumerScenarioDriver
 {
     internal static async Task<int> RunAsync(string mode, string package, string output)
     {
-        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature"))
+        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-held-active-main-record"))
             throw new ArgumentException("Unknown bridge consumer mode.", nameof(mode));
         var soak = mode == "terminal-main-consumer-pidfd-soak";
         var race = mode == "terminal-main-prepared-stop-race";
         var loss = mode is "terminal-main-loss-prepared" or "terminal-main-loss-active";
         var nested = mode == "terminal-main-nested-heartbeat";
-        var heldReady = mode is "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature";
+        var activeMainRecord = mode=="terminal-main-held-active-main-record";
+        var heldReady = activeMainRecord || mode is "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature";
         var diagnostic = soak || race || loss || nested || heldReady;
         var expectedLossProven = false;
         var priorNonce = Environment.GetEnvironmentVariable(GmSessionRunCoordinator.StopDiagnosticNonceVariable);
@@ -103,7 +104,9 @@ internal static partial class GmBridgeConsumerScenarioDriver
                 var directory=new DirectoryInfo(AppContext.BaseDirectory);
                 while(directory!=null&&!File.Exists(Path.Combine(directory.FullName,"AGENTS.md")))directory=directory.Parent;
                 var repo=directory?.FullName??throw new IOException("Source root missing.");
-                if(mode=="terminal-main-held-ready-success")
+                if(activeMainRecord)
+                    await VerifyHeldActiveMainRecordAsync(files,launch.Scratch,repo,output,original!,result,deadline.Token);
+                else if(mode=="terminal-main-held-ready-success")
                     await VerifyHeldReadySuccessAsync(files,status,launch.Scratch,repo,output,original!,result,deadline.Token);
                 else if(mode is "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature")
                     await VerifyHeldReadyEofAsync(files,original!,output,result,deadline.Token,

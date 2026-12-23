@@ -56,7 +56,7 @@ internal static partial class GmMainParticipatingControl
             Func<Task>? generationWait=idleHeartbeat?null:readyWait
                 ? MainOperationReader.CreateCurrentGenerationWaitPulse(output) : (static()=>Task.CompletedTask);
             return await RunAsync(files, Console.OpenStandardInput(), output, idleHeartbeat, publishPreSendWait,
-                earlyCancellation.Token,generationWait);
+                earlyCancellation.Token,generationWait,recordWaitNegotiated:readyWait);
         }
         catch (Exception failure)
         {
@@ -71,7 +71,7 @@ internal static partial class GmMainParticipatingControl
     }
 
     internal static async Task<int> RunAsync(FileSystemManager files, Stream input, Stream output, bool idleHeartbeat = false, Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default,
-        Func<Task>? onCurrentGenerationWait=null)
+        Func<Task>? onCurrentGenerationWait=null,bool recordWaitNegotiated=false)
     {
         var diagnosticNonce=MainOperationFailureDiagnostic.ReadNonce();
         MainOperationClose? originalProjection=null;
@@ -94,6 +94,27 @@ internal static partial class GmMainParticipatingControl
             pendingBeforeReady ??= reader.ReadAsync<Command>(originalReaderLifetime.Token,FrameLimit);
             await ValidateCompletedBeforeReadyInput();
             await onCurrentGenerationWait!();
+        }
+        FileSystemManager.ParticipatingRecordWait MakeRecordWait(Func<Task> observe,Action validate) =>
+            new(()=>observe().GetAwaiter().GetResult(),validate);
+        using var recordWaitScope=recordWaitNegotiated?files.BeginParticipatingRecordWaitScope():null;
+        if(recordWaitScope!=null&&onCurrentGenerationWait!=null)
+        {
+            // This phase may also run under original generation bootstrap.
+            // A peer/pipe abort must never become retryable rolled-back IO.
+            async Task ObserveReadyRecordWait()
+            {
+                try {await WaitForCurrentGeneration();}
+                catch(Exception error) when(error is IOException or OperationCanceledException or ObjectDisposedException)
+                {throw new InvalidDataException("Original readiness record wait lost its caller.",error);}
+            }
+            void ValidateReadyRecordWait()
+            {
+                try {ValidateCompletedBeforeReadyInput().GetAwaiter().GetResult();}
+                catch(Exception error) when(error is IOException or OperationCanceledException or ObjectDisposedException)
+                {throw new InvalidDataException("Original readiness record wait lost its caller.",error);}
+            }
+            recordWaitScope.Current=MakeRecordWait(ObserveReadyRecordWait,ValidateReadyRecordWait);
         }
         using var daemon = new DaemonExchange
         {
@@ -134,6 +155,7 @@ internal static partial class GmMainParticipatingControl
                 MainOperationFailureDiagnostic.Mark(diagnosticNonce,"helper-before-ready",close:originalProjection);
                 await MainOperationReader.WriteAsync(output, new { ok = true, state = "active", sequence, originalClose = originalProjection }, CancellationToken.None);
                 MainOperationFailureDiagnostic.Mark(diagnosticNonce,"helper-ready-written",close:originalProjection);
+                if(recordWaitScope!=null)recordWaitScope.Current=null; // no command has been read
                 while (true)
                 {
                     var command = await (pendingBeforeReady??reader.ReadAsync<Command>(CancellationToken.None, FrameLimit))
@@ -148,23 +170,27 @@ internal static partial class GmMainParticipatingControl
                         if(command.ContentionProgress)
                         {
                             var pulse=MainOperationReader.CreateCommandSharingWaitPulse(output,sequence,"close");
+                            void ValidateCloseWait()
+                            {
+                                if(pendingBeforeReady?.IsCompleted!=true)return;
+                                closeProgressTransportLost=true;
+                                throw new InvalidDataException("Original close caller ended before settlement.");
+                            }
                             originalCloseWait=async()=>{
                                 // The close was received once and its outcome is
                                 // frozen. A lost response never authorizes a
                                 // second close or repetition of the mutation.
                                 pendingBeforeReady ??= reader.ReadAsync<Command>(originalReaderLifetime.Token,FrameLimit);
-                                if(pendingBeforeReady.IsCompleted)
-                                {
-                                    closeProgressTransportLost=true;
-                                    throw new InvalidDataException("Original close caller ended before settlement.");
-                                }
+                                ValidateCloseWait();
                                 try {await pulse();}
                                 catch(Exception error) when(error is IOException or OperationCanceledException or ObjectDisposedException)
                                 {
                                     closeProgressTransportLost=true;
                                     throw new InvalidDataException("Original close progress transport failed.",error);
                                 }
+                                ValidateCloseWait();
                             };
+                            if(recordWaitScope!=null)recordWaitScope.Current=MakeRecordWait(originalCloseWait,ValidateCloseWait);
                         }
                         return 0;
                     }
@@ -174,13 +200,9 @@ internal static partial class GmMainParticipatingControl
                     if (!blockedByPriorUncertainty)
                     {
                         try {
-                            if(command.Action?.StartsWith("daemon-",StringComparison.Ordinal)==true)
-                                result.Fields=await daemon.HandleAsync(files,command,result);
-                            else {
-                                if(daemon.HasPending)throw new InvalidDataException("A daemon exchange is incomplete.");
                                 Func<Task>? observe=null;
                                 Action? validateWait=null;
-                                if(command.ContentionProgress && command.Action is "write" or "append" or "delete" or "directory")
+                                if(command.ContentionProgress && command.Action is "write" or "append" or "delete" or "directory" or "daemon-request-end")
                                 {
                                     var pulse=MainOperationReader.CreateCommandSharingWaitPulse(output,sequence,command.Action);
                                     validateWait=()=>{
@@ -203,12 +225,20 @@ internal static partial class GmMainParticipatingControl
                                         validateWait();
                                     };
                                 }
-                                await MutateAsync(files, command, result,observe,validateWait);
-                            }
+                                if(recordWaitScope!=null&&observe!=null&&validateWait!=null)
+                                    recordWaitScope.Current=MakeRecordWait(observe,validateWait);
+                                if(command.Action?.StartsWith("daemon-",StringComparison.Ordinal)==true)
+                                    result.Fields=await daemon.HandleAsync(files,command,result);
+                                else
+                                {
+                                    if(daemon.HasPending)throw new InvalidDataException("A daemon exchange is incomplete.");
+                                    await MutateAsync(files, command, result,observe,validateWait);
+                                }
                         }
                         catch (Exception failure) { result.Failure = failure;
                             MainOperationFailureDiagnostic.Report(diagnosticNonce,"command",null,failure,projection:originalProjection,sequence:sequence,action:command.Action,owner:originalProjection?.Identity);
                         }
+                        finally{if(recordWaitScope!=null)recordWaitScope.Current=null;}
                         publicationUncertain = result.Publication?.Disposition == TrustedLocalPublicationDisposition.Uncertain;
                     }
                     if(invalidPendingCommand)
@@ -273,6 +303,7 @@ internal static partial class GmMainParticipatingControl
         }
         finally
         {
+            if(recordWaitScope!=null)recordWaitScope.Current=null;
             if(pendingBeforeReady!=null)
             {
                 originalReaderLifetime.Cancel();

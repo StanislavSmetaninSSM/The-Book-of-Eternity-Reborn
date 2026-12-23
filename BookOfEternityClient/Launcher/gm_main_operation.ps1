@@ -222,7 +222,7 @@ function Send-GmOperationCommand {
     $Command.sequence = $nextSequence
     # Ordinary original mutations and the explicit immutable close negotiate
     # evidence-based wait progress for their exact command.
-    $allowSharingProgress = $Command.action -cin @('write','append','delete','directory','close')
+    $allowSharingProgress = $Command.action -cin @('write','append','delete','directory','close','daemon-request-end')
     if($allowSharingProgress){$Command.contentionProgress=$true}
     $frame = $Command | ConvertTo-Json -Depth 8 -Compress
     if ([Text.Encoding]::UTF8.GetByteCount($frame) -gt 4194304) { throw 'Participating control frame exceeds its bound.' }

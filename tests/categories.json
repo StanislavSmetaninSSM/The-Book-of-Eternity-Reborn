@@ -2,8 +2,35 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-original-helper-active-main-record",
+      "responsibility": "#1593 original real native bridge Running record held after exact helper Ready; same original Active grant, one append and exact close after release, normal scoped stop.",
+      "excludes": "No fake provider, no whole-game or Windows qualification, no broad metadata state change retry.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.MainRunFence.cs",
+        "BookOfEternityClient/Services/GmRuntime/GmMainOperationClient.cs",
+        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.HeldActiveRecord.cs",
+        "BookOfEternityClient.Tests/GmOriginalCommandSharingProgressTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOriginalCommandSharingProgressTests.ActualActiveOriginalMainRecordWaitsAfterReadyWithoutNewGrant"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-original-command-sharing-progress",
-      "responsibility": "#1593 exact original participating ordinary command or explicit finalization waits for actual target or canonical lock after Ready beyond the PowerShell 10-second quiet interval; EOF retains original before-image.",
+      "responsibility": "#1593 exact original participating ordinary command or explicit finalization waits for actual target, canonical lock or exact stopped record after Ready beyond the PowerShell 10-second quiet interval; EOF and record replacement do not repeat publication.",
       "excludes": "No generic idle keepalive, daemon exchange/worker/browser widening, new authority, replay, or Windows native qualification.",
       "changeHints": [
         "BookOfEternityClient/Launcher/gm_main_operation.ps1",
@@ -25,7 +52,10 @@
         {
           "project": "unit",
           "tests": [
-            "BookOfEternityClient.Tests.GmOriginalCommandSharingProgressTests.*"
+            "BookOfEternityClient.Tests.GmOriginalCommandSharingProgressTests.OriginalCallerEofStopsHeldCommandWithoutApplyingIt",
+            "BookOfEternityClient.Tests.GmOriginalCommandSharingProgressTests.OriginalTransportAbortAfterIntentDoesNotRepeatRolledBackPublication",
+            "BookOfEternityClient.Tests.GmOriginalCommandSharingProgressTests.PowerShellOriginalAppendWaitsBeyondQuietBudgetAfterReady",
+            "BookOfEternityClient.Tests.GmOriginalCommandSharingProgressTests.IndependentHelperFlowsCannotReplaceOrClearOriginalRecordObserver"
           ]
         }
       ]

@@ -9,6 +9,30 @@ public partial class FileSystemManager
     // ambient leases. Lifecycle/nested consumers borrow the original access; they
     // never re-lock the main guard from beneath a canonical/lifecycle lock.
     private static readonly AsyncLocal<MainAdmission?> MainAdmissions=new();
+    // The actual CLI helper serially owns one original participating input
+    // flow. A per-flow scope, not a manager-wide phase slot, keeps concurrent
+    // independent inputs from overwriting or clearing another observer.
+    internal sealed record ParticipatingRecordWait(Action ObserveSharing,Action ValidateAfterSharing);
+    private readonly AsyncLocal<ParticipatingRecordWaitScope?> _participatingRecordWait=new();
+    internal sealed class ParticipatingRecordWaitScope(FileSystemManager files,ParticipatingRecordWaitScope? prior):IDisposable
+    {
+        internal bool Active {get;private set;}=true;
+        internal ParticipatingRecordWait? Current {get;set;}
+        public void Dispose()
+        {
+            Current=null;Active=false;
+            if(ReferenceEquals(files._participatingRecordWait.Value,this))files._participatingRecordWait.Value=prior;
+        }
+    }
+    internal ParticipatingRecordWaitScope BeginParticipatingRecordWaitScope()
+    {
+        var prior=_participatingRecordWait.Value;
+        if(prior is {Active:true})throw new InvalidOperationException("A nested helper cannot replace an original record sharing observer.");
+        var original=new ParticipatingRecordWaitScope(this,prior);
+        _participatingRecordWait.Value=original;return original;
+    }
+    private ParticipatingRecordWaitScope? OriginalParticipatingRecordWaitScope =>
+        _participatingRecordWait.Value is {Active:true} scope ? scope : null;
     internal void RequireLoadIpcOutsideFileScopes()
     {
         if(HasAmbientCanonicalLease() || SessionOperationContext.TryGetExpectedGeneration(BasePath,out _))
@@ -60,6 +84,11 @@ public partial class FileSystemManager
         private bool _retainOrdinaryGuardedRecord;
         private byte[]? _ordinaryGuardedRecord;
         private CancellationToken _ordinaryBeforeRecoveryWaitToken;
+        private ParticipatingRecordWaitScope? _participatingRecordWaitScope;
+        private bool _retainParticipatingGuardedRecord;
+        private byte[]? _participatingGuardedRecord;
+        private ParticipatingRecordWait? OriginalParticipatingRecordWait =>
+            _participatingRecordWaitScope is {Active:true} scope ? scope.Current : null;
         internal bool WasRemote {get;private set;}
         internal bool OwnsRemote=>_ownsRemote;
         internal MainOperationClose? TerminalClose=>_retainedRemote?.TerminalClose;
@@ -164,9 +193,15 @@ public partial class FileSystemManager
                 if(!p._closed && p._files.CanonicalRootAuthorityIdentity==_files.CanonicalRootAuthorityIdentity && p._requested==_requested && p._access is { } borrowed)
                 {
                     if(quiescentOnly && (borrowed.Remote!=null || borrowed.Original?.Pin!=null))throw GmSessionRunPersistence.Invalid();
-                    borrowed.Remote?.Validate(_files.BasePath,closing && borrowed.Remote.Closing);
+                    borrowed.Remote?.Validate(_files.BasePath,closing && borrowed.Remote.Closing,p.OriginalParticipatingRecordWait);
                     if(_files._hooks?.BeforeMainBorrowRetainAsync is { } hook)await hook();
-                    _access=borrowed.Retain(this,_worldIssuance);WasRemote=_access.Remote!=null;_retainedRemote=_access.Remote;_retainedOriginal=_access.Original;return;}
+                    _access=borrowed.Retain(this,_worldIssuance);WasRemote=_access.Remote!=null;_retainedRemote=_access.Remote;_retainedOriginal=_access.Original;
+                    // The bytes are the private immutable observation of the
+                    // same held guard; a nested frame cannot refresh/rebind it.
+                    _participatingRecordWaitScope=p._participatingRecordWaitScope;
+                    _retainParticipatingGuardedRecord=p._retainParticipatingGuardedRecord;
+                    _participatingGuardedRecord=p._participatingGuardedRecord;
+                    return;}
             if(_requested!=null && _requested.Owner.RootIdentity==_files.CanonicalRootAuthorityIdentity)
             {_requested.Pin?.Retain();_access=new(this,null,_requested);_retainedOriginal=_requested;return;}
             // This read can only refuse. Absent/Stopped still requires the original
@@ -202,7 +237,10 @@ public partial class FileSystemManager
                 var originalIdentity=browserOriginal?.ActiveIdentity??runRecord.Identity;
                 var remote=await GmMainOperationClient.OpenAsync(_files,token,originalIdentity,
                     allowPreSendWait:!deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission(),onPreSendWait:onPreSendWait,earlyCancellation:earlyCancellation);
-                _access=new(this,null,null,remote,workerObservationRequired:knownWorkers);_retainedRemote=remote;_ownsRemote=true;WasRemote=true;return;
+                _access=new(this,null,null,remote,workerObservationRequired:knownWorkers);_retainedRemote=remote;_ownsRemote=true;WasRemote=true;
+                if(_files.OriginalParticipatingRecordWaitScope is {Current:not null} recordWait&&browserOriginal==null&&!knownWorkers&&_requested==null)
+                    _participatingRecordWaitScope=recordWait;
+                return;
             }
             var mainOwnerContended = _files._hooks?.MainOwnerLockContendedAsync;
             // An ordinary replacement may wait for its original quiescent
@@ -228,8 +266,10 @@ public partial class FileSystemManager
                 }
                 var retainGuardedRecord=retainOrdinaryGuardedRecord&&canWaitForOriginalOwner&&
                     _access.Workers==null&&!_access.WorkerObservationRequired&&_requested==null;
+                var retainParticipatingGuard=canDeferTopLevelMainRead&&_participating&&browserOriginal==null&&
+                    _files.OriginalParticipatingRecordWaitScope is {Current:not null}&&_access.Workers==null&&!_access.WorkerObservationRequired&&_requested==null;
                 byte[]? guardedRecord=null;var guardedObserved=false;
-                Action<byte[]?>? rememberGuardedRecord=waitedForOriginalOwner||retainGuardedRecord
+                Action<byte[]?>? rememberGuardedRecord=waitedForOriginalOwner||retainGuardedRecord||retainParticipatingGuard
                     ? bytes=>{guardedRecord=bytes;guardedObserved=true;} : null;
                 Validate(null,deferBusyGuardedMainRecord:canDeferTopLevelMainRead,
                     observeValidatedGuardedRecord:rememberGuardedRecord);
@@ -244,6 +284,13 @@ public partial class FileSystemManager
                     _ordinaryGuardedRecord=guardedRecord;
                     _ordinaryBeforeRecoveryWaitToken=token;
                     _retainOrdinaryGuardedRecord=true;
+                }
+                if(retainParticipatingGuard)
+                {
+                    if(!guardedObserved)throw GmSessionRunPersistence.Invalid();
+                    _participatingRecordWaitScope=_files.OriginalParticipatingRecordWaitScope??throw GmSessionRunPersistence.Invalid();
+                    _retainParticipatingGuardedRecord=true;
+                    _participatingGuardedRecord=guardedRecord;
                 }
             }
             catch(GmSessionRunPersistence.MainRecordOpenBusy) when(canDeferTopLevelMainRead && !deferBrowserIntentSharing)
@@ -506,11 +553,12 @@ public partial class FileSystemManager
 
         internal void Validate(CanonicalWriteLease? lease, IReadPathObservations? readPathPhase = null,
             bool deferBusyDiagnosticMainRecord = false,bool deferBusyGuardedMainRecord=false,
-            Action<byte[]?>? observeValidatedGuardedRecord=null)
+            Action<byte[]?>? observeValidatedGuardedRecord=null,bool finalizationWait=false)
         {
-            if(!_retainOrdinaryGuardedRecord)
+            var originalWait=_retainParticipatingGuardedRecord?OriginalParticipatingRecordWait:null;
+            if(!_retainOrdinaryGuardedRecord&&originalWait==null)
             {
-                ValidateCore(lease,readPathPhase,deferBusyDiagnosticMainRecord,deferBusyGuardedMainRecord,observeValidatedGuardedRecord);
+                ValidateCore(lease,readPathPhase,deferBusyDiagnosticMainRecord,deferBusyGuardedMainRecord,observeValidatedGuardedRecord,finalizationWait);
                 return;
             }
             // This exact original local guard was admitted by the independent
@@ -519,14 +567,16 @@ public partial class FileSystemManager
             // original typed constructor observation, not an implicit wait.
             if(deferBusyGuardedMainRecord||deferBusyDiagnosticMainRecord)
             {
-                ValidateCore(lease,readPathPhase,deferBusyDiagnosticMainRecord,true,observeValidatedGuardedRecord);
+                ValidateCore(lease,readPathPhase,deferBusyDiagnosticMainRecord,true,observeValidatedGuardedRecord,finalizationWait);
                 return;
             }
+            var waited=false;
             while(true)
             {
                 try
                 {
-                    ValidateCore(lease,readPathPhase,false,true,observeValidatedGuardedRecord);
+                    ValidateCore(lease,readPathPhase,false,true,observeValidatedGuardedRecord,finalizationWait);
+                    if(waited)originalWait?.ValidateAfterSharing();
                     return;
                 }
                 catch(GmSessionRunPersistence.MainRecordOpenBusy)
@@ -535,8 +585,11 @@ public partial class FileSystemManager
                     // The prior validation's observation scope has unwound.
                     // Retain the exact physical owner and retry no DATA or effect.
                     readPathPhase=null;
+                    waited=true;
+                    originalWait?.ObserveSharing();
                     Thread.Sleep(TransientFileAccessRetryDelay);
                     _ordinaryBeforeRecoveryWaitToken.ThrowIfCancellationRequested();
+                    originalWait?.ValidateAfterSharing();
                 }
             }
         }
@@ -547,7 +600,7 @@ public partial class FileSystemManager
         {
             if(!PhysicalScope||!BoundClosing||_workerPurpose!=null||!Acquired)
                 throw GmSessionRunPersistence.Invalid();
-            ValidateCore(null,null,false,false,null,finalizationWait:true);
+            Validate(null,finalizationWait:true);
         }
 
         private void ValidateCore(CanonicalWriteLease? lease,IReadPathObservations? readPathPhase,
@@ -564,7 +617,7 @@ public partial class FileSystemManager
                 using var remoteTiming = _files.MeasureOperation("MainAdmission.Validate.Remote");
                 if(lease?.Purpose==CanonicalWritePurpose.SessionReplacement)throw GmSessionRunPersistence.Invalid();
                 using (_files.MeasureOperation("MainAdmission.Validate.RemoteCheck"))
-                    remote.Validate(_files.BasePath,finalization);
+                    remote.Validate(_files.BasePath,finalization,OriginalParticipatingRecordWait);
                 if(OperatingSystem.IsWindows() && !(Closing && finalization))
                     using (_files.MeasureOperation("MainAdmission.Validate.WorkerInventory"))
                         _files.RequireAbsentMainWorkerInventory();
@@ -610,9 +663,10 @@ public partial class FileSystemManager
                 using (_files.MeasureOperation("MainAdmission.Validate.PersistenceRead"))
                     bytes=deferBusyGuardedMainRecord
                         ? GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(_files.BasePath,
-                            _retainOrdinaryGuardedRecord?observations:null)
+                            (_retainOrdinaryGuardedRecord||_retainParticipatingGuardedRecord)?observations:null)
                         : GmSessionRunPersistence.Read(_files.BasePath,observations:observations);
-                if(_retainOrdinaryGuardedRecord&&!ExactBytesEqual(_ordinaryGuardedRecord,bytes))
+                if((_retainOrdinaryGuardedRecord&&!ExactBytesEqual(_ordinaryGuardedRecord,bytes))||
+                    (_retainParticipatingGuardedRecord&&!ExactBytesEqual(_participatingGuardedRecord,bytes)))
                     throw GmSessionRunPersistence.Invalid();
                 if(bytes==null){observeValidatedGuardedRecord?.Invoke(null);return;}
                 GmSessionRunRecord r;
