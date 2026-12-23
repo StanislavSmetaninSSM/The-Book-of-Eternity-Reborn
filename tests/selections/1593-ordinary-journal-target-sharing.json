@@ -1,0 +1,4 @@
+{
+ "schemaVersion":1,
+ "selections":[{"category":"gm-ordinary-journal-target-sharing-wait","reason":"Actual late ordinary target constructor failures before original member replacement and before commit.","contracts":["Same exact durable intent retained while real holder blocks compare; one original commit after unchanged release; changed image refuses and journal retained without replay."]}]
+}

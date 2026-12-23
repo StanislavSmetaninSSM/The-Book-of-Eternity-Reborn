@@ -47,17 +47,44 @@ internal sealed record TrustedLocalFileImage
         CopyTo(Stream.Null);
     }
 
-    internal bool MatchesFile(TrustedLocalFileScope scope, string path)
+    internal bool MatchesFile(TrustedLocalFileScope scope, string path, Action? validateOriginalWaitScope=null)
     {
-        var normalized = scope.ValidateFile(path);
-        var exists = File.Exists(normalized);
-        if (exists != Exists) return false;
-        if (!exists) return true;
-        using var stream = OpenFile(scope, normalized);
-        if (stream.Length != Length) return false;
-        var hash = Convert.ToHexString(SHA256.HashData(stream));
-        scope.ValidateFile(normalized, allowMissing: false);
-        return stream.Position == Length && stream.Length == Length && hash == Sha256;
+        // This optional wait is owned by the exact current journal operation.
+        // Only the final FileStream constructor can defer; no hash, image
+        // source, namespace, stage, publication or recovery phase is repeated.
+        var waited=false;
+        while(true)
+        {
+            if(waited)validateOriginalWaitScope!();
+            var normalized = scope.ValidateFile(path);
+            var exists = File.Exists(normalized);
+            if (exists != Exists) return false;
+            if (!exists) return true;
+            var admitted=scope.ValidateFile(normalized,allowMissing:false);
+            FileStream stream;
+            try
+            {
+                stream=new FileStream(admitted,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete,
+                    CopyBufferSize,FileOptions.SequentialScan);
+            }
+            catch(IOException failure) when(validateOriginalWaitScope!=null &&
+                FileSystemManager.IsSupportedConstructorSharingFailure(failure))
+            {
+                waited=true;
+                validateOriginalWaitScope();
+                Thread.Sleep(TimeSpan.FromMilliseconds(50));
+                continue;
+            }
+            using(stream)
+            {
+                if(waited)validateOriginalWaitScope!();
+                if (stream.Length != Length) return false;
+                var hash = Convert.ToHexString(SHA256.HashData(stream));
+                scope.ValidateFile(normalized, allowMissing: false);
+                if(waited)validateOriginalWaitScope!();
+                return stream.Position == Length && stream.Length == Length && hash == Sha256;
+            }
+        }
     }
 
     internal static TrustedLocalFileImage FromBytes(byte[]? bytes)

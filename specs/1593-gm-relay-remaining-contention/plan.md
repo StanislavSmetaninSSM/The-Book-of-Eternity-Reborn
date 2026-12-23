@@ -968,6 +968,34 @@ retirement. Three cancellation rows cover the two pre-canonical stages and
 original target before-image. Source only; build/test and separate late
 publication/recovery cuts remain required.
 
+
+## Retained ordinary publication target comparisons after durable intent
+Actual pinned 6781e58b Linux assembly 4be63135… had three independent real
+five-second holds after IntentPublished, MemberStaged, MemberPublished.
+Each hit errno 11 through the exact matching constructor. Original public
+calls failed as Uncertain after 201/136/66 ms respectively, with one intent,
+0/0/1 member publications and no commit. Journal remained after release;
+separate explicit recovery returned all three to original bytes. A stop or
+access error is not appropriate for an ordinary independent holder.
+
+Wait at the exact target matching FileStream constructor, not at the
+publication/recovery call or any write/rename/flush. Existing default
+MatchesFile callers retain one-shot behavior; only the current normal
+nonworker v1/v2 publisher's post-intent forward comparisons pass original
+lease revalidation. Pre-intent admission, Deferred and cold recovery retain
+their prior strict behavior pending independent qualification. Revalidate before each fresh name attempt
+and after actual successful wait, match current exact length/hash with
+the same immutable before/after image. No second digest pass, stage, plan,
+or transaction. Scope/path/access failures other than classified actual
+constructor sharing remain strict. This is not a general journal region,
+namespace or rename contention fix.
+
+Three public actual holder rows preserve the original active journal bytes
+during the wait, then publish and commit exactly once. Two substitution
+rows modify the target under the holder before release; original unknown
+bytes and same active journal must be retained, no commit or replay.
+Source draft; no GREEN claim until actual build/runner.
+
 ### Original Stopped metadata constructor in ordinary entry
 Two actual physical held final-record cuts with original stopped record on
 6781e58b (ordinary public Write and Clear) refused after 9ms and 2ms,

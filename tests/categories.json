@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-ordinary-journal-target-sharing-wait",
+      "responsibility": "#1593 real independent target sharing after persisted intent, after member staging, after member publication; authorized exact byte comparisons within one retained original transaction; substitution fails closed.",
+      "excludes": "Other constructor/rename/delete/journal-region holder cuts, namespace-v3 comparison, live GM qualification and native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/TrustedLocalFileImage.cs",
+        "BookOfEternityClient/Core/TrustedLocalFilePublication.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryPublicationLateTargetWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryPublicationLateTargetWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-ordinary-mutation-sharing-wait",
       "responsibility": "#1593 ordinary write, append and delete wait for original stopped Main record and independent Main/canonical/target sharing; one original intent/member/commit and physical scope retirement.",
       "excludes": "Post-intent publication recovery, inherited conflicting scope, worker reservation semantics, live GM qualification and native Windows execution.",

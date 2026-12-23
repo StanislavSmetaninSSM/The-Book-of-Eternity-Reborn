@@ -314,10 +314,11 @@ internal sealed partial class TrustedLocalFilePublication
     {
         using var totalTiming = _files.MeasureOperation("TrustedPublication.Members");
         Journal journal;
+        var waitForOriginalTargetSharing=lease.Purpose==CanonicalWritePurpose.SessionMutation&&lease.WorkerPurpose==null;
         using (_files.MeasureOperation("TrustedPublication.Members.Apply"))
-            journal = ApplyMembers(lease, generation, members, format, observer, attempt);
+            journal = ApplyMembers(lease,generation,members,format,observer,attempt,waitForOriginalTargetSharing);
         using (_files.MeasureOperation("TrustedPublication.Members.Commit"))
-            return CommitMembers(lease, journal, observer, attempt);
+            return CommitMembers(lease,journal,observer,attempt,waitForOriginalTargetSharing);
     }
 
     /// <summary>
@@ -346,7 +347,7 @@ internal sealed partial class TrustedLocalFilePublication
     /// </returns>
     private Journal ApplyMembers(FileSystemManager.CanonicalWriteLease lease,
         TrustedLocalGeneration generation, Member[] members, int format,
-        Action<TrustedLocalPublicationPhase, int>? observer, PublicationAttempt? attempt)
+        Action<TrustedLocalPublicationPhase, int>? observer, PublicationAttempt? attempt,bool waitForOriginalTargetSharing=false)
     {
         using var totalTiming = _files.MeasureOperation("TrustedPublication.Apply");
         using var validationTiming = _files.MeasureOperation("TrustedPublication.Apply.ValidateJournalAndBefore");
@@ -401,7 +402,7 @@ internal sealed partial class TrustedLocalFilePublication
             // Detect accidental changes before replacing a name. The canonical
             // lease serializes participating writers; hostile races are excluded.
             using (_files.MeasureOperation("TrustedPublication.Member.CompareBefore"))
-                if (!Matches(member.Path, member.Before))
+                if (!(waitForOriginalTargetSharing?Matches(lease,member.Path,member.Before):Matches(member.Path,member.Before)))
                     throw Conflict("A member changed before its publication.");
             using var publicationTiming = _files.MeasureOperation("TrustedPublication.Member.Publish");
             if (member.After.Exists)
@@ -433,11 +434,11 @@ internal sealed partial class TrustedLocalFilePublication
     /// The original result recorded before the committed callback and cleanup.
     /// </returns>
     private TrustedLocalPublicationResult CommitMembers(FileSystemManager.CanonicalWriteLease lease,
-        Journal journal, Action<TrustedLocalPublicationPhase, int>? observer, PublicationAttempt? attempt)
+        Journal journal, Action<TrustedLocalPublicationPhase, int>? observer, PublicationAttempt? attempt,bool waitForOriginalTargetSharing=false)
     {
         using var totalTiming = _files.MeasureOperation("TrustedPublication.Commit");
         using (_files.MeasureOperation("TrustedPublication.Commit.Preflight"))
-            Preflight(lease, journal, requireAfter: true);
+            Preflight(lease,journal,requireAfter:true,waitForOriginalTargetSharing:waitForOriginalTargetSharing);
         journal = journal with { Committed = true };
         using (_files.MeasureOperation("TrustedPublication.Commit.WriteJournal"))
             journal = WriteJournal(CommitStage, journal);
@@ -629,7 +630,7 @@ internal sealed partial class TrustedLocalFilePublication
         Cleanup(lease, journal, observer);
     }
 
-    private void Preflight(FileSystemManager.CanonicalWriteLease lease, Journal journal, bool requireAfter)
+    private void Preflight(FileSystemManager.CanonicalWriteLease lease,Journal journal,bool requireAfter,bool waitForOriginalTargetSharing=false)
     {
         _files.EnsureCanonicalWriteLeaseActive(lease);
         ValidateJournalDirectory();
@@ -638,8 +639,10 @@ internal sealed partial class TrustedLocalFilePublication
             throw Conflict("The journal belongs to a different session generation.");
         // All canonical members and scratch path types are checked before the
         // first rollback or cleanup. No earlier member is restored on conflict.
+        bool Match(string path,TrustedLocalFileImage image)=>waitForOriginalTargetSharing
+            ? Matches(lease,path,image):Matches(path,image);
         foreach (var member in journal.Members)
-            if (!Matches(member.Path, member.After) && (requireAfter || !Matches(member.Path, member.Before)))
+            if (!Match(member.Path,member.After) && (requireAfter||!Match(member.Path,member.Before)))
                 throw Conflict("A publication member contains unknown bytes; evidence retained.");
         var scratch = ScratchScope(journal);
         foreach (var path in ScratchPaths(journal)) scratch.ValidateFile(path);
@@ -753,7 +756,11 @@ internal sealed partial class TrustedLocalFilePublication
         if (image == null) throw Conflict("A publication image is null; evidence retained.");
         image.Validate();
     }
-    private bool Matches(string path, TrustedLocalFileImage image) => image.MatchesFile(_scope, path);
+    // A deferred plan has a separate authority lifecycle. Keep its exact
+    // existing one-shot comparison until that route is independently qualified.
+    private bool Matches(string path,TrustedLocalFileImage image)=>image.MatchesFile(_scope,path);
+    private bool Matches(FileSystemManager.CanonicalWriteLease lease,string path,TrustedLocalFileImage image) =>
+        image.MatchesFile(_scope,path,()=>_files.EnsureCanonicalWriteLeaseActive(lease));
     private static string ScratchPath(Journal journal, int index, bool rollback) => Path.Combine(
         Path.GetDirectoryName(journal.Members[index].Path)!, $".boe-local-{journal.TransactionId}-{index}.{(rollback ? "undo" : "stage")}");
     private static IEnumerable<string> ScratchPaths(Journal journal) => Enumerable.Range(0, journal.Members.Length)
