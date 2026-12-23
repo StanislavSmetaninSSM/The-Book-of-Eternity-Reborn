@@ -45,6 +45,47 @@ public partial class FileSystemManager
         return (new System.Text.UTF8Encoding(false,true).GetString(bytes,0,count).TrimStart('\uFEFF'), false);
     }
 
+    // The unadmitted response-validation fallback was a direct text read,
+    // not a recovery/publication or cached owner read. Reuse the validated
+    // ordinary constructor and exact sharing refusal without introducing a
+    // canonical lease, implicit DATA reuse, or a second full payload buffer.
+    internal string? ReadDirectCurrentValidationTextSync(string relativePath)
+    {
+        var expectedPath=ResolvePath(relativePath);
+        // A caller-retained bound, browser, worker or physical scope is
+        // not the independently reached direct-validation route. Preserve
+        // its old raw read rather than waiting under possibly owned data.
+        if(!CanWaitForIndependentReplacementPhysicalScope(null)||HasBrowserOriginalOperation||
+            CanonicalRootAuthorityIdentity.WorkerContext!=null||
+            SessionOperationContext.TryGetExpectedGeneration(BasePath,out _))
+            return File.Exists(expectedPath)?File.ReadAllText(expectedPath):null;
+        var scope=new TrustedLocalFileScope([GameSessionPath]);
+        while(true)
+        {
+            // A holder may release after the current name changed. No cached
+            // path or earlier extracted text can authorize the fresh read.
+            EnsureCanonicalPathStillSafe(relativePath,expectedPath);
+            // The existing test-only original open boundary; no effect or
+            // owner admission is issued before this read.
+            if(_hooks?.BeforeCanonicalReadOpenAsync!=null)
+                InvokeBeforeCanonicalReadOpenAsync(relativePath).GetAwaiter().GetResult();
+            using var stream=OpenValidatedOrdinaryFile(scope,expectedPath,asynchronous:false,
+                out var sharing,nullableDataFailure:false,retriesExhausted:false,deferDiagnosticSharing:true,
+                share:FileShare.Read);
+            if(sharing!=null)
+            {
+                Thread.Sleep(TransientFileAccessRetryDelay);
+                continue;
+            }
+            if(stream==null)return null;
+            using var reader=new StreamReader(stream,Encoding.UTF8,detectEncodingFromByteOrderMarks:true,
+                bufferSize:1024,leaveOpen:true);
+            var result=reader.ReadToEnd();
+            CompleteOrdinaryRead(scope,relativePath,expectedPath);
+            return result;
+        }
+    }
+
     // .NET's Linux FileStream reports an existing sharing lock as raw errno 11
     // (EWOULDBLOCK), rather than the Windows sharing/lock HRESULTs.
     private static bool IsTransientOrdinaryReadOpenException(Exception exception) =>
@@ -955,7 +996,7 @@ public partial class FileSystemManager
     private FileStream? OpenValidatedOrdinaryFile(TrustedLocalFileScope scope,
         string expectedPath, bool asynchronous, out ExceptionDispatchInfo? dataFailure,
         bool nullableDataFailure, bool retriesExhausted, SourceValidationBatch? batch = null,
-        bool deferDiagnosticSharing = false)
+        bool deferDiagnosticSharing = false,FileShare share=FileShare.Read|FileShare.Delete)
     {
         dataFailure = null;
         string path;
@@ -966,7 +1007,7 @@ public partial class FileSystemManager
         try
         {
             using var streamTiming = MeasureOperation("OrdinaryRead.Open.FileStream");
-            return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
+            return new FileStream(path, FileMode.Open, FileAccess.Read, share,
                 bufferSize: 4096, FileOptions.SequentialScan | (asynchronous ? FileOptions.Asynchronous : FileOptions.None));
         }
         catch (FileNotFoundException)

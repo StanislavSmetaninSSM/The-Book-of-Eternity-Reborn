@@ -1358,3 +1358,32 @@ no destination/no writer boundary, and same-lease later borrowed proof.
 Neither the new Linux refusal nor Windows success has yet executed;
 Windows remains unqualified. No new cache, no expensive independent work
 duplicated; same existing writer test body reused. Independent source review accepted the split and exact staging byte assertion.
+
+
+### WIP: direct current response-validation reads, 2026-12-23
+Two actual public ValidateResponse REDs using exact dd21 compiled
+validator via PowerShell, actual independent exclusive current file
+holder (original file bytes untouched). For NPC rename, warm and fresh
+after release produced npc_rename_unknown_old_name; while npc_core held,
+validation completed with no issue (0.548s; hold 0.694s). For inventory
+equipment and partial Common item bond update, warm and after release
+produced item_bond_level_forbidden_for_non_rare_quality and
+equipment_change_missing_auto_unequip; held items.json returned only
+equipment_change_unknown_item_reference (2.345s; hold 2.783s).
+Both original native guardians report ECHILD, zero emergency/failure/deadline.
+
+Only the independent direct-current fallback uses fresh validated ordinary
+FileStream open and positive constructor-sharing wait. Preserve its old
+FileShare.Read/UTF-8+BOM text semantics without a second full byte buffer,
+new lease, recovery or implicit DATA cache. Revalidate the exact current
+name on each actual constructor retry and completion; current text is not
+immutable, so no cache. Existing same-turn and World phase routes stay
+unchanged; caller-retained bound, browser, worker or ambient physical
+paths preserve their old fallback and are separately unqualified. Existing
+NPC, equipment and item quality decisions unchanged; two causal xUnit
+public-response cases require no premature decision and exact prior
+issue codes/bytes. No gameplay rule change. Independent review caught that another same-root manager may inherit a
+physical Main scope despite no local ambient lease; now the existing
+same-root physical ancestry guard excludes that flow. Two tests witness
+the exact original open boundary under the holder, not just task entry.
+Independent source re-review accepted scope and exact test boundary. Build/run pending.

@@ -2,6 +2,33 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-direct-response-validation-sharing",
+      "responsibility": "#1593 actual ordinary unbound response validation of NPC rename and inventory equipment/current quality must wait on the same held physical file before deciding references and existing rules.",
+      "excludes": "Bound/worker/browser/retained same-turn validation, new gameplay contracts, arbitrary I/O retry or Windows runtime qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.InventoryNpcWorldCrossRefs.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.PlayerAndInventory.cs",
+        "BookOfEternityClient.Tests/GmDirectResponseValidationSharingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmDirectResponseValidationSharingTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "pending-snapshot-qte-mutation-descriptor-move-windows",
       "responsibility": "Spec5 existing writer versus borrowed proof at actual Windows-only descriptor-bound create-only move both before and after boundary.",
       "excludes": "Linux unsupported refusal, simulated platform capability, gameplay or broad storage qualification.",

@@ -5028,12 +5028,8 @@ public partial class ValidationService
 
         try
         {
-            var path = _fs.ResolvePath("game_state/inventory/items.json");
-            if (!File.Exists(path))
-                return null;
-
             var resolvedQuality = TryResolveInventoryItemQualityFromJson(
-                File.ReadAllText(path),
+                _fs.ReadDirectCurrentValidationTextSync(InventoryEquipmentService.ItemsPath),
                 itemId,
                 preTurnInventoryItemIds,
                 currentStateNewItemsOnly: true);
@@ -5130,17 +5126,13 @@ public partial class ValidationService
 
         try
         {
-            var path = _fs.ResolvePath("game_state/inventory/items.json");
-            if (File.Exists(path))
-            {
-                var resolved = TryResolveInventoryItemEquipProfileFromJson(
-                    File.ReadAllText(path),
-                    itemId,
-                    preTurnInventoryItemIds,
-                    currentStateNewItemsOnly: true);
-                if (resolved != null)
-                    return resolved;
-            }
+            var resolved = TryResolveInventoryItemEquipProfileFromJson(
+                _fs.ReadDirectCurrentValidationTextSync(InventoryEquipmentService.ItemsPath),
+                itemId,
+                preTurnInventoryItemIds,
+                currentStateNewItemsOnly: true);
+            if (resolved != null)
+                return resolved;
         }
         catch
         {
@@ -6300,11 +6292,8 @@ public partial class ValidationService
 
         try
         {
-            var path = _fs.ResolvePath("game_state/inventory/items.json");
-            if (!File.Exists(path))
-                return null;
-
-            return TryReadPlayerEquippedItemsStateFromJson(File.ReadAllText(path));
+            return TryReadPlayerEquippedItemsStateFromJson(
+                _fs.ReadDirectCurrentValidationTextSync(InventoryEquipmentService.ItemsPath));
         }
         catch
         {

@@ -99,6 +99,13 @@
       "contracts": [
         "No Linux successful move is claimed, no forced capability; strict refusal preserves staging, absence and later original borrowed proof."
       ]
+    },
+    {
+      "category": "gm-direct-response-validation-sharing",
+      "reason": "Two real public ValidateResponse calls completed while canonical current NPC or inventory file was physically held, suppressing existing rules or inventing unknown item.",
+      "contracts": [
+        "Same real current file, wait on exact constructor conflict; no premature response decision and same exact codes after release, no recovery/cache."
+      ]
     }
   ]
 }

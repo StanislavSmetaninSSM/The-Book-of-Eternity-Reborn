@@ -377,8 +377,7 @@ public partial class ValidationService
         if (CurrentWorldReadPhase() is { } phase) return phase.ReadNullableTextSync(relativePath, directCurrent: true);
         try
         {
-            var path = _fs.ResolvePath(relativePath);
-            return File.Exists(path) ? File.ReadAllText(path) : null;
+            return _fs.ReadDirectCurrentValidationTextSync(relativePath);
         }
         catch
         {
