@@ -570,12 +570,66 @@ internal sealed partial class GmSessionRunCoordinator
         _settledStop??=proof;
         lock(_sync)failed=_uncertain?"owner_uncertain":_pins!=0?"active_pins":null;
         if(failed!=null)throw StopInvalid(failed,drain,actual);
-        using(Enter(true))await using(var lease=await _files.AcquireStopMetadataLeaseAsync(onSharingWait))
+        var frozenStopping=_record;
+        var frozenStoppingBefore=_acknowledged?.ToArray();
+        if(frozenStopping?.Disposition==GmSessionRunDisposition.Stopping && frozenStoppingBefore!=null &&
+            _planned==null && !_persistence.HasDebt)
         {
-            if(_persistence.HasDebt){_persistence.Retry();Acknowledge();}
-            if(_record?.Disposition is not (GmSessionRunDisposition.Stopping or GmSessionRunDisposition.Stopped))throw StopInvalid("record_disposition_invalid",drain,actual);
-            if(_record?.Disposition!=GmSessionRunDisposition.Stopped)
-                Publish(GmSessionRunTransitions.ConfirmStopped(_record!,new(Identity,GmSessionRunStopKind.OwnedScopeEmpty,Identity.BootId)));
+            var nextStopped=GmSessionRunTransitions.ConfirmStopped(frozenStopping,
+                new(frozenStopping.Identity,GmSessionRunStopKind.OwnedScopeEmpty,frozenStopping.Identity.BootId));
+            void RequireFrozenRetirement(bool requireLifecycle)
+            {
+                _guard.Validate();
+                lock(_sync)
+                    if(_retired || !_closed || _uncertain || _pins!=0)
+                        throw StopInvalid("retained_stop_owner_changed",drain,actual);
+                if(!ReferenceEquals(_terminal,original) || !ReferenceEquals(_retirement,binding) ||
+                    !ReferenceEquals(_settledStop,actual) || !ReferenceEquals(_record,frozenStopping) ||
+                    _planned!=null || _persistence.HasDebt || _acknowledged==null ||
+                    !_acknowledged.AsSpan().SequenceEqual(frozenStoppingBefore) ||
+                    actual.Identity!=original.Identity || actual.Identity.RunId!=frozenStopping.Identity.RunId ||
+                    actual.State!=GmWorkerStopState.StoppedWithinScope || !actual.CleanupComplete || actual.AuthorityRetained ||
+                    original.AuthorityLost.IsCompleted || !original.RootExited.IsCompletedSuccessfully ||
+                    drain?.IsCompletedSuccessfully!=true || binding.Loops.Any(t=>!t.IsCompletedSuccessfully) ||
+                    (requireLifecycle?_stopLifecycle?.IsActive!=true:_stopLifecycle!=null))
+                    throw StopInvalid("retained_settled_stop_changed",drain,actual);
+            }
+            while(true)
+            {
+                bool published;
+                using(Enter(true))await using(var lease=await _files.AcquireStopMetadataLeaseAsync(onSharingWait))
+                {
+                    RequireFrozenRetirement(requireLifecycle:true);
+                    published=_persistence.TryPublishOriginalSettledStopTransition(frozenStoppingBefore,nextStopped,()=>_planned=nextStopped);
+                    if(published)Acknowledge();
+                }
+                if(published)break;
+                // Native stop, drain and actual disposal have already completed.
+                // Neither physical scope may block the original record holder.
+                // Retain the Main guard and exact proof; do not rerun retirement.
+                var lifecycle=_stopLifecycle??throw StopInvalid("stop_lifecycle_inactive",drain,actual);
+                _stopLifecycle=null;
+                await lifecycle.DisposeAsync();
+                RequireFrozenRetirement(requireLifecycle:false);
+                if(onSharingWait!=null)await onSharingWait();
+                // The first durable Stopping decision already committed. No
+                // premetadata peer cancellation may abandon this completion.
+                await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay);
+                using(Enter(true))
+                    _stopLifecycle=await _files.AcquireStopLifecycleLeaseAsync(onSharingWait);
+            }
+        }
+        else
+        {
+            // Already planned/deferred debt and other original states retain
+            // the strict existing publication recovery path.
+            using(Enter(true))await using(var lease=await _files.AcquireStopMetadataLeaseAsync(onSharingWait))
+            {
+                if(_persistence.HasDebt){_persistence.Retry();Acknowledge();}
+                if(_record?.Disposition is not (GmSessionRunDisposition.Stopping or GmSessionRunDisposition.Stopped))throw StopInvalid("record_disposition_invalid",drain,actual);
+                if(_record?.Disposition!=GmSessionRunDisposition.Stopped)
+                    Publish(GmSessionRunTransitions.ConfirmStopped(_record!,new(Identity,GmSessionRunStopKind.OwnedScopeEmpty,Identity.BootId)));
+            }
         }
         failed=original.AuthorityLost.IsCompleted?"late_authority_lost":!original.RootExited.IsCompletedSuccessfully?"late_root_incomplete":null;
         if(failed!=null) {NotifyUncertain();throw StopInvalid(failed,drain,actual);}

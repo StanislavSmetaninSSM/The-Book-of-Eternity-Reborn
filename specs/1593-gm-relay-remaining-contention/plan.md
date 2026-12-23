@@ -596,3 +596,60 @@ preserved. Official gm-main-run-fence completed 65/65 (21 s cases,
 the two actual native Prepared/Running predecessor scenarios also passed
 separately on the fresh rebuilt same tree. Consumer Save/Load coverage
 has a separate run and is not implied by this evidence.
+
+## Seventh target: exact settled-stop compare after real native retirement
+
+A separate actual original native root exited through normal stopping
+on ff4266b3, but an exclusive Main record holder introduced after
+durable Stopping caused an exact constructor sharing failure before
+the initial Stopped plan. Physical guardian ECHILD alone did not
+confirm logical closure: the original shutdown receipt was absent
+and exact Stopping bytes persisted after release.
+
+After the same original physical retirement proof and actual managed
+drain/cleanup/Dispose, freeze the exact proof object, retirement binding,
+original terminal, acknowledged Stopping bytes and desired next state.
+On only the tagged initial CAS open, unwind canonical and stop lifecycle,
+retain original Main guard/serialized shell and closed admission, wait
+without treating peer disconnect as cancellation of committed Stopping,
+and reenter metadata lifecycle + canonical before checking every original
+proof/byte/generation/owner fence and actual root exit. No second native
+retirement or new peer command is permitted. Generic metadata debt and
+other failed IO do not enter this branch. No cache; immutable original
+proof retained, all current checks executed afresh.
+
+Two genuine native scenarios must establish root exit while exact
+Stopping remains physically held and both scopes are available.
+One receives the same original request receipt after release; the
+other abandons that request after committed Stopping and must still
+complete Stopped and terminate original host without a second stop.
+Require exactly one durable Stopping and Stopped, same identity and
+one native start, exact root cleanup and no emergency/deadline.
+Native Windows, later planned second-read/readback debt paths and
+other Ready-lock failures remain separate and unqualified.
+
+The preceding first-stop checkpoint is 83f53154 (tree bd06191c).
+Three separately executed actual native FIFO scenarios all passed:
+release while the original Running record was held, legacy plain
+receipt, and premetadata peer abandonment followed by a separately
+observed exact fresh pin and one shutdown. Each retained original
+Running bytes, proved the physical canonical scope free while waiting,
+and produced exact original Stopped/host exit0 with guardian ECHILD,
+no emergency, no child failures, no deadline. Official selection is a
+separate result.
+
+Sixth consumer integration evidence: public Load 4/4 and actual
+Clear/rotation consumers 10/10. The five accompanying Unit failures
+were independently reproduced on exact unchanged c400 baseline:
+four outdated SessionOperationContext fixtures expected Load/Clear
+to complete while they retained Main admission, and one browser
+source guard still searched for the pre-split protected read method.
+These are not regressions from the sixth scope fix; no all-green
+consumer category is claimed. Corrected fixtures and the later
+actual ordinary 18-second physical-lock wait cases are separate work.
+
+The official fifth dedicated selection also completed 9/9 (135.644 s
+runner, no skip/duplicate/timeout, owned-tree cleanup complete);
+all 5 Prepared, 1 Running and 3 first-stop cases are qualified on
+the exact WIP source. This is not a claim on settled-stop, subsequent
+planned CAS waits or all busy-file/command paths.

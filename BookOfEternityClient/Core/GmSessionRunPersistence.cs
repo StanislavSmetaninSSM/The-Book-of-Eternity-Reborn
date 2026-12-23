@@ -241,6 +241,18 @@ internal sealed class GmSessionRunPersistence
         Execute();
         return true;
     }
+    // Physical retirement already completed. Wait only on the initial
+    // exact known Stopping CAS, never on debt or a late write/readback error.
+    internal bool TryPublishOriginalSettledStopTransition(byte[] before,GmSessionRunRecord after,Action admitPlan)
+    {
+        var prior=GmSessionRunRecordCodec.Decode(before);
+        if(prior.Disposition!=GmSessionRunDisposition.Stopping || after.Disposition!=GmSessionRunDisposition.Stopped ||
+            !GmSessionRunValidation.IdentityMatches(prior.Identity,after.Identity))throw Invalid();
+        Pending plan;
+        try {plan=PlanPublication(before,after,tagInitialRead:true);}
+        catch(MainRecordOpenBusy){return false;}
+        _pending=plan;admitPlan();Execute();return true;
+    }
     private void RequirePublicationAvailable()
     {
         if(_pending!=null)throw Invalid();_guard.Validate();
