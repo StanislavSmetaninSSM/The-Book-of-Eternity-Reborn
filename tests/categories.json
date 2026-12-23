@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-ordinary-mutation-sharing-wait",
+      "responsibility": "#1593 ordinary write, append and delete wait for original stopped Main record and independent Main/canonical/target sharing; one original intent/member/commit and physical scope retirement.",
+      "excludes": "Post-intent publication recovery, inherited conflicting scope, worker reservation semantics, live GM qualification and native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.cs",
+        "BookOfEternityClient/Core/FileSystemManager.TrustedLocalStorage.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryMutationSharingWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryMutationSharingWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-ordinary-replacement-lock-wait",
       "responsibility": "#1593 original quiescent Main record and independent Main/lifecycle/canonical replacement hold, release or cancellation; guarded retry releases provisional authority, changed original record refuses, inherited scope remains bounded.",
       "excludes": "General canonical mutation acquisition, bridge active helper Ready, late CAS, native Windows qualification, full Save/Load qualification.",

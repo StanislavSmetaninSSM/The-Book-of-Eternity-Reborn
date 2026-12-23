@@ -936,6 +936,38 @@ The browser source guard follows dispatcher→wrapper→uncached physical
 leaf plus the original async leaf and preserves no pathname-absence
 checks. No runtime success claim for the new source draft yet.
 
+
+## Independent ordinary mutation and original target before-image waits
+Actual Linux predecessor pinned assembly from 6781e58b, 4be63135…: separate
+roots with true 18-second owners and exact public Write/Append/Delete.
+All nine original calls failed during the held interval with HResult 11;
+target 1.685–2.067 s, canonical 12.887–13.180 s, Main 12.491–12.663 s.
+All original bytes remained after release and independent guards could
+be acquired. The new phase is separate from replacement Clear/Load and
+from general DATA/protected reader fixes, which do not cover these cuts.
+
+Opt in only the ordinary mutation API and ordinary public atomic write, not
+idle/status try-once, worker-purpose, replacement or world reservation.
+Before synchronously registering Main and canonical frames, require no
+inherited physical scope. Main owner constructor uses the same original
+quiescent wait/identity fence from replacement; exact canonical constructor
+reuses the original wait callback with fresh same Main validation. Existing
+bounded inherited branch cannot turn a same-flow dependency into indefinite
+self-wait. No body, recovery, publication or release replay. Only the confirmed ordinary nonworker mutation's trusted local
+byte before-image physical constructor opts into the existing tagged exact
+sharing observation. Other readers/worker/recovery maintain existing bounds. The optional daemon status probe retains its original
+immediate defer. Other paths keep old transient failure semantics; observe
+cancellation, verify the same caller's lease and generation each actual
+wait, no before-image yet. Return observed absence only under a valid lease.
+Do not make post-plan or uncertain mutation retries automatic.
+
+Nine public rows use genuine holders and exact reached hooks (target's
+second physical-open boundary), wait beyond old budgets, require no
+intent/member/commit while held, then one original commit, bytes and guard
+retirement. Three cancellation rows cover the two pre-canonical stages and
+original target before-image. Source only; build/test and separate late
+publication/recovery cuts remain required.
+
 ### Original Stopped metadata constructor in ordinary entry
 Two actual physical held final-record cuts with original stopped record on
 6781e58b (ordinary public Write and Clear) refused after 9ms and 2ms,
@@ -960,3 +992,15 @@ released, no replay, host exit 0 and guardian ECHILD with zero emergency,
 failure or deadline. This does not qualify active helper Ready or ordinary
 file changes/live GM. Current remaining real failures are independently
 recorded in their source-only follow-up plans.
+
+Independent rereview accepted the exact guarded bytes callback and narrow
+nonworker ordinary before-image opt-in. A further compound-hold concern:
+if an independent final Main record holder starts during actual canonical
+sharing, the new validation callback must not turn exact Main constructor
+sharing into an immediate error. The callback retains the same Main
+admission and polls only the tagged exact final record with cancellation,
+without catching authority/shape failure. New actual regression scenario
+causally enters the first canonical wait, holds original Stopped record
+during next retry, releases record then canonical, expects one original
+commit. This is a source review finding, not previously observed runtime
+failure. Source-only until tests.

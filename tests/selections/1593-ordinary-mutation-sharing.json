@@ -1,0 +1,4 @@
+{
+ "schemaVersion":1,
+ "selections":[{"category":"gm-ordinary-mutation-sharing-wait","reason":"Nine actual public write, append, delete constructor contention cuts plus three real cancellation cuts, no fake sharing.","contracts":["Original bytes unmodified while independent holder remains, no publication beforehand; after holder release exactly one intent/member/commit and exact final bytes; cancellation leaves data unchanged and fresh independent guard available."]}]
+}

@@ -1111,7 +1111,8 @@ public partial class FileSystemManager
         {
             writeLock = await AcquireCanonicalWriteLeaseWithAmbientAsync(
                 CanonicalWritePurpose.SessionMutation, default, acquisitionOccurrence: occurrence,
-                tryPhysicalLockOnce: tryPhysicalLockOnce,deferBusyDiagnosticMainRecord:deferOriginalContention);
+                tryPhysicalLockOnce: tryPhysicalLockOnce,deferBusyDiagnosticMainRecord:deferOriginalContention,
+                waitForIndependentOrdinarySharing:!deferOriginalContention);
         }
         catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (deferOriginalContention)
         {
@@ -4738,7 +4739,8 @@ public partial class FileSystemManager
 
         return AcquireCanonicalWriteLeaseWithAmbientAsync(
             purpose,
-            cancellationToken, workerPurpose);
+            cancellationToken, workerPurpose,
+            waitForIndependentOrdinarySharing:purpose==CanonicalWritePurpose.SessionMutation&&workerPurpose==null);
     }
 
     internal Task<CanonicalWriteLease> AcquireSessionReplacementWriteLeaseAsync(
@@ -4801,28 +4803,61 @@ public partial class FileSystemManager
         AcquireCanonicalWriteLeaseWithAmbientAsync(
             CanonicalWritePurpose purpose,
             CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose = null, ValidationReadReservation? worldIssuance = null, object? acquisitionOccurrence = null, bool tryPhysicalLockOnce = false,
-            Func<Task>? onBoundLaunchSharing = null,bool deferBusyDiagnosticMainRecord = false,Action? validateReplacementLifecycle=null)
+            Func<Task>? onBoundLaunchSharing = null,bool deferBusyDiagnosticMainRecord = false,Action? validateReplacementLifecycle=null,
+            bool waitForIndependentOrdinarySharing=false)
     {
+        // Select before installing the new frame. Inherited physical owners may
+        // be waiting for this caller; retain their existing bounded semantics.
+        var ordinaryWait=waitForIndependentOrdinarySharing && workerPurpose==null &&
+            purpose==CanonicalWritePurpose.SessionMutation && worldIssuance==null &&
+            !tryPhysicalLockOnce && onBoundLaunchSharing==null && validateReplacementLifecycle==null &&
+            CanWaitForIndependentReplacementPhysicalScope(null);
         var mainAdmission=BeginMainAdmission(false, worldIssuance, physicalScope: true);
+        if(ordinaryWait)
+        {
+            onBoundLaunchSharing=async()=>
+            {
+                // A second independent Main record holder can overlap the
+                // canonical wait. Preserve the same Main admission and wait
+                // only for its tagged final-record constructor, never for an
+                // authority or shape failure.
+                while(true)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        mainAdmission.Validate(null,deferBusyDiagnosticMainRecord:true,deferBusyGuardedMainRecord:true);
+                        break;
+                    }
+                    catch(GmSessionRunPersistence.MainRecordOpenBusy)
+                    {
+                        await Task.Delay(TransientFileAccessRetryDelay,cancellationToken);
+                    }
+                }
+                if(_hooks?.CanonicalWriteLockContendedAsync!=null)
+                    await InvokeRecoveryValidationCallbackAsync(_hooks.CanonicalWriteLockContendedAsync);
+            };
+        }
         var registration = new AmbientCanonicalLeaseRegistration(
             CompactAmbientCanonicalLeaseHead());
         _ambientCanonicalLease.Value = registration;
         return CompleteCanonicalWriteLeaseAcquisitionAsync(
             registration,
             purpose,
-            cancellationToken, workerPurpose, mainAdmission, acquisitionOccurrence ?? new object(), tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord,validateReplacementLifecycle);
+            cancellationToken, workerPurpose, mainAdmission, acquisitionOccurrence ?? new object(), tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord,validateReplacementLifecycle,ordinaryWait);
     }
 
     private async Task<CanonicalWriteLease>
         CompleteCanonicalWriteLeaseAcquisitionAsync(
             AmbientCanonicalLeaseRegistration registration,
             CanonicalWritePurpose purpose,
-        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, MainAdmission mainAdmission, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord,Action? validateReplacementLifecycle)
+        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, MainAdmission mainAdmission, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord,Action? validateReplacementLifecycle,bool ordinaryWait)
     {
         try
         {
             await mainAdmission.AcquireAsync(cancellationToken,purpose==CanonicalWritePurpose.SessionFinalization,
-                workerPurpose:workerPurpose,deferBrowserIntentSharing:tryPhysicalLockOnce);
+                workerPurpose:workerPurpose,deferBrowserIntentSharing:tryPhysicalLockOnce,
+                waitForQuiescentOwnerSharing:ordinaryWait);
             var writeLease = await AcquireCanonicalWriteLeaseCoreAsync(
                 purpose,
                 cancellationToken, workerPurpose, acquisitionOccurrence, tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord,validateReplacementLifecycle);

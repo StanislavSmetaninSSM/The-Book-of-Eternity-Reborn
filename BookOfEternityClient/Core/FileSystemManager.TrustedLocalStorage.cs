@@ -449,16 +449,18 @@ public partial class FileSystemManager
     // both accepts Unix special-file attributes and requires one Windows link;
     // neither is the contract of a participating-writer, by-name publication.
     internal Task<byte[]?> ReadLocalFileBytesAsync(CanonicalWriteLease lease, string relativePath,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,bool waitForOrdinaryMutationSharing=false)
     {
         var observation = AttachCanonicalReadActivity(relativePath, "local-physical-async", null, out var ownsActivity);
-        if (observation?.HasActivity != true) return ReadLocalFileBytesAsyncT607Original(lease, relativePath, cancellationToken, null);
-        return ObserveAsync(this, lease, relativePath, cancellationToken, observation, ownsActivity);
-        static async Task<byte[]?> ObserveAsync(FileSystemManager files, CanonicalWriteLease lease, string relativePath, CancellationToken cancellationToken, FileReadObservation observation, bool ownsActivity)
+        if (observation?.HasActivity != true) return ReadLocalFileBytesAsyncT607Original(lease, relativePath, cancellationToken, null,
+            waitForOrdinaryMutationSharing:waitForOrdinaryMutationSharing);
+        return ObserveAsync(this, lease, relativePath, cancellationToken, observation, ownsActivity,waitForOrdinaryMutationSharing);
+        static async Task<byte[]?> ObserveAsync(FileSystemManager files, CanonicalWriteLease lease, string relativePath, CancellationToken cancellationToken, FileReadObservation observation, bool ownsActivity,bool waitForOrdinaryMutationSharing)
         {
             try
             {
-                var result = await files.ReadLocalFileBytesAsyncT607Original(lease, relativePath, cancellationToken, observation);
+                var result = await files.ReadLocalFileBytesAsyncT607Original(lease, relativePath, cancellationToken, observation,
+                    waitForOrdinaryMutationSharing:waitForOrdinaryMutationSharing);
                 observation!.Activity(CanonicalReadEventKind.ReaderReturned);
                 return result;
             }
@@ -468,18 +470,25 @@ public partial class FileSystemManager
     }
 
     private async Task<byte[]?> ReadLocalFileBytesAsyncT607Original(CanonicalWriteLease lease, string relativePath,
-        CancellationToken cancellationToken, FileReadObservation? observation, bool deferDaemonStatusOpen = false)
+        CancellationToken cancellationToken, FileReadObservation? observation, bool deferDaemonStatusOpen = false,
+        bool waitForOrdinaryMutationSharing=false)
     {
         VerifyCurrentSessionOperation(lease);
         if (!UsesTrustedLocalWriter(lease, relativePath))
             throw new InvalidOperationException("A local byte read cannot replace a legacy transaction's physical authority.");
         var scope = new TrustedLocalFileScope([GameSessionPath]);
         var expectedPath = ResolvePath(relativePath);
+        var waitedForOriginalSharing=false;
         for (var attempt = 0; ; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if(waitedForOriginalSharing)VerifyCurrentSessionOperation(lease);
             var path = scope.ValidateFile(expectedPath);
-            if (!File.Exists(path)) { observation?.Snapshot(null); return null; }
+            if (!File.Exists(path))
+            {
+                if(waitForOrdinaryMutationSharing)VerifyCurrentSessionOperation(lease);
+                observation?.Snapshot(null);return null;
+            }
             await InvokeBeforeCanonicalReadOpenAsync(relativePath);
             cancellationToken.ThrowIfCancellationRequested();
             VerifyCurrentSessionOperation(lease);
@@ -489,10 +498,10 @@ public partial class FileSystemManager
             ExceptionDispatchInfo? statusBusy = null;
             try
             {
-                stream = deferDaemonStatusOpen
-                    ? OpenValidatedOrdinaryFile(scope, path, asynchronous: true, out statusBusy,
-                        nullableDataFailure: false, retriesExhausted: false, deferDiagnosticSharing: true)
-                    : OpenValidatedOrdinaryFile(scope, path, asynchronous: true);
+                stream = deferDaemonStatusOpen||waitForOrdinaryMutationSharing
+                    ? OpenValidatedOrdinaryFile(scope,path,asynchronous:true,out statusBusy,
+                        nullableDataFailure:false,retriesExhausted:false,deferDiagnosticSharing:true)
+                    : OpenValidatedOrdinaryFile(scope,path,asynchronous:true);
             }
             catch (Exception ex) when (IsTransientOrdinaryReadOpenException(ex) && attempt < TransientFileAccessRetryCount)
             {
@@ -500,8 +509,22 @@ public partial class FileSystemManager
                 await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
                 continue;
             }
-            if (statusBusy != null) throw new ActiveDaemonStatusBeforeOpenBusy(statusBusy.SourceException);
-            if (stream == null) { observation?.Snapshot(null); return null; }
+            if (statusBusy != null)
+            {
+                if(deferDaemonStatusOpen)throw new ActiveDaemonStatusBeforeOpenBusy(statusBusy.SourceException);
+                // Only the original constructor had a supported sharing failure.
+                // No before-image, mutation plan, journal or append was issued.
+                waitedForOriginalSharing=true;
+                observation?.Fault(statusBusy.SourceException);
+                await Task.Delay(TransientFileAccessRetryDelay,cancellationToken);
+                attempt--; // Exact sharing does not consume other failure budget.
+                continue;
+            }
+            if (stream == null)
+            {
+                if(waitForOrdinaryMutationSharing)VerifyCurrentSessionOperation(lease);
+                observation?.Snapshot(null);return null;
+            }
             await using (stream)
             {
                 if (_hooks?.AfterCanonicalReadInitialValidationAsync != null)
@@ -602,7 +625,8 @@ public partial class FileSystemManager
         admissionTiming?.Dispose();
         byte[]? before;
         using (MeasureOperation("OrdinaryPublication.ReadBefore"))
-            before = await ReadLocalFileBytesAsync(lease, relativePath);
+            before = await ReadLocalFileBytesAsync(lease,relativePath,
+                waitForOrdinaryMutationSharing:lease.WorkerPurpose==null);
         observation?.TrustedBefore(before);
         using (MeasureOperation("OrdinaryPublication.PublishLocal"))
             return await PublishLocalFilesAsync(lease, [new(relativePath, before, desired)]);
@@ -637,7 +661,8 @@ public partial class FileSystemManager
         token.ThrowIfCancellationRequested();
         if (!UsesTrustedLocalWriter(lease, relativePath))
             throw new InvalidOperationException("An ordinary outcome requires the current local writer.");
-        var before = await ReadLocalFileBytesAsync(lease, relativePath, token);
+        var before = await ReadLocalFileBytesAsync(lease,relativePath,token,
+            waitForOrdinaryMutationSharing:lease.WorkerPurpose==null);
         var next = (before ?? Encoding.UTF8.GetPreamble()).Concat(appended).ToArray();
         EnsureWorkerAuditAppend(lease, relativePath, appended);
         return await PublishLocalFilesAsync(lease, [new(relativePath, before, next)], token);
