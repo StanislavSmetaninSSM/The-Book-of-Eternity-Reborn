@@ -52,16 +52,61 @@ public partial class FileSystemManager
     internal string? ReadDirectCurrentValidationTextSync(string relativePath)
     {
         var expectedPath=ResolvePath(relativePath);
-        // A caller-retained bound, browser, worker or physical scope is
-        // not the independently reached direct-validation route. Preserve
-        // its old raw read rather than waiting under possibly owned data.
+        // Never wait under ambiguous inherited physical, browser or worker
+        // authority. A bound independent caller is eligible only with its
+        // already acquired, exact original remote Main and generation.
         if(!CanWaitForIndependentReplacementPhysicalScope(null)||HasBrowserOriginalOperation||
-            CanonicalRootAuthorityIdentity.WorkerContext!=null||
-            SessionOperationContext.TryGetExpectedGeneration(BasePath,out _))
+            CanonicalRootAuthorityIdentity.WorkerContext!=null)
             return File.Exists(expectedPath)?File.ReadAllText(expectedPath):null;
+        MainAdmission? original=null;
+        MainAdmission? admittedDirectRead=null;
+        // Async disposal of an earlier physical lease can leave its closed
+        // frame in this caller's AsyncLocal chain. It owns no access. Select
+        // only the first remaining frame; never skip a live foreign or
+        // unacquired frame to reach an earlier grant.
+        static MainAdmission? CurrentLiveAdmission()
+        {
+            var current=MainAdmissions.Value;
+            while(current is {Closed:true})current=current.Parent;
+            return current;
+        }
+        var bound=SessionOperationContext.TryGetExpectedGeneration(BasePath,out var generation);
+        if(bound)
+        {
+            admittedDirectRead=CurrentLiveAdmission();
+            if(admittedDirectRead==null||!admittedDirectRead.Acquired||
+                admittedDirectRead.RootIdentity!=CanonicalRootAuthorityIdentity||
+                !admittedDirectRead.WasRemote||admittedDirectRead.ActiveGeneration!=generation)
+                return File.Exists(expectedPath)?File.ReadAllText(expectedPath):null;
+            for(var candidate=admittedDirectRead;candidate!=null;candidate=candidate.Parent)
+            {
+                if(candidate.RootIdentity!=CanonicalRootAuthorityIdentity||candidate.Closed||!candidate.Acquired)continue;
+                if(!candidate.WasRemote||candidate.ActiveGeneration!=generation)break;
+                if(candidate.OwnsRemote){original=candidate;break;}
+            }
+            if(original==null||!admittedDirectRead.SharesAccess(original))
+                return File.Exists(expectedPath)?File.ReadAllText(expectedPath):null;
+        }
+        void ValidateOriginalAfterSharing()
+        {
+            if(original==null)return;
+            var current=CurrentLiveAdmission();
+            if(original.Closed||!original.Acquired||!original.OwnsRemote||
+                current==null||!ReferenceEquals(current,admittedDirectRead)||!current.Acquired||
+                current.RootIdentity!=CanonicalRootAuthorityIdentity||
+                !current.SharesAccess(original)||current.ActiveGeneration!=generation||
+                !CanWaitForIndependentReplacementPhysicalScope(null)||HasBrowserOriginalOperation||
+                CanonicalRootAuthorityIdentity.WorkerContext!=null||
+                !SessionOperationContext.TryGetExpectedGeneration(BasePath,out var currentGeneration)||
+                currentGeneration!=generation)
+                throw GmSessionRunPersistence.Invalid();
+            current.Validate(null);
+        }
         var scope=new TrustedLocalFileScope([GameSessionPath]);
+        var waited=false;
         while(true)
         {
+            if(waited)ValidateOriginalAfterSharing();
             // A holder may release after the current name changed. No cached
             // path or earlier extracted text can authorize the fresh read.
             EnsureCanonicalPathStillSafe(relativePath,expectedPath);
@@ -74,14 +119,20 @@ public partial class FileSystemManager
                 share:FileShare.Read);
             if(sharing!=null)
             {
+                waited=true;
                 Thread.Sleep(TransientFileAccessRetryDelay);
                 continue;
             }
-            if(stream==null)return null;
+            if(stream==null)
+            {
+                if(waited)ValidateOriginalAfterSharing();
+                return null;
+            }
             using var reader=new StreamReader(stream,Encoding.UTF8,detectEncodingFromByteOrderMarks:true,
                 bufferSize:1024,leaveOpen:true);
             var result=reader.ReadToEnd();
             CompleteOrdinaryRead(scope,relativePath,expectedPath);
+            if(waited)ValidateOriginalAfterSharing();
             return result;
         }
     }

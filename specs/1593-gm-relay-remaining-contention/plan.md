@@ -1866,3 +1866,62 @@ zero skips/duplicates, complete cleanup. Fresh Unit build 0 errors
 (72 warnings). These results qualify the bounded startup preflight
 correction on Linux only, not all relaunch phases or all contention.
 Further source/runtime audit stays open. No raw diagnostics committed.
+
+Renewed race audit after startup correction: the direct current validation
+reader still retains its old raw read when a bound session is present.
+The production response validator is also used for QTE response fragments.
+Test separately the public response validator within a genuine original
+remote Main operation (not QTE acceptance): compare two real known
+inventory validation outcomes before and after an independently held
+exact item file. Do not broaden wait across an owned/ambiguous physical,
+browser or worker scope; no cache because this is current validation.
+Only if this actual bound independent path loses outcomes under a
+physical holder, correct that specific boundary.
+
+Actual bound direct inventory RED reproduced exactly: original validator
+baseline had item_bond_level_forbidden_for_non_rare_quality and
+equipment_change_missing_auto_unequip; with real independent exact
+inventory constructor held, it returned only
+equipment_change_unknown_item_reference before release. Original
+remote Completed close, untouched Main/file bytes, native Stopped
+and endpoint removed; guardian ECHILD, no emergency/deadline/failures.
+Fresh build succeeded; one actual case failed.
+
+Candidate permits the existing ordinary direct validated file reader
+only for an acquired matching bound independent original remote
+Main/generation (in addition to its existing unbound route). The
+original Main access remains retained and is freshly rechecked at
+retry and completion after an exact sharing wait. Physical/worker/
+browser/local-guard or ambiguous scope retains previous behavior;
+no new admission, read/effect replay, cache or generic retry.
+Actual native and unbound/direct and read-quiescence neighbors needed.
+
+First candidate remains RED on the same actual bound validator:
+both expected rules still lost, no wait; exact bound close and both
+source images preserved. This is not a passed fix. First record the
+suppressed reader exception on the still-held file only after the
+original early failed result; the diagnostic cannot turn that result
+green. Do not guess which eligibility or fresh-validation cut failed.
+
+The diagnostic exposes the actual suppressed exception at the first
+candidate's exact post-sharing predicate, before current.Validate:
+the source suggests a stale closed AsyncLocal head because
+initial selection skips closed frames. Candidate now
+selects and retains the exact first *live* frame (skipping closed
+frames only); same object/access/generation is required after a
+wait, and an active foreign/unacquired frame never permits borrowing
+an earlier grant. Retain the genuine physical-sharing test, original
+close and immutable source comparisons. This remains a candidate
+until actual native execution passes.
+
+Fresh native bound direct validation GREEN: exact independent
+inventory constructor held, original validator waited, both original
+rule codes identical to baseline, exact inventory and durable Main
+bytes unchanged and original remote Completed close confirmed.
+Original Stopped/endpoint removed; guardian ECHILD/driver0,
+zero emergency/failure/deadline. Unbound direct controls 2/2 and
+prior bound read-quiescence control 1/1 also passed, total 4/4
+actual Linux category cases with no duplicates/skips; complete
+runner-owned cleanup and fresh Unit build (0 errors). This resolves
+that direct bound independent case only. Further recheck required;
+no QTE full-run or native Windows claim. Raw evidence stays local.

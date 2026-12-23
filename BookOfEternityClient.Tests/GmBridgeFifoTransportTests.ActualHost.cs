@@ -19,6 +19,10 @@ public sealed partial class GmBridgeFifoTransportTests
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-read-quiescence");
 
     [Fact]
+    public async Task ActualHost_BoundDirectResponseValidationWaitsForExactHeldInventory()
+        => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-direct-validation");
+
+    [Fact]
     public async Task ActualHost_LoadStopAndNoReplacementFinishRetainOneOriginalStream()
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-consumer-load-fifo");
 

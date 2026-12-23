@@ -15,13 +15,14 @@ internal static partial class GmBridgeConsumerScenarioDriver
 {
     internal static async Task<int> RunAsync(string mode, string package, string output)
     {
-        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-held-active-main-record" or "terminal-main-status-steady-cadence" or "terminal-main-idle-active-record" or "terminal-main-bound-read-quiescence"))
+        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-held-active-main-record" or "terminal-main-status-steady-cadence" or "terminal-main-idle-active-record" or "terminal-main-bound-read-quiescence" or "terminal-main-bound-direct-validation"))
             throw new ArgumentException("Unknown bridge consumer mode.", nameof(mode));
         var soak = mode == "terminal-main-consumer-pidfd-soak";
         var steady = mode == "terminal-main-status-steady-cadence";
         var idleActiveRecord=mode=="terminal-main-idle-active-record";
         var idleActiveMatched=false;
-        var boundRead=mode=="terminal-main-bound-read-quiescence";
+        var boundRead=mode is "terminal-main-bound-read-quiescence" or "terminal-main-bound-direct-validation";
+        var boundDirectValidation=mode=="terminal-main-bound-direct-validation";
         var boundReadMatched=false;
         var statusAttempts=0;
         var steadyMatched=false;
@@ -55,6 +56,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
             var root = Directory.GetParent(launch.Scratch)!.FullName;
             var files = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance);
             files.EnsureDirectoryStructure();
+            if(boundDirectValidation)SeedBoundDirectValidationFixture(files);
             var idleSession=Guid.NewGuid().ToString("D");var idleRequest=Guid.NewGuid().ToString("N");
             if(idleActiveRecord)File.WriteAllText(files.ResolvePath("input/turn_request.json"),
                 JsonSerializer.Serialize(new{sessionId=idleSession,requestId=idleRequest,turnNumber=42}));
@@ -161,7 +163,9 @@ internal static partial class GmBridgeConsumerScenarioDriver
             }
             else if(boundRead)
             {
-                boundReadMatched=await VerifyBoundReadQuiescenceWaitAsync(files,original!,result,deadline.Token);
+                boundReadMatched=boundDirectValidation
+                    ?await VerifyBoundDirectValidationWaitAsync(files,original!,result,deadline.Token)
+                    :await VerifyBoundReadQuiescenceWaitAsync(files,original!,result,deadline.Token);
                 await StopOriginalSoakAsync(status,original!,output);
             }
             else if(idleActiveRecord)

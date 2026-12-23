@@ -2,6 +2,24 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-main-bound-direct-validation-sharing",
+      "responsibility": "#1593 real active remote Main and bound public response validation: independent held inventory constructor waits and preserves exact quality/equipment rules, current file identity and original close.",
+      "excludes": "No worker/browser/own inherited physical scope, full gameplay, Windows execution or QTE acceptance.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
+        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.DirectValidation.cs"
+      ],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {"project": "unit", "tests": [
+          "BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_BoundDirectResponseValidationWaitsForExactHeldInventory"
+        ]}
+      ]
+    },
+    {
       "id": "gm-direct-response-validation-sharing",
       "responsibility": "#1593 actual ordinary unbound response validation of NPC rename and inventory equipment/current quality must wait on the same held physical file before deciding references and existing rules.",
       "excludes": "Bound/worker/browser/retained same-turn validation, new gameplay contracts, arbitrary I/O retry or Windows runtime qualification.",
