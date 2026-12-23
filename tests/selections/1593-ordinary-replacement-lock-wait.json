@@ -1,0 +1,8 @@
+{
+  "schemaVersion":1,
+  "selections":[
+    {"category":"gm-ordinary-replacement-lock-wait","reason":"Six actual held independent scope release/cancel controls, changed original quiescent record, three bounded same-flow controls.","contracts":["Wait on actual constructor sharing without an early state change; same original action succeeds after release or explicitly cancels; changed original and own nested scopes never become a new owner."]},
+    {"category":"portable-load-public-consumers","reason":"Actual Save/Load and original stale generation guard controls including fixture corrected from verified baseline.","contracts":["Real Load cannot cross an existing owner; once released, original generation rotates and exact saved bytes are restored; no stale write."]},
+    {"category":"portable-session-replacement-consumers","reason":"Original Clear, generation and file authority controls including active pre-existing source guard fixture.","contracts":["Preserve real generation and stale writer boundaries; independent holders and inherited short waits remain correct."]}
+  ]
+}

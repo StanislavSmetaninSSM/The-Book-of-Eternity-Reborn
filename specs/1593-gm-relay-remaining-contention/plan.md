@@ -888,6 +888,66 @@ OrdinaryReads changed by other drafts: port exact deltas into latest,
 not any whole older partial that would discard other corrections.
 
 
+## Ordinary replacement lock expiry and baseline fixture repair
+
+On exact sixth 6781e58b, actual Main-owner, lifecycle and canonical
+physical holders existed 18 seconds and original public Clear returned
+HResult11 before release at 12.793, 12.924 and 12.912 seconds. World
+sentinel bytes unchanged, distinct later Clear succeeds and guard free
+after release. This is separate from the former self-lock fix.
+
+Limit the first opt-in to actual ordinary replacement (Clear, eligible
+Load, new game and generation Try). Original independent quiescent
+Main/lifecycle/canonical sharing constructors wait; no-effect waiting
+does not run recovery or a command a second time. Fresh same record
+bytes after original outer guard wait, current Main and exact original
+lifecycle open handle revalidated at successful canonical acquisition
+before storage recovery. Explicit cancellation is observed before
+opening; Load passes its existing cancellation token. Generic errors,
+foreign/active owner and existing short / try-once / worker / native
+stop modes retain ordinary refusal. Inherited same-flow physical
+frames may be parallel work or self-held; keep their existing bounded
+acquisition rather than make a self-deadlock permanent or refuse every
+valid short concurrent release. Explicit intended lifecycle must be
+active and in the original current flow for indefinite canonical wait.
+No new cache; authority checks stay fresh. No new command replay.
+
+Six actual independent holder rows verify release/cancel at three
+locks, changed Stopped before-image refuses, three same-flow controls
+prove bounded/acquirable contract. These are actual physical lock unit
+tests, not native bridge/relay qualification. General canonical
+mutations and active helper Ready remain additional targets.
+
+Following the sixth scope correction, actual integration Clear/Load
+14/14 passed, while five Unit fixtures also failed unchanged on exact
+original c400 (baseline direct focused diagnostics): four older
+SessionOperationContext tests attempted API Clear/Load while the
+bound Main owner deliberately waited for that replacement; the prior
+source-guard test looked for a protected read dispatcher in the file
+it had already moved out of. The updated tests exercise the real
+ordering: actual Load waits at observed physical Main contention,
+old original operation finishes first, saved bytes and generation
+then replace, and an escaped closed stale context cannot write.
+Three active bound tests still exercise actual out-of-band generation
+fault injections, including final check and swallowed failure; the
+existing external-generation case proves originally pending replacement
+cancellation without mutation before injecting the actual fault.
+The browser source guard follows dispatcher→wrapper→uncached physical
+leaf plus the original async leaf and preserves no pathname-absence
+checks. No runtime success claim for the new source draft yet.
+
+### Original Stopped metadata constructor in ordinary entry
+Two actual physical held final-record cuts with original stopped record on
+6781e58b (ordinary public Write and Clear) refused after 9ms and 2ms,
+respectively, errno 11 while hold lasted four seconds; original data and
+record remained. Eligible quiescent owner wait now also permits the exact
+top-level metadata constructor tag at preflight/initial read and guarded
+readback. Guarded retry drops provisional Main authority, requires original
+bytes on re-selection from the same freshly validated read, not a second constructor, never adopts a new active operation. Participating,
+nested/closing/try-once and foreign record semantics remain. Separate actual
+held replacement and mutation test rows required.
+
+
 ## Verified original late Main metadata phases: e37587ff
 Fresh official Linux build 0 errors, 89 warnings, 11:49.77. Selection
 1593-late-cas-phase-contention.json: 25/25, 5/5 descriptors; no skip,

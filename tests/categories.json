@@ -2,6 +2,35 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-ordinary-replacement-lock-wait",
+      "responsibility": "#1593 original quiescent Main record and independent Main/lifecycle/canonical replacement hold, release or cancellation; guarded retry releases provisional authority, changed original record refuses, inherited scope remains bounded.",
+      "excludes": "General canonical mutation acquisition, bridge active helper Ready, late CAS, native Windows qualification, full Save/Load qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.cs",
+        "BookOfEternityClient/Core/FileSystemManager.MainRunFence.cs",
+        "BookOfEternityClient/Core/GmSessionRunPersistence.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MainMenu.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryReplacementLockWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryReplacementLockWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-ordinary-file-read-sharing",
       "responsibility": "#1593 real held ordinary file (async/sync/leased and read-only stream), exact same read after release or explicit cancellation before open.",
       "excludes": "Canonical physical-role acquisition, backup-recovering stream or protected transaction reader, non-sharing IO errors, complete save/load or Windows qualification.",

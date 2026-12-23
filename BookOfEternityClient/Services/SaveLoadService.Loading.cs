@@ -195,7 +195,7 @@ public partial class SaveLoadService
             candidate.Revalidate();
             _fs.ObserveLoadOperation("PreparedRevalidationBeforeLeaseCompleted");
             _fs.ObserveLoadOperation("LeaseAcquisitionStarted");
-            lifecycleLease = await _fs.AcquireSessionLifecycleLeaseAsync();
+            lifecycleLease = await _fs.AcquireReplacementLifecycleLeaseAsync(cancellationToken);
             writeLease = await _fs.AcquireSessionReplacementWriteLeaseAsync(lifecycleLease, cancellationToken);
             _fs.ObserveLoadOperation("LeaseAcquisitionCompleted");
             _fs.ResolveBackupPublicationRecovery(writeLease);

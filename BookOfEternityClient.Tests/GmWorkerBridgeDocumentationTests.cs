@@ -617,7 +617,7 @@ public sealed class GmWorkerBridgeDocumentationTests
         Assert.Contains("(await LoadGameWithOutcomeAsync(saveFilePath)).Disposition == LoadReplacementDisposition.Committed", saveLoadService, StringComparison.Ordinal);
         Assert.DoesNotContain("BeginLoadTransaction", saveLoadService, StringComparison.Ordinal);
         AssertOrdered(loadOperation,
-            "lifecycleLease = await _fs.AcquireSessionLifecycleLeaseAsync();",
+            "lifecycleLease = await _fs.AcquireReplacementLifecycleLeaseAsync(cancellationToken);",
             "writeLease = await _fs.AcquireSessionReplacementWriteLeaseAsync(lifecycleLease, cancellationToken);",
             "_fs.ResolveBackupPublicationRecovery(writeLease);",
             "_fs.CaptureLoadReplacementNamespace(writeLease, candidate.SourcePath)",

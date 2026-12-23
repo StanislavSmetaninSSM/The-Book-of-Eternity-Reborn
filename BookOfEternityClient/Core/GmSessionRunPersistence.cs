@@ -445,7 +445,7 @@ internal sealed class GmMainOwnerGuard : IDisposable
     /// </param>
     internal GmMainOwnerGuard(string root,string path,FileStream stream){Root=root;_path=path;_stream=stream;}
     internal static async Task<GmMainOwnerGuard> AcquireAsync(string root,CancellationToken token=default,
-        Func<Task>? contended=null,int attempts=40,TimeSpan? retryDelay=null)
+        Func<Task>? contended=null,int attempts=40,TimeSpan? retryDelay=null,bool waitForOriginalSharing=false)
     {
         var scope=new TrustedLocalFileScope([root]);root=scope.ValidateDirectory(root,false);
         var dir=scope.EnsureDirectory(Path.Combine(root,".boe_runtime","locks"));
@@ -453,9 +453,16 @@ internal sealed class GmMainOwnerGuard : IDisposable
         for(var i=0;;i++)
         {
             token.ThrowIfCancellationRequested();
+            if(waitForOriginalSharing)scope.ValidateFile(path);
             FileStream stream;
             try{stream=new FileStream(path,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,1,FileOptions.Asynchronous);}
-            catch(IOException) when(i<attempts-1){
+            catch(IOException failure) when(waitForOriginalSharing && FileSystemManager.IsSupportedConstructorSharingFailure(failure)){
+                if(contended!=null)await contended();
+                await Task.Delay(retryDelay??TimeSpan.FromMilliseconds(25),token);
+                i=-1;
+                continue;
+            }
+            catch(IOException) when(!waitForOriginalSharing && i<attempts-1){
                 if(contended!=null)await contended();
                 await Task.Delay(retryDelay??TimeSpan.FromMilliseconds(25),token);continue;
             }

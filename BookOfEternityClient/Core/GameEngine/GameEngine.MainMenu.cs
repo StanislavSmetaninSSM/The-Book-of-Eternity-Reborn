@@ -1050,7 +1050,7 @@ public partial class GameEngine
             "будущий Хранитель";
         var bootstrapAbodeName = selectedSystemGuardianPreset?.AbodeName ?? "первая Обитель Хранителя";
         string sessionGeneration;
-        await using (var lifecycleLease = await _fs.AcquireSessionLifecycleLeaseAsync())
+        await using (var lifecycleLease = await _fs.AcquireReplacementLifecycleLeaseAsync())
             sessionGeneration = await _fs.ClearGameStateAsync(lifecycleLease);
 
         await SessionOperationContext.RunBoundAsync(_fs, sessionGeneration, async () =>
