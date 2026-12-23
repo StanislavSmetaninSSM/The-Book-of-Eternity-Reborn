@@ -11,7 +11,7 @@ internal sealed partial class BridgeHost
         GmSessionRunIdentity? stoppedPredecessor,Func<Task> onLaunchSharing)
     {
         if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException("Windows original shell requires Windows.");
-        var config=LoadBridgeConfig();
+        var config=await LoadBridgeStartupConfigAsync(onLaunchSharing,_cts.Token);
         var shellExe=ResolveWindowsShellExecutable(Environment.GetEnvironmentVariable("PATH"),
             Environment.GetFolderPath(Environment.SpecialFolder.System));
         var shellArgs=BuildShellArguments(shellExe);

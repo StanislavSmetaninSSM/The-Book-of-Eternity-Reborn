@@ -524,7 +524,7 @@ internal sealed partial class BridgeHost : IDisposable
                 return;
             }
             if (!OperatingSystem.IsWindows()) {
-                var settings=LoadBridgeConfig();
+                var settings=await LoadBridgeStartupConfigAsync(onLaunchSharing,_cts.Token);
                 var (columns,rows)=GetConsoleSize();
                 var configuration=ProductionMainConfiguration.Resolve(settings,_sessionPath,new(columns,rows));
                 configuration=ConfigureDraftObservation(configuration,settings.GmCliInputProfile.Snapshot());
@@ -1588,6 +1588,41 @@ internal sealed partial class BridgeHost : IDisposable
         // This raw read is tentative preflight only for a fresh production run.
         try { return DecodeBridgeConfig(File.Exists(_configPath)?File.ReadAllText(_configPath,Encoding.UTF8):null); }
         catch { return new GameSettings(); }
+    }
+
+    // Before an original owner is selected, the tentative configuration is
+    // not authority. A genuinely busy constructor must not be decoded as
+    // absent/default config or start a different backend; wait on that source
+    // before the existing admitted configuration read. Never replay a read,
+    // decode, or launch, and leave established-owner cached readers unchanged.
+    private async Task<GameSettings> LoadBridgeStartupConfigAsync(Func<Task> onSharingWait,CancellationToken token)
+    {
+        if(_productionConfig!=null)return _productionConfig;
+        if(_windowsProductionConfig!=null)return _windowsProductionConfig;
+        while(true)
+        {
+            token.ThrowIfCancellationRequested();
+            FileStream stream;
+            try
+            {
+                if(!File.Exists(_configPath))return new GameSettings();
+                stream=new FileStream(_configPath,FileMode.Open,FileAccess.Read,FileShare.Read);
+            }
+            catch(IOException failure) when(FileSystemManager.IsSupportedConstructorSharingFailure(failure))
+            {
+                await onSharingWait();
+                await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,token);
+                continue;
+            }
+            catch { return new GameSettings(); }
+            using(stream)
+            using(var reader=new StreamReader(stream,Encoding.UTF8,detectEncodingFromByteOrderMarks:true))
+            {
+                try { return DecodeBridgeConfig(await reader.ReadToEndAsync(token)); }
+                catch(OperationCanceledException) when(token.IsCancellationRequested) { throw; }
+                catch { return new GameSettings(); }
+            }
+        }
     }
 
     private static async Task<(GameSettings Settings,string? Source)> ReadAdmittedBridgeConfigAsync(

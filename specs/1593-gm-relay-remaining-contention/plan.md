@@ -1806,3 +1806,63 @@ Linux operation source DATA 8/8, idle-active-record 1/1,
 held-ready FIFO 2/2 and native Main 6/6. All owned cleanup complete,
 40 current category-case executions PASS; fresh Unit build 0 errors.
 No broad qualification or main merge. Live acceptance rerun pending.
+
+### 2026-12-23: original live Linux FIFO verification and renewed audit
+
+Exact published cf929f8 source/compiled Linux native package: actual
+console + managed bridge + PowerShell daemon with the existing
+FIFO/NativeLineage transport. Independent holder retained the exact
+original main.json for 3.001315 seconds, then released it. A new real
+GM response was authored from the current request (no replay or external
+API). Exactly one genuine input and one accepted turn; the daemon
+reported one turn and zero errors. Existing 152,048,332 story bytes
+remained the exact prefix, one row appended (152,049,732 total); the
+real autosave and current story SHA256 both
+1e5e2c9b88a31ef438e3e6971944cdfbe4dd55f81cc77003d48040c7ce4b0914.
+Player control returned. Normal client, original bridge and daemon
+exit 0, one shutdown, EOF, termios restored, guardian ECHILD with no
+emergency, deadline or failure. This qualifies this actual Linux
+path, not every contention path or Windows.
+
+Separate cold console Load through the real picker returned the
+current player prompt, same soul/realm, same 152,049,732 story bytes
+and SHA256, unchanged original archive. The external operator fixture
+then selected Load again instead of the main-menu exit; subsequent
+fixture timeout and exit 143 do not qualify cold-path normal shutdown.
+No busy-file error was observed in that cold restoration.
+
+Renewed audit: tentative production config read catches constructor
+sharing as default settings before admitted canonical config snapshot.
+A held actual config at startup can therefore result in a preflight
+refusal despite correct unchanged configured bytes. This is a new
+hypothesis, not yet a qualified runtime failure. Test one native
+production start with a real independent exact-file hold, no child or
+Prepared before release, and original configured child afterward.
+No caching: config can change until admission, and the existing
+admitted read/recheck must remain authoritative.
+
+The exact native startup test reproduced RED: supported constructor
+sharing held, unchanged config, no Prepared/child, but original start
+returned PlatformNotSupportedException (portable OwnedTerminal
+required) before the 3s holder released. Two existing settled
+rollback/unknown controls independently passed. Build 0 errors/89
+warnings, category executed 3/3 (2 PASS, 1 causal FAIL), cleanup
+complete and no duplicates. Candidate changes only the two ordinary
+production preflight call sites to an asynchronous, cancelable
+constructor-only sharing wait, with the existing original wait pulse
+where applicable. No retry of opened-file reads, parsing, or effect.
+Established-owner cached readers and the fresh admitted config
+read/revalidation are unchanged. Linux actual and preflight refusal
+neighbors are next; Windows native execution remains unqualified.
+
+Actual candidate GREEN: all 3/3 config-recovery Linux cases passed.
+The exact physical config constructor remained denied; the original
+single start remained pending during the hold, no Prepared/child was
+created during it, released unchanged bytes launched the same
+configured native child and Running owner, and its original scoped
+stop completed. Guardian ECHILD/driver0, zero emergency/failure/deadline.
+All seven preflight refusal neighbors passed; 10/10 total executed,
+zero skips/duplicates, complete cleanup. Fresh Unit build 0 errors
+(72 warnings). These results qualify the bounded startup preflight
+correction on Linux only, not all relaunch phases or all contention.
+Further source/runtime audit stays open. No raw diagnostics committed.

@@ -12,6 +12,82 @@ namespace BookOfEternityClient.Tests;
 
 internal static partial class OwnedTerminalScenarioDriver
 {
+    // Actual shipped production start while another independent holder retains the
+    // exact ordinary config constructor. No config bytes are changed, no fabricated
+    // error, and no replacement process is started after an unsuccessful attempt.
+    private static async Task RunStartupConfigHeldAsync(string folder,object host,Type type,
+        Dictionary<string,object?> evidence)
+    {
+        const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+        void Require(bool value,string message){if(!value)throw new InvalidOperationException(message);}
+        object? Field(string name)=>type.GetField(name,flags)!.GetValue(host);
+        object? Invoke(string name)=>type.GetMethod(name,flags)!.Invoke(host,null);
+        var root=Path.Combine(folder,"root");
+        var configPath=Path.Combine(root,"game_session/config.json");
+        var recordPath=Path.Combine(root,".boe_runtime/gm-runs/main.json");
+        var before=File.ReadAllBytes(configPath);
+        var expected=JsonSerializer.Deserialize<GameSettings>(before,new JsonSerializerOptions {PropertyNameCaseInsensitive=true})!;
+        Require(expected.GmBridgeBackend=="OwnedTerminal" && expected.GmMainOwnerBackend=="NativeLineage" &&
+            expected.GmCliLaunchCommand.Contains("gm-model-sentinel",StringComparison.Ordinal),
+            "Fixture is not the actual explicitly configured production CLI.");
+        Require(!File.Exists(recordPath) && Field("_mainRun")==null && Field("_pty")==null,
+            "Fixture had an existing Main owner.");
+        using var holder=new FileStream(configPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+        var physical=false;
+        try{using var other=new FileStream(configPath,FileMode.Open,FileAccess.Read,FileShare.Read);}
+        catch(IOException error) when(FileSystemManager.IsSupportedConstructorSharingFailure(error)){physical=true;}
+        evidence["ExactConfigConstructorHeld"]=physical;
+        Require(physical,"Fixture failed to establish the real physical config sharing denial.");
+        var released=0;
+        Task release;
+        using(ExecutionContext.SuppressFlow())
+            release=Task.Run(async()=>{await Task.Delay(TimeSpan.FromSeconds(3));Interlocked.Exchange(ref released,1);holder.Dispose();});
+        Task? startup=null;
+        Exception? failure=null;
+        try
+        {
+            // Only one production StartShell call; all results remain tied to this attempt.
+            startup=(Task)Invoke("StartShellAsync")!;
+            await Task.Delay(500);
+            evidence["OriginalStartStillPendingDuringHold"]=!startup.IsCompleted && Volatile.Read(ref released)==0;
+            evidence["NoPreparedOrChildWhileConfigHeld"]=!File.Exists(recordPath) && Field("_pty")==null;
+            try { await startup.WaitAsync(TimeSpan.FromSeconds(14)); }
+            catch(Exception error){failure=error;evidence["OriginalStartupFailure"]=error.ToString();}
+        }
+        finally
+        {
+            await release;
+            if(startup!=null)try{await startup.WaitAsync(TimeSpan.FromSeconds(3));}catch{}
+        }
+        evidence["OriginalConfigBytesUnchanged"]=File.ReadAllBytes(configPath).SequenceEqual(before);
+        Require((bool)evidence["OriginalStartStillPendingDuringHold"]! &&
+            (bool)evidence["NoPreparedOrChildWhileConfigHeld"]! &&
+            (bool)evidence["OriginalConfigBytesUnchanged"]! && failure==null && startup?.IsCompletedSuccessfully==true,
+            "Causal RED: original ordinary production startup did not wait for the exact held config before launching. "+failure);
+        var main=(GmSessionRunCoordinator)Field("_mainRun")!;
+        var terminal=(IOwnedTerminalSession)Field("_pty")!;
+        Require(main.Record?.Disposition==GmSessionRunDisposition.Running &&
+            main.Identity.RunId==terminal.Identity.RunId && !terminal.RootExited.IsCompleted &&
+            !terminal.AuthorityLost.IsCompleted,"Released config did not lead to its actual original Running owner.");
+        var cached=(GameSettings)Invoke("LoadBridgeConfig")!;
+        Require(cached.GmBridgeBackend==expected.GmBridgeBackend &&
+            cached.GmCliLaunchCommand==expected.GmCliLaunchCommand &&
+            cached.GmBridgeShellWorkingDirectory==expected.GmBridgeShellWorkingDirectory,
+            "Start used a fallback/config replacement instead of the same canonical source.");
+        var output="";
+        for(var i=0;i<100;i++){
+            var diagnostics=Invoke("SnapshotDiagnostics")!;
+            output=(string)diagnostics.GetType().GetProperty("RecentOutputTail")!.GetValue(diagnostics)!;
+            if(output.Contains("CONFIGURED_ARG2:gm-model-sentinel",StringComparison.Ordinal) &&
+                output.Contains("TTY_READY",StringComparison.Ordinal))break;
+            await Task.Delay(20);
+        }
+        Require(output.Contains("CONFIGURED_ARG2:gm-model-sentinel",StringComparison.Ordinal) &&
+            output.Contains("CONFIGURED_CWD:"+expected.GmBridgeShellWorkingDirectory,StringComparison.Ordinal),
+            "Real child was not launched with original configured arguments.");
+        evidence["OriginalConfiguredChildAndRun"]=true;
+    }
+
     // Real ordinary config publisher + shipped production Bridge and configured
     // inert CLI. The hook observes original guard contention; it grants no lease.
     private static async Task RunStartupConfigRecoveryAsync(bool unknown,string folder,object host,Type type,

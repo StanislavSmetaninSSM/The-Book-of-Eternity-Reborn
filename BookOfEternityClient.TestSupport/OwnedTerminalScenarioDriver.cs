@@ -171,7 +171,10 @@ internal static partial class OwnedTerminalScenarioDriver
                 if(systemd==null)Invoke("ConfigureNeutral",launch);else Invoke("ConfigureSystemdControlled",launch,systemd);
             }
             if(mode.StartsWith("production-main-config-recovery-",StringComparison.Ordinal)) {
-                await RunStartupConfigRecoveryAsync(mode.EndsWith("unknown",StringComparison.Ordinal),folder,host!,type,result);
+                if(mode.EndsWith("-held",StringComparison.Ordinal))
+                    await RunStartupConfigHeldAsync(folder,host!,type,result);
+                else
+                    await RunStartupConfigRecoveryAsync(mode.EndsWith("unknown",StringComparison.Ordinal),folder,host!,type,result);
                 result["Success"]=true;return 0;
             }
             if(mode=="terminal-partial-start")File.SetUnixFileMode(Path.Combine(package,"neutral-cli"),UnixFileMode.UserRead|UnixFileMode.UserWrite);

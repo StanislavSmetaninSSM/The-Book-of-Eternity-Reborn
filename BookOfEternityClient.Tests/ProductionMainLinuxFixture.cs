@@ -166,7 +166,7 @@ internal static class ProductionMainLinuxFixture
         if(mode.StartsWith("production-main-config-recovery-",StringComparison.Ordinal)) {
             Assert.False(result.RootElement.TryGetProperty("CleanupFailure",out _),result.RootElement.ToString());
             Assert.True(result.RootElement.TryGetProperty("ScopedRetired",out var retired) && retired.GetBoolean(),result.RootElement.ToString());
-            if(mode.EndsWith("rollback",StringComparison.Ordinal))
+            if(mode.EndsWith("rollback",StringComparison.Ordinal) || mode.EndsWith("-held",StringComparison.Ordinal))
                 Assert.True(result.RootElement.TryGetProperty("OriginalConfigRunStopped",out var stopped) && stopped.GetBoolean(),result.RootElement.ToString());
         }
         if(mode=="production-main-local-remote-consumer") {
