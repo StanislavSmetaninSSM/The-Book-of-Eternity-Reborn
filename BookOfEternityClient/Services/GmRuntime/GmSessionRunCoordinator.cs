@@ -72,23 +72,27 @@ internal sealed partial class GmSessionRunCoordinator
         try
         {
             owner=new GmSessionRunCoordinator(files,guard,production,windowsStartupObservation,observe);
-            var waitForPredecessor=stoppedPredecessor!=null && onBoundLaunchSharing!=null;
-            byte[]? predecessorBytes=null;
-            // Do not retain the in-process monitor or acquire a physical
-            // canonical lease while re-opening the exact predecessor record.
-            if(waitForPredecessor)
+            var waitForInitialRecord=onBoundLaunchSharing!=null;
+            byte[]? initialRecordBytes=null;
+            // Both a bound restart and an ordinary cold bridge launch have
+            // acquired the original physical Main guard. Do not retain the
+            // in-process monitor or a canonical lease while its record is busy.
+            if(waitForInitialRecord)
             {
+                var witnessedExistingRecord=false;
                 while(true)
                 {
                     token.ThrowIfCancellationRequested();
                     guard.Validate();
                     try
                     {
-                        predecessorBytes=GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(files.BasePath);
+                        initialRecordBytes=GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(files.BasePath);
+                        if(witnessedExistingRecord && initialRecordBytes==null)throw GmSessionRunPersistence.Invalid();
                         break;
                     }
                     catch(GmSessionRunPersistence.MainRecordOpenBusy)
                     {
+                        witnessedExistingRecord=true;
                         await onBoundLaunchSharing!();
                         await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,token);
                     }
@@ -98,7 +102,8 @@ internal sealed partial class GmSessionRunCoordinator
             {
                 if(files.CanonicalRootAuthorityIdentity.MainCoordinator!=null)throw GmSessionRunPersistence.Invalid();
                 token.ThrowIfCancellationRequested();
-                var bytes=waitForPredecessor?predecessorBytes:GmSessionRunPersistence.Read(files.BasePath);
+                if(waitForInitialRecord)guard.Validate();
+                var bytes=waitForInitialRecord?initialRecordBytes:GmSessionRunPersistence.Read(files.BasePath);
                 if(bytes==null && stoppedPredecessor!=null)throw GmSessionRunPersistence.Invalid();
                 if(bytes!=null) {
                     var r=GmSessionRunRecordCodec.Decode(bytes);

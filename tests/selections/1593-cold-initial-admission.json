@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "core-shared-read-admission-consumers",
+      "reason": "Cold Main opening, exact original predecessor and held record/lease refusal neighbors.",
+      "contracts": [
+        "Eligible initial final-record contention waits under the original physical Main guard without a canonical lease or monitor; cancellation and witnessed disappearance cannot create authority."
+      ]
+    },
+    {
+      "category": "gm-load-protocol",
+      "reason": "Cold Load generation release, cancellation, original Main change and missing generation.",
+      "contracts": [
+        "A new operation may read fresh authority; the waiting original cannot adopt changed Main or resurrect missing generation, nor send or repeat an uncertain command."
+      ]
+    }
+  ]
+}

@@ -297,3 +297,55 @@ authority, post-send retry, or broadened exception handling. New protocol
 tests cover release, cancellation, and initially missing generation.
 Formal regression tests, changed-source build, independent review, and
 live long-history verification are pending, not accepted. No CI or merge.
+
+
+## Cold initial Main admission, 23 December (WIP)
+
+The baseline c4000b5a friend-assembly probe now independently reproduced
+a second pre-Prepared refusal: a valid Stopped main.json was exclusively held,
+the exact read constructor returned Linux errno 11, and a cold coordinator
+with the real local sharing callback but no explicit predecessor completed
+with IOException before the file was released (zero wait callbacks).
+The Stopped bytes and later guard availability were unchanged.
+
+Cold original launch now takes the same tagged, cancellation-aware final-record
+wait as bound restart while holding only its original physical Main guard.
+No in-process monitor or canonical lease is retained across that wait. A
+witnessed record disappearing is not treated as initial absence; any explicit
+stopped predecessor still must match. A launch without the opt-in callback
+keeps strict admission. No stage/parse failure or write retry is added.
+Release, cancellation and complete namespace disappearance controls are added
+to the existing Main fence category. Compilation and runtime verification of
+this source change are pending. No native cold child, live turn or Windows
+qualification is claimed.
+
+Recovery verification on exact remote 2261a68f: Unit build 0 errors,
+87 warnings; the bounded official gm-load-protocol category passed 8/8
+with complete owned cleanup. Independent direct probes against the freshly
+compiled exact production DLL passed release (pending while held, same
+generation, unchanged bytes), Main replacement and held-source disappearance
+(refusal before send, no resurrected bytes, fresh reservation succeeds).
+The additional Linux identity regressions are now added to the official
+category. A separate c400 baseline integration build completed, but combined
+six-category execution yielded zero completed cases, exit 124/first child
+137, cleanup complete. It is incomplete evidence, not a product PASS or a
+reproduced behavioral failure; isolate the category after CPU contention.
+
+Independent source review accepted the cold initial Main change and its
+test design; the altered source and added tests are WIP until compiled and
+run. Selection tests/selections/1593-cold-initial-admission.json covers the
+exact cold metadata and Load neighbors; no broad suite, hosted CI, live
+qualification, Windows qualification or merge. No cache is useful here:
+each small authority record must be checked fresh after contention.
+
+A distinct baseline probe established another RED after successful original
+coordinator admission and before the first Prepared publication. A physical
+hold of main.json caused errno 11 in Publish's initial strict CAS read
+before _pending was created, with _planned already assigned. No publication
+or child occurred; original Stopped bytes remained, but the live owner
+incorrectly became uncertain and retained authority. Do not conflate this
+with cold initial read. Next bounded repair must distinguish the initial
+zero-effect read, unwind physical scopes before waiting and preserve the
+exact original before-image/generation/owner. Frozen publication debt,
+second Read in Execute, rename/readback, native held Running transition and
+stop/settled publication remain separate causal cuts; no blind replay.

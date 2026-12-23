@@ -79,6 +79,68 @@ public sealed class GmLoadSessionProtocolTests
             await later.FinishAsync(false,false,null);
         } finally {if(Directory.Exists(root))Directory.Delete(root,true);}
     }
+    [Theory]
+    [InlineData("main-changed")]
+    [InlineData("generation-disappeared")]
+    public async Task ColdLoadWaitDoesNotAdoptChangedOriginal(string boundary)
+    {
+        if(!OperatingSystem.IsLinux())return; // Linux actual held-file unlink; Windows native proof is separate
+        var root=Path.Combine(Path.GetTempPath(),"boe-load-identity-"+Guid.NewGuid().ToString("N"));
+        try
+        {
+            var files=new FileSystemManager(root,NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            string generation;
+            await using(var lease=await files.AcquireCanonicalWriteLeaseAsync())
+                generation=files.GetOrCreateSessionGeneration(lease);
+            var before=File.ReadAllBytes(files.SessionGenerationPath);
+            var mainPath=Path.Combine(root,".boe_runtime/gm-runs/main.json");
+            byte[]? changedMain=null;
+            using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await using(var original=GmLoadSessionOperation.Reserve(files,Guid.NewGuid().ToString("N"),"cold-save",null))
+            {
+                using var held=new FileStream(files.SessionGenerationPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                var sharing=Assert.ThrowsAny<IOException>(()=>
+                {
+                    using var probe=new FileStream(files.SessionGenerationPath,FileMode.Open,FileAccess.Read,FileShare.Read);
+                });
+                Assert.True(FileSystemManager.IsSupportedConstructorSharingFailure(sharing));
+                var stop=original.StopAsync(deadline.Token);
+                Assert.NotSame(stop,await Task.WhenAny(stop,Task.Delay(300,deadline.Token)));
+                Assert.Null(original.ExpectedGeneration);
+                if(boundary=="main-changed")
+                {
+                    var id=new GmSessionRunIdentity(files.BasePath,Guid.NewGuid().ToString("N"),generation,1,
+                        GmSessionRunBackend.LinuxSupervisor,Guid.NewGuid().ToString("N"),"fixture-boot");
+                    changedMain=GmSessionRunRecordCodec.Encode(new(1,id,GmSessionRunDisposition.Stopped,
+                        new(id,GmSessionRunStopKind.OwnedScopeEmpty,id.BootId)));
+                    Directory.CreateDirectory(Path.GetDirectoryName(mainPath)!);
+                    File.WriteAllBytes(mainPath,changedMain);
+                }
+                else File.Delete(files.SessionGenerationPath);
+                held.Dispose();
+                await Assert.ThrowsAsync<InvalidDataException>(()=>stop.WaitAsync(TimeSpan.FromSeconds(5)));
+                Assert.Equal(GmLoadMainState.Refused,original.State);
+                Assert.Null(original.ExpectedGeneration);
+            }
+            if(changedMain!=null)
+            {
+                Assert.Equal(before,File.ReadAllBytes(files.SessionGenerationPath));
+                Assert.Equal(changedMain,File.ReadAllBytes(mainPath));
+            }
+            else
+            {
+                Assert.False(File.Exists(files.SessionGenerationPath));
+                Assert.False(File.Exists(mainPath));
+            }
+            await using var later=GmLoadSessionOperation.Reserve(files,Guid.NewGuid().ToString("N"),"cold-save",null);
+            await later.StopAsync(deadline.Token);
+            Assert.Equal(GmLoadMainState.NoActiveSession,later.State);
+            Assert.Equal(changedMain!=null?generation:null,later.ExpectedGeneration);
+            await later.FinishAsync(false,false,null);
+        }
+        finally {if(Directory.Exists(root))Directory.Delete(root,true);}
+    }
     [Fact]
     public async Task ColdLoadWithoutGenerationRemainsQuiescent()
     {

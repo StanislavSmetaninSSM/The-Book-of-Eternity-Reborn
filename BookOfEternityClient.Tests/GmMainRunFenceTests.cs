@@ -61,8 +61,16 @@ public sealed class GmMainRunFenceTests : IDisposable
     [InlineData("idle-defer")]
     [InlineData("replaced-stopped-predecessor")]
     [InlineData("guarded-second-read-release")]
+    [InlineData("cold-main-release")]
+    [InlineData("cold-main-cancel")]
+    [InlineData("cold-main-disappear")]
     public async Task HeldLease_RechecksMainRecordBeforeWrite(string boundary)
     {
+        if(boundary.StartsWith("cold-main-",StringComparison.Ordinal))
+        {
+            await AssertColdMainOpening(boundary);
+            return;
+        }
         if(boundary.StartsWith("before-command-",StringComparison.Ordinal))
         {
             await AssertExactMainRead(boundary=="before-command-cancel");
@@ -92,6 +100,58 @@ public sealed class GmMainRunFenceTests : IDisposable
         await using var lease=await _files.AcquireCanonicalWriteLeaseAsync();Write(GmSessionRunDisposition.Running);
         var error=await Record.ExceptionAsync(()=>_files.WriteFileAtomicAsync(lease,"game_state/blocked.txt","blocked"));
         Assert.NotNull(error);Assert.False(File.Exists(_files.ResolvePath("game_state/blocked.txt")));
+    }
+    private async Task AssertColdMainOpening(string scenario)
+    {
+        if(!OperatingSystem.IsLinux())return; // production Windows has a separate startup seam
+        var original=Write(GmSessionRunDisposition.Stopped);
+        var before=File.ReadAllBytes(RecordPath);
+        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var witnessed=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var hold=new FileStream(RecordPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+        var sharing=Assert.ThrowsAny<IOException>(()=>
+        {
+            using var probe=new FileStream(RecordPath,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+        });
+        Assert.True(FileSystemManager.IsSupportedConstructorSharingFailure(sharing));
+        var open=GmSessionRunCoordinator.OpenNeutralAsync(_files,
+            onBoundLaunchSharing:()=>{witnessed.TrySetResult();return Task.CompletedTask;},token:deadline.Token);
+        await Task.WhenAny(witnessed.Task,open).WaitAsync(deadline.Token);
+        Assert.True(witnessed.Task.IsCompletedSuccessfully);
+        Assert.False(open.IsCompleted);
+        Assert.Null(_files.CanonicalRootAuthorityIdentity.MainCoordinator);
+        if(scenario=="cold-main-cancel")
+        {
+            deadline.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>open);
+        }
+        if(scenario=="cold-main-disappear")
+        {
+            File.Delete(RecordPath);
+            Directory.Delete(Path.GetDirectoryName(RecordPath)!);
+        }
+        hold.Dispose();
+        if(scenario=="cold-main-disappear")
+        {
+            await Assert.ThrowsAnyAsync<IOException>(()=>open);
+            Assert.False(File.Exists(RecordPath));
+        }
+        if(scenario=="cold-main-release")
+        {
+            var owner=await open;
+            Assert.Equal(original,owner.Record);
+            Assert.Equal(before,File.ReadAllBytes(RecordPath));
+            // Deliberately cancel before Prepared; the same original launch
+            // cleanup must retire the quiescent owner without starting a child.
+            using var cancelled=new CancellationTokenSource();
+            cancelled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>owner.LaunchNeutralAsync(null!,cancelled.Token,
+                onBoundLaunchSharing:()=>Task.CompletedTask));
+            Assert.False(owner.RetainsAuthority);
+        }
+        Assert.Null(_files.CanonicalRootAuthorityIdentity.MainCoordinator);
+        using var later=await GmMainOwnerGuard.AcquireAsync(_files.BasePath);
+        if(scenario!="cold-main-disappear")Assert.Equal(before,File.ReadAllBytes(RecordPath));
     }
     private async Task AssertExactMainRead(bool cancel)
     {
