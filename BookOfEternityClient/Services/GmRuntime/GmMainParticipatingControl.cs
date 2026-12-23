@@ -104,6 +104,8 @@ internal static partial class GmMainParticipatingControl
                     new { sequence = command.Sequence, transfer = command.Transfer, digestBytes }, CancellationToken.None)
         };
         var explicitClose = false;
+        Func<Task>? originalCloseWait=null;
+        bool closeProgressTransportLost=false;
         long sequence = 0;
         MainOperationOutcome outcome = MainOperationOutcome.Completed;
         var publicationUncertain = false;
@@ -115,6 +117,7 @@ internal static partial class GmMainParticipatingControl
         async Task ReplyCloseAsync(bool continuationFailed)
         {
             closeReplyAttempted = true;
+            if(closeProgressTransportLost)throw new InvalidDataException("Original close progress transport was lost.");
             await MainOperationReader.WriteAsync(output,
                 new { ok = closeObserved || localScopeCompleted, state = closeObserved || localScopeCompleted ? "closed-observed" : "close-unconfirmed", sequence,
                     completionKind = remoteAdmission ? "original-main" : "local", localScopeCompleted, effectiveOutcome = outcome,
@@ -142,6 +145,27 @@ internal static partial class GmMainParticipatingControl
                     {
                         if (command.Outcome == null || !Enum.IsDefined(command.Outcome.Value)) throw new InvalidDataException("Missing close outcome.");
                         outcome = publicationUncertain ? MainOperationOutcome.Uncertain : command.Outcome.Value; explicitClose = true;
+                        if(command.ContentionProgress)
+                        {
+                            var pulse=MainOperationReader.CreateCommandSharingWaitPulse(output,sequence,"close");
+                            originalCloseWait=async()=>{
+                                // The close was received once and its outcome is
+                                // frozen. A lost response never authorizes a
+                                // second close or repetition of the mutation.
+                                pendingBeforeReady ??= reader.ReadAsync<Command>(originalReaderLifetime.Token,FrameLimit);
+                                if(pendingBeforeReady.IsCompleted)
+                                {
+                                    closeProgressTransportLost=true;
+                                    throw new InvalidDataException("Original close caller ended before settlement.");
+                                }
+                                try {await pulse();}
+                                catch(Exception error) when(error is IOException or OperationCanceledException or ObjectDisposedException)
+                                {
+                                    closeProgressTransportLost=true;
+                                    throw new InvalidDataException("Original close progress transport failed.",error);
+                                }
+                            };
+                        }
                         return 0;
                     }
                     var result = new CommandResult();
@@ -215,7 +239,8 @@ internal static partial class GmMainParticipatingControl
             }, () => outcome, (close, observed, remote) => { terminalClose = close; closeObserved = observed; remoteAdmission = remote; },
                 beforeCurrentGeneration: diagnosticNonce==null ? null : _ => { MainOperationFailureDiagnostic.Mark(diagnosticNonce,"canonical-current-generation-lease-acquired"); return Task.CompletedTask; },
                 idleDaemonBootstrap: idleHeartbeat,onPreSendWait:onPreSendWait,earlyCancellation:earlyCancellation,
-                onCurrentGenerationWait:onCurrentGenerationWait==null?null:WaitForCurrentGeneration);
+                onCurrentGenerationWait:onCurrentGenerationWait==null?null:WaitForCurrentGeneration,
+                getOriginalFinalizationWait:()=>originalCloseWait);
             // Successful return includes actual bound finalization and scoped
             // disposal. A guarded local scope does not invent a remote receipt.
             localScopeCompleted = !remoteAdmission;

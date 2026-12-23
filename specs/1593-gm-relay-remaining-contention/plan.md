@@ -1232,3 +1232,23 @@ releases the holder at typed abort so rollback can succeed and asserts no
 second intent or member. Repeat source review accepted the corrected wait/abort boundaries. Two
 real-process fixture seeds explicitly use bytes rather than BOM-adding
 text API. Compile and execution are pending at WIP.
+
+### WIP: original explicit close after an established command, 2026-12-23
+Separate actual dd21 RED: one append seq1 completes, then ordinary
+PowerShell sends original close seq2 while independent canonical-write.lock
+is really held for 13.011s. Append bytes unchanged once (first/second);
+PowerShell exits1, lost, MainOperationContinuationException / original reply
+unavailable. 20.792s total; guardian ECHILD, one reaped and zero emergency,
+failure or deadline. The issue is close finalization, not another mutation.
+
+Only the valid negotiated immutable original close can request its exact
+command-sharing-wait on an actual canonical constructor sharing failure.
+The existing bound closing frame and finalization lease are retained, no
+recovery or effects are authorized. Closing-mode validation is fresh once
+per progress interval and after successful acquisition; the same original
+generation and close are checked and existing outcome captured. Progress
+transport loss remains failure and cannot trigger an unbounded second
+response, reopening or replay. No change to legacy, generic bound body,
+worker or browser callers; no cache. The third real PowerShell case holds
+canonical after an already-established append and before close, verifies
+same bytes, one body, one original seq2 receipt. Source/compile/run pending.

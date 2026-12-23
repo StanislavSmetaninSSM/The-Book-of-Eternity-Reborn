@@ -35,10 +35,13 @@ public sealed class GmOriginalCommandSharingProgressTests
         Assert.True(FileSystemManager.IsSupportedConstructorSharingFailure(failure));
     }
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task PowerShellOriginalAppendWaitsBeyondQuietBudgetAfterReady(bool canonicalLock)
+    [InlineData("target")]
+    [InlineData("canonical")]
+    [InlineData("close")]
+    public async Task PowerShellOriginalAppendWaitsBeyondQuietBudgetAfterReady(string phase)
     {
+        var canonicalLock=phase!="target";
+        var closeHold=phase=="close";
         if(!OperatingSystem.IsLinux()&&!OperatingSystem.IsWindows())return;
         var root=Directory.CreateTempSubdirectory("boe-command-sharing-");
         try
@@ -50,7 +53,7 @@ public sealed class GmOriginalCommandSharingProgressTests
             var marker=Path.Combine(root.FullName,"holder.marker");
             var script=Path.Combine(root.FullName,"command.ps1");
             await File.WriteAllTextAsync(script,"""
-                param([string]$Helper,[string]$Session,[string]$Ready,[string]$Marker,[string]$Target)
+                param([string]$Helper,[string]$Session,[string]$Ready,[string]$Marker,[string]$Target,[string]$Phase)
                 $ErrorActionPreference='Stop'
                 . $Helper
                 $script:count=0
@@ -58,18 +61,19 @@ public sealed class GmOriginalCommandSharingProgressTests
                 Invoke-GmParticipatingConsumer $Session {
                     $script:ctx=$global:BoeMainOperationContext
                     $script:count++
+                    if($Phase -ceq 'close'){Write-GmCanonicalText $Session $Target 'second' -Append}
                     [IO.File]::WriteAllText($Ready,'ready')
                     $w=[Diagnostics.Stopwatch]::StartNew()
                     while(!(Test-Path -LiteralPath $Marker)){
                         if($w.Elapsed.TotalSeconds -ge 25){throw 'holder not reached'}
                         Start-Sleep -Milliseconds 30
                     }
-                    Write-GmCanonicalText $Session $Target 'second' -Append
+                    if($Phase -cne 'close'){Write-GmCanonicalText $Session $Target 'second' -Append}
                 } | Out-Null
                 @{bodyCount=$script:count;sequence=$script:ctx.sequence;lost=$script:ctx.lost;
                     localScopeCompleted=$script:ctx.localScopeCompleted}|ConvertTo-Json -Compress
                 """);
-            using var process=Start(OperatingSystem.IsWindows()?"pwsh.exe":"pwsh","-NoProfile","-File",script,Helper,files.GameSessionPath,ready,marker,target);
+            using var process=Start(OperatingSystem.IsWindows()?"pwsh.exe":"pwsh","-NoProfile","-File",script,Helper,files.GameSessionPath,ready,marker,target,phase);
             var stdout=process.StandardOutput.ReadToEndAsync();var stderr=process.StandardError.ReadToEndAsync();
             try
             {
@@ -81,7 +85,7 @@ public sealed class GmOriginalCommandSharingProgressTests
                     await File.WriteAllTextAsync(marker,"held");
                     await Task.Delay(TimeSpan.FromSeconds(13));
                     Assert.False(process.HasExited);
-                    if(canonicalLock)Assert.Equal("first\n",await File.ReadAllTextAsync(target));
+                    if(canonicalLock)Assert.Equal(closeHold?"first\nsecond"+Environment.NewLine:"first\n",await File.ReadAllTextAsync(target));
                     else {holder.Position=0;var bytes=new byte[6];holder.ReadExactly(bytes);Assert.Equal("first\n",Encoding.UTF8.GetString(bytes));Assert.Equal(-1,holder.ReadByte());}
                 }
                 await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));

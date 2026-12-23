@@ -3,7 +3,7 @@
   "categories": [
     {
       "id": "gm-original-command-sharing-progress",
-      "responsibility": "#1593 exact original participating ordinary command waits for actual target or canonical lock after Ready beyond the PowerShell 10-second quiet interval; EOF retains original before-image.",
+      "responsibility": "#1593 exact original participating ordinary command or explicit finalization waits for actual target or canonical lock after Ready beyond the PowerShell 10-second quiet interval; EOF retains original before-image.",
       "excludes": "No generic idle keepalive, daemon exchange/worker/browser widening, new authority, replay, or Windows native qualification.",
       "changeHints": [
         "BookOfEternityClient/Launcher/gm_main_operation.ps1",

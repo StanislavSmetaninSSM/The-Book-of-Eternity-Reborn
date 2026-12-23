@@ -541,23 +541,34 @@ public partial class FileSystemManager
             }
         }
 
+        // Only the retained, already closing participating frame may
+        // observe an exact canonical constructor wait without a lease.
+        internal void ValidateOriginalFinalizationWait()
+        {
+            if(!PhysicalScope||!BoundClosing||_workerPurpose!=null||!Acquired)
+                throw GmSessionRunPersistence.Invalid();
+            ValidateCore(null,null,false,false,null,finalizationWait:true);
+        }
+
         private void ValidateCore(CanonicalWriteLease? lease,IReadPathObservations? readPathPhase,
-            bool deferBusyDiagnosticMainRecord,bool deferBusyGuardedMainRecord,Action<byte[]?>? observeValidatedGuardedRecord)
+            bool deferBusyDiagnosticMainRecord,bool deferBusyGuardedMainRecord,Action<byte[]?>? observeValidatedGuardedRecord,
+            bool finalizationWait=false)
         {
             if(_closed || _access==null)throw GmSessionRunPersistence.Invalid();
             lease?.RetiredWorkerAdmission?.RequireLocalPair(_files, lease);
             if(lease!=null && !ReferenceEquals(lease.WorkerPurpose,_workerPurpose))throw GmSessionRunPersistence.Invalid();
-            if(lease?.Purpose==CanonicalWritePurpose.SessionFinalization && !BoundClosing)
+            var finalization=finalizationWait||lease?.Purpose==CanonicalWritePurpose.SessionFinalization;
+            if(finalization && !BoundClosing)
                 throw GmSessionRunPersistence.Invalid();
             if(_access.Remote is { } remote) {
                 using var remoteTiming = _files.MeasureOperation("MainAdmission.Validate.Remote");
                 if(lease?.Purpose==CanonicalWritePurpose.SessionReplacement)throw GmSessionRunPersistence.Invalid();
                 using (_files.MeasureOperation("MainAdmission.Validate.RemoteCheck"))
-                    remote.Validate(_files.BasePath,lease?.Purpose==CanonicalWritePurpose.SessionFinalization);
-                if(OperatingSystem.IsWindows() && !(Closing && lease?.Purpose==CanonicalWritePurpose.SessionFinalization))
+                    remote.Validate(_files.BasePath,finalization);
+                if(OperatingSystem.IsWindows() && !(Closing && finalization))
                     using (_files.MeasureOperation("MainAdmission.Validate.WorkerInventory"))
                         _files.RequireAbsentMainWorkerInventory();
-                if(_access.WorkerObservationRequired && !(Closing && lease?.Purpose==CanonicalWritePurpose.SessionFinalization)) {
+                if(_access.WorkerObservationRequired && !(Closing && finalization)) {
                     // This observation can only withdraw an already granted
                     // original connection. It cannot grant/replace inventory authority.
                     using var observationTiming = _files.MeasureOperation("MainAdmission.Validate.WorkerObservation");
@@ -575,7 +586,7 @@ public partial class FileSystemManager
                 using var originalTiming = _files.MeasureOperation("MainAdmission.Validate.OriginalOwner");
                 if(a.Pin!=null && lease?.Purpose==CanonicalWritePurpose.SessionReplacement)throw GmSessionRunPersistence.Invalid();
                 using (_files.MeasureOperation("MainAdmission.Validate.OriginalOwnerCheck"))
-                    a.Owner.ValidateAccess(a,lease?.Purpose==CanonicalWritePurpose.SessionFinalization,deferBusyDiagnosticMainRecord);
+                    a.Owner.ValidateAccess(a,finalization,deferBusyDiagnosticMainRecord);
                 if(a.Pin!=null && lease!=null)
                     using (_files.MeasureOperation("MainAdmission.Validate.GenerationRead"))
                         if(_files.ReadLocalGenerationSnapshotBelowWorkerFence(lease).Binding.Id!=a.Owner.Identity.GenerationId)

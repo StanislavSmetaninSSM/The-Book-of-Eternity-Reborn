@@ -62,6 +62,24 @@ public partial class FileSystemManager
         AcquireCanonicalWriteLeaseWithAmbientAsync(CanonicalWritePurpose.SessionMutation,cancellationToken,
             onBoundLaunchSharing:onOriginalWait);
 
+    // The explicit original close is already in its bound closing frame.
+    // No new Ready, mutation, recovery or grant is issued during this wait.
+    internal Task<CanonicalWriteLease> AcquireParticipatingFinalizationWaitLeaseAsync(Func<Task> onOriginalWait)
+    {
+        long last=0;
+        return AcquireCanonicalWriteLeaseWithAmbientAsync(CanonicalWritePurpose.SessionFinalization,default,
+            onBoundLaunchSharing:async()=>{
+                var now=System.Diagnostics.Stopwatch.GetTimestamp();
+                if(last!=0&&System.Diagnostics.Stopwatch.GetElapsedTime(last,now)<TimeSpan.FromSeconds(1))return;
+                var original=MainAdmissions.Value;
+                if(original==null||original.RootIdentity!=CanonicalRootAuthorityIdentity)
+                    throw GmSessionRunPersistence.Invalid();
+                original.ValidateOriginalFinalizationWait();
+                last=now;
+                await onOriginalWait();
+            });
+    }
+
     // Only the physical open of this bootstrap occurrence may defer. Recovery,
     // original Main admission and disposal errors retain their original meaning.
     internal async Task<CanonicalWriteLease> AcquireIdleDaemonBootstrapLeaseAsync()

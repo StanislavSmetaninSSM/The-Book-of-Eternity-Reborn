@@ -3,9 +3,9 @@
   "selections": [
     {
       "category": "gm-original-command-sharing-progress",
-      "reason": "Two actual dd21 PowerShell post-Ready original append commands lose response at 10 seconds while target or canonical lock is physically held for 13 seconds.",
+      "reason": "Three actual dd21 PowerShell post-Ready original append/close commands lose response at 10 seconds while target or canonical lock is physically held for 13 seconds.",
       "contracts": [
-        "Exact original seq/action progress only from real constructor wait, one append and close after release, original caller EOF before effect does not apply."
+        "Exact original seq/action progress only from real constructor wait, one append and original close after release, original caller EOF before effect does not apply."
       ]
     },
     {

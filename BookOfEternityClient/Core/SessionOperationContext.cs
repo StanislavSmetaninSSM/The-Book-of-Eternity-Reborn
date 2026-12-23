@@ -90,13 +90,13 @@ internal static class SessionOperationContext
     /// The completed operation result. Established session replacement takes precedence over a storage failure;
     /// ordinary closing failures retain the original typed storage outcome and a separate diagnostic.
     /// </returns>
-    private static async Task<T> RunBoundCoreAsync<T>(FileSystemManager fileSystem,string expectedGeneration,Func<Task<T>> operation,FileSystemManager.CanonicalWriteLease? writeLease,Func<MainOperationOutcome>? capturedOutcome=null,CancellationToken admissionCancellation=default)
+    private static async Task<T> RunBoundCoreAsync<T>(FileSystemManager fileSystem,string expectedGeneration,Func<Task<T>> operation,FileSystemManager.CanonicalWriteLease? writeLease,Func<MainOperationOutcome>? capturedOutcome=null,CancellationToken admissionCancellation=default,Func<Func<Task>?>? getOriginalFinalizationWait=null)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);ArgumentNullException.ThrowIfNull(operation);
         if(string.IsNullOrWhiteSpace(expectedGeneration))throw new ArgumentException("A session operation requires a generation.",nameof(expectedGeneration));
         await using var main=fileSystem.BeginParticipatingMainAdmission();await main.AcquireAsync(admissionCancellation);
         Exception? failure=null;T? result=default;
-        try {result=await RunBoundBodyAsync(fileSystem,expectedGeneration,operation,writeLease,capturedOutcome);}
+        try {result=await RunBoundBodyAsync(fileSystem,expectedGeneration,operation,writeLease,capturedOutcome,getOriginalFinalizationWait);}
         catch(Exception e){failure=e;throw;}
         finally {
             var outcome=failure==null?(capturedOutcome?.Invoke()??MainOperationOutcome.Completed):OutcomeFor(failure,capturedOutcome?.Invoke());
@@ -108,8 +108,8 @@ internal static class SessionOperationContext
     }
 
     internal static Task<T> RunParticipatingCurrentSessionAsync<T>(FileSystemManager files,Func<Task<T>> operation,Func<MainOperationOutcome>? establishedOutcome=null,Action<MainOperationClose?,bool,bool>? observeOriginalClose=null,Func<FileSystemManager.CanonicalWriteLease,Task>? beforeCurrentGeneration=null, bool idleDaemonBootstrap=false,Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default,
-        Func<Task>? onCurrentGenerationWait=null) =>
-        RunParticipatingSessionAsync(files, operation, null, establishedOutcome, observeOriginalClose, default, beforeCurrentGeneration, idleDaemonBootstrap, onPreSendWait, earlyCancellation,onCurrentGenerationWait);
+        Func<Task>? onCurrentGenerationWait=null,Func<Func<Task>?>? getOriginalFinalizationWait=null) =>
+        RunParticipatingSessionAsync(files, operation, null, establishedOutcome, observeOriginalClose, default, beforeCurrentGeneration, idleDaemonBootstrap, onPreSendWait, earlyCancellation,onCurrentGenerationWait,getOriginalFinalizationWait);
 
     // Dedicated Init-bound callers never bootstrap or adopt a later generation.
     internal static Task<T> RunParticipatingExpectedSessionAsync<T>(FileSystemManager files,string expectedGeneration,Func<Task<T>> operation,Func<MainOperationOutcome>? establishedOutcome=null,Action<MainOperationClose?,bool,bool>? observeOriginalClose=null,CancellationToken admissionCancellation=default,Func<Task>? onPreSendWait=null)
@@ -119,7 +119,7 @@ internal static class SessionOperationContext
         return RunParticipatingSessionAsync(files, operation, expectedGeneration, establishedOutcome, observeOriginalClose, admissionCancellation, null, false, onPreSendWait);
     }
 
-    private static async Task<T> RunParticipatingSessionAsync<T>(FileSystemManager files,Func<Task<T>> operation,string? initializedGeneration,Func<MainOperationOutcome>? establishedOutcome,Action<MainOperationClose?,bool,bool>? observeOriginalClose,CancellationToken admissionCancellation,Func<FileSystemManager.CanonicalWriteLease,Task>? beforeCurrentGeneration, bool idleDaemonBootstrap,Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default,Func<Task>? onCurrentGenerationWait=null)
+    private static async Task<T> RunParticipatingSessionAsync<T>(FileSystemManager files,Func<Task<T>> operation,string? initializedGeneration,Func<MainOperationOutcome>? establishedOutcome,Action<MainOperationClose?,bool,bool>? observeOriginalClose,CancellationToken admissionCancellation,Func<FileSystemManager.CanonicalWriteLease,Task>? beforeCurrentGeneration, bool idleDaemonBootstrap,Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default,Func<Task>? onCurrentGenerationWait=null,Func<Func<Task>?>? getOriginalFinalizationWait=null)
     {
         ArgumentNullException.ThrowIfNull(files);ArgumentNullException.ThrowIfNull(operation);
         await using var main=files.BeginParticipatingMainAdmission();await main.AcquireAsync(admissionCancellation,onPreSendWait:onPreSendWait,earlyCancellation:earlyCancellation);
@@ -154,7 +154,7 @@ internal static class SessionOperationContext
                 // actual finalization or close can fail. Later reads use this value.
                 outcome=establishedOutcome?.Invoke()??MainOperationOutcome.Completed;
                 return value;
-            },null,()=>outcome,admissionCancellation);
+            },null,()=>outcome,admissionCancellation,getOriginalFinalizationWait);
         } catch(Exception e){failure=e;outcome=establishedOutcome?.Invoke()??outcome;throw;}
         finally {
             outcome=failure==null?outcome:OutcomeFor(failure,outcome);
@@ -204,7 +204,8 @@ internal static class SessionOperationContext
         string expectedGeneration,
         Func<Task<T>> operation,
         FileSystemManager.CanonicalWriteLease? writeLease,
-        Func<MainOperationOutcome>? capturedOutcome)
+        Func<MainOperationOutcome>? capturedOutcome,
+        Func<Func<Task>?>? getOriginalFinalizationWait)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentNullException.ThrowIfNull(operation);
@@ -269,8 +270,10 @@ internal static class SessionOperationContext
                 try
                 {
                     await fileSystem.InvokeSessionOperationClosingHookAsync();
-                    await using var finalizationLease = await fileSystem.AcquireCanonicalWriteLeaseAsync(
-                        CanonicalWritePurpose.SessionFinalization);
+                    var originalFinalizationWait=getOriginalFinalizationWait?.Invoke();
+                    await using var finalizationLease = originalFinalizationWait==null
+                        ? await fileSystem.AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.SessionFinalization)
+                        : await fileSystem.AcquireParticipatingFinalizationWaitLeaseAsync(originalFinalizationWait);
                     if (!fileSystem.IsCurrentSessionGeneration(
                             finalizationLease,
                             state.ExpectedGeneration))
