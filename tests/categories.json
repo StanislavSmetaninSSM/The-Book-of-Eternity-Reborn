@@ -710,6 +710,28 @@
       ]
     },
     {
+      "id": "gm-daemon-selected-pending-wait",
+      "responsibility": "#1593 actual daemon function routing: explicit confirmed pending request can wait for its original admission; owner replacement, unkeyed/deferred and unknown controls retain original semantics.",
+      "excludes": "No native physical waiting, live GM, full daemon loop or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/game_master_daemon.ps1",
+        "BookOfEternityClient/Launcher/gm_main_operation.ps1",
+        "tests/fixtures/ProductionMain/daemon-pending-turn-wait.ps1"
+      ],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmDaemonIdleHeartbeatTests.SelectedPendingTurnUsesOriginalWaitWithoutAdoptingAnotherOwner"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-daemon-idle-heartbeat",
       "responsibility": "#1553 Linux guarded idle status admission, cancellation receipt boundary, and original unknown/refresh behavior.",
       "excludes": "No gameplay, actual lock owner, Windows, or live GM qualification.",
@@ -33759,6 +33781,31 @@
           "project": "unit",
           "tests": [
             "BookOfEternityClient.Tests.GmMainOperationPinTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-bridge-steady-status-contention",
+      "responsibility": "Actual native original Ready status remains fresh without redundant canonical writes for every unchanged periodic observation.",
+      "excludes": "Not live gameplay, provider, command retry, cache authority, Windows or a proof of foreground latency improvement.",
+      "changeHints": [
+        "BookOfEternityGMBridge/BridgeHost.StatusPublication.cs",
+        "BookOfEternityGMBridge/Program.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_SteadyReadyStatusDoesNotRepeatCanonicalPublicationEveryPoll"
           ]
         }
       ]

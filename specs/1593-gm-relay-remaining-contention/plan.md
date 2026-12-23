@@ -1582,3 +1582,75 @@ owned trees. Integration build 0 errors/124 warnings, 7:02.63.
 Actual re-run identity 20261223-145143-359-207-ef779030d23649388613e098f7aa9c33-categories.
 This qualifies only the specific local Linux scenarios; live long
 history, other contention cuts, Windows and broader scope stay open.
+
+## Actual long-history delivery investigation (open)
+
+At verified d7e8cdc on Linux, a fresh real console relay phase with
+152,048,332 synthetic history bytes established Running, Ready, daemon
+bootstrap and Continue. The first run hit a fixture-only pre-Running
+10-second observation deadline before sending any action, creating
+a close record that the correctly fresh-queue relay refused. A fresh
+independent phase used a 60-second fixture startup observation window;
+guardian and total production/test bounds remained unchanged.
+
+The fresh phase sent one original game action; exact main.json was held
+3.0011s on its original inode, current signed request appeared and was
+retained. No relay request, GM answer or acceptance before the 660s work
+bound. Bridge and daemon exited normally, guardian ECHILD and no
+emergency; foreground EOF was unconfirmed after controlled cleanup.
+The actual bridge emitted 1838 published status observations and one
+deferred publication; daemon emitted 11 typed original pre-body idle
+heartbeat deferrals, 263 idle-observe helper closure observations, zero
+turns/errors. Do not attribute every deferral or foreground cleanup
+failure to one cause. No accepted story row or Save/Load qualification.
+
+Add independent causal controls with separate scope: actual neutral
+steady status publication count, and actual Process-Turn AST route from
+a positively selected pending key. The latter direct fixture currently
+fails selected/replacement/unknown (all still use optional try-once
+bootstrap) and passes the unkeyed/deferred controls. The route test is
+not native physical contention proof. Preserve complete prior authority,
+fresh selection and no retry after uncertain/sent outcomes.
+
+Actual neutral native Ready status causal control failed the intended
+budget: 32 publisher attempts in 8.008s, five observed timestamps,
+semantic state and original owner unchanged, original Scoped Stopped
+and transport removal confirmed; guardian ECHILD/no emergency/deadline
+or cleanup failure. This measures avoidable contention pressure, not
+the complete cause of the live dispatch delay. Direct selected-route
+RED 3/5 and source-drift RED; unkeyed/deferred/source-absent controls
+passed. Fresh previous source idle heartbeat 8/8, core consumers 22/22,
+and prompt delivery 35/35 passed. Initial unit build 0 errors/89 warnings.
+
+Candidate: unchanged periodic diagnostic snapshots alone coalesce
+using a 2s monotonic heartbeat window, with exact serialized semantic
+comparison excluding only timestamp under the original owner. Initial,
+explicit and changed semantic status queue immediately; preserve existing
+no-argument direct source entry and all real publication validation.
+No cached authority or namespace. In-memory timestamp remains refreshed.
+
+An independently authenticated, exactly keyed pending observation now
+chooses the existing ordinary original admission wait rather than optional
+try-once idle admission. Retain the observed owner identity and generation,
+freshly compare before dispatch, and verify the same request key after
+waiting; changed/absent source cannot open frozen dispatch lookup. Unkeyed,
+deferred, optional heartbeat and unconfirmed outcomes keep old meanings.
+Existing private nonce diagnostics distinguish idle observation results.
+Direct source fixture candidate 7/7; actual native and official runner
+tests pending. No live success claim, no broader game contract change.
+
+Candidate actual matched steady observation: 4 publisher attempts over
+8.008s versus 32 over an identical 8.008s control, four distinct timestamps,
+unchanged semantic status/owner, original Stopped and endpoint removed.
+Guardian clean, 1/1 PASS. Exact ordinary selected-route category 7/7,
+idle heartbeat 8/8, held-ready FIFO 2/2, native Main 6/6, fresh core
+22/22 and prompt delivery 35/35 passed; complete runner-owned cleanup.
+Status initial/seal neighboring category 11/12: one genuine held
+restart-load-readback scenario still needs resolution. The held Main
+record physically denied reads for ~6s and original receipt remained,
+but fixture observed zero new publisher callback attempts under that
+hold rather than the required two. Do not infer successful contention
+handling from zero attempts. Preserve this causal requirement; diagnose
+unsettled/deferred vs confirmed steady publication before re-running.
+Fresh Unit build 0 errors/72 warnings; Integration build 0 errors.
+No live acceptance claim. Only working-branch WIP publication.

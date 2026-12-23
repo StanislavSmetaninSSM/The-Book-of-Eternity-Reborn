@@ -6067,11 +6067,27 @@ function Process-Turn {
     # is busy, a confirmed pre-body cancellation leaves this poll with no effect.
     # The next poll still opens a fresh original scope and verifies the request.
     $admission = @{ BodyStarted = $false }
-    $consumerOptions = if ($useIdleHeartbeat) { @{ IdleHeartbeat = $true } } else { @{} }
+    # An already observed, exactly keyed pending turn is real work, not an
+    # optional idle heartbeat. Use the existing ordinary pre-effect wait for
+    # that one call; after opening, refuse replacement instead of adopting it.
+    $selectedPending=$ownsConsumer -and $useIdleHeartbeat -and $null -ne $IdleObservation -and
+        $IdleObservation.hasPending -and $IdleObservation.turnKey -and $IdleObservation.ownerIdentity -and
+        $IdleObservation.generation -ceq $IdleObservation.ownerIdentity.generationId
+    $consumerOptions = if ($useIdleHeartbeat -and !$selectedPending) { @{ IdleHeartbeat = $true } } else { @{} }
     try {
         $deferred = Invoke-GmParticipatingConsumer $GameSessionPath {
-            $admission.BodyStarted = $true
-            Process-TurnCore -RequestPath $RequestPath
+            if ($selectedPending) {
+                $actualOwner=$global:BoeMainOperationContext.originalClose.identity
+                if ($null -eq $actualOwner) { return }
+                foreach ($field in @('rootKey','runId','epoch','hostInstanceId','backend','bootId','generationId')) {
+                    if ($actualOwner.$field -cne $IdleObservation.ownerIdentity.$field) { return }
+                }
+                $admission.BodyStarted = $true
+                Process-TurnCore -RequestPath $RequestPath -ExpectedIdleTurnKey $IdleObservation.turnKey
+            } else {
+                $admission.BodyStarted = $true
+                Process-TurnCore -RequestPath $RequestPath
+            }
         } @consumerOptions
         if ($ownsConsumer -and $deferred -is [hashtable] -and $deferred.OrdinaryDeferredOperation -and
             $deferred.OrdinaryDeferredOperation.OrdinaryDeferredClosePending) {
@@ -6081,7 +6097,7 @@ function Process-Turn {
         }
     } catch {
         if (!$useIdleHeartbeat) { throw }
-        if (!$admission.BodyStarted -and $_.Exception.Data['GmIdleHeartbeatDeferred'] -eq $true) { return }
+        if (!$selectedPending -and !$admission.BodyStarted -and $_.Exception.Data['GmIdleHeartbeatDeferred'] -eq $true) { return }
         $data=$_.Exception.Data
         $original=$data['GmTerminalHandoffOriginalProjection']
         $close=$data['OriginalOperationClose']
@@ -6102,7 +6118,7 @@ function Process-Turn {
 }
 
 function Process-TurnCore {
-    param([string]$RequestPath)
+    param([string]$RequestPath,[string]$ExpectedIdleTurnKey)
 
     if ($script:IsProcessing) { return }
     $script:IsProcessing = $true
@@ -6120,11 +6136,12 @@ function Process-TurnCore {
         Start-Sleep -Milliseconds 300
         if (!(Test-GmDaemonPath $RequestPath)) { return }
         $pendingSnapshot = Read-GmPromptPending -Path $RequestPath
-        $frozen = New-GmPromptOperation -PendingPath $RequestPath -ExpectedSourceHash $pendingSnapshot.Hash -LookupFrozen
-        if ($frozen -and $frozen.OrdinaryDeferredClosePending) { return }
         $turnRequest = $pendingSnapshot.Request
         $turnNumber = $turnRequest.turnNumber
         $turnRequestKey = Get-TurnRequestKey -TurnRequest $turnRequest
+        if ($ExpectedIdleTurnKey -and $turnRequestKey -cne $ExpectedIdleTurnKey) { return }
+        $frozen = New-GmPromptOperation -PendingPath $RequestPath -ExpectedSourceHash $pendingSnapshot.Hash -LookupFrozen
+        if ($frozen -and $frozen.OrdinaryDeferredClosePending) { return }
         if (Test-ObservedTerminalRequestKey -Key $turnRequestKey) {
             return
         }

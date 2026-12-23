@@ -137,6 +137,7 @@ function Read-GmIdleObservation {
 
     if ($context.exitCode -eq 0 -and $reply.ok -is [bool] -and $reply.ok -and
         $reply.state -ceq 'idle-deferred-before-admission' -and @($reply.PSObject.Properties).Count -eq 2) {
+        Write-GmOperationDiagnostic 'idle-observation-deferred-before-main' $null $context
         return [pscustomobject]@{deferred=$true}
     }
 
@@ -150,6 +151,7 @@ function Read-GmIdleObservation {
         if ($null -ne $reply.observation -or !(Test-GmIdleOriginalClose $reply.terminalClose $root 2)) {
             throw 'Invalid deferred idle observation.'
         }
+        Write-GmOperationDiagnostic 'idle-observation-deferred-after-main' $null $context
         return [pscustomobject]@{deferred=$true}
     }
 
@@ -161,8 +163,11 @@ function Read-GmIdleObservation {
             $data.turnKey -cnotmatch '^[^|]+\|[^|]+\|[1-9][0-9]*$'))) {
         throw 'Invalid original idle observation.'
     }
+    Write-GmOperationDiagnostic $(if($data.hasPending){'idle-observation-pending'}else{'idle-observation-empty'}) $null $context
+    # This immutable original identity is an observation, not an admission.
+    # A later selected pending turn must authenticate its own new scope.
     return [pscustomobject]@{deferred=$false;generation=$data.generation;hasPending=$data.hasPending;
-        turnKey=$data.turnKey;statusExists=$data.statusExists}
+        turnKey=$data.turnKey;statusExists=$data.statusExists;ownerIdentity=$reply.terminalClose.identity}
 }
 
 function Open-GmParticipatingOperation {

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using BookOfEternityClient.Core;
 using BookOfEternityClient.Services.GmRuntime;
 using BookOfEternityGMBridge;
@@ -14,15 +15,18 @@ internal static partial class GmBridgeConsumerScenarioDriver
 {
     internal static async Task<int> RunAsync(string mode, string package, string output)
     {
-        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-held-active-main-record"))
+        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-held-active-main-record" or "terminal-main-status-steady-cadence"))
             throw new ArgumentException("Unknown bridge consumer mode.", nameof(mode));
         var soak = mode == "terminal-main-consumer-pidfd-soak";
+        var steady = mode == "terminal-main-status-steady-cadence";
+        var statusAttempts=0;
+        var steadyMatched=false;
         var race = mode == "terminal-main-prepared-stop-race";
         var loss = mode is "terminal-main-loss-prepared" or "terminal-main-loss-active";
         var nested = mode == "terminal-main-nested-heartbeat";
         var activeMainRecord = mode=="terminal-main-held-active-main-record";
         var heldReady = activeMainRecord || mode is "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature";
-        var diagnostic = soak || race || loss || nested || heldReady;
+        var diagnostic = soak || race || loss || nested || heldReady || steady;
         var expectedLossProven = false;
         var priorNonce = Environment.GetEnvironmentVariable(GmSessionRunCoordinator.StopDiagnosticNonceVariable);
         if (diagnostic) Environment.SetEnvironmentVariable(GmSessionRunCoordinator.StopDiagnosticNonceVariable, Guid.NewGuid().ToString("N"));
@@ -35,7 +39,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
         Task<int>? running = null;
         GmMainOperationClient? pin = null;
         var exit = 1;
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(soak ? 140 : heldReady ? 40 : nested ? 30 : race || loss ? 20 : 25));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(soak ? 140 : heldReady ? 40 : steady ? 36 : nested ? 30 : race || loss ? 20 : 25));
         try
         {
             var expectedKind = "named-pipe-v1";
@@ -52,6 +56,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
             host.ConfigureNeutralWithTestFileHooks(launch,lateStatusCut==null?null:new FileSystemManagerHooks {
                 BeforeCanonicalMutationBoundaryAsync=lateStatusCut.ObserveAsync
             });
+            if(steady)host.BeforeStatusPublication=()=>{Interlocked.Increment(ref statusAttempts);return Task.CompletedTask;};
             var stoppingReadback = new TaskCompletionSource<GmSessionRunRecord>(TaskCreationOptions.RunContinuationsAsynchronously);
             if (race) host.ObserveMainMetadata = stage =>
             {
@@ -68,7 +73,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
             running = host.RunAsync();
 
             using var startupDeadline = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
-            startupDeadline.CancelAfter(TimeSpan.FromSeconds(5));
+            startupDeadline.CancelAfter(TimeSpan.FromSeconds(steady?10:5));
             while (status == null)
             {
                 startupDeadline.Token.ThrowIfCancellationRequested();
@@ -101,7 +106,53 @@ internal static partial class GmBridgeConsumerScenarioDriver
             if (endpoint.Kind != expectedKind) throw new IOException("Actual host transport disagrees with fresh socket capability.");
             if (!TransportEntryExists(endpoint.Address)) throw new IOException("Published transport entry is absent before use.");
             result["ActualEndpoint"] = endpoint;
-            if (heldReady)
+            if(steady)
+            {
+                // Measure only a genuinely ready original host, not a frozen
+                // or simulated state. First/last status reads and a count from
+                // the actual publisher are independent observations.
+                JsonObject? first=null;
+                using var readyDeadline=CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+                readyDeadline.CancelAfter(TimeSpan.FromSeconds(8));
+                async Task<JsonObject> ObserveReady(CancellationToken token)
+                {
+                    var raw=await files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json",token);
+                    var node=JsonNode.Parse(raw??throw new IOException("Actual status absent."));
+                    return node as JsonObject??throw new IOException("Actual status not an object.");
+                }
+                while(first==null)
+                {
+                    var candidate=await ObserveReady(readyDeadline.Token);
+                    if(candidate["ready"]?.GetValue<bool>()==true)first=candidate;
+                    else await Task.Delay(30,readyDeadline.Token);
+                }
+                var stamp=first["updatedAtUtc"]!.GetValue<string>();
+                var before=Volatile.Read(ref statusAttempts);
+                first.Remove("updatedAtUtc");
+                var stamps=new HashSet<string>{stamp};
+                var stable=true;
+                var clock=Stopwatch.StartNew();
+                for(var i=0;i<4;i++)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(2),deadline.Token);
+                    var last=await ObserveReady(deadline.Token);
+                    stamps.Add(last["updatedAtUtc"]!.GetValue<string>());
+                    last.Remove("updatedAtUtc");
+                    stable &= JsonNode.DeepEquals(first,last) &&
+                        GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!)==original && !running.IsCompleted;
+                }
+                var attempts=Volatile.Read(ref statusAttempts)-before;
+                result["SteadyStatusWindowSeconds"]=clock.Elapsed.TotalSeconds;
+                result["SteadyStatusActualWriteAttempts"]=attempts;
+                result["SteadyStatusTimestampCount"]=stamps.Count;
+                result["SteadyStatusSemanticOwnerUnchanged"]=stable;
+                // A bounded heartbeat must still refresh the status. The old
+                // per-250ms identical writes should not persist at this cadence.
+                steadyMatched=stable && attempts>=1 && attempts<=6 && stamps.Count>=2;
+                result["SteadyStatusCadenceMatched"]=steadyMatched;
+                await StopOriginalSoakAsync(status,original!,output);
+            }
+            else if (heldReady)
             {
                 if(endpoint.Kind!="linux-fifo-v1")throw new IOException("Held-ready control requires actual FIFO.");
                 var directory=new DirectoryInfo(AppContext.BaseDirectory);
@@ -213,8 +264,8 @@ internal static partial class GmBridgeConsumerScenarioDriver
             if (TransportEntryExists(endpoint.Address)) throw new IOException("Original transport entry survived actual host shutdown.");
             result["OriginalStoppedAndEndpointRemoved"] = true;
             }
-            result["Success"] = true;
-            exit = 0;
+            result["Success"] = !steady || steadyMatched;
+            exit = !steady || steadyMatched ? 0 : 1;
         }
         catch (Exception error) { result["Failure"] = error.ToString(); }
         finally

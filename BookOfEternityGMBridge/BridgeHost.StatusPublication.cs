@@ -17,6 +17,9 @@ internal sealed partial class BridgeHost
     private Task _statusPublisher = Task.CompletedTask;
     private bool _statusSealed = true;
     private bool _statusActuallyPublished;
+    private static readonly TimeSpan SteadyStatusHeartbeatInterval=TimeSpan.FromSeconds(2);
+    private byte[]? _lastQueuedStatusSemantic;
+    private long _lastQueuedStatusTick;
     private SemaphoreSlim? _statusSignal;
     private TaskCompletionSource _statusSettlement = SettledStatus();
     private static TaskCompletionSource SettledStatus()
@@ -32,6 +35,8 @@ internal sealed partial class BridgeHost
             if (!_statusPublisher.IsCompleted || _pendingStatus != null) throw new InvalidOperationException("Original status publication remains retained.");
             _statusSealed = false;
             _statusActuallyPublished = false;
+            _lastQueuedStatusSemantic = null;
+            _lastQueuedStatusTick = 0;
             _firstStatus = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _statusSettlement = new(TaskCreationOptions.RunContinuationsAsynchronously);
             var signal = new SemaphoreSlim(0, 1);
@@ -40,7 +45,7 @@ internal sealed partial class BridgeHost
         }
     }
 
-    private void QueueOriginalStatusPublication()
+    private void QueueOriginalStatusPublication(bool periodic=false)
     {
         lock (_sync)
         {
@@ -48,7 +53,18 @@ internal sealed partial class BridgeHost
             // Serialization freezes the complete nested collections under _sync.
             // The captured owner can never be redirected to a later epoch.
             if (_statusSealed || _mainRun is not { AdmissionClosed: false, IsUncertain: false } owner) return;
+            var now=System.Diagnostics.Stopwatch.GetTimestamp();
+            // Only unchanged periodic DATA may coalesce; explicit requests,
+            // first publication and changed semantic status are never delayed.
+            // This is not cached authority: owner checks and all actual
+            // publication/lease validation remain on their existing path.
+            var semantic=JsonSerializer.SerializeToUtf8Bytes(_status with {UpdatedAtUtc=string.Empty},JsonOpts);
+            if (periodic && _statusActuallyPublished && _lastQueuedStatusSemantic!=null &&
+                semantic.AsSpan().SequenceEqual(_lastQueuedStatusSemantic) &&
+                System.Diagnostics.Stopwatch.GetElapsedTime(_lastQueuedStatusTick,now)<SteadyStatusHeartbeatInterval)
+                return;
             _pendingStatus = new(owner, JsonSerializer.SerializeToUtf8Bytes(_status, JsonOpts));
+            _lastQueuedStatusSemantic=semantic;_lastQueuedStatusTick=now;
             if (_statusSignal!.CurrentCount == 0) _statusSignal.Release();
         }
     }
