@@ -1195,3 +1195,40 @@ EnsurePhysicalCanonicalWriteLease refusal in StateManager.RefreshGameStateAsync.
 The fixture now creates StateManager from the loader's own manager before
 calling real Load. No production relaxation or skipped postcommit assertion.
 Corrected direct current assembly proof: all four independently held cases returned Committed, blocked=false, followup=false, plan1/member9/commit1, saved bytes and no active journal, elapsed 6.199–6.282s. Official corrected fixture rerun remains required.
+
+
+### WIP: after-Ready original PowerShell command sharing, 2026-12-23
+Cumulative dd21 actual official: mutation/replacement 27/27, remaining
+ordinary read/journal/protected/Save 19/19, old consumer set 26/27 (one
+stale source-only assertion searched for generic lifecycle acquisition
+rather than actual replacement lifecycle). Original 9/9 browser and
+ready cases and partial native status remain as recorded. No hosted CI.
+
+Two distinct real-process REDs against the exact dd21 compiled helper and
+matching PowerShell source: original Ready, one append seq1, actual
+exclusive target or canonical-write.lock held 13 seconds. Original bytes
+unchanged while held. The original append ultimately produced exactly
+first/second once, but PowerShell returned reply-unavailable/lost with
+sequence 1 and process exit1, not confirmed close. Native guardian
+reported ECHILD, no emergency/failure/deadline in each. Target 19.769s,
+canonical 16.218s. Extending a blanket request timeout does not fix this.
+
+Negotiate command-sharing-wait only for ordinary write/append/delete/
+directory, on the original observed constructor wait. Exact original
+sequence and action, no grant, no reconnect/resend. Original acquisition,
+before-image and journal compare retain the same owner. The same pending
+stdin reader observes EOF or a prematurely queued command, not a second
+reader; genuine quiet remains a separate 10-second failure. No cache or
+authority reuse; existing exact read and journal validation remain fresh,
+and progress emission is throttled at one second per command. No broad
+daemon/worker/remote scope change. Tests require two real PowerShell runs
+beyond old quiet budget and original helper EOF before mutation.
+Independent SOURCE review found a late retry hazard and release/EOF race.
+Abort now uses nonretryable InvalidDataException; pulse-transport failure
+also marks the original receiver abandoned before any final reply. Recheck
+the pending input on successful acquisition/open and existing exact journal
+comparison after a wait. The fourth test forces actual late sharing,
+releases the holder at typed abort so rollback can succeed and asserts no
+second intent or member. Repeat source review accepted the corrected wait/abort boundaries. Two
+real-process fixture seeds explicitly use bytes rather than BOM-adding
+text API. Compile and execution are pending at WIP.

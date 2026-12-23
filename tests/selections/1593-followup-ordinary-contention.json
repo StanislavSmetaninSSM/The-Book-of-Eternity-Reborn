@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "selections": [
     {
+      "category": "gm-original-command-sharing-progress",
+      "reason": "Two actual dd21 PowerShell post-Ready original append commands lose response at 10 seconds while target or canonical lock is physically held for 13 seconds.",
+      "contracts": [
+        "Exact original seq/action progress only from real constructor wait, one append and close after release, original caller EOF before effect does not apply."
+      ]
+    },
+    {
       "category": "gm-public-byte-cas-sharing-wait",
       "reason": "Three actual physical sharing failures in public byte compare/exchange before exact expected-image comparison.",
       "contracts": [
@@ -55,6 +62,13 @@
       "reason": "Re-run the exact v3 original hold with corrected loader-owned StateManager fixture.",
       "contracts": [
         "One original committed replacement, exact saved bytes and successful loader-owned refresh; foreign source refusal unchanged."
+      ]
+    },
+    {
+      "category": "portable-session-replacement-consumers",
+      "reason": "Existing documentation/source assertion named obsolete lifecycle acquisition; verify original replacement lifecycle rather than generic acquisition and preserve unaffected consumers.",
+      "contracts": [
+        "Exact validated lifecycle then replacement write, no generation/authority relaxation."
       ]
     }
   ]

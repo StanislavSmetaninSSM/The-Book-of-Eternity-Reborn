@@ -418,6 +418,10 @@ public partial class FileSystemManager
         internal FileSystemManager Owner { get; }
         internal CanonicalWritePurpose Purpose { get; }
         internal GmWorkerCanonicalPurpose? WorkerPurpose { get; set; }
+        // Only the original negotiated participating command installs this
+        // observer on its newly acquired ordinary mutation lease.
+        internal Func<Task>? OriginalCommandSharingWait { get; set; }
+        internal Action? ValidateOriginalCommandWait { get; set; }
         internal IDisposable? WorkerRootPin { get; set; }
         internal RetiredWorkerRemoteAdmission? RetiredWorkerAdmission { get; set; }
         internal object? ExternalPublicationContext { get; set; }
@@ -4730,7 +4734,8 @@ public partial class FileSystemManager
     internal Task<CanonicalWriteLease> AcquireCanonicalWriteLeaseAsync(
         CanonicalWritePurpose purpose = CanonicalWritePurpose.SessionMutation,
         CancellationToken cancellationToken = default,
-        GmWorkerCanonicalPurpose? workerPurpose = null)
+        GmWorkerCanonicalPurpose? workerPurpose = null,
+        Func<Task>? onOriginalCommandSharing=null,Action? validateOriginalCommandWait=null)
     {
         if (purpose == CanonicalWritePurpose.SessionReplacement)
         {
@@ -4741,7 +4746,8 @@ public partial class FileSystemManager
         return AcquireCanonicalWriteLeaseWithAmbientAsync(
             purpose,
             cancellationToken, workerPurpose,
-            waitForIndependentOrdinarySharing:purpose==CanonicalWritePurpose.SessionMutation&&workerPurpose==null);
+            waitForIndependentOrdinarySharing:purpose==CanonicalWritePurpose.SessionMutation&&workerPurpose==null,
+            onOriginalCommandSharing:onOriginalCommandSharing,validateOriginalCommandWait:validateOriginalCommandWait);
     }
 
     internal Task<CanonicalWriteLease> AcquireSessionReplacementWriteLeaseAsync(
@@ -4805,7 +4811,7 @@ public partial class FileSystemManager
             CanonicalWritePurpose purpose,
             CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose = null, ValidationReadReservation? worldIssuance = null, object? acquisitionOccurrence = null, bool tryPhysicalLockOnce = false,
             Func<Task>? onBoundLaunchSharing = null,bool deferBusyDiagnosticMainRecord = false,Action? validateReplacementLifecycle=null,
-            bool waitForIndependentOrdinarySharing=false)
+            bool waitForIndependentOrdinarySharing=false,Func<Task>? onOriginalCommandSharing=null,Action? validateOriginalCommandWait=null)
     {
         // Select before installing the new frame. Inherited physical owners may
         // be waiting for this caller; retain their existing bounded semantics.
@@ -4832,9 +4838,11 @@ public partial class FileSystemManager
                     }
                     catch(GmSessionRunPersistence.MainRecordOpenBusy)
                     {
+                        if(onOriginalCommandSharing!=null)await onOriginalCommandSharing();
                         await Task.Delay(TransientFileAccessRetryDelay,cancellationToken);
                     }
                 }
+                if(onOriginalCommandSharing!=null)await onOriginalCommandSharing();
                 if(_hooks?.CanonicalWriteLockContendedAsync!=null)
                     await InvokeRecoveryValidationCallbackAsync(_hooks.CanonicalWriteLockContendedAsync);
             };
@@ -4845,14 +4853,14 @@ public partial class FileSystemManager
         return CompleteCanonicalWriteLeaseAcquisitionAsync(
             registration,
             purpose,
-            cancellationToken, workerPurpose, mainAdmission, acquisitionOccurrence ?? new object(), tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord,validateReplacementLifecycle,ordinaryWait);
+            cancellationToken, workerPurpose, mainAdmission, acquisitionOccurrence ?? new object(), tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord,validateReplacementLifecycle,ordinaryWait,validateOriginalCommandWait);
     }
 
     private async Task<CanonicalWriteLease>
         CompleteCanonicalWriteLeaseAcquisitionAsync(
             AmbientCanonicalLeaseRegistration registration,
             CanonicalWritePurpose purpose,
-        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, MainAdmission mainAdmission, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord,Action? validateReplacementLifecycle,bool ordinaryWait)
+        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, MainAdmission mainAdmission, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord,Action? validateReplacementLifecycle,bool ordinaryWait,Action? validateOriginalCommandWait)
     {
         try
         {
@@ -4865,7 +4873,7 @@ public partial class FileSystemManager
                 purpose,
                 cancellationToken,workerPurpose,acquisitionOccurrence,tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord,validateReplacementLifecycle,
                 ordinaryWait&&!mainAdmission.WasRemote&&mainAdmission.ActiveGeneration==null&&CanonicalRootAuthorityIdentity.WorkerContext==null&&
-                !HasBrowserOriginalOperation&&!SessionOperationContext.TryGetExpectedGeneration(_basePath,out _));
+                !HasBrowserOriginalOperation&&!SessionOperationContext.TryGetExpectedGeneration(_basePath,out _),validateOriginalCommandWait);
             writeLease.MainAdmission=mainAdmission;
             registration.Activate();
             writeLease.AmbientRegistration = registration;
@@ -4897,7 +4905,7 @@ public partial class FileSystemManager
     /// </returns>
     private async Task<CanonicalWriteLease> AcquireCanonicalWriteLeaseCoreAsync(
         CanonicalWritePurpose purpose,
-        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord,Action? validateReplacementLifecycle,bool waitForColdOrdinarySharing)
+        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord,Action? validateReplacementLifecycle,bool waitForColdOrdinarySharing,Action? validateOriginalCommandWait)
     {
         EnsureCanonicalSessionRootIsNotReparsePoint();
         var lockPath = CanonicalWriteLockPath;
@@ -4965,6 +4973,7 @@ public partial class FileSystemManager
                 // Still the exact original lifecycle before any canonical
                 // recovery or replacement authority is admitted.
                 validateReplacementLifecycle?.Invoke();
+                validateOriginalCommandWait?.Invoke();
             }
             catch
             {

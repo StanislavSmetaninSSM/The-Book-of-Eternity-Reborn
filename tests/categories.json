@@ -2,6 +2,35 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-original-command-sharing-progress",
+      "responsibility": "#1593 exact original participating ordinary command waits for actual target or canonical lock after Ready beyond the PowerShell 10-second quiet interval; EOF retains original before-image.",
+      "excludes": "No generic idle keepalive, daemon exchange/worker/browser widening, new authority, replay, or Windows native qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Launcher/gm_main_operation.ps1",
+        "BookOfEternityClient/Services/GmRuntime/GmMainParticipatingControl.cs",
+        "BookOfEternityClient/Services/GmRuntime/GmMainOperationProtocol.cs",
+        "BookOfEternityClient/Core/FileSystemManager.TrustedLocalStorage.cs",
+        "BookOfEternityClient/Core/TrustedLocalFileImage.cs",
+        "BookOfEternityClient.Tests/GmOriginalCommandSharingProgressTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOriginalCommandSharingProgressTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-ordinary-consumer-before-image-sharing",
       "responsibility": "#1593 actual ordinary Clear, directory tree removal and backup create/restore/cleanup wait original held exact before-image; one original publication and exact before/after scope.",
       "excludes": "Browser/worker paths, source guard after capture, late namespace/rename/delete sharing, native Windows execution.",

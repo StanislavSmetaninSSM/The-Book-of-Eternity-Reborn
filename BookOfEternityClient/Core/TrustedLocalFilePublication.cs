@@ -772,7 +772,12 @@ internal sealed partial class TrustedLocalFilePublication
     // existing one-shot comparison until that route is independently qualified.
     private bool Matches(string path,TrustedLocalFileImage image)=>image.MatchesFile(_scope,path);
     private bool Matches(FileSystemManager.CanonicalWriteLease lease,string path,TrustedLocalFileImage image) =>
-        image.MatchesFile(_scope,path,()=>_files.EnsureCanonicalWriteLeaseActive(lease));
+        image.MatchesFile(_scope,path,()=>{
+            _files.EnsureCanonicalWriteLeaseActive(lease);
+            lease.ValidateOriginalCommandWait?.Invoke();
+        },
+            lease.OriginalCommandSharingWait is { } observe
+                ? ()=>observe().GetAwaiter().GetResult() : null);
     private static string ScratchPath(Journal journal, int index, bool rollback) => Path.Combine(
         Path.GetDirectoryName(journal.Members[index].Path)!, $".boe-local-{journal.TransactionId}-{index}.{(rollback ? "undo" : "stage")}");
     private static IEnumerable<string> ScratchPaths(Journal journal) => Enumerable.Range(0, journal.Members.Length)

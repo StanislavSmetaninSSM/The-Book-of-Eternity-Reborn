@@ -735,10 +735,13 @@ public sealed class GmWorkerBridgeDocumentationTests
         var clearWrapperOffset = fileSystemManager.IndexOf(
             "public async Task ClearGameStateAsync()",
             StringComparison.Ordinal);
+        Assert.True(clearWrapperOffset>=0,"Missing public clear wrapper.");
         var lifecycleLeaseOffset = fileSystemManager.IndexOf(
-            "AcquireSessionLifecycleLeaseAsync",
+            "AcquireReplacementLifecycleLeaseAsync",
             clearWrapperOffset,
             StringComparison.Ordinal);
+        Assert.True(clearWrapperOffset>=0 && lifecycleLeaseOffset>clearWrapperOffset,
+            "The public clear wrapper must use the original replacement lifecycle acquisition.");
         var clearOverloadOffset = fileSystemManager.IndexOf(
             "internal async Task<string> ClearGameStateAsync(SessionLifecycleLease lifecycleLease)",
             lifecycleLeaseOffset,

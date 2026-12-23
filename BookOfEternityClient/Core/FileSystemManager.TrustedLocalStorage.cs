@@ -407,6 +407,7 @@ public partial class FileSystemManager
                         _cleanupProofReadContext.Value = previous;
                     }
                 }
+                lease.ValidateOriginalCommandWait?.Invoke();
                 TrustedLocalPublicationOutcome outcome;
                 using (MeasureOperation("LocalPublication.Attempt.PublishWithOutcome"))
                 using (EnterOperationTimingContext())
@@ -485,7 +486,11 @@ public partial class FileSystemManager
         for (var attempt = 0; ; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if(waitedForOriginalSharing)VerifyCurrentSessionOperation(lease);
+            if(waitedForOriginalSharing)
+            {
+                VerifyCurrentSessionOperation(lease);
+                lease.ValidateOriginalCommandWait?.Invoke();
+            }
             var path = scope.ValidateFile(expectedPath);
             if (!File.Exists(path))
             {
@@ -519,17 +524,20 @@ public partial class FileSystemManager
                 // No before-image, mutation plan, journal or append was issued.
                 waitedForOriginalSharing=true;
                 observation?.Fault(statusBusy.SourceException);
+                if(lease.OriginalCommandSharingWait!=null)await lease.OriginalCommandSharingWait();
                 await Task.Delay(TransientFileAccessRetryDelay,cancellationToken);
                 attempt--; // Exact sharing does not consume other failure budget.
                 continue;
             }
             if (stream == null)
             {
+                if(waitedForOriginalSharing)lease.ValidateOriginalCommandWait?.Invoke();
                 if(waitForOrdinaryMutationSharing)VerifyCurrentSessionOperation(lease);
                 observation?.Snapshot(null);return null;
             }
             await using (stream)
             {
+                if(waitedForOriginalSharing)lease.ValidateOriginalCommandWait?.Invoke();
                 if (_hooks?.AfterCanonicalReadInitialValidationAsync != null)
                     await _hooks.AfterCanonicalReadInitialValidationAsync(relativePath);
                 ObserveCanonicalRead(relativePath, observation);

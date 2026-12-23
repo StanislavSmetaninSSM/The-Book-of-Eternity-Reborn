@@ -47,11 +47,11 @@ internal sealed record TrustedLocalFileImage
         CopyTo(Stream.Null);
     }
 
-    internal bool MatchesFile(TrustedLocalFileScope scope,string path,Action? validateOriginalWaitScope=null) =>
-        MatchesExactFile(scope,path,Exists,Length,Sha256,validateOriginalWaitScope);
+    internal bool MatchesFile(TrustedLocalFileScope scope,string path,Action? validateOriginalWaitScope=null,Action? onOriginalSharingWait=null) =>
+        MatchesExactFile(scope,path,Exists,Length,Sha256,validateOriginalWaitScope,onOriginalSharingWait);
 
     internal static bool MatchesExactFile(TrustedLocalFileScope scope,string path,bool expectedExists,long expectedLength,
-        string? expectedSha256,Action? validateOriginalWaitScope=null)
+        string? expectedSha256,Action? validateOriginalWaitScope=null,Action? onOriginalSharingWait=null)
     {
         // This optional wait is owned by the exact current journal operation.
         // Only the final FileStream constructor can defer; no hash, image
@@ -76,6 +76,7 @@ internal sealed record TrustedLocalFileImage
             {
                 waited=true;
                 validateOriginalWaitScope();
+                onOriginalSharingWait?.Invoke();
                 Thread.Sleep(TimeSpan.FromMilliseconds(50));
                 continue;
             }

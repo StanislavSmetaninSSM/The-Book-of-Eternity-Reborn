@@ -77,6 +77,20 @@ internal sealed class MainOperationReader(Stream stream)
         };
     }
 
+    // A single negotiated helper command, not background keepalive: only an
+    // observed exact constructor-sharing wait can invoke this callback.
+    internal static Func<Task> CreateCommandSharingWaitPulse(Stream output,long sequence,string action)
+    {
+        long last=0;
+        return async ()=>{
+            var now=System.Diagnostics.Stopwatch.GetTimestamp();
+            if(last!=0 && System.Diagnostics.Stopwatch.GetElapsedTime(last,now)<TimeSpan.FromSeconds(1))return;
+            last=now;
+            using var transport=new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await WriteAsync(output,new {state="command-sharing-wait",sequence,action},transport.Token);
+        };
+    }
+
     // A progress frame renews only the quiet interval for this original
     // peer. It is neither a grant nor a publication/stop receipt.
     internal static Func<Task> CreateBridgeWaitPulse(Stream output,string operationId,CancellationToken peerToken,string? phase=null)

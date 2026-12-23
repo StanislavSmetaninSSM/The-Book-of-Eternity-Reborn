@@ -18,6 +18,7 @@ internal static partial class GmMainParticipatingControl
         public string? Bytes { get; set; }
         public string? Transfer { get; set; }
         public bool DigestProgress { get; set; }
+        public bool ContentionProgress { get; set; }
         public long Length { get; set; }
         public long Offset { get; set; }
         public string? Hash { get; set; }
@@ -145,6 +146,7 @@ internal static partial class GmMainParticipatingControl
                     }
                     var result = new CommandResult();
                     var blockedByPriorUncertainty = publicationUncertain;
+                    var invalidPendingCommand=false;
                     if (!blockedByPriorUncertainty)
                     {
                         try {
@@ -152,13 +154,43 @@ internal static partial class GmMainParticipatingControl
                                 result.Fields=await daemon.HandleAsync(files,command,result);
                             else {
                                 if(daemon.HasPending)throw new InvalidDataException("A daemon exchange is incomplete.");
-                                await MutateAsync(files, command, result);
+                                Func<Task>? observe=null;
+                                Action? validateWait=null;
+                                if(command.ContentionProgress && command.Action is "write" or "append" or "delete" or "directory")
+                                {
+                                    var pulse=MainOperationReader.CreateCommandSharingWaitPulse(output,sequence,command.Action);
+                                    validateWait=()=>{
+                                        if(pendingBeforeReady?.IsCompleted!=true)return;
+                                        invalidPendingCommand=true;
+                                        // A transport/peer abort is NOT an ordinary transient file
+                                        // IOException eligible for a new publication attempt.
+                                        throw new InvalidDataException("Participating caller ended or pipelined before original command settled.");
+                                    };
+                                    observe=async()=>{
+                                        // One original reader across this command and the next loop.
+                                        pendingBeforeReady ??= reader.ReadAsync<Command>(originalReaderLifetime.Token,FrameLimit);
+                                        validateWait();
+                                        try { await pulse(); }
+                                        catch(Exception error) when(error is IOException or OperationCanceledException or ObjectDisposedException)
+                                        {
+                                            invalidPendingCommand=true;
+                                            throw new InvalidDataException("Original command progress transport failed.",error);
+                                        }
+                                        validateWait();
+                                    };
+                                }
+                                await MutateAsync(files, command, result,observe,validateWait);
                             }
                         }
                         catch (Exception failure) { result.Failure = failure;
                             MainOperationFailureDiagnostic.Report(diagnosticNonce,"command",null,failure,projection:originalProjection,sequence:sequence,action:command.Action,owner:originalProjection?.Identity);
                         }
                         publicationUncertain = result.Publication?.Disposition == TrustedLocalPublicationDisposition.Uncertain;
+                    }
+                    if(invalidPendingCommand)
+                    {
+                        if(publicationUncertain)outcome=MainOperationOutcome.Uncertain;
+                        throw new IOException("Original caller left its command or sent an early second command.",result.Failure);
                     }
                     // Capture belongs to this command, not the whole body. A valid
                     // uncertain reply retains this connection for its original close.
@@ -236,7 +268,7 @@ internal static partial class GmMainParticipatingControl
         internal Dictionary<string,object?>? Fields;
     }
 
-    private static async Task MutateAsync(FileSystemManager files, Command command, CommandResult result)
+    private static async Task MutateAsync(FileSystemManager files, Command command, CommandResult result,Func<Task>? onOriginalSharing=null,Action? validateOriginalWait=null)
     {
         var path = NormalizeControlPath(command.Path);
         if (command.Action == "write-active-daemon-status")
@@ -246,7 +278,10 @@ internal static partial class GmMainParticipatingControl
             await PublishActiveDaemonDiagnosticAsync(files, command, result);
             return;
         }
-        await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
+        await using var lease = await files.AcquireCanonicalWriteLeaseAsync(onOriginalCommandSharing:onOriginalSharing,validateOriginalCommandWait:validateOriginalWait);
+        lease.OriginalCommandSharingWait=onOriginalSharing;
+        lease.ValidateOriginalCommandWait=validateOriginalWait;
+        validateOriginalWait?.Invoke();
         files.EnsureWorkerGeneralMutationAllowed(lease);
         switch (command.Action)
         {

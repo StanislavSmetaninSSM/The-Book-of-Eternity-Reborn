@@ -220,6 +220,9 @@ function Send-GmOperationCommand {
     try { $Context.lastAction=$Command.action } catch { }
     $nextSequence = $Context.sequence + 1
     $Command.sequence = $nextSequence
+    # Only ordinary original mutations negotiate evidence-based wait progress.
+    $allowSharingProgress = $Command.action -cin @('write','append','delete','directory')
+    if($allowSharingProgress){$Command.contentionProgress=$true}
     $frame = $Command | ConvertTo-Json -Depth 8 -Compress
     if ([Text.Encoding]::UTF8.GetByteCount($frame) -gt 4194304) { throw 'Participating control frame exceeds its bound.' }
     try {
@@ -230,6 +233,15 @@ function Send-GmOperationCommand {
         do {
             $reply = Read-GmOperationReply $Context
             if ($reply.sequence -ne $Context.sequence) { throw 'Original operation response identity mismatch.' }
+            if($reply.state -ceq 'command-sharing-wait') {
+                if(!$allowSharingProgress -or @($reply.PSObject.Properties).Count -ne 3 -or
+                    ($reply.sequence -isnot [int] -and $reply.sequence -isnot [long]) -or
+                    $reply.action -isnot [string] -or $reply.action -cne $Command.action) {
+                    throw 'Invalid original command sharing progress.'
+                }
+                $progress=$true
+                continue
+            }
             $progress = $null -ne $reply.PSObject.Properties['digestBytes']
             if ($progress) {
                 if (!$allowDigestProgress -or
