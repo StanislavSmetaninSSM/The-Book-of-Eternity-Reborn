@@ -295,7 +295,7 @@ internal sealed partial class GmSessionRunCoordinator
             var identity=new GmSessionRunIdentity(_files.BasePath,Guid.NewGuid().ToString("N"),generation,
                 _record==null?1:checked(_record.Identity.Epoch+1),_backend,Guid.NewGuid().ToString("N"),boot);
             var next=new GmSessionRunRecord(1,identity,GmSessionRunDisposition.Prepared,null);
-            if(allowPreparedCasWait && !TryPublishPrepared(next))deferredPrepared=next;
+            if(allowPreparedCasWait && !TryPublishOriginalLaunchTransition(next))deferredPrepared=next;
             else
             {
                 if(!allowPreparedCasWait)Publish(next);
@@ -336,43 +336,82 @@ internal sealed partial class GmSessionRunCoordinator
                             TrustedLocalGeneration.Existing(deferredPrepared.Identity.GenerationId))
                             throw GmSessionRunPersistence.Invalid();
                         RequireProductionWorkerConjunction();
-                        published=TryPublishPrepared(deferredPrepared);
+                        published=TryPublishOriginalLaunchTransition(deferredPrepared);
                         if(published)BindStopDiagnosticIdentity(deferredPrepared.Identity);
                     }
                     if(published)break;
                 }
             }
-            var prepared=await prepare(Identity.RunId);
+            var frozenPrepared=_record??throw GmSessionRunPersistence.Invalid();
+            var frozenPreparedBefore=_acknowledged?.ToArray()??throw GmSessionRunPersistence.Invalid();
+            if(frozenPrepared.Disposition!=GmSessionRunDisposition.Prepared || _planned!=null || _persistence.HasDebt)
+                throw GmSessionRunPersistence.Invalid();
+            var prepared=await prepare(frozenPrepared.Identity.RunId);
             _terminal=prepared.Session;
-            void RequireOriginalPreparedTerminal()
+            void RequireExactHeldTerminal()
             {
-                if(!ReferenceEquals(_terminal,prepared.Session) || _terminal.Identity.RunId!=Identity.RunId ||
+                _guard.Validate();
+                lock(_sync)
+                    if(_retired || _closed || _uncertain || _released)throw GmSessionRunPersistence.Invalid();
+                if(!ReferenceEquals(_terminal,prepared.Session) || _terminal.Identity.RunId!=frozenPrepared.Identity.RunId ||
                     !(_backend==GmSessionRunBackend.WindowsJob ? _terminal.Identity.Backend=="windows-job"
                         : _terminal.Identity.Backend is "native-lineage" or "systemd-user") ||
                     _terminal.AuthorityLost.IsCompleted || _terminal.RootExited.IsCompleted)throw GmSessionRunPersistence.Invalid();
-            }
-            using(Enter(true))await using(var lease=await (onBoundLaunchSharing==null?_files.AcquireMainMetadataLeaseAsync():
-                _files.AcquireBoundLaunchWriteLeaseAsync(CanonicalWritePurpose.MainMetadata,async()=>
-                {
-                    // A released physical lock cannot revive an original
-                    // held process that exited or lost native authority.
-                    RequireOriginalPreparedTerminal();
-                    if(prepared.OriginalNative!=null)await prepared.OriginalNative.RenewVerifiedTerminalHoldAsync(token);
-                    RequireOriginalPreparedTerminal();
-                    await onBoundLaunchSharing();
-                },token)))
-            {
-                RequireOriginalPreparedTerminal();
                 prepared.OriginalNative?.RequireOriginalHeldTerminal();
-                RequireOriginalLaunchGeneration(lease);
-                RequireProductionWorkerConjunction();
-                Publish(GmSessionRunTransitions.MarkRunning(_record!,Identity));
-                RequireOriginalLaunchGeneration(lease);
-                RequireProductionWorkerConjunction();
+            }
+            void RequireOriginalPreparedTransition()
+            {
+                RequireExactHeldTerminal();
+                if(!ReferenceEquals(_record,frozenPrepared) || _planned!=null || _persistence.HasDebt ||
+                    _acknowledged==null || !_acknowledged.AsSpan().SequenceEqual(frozenPreparedBefore))
+                    throw GmSessionRunPersistence.Invalid();
+            }
+            async Task RenewOriginalPreparedHoldAsync()
+            {
+                token.ThrowIfCancellationRequested();
+                // A released physical lock cannot revive an original
+                // held process that exited or lost native authority.
+                RequireOriginalPreparedTransition();
+                if(prepared.OriginalNative!=null)await prepared.OriginalNative.RenewVerifiedTerminalHoldAsync(token);
+                RequireOriginalPreparedTransition();
+                await onBoundLaunchSharing!();
+            }
+
+            var nextRunning=GmSessionRunTransitions.MarkRunning(frozenPrepared,frozenPrepared.Identity);
+            while(true)
+            {
+                bool published;
+                using(Enter(true))await using(var lease=await (onBoundLaunchSharing==null?_files.AcquireMainMetadataLeaseAsync():
+                    _files.AcquireBoundLaunchWriteLeaseAsync(CanonicalWritePurpose.MainMetadata,RenewOriginalPreparedHoldAsync,token)))
+                {
+                    RequireOriginalPreparedTransition();
+                    RequireOriginalLaunchGeneration(lease);
+                    RequireProductionWorkerConjunction();
+                    RequireOriginalPreparedTransition();
+                    if(onBoundLaunchSharing==null){Publish(nextRunning);published=true;}
+                    else published=TryPublishOriginalLaunchTransition(nextRunning);
+                    if(published)
+                    {
+                        RequireOriginalLaunchGeneration(lease);
+                        RequireProductionWorkerConjunction();
+                    }
+                }
+                if(published)break;
+
+                // This exact first CAS did not create a plan or write anything.
+                // Release both physical scopes before waiting. The live prepared
+                // terminal and original Main guard are retained, not recreated.
+                await ReleaseLaunchLifecycleAsync();
+                await RenewOriginalPreparedHoldAsync();
+                await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,token);
+                using(Enter(true))
+                    launchLifecycle=await _files.AcquireBoundLaunchLifecycleLeaseAsync(RenewOriginalPreparedHoldAsync,token);
             }
             // No canonical/transition lock spans release. The original held adapter
             // checks pidfd/liveness and consumes its one release even if ACK is lost.
             RequireProductionWorkerConjunction();
+            RequireExactHeldTerminal();
+            if(!ReferenceEquals(_record,nextRunning) || _planned!=null || _persistence.HasDebt)throw GmSessionRunPersistence.Invalid();
             await prepared.ReleaseAsync(token);lock(_sync)_released=true;return _terminal;
         }
         finally{await ReleaseLaunchLifecycleAsync();}
@@ -408,10 +447,10 @@ internal sealed partial class GmSessionRunCoordinator
         if(_planned!=null)throw GmSessionRunPersistence.Invalid();_planned=next;
         _persistence.Publish(_acknowledged,next);Acknowledge();
     }
-    private bool TryPublishPrepared(GmSessionRunRecord next)
+    private bool TryPublishOriginalLaunchTransition(GmSessionRunRecord next)
     {
         if(_planned!=null || _persistence.HasDebt)throw GmSessionRunPersistence.Invalid();
-        if(!_persistence.TryPublishPrepared(_acknowledged,next,()=>_planned=next))return false;
+        if(!_persistence.TryPublishOriginalLaunchTransition(_acknowledged,next,()=>_planned=next))return false;
         Acknowledge();return true;
     }
     private void Acknowledge(){_record=_planned??throw GmSessionRunPersistence.Invalid();_acknowledged=GmSessionRunRecordCodec.Encode(_record);_planned=null;}

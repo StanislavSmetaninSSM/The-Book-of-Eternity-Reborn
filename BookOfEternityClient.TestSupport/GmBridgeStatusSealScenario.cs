@@ -15,8 +15,10 @@ internal static partial class GmBridgeStatusSealScenario
     {
         var cancelling = mode == "terminal-main-status-initial-cancelled";
         var coldPrepared = mode == "terminal-main-status-initial-prepared";
+        var runningCas = mode == "terminal-main-running-cas-contention";
+        var nativeHeld = coldPrepared || runningCas;
         var beforePreparedCas = mode == "terminal-main-prepared-cas-contention";
-        var initial = mode == "terminal-main-status-initial-contention" || cancelling || coldPrepared || beforePreparedCas;
+        var initial = mode == "terminal-main-status-initial-contention" || cancelling || nativeHeld || beforePreparedCas;
         var evidence = new Dictionary<string, object?> { ["Mode"] = mode };
         var priorNonce = Environment.GetEnvironmentVariable(GmSessionRunCoordinator.StopDiagnosticNonceVariable);
         var nonce = Guid.NewGuid().ToString("N");
@@ -75,13 +77,23 @@ internal static partial class GmBridgeStatusSealScenario
                     preparedPid=pid;
                 };
             }
-            else if(coldPrepared)
+            else if(nativeHeld)
             {
                 host.ObserveMainHeldRoot=pid=>
                 {
                     if(Interlocked.Increment(ref nativeStarts)!=1)throw new IOException("Cold start created a second native process.");
                     preparedPid=pid;
-                    held=new FileStream(files.CanonicalWriteLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                    var holdPath=runningCas?mainPath:files.CanonicalWriteLockPath;
+                    held=new FileStream(holdPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                    if(runningCas)
+                    {
+                        try
+                        {
+                            using var probe=new FileStream(mainPath,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+                            throw new InvalidOperationException("Exact Running CAS constructor did not contend.");
+                        }
+                        catch(IOException error)when(FileSystemManager.IsSupportedConstructorSharingFailure(error)){ }
+                    }
                     entered.TrySetResult();
                 };
             }
@@ -169,7 +181,29 @@ internal static partial class GmBridgeStatusSealScenario
             }
             else if (initial)
             {
-                original = GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!);
+                byte[]? runningBefore=null;
+                if(runningCas)
+                {
+                    held!.Position=0;runningBefore=new byte[checked((int)held.Length)];held.ReadExactly(runningBefore);
+                    original=GmSessionRunRecordCodec.Decode(runningBefore);
+                    // Actual initial Running CAS wait must relinquish both scopes
+                    // while the original native child remains held and renewed.
+                    while(true)
+                    {
+                        deadline.Token.ThrowIfCancellationRequested();
+                        if(running.IsCompleted)throw new IOException("Original host ended before Running CAS wait.");
+                        try
+                        {
+                            using var lifecycle=new FileStream(files.SessionLifecycleLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                            using var canonical=new FileStream(files.CanonicalWriteLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                            break;
+                        }
+                        catch(IOException error)when(FileSystemManager.IsSupportedConstructorSharingFailure(error))
+                        {await Task.Delay(10,deadline.Token);}
+                    }
+                    evidence["PhysicalScopesReleasedWhileRunningCasWait"]=true;
+                }
+                else original = GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!);
                 evidence["Original"] = original.Identity;
                 proceed.TrySetResult();
                 if (cancelling)
@@ -192,15 +226,24 @@ internal static partial class GmBridgeStatusSealScenario
                 }
                 else
                 {
-                    using var heldRoot=coldPrepared?Process.GetProcessById(preparedPid):null;
+                    using var heldRoot=nativeHeld?Process.GetProcessById(preparedPid):null;
                     // Distinguish the native five-second held gate from the
                     // separate former 200-attempt first-status lock budget.
-                    await Task.Delay(TimeSpan.FromSeconds(coldPrepared?7:11), deadline.Token);
+                    await Task.Delay(TimeSpan.FromSeconds(nativeHeld?7:11), deadline.Token);
                     if (running.IsCompleted || File.Exists(statusPath))
                         throw new IOException("Initial publication completed or host exited before the held lock was released.");
-                    if(coldPrepared)
+                    if(nativeHeld)
                     {
-                        var still=GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!);
+                        GmSessionRunRecord still;
+                        if(runningCas)
+                        {
+                            held!.Position=0;var unchanged=new byte[runningBefore!.Length];held.ReadExactly(unchanged);
+                            if(!unchanged.AsSpan().SequenceEqual(runningBefore) || held.ReadByte()!=-1 ||
+                                Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(mainPath)!).Count()!=1)
+                                throw new IOException("Running CAS waiting changed the exact Prepared bytes or staged a write.");
+                            still=GmSessionRunRecordCodec.Decode(unchanged);
+                        }
+                        else still=GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!);
                         if(original.Disposition!=GmSessionRunDisposition.Prepared || still!=original ||
                             heldRoot!.HasExited || nativeStarts!=1)
                             throw new IOException("Cold native Prepared did not retain the original live unreleased child.");
@@ -221,7 +264,7 @@ internal static partial class GmBridgeStatusSealScenario
                     var publishedOwner = GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!);
                     if (publishedOwner.Identity != original.Identity || publishedOwner.Disposition != GmSessionRunDisposition.Running)
                         throw new IOException("First publication rebound the owner.");
-                    if(coldPrepared)
+                    if(nativeHeld)
                     {
                         using var published=JsonDocument.Parse(status);
                         if(heldRoot!.HasExited || nativeStarts!=1 || published.RootElement.GetProperty("shellPid").GetInt32()!=preparedPid)

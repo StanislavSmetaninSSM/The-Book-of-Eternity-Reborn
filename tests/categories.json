@@ -511,6 +511,17 @@
       "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.ReadyCancellationCoordinationTests.OriginalReadinessCancellationRetainsCallerFailureAndExactReceipt"]}]
     },
     {
+      "id": "gm-main-running-cas-contention",
+      "responsibility": "#1593 genuine held Prepared→Running initial CAS: exact current record contention, release both scopes, renew original live held native PID past watchdog and release same next Running owner exactly once.",
+      "excludes": "No stage/rename/readback debt retry, stop/settled publication, live GM/game/saves or native Windows qualification.",
+      "changeHints": ["BookOfEternityClient/Services/GmRuntime/GmSessionRunCoordinator.cs", "BookOfEternityClient/Core/GmSessionRunPersistence.cs", "BookOfEternityClient.TestSupport/GmBridgeStatusSealScenario.cs"],
+      "related": [{"id": "gm-main-prepared-cas-contention", "when": "Common original launch initial CAS decision or physical lease disposal changes."},{"id": "gm-main-held-ready-fifo", "when": "Original native watchdog or held Ready release changes."}],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmHeldReadyDiagnosticTests.OriginalPreparedRecordCasHold_RenewsSameNativeOwnerBeforeRunning"]}]
+    },
+    {
       "id": "gm-main-prepared-cas-contention",
       "responsibility": "#1593 initial Prepared CAS only: exact held Main record, release physical scopes, original identity/config/generation refusal and real single native start.",
       "excludes": "No retry of staged/renamed debt, later Running/Stopping/Stopped publication, real game, Windows native qualification, or broad relay acceptance.",

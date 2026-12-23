@@ -198,13 +198,21 @@ internal sealed class GmSessionRunPersistence
         Execute();
     }
 
-    // Only this original pre-Prepared CAS can report a zero-effect busy
-    // observation. No stage, _pending, _planned or publication callback
-    // exists before its initial exact record comparison succeeds.
-    internal bool TryPublishPrepared(byte[]? before,GmSessionRunRecord after,Action admitPlan)
+    // Only these original launch transitions can report a zero-effect
+    // busy observation, before their initial exact record comparison.
+    // No stage/_pending/_planned exists until that comparison succeeds.
+    internal bool TryPublishOriginalLaunchTransition(byte[]? before,GmSessionRunRecord after,Action admitPlan)
     {
-        if(before==null || after.Disposition!=GmSessionRunDisposition.Prepared)throw Invalid();
-        _observe?.Invoke(MainRunIoStage.BeforePreparedCas);
+        if(before==null || after.Disposition is not (GmSessionRunDisposition.Prepared or GmSessionRunDisposition.Running))
+            throw Invalid();
+        var prior=GmSessionRunRecordCodec.Decode(before);
+        if(after.Disposition==GmSessionRunDisposition.Prepared)
+        {
+            if(prior.Disposition!=GmSessionRunDisposition.Stopped)throw Invalid();
+            _observe?.Invoke(MainRunIoStage.BeforePreparedCas);
+        }
+        else if(prior.Disposition!=GmSessionRunDisposition.Prepared ||
+                !GmSessionRunValidation.IdentityMatches(prior.Identity,after.Identity))throw Invalid();
         Pending plan;
         try { plan=PlanPublication(before,after,tagInitialRead:true); }
         catch(MainRecordOpenBusy) { return false; }

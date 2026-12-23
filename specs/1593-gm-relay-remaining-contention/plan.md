@@ -425,3 +425,56 @@ but replied failure while held, nonce-bound first begin_stop_metadata stack
 at initial CAS read, no prior write and unchanged Running. Subsequent
 logical disposal failed and guardian needed one emergency signal. Separate
 repairs still required; no game, Windows or all-race acceptance.
+
+### Initial Prepared → Running CAS contention (23 December, WIP)
+
+A repeat exact ff4266 native probe with the existing startup diagnostic
+captured the real initial CAS constructor error at the MarkRunning
+publication (ReadBounded → Publish → LaunchAsync). One native held root
+existed, no successful Running/status publication occurred, and subsequent
+logical stop refused. The old FirstStatusPublication task was only its
+initial already-settled placeholder, not proof of actual status. Independent
+guardian physically reaped all children with no emergencies/failures/deadline;
+that is not successful logical settlement.
+
+This repair extends only the existing zero-effect initial-CAS deferral from
+original known Stopped→Prepared to original Prepared→Running, preserving
+the immutable exact Prepared before-image and frozen Running transition.
+Both physical scopes release before the initial record wait callback; retain
+the same original Main guard and exact native held adapter/PID/run/backend.
+Renew the original native held gate only during verified sharing, check
+same live native, exact prepared record/acknowledgement and no debt,
+invalidation or previously released state before retrying; reacquire lifecycle
+and canonical in metadata-only mode. Fresh generation and worker conjunction
+remain mandatory; no native re-Prepare, config reread/replay, duplicate release
+or adoption. The successful lifecycle lease remains through the one original
+release. No cache: immutable per-launch desired transition is not a retained
+authority cache. Late Execute reads, stage/rename/readback and stop/settled
+metadata publication remain strict, separately investigated.
+
+A new native guardian fixture holds main.json exactly at original held-root
+callback, verifies constructor contention and both released physical scopes,
+same exact Prepared bytes/no stage, original PID still alive beyond the old
+five-second gate, then one Running/status with matching PID and normal
+original shutdown. Dedicated selection includes common initial Prepared CAS
+and prior unrelated-lock native renewal. Source, runtime and Windows evidence
+pending; no full suite, hosted CI or game/long-history qualification.
+
+Exact e6cea388 corrected test-only predecessor: fresh Unit build 0 errors
+(43 warnings, unchanged production dependencies pinned). The third
+Prepared CAS category now passed 5/5 including both valid generation
+replacement cases and the genuine native startup. Direct corrected
+generation negative probes also refused the intended valid changed
+generation with admission IOException, exact Stopped retained and original
+owner retired; prior independent direct native third run remains PASS.
+
+The separate related main-run-fence category was 59/60. Its
+StoppedTombstone_ClearRetainsEpochOutsideReplacement test fails while
+ClearGameStateAsync holds its own session lifecycle scope: the nested
+replacement canonical acquisition tries a second physical Main owner guard
+(gm-main-owner.lock), times out with constructor sharing IOException. No
+external holder was arranged. Diagnose this distinct self-contention
+before claiming any overall acceptance. A fresh standalone comparison of
+the prior c400 and e6cea binaries is in progress to verify attribution.
+No rerun or pass is claimed for the failing neighbor. The targeted third
+block is verified; this fourth Prepared→Running source remains WIP.
