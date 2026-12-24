@@ -583,3 +583,49 @@ Actual f92004383f174c9696faa9fa6fab81e8 first snapshot updated
 Remaining selection descriptors are a separate final recheck. Neither
 failure nor successful fixture correction is an unqualified Windows
 or whole-engine guarantee.
+
+### Final repeated contention audit on the current Linux build, 2026-12-24
+
+The requested repeat check was performed after the latest actual
+v14 acceptance and cold Load. Production remains e9fb672d; later commits
+only changed test observation/causal synchronization and evidence.
+The official ordinary selection's 109 distinct cases are covered by
+the first four completed groups (29), corrected deterministic held-ready
+fixture (2), and the eleven remaining descriptors (78/78, wall 687.013s).
+The first failed fixture iteration remains recorded and was not silently
+counted as a pass. Additional dedicated read/data/policy group:
+58/58, 10 descriptors, wall 361.992s. Dedicated native group: 63/63,
+14 descriptors, wall 797.005s. The latter includes actual steady status,
+original daemon/helper admissions, selected pending request route, dedicated
+and original command progress, prepared/running/late metadata CAS, first
+and settled original stop, and bound reads. All completed groups report
+complete owned-tree cleanup, zero skips/duplicates/timeouts.
+
+Independent aggregation of current-build TRX UnitTestResult IDs,
+substituting the corrected 2-case held-ready descriptor for its original
+failed descriptor (not adding both), gives **230 distinct PASS / 0
+remaining failed / 0 duplicate IDs**: 29 + 2 + 78 + 58 + 63. Tests are
+case evidence, not 230 independent bug discoveries or one unbroken
+all-green runner invocation. Actual live v14 and exact cold Load are
+independent real local process evidence as above.
+
+Final source sweep found no additional ordinary current game-state
+raw text constructor bypass eligible for the shared wait. Sync/async
+ordinary reads, retained exact command/owner and canonical acquisition,
+protected supported leaf reads, journal staging/rollback-confirmed
+publication, Load/Save/clear, active relay status and legitimate stop
+progress have distinct existing ownership fences and shared delays
+1, 2, 4, 8, 16, 32, 60s, then 60s. Waiting only replaces confirmed eligible
+physical sharing; unknown/committed commands are not replayed, and
+original keepalive is not a new physical open. Raw immutable packaged
+metadata, private extraction staging, OS identity/fixture files,
+optional cosmetic summaries and external output export are not
+ordinary mutable current-state contention. Ambiguous inherited/borrowed
+scopes and long-lived process-owner exclusion must not become
+indefinite self-waits; legacy/unsupported physical Windows mutation
+routes remain separately bounded or fail closed. Native Windows
+competing-handle execution was not run here. No global mathematical
+guarantee, no hosted CI, no additional browser/1 GiB qualification,
+no main merge or issue closure. Within the tested supported Linux
+contours, this final repeat found no new genuine occupied-file/command
+failure requiring a further correction.
