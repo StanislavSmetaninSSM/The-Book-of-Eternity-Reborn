@@ -2,6 +2,37 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-production-ready-worker-ledger-cancel",
+      "responsibility": "#1595 actual production Main and durable Quiescent worker ledger; explicit original sequence-1 cancellation while real pre-Ready remote record contention progress is active; late original Ready/cancelled close, zero body, unchanged ledger and scoped stop.",
+      "excludes": "No forced timeout, provider/game turns, new admission, worker execution or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.MainRunFence.cs",
+        "BookOfEternityClient.TestSupport/ProductionReadyWorkerLedgerScenario.Cancel.cs",
+        "BookOfEternityClient.Tests/GmReadyWaitTests.cs"
+      ],
+      "related": [
+        {
+          "id": "gm-production-ready-worker-ledger-overlap",
+          "when": "Same production original record holder and observer, positive continuation."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmReadyWaitTests.ProductionOriginalReadyCancellationDuringActualWorkerLedgerAndMainRecordOverlapDoesNotApplyBody"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-production-ready-worker-ledger-overlap",
       "responsibility": "#1595 original real Linux production Main with actual quiescent durable worker ledger, pre-Ready canonical+record overlap, exact original remote busy observation, one Ready/body/close and fresh unchanged ledger.",
       "excludes": "No neutral-only substitutes, worker execution, full game traversal, blanket timeout/authority change or native Windows qualification.",

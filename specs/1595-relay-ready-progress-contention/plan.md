@@ -319,3 +319,35 @@ pre-Ready witness on the same managed pin and unchanged Quiescent
 ledger, one body/append/close, normal original stop; neighboring legacy,
 neutral, remote worker readmission and original command checks remain
 separate. GREEN and live requalification UNRUN.
+
+**GREEN positive confirmed** on b15ae97 candidate: fresh exact owning
+unit build 10m11.76s, 89 existing warnings, zero errors; client
+SHA256 `12c31045eab18021bf01cdf6a6114001ab0d58d177cf25611edba4c0568e219f`
+identical in original client/bridge. Official production category 1/1
+PASS, 84.376s runner, one planned/executed, no skip, duplicate, timeout or
+incomplete owned cleanup. Actual production FIFO, original real durable
+ledger Quiescent seq1/epochHighWater0/zero entries unchanged. Physical
+Main held 13.00156s exact bytes, observer-backed actual progress spans
+hold (initial 16:09:57.779, last 16:10:12.602; 13 within hold),
+no quiet timeout/cancellation. Original managed PID328 Active pin
+a343f3f1d4304f68b1ba903949bf7e6b is joined to tagged
+busy-observer-present at16:09:58.577 before physical canonical open
+16:10:13.598 and original Ready written16:10:13.792. Exactly one
+append/body, same original pin/close outcome Completed; original holder
+close observed, durable original Stopped/OwnedScopeEmpty, driver0
+native guardian ECHILD zero failures/emergency/deadline. This is the same
+true production case as joined causal RED, not a latency speedup or
+historical M5 exact cut attribution. Independent source review found
+no blocking issue, preserving worker/identity/cancellation fences.
+
+Added independent recommended negative at test-source stage: real
+production original external managed helper, actual Quiescent ledger
+and tagged same-pin Main sharing observation during sequence0 progress,
+one explicit sequence1 Cancelled close queued while physical Main
+still held, then release; drain original late Ready and same-pin
+Cancelled close, zero application command/append/new grant, unchanged
+Running record and worker ledger and actual original scoped stop.
+No forced quiet timeout, no new grant/behavior change. Separate catalog
+category for negative. New test source and its test-only host budget
+configuration UNBUILT/UNRUN. Positive GREEN production behavior
+unchanged. Neighbor controls and real live requalification still pending.

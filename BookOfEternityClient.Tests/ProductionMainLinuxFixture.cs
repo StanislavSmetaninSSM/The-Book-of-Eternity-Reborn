@@ -16,7 +16,7 @@ internal static class ProductionMainLinuxFixture
         var repo=TestRepoPaths.RepoRoot;var folder=Path.Combine(repo,"TestResults/production-main",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
         var daemonStopControl=mode is "production-main-daemon-stop" or "production-main-daemon-coordinated-stop";
         var reusableRelay=mode.StartsWith("production-main-relay-",StringComparison.Ordinal);
-        var workerReadyControl=mode=="production-main-ready-worker-ledger-overlap";
+        var workerReadyControl=mode is "production-main-ready-worker-ledger-overlap" or "production-main-ready-worker-ledger-cancel";
         if(reusableRelay||workerReadyControl) {
             var own=Path.Combine("/tmp",(workerReadyControl?"ready-ledger-":"reusable-relay-")+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(own);
             File.WriteAllText(Path.Combine(folder,"controlled-root.json"),JsonSerializer.Serialize(new{Root=own,OwnFixtureOnly=true}));folder=own;

@@ -61,6 +61,10 @@ public sealed class GmReadyWaitTests
     public Task ProductionOriginalReadyWaitSurvivesActualQuiescentWorkerLedgerAndMainRecordOverlap() =>
         ProductionMainLinuxFixture.RunAsync("production-main-ready-worker-ledger-overlap");
 
+    [Fact]
+    public Task ProductionOriginalReadyCancellationDuringActualWorkerLedgerAndMainRecordOverlapDoesNotApplyBody() =>
+        ProductionMainLinuxFixture.RunAsync("production-main-ready-worker-ledger-cancel");
+
     [Theory]
     [InlineData("terminal-main-held-ready-success")]
     [InlineData("terminal-main-held-ready-eof")]

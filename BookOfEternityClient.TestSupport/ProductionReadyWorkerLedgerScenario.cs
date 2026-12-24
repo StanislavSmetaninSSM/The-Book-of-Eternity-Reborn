@@ -9,9 +9,9 @@ namespace BookOfEternityClient.Tests;
 
 // Production Main, published player layout and actual observed FIFO, not
 // ConfigureNeutral (which lacks the retained durable worker registration).
-internal static class ProductionReadyWorkerLedgerScenario
+internal static partial class ProductionReadyWorkerLedgerScenario
 {
-    internal static async Task<int> RunAsync(string folder)
+    internal static async Task<int> RunAsync(string folder,bool cancelBeforeReady=false)
     {
         var root=Path.Combine(folder,"root");
         var session=Path.Combine(root,"game_session");
@@ -52,8 +52,11 @@ internal static class ProductionReadyWorkerLedgerScenario
             if(prior.Kind!=WorkerRunObservationKind.Quiescent||prior.Entries.Count!=0||!Directory.Exists(target.DirectoryPath))
                 throw new IOException("Production Main did not establish its actual quiescent worker ledger.");
             evidence["OriginalQuiescentWorkerLedger"]=prior;
-            await GmBridgeConsumerScenarioDriver.VerifyHeldReadySuccessAsync(files,status,session,folder,folder,original!,evidence,
-                deadline.Token,overlapMainRecord:true,shippedClient:Path.Combine(folder,"ship/BookOfEternityClient"));
+            if(cancelBeforeReady)
+                await VerifyCancelledReadyAsync(files,folder,original!,prior,evidence,deadline.Token);
+            else
+                await GmBridgeConsumerScenarioDriver.VerifyHeldReadySuccessAsync(files,status,session,folder,folder,original!,evidence,
+                    deadline.Token,overlapMainRecord:true,shippedClient:Path.Combine(folder,"ship/BookOfEternityClient"));
             var after=await GmWorkerRunLedger.ObserveAsync(target,deadline.Token);
             if(after.Kind!=WorkerRunObservationKind.Quiescent||after.Entries.Count!=0||after.Sequence!=prior.Sequence||after.EpochHighWater!=prior.EpochHighWater)
                 throw new IOException("Original worker ledger changed during Ready/append.");
