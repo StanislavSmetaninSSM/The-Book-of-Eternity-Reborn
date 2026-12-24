@@ -335,9 +335,10 @@ public partial class SaveLoadService
                         relative.StartsWith("saves/", StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("A save archive cannot replace the live saves library.");
                     // ValidateArchiveStructureAsync above verifies even a historically
-                    // manifested daemon status. It is not state for the new daemon.
+                    // manifested runtime-only member. Neither daemon status nor an
+                    // original pending-turn authority belongs to the loaded session.
                     if (relative.Equals(SaveManifestArchivePath, StringComparison.OrdinalIgnoreCase) ||
-                        IsEphemeralArchivePath(relative) || IsGmDaemonRuntimeStatusArchivePath(relative))
+                        IsEphemeralArchivePath(relative) || IsRuntimeOnlyArchivePath(relative))
                         continue;
                     ValidateLoadSourceCollision(_fs.ResolvePath(relative), fullPath);
                     if (!entries.TryAdd(relative, entry))

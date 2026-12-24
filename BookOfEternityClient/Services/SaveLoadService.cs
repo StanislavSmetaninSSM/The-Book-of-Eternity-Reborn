@@ -572,7 +572,7 @@ public partial class SaveLoadService
         {
             var relativePath = Path.GetRelativePath(sourceDir, file);
             var entryPath = NormalizeHostArchiveSeparators(Path.Combine(entryPrefix, relativePath));
-            if (IsEphemeralArchivePath(entryPath) || IsGmDaemonRuntimeStatusArchivePath(entryPath) ||
+            if (IsEphemeralArchivePath(entryPath) || IsRuntimeOnlyArchivePath(entryPath) ||
                 entryPath.Equals(
                     CanonicalResourceOwnerAuthorityComposer.AuthorityPath,
                     StringComparison.OrdinalIgnoreCase))
@@ -1633,10 +1633,13 @@ public partial class SaveLoadService
                 >= 'a' and <= 'f' or
                 >= 'A' and <= 'F');
 
-    // Older archives may manifest this exact runtime diagnostic path. Keep
-    // their original hash/length admission; skip only emission and installation.
-    private static bool IsGmDaemonRuntimeStatusArchivePath(string entryPath) =>
-        entryPath.Equals(GmDaemonRuntimeStatusArchivePath, StringComparison.OrdinalIgnoreCase);
+    // Runtime-only members may already be present in a manifested archive.
+    // Preserve their original hash/length admission; skip only new emission
+    // and installation. Pending authority belongs to one live request and
+    // cannot become authority for the loaded session.
+    private static bool IsRuntimeOnlyArchivePath(string entryPath) =>
+        entryPath.Equals(GmDaemonRuntimeStatusArchivePath, StringComparison.OrdinalIgnoreCase) ||
+        entryPath.Equals(PendingTurnSnapshotAuthority.AuthorityPath, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsEphemeralArchivePath(string entryPath) =>
         EphemeralControlFiles.Contains(entryPath) ||

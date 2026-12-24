@@ -19,7 +19,7 @@ def own():
 p=subprocess.Popen(['dotnet',str(client),str(base)],stdin=slave,stdout=slave,stderr=slave,cwd=base,preexec_fn=own)
 os.set_blocking(master,False)
 capture=bytearray();events=[];started=time.monotonic()
-result={'BasePath':str(base),'Turn':turn,'ExpectedJournalSHA256':journal_expected,'ArchiveSHA256':archive_hash,'ExpectedStorySHA256':expected,'SourceArchive':archive.name,'Success':False}
+result={'BasePath':str(base),'Turn':turn,'RuntimeClientSHA256':digest(client),'ExpectedJournalSHA256':journal_expected,'ArchiveSHA256':archive_hash,'ExpectedStorySHA256':expected,'SourceArchive':archive.name,'Success':False}
 def pump():
     ready,_,_=select.select([master],[],[],.1)
     for fd in ready:

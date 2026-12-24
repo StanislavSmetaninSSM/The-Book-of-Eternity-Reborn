@@ -131,7 +131,7 @@ s=s.replace("else:\n    assert not (session/'config.json').exists() and not (ses
 else:
     assert not (session/'config.json').exists() and not (session/'game_state').exists()
 if relay_mode:""")
-s=s.replace("if previous:assert package_manifest==previous['PhasePackage'], 'Immutable relay package changed across phases'","if resume_mode:assert package_manifest['RuntimePins']==resume_previous['RuntimePins'] and package_manifest['RelayPins']==resume_previous['PhasePackage']['RelayPins'], 'Immutable prior runtime/relay changed'")
+s=s.replace("if previous:assert package_manifest==previous['PhasePackage'], 'Immutable relay package changed across phases'","if resume_mode:assert package_manifest['RuntimePins']['BookOfEternityClient/BookOfEternityClient.dll']==cold['RuntimeClientSHA256']==package_manifest['RuntimePins']['BookOfEternityGMBridge/BookOfEternityClient.dll'] and package_manifest['RelayPins']==resume_previous['PhasePackage']['RelayPins'], 'Exact cold-tested new client/bridge or maintained relay identity changed'")
 s=s.replace("if relay_mode and not previous:","if relay_mode and not previous and not resume_mode:",1)
 s=s.replace("elif previous:\n    relay_atomic_settings", "elif previous or resume_mode:\n    relay_atomic_settings",1)
 s=s.replace("if previous:\n        fresh_main(client,0)","if previous or resume_mode:\n        fresh_main(client,0)",1)

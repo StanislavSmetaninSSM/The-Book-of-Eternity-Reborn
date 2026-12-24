@@ -597,3 +597,28 @@ cold loading the exact preserved original archive, then five new
 sequential true turns under one new original owner and fresh final cold
 Load. Keep old actual archive bytes untouched. No hosted CI, raw data,
 merge or issue closure.
+
+Actual targeted integration RED on unchanged production source 39253463:
+fresh build383.04s, 168 warnings/0 errors; official selected 5 planned /
+5 run, **4 FAIL, 1 PASS**, wall62.388s, complete owned cleanup, no
+duplicates/skips/timeouts. Auto/manual both emitted exact pending authority
+member (Assert.Null failed), valid manifested old member installed into
+fresh Load (Assert.False failed), and exclusive sidecar hold caused the
+same original save to wait (test31s; release then settled original Save).
+The corrupt-manifest-byte negative passed. This proves both the archive
+bug and unnecessary sharing wait on an entirely runtime-only member.
+
+Minimal production fix: existing daemon-status runtime-only classifier
+now also recognizes the exact PendingTurnSnapshotAuthority.AuthorityPath.
+Archive emission skips it before any file open/hash; load extraction
+skips it only after existing archive manifest validation completes.
+Existing daemon status and all other path admission/size/length/hash,
+current live sidecar, snapshot cleanup and ownership are unchanged.
+This preserves verification of actually emitted prior system test
+archives, not a new migration system. No GM-facing mechanics or
+authored contract changed; no prompt/example updates needed. No cache:
+remove an unnecessary source read; retain all existing fresh durable
+reads and original archive validation. After fix, cold and resumed
+fixture pin the exact same freshly built client/bridge hash and unchanged
+relay, not stale prior production binaries. WIP until fresh GREEN and
+exact live cold/resume. No broader race or all-platform claim.
