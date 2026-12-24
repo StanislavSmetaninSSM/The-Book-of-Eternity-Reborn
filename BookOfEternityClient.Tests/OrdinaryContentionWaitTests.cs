@@ -28,13 +28,18 @@ public sealed class OrdinaryContentionWaitTests
             using var holder=new FileStream(path,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
             var conflict=Assert.ThrowsAny<IOException>(()=>{using var other=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);});
             Assert.True(OrdinaryContentionWait.IsSharingFailure(conflict));
-            // Actual error code with distinctly qualified publication outcomes.
+            // Real constructor provenance, not merely a numerically identical
+            // exception from a later body, plus independently qualified rollback.
+            var tagged=Assert.ThrowsAny<IOException>(()=>{using var other=OrdinaryContentionWait.OpenPublicationFile(path,FileMode.Open,FileAccess.Read,FileShare.Read);});
+            Assert.True(OrdinaryContentionWait.IsPublicationConstructorSharing(tagged));
+            Assert.False(OrdinaryContentionWait.CanRetryConfirmedRollback(
+                new(TrustedLocalPublicationDisposition.RolledBack,null,conflict),0,20));
             Assert.True(OrdinaryContentionWait.CanRetryConfirmedRollback(
-                new(TrustedLocalPublicationDisposition.RolledBack,null,conflict),100,20));
+                new(TrustedLocalPublicationDisposition.RolledBack,null,tagged),100,20));
             Assert.False(OrdinaryContentionWait.CanRetryConfirmedRollback(
-                new(TrustedLocalPublicationDisposition.Committed,null,conflict),0,20));
+                new(TrustedLocalPublicationDisposition.Committed,null,tagged),0,20));
             Assert.False(OrdinaryContentionWait.CanRetryConfirmedRollback(
-                new(TrustedLocalPublicationDisposition.Uncertain,null,conflict),0,20));
+                new(TrustedLocalPublicationDisposition.Uncertain,null,tagged),0,20));
             Assert.False(OrdinaryContentionWait.CanRetryConfirmedRollback(
                 new(TrustedLocalPublicationDisposition.RolledBack,null,new UnauthorizedAccessException()),100,20));
             var attempts=0;var retries=0;var reads=0;var pulses=0;

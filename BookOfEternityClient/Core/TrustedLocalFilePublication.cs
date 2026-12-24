@@ -803,7 +803,7 @@ internal sealed partial class TrustedLocalFilePublication
         IDisposable? disposalTiming = null;
         try
         {
-            using var stream = new FileStream(scope.ValidateFile(path), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            using var stream = OrdinaryContentionWait.OpenPublicationFile(scope.ValidateFile(path), FileMode.CreateNew, FileAccess.Write, FileShare.None);
             try
             {
                 openTiming?.Dispose();
@@ -841,7 +841,7 @@ internal sealed partial class TrustedLocalFilePublication
         IDisposable? disposalTiming = null;
         try
         {
-            using var stream = new FileStream(scope.ValidateFile(path), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            using var stream = OrdinaryContentionWait.OpenPublicationFile(scope.ValidateFile(path), FileMode.CreateNew, FileAccess.Write, FileShare.None);
             try
             {
                 openTiming?.Dispose();

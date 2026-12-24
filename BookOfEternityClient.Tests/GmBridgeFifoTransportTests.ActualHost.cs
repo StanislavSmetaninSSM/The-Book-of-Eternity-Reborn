@@ -6,9 +6,11 @@ public sealed partial class GmBridgeFifoTransportTests
     public async Task ActualHost_MainOriginalCloseAndShippedLauncherDiagnosticsShutdown()
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-consumer-fifo");
 
-    [Fact]
-    public async Task ActualHost_SteadyReadyStatusDoesNotRepeatCanonicalPublicationEveryPoll()
-        => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-status-steady-cadence");
+    [Theory]
+    [InlineData("terminal-main-status-steady-cadence")]
+    [InlineData("terminal-main-status-slow-cadence")]
+    public async Task ActualHost_SteadyReadyStatusDoesNotRepeatCanonicalPublicationEveryPoll(string scenario)
+        => await GmOwnedTerminalLinuxTests.RunAsync(scenario);
 
     [Fact]
     public async Task ActualHost_IdleObservationWaitsOriginalMainRecordHoldAfterActive()

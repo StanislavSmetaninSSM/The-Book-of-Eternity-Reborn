@@ -127,9 +127,12 @@ public partial class FileSystemManager
         WriteOrdinaryFileAtomicBytesAsync("game_state/control/gm_bridge_status.json", content, null,
             deferOriginalContention: true, tryPhysicalLockOnce: true);
 
+    // The established publisher owns the common progressive retry schedule.
+    // An optional status must never retain its admission for hidden short
+    // constructor retries while foreground work is trying to acquire it.
     internal Task<bool> TryPublishGmBridgeStatusAsync(byte[] content) =>
         WriteOrdinaryFileAtomicBytesAsync("game_state/control/gm_bridge_status.json", content, null,
-            deferOriginalContention: true);
+            deferOriginalContention: true, tryPhysicalLockOnce: true);
 }
 
 internal sealed class IdleDaemonBootstrapBusyException(IOException inner)

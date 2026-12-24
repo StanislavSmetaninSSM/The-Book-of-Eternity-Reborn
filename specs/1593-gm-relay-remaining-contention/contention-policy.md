@@ -213,3 +213,55 @@ sharing 11/11 (including the two new snapshot cases), terminal progress metadata
 18/18, genuine bound public sync read-quiescence 1/1. All three selections
 complete, zero duplicate IDs, no timeout, owned-tree cleanup complete. This
 does not replace the actual live relay and independent shutdown checks.
+
+### Slow diagnostic publisher, 2026-12-24
+
+Fresh long-history run at d38fc77b (145 MiB, actual Linux FIFO) did not
+reach GM dispatch: one submitted action, zero accepted, zero relay request
+directories, 693.805s timed-out driver. In the Ready request interval,
+4,404 status RPC observations had exactly one semantic status (ignoring
+the observation timestamp); the phase emitted 2,121 actual successful
+status publications and two deferrals. Native guardian completed with
+zero emergency signals, but logical shutdown acceptance was not proved.
+Excess unchanged diagnostic publication is directly observed; its causal
+relationship to the delayed live dispatch needs a fresh live comparison.
+
+A true native steady-Ready fixture delays each actual publisher by 750 ms
+only after initial readiness. Baseline failed: eight actual attempts in
+8.009s despite unchanged semantic data and owner. Candidate coalesces
+unchanged periodic Ready observations even during an in-flight/queued
+publication and begins the two-second quiet interval after actual success.
+Explicit and changed snapshots, first readiness, and confirmed no-write
+deferrals keep their existing semantics. The optional established writer
+uses one exact pre-effect physical try per outer shared progressive wait;
+its refused acquisition unwinds. No stored authority or live data cache.
+Fresh native normal/slow tests passed 2/2: three attempts in 8.003s and two
+attempts in 8.012s respectively, unchanged owner and semantic DATA, fresh
+timestamps, and each native guardian retired with zero emergency signals.
+
+The adjacent prewrite category initially exposed a second error: a
+sharing-shaped exception intentionally raised after actual member
+publication caused an indefinite retry even though it was not a file
+constructor failure. Isolated baseline exceeded a 20-second inactivity
+bound. Exact publication opens now carry constructor provenance; rollback
+alone and an equal HRESULT cannot establish file occupancy. The common
+policy waits indefinitely only on a tagged constructor conflict and
+verified rollback; existing non-sharing legacy bounded handling remains
+separate. Ordinary image/journal opens use the same tagged boundary and
+image wait intervals use the common policy. The injected post-member
+exception now returns after one rollback (0.328s in the first revised
+selection), with unchanged bytes; the held diagnostic lock probes exactly
+once and succeeds in a fresh acquisition after release.
+
+The long Load-status control holds 15.6s (past its old limit); with 1,2,4,
+8,16-second steps the next physical probe is about 31s. Its original
+fixture's 25-second cancellation and 5-second postrelease deadline were
+incompatible with that schedule. Only the fixture deadlines were adjusted
+to 45s/20s. It preserves the same hold and exact invalid endpoint refusal.
+
+Final targeted Linux selections for this candidate: policy 4/4, prewrite
+26/26, actual steady normal/slow 2/2, ordinary mutation sharing 14/14,
+journal target sharing 5/5, original command sharing 11/11. All selected
+cases completed, no duplicates or timeout, owned-tree cleanup complete.
+This qualifies the bounded cases, not all access routes or a successful
+fresh live turn, which must be checked separately.

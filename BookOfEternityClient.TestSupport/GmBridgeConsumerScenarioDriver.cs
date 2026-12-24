@@ -15,10 +15,12 @@ internal static partial class GmBridgeConsumerScenarioDriver
 {
     internal static async Task<int> RunAsync(string mode, string package, string output)
     {
-        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-held-active-main-record" or "terminal-main-status-steady-cadence" or "terminal-main-idle-active-record" or "terminal-main-bound-read-quiescence" or "terminal-main-bound-direct-validation" or "terminal-main-daemon-heartbeat-active-record"))
+        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-held-active-main-record" or "terminal-main-status-steady-cadence" or "terminal-main-status-slow-cadence" or "terminal-main-idle-active-record" or "terminal-main-bound-read-quiescence" or "terminal-main-bound-direct-validation" or "terminal-main-daemon-heartbeat-active-record"))
             throw new ArgumentException("Unknown bridge consumer mode.", nameof(mode));
         var soak = mode == "terminal-main-consumer-pidfd-soak";
-        var steady = mode == "terminal-main-status-steady-cadence";
+        var slowStatus=mode=="terminal-main-status-slow-cadence";
+        var steady = mode == "terminal-main-status-steady-cadence" || slowStatus;
+        var slowStatusArmed=0;
         var idleActiveRecord=mode=="terminal-main-idle-active-record";
         var idleActiveMatched=false;
         var daemonHeartbeatRecord=mode=="terminal-main-daemon-heartbeat-active-record";
@@ -67,7 +69,12 @@ internal static partial class GmBridgeConsumerScenarioDriver
             host.ConfigureNeutralWithTestFileHooks(launch,lateStatusCut==null?null:new FileSystemManagerHooks {
                 BeforeCanonicalMutationBoundaryAsync=lateStatusCut.ObserveAsync
             });
-            if(steady)host.BeforeStatusPublication=()=>{Interlocked.Increment(ref statusAttempts);return Task.CompletedTask;};
+            if(steady)host.BeforeStatusPublication=()=>{
+                Interlocked.Increment(ref statusAttempts);
+                return slowStatus&&Volatile.Read(ref slowStatusArmed)!=0
+                    ? Task.Delay(TimeSpan.FromMilliseconds(750),deadline.Token)
+                    : Task.CompletedTask;
+            };
             var stoppingReadback = new TaskCompletionSource<GmSessionRunRecord>(TaskCreationOptions.RunContinuationsAsynchronously);
             if (race) host.ObserveMainMetadata = stage =>
             {
@@ -137,6 +144,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
                     if(candidate["ready"]?.GetValue<bool>()==true)first=candidate;
                     else await Task.Delay(30,readyDeadline.Token);
                 }
+                if(slowStatus)Interlocked.Exchange(ref slowStatusArmed,1);
                 var stamp=first["updatedAtUtc"]!.GetValue<string>();
                 var before=Volatile.Read(ref statusAttempts);
                 first.Remove("updatedAtUtc");
@@ -153,6 +161,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
                         GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!)==original && !running.IsCompleted;
                 }
                 var attempts=Volatile.Read(ref statusAttempts)-before;
+                result["SteadyStatusSlowPublisher"]=slowStatus;
                 result["SteadyStatusWindowSeconds"]=clock.Elapsed.TotalSeconds;
                 result["SteadyStatusActualWriteAttempts"]=attempts;
                 result["SteadyStatusTimestampCount"]=stamps.Count;

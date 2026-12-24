@@ -91,7 +91,10 @@ public sealed partial class BridgeStatusContentionTests
         var running=new GmSessionRunRecord(1,id,GmSessionRunDisposition.Running,null);
         var writer=new GmSessionRunPersistence(guard);
         writer.Publish(null,running);
-        using var cancellation=new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        // The long Load case releases just after the 15-second attempt.
+        // Its next actual probe is at 31 seconds, beyond the former short
+        // fixture deadline. Preserve the >15s hold and allow that one probe.
+        using var cancellation=new CancellationTokenSource(TimeSpan.FromSeconds(load&&!replaceOwner?45:25));
         await using var operation=load?GmLoadSessionOperation.Reserve(files,Guid.NewGuid().ToString("N"),"save",id.GenerationId):null;
         async Task Attempt()
         {
@@ -112,7 +115,7 @@ public sealed partial class BridgeStatusContentionTests
                 writer.Publish(GmSessionRunRecordCodec.Encode(running),replacement);
             }
         }
-        var failure=await Record.ExceptionAsync(()=>pending.WaitAsync(TimeSpan.FromSeconds(5)));
+        var failure=await Record.ExceptionAsync(()=>pending.WaitAsync(TimeSpan.FromSeconds(load&&!replaceOwner?20:5)));
         if(replaceOwner)
         {
             Assert.NotNull(failure);

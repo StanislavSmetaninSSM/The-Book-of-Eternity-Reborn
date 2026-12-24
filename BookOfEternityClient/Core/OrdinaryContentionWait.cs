@@ -21,6 +21,26 @@ internal sealed class OrdinaryContentionWait
         OperatingSystem.IsLinux() ? failure.HResult==11 :
         OperatingSystem.IsWindows() && (failure.HResult&0xffff) is 32 or 33;
 
+    // Exception provenance matters after a publication body has run. A
+    // callback or later IO may have the same numeric code without occupying
+    // the original constructor. Only this exact open boundary can tag it.
+    private sealed class PublicationConstructorSharing : IOException
+    {
+        internal PublicationConstructorSharing(IOException original):base(original.Message,original)
+        { HResult=original.HResult; }
+    }
+
+    internal static FileStream OpenPublicationFile(string path,FileMode mode,FileAccess access,FileShare share,
+        int bufferSize=4096,FileOptions options=FileOptions.None)
+    {
+        try {return new FileStream(path,mode,access,share,bufferSize,options);}
+        catch(IOException failure) when(IsSharingFailure(failure))
+        {throw new PublicationConstructorSharing(failure);}
+    }
+
+    internal static bool IsPublicationConstructorSharing(Exception? failure) =>
+        failure is PublicationConstructorSharing;
+
     /// <summary>
     /// A transaction may be attempted again only after its publisher has
     /// independently established RolledBack. Unknown or committed effects are
@@ -33,7 +53,10 @@ internal sealed class OrdinaryContentionWait
     {
         if(outcome.Disposition!=TrustedLocalPublicationDisposition.RolledBack||
             outcome.Failure==null||outcome.Failure is InvalidDataException)return false;
-        if(outcome.Failure is IOException io&&IsSharingFailure(io))return true;
+        if(IsPublicationConstructorSharing(outcome.Failure))return true;
+        // A sharing-shaped failure from the operation body is not an
+        // acquisition conflict. Do not hold a command indefinitely on it.
+        if(outcome.Failure is IOException io&&IsSharingFailure(io))return false;
         return priorAttempts<legacyAttemptLimit-1 &&
             (outcome.Failure is IOException or UnauthorizedAccessException);
     }
@@ -43,7 +66,7 @@ internal sealed class OrdinaryContentionWait
     {
         if(outcome.Disposition!=TrustedLocalPublicationDisposition.RolledBack)
             throw new InvalidOperationException("An unconfirmed or committed publication cannot be retried.");
-        if(outcome.Failure is IOException failure&&IsSharingFailure(failure))
+        if(IsPublicationConstructorSharing(outcome.Failure))
         {
             if(keepAlive!=null)await keepAlive();
             await WaitAsync(token,keepAlive);

@@ -57,6 +57,7 @@ internal sealed record TrustedLocalFileImage
         // Only the final FileStream constructor can defer; no hash, image
         // source, namespace, stage, publication or recovery phase is repeated.
         var waited=false;
+        var contention=new OrdinaryContentionWait();
         while(true)
         {
             if(waited)validateOriginalWaitScope!();
@@ -68,16 +69,16 @@ internal sealed record TrustedLocalFileImage
             FileStream stream;
             try
             {
-                stream=new FileStream(admitted,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete,
+                stream=OrdinaryContentionWait.OpenPublicationFile(admitted,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete,
                     CopyBufferSize,FileOptions.SequentialScan);
             }
             catch(IOException failure) when(validateOriginalWaitScope!=null &&
-                FileSystemManager.IsSupportedConstructorSharingFailure(failure))
+                OrdinaryContentionWait.IsPublicationConstructorSharing(failure))
             {
                 waited=true;
                 validateOriginalWaitScope();
                 onOriginalSharingWait?.Invoke();
-                Thread.Sleep(TimeSpan.FromMilliseconds(50));
+                contention.Wait(keepAlive:onOriginalSharingWait);
                 continue;
             }
             using(stream)
@@ -172,17 +173,18 @@ internal sealed record TrustedLocalFileImage
     private static FileStream OpenFile(TrustedLocalFileScope scope, string path,Action? validateOriginalSourceWait=null)
     {
         var waited=false;
+        var contention=new OrdinaryContentionWait();
         while(true)
         {
             if(waited)validateOriginalSourceWait!();
             var exact=scope.ValidateFile(path,allowMissing:false);
             FileStream source;
-            try{source=new FileStream(exact,FileMode.Open,FileAccess.Read,
+            try{source=OrdinaryContentionWait.OpenPublicationFile(exact,FileMode.Open,FileAccess.Read,
                 FileShare.Read|FileShare.Delete,CopyBufferSize,FileOptions.SequentialScan);}
             catch(IOException failure) when(validateOriginalSourceWait!=null &&
-                FileSystemManager.IsSupportedConstructorSharingFailure(failure))
+                OrdinaryContentionWait.IsPublicationConstructorSharing(failure))
             {
-                waited=true;validateOriginalSourceWait();Thread.Sleep(TimeSpan.FromMilliseconds(50));continue;
+                waited=true;validateOriginalSourceWait();contention.Wait();continue;
             }
             try{if(waited)validateOriginalSourceWait!();return source;}
             catch{source.Dispose();throw;}

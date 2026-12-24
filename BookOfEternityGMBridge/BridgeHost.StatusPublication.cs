@@ -19,7 +19,7 @@ internal sealed partial class BridgeHost
     private bool _statusActuallyPublished;
     private static readonly TimeSpan SteadyStatusHeartbeatInterval=TimeSpan.FromSeconds(2);
     private byte[]? _lastQueuedStatusSemantic;
-    private long _lastQueuedStatusTick;
+    private long _lastPublishedStatusTick;
     private bool _statusPublicationInFlight;
     private bool _statusRetryDue;
     private OrdinaryContentionWait _establishedStatusContention=new();
@@ -59,7 +59,7 @@ internal sealed partial class BridgeHost
             _statusSealed = false;
             _statusActuallyPublished = false;
             _lastQueuedStatusSemantic = null;
-            _lastQueuedStatusTick = 0;
+            _lastPublishedStatusTick = 0;
             _statusPublicationInFlight = false;
             ResetStatusBackoff();
             _firstStatus = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -84,16 +84,20 @@ internal sealed partial class BridgeHost
             // This is not cached authority: owner checks and all actual
             // publication/lease validation remain on their existing path.
             var semantic=JsonSerializer.SerializeToUtf8Bytes(_status with {UpdatedAtUtc=string.Empty},JsonOpts);
-            // An unsettled or deferred publication must retain the previous
-            // next-observation backpressure behavior; only settled Ready DATA
-            // is eligible for the reduced steady heartbeat cadence.
+            // Coalesce identical periodic Ready DATA even while the same
+            // publication is in flight or queued. Otherwise a slow writer
+            // creates its own endless queue and crowds out ordinary admission.
+            // Measure the quiet interval from successful publication, not
+            // enqueue time. Changed and explicit observations retain priority;
+            // a confirmed no-write deferral must still wake at its backoff.
             if (periodic && _status.Ready && _status.State=="Ready" && _statusActuallyPublished &&
-                !_statusPublicationInFlight && !_statusRetryDue && _pendingStatus==null && _lastQueuedStatusSemantic!=null &&
+                !_statusRetryDue && _lastQueuedStatusSemantic!=null &&
                 semantic.AsSpan().SequenceEqual(_lastQueuedStatusSemantic) &&
-                System.Diagnostics.Stopwatch.GetElapsedTime(_lastQueuedStatusTick,now)<SteadyStatusHeartbeatInterval)
+                (_statusPublicationInFlight || _pendingStatus!=null ||
+                 System.Diagnostics.Stopwatch.GetElapsedTime(_lastPublishedStatusTick,now)<SteadyStatusHeartbeatInterval))
                 return;
             _pendingStatus = new(owner, JsonSerializer.SerializeToUtf8Bytes(_status, JsonOpts));
-            _lastQueuedStatusSemantic=semantic;_lastQueuedStatusTick=now;
+            _lastQueuedStatusSemantic=semantic;
             if (StatusRetryPermitted(now) && _statusSignal!.CurrentCount == 0) _statusSignal.Release();
         }
     }
@@ -174,6 +178,7 @@ internal sealed partial class BridgeHost
                     if (published)
                     {
                         _statusActuallyPublished=true;
+                        _lastPublishedStatusTick=System.Diagnostics.Stopwatch.GetTimestamp();
                         ResetStatusBackoff();
                     }
                     else

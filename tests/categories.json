@@ -1108,7 +1108,7 @@
         "exclusive": false,
         "ciRunner": "ubuntu-24.04"
       },
-      "timeoutMinutes": 2,
+      "timeoutMinutes": 10,
       "expectedSeconds": null,
       "selectors": [
         {
@@ -33877,7 +33877,7 @@
     },
     {
       "id": "gm-bridge-steady-status-contention",
-      "responsibility": "Actual native original Ready status remains fresh without redundant canonical writes for every unchanged periodic observation.",
+      "responsibility": "Actual native original Ready status remains fresh without redundant unchanged periodic canonical writes, including a slow in-flight status publisher.",
       "excludes": "Not live gameplay, provider, command retry, cache authority, Windows or a proof of foreground latency improvement.",
       "changeHints": [
         "BookOfEternityGMBridge/BridgeHost.StatusPublication.cs",

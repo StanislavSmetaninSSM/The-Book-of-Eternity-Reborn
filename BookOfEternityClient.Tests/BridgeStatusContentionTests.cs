@@ -141,8 +141,13 @@ public sealed partial class BridgeStatusContentionTests : IDisposable
         Exception failure;
         using (var held = new FileStream(files.CanonicalWriteLockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            failure = (await Record.ExceptionAsync(async () => { await using var lease = await files.AcquireCanonicalWriteLeaseAsync(); }))!;
-            Assert.NotNull(failure);
+            // A genuine one-shot optional probe, not an ordinary command
+            // whose new contract is to wait for this independently held lock.
+            var deferred=await Assert.ThrowsAsync<IdleDaemonBootstrapBusyException>(async ()=>
+            {
+                await using var lease=await files.AcquireIdleDaemonBootstrapLeaseAsync();
+            });
+            failure=Assert.IsAssignableFrom<IOException>(deferred.InnerException);
             // The genuine constructor control establishes the supported platform sharing code.
             var constructorFailure = failure.InnerException ?? failure;
             if (OperatingSystem.IsLinux()) Assert.Equal(11, constructorFailure.HResult);
@@ -167,13 +172,19 @@ public sealed partial class BridgeStatusContentionTests : IDisposable
     [Fact]
     public async Task RealHeldLock_StatusWriterReturnsNoWriteOnlyAfterOriginalAcquisitionUnwinds()
     {
-        var files = await SeedAsync();
+        var attempts=0;
+        var files = await SeedAsync(new FileSystemManagerHooks {
+            BeforeCanonicalWriteLockOpenAsync=()=>{Interlocked.Increment(ref attempts);return Task.CompletedTask;}
+        });
+        var before=Volatile.Read(ref attempts);
         using (var held = new FileStream(files.CanonicalWriteLockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             Assert.False(await files.TryPublishGmBridgeStatusAsync(_after));
+            Assert.Equal(before+1,Volatile.Read(ref attempts));
             Assert.Equal(_before, File.ReadAllBytes(files.ResolvePath(Status)));
         }
         Assert.True(await files.TryPublishGmBridgeStatusAsync(_after));
+        Assert.Equal(before+2,Volatile.Read(ref attempts));
         Assert.Equal(_after, File.ReadAllBytes(files.ResolvePath(Status)));
     }
 
@@ -185,12 +196,13 @@ public sealed partial class BridgeStatusContentionTests : IDisposable
     public async Task OtherBoundaryFailures_AreNeverReportedAsNoWriteContention(string stage)
     {
         var armed = false;
+        var publicationFailures=0;
         var sentinel = new SharingShapedFailure();
         var closer = new ThrowingClose(sentinel);
         var files = await SeedAsync(new FileSystemManagerHooks {
             BeforeCanonicalWriteLockOpenAsync = () => armed && stage == "before-open" ? Task.FromException(sentinel) : Task.CompletedTask,
             AfterCanonicalWriteLockOpenedAsync = () => armed && stage == "after-open" ? Task.FromException(sentinel) : Task.CompletedTask,
-            LocalPublicationObserver = (phase, _) => { if (armed && stage == "publication" && phase == TrustedLocalPublicationPhase.MemberPublished) throw sentinel; },
+            LocalPublicationObserver = (phase, _) => { if (armed && stage == "publication" && phase == TrustedLocalPublicationPhase.MemberPublished) { Interlocked.Increment(ref publicationFailures);throw sentinel; } },
             OrdinaryWriteLeaseCloseContextFactory = () => armed && stage == "close" ? closer : null
         });
         armed = true;
@@ -199,6 +211,7 @@ public sealed partial class BridgeStatusContentionTests : IDisposable
         Assert.True(ContainsOriginal(failure, sentinel));
         Assert.False(files.IsOriginalCanonicalLockContention(failure));
         if (stage == "before-open" || stage == "after-open") Assert.Equal(_before, File.ReadAllBytes(files.ResolvePath(Status)));
+        if (stage == "publication") { Assert.Equal(1,publicationFailures);Assert.Equal(_before,File.ReadAllBytes(files.ResolvePath(Status))); }
         if (stage == "close") { Assert.Equal(1, closer.Calls); Assert.Equal(_after, File.ReadAllBytes(files.ResolvePath(Status))); }
     }
 
