@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "guardian-journal-repair-defaults",
+      "responsibility": "#1594 signed prior Guardian journal entry with documented minimal repair shape, real normalized default fields, new first-person entry and refusal of missing/damaged old history.",
+      "excludes": "Other actor journals, full game traversal, provider dispatch and native Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/Validation/ValidationService.NpcWorldAndMeta.cs",
+        "BookOfEternityClient/Services/ActorJournalState.cs",
+        "BookOfEternityClient.IntegrationTests/GuardianSystemRegressionTests.RepairedThoughtDefaults.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GuardianSystemRegressionTests.AcceptedTurnReasoning_GuardianRepairEntryDefaultsAreNotHistoryRewrite"
+          ]
+        }
+      ]
+    },
+    {
       "id": "ordinary-contention-wait-policy",
       "responsibility": "#1593 shared progressive per-original acquisition wait, physical held file, permanent failure and cancellation without repeat.",
       "excludes": "No complete game or Windows runtime qualification from a Linux run.",

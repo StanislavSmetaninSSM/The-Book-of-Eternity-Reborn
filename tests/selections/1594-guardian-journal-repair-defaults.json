@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "guardian-journal-repair-defaults",
+      "reason": "Exact live repair-history normalization regression and old-entry preservation controls.",
+      "contracts": ["A documented minimal accepted Guardian repair entry remains semantically identical when ordinary normalization adds default-empty optional fields; a genuine new first-person entry is still required, and old substantive fields cannot be rewritten or removed."]
+    }
+  ]
+}
