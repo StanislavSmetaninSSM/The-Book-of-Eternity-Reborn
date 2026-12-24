@@ -92,3 +92,65 @@ assembly/official rerun still required; no claimed official GREEN for
 this instrumented checkpoint. The actual phase diagnostic can be used
 in a retained-world run, since the runtime behavior and original marker
 trace were observed, with the separate official oracle outcome preserved.
+
+## Real continuous multi-turn qualification: M6 PASS (2026-12-24)
+
+Instrumented DEBUG client built from 9d563e7b, SHA256
+`11bd9664501918af6e1f15be513393b5fa81deca7d925ccd3c61de25493c47f9`,
+identical in original client and bridge. The optional diagnostic nonce was
+not enabled for this actual run: **no phase-trace evidence is claimed**.
+All 479 runtime and eight relay package pins verified (six fresh managed
+DLL/PDB files; other runtime and all relay pins unchanged).
+This is an ordinary no-trace-overhead Linux FIFO control, not a causal
+repair of M5's observed intermittent admission failure.
+
+Actual sole turn2 autosave cold Loaded via ordinary console picker at
+22.054 s; exact 2,011-byte story and three-entry journal, source archive
+unchanged, player control, no gameplay input after restore. Controlled
+disposable-cold-client stop (not a normal cold menu exit).
+
+Within **one new original Main/bridge/daemon/client lifetime**, three
+genuine GM relay actions were accepted (no repair): turns 3, 4 and 5,
+three distinct request IDs, each actual response executed exactly once
+with child exit 0 and IO drained, player control after each.
+An exact same-inode original Main-file hold of 9.0014 s preceded turn 4;
+the request still reached the actual GM relay, was answered and accepted.
+Elapsed fixture times at acceptance: 601.589 s / 968.858 s / 1244.376 s.
+No claim of low latency from those bounds. Each new autosave contains
+exactly one new story row with the complete preceding prefix bytes
+unchanged; journal prior canonical entries unchanged apart from already
+permitted empty defaults, exactly one distinctive new thought per turn.
+All four archived progression markers advance 2→3→4→5 exactly once;
+unrequested Shining ordinals remain 0. No mechanic/resource mutation
+was introduced by the neutral Guardian conversation.
+
+Final actual autosave SHA256
+`e2236b531d225e8392e5a3b85d347defa288bdbe806bd7193e7f3a107b534c57`.
+Story 5,384 bytes, five rows [1,2,3,4,5], SHA256
+`0d6874ed380beef93b4850dfe2cee781a4bec3b2b600e212abe469bba2778332`.
+Guardian journal six entries, SHA256
+`356b14b4a5806e117395be8df329dde0395379601a4ce400e27bf04110aabb30`.
+The original turn2 archive hash remains
+`bb0398fd012d83520f57774a6a9447b0818253589a3373cab03e34909c57f5fe`.
+
+Whole live runner Success=true, 3/3 accepted/3 player actions,
+1252.761 s overall. Original single stop, stopped-within-scope and
+OwnedScopeEmpty with no retained authority; client/bridge/daemon exit0,
+EOF/restored terminal modes, relay original close acknowledged, RPC helper
+exit0 + both EOF, guardian ECHILD driver0, reaped2, zero emergency/failure/
+deadline. No repeated submission or file/command access error observed in
+this run. Final ordinary cold Load of exact turn5 archive independently
+returned player prompt; archive, story and journal SHA256 exact; no new
+game action or pending request, soul/realm preserved, controlled cold
+fixture stop after exact prompt, terminal restored, native guardian
+driver0/ECHILD/zero emergency/failure/deadline. Normal shutdown qualified
+for the warm three-turn lifetime, not the deliberate cold fixture stop.
+
+The requested real multi-turn check has passed. #1595 remains open:
+prior M5's confirmed intermittent PowerShell original Ready quiet-bound
+failure (and long admitted-helper delays) is not explained by this
+successful repeat, and there is no production behavior change for it.
+Native Windows and other game contours were not run here. The corrected
+instrumented focused test oracle is being rebuilt separately; its prior
+official timing-only refusal is retained above. Raw diagnostics stay local,
+no hosted CI, merge or issue closure.
