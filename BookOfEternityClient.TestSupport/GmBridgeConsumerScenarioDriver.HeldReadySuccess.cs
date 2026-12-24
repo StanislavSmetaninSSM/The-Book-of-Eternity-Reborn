@@ -72,7 +72,10 @@ internal static partial class GmBridgeConsumerScenarioDriver
                     evidence["MainRecordOverlapSeconds"]=recordTimer.Elapsed.TotalSeconds;
                     evidence["OriginalHelperExitedWhileRecordHeld"]=child.HasExited;
                     evidence["OriginalBodyPublishedWhileRecordHeld"]=File.Exists(markerPath);
-                    if(child.HasExited||File.Exists(markerPath))
+                    // The desired-success assertion must not abort an
+                    // original queued Ready cancellation before the real
+                    // holder is released and its diagnostics/close drain.
+                    if(shippedClient==null && (child.HasExited||File.Exists(markerPath)))
                         throw new IOException("Original pre-Ready helper exited or published while Main record remained busy.");
                 }
             }
@@ -83,7 +86,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
                     throw new IOException("Original helper completed or holder changed before release.");
             }
             var waits=events.Count(x=>x.GetProperty("stage").GetString()=="current-generation-wait");
-            if(waits<2)throw new IOException("Original healthy progress did not renew quiet budget.");
+            if(shippedClient==null&&waits<2)throw new IOException("Original healthy progress did not renew quiet budget.");
             evidence["OriginalReadyWaitProgress"]=waits;
             evidence["HeldPastOriginalBudgets"]=timer.Elapsed.TotalSeconds;
             release.TrySetResult();
@@ -96,6 +99,10 @@ internal static partial class GmBridgeConsumerScenarioDriver
             evidence["OriginalReadyCancellationCount"]=events.Count(e=>e.GetProperty("stage").GetString()=="readiness-cancel-sent");
             evidence["OriginalReadyBodyFileExists"]=File.Exists(markerPath);
             if(child.ExitCode!=0)throw new IOException("Production helper failed after release.");
+            if(waits<2)throw new IOException("Original healthy progress did not renew quiet budget.");
+            if(shippedClient!=null&&
+                (Equals(evidence["OriginalHelperExitedWhileRecordHeld"],true)||Equals(evidence["OriginalBodyPublishedWhileRecordHeld"],true)))
+                throw new IOException("Original pre-Ready helper exited or published while Main record remained busy.");
             using var body=JsonDocument.Parse(raw);var x=body.RootElement;
             var grant=JsonSerializer.Deserialize<MainOperationClose>(x.GetProperty("originalClose"),MainOperationReader.Json)
                 ??throw new IOException("Original grant projection missing.");
@@ -113,12 +120,19 @@ internal static partial class GmBridgeConsumerScenarioDriver
                 // Both production inventory and exact busy remote validator
                 // must really be involved, not just the physical holder.
                 var rawDiagnostic=x.GetProperty("managedDiagnostic").GetString()!;
-                var busy=rawDiagnostic.Split('\n',StringSplitOptions.RemoveEmptyEntries)
+                var marks=rawDiagnostic.Split('\n',StringSplitOptions.RemoveEmptyEntries)
                     .Where(line=>line.StartsWith("BOE_MAIN_OPERATION_MARKER ",StringComparison.Ordinal))
                     .Select(line=>JsonSerializer.Deserialize<JsonElement>(line["BOE_MAIN_OPERATION_MARKER ".Length..]))
-                    .Where(row=>row.GetProperty("Stage").GetString()=="main-record-busy-observer-present")
+                    .ToArray();
+                var readyIndex=Array.FindIndex(marks,row=>row.GetProperty("Stage").GetString()=="helper-ready-written");
+                if(readyIndex<0)throw new IOException("Original managed Ready marker absent.");
+                var originalActiveMark=marks.Take(readyIndex).Single(row=>row.GetProperty("Stage").GetString()=="active-received");
+                var busy=marks.Take(readyIndex)
+                    .Where(row=>row.GetProperty("Stage").GetString()=="main-record-busy-observer-present"&&
+                        row.GetProperty("Nonce").GetString()==nonce&&
+                        row.GetProperty("ProcessId").GetInt32()==originalActiveMark.GetProperty("ProcessId").GetInt32())
                     .Select(row=>JsonSerializer.Deserialize<MainOperationReply>(row.GetProperty("OriginalPin"),MainOperationReader.Json))
-                    .Where(pin=>pin?.PinId==active.PinId&&pin.Identity==active.Identity)
+                    .Where(pin=>pin!=null&&pin.PinId==active.PinId&&pin.CloseId==active.CloseId&&pin.OperationId==active.OperationId&&pin.Identity==active.Identity)
                     .ToArray();
                 if(busy.Length==0)throw new IOException("Exact original Ready remote Main record sharing with observer was not witnessed.");
                 evidence["OriginalReadyRemoteSharingObserved"]=true;

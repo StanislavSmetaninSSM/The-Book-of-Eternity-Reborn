@@ -264,3 +264,23 @@ Production source remains behaviorally unchanged; new diagnostic marker and
 test source, catalog and exact selection are WIP unbuilt/unrun. Preserve
 original worker inventory freshness even during any future narrowly scoped
 progress fix. No raw diagnostics, hosted CI, merge or issue closure.
+
+First production-only baseline reached actual FIFO and genuine quiescent
+ledger sequence1/epochHighWater0/zero entries. Same-inode Running Main
+held 13.003753s; original helper sequence0 current-generation-wait
+15:49:24.636, 10.129s later actual reply-timeout, one original
+readiness-cancel-sent, no body file. **Important fixture defect:** the
+desired-success assertion on fewer than two progress frames fired before
+the original cancellation could drain after release; fixture then killed
+its PowerShell child during finally, so complete original managed helper
+busy diagnostic/close was not collected and guardian required three
+emergency signals. A busy-no-observer marker in the guardian belongs to
+the separate holder's driver process, not the original PowerShell-managed
+helper. This reproduces the production timeout symptom but is not yet a
+complete joined causal RED or proof of M5's exact trigger. Corrected
+the fixture only: let original queued cancellation and owned diagnostics
+drain after release before success assertions; on positive path constrain
+the busy-with-observer trace to original managed PID/nonce/pin before
+`helper-ready-written`, as independently reviewed. No production behavior
+changes. Fresh test-support/unit builds and same production RED retry
+are required; preserve the first outcome and do not claim clean stop.

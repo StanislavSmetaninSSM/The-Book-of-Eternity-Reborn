@@ -72,8 +72,8 @@ internal static class ProductionReadyWorkerLedgerScenario
                         15000,CancellationToken.None);
                     using var ack=JsonDocument.Parse(response);
                     evidence["OriginalShutdownAck"]=ack.RootElement.Clone();
-                    var proof=ack.RootElement.GetProperty("status").GetProperty("terminalStop");
                     if(!ack.RootElement.GetProperty("ok").GetBoolean()||
+                        !ack.RootElement.GetProperty("status").TryGetProperty("terminalStop",out var proof)||proof.ValueKind!=JsonValueKind.Object||
                         proof.GetProperty("identity").GetProperty("runId").GetString()!=original.Identity.RunId||
                         proof.GetProperty("state").GetString()!="stopped-within-scope"||
                         !proof.GetProperty("cleanupComplete").GetBoolean()||proof.GetProperty("authorityRetained").GetBoolean())
