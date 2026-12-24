@@ -692,3 +692,34 @@ fresh source test failure before production changes, then targeted
 GREEN, related relay repair and original production consumer controls,
 and S3 fresh actual cold continuation from S1 original archive; no retry
 of failed S2 request identity. No hosted CI, raw logs, merge/closure.
+
+Targeted actual maintained consumer RED on 1dc1cec0: fresh unit
+build267.04s / 89 warnings / 0 errors. Official category
+gm-relay-preflight-contention exactly3/3 FAIL (wall47.878s, cleanup
+complete) for the identified cause, not setup. Target and drift
+fixtures exited on raw Get-FileHash line34 while real target held;
+independent request-witness fixture exited on exact occupied
+input/turn_request.json Get-FileHash line23 (2.293s into actual hold).
+All native guardians ECHILD zero emergency/failures/deadline, driver1
+causal red. No partial effect or terminal before these refusals.
+
+Narrow source candidate routes original witness hashing through
+existing managed Get-BoeFileSha256, and all initial target checks
+through one original Invoke-BoeHelperScope read admission; existing
+Read-BoeJson exact original baseline hash suffices without another
+full target read. No direct raw Get-FileHash or unmanaged exists
+probe in fixed relay. All target validations still happen before first
+write. Each existing Write-BoeJson gets original exact request and
+target hash witnesses and rechecks under the actual writer; removed
+redundant preliminary witness checks outside the writer, not the
+fresh publication fence. Final witness check remains before terminal
+completion. Existing helper's negotiated command sharing already
+waits; opted-in diagnostic records only real validated progress
+frames, no protocol change, delay/timeout alteration or extra cache.
+Control witnesses already bounded by relay packet transport; target
+JSON parsing uses its previous single managed read, existing baseline
+DATA is detached and fresh validation still required. Resume fixture
+may now carry exactly the fixed relay apply script change; other seven
+maintained relay assets must remain exact. Same exact cold-tested
+client in app and bridge still required. WIP, unbuilt/unrun; next
+official same stress and related actual consumer tests.

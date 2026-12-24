@@ -82,6 +82,7 @@ function Send-BoeHelperFrame {
                 $reply.action -isnot [string] -or $reply.action -cne $Command.action)){
                 throw 'Invalid dedicated helper sharing progress.'
             }
+            if($progress){Write-GmOperationDiagnostic 'dedicated-command-sharing-wait' $null $Context}
         }while($progress)
     } catch {$Context.lost=$true;throw (New-BoeStorageFailure 'Original helper command reply unavailable; no replay.' $_.Exception)}
     $Context.lastCommandReply=$reply
