@@ -3344,7 +3344,7 @@ public partial class ValidationService
                         result[guardianId!] = state;
                     }
 
-                    AddJournalEntryAudit(entry, state);
+                    AddJournalEntryAudit(entry, state, BuildGuardianThoughtJournalAuditIdentity(entry));
                 }
             }
         }
@@ -4235,9 +4235,10 @@ public partial class ValidationService
             AddJournalEntryAudit(entry, state);
     }
 
-    private static void AddJournalEntryAudit(JsonElement entry, ActorThoughtJournalAuditState state)
+    private static void AddJournalEntryAudit(JsonElement entry, ActorThoughtJournalAuditState state,
+        string? explicitSignature = null)
     {
-        var signature = BuildJournalEntryAuditIdentity(entry);
+        var signature = explicitSignature ?? BuildJournalEntryAuditIdentity(entry);
         state.EntrySignatures.Add(signature);
         state.EntryTexts[signature] = ReadActorThoughtText(entry);
     }
@@ -4245,6 +4246,50 @@ public partial class ValidationService
     private static string BuildJournalEntryAuditIdentity(JsonElement entry)
     {
         return CanonicalizeJsonElement(entry);
+    }
+
+    // The documented canonical Guardian repair shape can omit these optional
+    // fields. ActorJournalState.NormalizeEntryObject materializes the empty
+    // defaults on the following ordinary turn. Project only absent defaults
+    // for the audit signature; preserve every present value, type, and field
+    // (including unknown fields) and do not mutate the signed before-image.
+    private static readonly string[] GuardianThoughtOptionalDefaults =
+        ["eventType", "consequence", "attitude", "intent", "tags"];
+
+    private static string BuildGuardianThoughtJournalAuditIdentity(JsonElement entry)
+    {
+        var missing = GuardianThoughtOptionalDefaults
+            .Where(name => !entry.TryGetProperty(name, out _)).ToArray();
+        if (missing.Length == 0)
+            return BuildJournalEntryAuditIdentity(entry);
+
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = false }))
+        {
+            writer.WriteStartObject();
+            // Merge synthetic defaults with the original properties in the same
+            // ordinal ordering as WriteCanonicalJsonElement. Present duplicates
+            // and malformed values are retained, not coerced or silently erased.
+            var properties = entry.EnumerateObject()
+                .Select(property => (property.Name, Value: (JsonElement?)property.Value))
+                .Concat(missing.Select(name => (Name: name, Value: (JsonElement?)null)))
+                .OrderBy(property => property.Name, StringComparer.Ordinal);
+            foreach (var property in properties)
+            {
+                writer.WritePropertyName(property.Name);
+                if (property.Value is JsonElement value)
+                    WriteCanonicalJsonElement(value, writer);
+                else if (property.Name == "tags")
+                {
+                    writer.WriteStartArray();
+                    writer.WriteEndArray();
+                }
+                else
+                    writer.WriteStringValue(string.Empty);
+            }
+            writer.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     private static string ReadActorThoughtText(JsonElement entry)
