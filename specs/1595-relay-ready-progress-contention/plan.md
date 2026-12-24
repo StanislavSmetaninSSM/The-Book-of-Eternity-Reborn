@@ -284,3 +284,38 @@ the busy-with-observer trace to original managed PID/nonce/pin before
 `helper-ready-written`, as independently reviewed. No production behavior
 changes. Fresh test-support/unit builds and same production RED retry
 are required; preserve the first outcome and do not claim clean stop.
+
+**Joined causal RED confirmed** on 2a6c5355 diagnostic production with
+de52440f fixture cleanup oracle. Official production category 0/1 (one
+actual executed, no runner timeout/duplicate, owned cleanup complete).
+Actual original Linux FIFO production Main, genuine worker ledger
+Quiescent sequence1/epochHighWater0/zero entries. Record held exact 13.00215
+s unchanged, no body while held. Same original managed PID323, nonce and
+Active pin f5a6685cab4b4a9c83558d9c7485d6fe: actual sequence-0
+current-generation-wait 15:56:18.031461; 18.847289 tagged original Main
+record busy **observer absent** before physical canonical open and before
+Ready; 28.148934 real PS reply-timeout (10.117s quiet), exactly one
+readiness-cancel at28.376302. Original physical scope resumed at33.858535
+and helper actual late Ready at34.078304; original cancellation observed
+34.255442, managed helper exit0, caller exit1, no body/append/new pin.
+Production original stopped with valid scope proof, guardian driver1
+(expected scenario RED), ECHILD, zero emergency/failure/deadline. This
+reproduces the missing-notification mechanism with actual production
+inventory and identifies a genuine failure path, not proof the exact M5
+source cut was this one.
+
+Fix candidate: retain existing negotiated per-flow observer on the
+original remote Main even with known durable worker inventory, only in
+the already eligible non-browser-original, no requested local pin path.
+Do not change worker observation required flag, worker ledger checks,
+remote identity validation, cancellation input ownership, physical
+lock/backoff/delay, output protocol, or guarded local/explicit browser
+admissions. The actual tagged busy remote validation still verifies
+the same active connection and fresh record before continuation;
+`ValidateCore` still performs the existing fresh authoritative quiescent
+worker observation after it. No caching of mutable authority or new
+physical acquisition. The exact production RED test asserts actual
+pre-Ready witness on the same managed pin and unchanged Quiescent
+ledger, one body/append/close, normal original stop; neighboring legacy,
+neutral, remote worker readmission and original command checks remain
+separate. GREEN and live requalification UNRUN.

@@ -266,7 +266,13 @@ public partial class FileSystemManager
                 var remote=await GmMainOperationClient.OpenAsync(_files,token,originalIdentity,
                     allowPreSendWait:!deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission(),onPreSendWait:onPreSendWait,earlyCancellation:earlyCancellation);
                 _access=new(this,null,null,remote,workerObservationRequired:knownWorkers);_retainedRemote=remote;_ownsRemote=true;WasRemote=true;
-                if(_files.OriginalParticipatingRecordWaitScope is {Current:not null} recordWait&&browserOriginal==null&&!knownWorkers&&_requested==null)
+                // Remote Main-record sharing progress is DATA on the
+                // already established original connection, not worker
+                // admission. Retain the negotiated per-flow observer even
+                // for a durable worker inventory. ValidateCore still checks
+                // that inventory freshly after remote.Validate returns; a
+                // progress/cancellation observation cannot waive that fence.
+                if(_files.OriginalParticipatingRecordWaitScope is {Current:not null} recordWait&&browserOriginal==null&&_requested==null)
                     _participatingRecordWaitScope=recordWait;
                 return;
             }
