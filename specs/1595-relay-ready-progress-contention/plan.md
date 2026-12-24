@@ -218,3 +218,15 @@ change, no blanket ownership/timeout relaxation, no broader claim. Stop
 repeating this matched live setup without a new causal hypothesis; inspect
 the actual original Ready wait and recovery boundaries against the prior
 failure with focused source/tests. No hosted CI, merge, or issue closure.
+
+Neighbor controls on unchanged instrumented production and corrected
+owning test assembly: official bounded runner selected three categories,
+16/16 PASS (three current-generation Ready success/EOF/premature cases,
+two legacy held-Ready/FIFO cancellation cases, eleven original-command
+sharing/EOF/abort/observer cases). All 3 descriptors and 16 planned cases
+completed; no skips, duplicate IDs, timeout or incomplete owned cleanup.
+Runner 295.482 s. The initial PowerShell -File list syntax was refused
+before any work; corrected the invocation to a PowerShell string array
+without any source/test changes. This checks neighboring diagnostic-only
+instrumentation regressions and retains existing no-replay/authority
+boundaries. It is not a new causal fix or all-races qualification.
