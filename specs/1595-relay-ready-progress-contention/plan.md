@@ -351,3 +351,31 @@ No forced quiet timeout, no new grant/behavior change. Separate catalog
 category for negative. New test source and its test-only host budget
 configuration UNBUILT/UNRUN. Positive GREEN production behavior
 unchanged. Neighbor controls and real live requalification still pending.
+
+Explicit cancellation negative confirmed on unchanged production GREEN
+binary and new test-only source fc0956e2: fresh owning test-support
+49.62s and unit 2m51.94s builds, 25/45 existing warnings, zero errors.
+Official `gm-production-ready-worker-ledger-cancel` 1/1 PASS, runner
+61.371s, test23s, planned/executed exact, no skip, duplicate, timeout or
+incomplete cleanup. Real Production Main/FIFO durable Quiescent worker
+ledger sequence1/epochHighWater0/zero entries; exact original managed PID304,
+Active pin b195329d77fb4c46942ce2747009d459 and same busy-observer-present
+before actual physical canonical open/Ready. Explicit sequence1 Cancelled
+queued once during actual held record after observer-backed progress,
+further actual progress confirmed before physical release. Late original
+Ready, **same pin** Cancelled close outcome2, no closing failure, no body/
+append, one Active marker, unchanged signed Main bytes and original
+Quiescent inventory, original holder close and actual original scoped stop.
+Guardian driver0 ECHILD zero failures/emergency/deadline. This disposition
+exercises the intended cancellation/no-replay contract in the newly
+observer-enabled production path, not a synthetic timeout.
+
+Next neighboring official regression categories (with risk-based rationale):
+neutral overlap and active helper Ready/EOF/premature, legacy held-Ready
+cancellation, original command sharing and exact active post-Ready Main
+record, same-client retired local→remote worker readmission. No aggregate
+suite or new unbounded automatic retries. Post-fix actual two warm live
+turns will cold Load the genuine M6 turn5 final archive, proceed in the
+same world with new requests and one physical Main hold, then normal
+shutdown/exact final restore. This is post-fix acceptance distinct from
+the pre-fix M6/M7 baseline controls.
