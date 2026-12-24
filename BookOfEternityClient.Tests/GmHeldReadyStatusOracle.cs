@@ -37,7 +37,11 @@ public static class GmHeldReadyStatusOracle
         var deferred=interval[0];
         Require(Stage(deferred)=="Deferred"&&deferred.GetProperty("Decision").GetString()=="KeepNewer"&&
             deferred.GetProperty("PriorActualPublication").GetBoolean(),"Controlled iteration did not defer to real newer DATA.");
-        Require(deferred.GetProperty("SnapshotUpdatedAtUtc").GetDateTimeOffset()<=firstEntry,"Deferred snapshot was not frozen before first entry.");
+        var queuedAt=DateTimeOffset.Parse(root.GetProperty("HeldReadyQueuedStatusUpdatedAt").GetString()!);
+        var newerAt=DateTimeOffset.Parse(root.GetProperty("HeldReadyNewerStatusUpdatedAt").GetString()!);
+        Require(deferred.GetProperty("SnapshotUpdatedAtUtc").GetDateTimeOffset()==queuedAt&&queuedAt<=firstEntry,
+            "Deferred snapshot was not the exact first real queue before entry.");
+        Require(newerAt>queuedAt&&Time(deferred)>=newerAt,"Newer real DATA was not queued before the controlled decision.");
         var initialHash=root.GetProperty("HeldReadyInitialStatusSHA256").GetString();
         var latestHash=root.GetProperty("HeldReadyLatestStatusSHA256").GetString();
         var deferredHash=Hash(deferred);

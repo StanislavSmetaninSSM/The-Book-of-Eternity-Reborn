@@ -535,3 +535,51 @@ against the local genuine v13 accepted row/current terminal trace:
 exact positive, wrong action, missing prompt, retained request and
 foreign delivery checks all passed. That is evidence against the
 current trace, not a claim that the old missing-archive tests ran.
+
+### Actual final common-reader live, cold Load, and explicit fixture ordering
+
+At production e9fb672d (fixture-only descendant 6926e726), a fresh
+145 MiB console run v14 used the same compiled client in the app,
+bridge and unit output (SHA256
+bc2f75249746a6ef14f6b2d95f774852f07cb6fe25d6a80c56daa052a06fc10b).
+One newly authored actual GM response through the existing Linux
+FIFO/native-lineage relay executed once, exit0, child/IO joined.
+One accepted turn; exact independent original Main hold 3.007740s
+on the same inode. Prior 152,048,332 history bytes remained identical
+(prefix SHA256 e884835c162cc96fd72f5e3982161b641e09e8cb2f229d95f085a29205157fe9);
+one 1,187-byte row appended, total 152,049,519 bytes (SHA256
+44a6882926d809a6d3ede41358de38e4a2793a8802d2b79616f774d6413b3e10).
+Autosave member and whole history matched. Player control returned;
+one original stop, stopped-within-scope, complete cleanup/no retained
+authority; client/bridge/daemon exit0 EOF/terminal restored and native
+guardian ECHILD, no emergency signals/failures/deadline. Live elapsed
+566.101s. A separate isolated actual ANSI cold Load selected the sole
+byte-identical autosave (SHA256
+fab77c495ca776dbb5761c4f482a3a15eb7114f746ef386dfec6064da243a865).
+At 34.176s the current player prompt returned with exact soul, realm
+and all 152,049,519 story bytes; archive unchanged. No further player
+action was sent. Controlled fixture stop exited143, terminal restored
+and guardian ECHILD/emergency0/failures0; exact story/archive still
+unchanged after stop. Cold restoration is not a claim of a normal
+cold menu exit; the actual v14 live normal stop was independently proved.
+
+The final ordinary selection initially completed 31 of 109 planned
+cases (30 PASS, 1 FAIL, clean runner ownership). The sole failed
+held-ready DATA provenance assertion was an actual test ordering race:
+first callback 07:41:35.9991512, original deferred RestoreRefused at
+07:41:36.0020215, and the second real queued status was only updated
+at 07:41:36.0797991. Cancellation ClosedObserved and original full
+stop passed; the asserted KeepNewer was not causally available yet.
+The fixture now holds the first dequeued immutable callback until the
+second distinct real queue acknowledges newer DATA, and releases the
+test gate on all exits. The oracle requires the exact original queued
+timestamp and newer DATA before decision, not simply any deferral.
+No production/runtime policy change. Fixture-only support and unit
+builds 0 errors, 25 and 45 warnings respectively; isolated official
+recheck 2/2, no skips/duplicates, complete owned cleanup, wall 74.799s.
+Actual f92004383f174c9696faa9fa6fab81e8 first snapshot updated
+07:47:06.8948509, newer 07:47:06.9911444, KeepNewer decision
+07:47:07.0058559; same original actual cancellation/stop proved.
+Remaining selection descriptors are a separate final recheck. Neither
+failure nor successful fixture correction is an unqualified Windows
+or whole-engine guarantee.
