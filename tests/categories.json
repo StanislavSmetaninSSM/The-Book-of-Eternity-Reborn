@@ -1171,7 +1171,7 @@
     },
     {
       "id": "gm-main-stop-cas-contention",
-      "responsibility": "#1593 actual exact Running record hold during original shutdown: pre-metadata wait, ordinary and progress-capable peers, cancelled peer leaves fresh pin usable, one original durable stop after release.",
+      "responsibility": "#1593 actual exact Running record hold during original shutdown: isolated pre-metadata wait and overlapping original status publisher, ordinary/progress-capable peers, cancelled peer leaves fresh pin usable, one original durable stop after independent release.",
       "excludes": "No frozen debt or second-read/rename/readback repair, no settled-stop initial CAS, no game/live provider, no Windows runtime qualification.",
       "changeHints": ["BookOfEternityClient/Core/GmSessionRunPersistence.cs", "BookOfEternityClient/Services/GmRuntime/GmSessionRunCoordinator.cs", "BookOfEternityClient.TestSupport/GmBridgeStopRecordCasScenario.cs"],
       "related": [{"id": "gm-main-running-cas-contention", "when": "Shared initial CAS or original owner cleanup changes."}],

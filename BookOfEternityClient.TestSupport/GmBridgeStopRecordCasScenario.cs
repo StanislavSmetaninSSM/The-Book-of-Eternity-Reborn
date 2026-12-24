@@ -14,6 +14,7 @@ internal static class GmBridgeStopRecordCasScenario
     {
         var abandoned=mode=="terminal-main-stop-cas-cancel";
         var legacy=mode=="terminal-main-stop-cas-legacy";
+        var overlap=mode=="terminal-main-stop-cas-status-overlap";
         var evidence=new Dictionary<string,object?> { ["Mode"]=mode };
         using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(35));
         var token=deadline.Token;
@@ -22,6 +23,14 @@ internal static class GmBridgeStopRecordCasScenario
         var files=new FileSystemManager(root,NullLogger<FileSystemManager>.Instance);
         var mainPath=Path.Combine(root,".boe_runtime/gm-runs/main.json");
         var transitions=new ConcurrentQueue<GmSessionRunDisposition>();
+        var statusAtGate=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseStatus=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var armedStatus=0;var enteredStatus=0;
+        async Task GateStatusAsync()
+        {
+            if(Volatile.Read(ref armedStatus)==0||Interlocked.Exchange(ref enteredStatus,1)!=0)return;
+            statusAtGate.TrySetResult();await releaseStatus.Task.ConfigureAwait(false);
+        }
         BridgeHost? host=null;Task<int>? running=null;Stream? peer=null;FileStream? held=null;
         GmSessionRunIdentity? monitored=null;
         var rootPid=0;var exit=1;
@@ -38,7 +47,20 @@ internal static class GmBridgeStopRecordCasScenario
         {
             files.EnsureDirectoryStructure();
             host=new BridgeHost(launch.Scratch,"stop-record-cas-"+Guid.NewGuid().ToString("N"));
-            host.ConfigureNeutral(launch);
+            if(overlap)
+                host.ConfigureNeutralWithTestFileHooks(launch,new FileSystemManagerHooks {
+                    // The original diagnostic has entered its real physical
+                    // lease. No fabricated metadata or status authority.
+                    BeforeCanonicalMutationBoundaryAsync=path=>path=="game_state/control/gm_bridge_status.json"
+                        ?GateStatusAsync():Task.CompletedTask
+                });
+            else
+            {
+                host.ConfigureNeutral(launch);
+                // Isolate the stop's pre-effect CAS from an unrelated original
+                // status publication already holding canonical authority.
+                host.BeforeStatusPublication=GateStatusAsync;
+            }
             host.ObserveMainHeldRoot=pid=>Volatile.Write(ref rootPid,pid);
             host.ObserveMainMetadata=stage=>
             {
@@ -64,6 +86,13 @@ internal static class GmBridgeStopRecordCasScenario
             if(original.Disposition!=GmSessionRunDisposition.Running || endpoint.Kind!="linux-fifo-v1" || terminal.HasExited)
                 throw new IOException("Fixture requires real original Running Linux owner.");
             evidence["Original"]=original.Identity;
+            Volatile.Write(ref armedStatus,1);
+            var queued=await BridgeTransportConnector.RequestAsync(status,
+                JsonSerializer.Serialize(new{command="setready",ready=false}),3000,token);
+            using(var queuedReply=JsonDocument.Parse(queued))
+                if(!queuedReply.RootElement.GetProperty("ok").GetBoolean())throw new IOException("Original status refresh refused.");
+            await statusAtGate.Task.WaitAsync(token);
+            evidence["OriginalStatusAtGate"]=true;
             var before=File.ReadAllBytes(mainPath);
             held=new FileStream(mainPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
             try
@@ -73,6 +102,20 @@ internal static class GmBridgeStopRecordCasScenario
             }
             catch(IOException error)when(FileSystemManager.IsSupportedConstructorSharingFailure(error))
             {evidence["ExactConstructorSharing"]=true;}
+            if(overlap)
+            {
+                try
+                {
+                    using var canonical=new FileStream(files.CanonicalWriteLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                    throw new InvalidOperationException("The original status publisher did not actually own canonical.");
+                }
+                catch(IOException failure)when(FileSystemManager.IsSupportedConstructorSharingFailure(failure))
+                {evidence["OriginalStatusOwnsCanonical"]=true;}
+                // Let the real writer reach the now occupied Main record.
+                // Stop must wait for that original writer; the independent
+                // fixture releases Main, not wait for canonical in reverse.
+                releaseStatus.TrySetResult();
+            }
             var operation=Guid.NewGuid().ToString("N");
             var reader=await SendStopAsync(endpoint,original.Identity,!legacy,operation);
             Task<JsonElement?>? pendingReply=null;
@@ -94,18 +137,34 @@ internal static class GmBridgeStopRecordCasScenario
             }
             // Main is held while the original caller waits. Canonical must be
             // obtainable as a separate physical handle before we release Main.
-            while(true)
+            if(!overlap)
             {
-                token.ThrowIfCancellationRequested();
+                var contention=new OrdinaryContentionWait();
+                while(true)
+                {
+                    token.ThrowIfCancellationRequested();
+                    try
+                    {
+                        using var canonical=new FileStream(files.CanonicalWriteLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                        break;
+                    }
+                    catch(IOException error)when(FileSystemManager.IsSupportedConstructorSharingFailure(error))
+                    {await contention.WaitAsync(token);}
+                }
+                evidence["PhysicalCanonicalReleasedWhileWaiting"]=true;
+            }
+            else
+            {
+                // The overlapping status transaction is different from the
+                // original stop CAS. Do not construct a fixture lock cycle.
                 try
                 {
                     using var canonical=new FileStream(files.CanonicalWriteLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
-                    break;
+                    throw new InvalidOperationException("The overlapping original status scope was no longer physically held.");
                 }
-                catch(IOException error)when(FileSystemManager.IsSupportedConstructorSharingFailure(error))
-                {await Task.Delay(10,token);}
+                catch(IOException failure)when(FileSystemManager.IsSupportedConstructorSharingFailure(failure))
+                {evidence["StopWaitedOriginalStatusCanonical"]=true;}
             }
-            evidence["PhysicalCanonicalReleasedWhileWaiting"]=true;
             held.Position=0;var still=new byte[before.Length];held.ReadExactly(still);
             if(!still.AsSpan().SequenceEqual(before) || held.ReadByte()!=-1 ||
                 Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(mainPath)!).Count()!=1 ||
@@ -120,7 +179,7 @@ internal static class GmBridgeStopRecordCasScenario
                 await Task.Delay(500,token);
                 if(terminal.HasExited || !transitions.IsEmpty)throw new IOException("Cancelled stop advanced while held.");
             }
-            held.Dispose();held=null;
+            held.Dispose();held=null;releaseStatus.TrySetResult();
             if(abandoned)
             {
                 await Task.Delay(300,token);
@@ -164,7 +223,7 @@ internal static class GmBridgeStopRecordCasScenario
         catch(Exception error){evidence["Failure"]=error.ToString();Console.Error.WriteLine(error);}
         finally
         {
-            held?.Dispose();
+            held?.Dispose();releaseStatus.TrySetResult();
             if(peer!=null)try{await peer.DisposeAsync();}catch(Exception error){evidence["PeerFailure"]=error.ToString();exit=1;}
             using var cleanup=new CancellationTokenSource(TimeSpan.FromSeconds(10));
             if(host!=null)try{await Task.Run(host.Dispose).WaitAsync(cleanup.Token);}catch(Exception error){evidence["DisposeFailure"]=error.ToString();exit=1;}

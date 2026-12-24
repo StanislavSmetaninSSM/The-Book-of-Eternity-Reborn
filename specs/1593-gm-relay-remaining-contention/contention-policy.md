@@ -346,3 +346,44 @@ is held (actual native reap required emergency1 in that run). This is
 not marked resolved. It requires causal separation of simultaneous status
 publication and stop acquisition before any claim of complete closure.
 Fresh live and remaining race audit are pending.
+
+### Fresh live acceptance and isolated stop overlap, 2026-12-24
+
+At 3e9f4232 the fresh original Linux FIFO relay processed one real player
+action and one newly authored GM packet (execution exit0, child and IO
+joined); the client accepted exactly one turn. The exact original Main
+record was independently held 3.00146s. All 152,048,332 original history
+bytes are an unchanged prefix; exactly one 1,312-byte row was appended,
+152,049,644 bytes total. Autosave story digest matches the live story
+(fa3ea35b468404c978c3bad5821dcbdd8398c7223dac93f7a5b1aad78ec0a3eb).
+Player control returned, client/bridge/daemon each exited0, one scoped
+shutdown with cleanupComplete and no retained authority; native guardian
+ECHILD with zero emergency signals and zero failures. Live elapsed
+464.814s. This is a 145 MiB Linux console live test, not Windows/browser
+or 1 GiB live qualification.
+
+A separate cold root containing only the byte-identical autosave
+(archive SHA256 686570aaeee0b724d6ecbeaa88e508abba53d1cd8ed2d05239dc2c5b99832192)
+loaded through the real ANSI console menu, restored every story byte,
+soul/realm and current player prompt; the original archive was unchanged.
+Two earlier fixture menu/terminal capability attempts did not load.
+The successful cold Load was verified before its later fixture keyboard
+error, so cold normal exit is not claimed; the original live phase's
+normal shutdown above is independently verified.
+
+The intermittent stop fixture was split by the actual acquisition order.
+The first three cases gate a serial original status refresh before it
+acquires canonical authority, after a previous genuine status published.
+They exercise exact Main hold, progress-capable/legacy/cancelled stop and
+separate physical canonical release. The new overlap case instead gates
+the genuine status writer inside its actual canonical lease, holds the
+exact original Main record independently, sends one original stop and
+proves it waits for the status writer; the fixture then releases Main
+without asking its holder to acquire canonical in reverse order. All four
+stops passed (actual overlap b33342cca4c142fe991ddc6ad398de4a):
+original owner, preserved original bytes before release, single exact
+Stopping/Stopped sequence and complete native cleanup. Settled-stop
+release/abandoned-peer 2/2 also passed. No production change in this
+separation; previous intermittent failed executions remain recorded.
+The controlled result demonstrates both ownership orders, not a claim
+about every possible Windows or untested filesystem route.
