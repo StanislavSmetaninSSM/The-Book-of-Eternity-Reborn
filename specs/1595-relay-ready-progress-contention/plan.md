@@ -43,3 +43,9 @@ latency question.
 
 Current state: SOURCE diagnostic test preparation only, no production changes;
 no automated execution yet. No hosted CI, merge, or issue closure.
+
+Fresh owning unit build 8m45.73s (89 existing warnings, zero errors). First
+official runner stopped at metadata validation before discovery/execution
+because new related-category entry was a string rather than the documented
+object. Corrected only that catalog entry; no production or test-body change.
+This preparation refusal is not a test RED. Actual test is still unrun.

@@ -12,7 +12,10 @@
         "BookOfEternityClient/Launcher/gm_main_operation.ps1"
       ],
       "related": [
-        "gm-active-helper-current-generation-wait"
+        {
+          "id": "gm-active-helper-current-generation-wait",
+          "when": "Existing original Ready single-holder and cancellation controls share admission progress."
+        }
       ],
       "requirements": {
         "frontendBuild": false,
