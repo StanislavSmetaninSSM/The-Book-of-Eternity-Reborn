@@ -124,7 +124,13 @@ internal static class SessionOperationContext
     private static async Task<T> RunParticipatingSessionAsync<T>(FileSystemManager files,Func<Task<T>> operation,string? initializedGeneration,Func<MainOperationOutcome>? establishedOutcome,Action<MainOperationClose?,bool,bool>? observeOriginalClose,CancellationToken admissionCancellation,Func<FileSystemManager.CanonicalWriteLease,Task>? beforeCurrentGeneration, bool idleDaemonBootstrap,Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default,Func<Task>? onCurrentGenerationWait=null,Func<Func<Task>?>? getOriginalFinalizationWait=null)
     {
         ArgumentNullException.ThrowIfNull(files);ArgumentNullException.ThrowIfNull(operation);
+        // Existing DEBUG diagnostic channel only; no progress/authority or
+        // access attempt is created by observing an actual Ready boundary.
+        var readyDiagnostic=onCurrentGenerationWait!=null?MainOperationFailureDiagnostic.ReadNonce():null;
+        void ObserveReadyBoundary(string stage)=>MainOperationFailureDiagnostic.Mark(readyDiagnostic,stage);
+        ObserveReadyBoundary("ready-main-acquire-enter");
         await using var main=files.BeginParticipatingMainAdmission();await main.AcquireAsync(admissionCancellation,onPreSendWait:onPreSendWait,earlyCancellation:earlyCancellation);
+        ObserveReadyBoundary("ready-main-acquire-return");
         Exception? failure=null;T? result=default;MainOperationOutcome outcome=MainOperationOutcome.Completed;
         try {
             string generation;
@@ -137,20 +143,30 @@ internal static class SessionOperationContext
                     main.Validate(null);
                     await onCurrentGenerationWait!();
                 }
+                ObserveReadyBoundary("ready-generation-lease-enter");
                 var lease=idleDaemonBootstrap ? await files.AcquireIdleDaemonBootstrapLeaseAsync() :
                     onCurrentGenerationWait==null ? await files.AcquireCanonicalWriteLeaseAsync() :
                     await files.AcquireParticipatingBootstrapWaitLeaseAsync(WaitForOriginalCurrentGeneration,admissionCancellation);
+                ObserveReadyBoundary("ready-generation-lease-return");
                 CoordinatedStatePublicationUncertainException? uncertainty=null;
                 try {
                     // A caller may only veto bootstrap under this same admitted
                     // lease. No claimed generation is returned or installed.
                     if(beforeCurrentGeneration != null) await beforeCurrentGeneration(lease);
+                    ObserveReadyBoundary("ready-generation-read-enter");
                     generation=files.GetOrCreateSessionGeneration(lease);
+                    ObserveReadyBoundary("ready-generation-read-return");
                 }
                 catch(CoordinatedStatePublicationUncertainException publicationFailure){uncertainty=publicationFailure;throw;}
-                finally {await CoordinatedStateWriteHelper.ReleaseOwnedLeaseAsync(files,lease,false,uncertainty);}
+                finally {
+                    ObserveReadyBoundary("ready-generation-release-enter");
+                    await CoordinatedStateWriteHelper.ReleaseOwnedLeaseAsync(files,lease,false,uncertainty);
+                    ObserveReadyBoundary("ready-generation-release-return");
+                }
             }
+            ObserveReadyBoundary("ready-bound-core-enter");
             result=await RunBoundCoreAsync(files,generation,async()=> {
+                ObserveReadyBoundary("ready-original-body-enter");
                 var value=await operation();
                 // Freeze the callback's established decision once, before any
                 // actual finalization or close can fail. Later reads use this value.

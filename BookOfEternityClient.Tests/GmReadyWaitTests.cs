@@ -19,6 +19,34 @@ public sealed class GmReadyWaitTests
         Assert.True(actual.GetProperty("OneOriginalReadyBodyAndClose").GetBoolean());
         Assert.True(actual.GetProperty("HolderCloseObserved").GetBoolean());
         Assert.True(actual.GetProperty("Success").GetBoolean());
+        // Diagnostic DATA must join the original helper's actual ordered
+        // boundaries and never stand in for the existing behavioral proof.
+        using var helper=JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(folder!,"held-ready-success.stdout.json")));
+        const string prefix="BOE_MAIN_OPERATION_MARKER ";
+        var markers=helper.RootElement.GetProperty("managedDiagnostic").GetString()!
+            .Split('\n',StringSplitOptions.RemoveEmptyEntries)
+            .Where(line=>line.StartsWith(prefix,StringComparison.Ordinal))
+            .Select(line=>JsonSerializer.Deserialize<JsonElement>(line[prefix.Length..]))
+            .ToArray();
+        var stages=new[]{"ready-main-acquire-enter","active-received","ready-main-acquire-return",
+            "ready-generation-lease-enter","ready-canonical-physical-opened",
+            "ready-canonical-before-recovery-check-enter","ready-canonical-before-recovery-check-return",
+            "ready-canonical-local-recovery-enter","ready-canonical-local-recovery-return",
+            "ready-canonical-after-recovery-check-enter","ready-canonical-after-recovery-check-return",
+            "ready-generation-lease-return","ready-generation-read-enter","ready-generation-read-return",
+            "ready-generation-release-enter","ready-generation-release-return",
+            "ready-bound-core-enter","ready-original-body-enter","helper-before-ready","helper-ready-written"};
+        var last=-1;
+        var active=Assert.Single(markers.Where(row=>row.GetProperty("Stage").GetString()=="active-received"));
+        foreach(var stage in stages)
+        {
+            var marker=Assert.Single(markers.Where(row=>row.GetProperty("Stage").GetString()==stage));
+            Assert.Equal(active.GetProperty("Nonce").GetString(),marker.GetProperty("Nonce").GetString());
+            Assert.Equal(active.GetProperty("ProcessId").GetInt32(),marker.GetProperty("ProcessId").GetInt32());
+            var index=Array.FindIndex(markers,row=>row.GetProperty("Stage").GetString()==stage);
+            Assert.True(index>last,"Original diagnostic phase order changed: "+stage);
+            last=index;
+        }
     }
 
     [Theory]

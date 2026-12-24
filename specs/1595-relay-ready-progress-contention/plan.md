@@ -66,3 +66,12 @@ No production fix has been made. Next diagnostic should instrument the
 actual original helper's current-generation bootstrap/validation/recovery
 boundary across Ready without introducing a fake wait or extending the
 production reply bound. Retain the successful overlap case as a control.
+
+Instrumentation-only candidate: existing DEBUG/opt-in original-operation
+nonce and stderr markers identify actual pre-Ready phase entry/return, the
+physical acquisition, recovery boundaries, original generation read/release,
+and bound callback/Ready. No protocol frame, retry, timeout, cache, lock or
+ownership behavior is altered; no per-attempt noise. The already successful
+overlap control additionally asserts ordered markers from the same
+original managed process/nonce and retains the actual body/close proof.
+Fresh build, real marker control and next retained-world diagnostic are UNRUN.

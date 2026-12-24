@@ -1,5 +1,6 @@
 using NarrativeWriteObservation = BookOfEternityClient.Services.ValidationService.NarrativeInterfaceSourceSession.NarrativeWriteObservation;
 using BookOfEternityClient.Services.GmWorkers;
+using BookOfEternityClient.Services.GmRuntime;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
 using System.Text;
@@ -4970,6 +4971,11 @@ public partial class FileSystemManager
                 "Canonical write lock has no parent directory.");
         EnsureRuntimeDirectoryExistsAndIsSafe(lockParentPath);
         var contention=new OrdinaryContentionWait();
+        // Pre-Ready participating bootstrap only. Observe actual boundaries
+        // on the existing DEBUG channel, not every failed constructor/pulse.
+        var readyDiagnostic=onBoundLaunchSharing!=null&&OriginalParticipatingRecordWaitScope is {Current:not null}
+            ? MainOperationFailureDiagnostic.ReadNonce():null;
+        void ObserveReadyBoundary(string stage)=>MainOperationFailureDiagnostic.Mark(readyDiagnostic,stage);
         for (var attempt = 0; attempt < CanonicalWriteLockRetryCount; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -5020,6 +5026,7 @@ public partial class FileSystemManager
 
             try
             {
+                ObserveReadyBoundary("ready-canonical-physical-opened");
                 if (_hooks?.AfterCanonicalWriteLockOpenedAsync != null)
                     await InvokeRecoveryValidationCallbackAsync(_hooks.AfterCanonicalWriteLockOpenedAsync);
                 EnsureRuntimePathIsSafe(lockPath);
@@ -5068,7 +5075,9 @@ public partial class FileSystemManager
                     // publication recovery or granting mutation authority.
                     writeLease.MainAdmission!.Validate(writeLease);return writeLease;
                 }
+                ObserveReadyBoundary("ready-canonical-before-recovery-check-enter");
                 EnsureMainBeforeRecovery(writeLease, "acquired-lock-before-recovery", BrowserPhaseCut.BeforeRecovery,deferBusyDiagnosticMainRecord);
+                ObserveReadyBoundary("ready-canonical-before-recovery-check-return");
                 // Before-effect admission may observe its original token; the
                 // retained validation on the issued ordinary lease is not a new
                 // cancellation decision after recovery/publication starts.
@@ -5089,9 +5098,15 @@ public partial class FileSystemManager
                     try
                     {
                         // A pending member/manifest publication must settle before browser rollback.
+                        ObserveReadyBoundary("ready-canonical-local-recovery-enter");
                         RecoverTrustedLocalStorageCore(writeLease,waitForColdOrdinarySharing?cancellationToken:null);
+                        ObserveReadyBoundary("ready-canonical-local-recovery-return");
                         if (purpose is CanonicalWritePurpose.SessionMutation or CanonicalWritePurpose.SessionReplacement)
+                        {
+                            ObserveReadyBoundary("ready-canonical-browser-recovery-enter");
                             await ExplorerLocalTurnRollbackArtifacts.RecoverLocalBrowserEvidenceAsync(this, writeLease);
+                            ObserveReadyBoundary("ready-canonical-browser-recovery-return");
+                        }
                     }
                     catch (Exception failure) when (purpose == CanonicalWritePurpose.SessionReplacement)
                     {
@@ -5133,8 +5148,11 @@ public partial class FileSystemManager
                 }
                 // Permitted unrelated recovery cannot leave a different browser
                 // tuple or main condition behind and still return a mutable lease.
+                ObserveReadyBoundary("ready-canonical-after-recovery-check-enter");
                 EnsureMainBeforeRecovery(writeLease, "acquired-lock-after-recovery");
+                ObserveReadyBoundary("ready-canonical-after-recovery-check-return");
                 AdmitConsoleRollbackEvidence(writeLease);
+                ObserveReadyBoundary("ready-canonical-console-evidence-return");
                 if (purpose == CanonicalWritePurpose.SessionMutation)
                     EnsureBoundSessionOperationCanWrite(writeLease);
                 return writeLease;
