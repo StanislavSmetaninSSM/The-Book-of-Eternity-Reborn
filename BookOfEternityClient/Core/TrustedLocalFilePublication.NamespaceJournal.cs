@@ -22,6 +22,7 @@ internal sealed partial class TrustedLocalFilePublication
     private FileStream OpenColdExistingJournal(string path,Action validateColdWait,int bufferSize,FileOptions options)
     {
         var waited=false;
+        var contention=new OrdinaryContentionWait();
         while(true)
         {
             if(waited)validateColdWait();
@@ -30,7 +31,7 @@ internal sealed partial class TrustedLocalFilePublication
             try{stream=new FileStream(exact,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete,bufferSize,options);}
             catch(IOException failure)when(FileSystemManager.IsSupportedConstructorSharingFailure(failure))
             {
-                waited=true;validateColdWait();Thread.Sleep(FileSystemManager.TransientFileAccessRetryDelay);continue;
+                waited=true;validateColdWait();contention.Wait();continue;
             }
             try{if(waited)validateColdWait();return stream;}
             catch{stream.Dispose();throw;}

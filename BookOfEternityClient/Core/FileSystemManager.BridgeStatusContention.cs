@@ -49,7 +49,7 @@ public partial class FileSystemManager
                 ReferenceEquals(failure.Manager, this) && ReferenceEquals(failure.Occurrence, occurrence))
             {
                 if (onSharingWait != null) await onSharingWait();
-                await contention.WaitAsync(beforeAcquisition);
+                await contention.WaitAsync(beforeAcquisition,onSharingWait);
             }
         }
     }

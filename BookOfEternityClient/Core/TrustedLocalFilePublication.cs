@@ -479,6 +479,7 @@ internal sealed partial class TrustedLocalFilePublication
     // original staged tuple, or acquire publication/recovery authority.
     internal async Task WaitForOriginalBrowserIntentAsync(Action<string>? selectedObserver, CancellationToken cancellationToken)
     {
+        var contention=new OrdinaryContentionWait();
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -495,7 +496,7 @@ internal sealed partial class TrustedLocalFilePublication
             }
             catch (BrowserIntentProbeBusyException)
             {
-                await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay, cancellationToken);
+                await contention.WaitAsync(cancellationToken);
             }
         }
     }

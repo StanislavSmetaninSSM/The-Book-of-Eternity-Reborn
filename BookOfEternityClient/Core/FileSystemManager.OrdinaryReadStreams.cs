@@ -108,7 +108,7 @@ public partial class FileSystemManager
             catch (Exception ex) when (retryTransientOpen && IsTransientOrdinaryReadOpenException(ex) &&
                                        attempt < TransientFileAccessRetryCount)
             {
-                await contention.WaitAsync(cancellationToken);
+                await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
             }
         }
         try

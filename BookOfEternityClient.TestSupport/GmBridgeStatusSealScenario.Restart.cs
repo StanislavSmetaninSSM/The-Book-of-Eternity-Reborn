@@ -142,9 +142,11 @@ internal static partial class GmBridgeStatusSealScenario
                     if (mainRecordBeforeHold.Disposition != GmSessionRunDisposition.Running)
                         throw new IOException("Main readback hold preceded the authenticated Running record.");
                     AcquirePhysicalHold(mainRecordPath);
-                    // Do not quiet the working publisher to isolate the client.
-                    // Its real subsequent status updates reach the held Main
-                    // metadata concurrently with the original receipt readback.
+                    // Queue one real explicit status refresh while held. A
+                    // periodic coalescing boundary must not decide whether
+                    // this fixture actually exercises the original publisher.
+                    typeof(BridgeHost).GetMethod("WriteStatusFile",System.Reflection.BindingFlags.Instance|
+                        System.Reflection.BindingFlags.NonPublic)!.Invoke(host,null);
                     return Task.CompletedTask;
                 };
                 host.BeforeStatusPublication = () =>
@@ -287,8 +289,14 @@ internal static partial class GmBridgeStatusSealScenario
                 if (blockedStatus is null || ScopedTerminalRun(blockedStatus) != observedAtHold.Identity.RunId ||
                     BridgeTransportConnector.DecodeStatus(blockedStatus) != endpoint || receipts.Count != 2)
                     throw new IOException("Physical readback hold did not retain the one published fresh owner and original receipt.");
-                if (Volatile.Read(ref establishedAttemptsDuringReadback) < 2)
-                    throw new IOException("The established publisher did not return for another real attempt under the held Main record.");
+                var inFlight=(bool)typeof(BridgeHost).GetField("_statusPublicationInFlight",
+                    System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(host)!;
+                var attemptsHeld=Volatile.Read(ref establishedAttemptsDuringReadback);
+                evidence["OriginalStatusInFlightWhileHeld"]=inFlight;
+                if(attemptsHeld<1&&!inFlight)
+                    throw new IOException("The explicit original status refresh neither attempted nor retained its in-flight observation.");
+                if(attemptsHeld>5)
+                    throw new IOException("Established status publisher repeatedly opened the occupied resource despite the shared backoff.");
                 evidence["HeldSamePublishedOwnerAndOriginalReceipt"] = true;
             }
             else if (blockedStatus is not null && ((!beforePrepared && ScopedTerminalRun(blockedStatus) == observedAtHold.Identity.RunId) ||

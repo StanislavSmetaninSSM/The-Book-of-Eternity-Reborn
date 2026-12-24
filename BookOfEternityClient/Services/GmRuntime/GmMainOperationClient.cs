@@ -129,7 +129,11 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
             {
                 waited=true;
                 originalWait?.ObserveSharing();
-                contention.Wait();
+                contention.Wait(keepAlive:()=>{
+                    VerifyOriginal();
+                    originalWait?.ObserveSharing();
+                    originalWait?.ValidateAfterSharing();
+                });
                 VerifyOriginal();
                 originalWait?.ValidateAfterSharing();
                 continue;

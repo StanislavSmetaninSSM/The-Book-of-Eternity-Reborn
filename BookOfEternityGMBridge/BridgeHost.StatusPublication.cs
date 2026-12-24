@@ -22,6 +22,27 @@ internal sealed partial class BridgeHost
     private long _lastQueuedStatusTick;
     private bool _statusPublicationInFlight;
     private bool _statusRetryDue;
+    private OrdinaryContentionWait _establishedStatusContention=new();
+    private long _statusRetryStarted;
+    private TimeSpan _statusRetryDelay;
+    private bool StatusRetryPermitted(long now)=>!_statusRetryDue||
+        System.Diagnostics.Stopwatch.GetElapsedTime(_statusRetryStarted,now)>=_statusRetryDelay;
+    // Caller holds _sync. A deferred diagnostic had no publication effect.
+    // Freeze latest DATA while waiting, but never keep its pin or physical
+    // lease through the next-open interval.
+    private void BackoffEstablishedStatus()
+    {
+        _statusRetryDue=true;
+        _statusRetryStarted=System.Diagnostics.Stopwatch.GetTimestamp();
+        _statusRetryDelay=_establishedStatusContention.NextDelay();
+    }
+    private void ResetStatusBackoff()
+    {
+        _statusRetryDue=false;
+        _statusRetryStarted=0;
+        _statusRetryDelay=TimeSpan.Zero;
+        _establishedStatusContention=new();
+    }
     private SemaphoreSlim? _statusSignal;
     private TaskCompletionSource _statusSettlement = SettledStatus();
     private static TaskCompletionSource SettledStatus()
@@ -40,7 +61,7 @@ internal sealed partial class BridgeHost
             _lastQueuedStatusSemantic = null;
             _lastQueuedStatusTick = 0;
             _statusPublicationInFlight = false;
-            _statusRetryDue = false;
+            ResetStatusBackoff();
             _firstStatus = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _statusSettlement = new(TaskCreationOptions.RunContinuationsAsynchronously);
             var signal = new SemaphoreSlim(0, 1);
@@ -73,7 +94,7 @@ internal sealed partial class BridgeHost
                 return;
             _pendingStatus = new(owner, JsonSerializer.SerializeToUtf8Bytes(_status, JsonOpts));
             _lastQueuedStatusSemantic=semantic;_lastQueuedStatusTick=now;
-            if (_statusSignal!.CurrentCount == 0) _statusSignal.Release();
+            if (StatusRetryPermitted(now) && _statusSignal!.CurrentCount == 0) _statusSignal.Release();
         }
     }
 
@@ -88,12 +109,17 @@ internal sealed partial class BridgeHost
                 StatusPublication? publication;
                 lock (_sync)
                 {
-                    publication = _pendingStatus; _pendingStatus = null;
                     if (_statusSealed)
                     {
+                        _pendingStatus=null;
                         _firstStatus.TrySetCanceled(_cts.Token);
                         return;
                     }
+                    // A queued signal may have predated the last confirmed
+                    // no-write deferral. Do not reopen the occupied resource
+                    // until the original backoff interval has elapsed.
+                    if(!StatusRetryPermitted(System.Diagnostics.Stopwatch.GetTimestamp()))continue;
+                    publication = _pendingStatus; _pendingStatus = null;
                     if (publication == null) continue;
                     _statusPublicationInFlight = true;
                 }
@@ -103,6 +129,7 @@ internal sealed partial class BridgeHost
                 try
                 {
                 bool published;
+                var contention=new OrdinaryContentionWait();
                 while (true)
                 {
                     if (!mayDefer)
@@ -137,17 +164,21 @@ internal sealed partial class BridgeHost
                     // Exact no-write from the original acquisition. Give up this
                     // operation/pin between attempts and keep startup pending.
                     if(!logicalRefusal && onFirstStatusSharing!=null)await onFirstStatusSharing();
-                    await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay);
+                    await contention.WaitAsync(keepAlive:logicalRefusal?null:onFirstStatusSharing);
                 }
                 StatusBackpressureDecision? deferredDecision = null;
                 lock (_sync)
                 {
                     if (!ReferenceEquals(_mainRun, publication.Owner))
                         throw new InvalidOperationException("Original status publication owner changed.");
-                    _statusRetryDue = !published;
-                    if (published) _statusActuallyPublished = true;
+                    if (published)
+                    {
+                        _statusActuallyPublished=true;
+                        ResetStatusBackoff();
+                    }
                     else
                     {
+                        BackoffEstablishedStatus();
                         var decision = DecideStatusBackpressure(_statusActuallyPublished, _statusSealed, _pendingStatus != null);
                         if (decision == StatusBackpressureDecision.Refuse)
                             throw new InvalidOperationException("Initial status publication cannot be deferred.");
@@ -166,7 +197,7 @@ internal sealed partial class BridgeHost
                     // The original browser phase refused before this diagnostic
                     // write. Its real pin/lease has closed; a later snapshot can
                     // publish under the same owner after the phase advances.
-                    lock (_sync) _statusRetryDue=true;
+                    lock (_sync) BackoffEstablishedStatus();
                 }
                 catch (Exception failure) when (publication.Owner.IsOriginalRootExitRefusal(failure) ||
                     (GmSessionRunPersistence.IsAdmissionRefusal(failure) && publication.Owner.AdmissionClosed && !publication.Owner.IsUncertain))

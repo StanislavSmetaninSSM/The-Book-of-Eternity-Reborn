@@ -11,8 +11,8 @@ availability and consistency, not protection against editing saves.
 A retry policy belongs at the shared acquisition boundary, not at each
 validation caller. Centralize recognition of the actual local sharing
 failure (Linux .NET errno 11; Windows sharing/lock HRESULT 32/33), and
-a per-original-wait progressive schedule (50, 100, 200, 400, 800,
-then 1000 ms, retaining 1000 thereafter; no exhaustion by a short
+a per-original-wait progressive schedule (1, 2, 4, 8, 16, 32,
+then 60 seconds, retaining 60 thereafter; no exhaustion by a short
 arbitrary attempt count for a verified independent holder). Cancel on
 explicit caller cancellation or lost original authority. The wait
 object holds only its retry number: no cached file data, permission,
@@ -106,3 +106,82 @@ publication/legacy bounded paths, align Python relay gate's
 cross-language wait with common schedule, then diagnose the separate
 live daemon-request-end quiet reply timeout (seq376) and re-run an
 actual new long-history turn. No claim of all races fixed.
+
+## Second bounded migration candidate
+
+Use the same per-original progressive wait at six exact coordinator
+record/Prepared/Running/Stopping/settled proof boundaries, first
+bridge status acquisition, browser intent/cold journal opens and
+trusted ordinary before-image acquisition. Keep native held-root
+renewal on the original terminal and all existing pre-effect/close
+fences. Align the independent Python relay queue gate with the same
+1..60 second schedule; cross-language deterministic schedule and
+physical close holder >3 seconds/cancellation controls are included.
+
+The common policy also owns reattempt eligibility after an explicit
+publisher **RolledBack** outcome. Only exact verified sharing now
+ignores the old short attempt count; a Committed/Uncertain outcome
+never retries, and other existing legacy transient outcomes retain
+their bounded count pending separate audit. This is not a retry of an
+unknown effect. All four existing publication loops use the shared
+policy and their original live revalidation/decision path. The
+remaining old fixed-delay branches are restricted to legacy/ambiguous
+non-exact paths, including direct deletion; audit them before changing
+semantics. Actual current selected Linux verification is pending.
+
+
+## Owner refinement 2026-12-24 11:16 local
+
+Owner explicitly changed the retry spacing: start with **one second**
+and increase to **one minute**. This supersedes the published first
+checkpoint's former 50..1000ms schedule; its 42 passes remain
+historical evidence only. Policy is now 1, 2, 4, 8, 16, 32, then
+60 seconds indefinitely for a positively classified eligible hold.
+Both managed and Python implementations follow the same schedule.
+Physical reopen does not occur at progress cadence. Separate existing
+original-operation progress/held-terminal watchdog pulses may continue
+once per second within a long sleep, with no retry of an open or
+command. Explicit cancellation stays responsive.
+
+Established optional status publishing now throttles exact no-write
+deferrals using the same schedule and retains only the latest
+already-frozen DATA until the next eligible original publication.
+A new queued timer or request cannot force another physical attempt
+before its interval. Seal/cancellation and original owner checks
+remain unchanged. The preexisting readback fixture formerly required
+multiple rapid attempts; after a failed scheduling observation
+(11/12, no actual attempt counted) it now explicitly queues one
+genuine original refresh while held and proves an actual attempt
+or retained in-flight operation, bounded attempt count, preserved
+same owner and exact eventual fresh publication after release.
+The failed checkpoint remains recorded, not a pass.
+
+### Minute-policy checkpoint, fresh Linux
+
+Fresh Unit build: 0 errors. All 16 selected categories eventually
+passed; 103 distinct cases, 106 actual executions (105 PASS, 1 FAIL).
+The initial stop-CAS release case genuinely timed out waiting for
+its first original contention pulse under a physical Main hold;
+guardian emergency signals were 2. Unchanged source recheck of all
+three stop-CAS cases passed on the same actual Linux FIFO route.
+This is a recorded intermittent failure, not proven eliminated.
+It remains an open investigation and bars final qualification.
+
+The 12 actual status initial/seal/restart cases all passed with the
+new scheduling fixture. The previously failed readback case held the
+real original record 6.001362s; exactly **3** established status
+publication attempts, preserved same published owner and original
+receipt, fresh subsequent status after release, host exit0. Exact
+guarded heartbeat, held-ready native watchdog, 20 reusable relay
+cases, all 22 Prepared/Running/settled/late CAS neighbors, all 39
+selected storage publication/mutation/journal/CAS cases and four
+policy cases passed. Total distinct count includes three stop cases
+and two held-ready tests; see exact official local category receipts.
+No duplicate, skipped or category timeout in completed passing runs.
+This is a working branch checkpoint, not a completion declaration.
+
+Remaining shared-command work: isolate intermittent first pulse loss
+and daemon request-end quiet timeout, route all original daemon
+read/mutation acquisition through common bound access wait and
+original progress callbacks (no resend). Test current long delay
+policy through actual new live GM turn, not only fixture categories.

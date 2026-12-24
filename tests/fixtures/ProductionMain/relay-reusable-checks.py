@@ -63,10 +63,10 @@ request_close(Path(sys.argv[2]))
                 waiter = subprocess.Popen([sys.executable, '-B', '-c', contender, str(tools), str(queue)],
                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
                 assert waiter.stdout.readline().strip() == 'starting'
-                time.sleep(1.25)
+                time.sleep(3.25)
                 assert waiter.poll() is None, waiter.stderr.read()
                 assert not (queue/'close-request.json').exists() and c.read_close(queue) is None
-            _, error = waiter.communicate(timeout=3)
+            _, error = waiter.communicate(timeout=8)
             assert waiter.returncode == 0, error
         finally:
             if waiter is not None:
@@ -77,6 +77,11 @@ request_close(Path(sys.argv[2]))
                 waiter.stderr.close()
         assert (queue/'close-request.json').read_bytes() == b'{}\n'
         assert c.read_close(queue) is None
+    elif mode=='gate-backoff':
+        wait=c.ContentionWait()
+        assert [wait.next_delay() for _ in range(8)] == [1.0,2.0,4.0,8.0,16.0,32.0,60.0,60.0]
+        assert c.ContentionWait().next_delay()==1.0
+        assert not (queue/'close-request.json').exists()
     elif mode=='close-gate-cancel':
         attempts = 0
         def cancel_after_collision():

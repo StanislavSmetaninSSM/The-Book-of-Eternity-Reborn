@@ -389,6 +389,7 @@ public partial class FileSystemManager
             EnsureWorkerPurposePublication(lease, generation, changes);
             beforePublishTiming?.Dispose();
             var publisher = new TrustedLocalFilePublication(this, scope);
+            var publicationContention=new OrdinaryContentionWait();
             for (var attempt = 0; ; attempt++)
             {
                 using (MeasureOperation("LocalPublication.Core.AdmissionBeforePublish"))
@@ -414,12 +415,10 @@ public partial class FileSystemManager
                 {
                     outcome = publisher.PublishWithOutcome(lease, generation, changes, _hooks?.LocalPublicationObserver);
                 }
-                if (outcome.Disposition != TrustedLocalPublicationDisposition.RolledBack ||
-                    outcome.Failure is InvalidDataException || outcome.Failure == null ||
-                    !IsTransientFileAccessException(outcome.Failure) || attempt >= TransientFileAccessRetryCount - 1)
+                if(!OrdinaryContentionWait.CanRetryConfirmedRollback(outcome,attempt,TransientFileAccessRetryCount))
                     return outcome;
                 using (MeasureOperation("LocalPublication.Core.RetryDelay"))
-                    await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
+                    await publicationContention.WaitAfterConfirmedRollbackAsync(outcome,cancellationToken,lease.OriginalCommandSharingWait);
                 VerifyCurrentSessionOperation(lease);
             }
         }
@@ -483,6 +482,7 @@ public partial class FileSystemManager
         var scope = new TrustedLocalFileScope([GameSessionPath]);
         var expectedPath = ResolvePath(relativePath);
         var waitedForOriginalSharing=false;
+        var contention=new OrdinaryContentionWait();
         for (var attempt = 0; ; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -525,7 +525,7 @@ public partial class FileSystemManager
                 waitedForOriginalSharing=true;
                 observation?.Fault(statusBusy.SourceException);
                 if(lease.OriginalCommandSharingWait!=null)await lease.OriginalCommandSharingWait();
-                await Task.Delay(TransientFileAccessRetryDelay,cancellationToken);
+                await contention.WaitAsync(cancellationToken,lease.OriginalCommandSharingWait);
                 attempt--; // Exact sharing does not consume other failure budget.
                 continue;
             }

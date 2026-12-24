@@ -118,13 +118,14 @@ internal sealed class GmSessionRunPersistence
     {
         var scope=new TrustedLocalFileScope([root]);
         var guard=Path.Combine(root,".boe_runtime","locks","gm-main-owner.lock");
+        var contention=new OrdinaryContentionWait();
         while(true)
         {
             cancellation.ThrowIfCancellationRequested();
             if(ProbeExclusiveOpen(scope,busy.Stage)!=ExclusiveOpen.Busy)break;
             if(ProbeExclusiveOpen(scope,guard)!=ExclusiveOpen.Busy)throw Invalid();
             if(onPreSendWait!=null)await onPreSendWait();
-            await Task.Delay(50,cancellation);
+            await contention.WaitAsync(cancellation,onPreSendWait);
         }
         // The real writer closes the stage handle before renaming. Give that
         // narrowly observed transition one opportunity to settle, then return
@@ -167,7 +168,7 @@ internal sealed class GmSessionRunPersistence
             {
                 witnessedExistingRecordOrStage=true;
                 if(onWait!=null)await onWait();
-                await contention.WaitAsync(cancellation);
+                await contention.WaitAsync(cancellation,onWait);
             }
         }
     }
@@ -446,7 +447,7 @@ internal sealed class GmMainOwnerGuard : IDisposable
     /// </param>
     internal GmMainOwnerGuard(string root,string path,FileStream stream){Root=root;_path=path;_stream=stream;}
     internal static async Task<GmMainOwnerGuard> AcquireAsync(string root,CancellationToken token=default,
-        Func<Task>? contended=null,int attempts=40,TimeSpan? retryDelay=null,bool waitForOriginalSharing=false)
+        Func<Task>? contended=null,int attempts=40,TimeSpan? retryDelay=null,bool waitForOriginalSharing=false,Func<Task>? keepAlive=null)
     {
         var scope=new TrustedLocalFileScope([root]);root=scope.ValidateDirectory(root,false);
         var dir=scope.EnsureDirectory(Path.Combine(root,".boe_runtime","locks"));
@@ -460,7 +461,7 @@ internal sealed class GmMainOwnerGuard : IDisposable
         if(waitForOriginalSharing)
         {
             var contention=new OrdinaryContentionWait();
-            var stream=await contention.OpenFileAsync(Open,contended,()=>scope.ValidateFile(path),token);
+            var stream=await contention.OpenFileAsync(Open,contended,()=>scope.ValidateFile(path),token,keepAlive);
             return ValidateOpened(stream);
         }
         for(var i=0;;i++)

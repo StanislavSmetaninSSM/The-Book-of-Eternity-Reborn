@@ -10,9 +10,9 @@ public sealed class OrdinaryContentionWaitTests
     public void ScheduleIncreasesAndSaturatesPerOriginalWait()
     {
         var wait=new OrdinaryContentionWait();
-        var expected=new[]{50,100,200,400,800,1000,1000,1000};
+        var expected=new[]{1000,2000,4000,8000,16000,32000,60000,60000};
         Assert.Equal(expected,expected.Select(_=>(int)wait.NextDelay().TotalMilliseconds));
-        Assert.Equal(TimeSpan.FromMilliseconds(50),new OrdinaryContentionWait().NextDelay());
+        Assert.Equal(TimeSpan.FromSeconds(1),new OrdinaryContentionWait().NextDelay());
     }
 
     [Fact]
@@ -28,22 +28,33 @@ public sealed class OrdinaryContentionWaitTests
             using var holder=new FileStream(path,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
             var conflict=Assert.ThrowsAny<IOException>(()=>{using var other=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);});
             Assert.True(OrdinaryContentionWait.IsSharingFailure(conflict));
-            var attempts=0;var retries=0;var reads=0;
+            // Actual error code with distinctly qualified publication outcomes.
+            Assert.True(OrdinaryContentionWait.CanRetryConfirmedRollback(
+                new(TrustedLocalPublicationDisposition.RolledBack,null,conflict),100,20));
+            Assert.False(OrdinaryContentionWait.CanRetryConfirmedRollback(
+                new(TrustedLocalPublicationDisposition.Committed,null,conflict),0,20));
+            Assert.False(OrdinaryContentionWait.CanRetryConfirmedRollback(
+                new(TrustedLocalPublicationDisposition.Uncertain,null,conflict),0,20));
+            Assert.False(OrdinaryContentionWait.CanRetryConfirmedRollback(
+                new(TrustedLocalPublicationDisposition.RolledBack,null,new UnauthorizedAccessException()),100,20));
+            var attempts=0;var retries=0;var reads=0;var pulses=0;
             var wait=new OrdinaryContentionWait();
             var started=Stopwatch.StartNew();
             var pending=wait.OpenFileAsync(
                 ()=>{Interlocked.Increment(ref attempts);return new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);},
-                ()=>{Interlocked.Increment(ref retries);return Task.CompletedTask;});
-            await Task.Delay(TimeSpan.FromSeconds(3));
+                ()=>{Interlocked.Increment(ref retries);return Task.CompletedTask;},
+                keepAlive:()=>{Interlocked.Increment(ref pulses);return Task.CompletedTask;});
+            await Task.Delay(TimeSpan.FromSeconds(3.2));
             Assert.False(pending.IsCompleted);
             holder.Dispose();
-            using var opened=await pending.WaitAsync(TimeSpan.FromSeconds(4));
+            using var opened=await pending.WaitAsync(TimeSpan.FromSeconds(8));
             using var reader=new StreamReader(opened);
             Interlocked.Increment(ref reads);
             Assert.Equal(source,await reader.ReadToEndAsync());
             Assert.Equal(1,reads);
             Assert.Equal(attempts-1,retries);
-            Assert.InRange(attempts,4,12);
+            Assert.InRange(attempts,2,5);
+            Assert.True(pulses>=1,"Original progress should continue during multi-second wait without another constructor.");
             Assert.True(started.Elapsed>=TimeSpan.FromSeconds(3));
         }
         finally{folder.Delete(true);}

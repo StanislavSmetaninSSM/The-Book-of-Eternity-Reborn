@@ -1612,7 +1612,7 @@ internal sealed partial class BridgeHost : IDisposable
             catch(IOException failure) when(FileSystemManager.IsSupportedConstructorSharingFailure(failure))
             {
                 await onSharingWait();
-                await contention.WaitAsync(token);
+                await contention.WaitAsync(token,onSharingWait);
                 continue;
             }
             catch { return new GameSettings(); }

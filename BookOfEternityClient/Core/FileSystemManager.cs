@@ -4882,7 +4882,7 @@ public partial class FileSystemManager
                     catch(GmSessionRunPersistence.MainRecordOpenBusy)
                     {
                         if(onOriginalCommandSharing!=null)await onOriginalCommandSharing();
-                        await recordContention.WaitAsync(cancellationToken);
+                        await recordContention.WaitAsync(cancellationToken,onOriginalCommandSharing);
                     }
                 }
                 if(onOriginalCommandSharing!=null)await onOriginalCommandSharing();
@@ -4979,7 +4979,7 @@ public partial class FileSystemManager
             {
                 parentAuthority.Dispose();
                 await onBoundLaunchSharing();
-                await contention.WaitAsync(cancellationToken);
+                await contention.WaitAsync(cancellationToken,onBoundLaunchSharing);
                 attempt=-1;
                 continue;
             }
@@ -5271,7 +5271,7 @@ public partial class FileSystemManager
                 if (_hooks?.SessionLifecycleLockContendedAsync != null)
                     await _hooks.SessionLifecycleLockContendedAsync();
                 if (onSharingWait != null) await onSharingWait();
-                if(waitForOriginalSharing)await contention.WaitAsync(token);
+                if(waitForOriginalSharing)await contention.WaitAsync(token,onSharingWait);
                 else await Task.Delay(TransientFileAccessRetryDelay,token);
                 if (waitForOriginalSharing) attempt = -1; // Only actual constructor sharing renews this wait.
                 continue;

@@ -35,7 +35,7 @@ public partial class FileSystemManager
             // Diagnostic-only pollers can try again without delaying their authoritative work.
             if (!waitForSharing) return (null, true);
             if (onSharingWait != null) await onSharingWait();
-            await contention.WaitAsync(cancellationToken);
+            await contention.WaitAsync(cancellationToken,onSharingWait);
         }
         await using var stream = opened;
         if (stream == null) return (null, false);
@@ -381,7 +381,7 @@ public partial class FileSystemManager
                 BrowserDiagnosticContent(relativePath, "ordinary-async", "retry", "open-fault");
 #endif
                 if (stream != null) await stream.DisposeAsync();
-                await contention.WaitAsync(cancellationToken);
+                await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
             }
             catch
             {
@@ -988,7 +988,7 @@ public partial class FileSystemManager
 #if DEBUG
                 BrowserDiagnosticContent(relativePath, "ordinary-sync", "retry", "open-fault");
 #endif
-                contention.Wait();
+                Thread.Sleep(TransientFileAccessRetryDelay);
             }
         }
 

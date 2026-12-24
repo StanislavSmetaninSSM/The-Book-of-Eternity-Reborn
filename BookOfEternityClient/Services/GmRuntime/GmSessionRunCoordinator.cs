@@ -80,6 +80,7 @@ internal sealed partial class GmSessionRunCoordinator
             if(waitForInitialRecord)
             {
                 var witnessedExistingRecord=false;
+                var contention=new OrdinaryContentionWait();
                 while(true)
                 {
                     token.ThrowIfCancellationRequested();
@@ -94,7 +95,7 @@ internal sealed partial class GmSessionRunCoordinator
                     {
                         witnessedExistingRecord=true;
                         await onBoundLaunchSharing!();
-                        await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,token);
+                        await contention.WaitAsync(token,onBoundLaunchSharing);
                     }
                 }
             }
@@ -196,6 +197,7 @@ internal sealed partial class GmSessionRunCoordinator
             RequireProductionWorkerConjunction();return;
         }
         byte[]? bytes;
+        var contention=new OrdinaryContentionWait();
         while(true)
         {
             try
@@ -215,7 +217,7 @@ internal sealed partial class GmSessionRunCoordinator
                 if(_retired||_uncertain||_persistence.HasDebt||AdmissionClosed)throw GmSessionRunPersistence.Invalid();
                 RequireProductionWorkerConjunction();
                 RefuseOriginalRootExit();
-                Thread.Sleep(FileSystemManager.TransientFileAccessRetryDelay);
+                contention.Wait();
             }
         }
         if(bytes==null || _acknowledged==null || !bytes.AsSpan().SequenceEqual(_acknowledged))throw GmSessionRunPersistence.Invalid();
@@ -342,12 +344,13 @@ internal sealed partial class GmSessionRunCoordinator
                 // and only the exact frozen Prepared plan can be admitted later.
                 // Keep the successful lifecycle lease through native release as
                 // in the original one-attempt launch.
+                var preparedContention=new OrdinaryContentionWait();
                 while(true)
                 {
                     await ReleaseLaunchLifecycleAsync();
                     token.ThrowIfCancellationRequested();
                     await onBoundLaunchSharing!();
-                    await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,token);
+                    await preparedContention.WaitAsync(token,onBoundLaunchSharing);
                     // A recorded planned wait must never reacquire ordinary
                     // start/recovery authority while its exact metadata debt exists.
                     if(_persistence.HasOriginalPublicationWait)
@@ -418,6 +421,7 @@ internal sealed partial class GmSessionRunCoordinator
                 await onBoundLaunchSharing!();
             }
 
+            var runningContention=new OrdinaryContentionWait();
             while(true)
             {
                 bool published;
@@ -444,7 +448,7 @@ internal sealed partial class GmSessionRunCoordinator
                 // the same held terminal. Never release it before acknowledgment.
                 await ReleaseLaunchLifecycleAsync();
                 await RenewOriginalPreparedHoldAsync();
-                await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,token);
+                await runningContention.WaitAsync(token,RenewOriginalPreparedHoldAsync);
                 using(Enter(true))
                     launchLifecycle=await _files.AcquireBoundLaunchLifecycleLeaseAsync(RenewOriginalPreparedHoldAsync,token);
             }
@@ -524,6 +528,7 @@ internal sealed partial class GmSessionRunCoordinator
                         _planned.Disposition is (GmSessionRunDisposition.Stopping or GmSessionRunDisposition.Uncertain) &&
                         _persistence.IsOriginalPublicationWait(frozenBeforeStop,_planned);
                 }
+                var stopContention=new OrdinaryContentionWait();
                 while(true)
                 {
                     bool published;
@@ -560,8 +565,8 @@ internal sealed partial class GmSessionRunCoordinator
                     alreadyCommitted=HasOriginalStopContinuation();
                     if(!alreadyCommitted)beforeMetadata.ThrowIfCancellationRequested();
                     if(onSharingWait!=null)await onSharingWait();
-                    await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,
-                        alreadyCommitted?CancellationToken.None:beforeMetadata);
+                    await stopContention.WaitAsync(
+                        alreadyCommitted?CancellationToken.None:beforeMetadata,onSharingWait);
                 }
                 void RequireOriginalBeforeStop()
                 {
@@ -660,6 +665,7 @@ internal sealed partial class GmSessionRunCoordinator
                     (requireLifecycle?_stopLifecycle?.IsActive!=true:_stopLifecycle!=null))
                     throw StopInvalid("retained_settled_stop_changed",drain,actual);
             }
+            var settledContention=new OrdinaryContentionWait();
             while(true)
             {
                 bool published;
@@ -682,7 +688,7 @@ internal sealed partial class GmSessionRunCoordinator
                 if(onSharingWait!=null)await onSharingWait();
                 // The first durable Stopping decision already committed. No
                 // premetadata peer cancellation may abandon this completion.
-                await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay);
+                await settledContention.WaitAsync(keepAlive:onSharingWait);
                 using(Enter(true))
                     _stopLifecycle=await _files.AcquireStopLifecycleLeaseAsync(onSharingWait);
             }

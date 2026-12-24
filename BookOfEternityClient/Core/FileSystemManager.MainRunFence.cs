@@ -183,7 +183,7 @@ public partial class FileSystemManager
                 {
                     waitedForMetadata=true;
                     if(onPreSendWait!=null)await onPreSendWait();
-                    await contention.WaitAsync(preSendToken);
+                    await contention.WaitAsync(preSendToken,onPreSendWait);
                 }
                 catch (BrowserPendingActionOpenBusy failure) when (
                     canDeferTopLevelMainRead && !deferBrowserIntentSharing && ReferenceEquals(failure.Files,_files))
@@ -192,7 +192,7 @@ public partial class FileSystemManager
                     // Reselect the whole signed tuple; disappearance is not absence.
                     waitedForPendingBrowserFile=true;
                     if(onPreSendWait!=null)await onPreSendWait();
-                    await contention.WaitAsync(preSendToken);
+                    await contention.WaitAsync(preSendToken,onPreSendWait);
                 }
                 catch (BrowserManifestOpenBusy failure) when (
                     canDeferTopLevelMainRead && !deferBrowserIntentSharing && ReferenceEquals(failure.Files,_files))
@@ -203,7 +203,7 @@ public partial class FileSystemManager
                         throw BrowserOriginalMainCondition.Invalid();
                     pendingBeforeManifestWait=failure.PendingJson;
                     if(onPreSendWait!=null)await onPreSendWait();
-                    await contention.WaitAsync(preSendToken);
+                    await contention.WaitAsync(preSendToken,onPreSendWait);
                 }
                 catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (
                     !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
@@ -250,7 +250,7 @@ public partial class FileSystemManager
             {
                 waitedForMetadata=true;
                 if(onPreSendWait!=null)await onPreSendWait();
-                await contention.WaitAsync(preSendToken);
+                await contention.WaitAsync(preSendToken,onPreSendWait);
                 goto RetryBeforeAdmission;
             }
             if(waitedForMetadata && observed==null)throw GmSessionRunPersistence.Invalid();
@@ -284,7 +284,7 @@ public partial class FileSystemManager
             };
             _access=new(this,await GmMainOwnerGuard.AcquireAsync(_files.BasePath,canWaitForOriginalOwner?preSendToken:token,
                 ownerWait,CanonicalWriteLockRetryCount,TransientFileAccessRetryDelay,
-                waitForOriginalSharing:canWaitForOriginalOwner),null);
+                waitForOriginalSharing:canWaitForOriginalOwner,keepAlive:onPreSendWait),null);
             try{
                 // A known inventory requires its original durable coordinator,
                 // even with disabled helpers, before canonical recovery/leases.
@@ -339,7 +339,7 @@ public partial class FileSystemManager
                 if(!retryingQuiescentValidation)quiescentOriginal=observed;
                 retryingQuiescentValidation=true;
                 if(onPreSendWait!=null)await onPreSendWait();
-                await contention.WaitAsync(preSendToken);
+                await contention.WaitAsync(preSendToken,onPreSendWait);
                 goto RetryBeforeAdmission;
             }
             catch{Dispose();throw;}
@@ -657,7 +657,10 @@ public partial class FileSystemManager
                     readPathPhase=null;
                     waited=true;
                     originalWait?.ObserveSharing();
-                    contention.Wait(_ordinaryBeforeRecoveryWaitToken);
+                    contention.Wait(_ordinaryBeforeRecoveryWaitToken,originalWait==null?null:()=>{
+                        originalWait.ObserveSharing();
+                        originalWait.ValidateAfterSharing();
+                    });
                     _ordinaryBeforeRecoveryWaitToken.ThrowIfCancellationRequested();
                     originalWait?.ValidateAfterSharing();
                 }

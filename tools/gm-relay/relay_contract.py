@@ -97,6 +97,32 @@ class RelayLimits:
             raise RelayMismatch('Invalid request resource limits') from ex
 
 
+class ContentionWait:
+    """Mirror OrdinaryContentionWait for the independent Python queue owner.
+
+    One instance per exact original acquisition; no authority or file data is
+    retained here. Keep the same progressive 1000..60000ms interval as the C#
+    shared ordinary file policy.
+    """
+    def __init__(self):
+        self._next_ms = 1000
+
+    def next_delay(self):
+        delay = self._next_ms
+        self._next_ms = min(60000, delay * 2)
+        return delay / 1000.0
+
+    def wait(self, cancelled=None):
+        deadline = time.monotonic() + self.next_delay()
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            time.sleep(min(remaining, 1.0))
+            if time.monotonic() < deadline and cancelled is not None and cancelled():
+                raise RelayGateCancelled('Queue wait cancelled before publication')
+
+
 @contextmanager
 def execution_gate(queue, *, cancelled=None):
     """Wait on the stable queue-local lock until release or caller cancellation."""
@@ -109,6 +135,7 @@ def execution_gate(queue, *, cancelled=None):
     except (ImportError, OSError) as ex:
         raise RelayGateUnavailable('Queue serialization unavailable') from ex
     acquired = False
+    contention = ContentionWait()
     try:
         while not acquired:
             if cancelled is not None and cancelled():
@@ -124,7 +151,7 @@ def execution_gate(queue, *, cancelled=None):
                 contended = ex.errno in (errno.EACCES, errno.EAGAIN) if os.name == 'nt' else isinstance(ex, BlockingIOError)
                 if not contended:
                     raise RelayGateUnavailable('Queue serialization unavailable') from ex
-                time.sleep(.01)
+                contention.wait(cancelled)
         if cancelled is not None and cancelled():
             raise RelayGateCancelled('Queue wait cancelled before publication')
         yield
