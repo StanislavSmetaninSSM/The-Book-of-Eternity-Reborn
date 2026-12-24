@@ -649,3 +649,46 @@ failure, deadline. Independent source review remains separate from these
 verified runtime tests. Next S2 actual retained-world five consecutive
 turns under one new original owner, including pair and target stress,
 clean recovery and fresh final cold restore. No merge/issue closure.
+
+### S2 actual relay contention failure (not a fixture false positive)
+
+Strict cold requalification passed; new original RunId
+5bfa102f3701469baccfc1a4abcb0709, same world session. Before fourth
+action actual complete lock set: Main 55.000254588s, canonical write
+75.000330029s, both second exclusive probes refused, same original
+inodes and bytes at each staggered release. Real request
+d2231d38f83e4410a35c339cc446537d reached maintained FIFO relay, unique
+authored GM packet submitted exactly once. Before answer publication
+actual target guardian_thought_journal.json was physically held
+(intended75s; fixture cancelled early following real failure). The
+real fixed consumer exited 1:
+`System.IO.IOException`, actual managed FileStream open of that exact
+target by Get-FileHash at tools/gm-relay/relay-apply-response.ps1:34.
+The analogous direct raw witness hash also exists at line23. This is
+a genuine bypass of negotiated original helper sharing behavior,
+not a timer or absent file, and not the same prior archive defect.
+No fourth accepted turn or replay. Current input cancellation settled;
+original turn3 story/journal exact, no pending request/manifest/authority;
+one original Main Stopped/OwnedScopeEmpty, bridge/daemon exit0,
+client foreground interrupt -2 (not normal menu exit), guardian
+driver1 ECHILD zero emergency/failure/deadline. Daemon errorCount0
+does not override the real consumer ExitCode1.
+
+Plan: first real maintained consumer reproductions with actual helper,
+physical target and original witness occupation 75s and changed target
+13s (exact current expected witness must refuse). Dedicated helper
+currently already negotiates request-end sharing progress, validates
+original generation and keeps single reader; use existing managed
+Read-BoeJson/read baseline for target data and managed exact hash
+for small existing relay request/control witnesses, rather than raw
+Get-FileHash. Initial all-target preflight stays before writes;
+supplied original witnesses remain validated at actual each writer.
+Avoid a duplicate complete target read/hash (already parsed by helper).
+No separate retry loop, broader production timeout, replay, or authority
+relaxation. New source-test fixture uses an independent owned root and
+real helper, with no live model and no new reflection. Exact actual
+S2 is causal RED; targeted source tests WIP/unbuilt/unrun. Next
+fresh source test failure before production changes, then targeted
+GREEN, related relay repair and original production consumer controls,
+and S3 fresh actual cold continuation from S1 original archive; no retry
+of failed S2 request identity. No hosted CI, raw logs, merge/closure.

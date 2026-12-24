@@ -2,6 +2,42 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-relay-preflight-contention",
+      "responsibility": "#1595 exact actual maintained relay fixed consumer + dedicated GM helper: physically occupied target or original witness waits beyond quiet budget, exact changed target refuses without publication or terminal, current original identity retained.",
+      "excludes": "Isolated local owner protocol control only, not live accepted game, native Windows or arbitrary provider/API.",
+      "changeHints": [
+        "tools/gm-relay/relay-apply-response.ps1",
+        "BookOfEternityClient/Launcher/gm_turn_helper_transport.ps1",
+        "BookOfEternityClient.Tests/GmRelayPreflightContentionTests.cs",
+        "tests/fixtures/ProductionMain/relay-preflight-contention-checks.py"
+      ],
+      "related": [
+        {
+          "id": "gm-relay-repair",
+          "when": "Real repair helper and original request correlation controls."
+        },
+        {
+          "id": "gm-relay-reusable-main",
+          "when": "Actual original production Bridge fixed-consumer outcomes."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmRelayPreflightContentionTests.ActualRelayPreflightWaitsOrRejectsChangedOriginalWitness"
+          ]
+        }
+      ]
+    },
+    {
       "id": "portable-save-pending-authority",
       "responsibility": "#1595/#1553 actual autosave-regression: pending-turn authority remains live-only; ordinary manual/autosave exclude it, occupied sidecar cannot delay save, and verified previously manifested bytes never install into new world; corrupt bytes fail.",
       "excludes": "No general old-save migration, new authority grant, change to snapshot cleanup, unrelated archive size limits or Windows qualification.",
