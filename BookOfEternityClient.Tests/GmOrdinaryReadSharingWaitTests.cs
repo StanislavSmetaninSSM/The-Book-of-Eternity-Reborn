@@ -94,4 +94,50 @@ public sealed class GmOrdinaryReadSharingWaitTests
         }
         finally {if(Directory.Exists(root))Directory.Delete(root,true);}
     }
+
+    [Theory]
+    [InlineData("bootstrap")]
+    [InlineData("settings-snapshot")]
+    public async Task OriginalLocalSettingsWaitsForIndependentConfigHolder(string mode)
+    {
+        if(!OperatingSystem.IsLinux()&&!OperatingSystem.IsWindows())return;
+        var root=Directory.CreateTempSubdirectory("boe-settings-read-wait-");
+        try
+        {
+            var files=new FileSystemManager(root.FullName,NullLogger<FileSystemManager>.Instance);
+            var manager=new StateManager(files,new BookOfEternityClient.Configuration.GameSettings(),
+                NullLogger<StateManager>.Instance);
+            var generation=await manager.BootstrapLocalStorageAsync();
+            var path=files.ResolvePath("config.json");
+            var original=File.ReadAllBytes(path);
+            var lease=mode=="settings-snapshot"?await files.AcquireCanonicalWriteLeaseAsync():null;
+            try
+            {
+                async Task VerifyRead()
+                {
+                    if(lease==null)Assert.Equal(generation,await manager.BootstrapLocalStorageAsync());
+                    else Assert.Equal(original,(await manager.ReadLocalSettingsAsync(lease)).Bytes);
+                }
+                Task pending;
+                using(var holder=new FileStream(path,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+                {
+                    var sharing=Assert.ThrowsAny<IOException>(()=>{
+                        using var independent=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+                    });
+                    Assert.True(FileSystemManager.IsSupportedConstructorSharingFailure(sharing));
+                    pending=VerifyRead();
+                    await Task.Delay(TimeSpan.FromSeconds(3.6));
+                    Assert.False(pending.IsCompleted,"Local settings treated a real held file as a failed read.");
+                    holder.Position=0;var still=new byte[original.Length];holder.ReadExactly(still);
+                    Assert.Equal(original,still);Assert.Equal(-1,holder.ReadByte());
+                }
+                await pending.WaitAsync(TimeSpan.FromSeconds(10));
+                Assert.Equal(original,File.ReadAllBytes(path));
+                Assert.Equal(generation,files.ObserveExistingHelperGeneration());
+            }
+            finally{if(lease!=null)await lease.DisposeAsync();}
+        }
+        finally{root.Delete(true);}
+    }
+
 }

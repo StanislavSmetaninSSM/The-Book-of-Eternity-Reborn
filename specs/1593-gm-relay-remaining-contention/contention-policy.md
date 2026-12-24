@@ -387,3 +387,23 @@ release/abandoned-peer 2/2 also passed. No production change in this
 separation; previous intermittent failed executions remain recorded.
 The controlled result demonstrates both ownership orders, not a claim
 about every possible Windows or untested filesystem route.
+
+### Default trusted-local settings reads, 2026-12-24
+
+Independent exclusive config.json holders demonstrated two old failures:
+ordinary bootstrap and the owned settings snapshot completed/faulted before
+3.6 seconds of actual sharing contention ended. The ordinary trusted-local
+byte reader now defaults to the shared exact-constructor wait (1, 2, 4, 8,
+16, 32, 60 seconds, then 60), under its existing non-worker,
+non-browser-original admission. Explicit caller policy and the optional
+status probe are unchanged. An untagged numeric failure on that exact-wait
+route is not automatically mistaken for an occupied constructor. Fresh
+path/lease checks and original config bytes/generation remain required.
+
+Both exact held-config cases passed after the change. Full owning build:
+0 errors, 89 warnings. Official NoBuild three-category run: 41/41 (9
+ordinary sharing, 13 console settings, 19 prepared browser settings),
+zero skips/duplicates, complete owned cleanup, wall 107.680s. This is
+Linux unit/controlled process evidence; the 145 MiB actual relay turn
+and cold Load above describe the preceding production revision, not a
+new run on this settings change. No hosted CI or Windows claim.

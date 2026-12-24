@@ -452,12 +452,18 @@ public partial class FileSystemManager
     // both accepts Unix special-file attributes and requires one Windows link;
     // neither is the contract of a participating-writer, by-name publication.
     internal Task<byte[]?> ReadLocalFileBytesAsync(CanonicalWriteLease lease, string relativePath,
-        CancellationToken cancellationToken = default,bool waitForOrdinaryMutationSharing=false)
+        CancellationToken cancellationToken = default,bool? waitForOrdinaryMutationSharing=null)
     {
+        // Ordinary trusted-local callers share the same constructor wait by default.
+        // Browser-original and worker purposes retain their narrower admission rules;
+        // an explicit caller decision remains authoritative.
+        var waitForExactSharing = waitForOrdinaryMutationSharing ??
+            (lease.WorkerPurpose == null && lease.BrowserLocalAccess == null &&
+             !HasBrowserOriginalOperation && CanonicalRootAuthorityIdentity.WorkerContext == null);
         var observation = AttachCanonicalReadActivity(relativePath, "local-physical-async", null, out var ownsActivity);
         if (observation?.HasActivity != true) return ReadLocalFileBytesAsyncT607Original(lease, relativePath, cancellationToken, null,
-            waitForOrdinaryMutationSharing:waitForOrdinaryMutationSharing);
-        return ObserveAsync(this, lease, relativePath, cancellationToken, observation, ownsActivity,waitForOrdinaryMutationSharing);
+            waitForOrdinaryMutationSharing:waitForExactSharing);
+        return ObserveAsync(this, lease, relativePath, cancellationToken, observation, ownsActivity,waitForExactSharing);
         static async Task<byte[]?> ObserveAsync(FileSystemManager files, CanonicalWriteLease lease, string relativePath, CancellationToken cancellationToken, FileReadObservation observation, bool ownsActivity,bool waitForOrdinaryMutationSharing)
         {
             try
@@ -511,7 +517,8 @@ public partial class FileSystemManager
                         nullableDataFailure:false,retriesExhausted:false,deferDiagnosticSharing:true)
                     : OpenValidatedOrdinaryFile(scope,path,asynchronous:true);
             }
-            catch (Exception ex) when (IsTransientOrdinaryReadOpenException(ex) && attempt < TransientFileAccessRetryCount)
+            catch (Exception ex) when (!deferDaemonStatusOpen && !waitForOrdinaryMutationSharing &&
+                IsTransientOrdinaryReadOpenException(ex) && attempt < TransientFileAccessRetryCount)
             {
                 observation?.Fault(ex);
                 await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
