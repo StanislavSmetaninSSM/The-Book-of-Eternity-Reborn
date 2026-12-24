@@ -29,9 +29,10 @@ function Assert-RelayWitnesses {
 }
 # Validate the entire packet before the first mutation using the already
 # negotiated original helper's canonical read scope and sharing wait.
-# Read-BoeJson records the exact bytes' read hash; do not open each target
-# again just to calculate the same fingerprint. The actual writer below
-# still gets and revalidates every explicit original witness.
+# Validate only the exact existing bytes here. Repair may legitimately
+# replace malformed JSON, so do not parse the old target or retain a
+# second baseline. The actual writer gets and revalidates every explicit
+# original witness under its own publication scope.
 Invoke-BoeHelperScope -Mode 'read' -Body {
     Assert-RelayWitnesses
     $paths = @{}
@@ -40,12 +41,8 @@ Invoke-BoeHelperScope -Mode 'read' -Body {
         if ($paths.ContainsKey($path)) { throw 'Duplicate output target.' }
         $paths[$path] = $true
         $full = Resolve-BoeSessionPath -RelativePath $path
-        $actual = 'missing'
-        if (Test-BoePath -LiteralPath $full) {
-            $null = Read-BoeJson -RelativePath $path
-            if (!$script:BoeReadBaselines.ContainsKey($full)) { throw 'Original helper target read witness absent.' }
-            $actual = $script:BoeReadBaselines[$full]
-        }
+        $digest = Get-BoeFileSha256 -Path $full
+        $actual = if ([string]::IsNullOrEmpty($digest)) { 'missing' } else { $digest.ToLowerInvariant() }
         if ($actual -cne $write.ExpectedSHA256) { throw "GM read witness changed: $path" }
     }
 }

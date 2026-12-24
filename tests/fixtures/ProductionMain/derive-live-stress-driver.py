@@ -1,5 +1,5 @@
 """Generate the isolated 5-turn #1595 test driver from the reviewed exact baseline.
-Usage: python3 derive-live-stress-driver.py <fresh output directory>.
+Usage: python3 derive-live-stress-driver.py <fresh output directory> [--final-two-turn-resume].
 No provider API or production edits; do not point at a user save.
 """
 from pathlib import Path
@@ -7,7 +7,8 @@ import hashlib, sys, shutil
 fixture=Path(__file__).resolve().parent
 repo=fixture.parents[2]
 out=Path(sys.argv[1]).resolve()
-assert len(sys.argv)==2 and out.is_dir() and not any(out.iterdir()), 'Explicit fresh empty scratch output directory required'
+final_two_turn_resume=len(sys.argv)==3 and sys.argv[2]=='--final-two-turn-resume'
+assert (len(sys.argv)==2 or final_two_turn_resume) and out.is_dir() and not any(out.iterdir()), 'Explicit fresh empty scratch output directory required'
 source=fixture/'live-game-one-turn.py'
 assert hashlib.sha256(source.read_bytes()).hexdigest()=='97153dca452bb3705064abab3df5a342154daf8eadf2b760adb3c4619a4577ea', 'Exact baseline changed; review the generator before use'
 s=source.read_text()
@@ -193,6 +194,21 @@ def settled_holder(holder):
 """+s[b:]
 s=s.replace("if expected_turn==4 and not post_holder_started", "if (expected_turn==4 or (resume_mode and phase_index==3)) and not post_holder_started")
 s=s.replace("expected_turn,'target',75))", "expected_turn,'target',75 if phase_index==1 or not resume_mode else 45))")
+if final_two_turn_resume:
+    # Independent exact cold continuation on a new narrow relay candidate:
+    # one staggered pair plus physical journal hold, one clean next move.
+    replacements={
+        "value[k]!=5 for k in ('AcceptedGameTurns','GenuineActionsSent')":"value[k]!=2 for k in ('AcceptedGameTurns','GenuineActionsSent')",
+        "len(value.get('CompletedTurns',[]))!=5 or len({t['ActualRequest']['requestId'] for t in value['CompletedTurns']})!=5":"len(value.get('CompletedTurns',[]))!=2 or len({t['ActualRequest']['requestId'] for t in value['CompletedTurns']})!=2",
+        "assert relay_mode, 'Explicit fresh or exact cold-resume relay only'":"assert resume_mode, 'Final follow-up requires exact cold resume only'",
+        "'Я спрашиваю, что для Элиары означает милость к раненому.',\n            'Я прошу объяснить, в чём разница между уважением к прошлому и желанием его изменить.',\n            'Я интересуюсь, почему нельзя исцелять другого против его воли.',\n            'Я спрашиваю, что Хранительница считает терпением при исцелении.',\n            'Я благодарю Элиару и прошу пояснить, зачем человеку оставляют выбор.'":"'Я прошу Элиару объяснить, как быть рядом с тем, кто пока не просит помощи.',\n            'Я благодарю за беседу и спрашиваю, почему свидетельство о пережитом важно.'",
+        "(expected_turn==4 or (resume_mode and phase_index==3))":"(resume_mode and phase_index==1)",
+        "'timeoutMilliseconds':int(seconds*1000)":"'timeoutMilliseconds':int(min(seconds,12)*1000)",
+        "stop=rpc({'command':'shutdown','rootKey':original['rootKey'],'expectedMainIdentity':original},12)":"stop=rpc({'command':'shutdown','rootKey':original['rootKey'],'expectedMainIdentity':original,'operationId':uuid.uuid4().hex,'waitForContention':True},180)",
+    }
+    for old,new in replacements.items():
+        assert s.count(old)==1,('Final follow-up baseline changed',old)
+        s=s.replace(old,new)
 (out/'live-stress-driver.py').write_text(s)
 print(len(s))
 

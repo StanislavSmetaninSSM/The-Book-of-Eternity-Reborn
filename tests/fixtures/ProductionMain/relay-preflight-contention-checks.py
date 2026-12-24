@@ -2,7 +2,7 @@
 import fcntl,hashlib,json,os,subprocess,sys,time,uuid,datetime
 from pathlib import Path
 repo=Path(__file__).resolve().parents[3]; mode=sys.argv[1]; root=Path(sys.argv[2]);session=root/'game_session'
-assert mode in ('target','witness','target-drift')
+assert mode in ('target','witness','target-drift','target-malformed')
 control=session/'game_state/control'; target=session/'game_state/meta/guardian_thought_journal.json'
 sha=lambda b:hashlib.sha256(b).hexdigest()
 turn=dict(sessionId='fixture-session',requestId='fixture-request',turnNumber=1)
@@ -12,7 +12,7 @@ for path,value in zip(paths,[turn,turn,{},dict(turn,attempt=1,metadataDiagnostic
 (session/'game_state/meta/soul_state.json').write_text('{"currentRealm":"Chaos Sea"}')
 helper=repo/'BookOfEternityClient/Launcher/GM_Turn_Helper.ps1'
 (control/'gm_turn_helper.bootstrap.ps1').write_text(". '"+str(helper)+"'\nInitialize-BoeGmTurnHelper -GameSessionPath '"+str(session)+"'\n")
-before=b'{"entries":[]}'; target.write_bytes(before)
+before=b'{"entries":[' if mode=='target-malformed' else b'{"entries":[]}'; target.write_bytes(before)
 target_rel=str(target.relative_to(session))
 data={'guardianThoughtJournalUpdates':[{'entryId':'one-fixed-fixture'}]}
 packet=dict(Completion='repair',Writes=[dict(Path=target_rel,ExpectedSHA256=sha(before),Data=data)],FilesModified=[target_rel])
@@ -21,7 +21,7 @@ request.write_text(json.dumps(dict(Kind='repair',Witnesses={p:sha((session/p).re
 response.write_text(json.dumps(packet))
 held=session/paths[0] if mode=='witness' else target
 ready=control/'validation_repair_ready.json';terminal=session/'ready/turn_complete.json'
-duration=13 if mode=='target-drift' else 75
+duration=13 if mode in ('target-drift','target-malformed') else 75
 nonce=uuid.uuid4().hex
 with held.open('r+b') as handle:
     fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)

@@ -15,6 +15,7 @@ public sealed class GmRelayPreflightContentionTests
     [InlineData("target")]
     [InlineData("witness")]
     [InlineData("target-drift")]
+    [InlineData("target-malformed")]
     public async Task ActualRelayPreflightWaitsOrRejectsChangedOriginalWitness(string mode)
     {
         Assert.True(OperatingSystem.IsLinux());
@@ -44,6 +45,6 @@ public sealed class GmRelayPreflightContentionTests
         Assert.False(g.GetProperty("deadline").GetBoolean());
         var diagnostic=await File.ReadAllTextAsync(Path.Combine(own,"scenario.log"));
         Assert.True(code==0,diagnostic);
-        Assert.Equal(0,g.GetProperty("driverExitCode").GetInt32());
+        Assert.True(g.GetProperty("driverExitCode").GetInt32()==0,diagnostic);
     }
 }

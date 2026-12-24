@@ -779,3 +779,68 @@ reached original relay after canonical55.005091892s and journal
 in progress. No result claimed for later turns or S3 cleanup. Continue
 normal live play, then exact cold Load, and review to close scope.
 No raw diagnostic publication, hosted CI, merge or issue closure.
+
+### S3 all five actual turns accepted; original lifecycle RED remains
+
+Turns4–8 all accepted exactly once in one original live world/owner, with
+five distinct request IDs, real maintained relay exit0, player prompts,
+byte-preserved story prefix and one unique new Guardian journal entry
+per turn, exact autosave contents; all five new archives omit transient
+pending authority. Turn6 canonical55.005091892s and journal45.000147885s
+same inode/bytes, accepted; turn7 Main75.000111154s same inode/bytes,
+accepted (ce46ff848b24426b98bed2deffbce65b); turn8 clean accepted
+(ce49a831b4b045f6bb2c1c23f07d36de). All five completed at 1657.19s.
+Final archive SHA c1f52e9f601772b244fc70dac66da3697474823b5c91bb9d62712255364cbd87;
+story9db3a3a1fb9e99cc05bb0abe2bac7272a4241f54df2ce6d2871e838176cdf05c
+(7524 bytes), journal4f15ea3d118043f860c3026afb10e559617ed8a40177929483435e96b24907ba.
+Fresh independent cold menu Load matched all three digests and original
+archive bytes; current player prompt and absent pending manifest/
+authority/input/terminal markers. Controlled fixture stop143, native
+guardian driver0/ECHILD/no emergency or deadline. No further action.
+This is genuine cold continuity, not evidence of original S3 stop.
+
+S3 relay execution closure confirmed, client menu exit0/EOF, but single
+original scoped shutdown returned ok:false after ~5s; exact
+BOE_MAIN_STOP_FAILURE first stage pin_drain_timeout in
+GmSessionRunCoordinator.BeginStopAsync (actual pin count1; drain incomplete,
+owner closed, not yet uncertain, original durable Stopping, lifecycle
+absent, input drain incomplete). No durable Stopped, normal bridge/
+daemon exit or EOF, no retry. Native guardian ECHILD driver1 zero
+emergency/failures/deadline; original logical lifecycle unqualified.
+The game launcher already negotiates waitForContention, while this
+stress fixture's old scoped shutdown used the legacy request. Source
+review confirms BeginStopAsync drains for five seconds even with the
+negotiated progress callback. Next isolate real production FIFO active
+pin and one negotiated stop, explicit original release (75s) and loss
+control (13s), then only fix confirmed behavior. No force or adoption
+of the S3 original owner; future independent trials start from known
+settled S1 or an independently loaded save under new root/protocol.
+
+### Exact repair bytes (additional discovered regression)
+
+A source check found that using Read-BoeJson merely to calculate a
+target witness accidentally required already-valid JSON at repair time.
+New original target-malformed case physically holds exact invalid JSON
+for13s, then the same packet should repair it with exact byte witness.
+On the previously verified source, new case RED at ConvertFrom-Json
+unexpected end token 'entries' after actual sharing progress; three
+prior cases PASS, 4 total, wall6m7s (native guardian ECHILD driver1,
+zero emergency/failures/deadline). No terminal or partial mutation.
+The narrow correction reads only existing managed Get-BoeFileSha256 for
+both request witnesses/targets, with their original missing sentinel;
+no parse or retained redundant target baseline. Every Write-BoeJson
+still receives and independently validates the exact explicit original
+request/target hashes under the actual writer. Same read scope and
+ordering, no cache, new retry, authority or broadening beyond prior
+exact-byte repair contract. Independent official GREEN 4/4 on corrected
+source (5m29s tests, 5m53.967s runner, no duplicates, complete cleanup):
+target75.129905862s /117 frames, witness75.158571832s /115 frames,
+target drift13.136352647s /14 frames /exact refusal, malformed target
+13.133353643s /14 frames /consumer0 and exact corrected JSON+ready.
+All original inodes held, four native guardians driver0/ECHILD/zero
+emergency/failure/deadline. Real fixed consumer, no live GM claim.
+Optional generated follow-up fixture adds two fresh consecutive turns
+after exact settled cold resume and one negotiated original stop; same
+short per-frame quiet budget, independent outer fixture-only observation
+window. Generated source syntax verified; this follow-up is UNRUN.
+No hosted CI, raw diagnostics, main merge or task closure.
