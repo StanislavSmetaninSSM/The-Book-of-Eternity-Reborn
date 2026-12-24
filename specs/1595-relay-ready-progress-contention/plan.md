@@ -622,3 +622,30 @@ reads and original archive validation. After fix, cold and resumed
 fixture pin the exact same freshly built client/bridge hash and unchanged
 relay, not stale prior production binaries. WIP until fresh GREEN and
 exact live cold/resume. No broader race or all-platform claim.
+
+GREEN on exact fix cb79ea9a: fresh integration build327.64s
+(168 existing warnings, 0 errors). Official selected integration
+`1595-pending-authority-archive.json`: **9/9 PASS** (five new and four
+daemon controls), wall46.493s, no skips, duplicates, timeout or
+incomplete owned cleanup. Actual occupied-sidecar save case0.373s
+instead of baseline 31s test (different executed work; not a matched
+speedup benchmark); original Save completed while physical sidecar
+remained held, new ZIP omitted it and unchanged live bytes verified.
+Both manual/autosave omit sidecar, valid old manifested archive installs
+only durable data, corrupt original member still refused with newer
+world bytes unchanged. No regression to daemon runtime member rules.
+Fresh actual client and bridge client DLL SHA256
+`e7f1783d7a39bd2554d7979eb782378d342dca4fdee3d7b17c1731213cc32a61`.
+
+Real cold requalification on that exact client: copied unmodified
+original S1 autosave turn3 c5dcdad044beb9362319f27fc2d262e51494e5805eec12ed0d7553d31808df58
+into distinct fresh isolated root, selected actual ordinary Load, current
+player prompt returned, exact 2911-byte story and journal restored.
+The previously failing pending authority invariant now passes: no
+pending manifest, authority, input request or terminal ready/error,
+archive/story/journal unchanged before and after controlled fixture
+stop143 (not ordinary exit). Guardian driver0 ECHILD, zero emergency,
+failure, deadline. Independent source review remains separate from these
+verified runtime tests. Next S2 actual retained-world five consecutive
+turns under one new original owner, including pair and target stress,
+clean recovery and fresh final cold restore. No merge/issue closure.
