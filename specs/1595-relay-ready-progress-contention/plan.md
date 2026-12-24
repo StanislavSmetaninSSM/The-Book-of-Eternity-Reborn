@@ -176,3 +176,45 @@ failure recurs. Keep actual production waiting rules, external observer
 cadence, owner fences and command counts unchanged. Do not retry an original
 uncertain request, and do not infer a cause solely from another PASS. No
 third optional action needed for the narrowly matched two-turn diagnostic.
+
+## Matched diagnostic-on repeat (M7): PASS, no recurrence
+
+Fresh actual cold Load from the same immutable turn2 source archive, same
+instrumented 479 runtime/eight relay pins, new owner, equivalent first two
+real neutral GM actions and second same-inode Main hold 9.00143 s. Explicit
+original DEBUG nonce verified in actual PowerShell and bridge DATA. No
+additional live status observer or timeout change relative to M6.
+Both fresh turn3/4 requests executed once, child exit0/IO drained, no
+repairs, accepted at elapsed471.156/763.365 s from fixture start; the
+exact original Main record hold did not break delivery or acceptance.
+Two actions, two accepted, verified original single stop; whole runner
+772.072 s, success true, all client/bridge/daemon exit0/EOF/restored
+terminal, original Stopped, guardian driver0 ECHILD zero failures/emergency/
+deadline, daemon two turns zero errors. Actual trace contains matching
+nonce, healthy PS progress observations, no reply-timeout or original
+operation failure. No failure-specific new inner diagnostic was produced.
+
+Original archive2 unchanged. Each new autosave has one new story row,
+complete preceding exact prefix, one unique journal entry without prior
+meaningful edit, progression 2→3→4. Final M7 actual turn4 archive SHA256
+`b75fe8fd905cf311e3b3c732feaf9d00d52909a7cab7d6dcde0cf3255dc97144`,
+story 4,138 bytes SHA256
+`ba3183c0bd5f2bbb8b5d68b007bc874027660f56ba574236dbf937f30d80d0cf`,
+journal five entries SHA256
+`27a9f0911552b6d7483753c473e6de98ad8f9c0358dbf8ff52fd38a1f615cc89`.
+Separate final cold Load selected exact turn4 archive in the normal
+console picker, matched archive/story/journal, returned player control,
+no pending/new gameplay action; controlled disposable cold fixture stop
+(client143, guardian driver0/ECHILD/zero failures/emergency/deadline).
+
+M6 and M7 thus provide three and two genuine consecutive warm accepted
+turns, respectively, in two distinct successful sessions from the same source
+archive, each including independent original record
+contention and exact persistence/cleanup. Do not equate this with the
+single earlier M5 failure being fixed or attribute it to diagnostic
+overhead: both trace-off and trace-on controls now succeeded, so the
+earlier missing Ready progress remains unisolated. No production behavior
+change, no blanket ownership/timeout relaxation, no broader claim. Stop
+repeating this matched live setup without a new causal hypothesis; inspect
+the actual original Ready wait and recovery boundaries against the prior
+failure with focused source/tests. No hosted CI, merge, or issue closure.
