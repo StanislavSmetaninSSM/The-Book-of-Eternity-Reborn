@@ -15,7 +15,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
 {
     internal static async Task<int> RunAsync(string mode, string package, string output)
     {
-        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-held-active-main-record" or "terminal-main-status-steady-cadence" or "terminal-main-status-slow-cadence" or "terminal-main-status-not-ready-cadence" or "terminal-main-idle-active-record" or "terminal-main-bound-read-quiescence" or "terminal-main-bound-direct-validation" or "terminal-main-daemon-heartbeat-active-record"))
+        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-overlap" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-held-active-main-record" or "terminal-main-status-steady-cadence" or "terminal-main-status-slow-cadence" or "terminal-main-status-not-ready-cadence" or "terminal-main-idle-active-record" or "terminal-main-bound-read-quiescence" or "terminal-main-bound-direct-validation" or "terminal-main-daemon-heartbeat-active-record"))
             throw new ArgumentException("Unknown bridge consumer mode.", nameof(mode));
         var soak = mode == "terminal-main-consumer-pidfd-soak";
         var notReadyStatus=mode=="terminal-main-status-not-ready-cadence";
@@ -35,7 +35,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
         var loss = mode is "terminal-main-loss-prepared" or "terminal-main-loss-active";
         var nested = mode == "terminal-main-nested-heartbeat";
         var activeMainRecord = mode=="terminal-main-held-active-main-record";
-        var heldReady = activeMainRecord || mode is "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature";
+        var heldReady = activeMainRecord || mode is "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-overlap" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature";
         var diagnostic = soak || race || loss || nested || heldReady || steady || idleActiveRecord || boundRead || daemonHeartbeatRecord;
         var expectedLossProven = false;
         var priorNonce = Environment.GetEnvironmentVariable(GmSessionRunCoordinator.StopDiagnosticNonceVariable);
@@ -49,7 +49,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
         Task<int>? running = null;
         GmMainOperationClient? pin = null;
         var exit = 1;
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(soak ? 140 : heldReady ? 40 : steady || idleActiveRecord || boundRead || daemonHeartbeatRecord ? 42 : nested ? 30 : race || loss ? 20 : 25));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(soak ? 140 : mode=="terminal-main-held-ready-overlap" ? 85 : heldReady ? 40 : steady || idleActiveRecord || boundRead || daemonHeartbeatRecord ? 42 : nested ? 30 : race || loss ? 20 : 25));
         try
         {
             var expectedKind = "named-pipe-v1";
@@ -217,8 +217,8 @@ internal static partial class GmBridgeConsumerScenarioDriver
                 var repo=directory?.FullName??throw new IOException("Source root missing.");
                 if(activeMainRecord)
                     await VerifyHeldActiveMainRecordAsync(files,launch.Scratch,repo,output,original!,result,lateStatusCut!,deadline.Token);
-                else if(mode=="terminal-main-held-ready-success")
-                    await VerifyHeldReadySuccessAsync(files,status,launch.Scratch,repo,output,original!,result,deadline.Token);
+                else if(mode is "terminal-main-held-ready-success" or "terminal-main-held-ready-overlap")
+                    await VerifyHeldReadySuccessAsync(files,status,launch.Scratch,repo,output,original!,result,deadline.Token, overlapMainRecord:mode=="terminal-main-held-ready-overlap");
                 else if(mode is "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature")
                     await VerifyHeldReadyEofAsync(files,original!,output,result,deadline.Token,
                         premature:mode=="terminal-main-held-ready-premature");

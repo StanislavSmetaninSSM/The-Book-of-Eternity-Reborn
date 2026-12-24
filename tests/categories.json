@@ -2,6 +2,35 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-active-helper-ready-overlap-contention",
+      "responsibility": "#1595 original real Linux FIFO pre-Ready wait with actual canonical holder and overlapping exact Running Main record, one original body/close after release.",
+      "excludes": "No latency root cause claim, real full game, unrelated command-stage locks, native Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.HeldReadySuccess.cs",
+        "BookOfEternityClient.Tests/GmReadyWaitTests.cs",
+        "BookOfEternityClient/Core/SessionOperationContext.cs",
+        "BookOfEternityClient/Launcher/gm_main_operation.ps1"
+      ],
+      "related": [
+        "gm-active-helper-current-generation-wait"
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmReadyWaitTests.OriginalActiveReadyWaitSurvivesOverlappingMainRecordAndCanonicalHolder"
+          ]
+        }
+      ]
+    },
+    {
       "id": "guardian-journal-repair-defaults",
       "responsibility": "#1594 signed prior Guardian journal entry with documented minimal repair shape, real normalized default fields, new first-person entry and refusal of missing/damaged old history.",
       "excludes": "Other actor journals, full game traversal, provider dispatch and native Windows qualification.",
@@ -663,7 +692,7 @@
         {
           "project": "unit",
           "tests": [
-            "BookOfEternityClient.Tests.GmReadyWaitTests.*"
+            "BookOfEternityClient.Tests.GmReadyWaitTests.OriginalActiveHelperWaitsForCurrentGenerationOrRetiresOnEof"
           ]
         }
       ]

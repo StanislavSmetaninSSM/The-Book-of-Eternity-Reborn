@@ -1,0 +1,45 @@
+# #1595 Original relay pre-Ready progress under overlapping contention
+
+Base 981b5f1440026b91b1f04ce334d7c9b4a015caeb (includes the #1594 live
+turn-2 evidence, not merged). Real Linux FIFO M4 and M5 responses encountered
+multi-minute helper admission delays; reducing external status observation
+to 60 s did not eliminate the delay. Neither observer starvation nor a
+specific internal acquisition site is yet proved.
+
+M5 actual subsequent turn3: exact file main.json occupied for 9.002 seconds,
+same inode, original owner. Last real current-generation-wait progress at
+14:06:32.528 UTC. PowerShell reply-timeout at 14:06:42.549, original
+cancellation once at 42.671, cleanup deadline 51.648, explicit helper kill
+exit137 at 51.742 (not an inferred OOM), original bridge lost close-read.
+New Main operation refused and daemon exited. No GM delivery for turn3;
+accepted turn2 story/journal exact. Normal teardown and full rollback are
+unqualified. Distinguish this concrete Ready cancellation from the broader
+latency question.
+
+## Bounded reproduction-first work
+
+- Reuse the native Linux FIFO held-Ready success path and real PowerShell
+  consumer, one actual original owner, no game/provider replay. Add a separate
+  selected case: canonical holder established before helper, wait until actual
+  pre-Ready current-generation-wait, then hold exact original Main record
+  while releasing the canonical-holder continuation. Preserve original bytes
+  and require waiting past 10 seconds, one body/append and original close
+  after release, no reply-timeout or uncertain replay. Capture actual progress
+  and exact terminal identities with the existing raw diagnostic mechanism.
+- Compare original single-holder successes and EOF/malformed/legacy controls.
+  If overlap passes, it is evidence against this exact hypothesis; do not
+  present a RED or modify production to fit the live symptom. Isolate remaining
+  transition/scope gap with actual boundary observations before changing code.
+- Retain 1→60 s access backoff, no blanket timeout extension, no second grant
+  or replay following uncertain effects, no authority or state-cache bypass.
+  Separate physical wait cadence from progress DATA. If fixing the confirmed
+  cause, rerun identical RED→GREEN plus impacted controls and real two warm
+  turns from exact saved turn2, with a second-turn contention injection,
+  original shutdown, final cold Load and exact history.
+- Performance: reuse maintained scenario setup and official owning builds, not
+  mutable state across test leaves. Fresh lock/record/identity observations are
+  needed to prove the exact race; no cached authority or claimed speedup.
+  Record durations and named phase evidence, without raw logs in Git.
+
+Current state: SOURCE diagnostic test preparation only, no production changes;
+no automated execution yet. No hosted CI, merge, or issue closure.

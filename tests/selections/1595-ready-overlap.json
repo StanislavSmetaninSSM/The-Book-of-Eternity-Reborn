@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-active-helper-ready-overlap-contention",
+      "reason": "New exact overlap diagnostic, baseline only; discriminate actual pre-Ready missing pulse hypothesis.",
+      "contracts": [
+        "Actual FIFO original Active; real canonical holder and original main record held; one original usable Ready/body/close; no timeout, no replay."
+      ]
+    }
+  ]
+}

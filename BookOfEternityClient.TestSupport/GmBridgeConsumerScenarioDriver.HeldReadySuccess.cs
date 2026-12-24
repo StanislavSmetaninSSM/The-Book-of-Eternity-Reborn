@@ -11,7 +11,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
     // genuine append. Retain physical holder until observed wait exceeds the
     // former quiet/constructor budgets. No private timeout override.
     private static async Task VerifyHeldReadySuccessAsync(FileSystemManager files,string status,string session,string repo,string output,
-        GmSessionRunRecord original,Dictionary<string,object?> evidence,CancellationToken token)
+        GmSessionRunRecord original,Dictionary<string,object?> evidence,CancellationToken token,bool overlapMainRecord=false)
     {
         const string marker="game_state/control/ready_wait_probe.txt";
         var markerPath=files.ResolvePath(marker);
@@ -43,9 +43,41 @@ internal static partial class GmBridgeConsumerScenarioDriver
             await Task.WhenAny(actualWait.Task,exited,errors).WaitAsync(token);
             if(!actualWait.Task.IsCompletedSuccessfully)throw new IOException("Real helper wait progress missing.");
             var timer=Stopwatch.StartNew();
-            await Task.Delay(TimeSpan.FromSeconds(12),token);
-            if(child.HasExited||File.Exists(markerPath)||holding.IsCompleted)
-                throw new IOException("Original helper completed or holder changed before release.");
+            if(overlapMainRecord)
+            {
+                // Begin from witnessed original Active wait, not a pre-send
+                // probe. The physical canonical holder is already admitted.
+                // Independently contest the live Main record while that
+                // holder's continuation releases its canonical scope.
+                var recordPath=Path.Combine(files.BasePath,".boe_runtime","gm-runs","main.json");
+                var recordBytes=File.ReadAllBytes(recordPath);
+                if(GmSessionRunRecordCodec.Decode(recordBytes)!=original)
+                    throw new IOException("Original Running record changed before overlap.");
+                using(var recordHolder=new FileStream(recordPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+                {
+                    bool sharing=false;
+                    try{using var probe=new FileStream(recordPath,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete);}
+                    catch(IOException e) when(FileSystemManager.IsSupportedConstructorSharingFailure(e)){sharing=true;}
+                    if(!sharing)throw new IOException("Physical overlap of original Main record not established.");
+                    evidence["OverlappingMainRecordHeld"]=true;
+                    var recordTimer=Stopwatch.StartNew();
+                    await Task.Delay(TimeSpan.FromSeconds(2),token);
+                    release.TrySetResult();
+                    await Task.Delay(TimeSpan.FromSeconds(11),token);
+                    if(child.HasExited||File.Exists(markerPath))
+                        throw new IOException("Original pre-Ready helper exited or published while Main record remained busy.");
+                    recordHolder.Position=0;var retained=new byte[recordBytes.Length];recordHolder.ReadExactly(retained);
+                    if(recordHolder.ReadByte()!=-1||!retained.SequenceEqual(recordBytes))
+                        throw new IOException("Overlapping exact Main record changed.");
+                    evidence["MainRecordOverlapSeconds"]=recordTimer.Elapsed.TotalSeconds;
+                }
+            }
+            else
+            {
+                await Task.Delay(TimeSpan.FromSeconds(12),token);
+                if(child.HasExited||File.Exists(markerPath)||holding.IsCompleted)
+                    throw new IOException("Original helper completed or holder changed before release.");
+            }
             var waits=events.Count(x=>x.GetProperty("stage").GetString()=="current-generation-wait");
             if(waits<2)throw new IOException("Original healthy progress did not renew quiet budget.");
             evidence["OriginalReadyWaitProgress"]=waits;
