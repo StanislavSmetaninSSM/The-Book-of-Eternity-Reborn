@@ -506,3 +506,32 @@ changed Linux readers and exact wound/preset controls, not native
 Windows, arbitrary external write retries, or whole-feature acceptance.
 The previous actual v13 was before this consolidation; fresh live
 verification is separate.
+
+### Bounded shipped live-fixture observation, 2026-12-24
+
+The tracked one-turn test fixture also had a provider status RPC on
+every fast loop pass, and parsed the entire existing story on every
+observation. The actual v13 custom fixture already used a bounded
+status cadence and suffix-only observation. The shipped fixture now
+uses one-second status requests with immediate current-terminal/error
+observations retained; its story candidate probe first checks size,
+seeks only to the original byte extent when the file grows, and does
+not equate a partial row or observed rename with acceptance. The
+original exact final prefix/row proof and existing time/ownership
+bounds remain unchanged. No production game, relay or file access
+policy changed in this fixture-only checkpoint.
+
+Inert execution of the actual observer code: five status RPCs for 500
+simulated fast passes; unchanged 145 MiB extent opens zero times, an
+appended row reads only that row, partial and disappeared sources do
+not qualify. Existing receipt/close check and all 11 phase contract
+checks passed. Corrected the older inert current-wait AST boundary
+(the old baseline reproduced a NameError before any provider wait);
+client error and process exit detected at 0.1s, stale client output
+does not qualify before the original fake deadline. Old pinned raw
+trace archives are absent from the checkout and were not retrieved or
+reconstructed; separately tested the actual updated acceptance AST
+against the local genuine v13 accepted row/current terminal trace:
+exact positive, wrong action, missing prompt, retained request and
+foreign delivery checks all passed. That is evidence against the
+current trace, not a claim that the old missing-archive tests ran.

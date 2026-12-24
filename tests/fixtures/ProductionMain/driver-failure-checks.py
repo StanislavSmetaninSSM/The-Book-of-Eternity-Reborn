@@ -62,7 +62,14 @@ with tempfile.TemporaryDirectory(prefix='own-driver-inert-') as folder:
     exec(compile(ast.Module(body=copy.deepcopy(prefix),type_ignores=[]),str(source),'exec'),ns)
     mode=sys.argv[1]
     if mode in ['provider','client-error','process-exit','old-provider','old-client']:
-        first=next(i for i,n in enumerate(entry.body) if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='story' for t in n.targets))
+        # Start at the live provider observation boundary, not the earlier
+        # baseline story capture/real input dispatch. The latter must never
+        # execute in an inert observer test.
+        first=next(i for i,n in enumerate(entry.body) if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='provider_deadline' for t in n.targets))
+        helpers=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {'current_client_failure','retain_turn_delivery','story_suffix_candidates'}]
+        assert len(helpers)==3
+        exec(compile(ast.Module(body=copy.deepcopy(helpers),type_ignores=[]),str(source),'exec'),ns)
+        ns.update(story=session/'stories/chaos_sea.jsonl',story_before=b'',out=session)
         nodes=entry.body[first:]
         if mode=='provider':bridge.capture=bytearray(pinned('bridge.raw')[:71484]);expected='provider'
         elif mode=='client-error':client.capture=bytearray('❌ Ошибка: original admission refused\nНажмите любую клавишу для продолжения...'.encode());expected='client'
