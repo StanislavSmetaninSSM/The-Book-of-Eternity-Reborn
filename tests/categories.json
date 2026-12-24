@@ -2,6 +2,39 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-production-ready-worker-ledger-overlap",
+      "responsibility": "#1595 original real Linux production Main with actual quiescent durable worker ledger, pre-Ready canonical+record overlap, exact original remote busy observation, one Ready/body/close and fresh unchanged ledger.",
+      "excludes": "No neutral-only substitutes, worker execution, full game traversal, blanket timeout/authority change or native Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.MainRunFence.cs",
+        "BookOfEternityClient/Services/GmRuntime/GmMainOperationClient.cs",
+        "BookOfEternityClient.TestSupport/ProductionReadyWorkerLedgerScenario.cs",
+        "BookOfEternityClient.Tests/GmReadyWaitTests.cs",
+        "BookOfEternityClient.Tests/ProductionMainLinuxFixture.cs"
+      ],
+      "related": [
+        {
+          "id": "gm-active-helper-ready-overlap-contention",
+          "when": "Same physical overlap and original PowerShell Ready, neutral control."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmReadyWaitTests.ProductionOriginalReadyWaitSurvivesActualQuiescentWorkerLedgerAndMainRecordOverlap"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-active-helper-ready-overlap-contention",
       "responsibility": "#1595 original real Linux FIFO pre-Ready wait with actual canonical holder and overlapping exact Running Main record, one original body/close after release.",
       "excludes": "No latency root cause claim, real full game, unrelated command-stage locks, native Windows qualification.",

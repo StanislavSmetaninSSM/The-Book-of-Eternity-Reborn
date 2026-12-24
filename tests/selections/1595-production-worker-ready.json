@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-production-ready-worker-ledger-overlap",
+      "reason": "New production-only pre-Ready original worker ledger overlap hypothesis, real FIFO and exact busy constructor evidence.",
+      "contracts": [
+        "Actual production Main quiescent original worker ledger, original held canonical+Main, exact remote validator and progress, one body/append/close, unchanged ledger and original stop."
+      ]
+    }
+  ]
+}

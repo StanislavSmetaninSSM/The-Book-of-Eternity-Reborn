@@ -127,6 +127,9 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
             try {bytes=GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(root);}
             catch(GmSessionRunPersistence.MainRecordOpenBusy)
             {
+                if(!waited)
+                    MainOperationFailureDiagnostic.Mark(_diagnosticNonce,
+                        originalWait==null?"main-record-busy-observer-absent":"main-record-busy-observer-present",_grant);
                 waited=true;
                 originalWait?.ObserveSharing();
                 contention.Wait(keepAlive:()=>{

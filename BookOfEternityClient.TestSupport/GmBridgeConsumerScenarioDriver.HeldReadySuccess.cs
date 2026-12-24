@@ -10,8 +10,8 @@ internal static partial class GmBridgeConsumerScenarioDriver
     // Default production PowerShell path, one original Active grant and one
     // genuine append. Retain physical holder until observed wait exceeds the
     // former quiet/constructor budgets. No private timeout override.
-    private static async Task VerifyHeldReadySuccessAsync(FileSystemManager files,string status,string session,string repo,string output,
-        GmSessionRunRecord original,Dictionary<string,object?> evidence,CancellationToken token,bool overlapMainRecord=false)
+    internal static async Task VerifyHeldReadySuccessAsync(FileSystemManager files,string status,string session,string repo,string output,
+        GmSessionRunRecord original,Dictionary<string,object?> evidence,CancellationToken token,bool overlapMainRecord=false,string? shippedClient=null)
     {
         const string marker="game_state/control/ready_wait_probe.txt";
         var markerPath=files.ResolvePath(marker);
@@ -32,8 +32,10 @@ internal static partial class GmBridgeConsumerScenarioDriver
             if(!holderEntered.Task.IsCompletedSuccessfully){await holding;throw new IOException("Original holder did not acquire.");}
             var info=new ProcessStartInfo("pwsh"){UseShellExecute=false,RedirectStandardInput=true,
                 RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=repo};
-            foreach(var arg in new[]{"-NoProfile","-File",Path.Combine(repo,"tests/fixtures/ProductionMain/held-ready-success.ps1"),
-                "-GameSessionPath",session,"-Helper",Path.Combine(repo,"BookOfEternityClient/Launcher/gm_main_operation.ps1")})
+            foreach(var arg in new[]{"-NoProfile","-File",shippedClient==null
+                    ?Path.Combine(repo,"tests/fixtures/ProductionMain/held-ready-success.ps1"):Path.Combine(shippedClient,"held-ready-success.ps1"),
+                "-GameSessionPath",session,"-Helper",shippedClient==null
+                    ?Path.Combine(repo,"BookOfEternityClient/Launcher/gm_main_operation.ps1"):Path.Combine(shippedClient,"Launcher/gm_main_operation.ps1")})
                 info.ArgumentList.Add(arg);
             child=Process.Start(info)??throw new IOException("Original PS helper absent.");
             child.StandardInput.Close();
@@ -64,12 +66,14 @@ internal static partial class GmBridgeConsumerScenarioDriver
                     await Task.Delay(TimeSpan.FromSeconds(2),token);
                     release.TrySetResult();
                     await Task.Delay(TimeSpan.FromSeconds(11),token);
-                    if(child.HasExited||File.Exists(markerPath))
-                        throw new IOException("Original pre-Ready helper exited or published while Main record remained busy.");
                     recordHolder.Position=0;var retained=new byte[recordBytes.Length];recordHolder.ReadExactly(retained);
                     if(recordHolder.ReadByte()!=-1||!retained.SequenceEqual(recordBytes))
                         throw new IOException("Overlapping exact Main record changed.");
                     evidence["MainRecordOverlapSeconds"]=recordTimer.Elapsed.TotalSeconds;
+                    evidence["OriginalHelperExitedWhileRecordHeld"]=child.HasExited;
+                    evidence["OriginalBodyPublishedWhileRecordHeld"]=File.Exists(markerPath);
+                    if(child.HasExited||File.Exists(markerPath))
+                        throw new IOException("Original pre-Ready helper exited or published while Main record remained busy.");
                 }
             }
             else
@@ -87,6 +91,10 @@ internal static partial class GmBridgeConsumerScenarioDriver
             await exited;await errors.WaitAsync(token);
             var raw=await stdout.WaitAsync(token);
             await File.WriteAllTextAsync(Path.Combine(output,"held-ready-success.stdout.json"),raw,token);
+            evidence["OriginalReadyHelperExitCode"]=child.ExitCode;
+            evidence["OriginalReadyTimeoutObserved"]=events.Any(e=>e.GetProperty("stage").GetString()=="reply-timeout");
+            evidence["OriginalReadyCancellationCount"]=events.Count(e=>e.GetProperty("stage").GetString()=="readiness-cancel-sent");
+            evidence["OriginalReadyBodyFileExists"]=File.Exists(markerPath);
             if(child.ExitCode!=0)throw new IOException("Production helper failed after release.");
             using var body=JsonDocument.Parse(raw);var x=body.RootElement;
             var grant=JsonSerializer.Deserialize<MainOperationClose>(x.GetProperty("originalClose"),MainOperationReader.Json)
@@ -100,6 +108,21 @@ internal static partial class GmBridgeConsumerScenarioDriver
                 close!=(grant with{Outcome=MainOperationOutcome.Completed,ClosingFailed=false}) ||
                 holderClose==null||!holderObserved||grant.PinId==holderClose.PinId)
                 throw new IOException("Waited helper changed original admission or close.");
+            if(shippedClient!=null)
+            {
+                // Both production inventory and exact busy remote validator
+                // must really be involved, not just the physical holder.
+                var rawDiagnostic=x.GetProperty("managedDiagnostic").GetString()!;
+                var busy=rawDiagnostic.Split('\n',StringSplitOptions.RemoveEmptyEntries)
+                    .Where(line=>line.StartsWith("BOE_MAIN_OPERATION_MARKER ",StringComparison.Ordinal))
+                    .Select(line=>JsonSerializer.Deserialize<JsonElement>(line["BOE_MAIN_OPERATION_MARKER ".Length..]))
+                    .Where(row=>row.GetProperty("Stage").GetString()=="main-record-busy-observer-present")
+                    .Select(row=>JsonSerializer.Deserialize<MainOperationReply>(row.GetProperty("OriginalPin"),MainOperationReader.Json))
+                    .Where(pin=>pin?.PinId==active.PinId&&pin.Identity==active.Identity)
+                    .ToArray();
+                if(busy.Length==0)throw new IOException("Exact original Ready remote Main record sharing with observer was not witnessed.");
+                evidence["OriginalReadyRemoteSharingObserved"]=true;
+            }
             if(await File.ReadAllTextAsync(markerPath,token)!="original-ready-once\n")
                 throw new IOException("Original append missing or repeated.");
             if(events.Any(e=>e.GetProperty("stage").GetString()=="reply-timeout"))

@@ -230,3 +230,37 @@ before any work; corrected the invocation to a PowerShell string array
 without any source/test changes. This checks neighboring diagnostic-only
 instrumentation regressions and retains existing no-replay/authority
 boundaries. It is not a new causal fix or all-races qualification.
+
+## Production-only known-worker ledger hypothesis (independent source review)
+
+The passing neutral Main overlap lacks a real retained worker ledger; actual
+Linux production Main requires a durable quiescent worker ledger.
+`MainAdmission.AcquireAsync` assigns the negotiated record-wait observer
+only for the remote path with `!knownWorkers`. A pre-Ready callback first
+validates that original Main; the exact tagged sharing catch in
+`GmMainOperationClient.Validate` may therefore back off with no progress
+when the real production worker ledger exists. The fresh worker quiescence
+check remains mandatory, not a reason to grant on cached observation.
+This is source evidence and a plausible M5-compatible boundary, **not an
+M5 runtime cause proof**.
+
+New narrowly routed production fixture uses the ordinary shipped production
+BridgeHost/supervisor, actual FIFO and actually initialized/observed
+Quiescent ledger, no fabricated worker inventory. Reuse the held-Ready
+overlap and actual PowerShell consumer from the neutral control; independent
+Main record holder after witnessed sequence-0 progress, wake/release
+canonical-holder continuation; exact unchanged physical record for nominal
+13 s and require the helper's exact original remote busy validator
+observation, progress, one body/append/original close, exact untouched
+quiescent ledger, actual original stop. RED requires evidence of the original
+Ready timeout/cancellation (no append, no replay), not a preparation failure
+or a synthetic error. DEBUG-only marker on the first *actual tagged* busy
+Main record validator reports if the negotiated observer is present, joining
+the actual original Active grant; no per-attempt noise or production
+wait/protocol/authority change until causal RED. Test-only longer guardian
+budget, no production timeout changes.
+
+Production source remains behaviorally unchanged; new diagnostic marker and
+test source, catalog and exact selection are WIP unbuilt/unrun. Preserve
+original worker inventory freshness even during any future narrowly scoped
+progress fix. No raw diagnostics, hosted CI, merge or issue closure.
