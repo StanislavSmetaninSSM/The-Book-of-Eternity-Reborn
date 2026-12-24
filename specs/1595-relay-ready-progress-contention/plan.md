@@ -154,3 +154,25 @@ Native Windows and other game contours were not run here. The corrected
 instrumented focused test oracle is being rebuilt separately; its prior
 official timing-only refusal is retained above. Raw diagnostics stay local,
 no hosted CI, merge or issue closure.
+
+Corrected instrumentation-only overlap oracle: fresh test-only owning
+assembly rebuild 3m06.13s, 45 existing warnings, zero errors; owning
+client and test-support client SHA256 unchanged from M6. Official selected
+category PASS 1/1, exact single case/descriptor, no skip, duplicate, or
+timeout, owned cleanup complete; runner 68.532 s, test 29 s. Actual native
+scenario measured 12.99896 s overlapping Main hold, 13 progress frames,
+original body append once, original holder and helper close confirmed,
+guardian ECHILD/driver0/no emergency/failure/deadline. Real ordered
+pre-Ready marker prefix assertion passed under one PID/nonce. This validates
+the diagnostic control, not a causal production repair.
+
+Next diagnostic (M7): fresh disposable actual cold Load of the unchanged
+same turn2 source archive, same 479 runtime/eight relay pins as successful
+M6 and equivalent two live neutral actions (second exact Main hold).
+Enable the original DEBUG nonce explicitly and prove that original managed
+markers actually arrive. Aim to distinguish pre-physical acquisition,
+recovery, generation-read/release or bound-Ready gap if the intermittent
+failure recurs. Keep actual production waiting rules, external observer
+cadence, owner fences and command counts unchanged. Do not retry an original
+uncertain request, and do not infer a cause solely from another PASS. No
+third optional action needed for the narrowly matched two-turn diagnostic.
