@@ -129,7 +129,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
                 grant.Identity!=original.Identity||active.Identity!=grant.Identity||active.PinId!=grant.PinId||
                 active.CloseId!=grant.CloseId||active.OperationId!=grant.OperationId||
                 close!=(grant with{Outcome=MainOperationOutcome.Completed,ClosingFailed=false}) ||
-                holderClose==null||!holderObserved||grant.PinId==holderClose.PinId)
+                holderClose==null||!holderObserved||holderClose.Identity!=original.Identity||grant.PinId==holderClose.PinId)
                 throw new IOException("Waited helper changed original admission or close.");
             if(shippedClient!=null)
             {

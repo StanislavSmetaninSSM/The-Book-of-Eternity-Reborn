@@ -75,9 +75,21 @@ internal static partial class ProductionReadyWorkerLedgerScenario
                 {
                     var heldAfterCancel=Stopwatch.StartNew();
                     var progress=0;
+                    double previous=0,first=-1,maxGap=0;
                     while(heldAfterCancel.Elapsed<TimeSpan.FromSeconds(cancelHoldSeconds))
                     {
-                        if(!IsWait(await Read()))
+                        // Independent oracle: one original frame reader and a
+                        // real per-frame bound below the PowerShell 10 s quiet
+                        // budget. An early burst cannot mask a later silence.
+                        // Never read again if this single frame read expires.
+                        using var quiet=CancellationTokenSource.CreateLinkedTokenSource(token);
+                        quiet.CancelAfter(TimeSpan.FromSeconds(9));
+                        var frame=await reader.ReadAsync<JsonElement?>(quiet.Token)
+                            ??throw new IOException("Original cancelled helper progress stream ended.");
+                        var at=heldAfterCancel.Elapsed.TotalSeconds;
+                        maxGap=Math.Max(maxGap,at-previous);previous=at;
+                        if(first<0)first=at;
+                        if(!IsWait(frame))
                             throw new IOException("Original cancelled helper left its wait while exact record remained held.");
                         progress++;
                         if(child.HasExited||File.Exists(markerPath))
@@ -85,14 +97,19 @@ internal static partial class ProductionReadyWorkerLedgerScenario
                     }
                     evidence["StressCancellationHeldAfterSendSeconds"]=heldAfterCancel.Elapsed.TotalSeconds;
                     evidence["StressCancellationProgressCount"]=progress;
-                    if(progress<cancelHoldSeconds/4)
-                        throw new IOException("Continued original progress not demonstrated during long cancellation hold.");
+                    evidence["StressCancellationFirstProgressSeconds"]=first;
+                    evidence["StressCancellationLastProgressSeconds"]=previous;
+                    evidence["StressCancellationMaxProgressGapSeconds"]=maxGap;
+                    if(progress<cancelHoldSeconds/4||first<0||first>=9||maxGap>=9||
+                        previous-first<cancelHoldSeconds-9)
+                        throw new IOException("Continuous original progress not demonstrated during long cancellation hold.");
                 }
                 if(child.HasExited||File.Exists(markerPath))throw new IOException("Original body or helper ended while record held.");
                 held.Position=0;var retained=new byte[record.Length];held.ReadExactly(retained);
                 if(held.ReadByte()!=-1||!record.SequenceEqual(retained))throw new IOException("Original Main record changed under holder.");
                 evidence["OriginalCancellationDuringExactRecordHold"]=true;
             }
+            var recordReleasedUtc=DateTimeOffset.UtcNow;
             await holding.WaitAsync(token);
             JsonElement ready;
             do{ready=await Read();}while(IsWait(ready));
@@ -118,6 +135,15 @@ internal static partial class ProductionReadyWorkerLedgerScenario
                 File.Exists(markerPath)||!holderObserved||holderClose?.Identity!=original.Identity||
                 holderClose.PinId==projection.PinId)
                 throw new IOException("Original cancelled helper retained body, grant or uncertain close.");
+            if(cancelHoldSeconds>2)
+            {
+                var emitted=marks.Where(m=>m.GetProperty("Stage").GetString()=="helper-ready-written").ToArray();
+                if(emitted.Length!=1||emitted[0].GetProperty("ObservedAtUtc").GetDateTimeOffset()<recordReleasedUtc||
+                    JsonSerializer.Deserialize<MainOperationClose>(emitted[0].GetProperty("OriginalClose"),MainOperationReader.Json)!=projection)
+                    throw new IOException("Original managed Ready emission did not join the actual record release and same projection.");
+                evidence["StressRecordReleasedUtc"]=recordReleasedUtc;
+                evidence["StressReadyEmittedUtc"]=emitted[0].GetProperty("ObservedAtUtc").GetDateTimeOffset();
+            }
             if(!record.SequenceEqual(File.ReadAllBytes(recordPath)))
                 throw new IOException("Original cancelled helper changed Running record.");
             var after=await GmWorkerRunLedger.ObserveAsync(new(files.BasePath),token);

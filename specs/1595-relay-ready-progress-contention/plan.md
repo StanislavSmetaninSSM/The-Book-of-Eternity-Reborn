@@ -472,3 +472,32 @@ and different contention points, exact history and save/load, normal stop)
 is separately pending; these are protocol-level tests, not gameplay.
 Sources, new discrete selection and catalog owner are WIP / unbuilt / unrun
 and not independently reviewed yet. No CI, raw logs, merge or issue closure.
+
+First stress execution (fresh unit build 249.09s, 89 warnings/0 errors;
+DEBIAN 13.7 x86_64, SDK 10.0.404/8.0.428, runtime8.0.34, PowerShell7.7.0,
+71-package verified offline feed): official PlanOnly exactly 3 descriptors /
+4 cases. Official selected run on eae87cd3 4/4 PASS, 372.362s, no skips,
+duplicates, timeouts or incomplete owned cleanup. Short positive actual
+13.0277s and short cancel pass. Long positive actual 74.999884s hold,
+72 actual in-window progress frames spanning 74.0238s, no reply-timeout
+or cancel, one original body and terminal close. Long explicit cancellation
+75.014725s after sending the one Cancelled, 71 progress frames, no body,
+original same-pin close and unchanged ledger. All four native guardians
+driver0 ECHILD zero failures/emergencies/deadlines. These are actual
+same-owner contention controls; not an assertion of production retry
+cadence (progress frames are not file reopen attempts).
+
+Independent read-only source review of eae87cd3 confirmed no production
+blocker but identified a false-GREEN gap in the new cancellation oracle:
+total count plus elapsed could admit an early burst followed by a prolonged
+silence and a final frame, and late-reading Ready is not proof of emission
+after physical release. Test-only correction now bounds every received
+frame to under the 10s PowerShell quiet budget (9s), measures first,
+last and maximum gap, joins exact original same-PID/nonce managed Ready
+emission to actual release and matching projection. Positive additionally
+checks the separate canonical holder's close against original Main
+identity. The modified oracle has not been built/run/reviewed yet; the
+initial four PASS cases remain separate historical evidence and are
+not a proof of sustained cancel progress under the stronger oracle.
+No changed production behavior or authority, no cache, fresh observations
+necessary for actual contention. No broader game acceptance claimed.
