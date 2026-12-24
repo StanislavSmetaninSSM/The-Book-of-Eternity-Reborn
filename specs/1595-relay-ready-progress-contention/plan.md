@@ -75,3 +75,20 @@ ownership behavior is altered; no per-attempt noise. The already successful
 overlap control additionally asserts ordered markers from the same
 original managed process/nonce and retains the actual body/close proof.
 Fresh build, real marker control and next retained-world diagnostic are UNRUN.
+
+Instrumented owning unit build 10m15.76s, zero errors, 91 warnings (two new
+test analyzer warnings subsequently corrected). Runner reported 0/1 due only
+to the new exact wall-time assertion: actual holder duration 12.9982908 s
+rather than nominal 13.000, still above the 10 s contract. Real native
+scenario nevertheless completed successfully with 13 progress frames,
+exact original body and close, both holder and original operation joined,
+guardian exit0/ECHILD/zero emergency or deadline. Review of the original
+stderr independently confirmed every named marker in correct order from
+one PID/nonce up through actual Ready. The same debug channel also records
+later real command physical acquisitions; those are not part of the one
+pre-Ready prefix. Corrected the test oracle only (12.5 s lower bound beyond
+10 s, prefix through original Ready, predicate overloads). Fresh test
+assembly/official rerun still required; no claimed official GREEN for
+this instrumented checkpoint. The actual phase diagnostic can be used
+in a retained-world run, since the runtime behavior and original marker
+trace were observed, with the separate official oracle outcome preserved.

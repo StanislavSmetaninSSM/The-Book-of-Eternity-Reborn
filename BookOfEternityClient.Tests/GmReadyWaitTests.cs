@@ -14,7 +14,9 @@ public sealed class GmReadyWaitTests
         using var doc=JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(folder!,"scenario.json")));
         var actual=doc.RootElement;
         Assert.True(actual.GetProperty("OverlappingMainRecordHeld").GetBoolean());
-        Assert.True(actual.GetProperty("MainRecordOverlapSeconds").GetDouble()>=13);
+        // The nominal 13 s Task.Delay sum may complete milliseconds early.
+        // Require an observed hold well beyond the production 10 s quiet bound.
+        Assert.True(actual.GetProperty("MainRecordOverlapSeconds").GetDouble()>=12.5);
         Assert.True(actual.GetProperty("OriginalReadyWaitProgress").GetInt32()>=2);
         Assert.True(actual.GetProperty("OneOriginalReadyBodyAndClose").GetBoolean());
         Assert.True(actual.GetProperty("HolderCloseObserved").GetBoolean());
@@ -23,11 +25,17 @@ public sealed class GmReadyWaitTests
         // boundaries and never stand in for the existing behavioral proof.
         using var helper=JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(folder!,"held-ready-success.stdout.json")));
         const string prefix="BOE_MAIN_OPERATION_MARKER ";
-        var markers=helper.RootElement.GetProperty("managedDiagnostic").GetString()!
+        var allMarkers=helper.RootElement.GetProperty("managedDiagnostic").GetString()!
             .Split('\n',StringSplitOptions.RemoveEmptyEntries)
             .Where(line=>line.StartsWith(prefix,StringComparison.Ordinal))
             .Select(line=>JsonSerializer.Deserialize<JsonElement>(line[prefix.Length..]))
             .ToArray();
+        // This same debug channel may observe later command acquisition.
+        // The Ready diagnostic concerns only the original prefix, including
+        // the one actual Ready written marker.
+        var readyIndex=Array.FindIndex(allMarkers,row=>row.GetProperty("Stage").GetString()=="helper-ready-written");
+        Assert.True(readyIndex>=0);
+        var markers=allMarkers.Take(readyIndex+1).ToArray();
         var stages=new[]{"ready-main-acquire-enter","active-received","ready-main-acquire-return",
             "ready-generation-lease-enter","ready-canonical-physical-opened",
             "ready-canonical-before-recovery-check-enter","ready-canonical-before-recovery-check-return",
@@ -37,10 +45,10 @@ public sealed class GmReadyWaitTests
             "ready-generation-release-enter","ready-generation-release-return",
             "ready-bound-core-enter","ready-original-body-enter","helper-before-ready","helper-ready-written"};
         var last=-1;
-        var active=Assert.Single(markers.Where(row=>row.GetProperty("Stage").GetString()=="active-received"));
+        var active=Assert.Single(markers,row=>row.GetProperty("Stage").GetString()=="active-received");
         foreach(var stage in stages)
         {
-            var marker=Assert.Single(markers.Where(row=>row.GetProperty("Stage").GetString()==stage));
+            var marker=Assert.Single(markers,row=>row.GetProperty("Stage").GetString()==stage);
             Assert.Equal(active.GetProperty("Nonce").GetString(),marker.GetProperty("Nonce").GetString());
             Assert.Equal(active.GetProperty("ProcessId").GetInt32(),marker.GetProperty("ProcessId").GetInt32());
             var index=Array.FindIndex(markers,row=>row.GetProperty("Stage").GetString()==stage);
