@@ -501,3 +501,40 @@ initial four PASS cases remain separate historical evidence and are
 not a proof of sustained cancel progress under the stronger oracle.
 No changed production behavior or authority, no cache, fresh observations
 necessary for actual contention. No broader game acceptance claimed.
+
+Strengthened oracle run (source 6fded79b, fresh owning build 247.81s,
+89 existing warnings/0 errors) official same precise selection **4/4 PASS**,
+399.946s wall, complete cleanup, no timeout/duplicates/skips. Long
+positive 74.9998246s measured, 71 in-window progress frames over 74.0654874s,
+no timeout/cancel, one original append and both original owner closes.
+Long cancel 75.0335037s after the one explicit cancellation, 71 received
+original frames: first0.9928058s, last75.0317413s, max monotonic
+gap1.9990446s (less than 9s). Physical record released at22:09:34.113666 UTC,
+actual same-PID/nonce/projection Ready emitted22:10:24.2243003 UTC; that
+50.110634s tail is a measured release-to-Ready duration, not a diagnosis
+of retry spacing. No body, unchanged original Running record/worker
+ledger and exact original scoped stop. All four original native guardians
+driver0, ECHILD, zero emergencies/failures/deadline. Short original cases
+again passed. This qualifies the prolonged tested protocol path, not
+the entire game, hardware/Windows, nor historical slow admissions.
+
+Next: stronger real console live fixture in dedicated disposable fresh
+world under one original Main, five sequential genuine player actions:
+first baseline, second Main file held nominal75s, third canonical-write
+lock held40s, fourth overlapping Main55s/canonical75s before action and
+target guardian journal75s before original GM response publication, fifth
+clean recovery control. Require each separately witnessed contention,
+unique request/session/operation binding, at most one original response
+per request (only genuine repair may produce another distinct operation),
+one new story/journal entry and exact autosave after every action,
+all terminal receipts and final separate exact cold Load. No synthetic
+game acceptance or direct API dispatch. Test-only guardian gets a
+separate explicit bounded stress mode, existing production and old
+fixture deadlines unchanged. Fresh mutable root, old authority checks
+remain; no cache. The explicit generator
+`tests/fixtures/ProductionMain/derive-live-stress-driver.py` pins the exact
+reviewed baseline driver and guardian and creates the local harness without
+copying mutated game state. The three test fixture source files and their
+syntax/inert checks are WIP; actual game session, contention joins and
+final restore are pending. Record actual reached phases; a timed holder
+alone is not proof that the game tried to acquire the file.
