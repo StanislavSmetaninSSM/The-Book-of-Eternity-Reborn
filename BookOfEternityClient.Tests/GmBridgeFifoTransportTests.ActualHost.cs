@@ -9,6 +9,7 @@ public sealed partial class GmBridgeFifoTransportTests
     [Theory]
     [InlineData("terminal-main-status-steady-cadence")]
     [InlineData("terminal-main-status-slow-cadence")]
+    [InlineData("terminal-main-status-not-ready-cadence")]
     public async Task ActualHost_SteadyReadyStatusDoesNotRepeatCanonicalPublicationEveryPoll(string scenario)
         => await GmOwnedTerminalLinuxTests.RunAsync(scenario);
 

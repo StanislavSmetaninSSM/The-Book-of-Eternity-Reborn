@@ -15,10 +15,11 @@ internal static partial class GmBridgeConsumerScenarioDriver
 {
     internal static async Task<int> RunAsync(string mode, string package, string output)
     {
-        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-held-active-main-record" or "terminal-main-status-steady-cadence" or "terminal-main-status-slow-cadence" or "terminal-main-idle-active-record" or "terminal-main-bound-read-quiescence" or "terminal-main-bound-direct-validation" or "terminal-main-daemon-heartbeat-active-record"))
+        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-held-active-main-record" or "terminal-main-status-steady-cadence" or "terminal-main-status-slow-cadence" or "terminal-main-status-not-ready-cadence" or "terminal-main-idle-active-record" or "terminal-main-bound-read-quiescence" or "terminal-main-bound-direct-validation" or "terminal-main-daemon-heartbeat-active-record"))
             throw new ArgumentException("Unknown bridge consumer mode.", nameof(mode));
         var soak = mode == "terminal-main-consumer-pidfd-soak";
-        var slowStatus=mode=="terminal-main-status-slow-cadence";
+        var notReadyStatus=mode=="terminal-main-status-not-ready-cadence";
+        var slowStatus=mode=="terminal-main-status-slow-cadence"||notReadyStatus;
         var steady = mode == "terminal-main-status-steady-cadence" || slowStatus;
         var slowStatusArmed=0;
         var idleActiveRecord=mode=="terminal-main-idle-active-record";
@@ -144,6 +145,23 @@ internal static partial class GmBridgeConsumerScenarioDriver
                     if(candidate["ready"]?.GetValue<bool>()==true)first=candidate;
                     else await Task.Delay(30,readyDeadline.Token);
                 }
+                if(notReadyStatus)
+                {
+                    // Genuine manual input on the original native terminal
+                    // latches takeover; no prompt submission or simulated status.
+                    var manual=await BridgeTransportConnector.RequestAsync(status,
+                        JsonSerializer.Serialize(new{command="addtext",text="neutral-manual-draft"}),3000,deadline.Token);
+                    using(var accepted=JsonDocument.Parse(manual))
+                        if(!accepted.RootElement.GetProperty("ok").GetBoolean())throw new IOException("Original manual input refused.");
+                    first=null;
+                    while(first==null)
+                    {
+                        var candidate=await ObserveReady(readyDeadline.Token);
+                        if(candidate["ready"]?.GetValue<bool>()==false &&
+                            candidate["state"]?.GetValue<string>()=="OperatorNotReady")first=candidate;
+                        else await Task.Delay(30,readyDeadline.Token);
+                    }
+                }
                 if(slowStatus)Interlocked.Exchange(ref slowStatusArmed,1);
                 var stamp=first["updatedAtUtc"]!.GetValue<string>();
                 var before=Volatile.Read(ref statusAttempts);
@@ -162,6 +180,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
                 }
                 var attempts=Volatile.Read(ref statusAttempts)-before;
                 result["SteadyStatusSlowPublisher"]=slowStatus;
+                result["SteadyStatusOperatorNotReady"]=notReadyStatus;
                 result["SteadyStatusWindowSeconds"]=clock.Elapsed.TotalSeconds;
                 result["SteadyStatusActualWriteAttempts"]=attempts;
                 result["SteadyStatusTimestampCount"]=stamps.Count;

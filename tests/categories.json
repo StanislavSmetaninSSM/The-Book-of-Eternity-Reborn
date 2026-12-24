@@ -33905,7 +33905,7 @@
     },
     {
       "id": "gm-bridge-steady-status-contention",
-      "responsibility": "Actual native original Ready status remains fresh without redundant unchanged periodic canonical writes, including a slow in-flight status publisher.",
+      "responsibility": "Actual native original semantic Ready and OperatorNotReady status stays fresh without redundant unchanged periodic canonical writes, including slow in-flight publication under the same owner.",
       "excludes": "Not live gameplay, provider, command retry, cache authority, Windows or a proof of foreground latency improvement.",
       "changeHints": [
         "BookOfEternityGMBridge/BridgeHost.StatusPublication.cs",

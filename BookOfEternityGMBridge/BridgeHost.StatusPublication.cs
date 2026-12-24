@@ -84,13 +84,14 @@ internal sealed partial class BridgeHost
             // This is not cached authority: owner checks and all actual
             // publication/lease validation remain on their existing path.
             var semantic=JsonSerializer.SerializeToUtf8Bytes(_status with {UpdatedAtUtc=string.Empty},JsonOpts);
-            // Coalesce identical periodic Ready DATA even while the same
-            // publication is in flight or queued. Otherwise a slow writer
-            // creates its own endless queue and crowds out ordinary admission.
+            // Coalesce identical established periodic DATA in every status,
+            // even while the same publication is in flight or queued. A slow
+            // writer must not create its own endless queue during either idle
+            // readiness or active work and crowd out ordinary admission.
             // Measure the quiet interval from successful publication, not
             // enqueue time. Changed and explicit observations retain priority;
             // a confirmed no-write deferral must still wake at its backoff.
-            if (periodic && _status.Ready && _status.State=="Ready" && _statusActuallyPublished &&
+            if (periodic && _statusActuallyPublished &&
                 !_statusRetryDue && _lastQueuedStatusSemantic!=null &&
                 semantic.AsSpan().SequenceEqual(_lastQueuedStatusSemantic) &&
                 (_statusPublicationInFlight || _pendingStatus!=null ||

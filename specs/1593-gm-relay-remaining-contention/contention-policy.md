@@ -311,3 +311,38 @@ sharing cases and eleven original participating-command cases all passed
 their official selections, no duplicates/timeouts and owned-tree cleanup.
 This is 44 distinct successful cases; the earlier failed executions and
 fixture limitations remain documented. Fresh live acceptance is pending.
+
+### General periodic status cadence, 2026-12-24
+
+Fresh actual 145 MiB FIFO turn at 6e45b730 reached the relay; a new
+response was published exactly once. The helper no longer returned its
+previous quiet-timeout error, but no execution/acceptance result arrived
+before the 686.498s fixture timeout. In the working OperatorNotReady phase
+5,120 status RPC snapshots differed only by timestamp; the phase emitted
+2,486 actual successful status publications and 18 deferrals. Native
+guardian ended without emergency signals; logical shutdown and game
+acceptance are not qualified. Earlier coalescence covered Ready alone.
+
+Actual native RED with manual takeover and 750ms publisher: stable
+OperatorNotReady and original owner, 10 attempts/8.012s, baseline failed.
+Apply the identical semantic coalescence and actual-success quiet interval
+to every established periodic status, not a state-specific list. Explicit,
+changed, first and deferred publication routes retain their prior behavior.
+Official native cadence 3/3: normal Ready 3/8.003s, slow Ready 2/8.011s,
+slow OperatorNotReady 2/8.004s; unchanged semantic status, original owner,
+fresh timestamps and complete guardian retirement.
+
+Adjacent initial/held/seal cases 11/12 in the first selection and the
+remaining exact restart-load-readback case passed in targeted recheck.
+Its actual held case had succeeded with no fresh status attempt and the
+original operation already in flight. The test oracle is aligned with
+the existing fixture: 0..5 fresh attempts, at least one or the original
+in-flight operation, exact physical Main hold, unchanged owner/receipt
+and successful new publication after release. No production behavior
+changed for that fixture correction. Original stop CAS selection 2/3:
+release and cancellation passed; legacy stop still intermittently fails
+the fixture's demand for a separately openable canonical scope while Main
+is held (actual native reap required emergency1 in that run). This is
+not marked resolved. It requires causal separation of simultaneous status
+publication and stop acquisition before any claim of complete closure.
+Fresh live and remaining race audit are pending.

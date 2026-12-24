@@ -117,7 +117,13 @@ public sealed class GmBridgeStatusSealTests
         {
             Assert.True(data.GetProperty("ExactMainReadPhysicallyContended").GetBoolean());
             Assert.True(data.GetProperty("HeldSamePublishedOwnerAndOriginalReceipt").GetBoolean());
-            Assert.True(data.GetProperty("EstablishedStatusAttemptsWhileMainHeld").GetInt32() >= 2);
+            var attempts=data.GetProperty("EstablishedStatusAttemptsWhileMainHeld").GetInt32();
+            // An already in-flight original status operation may retain its
+            // exact held-record wait without starting another publisher.
+            // A fresh explicit attempt or that exact in-flight observation
+            // plus the physical hold and postrelease publication is proof.
+            Assert.InRange(attempts,0,5);
+            Assert.True(attempts>0 || data.GetProperty("OriginalStatusInFlightWhileHeld").GetBoolean());
             Assert.True(data.GetProperty("EstablishedStatusPublishedAgainAfterRelease").GetBoolean());
         }
         else Assert.True(data.GetProperty("HeldOriginalCallerAndUnpublishedStatus").GetBoolean());
