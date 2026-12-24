@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "portable-save-pending-authority",
+      "reason": "Actual loaded turn3 autosave contains previous pending-turn authority despite completed request; reproduce archive omission and verified discard, including real occupied sidecar.",
+      "contracts": [
+        "No live/runtime authority copied into save or restored; existing valid manifested historical member validated then omitted, corrupt member refuses without publishing durable changes."
+      ]
+    },
+    {
+      "category": "portable-save-daemon-status",
+      "reason": "Shared runtime-only archive path handling must retain previous daemon status semantics.",
+      "contracts": [
+        "Original manifested bytes hash and length remain verified before excluding the runtime status from restoration."
+      ]
+    }
+  ]
+}

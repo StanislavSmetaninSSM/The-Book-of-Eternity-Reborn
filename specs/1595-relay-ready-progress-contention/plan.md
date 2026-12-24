@@ -538,3 +538,62 @@ copying mutated game state. The three test fixture source files and their
 syntax/inert checks are WIP; actual game session, contention joins and
 final restore are pending. Record actual reached phases; a timed holder
 alone is not proof that the game tried to acquire the file.
+
+### Real stress phase S1: partial actual gameplay, fixture failure and cold red
+
+On exact previously reviewed production build (source 6fded79b; client
+SHA256 52b814a0c427d526ef8e1bf73dc132211a18802832573257cda962a418c6f999),
+actual native-lineage FIFO original RunId 6427d50460ad4b3f9f9fd6e7b59a1276,
+world f8a7f07e-d680-472f-b765-8b7e75e0d843, three different original GM
+requests accepted as turns 1–3 in one warm owner. Story previous prefixes,
+one journal entry and current autosave matched after each. Turn2 actual
+Main occupied 75.0003347s, turn3 actual canonical-write.lock occupied
+40.0008829s; second exclusive probe refused both, same inode/bytes at
+release. Turn2 first request present 158.916s after action; measured
+admission/preparation tail not causally apportioned. Turn3 accepted at
+928.743s. Original real daemon three turns/0 errors. The planned fourth
+action was NOT sent: the external fixture acquired Main then its
+independent canonical try-lock returned EAGAIN because the game already
+owned that file. Fixture aborted before action, not a production
+game-access failure. Normal client/bridge/daemon exit0, EOF, restored modes,
+one original Stopped/OwnedScopeEmpty, guardian ECHILD zero emergencies,
+failures/deadline, driver1 for fixture partial outcome. Never claim 5/5.
+Fix fixture to acquire the complete set with independent positive
+contention proof, release any partial owned holders before retrying
+1→60s with bounded test preparation; no game operation sent while
+waiting. Tiny separate local lock-set fixture proved two busy attempts,
+3.001s acquisition wait, first lock available during partial failure, and
+both exact unchanged files independently released after full acquisition.
+No production changes to address the fixture.
+
+A separate actual cold menu Load of the sole S1 turn3 autosave
+c5dcdad044beb9362319f27fc2d262e51494e5805eec12ed0d7553d31808df58
+returned current player prompt and exact soul/realm, story2911 bytes
+4b0ea9e12aa16cb10572b34db8d728d262d7a3513e82d049cc0e827b8daab0d6
+and exact journal
+30a68c8aa6531366843656344e61c18783472db8f00787ef9cfd586e9c1edccc.
+The stricter cold invariant FAILED: ZIP includes and fresh Load installs
+pending_turn_snapshot.authority.json (62231 bytes), signed old turn3
+authority while pending manifest/directory/request/ready are absent.
+Original warm cleanup had removed the sidecar. Actual cold fixture
+driver1, ECHILD no emergency; no fourth action. Source confirms
+SaveLoadService ephemeral exclusions omit this exact path; archive
+enumeration emits it before lifecycle cleanup, Load installs it, while
+GameEngine cleanup explicitly removes it. This is a Save/Load boundary
+defect adjacent to the current stress task (#1553/#1595), not evidence of
+a new file-sharing exception in gameplay.
+
+Before changing production, add precise targeted tests for manual and
+autosave omission without altering live sidecar, actual occupied sidecar
+not delaying an original save, and historical currently emitted
+manifested member verified (including corrupt bytes refusal) but never
+installed. Same strategy as existing daemon runtime status exclusion,
+preserving original archive hash/length evidence; do not add a cache
+or relax current authorization, size, or publication boundaries.
+The new source fixture, recovery preflight from exact cold result and
+new integration tests are WIP, unbuilt/unrun. Do not run live continuation
+from the stale installed authority; correct archive boundary and verify
+cold loading the exact preserved original archive, then five new
+sequential true turns under one new original owner and fresh final cold
+Load. Keep old actual archive bytes untouched. No hosted CI, raw data,
+merge or issue closure.

@@ -2,6 +2,39 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "portable-save-pending-authority",
+      "responsibility": "#1595/#1553 actual autosave-regression: pending-turn authority remains live-only; ordinary manual/autosave exclude it, occupied sidecar cannot delay save, and verified previously manifested bytes never install into new world; corrupt bytes fail.",
+      "excludes": "No general old-save migration, new authority grant, change to snapshot cleanup, unrelated archive size limits or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [
+        {
+          "id": "portable-save-daemon-status",
+          "when": "Retain the shared runtime-only archive exclusion and exact original hash/length validation controls."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_OmitsPendingAuthorityWithoutTouchingLiveSidecar",
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.LoadGameAsync_VerifiesButNeverInstallsManifestedPendingAuthority",
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_DoesNotWaitForOccupiedExcludedPendingAuthority"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-production-ready-worker-ledger-prolonged-contention",
       "responsibility": "#1595 stress: actual production Main and durable Quiescent worker ledger; exact original pre-Ready overlap held at least 75 seconds with sustained progress; positive single append/close and independent explicit cancellation with zero body.",
       "excludes": "No synthetic success, worker execution, full gameplay, unrelated post-Ready phases or native Windows qualification.",

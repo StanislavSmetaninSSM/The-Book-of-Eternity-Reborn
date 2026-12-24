@@ -138,6 +138,103 @@ public sealed class SaveLoadServiceTests : IDisposable
             Assert.Equal(sourceHash, await SHA256.HashDataAsync(stream));
     }
 
+    // The signed payload belongs to the live pending operation, not a save.
+    // Opaque fixture bytes suffice for the archive path classifier; the real
+    // signed sidecar was independently witnessed in an actual autosave.
+    private const string ArchivedPendingAuthority = """{"formatVersion":4,"payloadJsonBase64":"dGVzdC10dXJuLWF1dGhvcml0eQ=="}""";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaveGameAsync_OmitsPendingAuthorityWithoutTouchingLiveSidecar(bool autosave)
+    {
+        const string path = PendingTurnSnapshotAuthority.AuthorityPath;
+        await _fs.WriteFileAtomicAsync(path, ArchivedPendingAuthority);
+        if (autosave)
+            Assert.True(await _service.AutosaveAsync(1));
+        else
+            Assert.True(await _service.SaveGameAsync("pending-authority", "runtime sidecar"));
+        var directory = autosave ? "saves/autosaves" : "saves/manual_saves";
+        var save = Assert.Single(await _service.GetAvailableSavesAsync(directory));
+        using var archive = ZipFile.OpenRead(save.FileName);
+        Assert.Null(archive.GetEntry(path));
+        await using var manifestStream = archive.GetEntry("save_manifest.json")!.Open();
+        using var manifest = await JsonDocument.ParseAsync(manifestStream);
+        Assert.DoesNotContain(manifest.RootElement.GetProperty("entries").EnumerateArray(),
+            row => row.GetProperty("path").GetString() == path);
+        Assert.Equal(ArchivedPendingAuthority, await _fs.ReadFileAsync(path));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LoadGameAsync_VerifiesButNeverInstallsManifestedPendingAuthority(bool corrupt)
+    {
+        const string path = PendingTurnSnapshotAuthority.AuthorityPath;
+        const string durable = "game_state/world/test_fixture_state.json";
+        var originalDurable = await _fs.ReadFileAsync(durable);
+        Assert.True(await _service.SaveGameAsync("manifested-pending-authority", "actual older runtime member shape"));
+        var source = Assert.Single(await _service.GetAvailableSavesAsync("saves/manual_saves")).FileName;
+        using (var archive = ZipFile.Open(source, ZipArchiveMode.Update))
+        {
+            var entry = archive.GetEntry("save_manifest.json")!;
+            JsonNode manifest;
+            await using (var stream = entry.Open())
+                manifest = (await JsonNode.ParseAsync(stream))!;
+            entry.Delete();
+            var bytes = Encoding.UTF8.GetBytes(ArchivedPendingAuthority);
+            manifest["entries"]!.AsArray().Add(new JsonObject
+            {
+                ["path"] = path,
+                ["length"] = bytes.LongLength,
+                ["sha256"] = Convert.ToHexString(SHA256.HashData(bytes))
+            });
+            await WriteArchiveEntryAsync(archive, "save_manifest.json", manifest.ToJsonString());
+            await WriteArchiveEntryAsync(archive, path, corrupt
+                ? ArchivedPendingAuthority.Replace("dGVz", "eGVz", StringComparison.Ordinal)
+                : ArchivedPendingAuthority);
+        }
+        byte[] sourceHash;
+        await using (var stream = File.OpenRead(source))
+            sourceHash = await SHA256.HashDataAsync(stream);
+        const string newer = """{"state":"live after the save"}""";
+        await _fs.WriteFileAtomicAsync(durable, newer);
+        Assert.Single(await _service.GetAvailableSavesAsync("saves/manual_saves"));
+        Assert.Equal(!corrupt, await _service.LoadGameAsync(source));
+        Assert.False(_fs.FileExists(path));
+        Assert.Equal(corrupt ? newer : originalDurable, await _fs.ReadFileAsync(durable));
+        await using (var stream = File.OpenRead(source))
+            Assert.Equal(sourceHash, await SHA256.HashDataAsync(stream));
+    }
+
+    [Fact]
+    public async Task SaveGameAsync_DoesNotWaitForOccupiedExcludedPendingAuthority()
+    {
+        const string path = PendingTurnSnapshotAuthority.AuthorityPath;
+        await _fs.WriteFileAtomicAsync(path, ArchivedPendingAuthority);
+        var target = _fs.ResolvePath(path);
+        Task<bool> save;
+        bool completedDuringHold;
+        using (var holder = new FileStream(target, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var busy = Assert.ThrowsAny<IOException>(() =>
+            {
+                using var probe = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read);
+            });
+            Assert.True(FileSystemManager.IsSupportedConstructorSharingFailure(busy));
+            // Save is the actual method. Release the fixture on timeout and
+            // settle that same invocation; never create another save.
+            save = _service.SaveGameAsync("occupied-pending-authority", "excluded runtime sidecar");
+            completedDuringHold = await Task.WhenAny(save, Task.Delay(TimeSpan.FromSeconds(20))) == save;
+        }
+        Assert.True(await save.WaitAsync(TimeSpan.FromSeconds(90)));
+        var archivePath = Assert.Single(await _service.GetAvailableSavesAsync("saves/manual_saves")).FileName;
+        using var archive = ZipFile.OpenRead(archivePath);
+        Assert.True(completedDuringHold, "Save unnecessarily waited on the occupied runtime-only authority sidecar.");
+        Assert.Null(archive.GetEntry(path));
+        Assert.Equal(ArchivedPendingAuthority, await _fs.ReadFileAsync(path));
+    }
+
     [Fact]
     public async Task PendingTurnReader_LargeUnselectedRollbackUsesBoundedMemoryAndChecksFreshBytes()
     {

@@ -2,7 +2,8 @@ import json,hashlib,datetime,sys
 from pathlib import Path
 out=Path(__file__).resolve().parent
 n=int(sys.argv[1]); x=json.loads((out/f'gm-inspect-{n}.json').read_text());h=x['Request'];r=json.loads(x['GameRequest'].lstrip('\ufeff'));base=Path(h['SessionPath']);ident=h['TurnIdentity']
-assert base==out/'play/game_session' and h['Kind']=='turn' and ident=={k:r[k] for k in ('sessionId','requestId','turnNumber')} and ident['turnNumber']==n
+expected_base=Path(json.loads((out/'resume-base.json').read_text())['BasePath']) if (out/'resume-base.json').exists() else out/'play'
+assert base==expected_base/'game_session' and h['Kind']=='turn' and ident=={k:r[k] for k in ('sessionId','requestId','turnNumber')} and ident['turnNumber']==n
 sha=lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
 assert sha(base/'input/turn_request.json')==h['RequestSHA256']
 content=json.loads((out/f'gm-content-{n}.json').read_text());assert content['requestId']==ident['requestId'] and content['action']==r['playerAction']

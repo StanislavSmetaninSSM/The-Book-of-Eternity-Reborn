@@ -98,6 +98,101 @@ prefix="""    result['CompletedTurns']=[]
 s=s[:start]+prefix+''.join('    '+line if line.strip() else line for line in block.splitlines(True))+s[end:]
 # Stop owned fixture holders on failed run; game command itself is never replayed.
 s=s.replace('finally:\n    cleaning=True\n','finally:\n    cleaning=True\n    for holder,folder in holders:\n        if holder.poll() is None:\n            holder.terminate();holder.wait(timeout=5)\n            result.setdefault("FixtureHolderInterruption",[]).append(folder.name)\n',1)
+# Resume only from an actual independently verified cold menu Load of a
+# settled prior accepted checkpoint, not from fabricated or edited state.
+s=s.replace("relay_mode = len(sys.argv) in (3,4) and sys.argv[2]=='--codex-relay'\nassert relay_mode and len(sys.argv)==3, 'Fresh explicit five-turn relay only'",
+"""resume_mode=len(sys.argv)==5 and sys.argv[2]=='--codex-relay-resume'
+relay_mode=(len(sys.argv)==3 and sys.argv[2]=='--codex-relay') or resume_mode
+assert relay_mode, 'Explicit fresh or exact cold-resume relay only'
+resume_previous=json.loads(Path(sys.argv[3]).read_bytes()) if resume_mode else None
+cold=json.loads(Path(sys.argv[4]).read_bytes()) if resume_mode else None""")
+s=s.replace("base = Path(previous['BasePath']).resolve() if previous else out / 'play'","base = Path(cold['BasePath']).resolve() if resume_mode else out / 'play'")
+s=s.replace("else:\n    assert not (session/'config.json').exists() and not (session/'game_state').exists()\nif relay_mode:",
+"""elif resume_mode:
+    prior=resume_previous['CompletedTurns'][-1]
+    assert resume_previous['AcceptedGameTurns']==resume_previous['GenuineActionsSent']==len(resume_previous['CompletedTurns']) and resume_previous['AcceptedGameTurns']>0
+    assert resume_previous['LogicalLifecycleVerified'] and resume_previous['RelayExecutionClosed'] and resume_previous['ShutdownAttempts']==1
+    assert not any(k.endswith('CleanupFailure') for k in resume_previous)
+    assert all(t['ExitCode']==0 and t['EOF'] and t['TermiosRestored'] for t in resume_previous['Terminals'].values())
+    original_identity=resume_previous['OriginalRunningRecord']['Identity'];stopped=resume_previous['StoppedRecord']
+    assert stopped['Identity']==original_identity and stopped['Disposition']=='Stopped' and stopped['StopEvidence']['Kind']=='OwnedScopeEmpty'
+    prior_guard=json.loads((Path(sys.argv[3]).parent/'guardian.json').read_bytes())
+    assert prior_guard['echild'] and prior_guard['emergencySignals']==0 and prior_guard['failures']==0 and not prior_guard['deadline']
+    cold_guard=json.loads((Path(sys.argv[4]).parent/'guardian.json').read_bytes())
+    assert cold_guard['echild'] and cold_guard['driverExitCode']==0 and cold_guard['emergencySignals']==0 and cold_guard['failures']==0 and not cold_guard['deadline']
+    assert cold['Success'] and cold['ColdLoadQualified'] and cold['NoFurtherPlayerAction'] and cold['StoryAndArchiveUnchangedAfterFixtureStop']
+    assert cold['Turn']==prior['ActualRequest']['turnNumber'] and cold['ArchiveSHA256']==prior['AutosaveArchiveSHA256']
+    assert cold['LoadedStorySHA256']==prior['StoryAfterSHA256'] and cold['LoadedJournalSHA256']==prior['JournalSHA256']
+    assert sha((session/'stories/chaos_sea.jsonl').read_bytes())==cold['LoadedStorySHA256']
+    assert sha((session/'game_state/meta/guardian_thought_journal.json').read_bytes())==cold['LoadedJournalSHA256']
+    assert not any((session/x).exists() for x in ('input/turn_request.json','game_state/control/pending_turn_snapshot.json','game_state/control/pending_turn_snapshot.authority.json','ready/turn_complete.json','ready/turn_error.json'))
+    expected_turn=cold['Turn']+1
+    (out/'resume-base.json').write_text(json.dumps({'BasePath':str(base),'ExactColdResultSHA256':sha(Path(sys.argv[4]).read_bytes())}))
+else:
+    assert not (session/'config.json').exists() and not (session/'game_state').exists()
+if relay_mode:""")
+s=s.replace("if previous:assert package_manifest==previous['PhasePackage'], 'Immutable relay package changed across phases'","if resume_mode:assert package_manifest['RuntimePins']==resume_previous['RuntimePins'] and package_manifest['RelayPins']==resume_previous['PhasePackage']['RelayPins'], 'Immutable prior runtime/relay changed'")
+s=s.replace("if relay_mode and not previous:","if relay_mode and not previous and not resume_mode:",1)
+s=s.replace("elif previous:\n    relay_atomic_settings", "elif previous or resume_mode:\n    relay_atomic_settings",1)
+s=s.replace("if previous:\n        fresh_main(client,0)","if previous or resume_mode:\n        fresh_main(client,0)",1)
+s=s.replace("if previous:\n        old=previous['StoppedRecord']['Identity'];now=record['Identity']","if resume_mode:\n        assert record['Identity']['RunId']!=resume_previous['StoppedRecord']['Identity']['RunId']\n    if previous:\n        old=previous['StoppedRecord']['Identity'];now=record['Identity']",1)
+s=s.replace("result['InitialBootstrapRequest']\n", "(resume_previous['CompletedTurns'][-1]['ActualRequest'] if resume_mode else result['InitialBootstrapRequest'])\n",1)
+s=s.replace("if result['AcceptedGameTurns']!=expected_turn:","if result['AcceptedGameTurns']!=phase_index:",1)
+s=s.replace("    canonical=base/'.boe_runtime/locks/canonical-write.lock'\n    contention={2:[('main',record_path,75)],3:[('canonical',canonical,40)],4:[('main',record_path,55),('canonical',canonical,75)]}\n    for expected_turn,action in enumerate(actions,1):",
+"""    canonical=base/'.boe_runtime/locks/canonical-write.lock'
+    if resume_mode:
+        actions=[
+            'Я спрашиваю, что для Элиары означает милость к раненому.',
+            'Я прошу объяснить, в чём разница между уважением к прошлому и желанием его изменить.',
+            'Я интересуюсь, почему нельзя исцелять другого против его воли.',
+            'Я спрашиваю, что Хранительница считает терпением при исцелении.',
+            'Я благодарю Элиару и прошу пояснить, зачем человеку оставляют выбор.'
+        ]
+        first_turn=expected_turn
+        contention={first_turn:[('pair',[(canonical,75),(record_path,55)],0)],first_turn+2:[('canonical',canonical,55)],first_turn+3:[('main',record_path,75)]}
+        result.update(RetainedWorldContinuation=True,PreviousProbeSHA256=sha(Path(sys.argv[3]).read_bytes()),ExactColdLoadSHA256=sha(Path(sys.argv[4]).read_bytes()))
+    else:
+        first_turn=1
+        contention={2:[('main',record_path,75)],3:[('canonical',canonical,40)],4:[('pair',[(canonical,75),(record_path,55)],0)]}
+    for phase_index,action in enumerate(actions,1):
+        expected_turn=first_turn+phase_index-1""")
+# One complete lock set, with no partial retention while waiting for another
+# process. Independent probes now verify every member before action.
+a=s.index('def launch_holder(path,index,label,seconds):')
+b=s.index('client=bridge=daemon=None;client_wait=False;client_prompt=False',a)
+s=s[:a]+"""def launch_holder(path,index,label,seconds):
+    folder=out/f'holder-{index}-{label}';folder.mkdir()
+    targets=path if isinstance(path,list) else [(path,seconds)]
+    args=['/usr/bin/python3',str(out/'hold-lock.py'),'--set',str(folder),json.dumps([(str(p),d) for p,d in targets])]
+    process=subprocess.Popen(args,cwd=out)
+    holders.append((process,folder))
+    observed_processes.append(('contention-'+label,process,process_observer.register(process.pid)))
+    until(lambda:(folder/'ready.json').exists() or process.poll() is not None,190,'actual holder set entry')
+    if process.poll() is not None:raise RuntimeError('Fixture lock set failed before gameplay action')
+    proof=read_json(folder/'ready.json')
+    assert proof['Pid']==process.pid and len(proof['Targets'])==len(targets)
+    for target,(p,duration) in zip(proof['Targets'],targets):
+        assert target['Inode']==p.stat().st_ino and target['Path']==str(p) and target['Duration']==duration
+        with p.open('r+b') as probe:
+            try:fcntl.flock(probe,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except BlockingIOError:pass
+            else:raise RuntimeError('Exact target was not physically held')
+    journal.append({'At':elapsed(),'ContentionEstablished':label,'Holder':proof})
+    return process,folder
+def settled_holder(holder):
+    process,folder=holder
+    until(lambda:process.poll() is not None,130,'original contention holder exit')
+    assert process.returncode==0
+    record=read_json(folder/'result.json');expected={t['Path']:t for t in read_json(folder/'ready.json')['Targets']}
+    assert len(record['Targets'])==len(expected)
+    for t in record['Targets']:
+        assert t['SameInode'] and t['SameBytes'] and t['HeldSeconds']>=expected.pop(t['Path'])['Duration']-.5
+    assert not expected
+    journal.append({'At':elapsed(),'ContentionSettled':folder.name,'Proof':record})
+    return record
+"""+s[b:]
+s=s.replace("if expected_turn==4 and not post_holder_started", "if (expected_turn==4 or (resume_mode and phase_index==3)) and not post_holder_started")
+s=s.replace("expected_turn,'target',75))", "expected_turn,'target',75 if phase_index==1 or not resume_mode else 45))")
 (out/'live-stress-driver.py').write_text(s)
 print(len(s))
 
@@ -110,6 +205,6 @@ c=c.replace('(relay_turn ? 750000 : live_turn ? 300000 : 30000)','(relay_stress 
 (out/'host-guardian-stress.c').write_text(c)
 
 for source_name,dest_name in (('bridge-request.ps1','bridge-request.ps1'),
-    ('live-stress-hold-lock.py','hold-lock.py'),('live-stress-compose-gm.py','compose-current-gm.py')):
+    ('live-stress-hold-lock.py','hold-lock.py'),('live-stress-compose-gm.py','compose-current-gm.py'),('live-stress-cold-load.py','cold-load.py')):
     shutil.copy2(fixture/source_name,out/dest_name)
 shutil.copytree(repo/'tools/gm-relay',out/'relay',ignore=shutil.ignore_patterns('__pycache__'))
