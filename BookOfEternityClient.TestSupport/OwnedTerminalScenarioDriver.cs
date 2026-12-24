@@ -130,6 +130,7 @@ internal static partial class OwnedTerminalScenarioDriver
         var type = Assembly.LoadFrom(bridgeAssembly)
             .GetType("BookOfEternityGMBridge.BridgeHost", true)!;
         var pipe = "neutral-" + Guid.NewGuid().ToString("N");
+        var usePublishedRelayTransport=mode is "production-main-relay-reusable" or "production-main-relay-consumer-error" or "production-main-relay-multiline";
         object? Invoke(string name, params object?[] args) => type.GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.Invoke(host, args);
         async Task<JsonElement> Rpc(object request)
         {
@@ -146,6 +147,21 @@ internal static partial class OwnedTerminalScenarioDriver
             var timingName = "NativeTerminalFixture.Rpc." + command;
             using var total = journal?.Measure(timingName);
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(mode.StartsWith("production-main-relay-",StringComparison.Ordinal)?18:mode=="production-main-driver-held-pin"?12:3));
+            if(usePublishedRelayTransport)
+            {
+                var files=(BookOfEternityClient.Core.FileSystemManager)type.GetField("_neutralFiles",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(host)!;
+                var status=await files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json",deadline.Token)
+                    ??throw new IOException("Original relay transport status is absent.");
+                var endpoint=BridgeTransportConnector.DecodeStatus(status);
+                var main=(GmSessionRunCoordinator)type.GetField("_mainRun",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(host)!;
+                using var observed=JsonDocument.Parse(status);
+                if(observed.RootElement.GetProperty("terminalRunId").GetString()!=main.Identity.RunId)
+                    throw new IOException("Relay transport status does not describe the original owner.");
+                result["ActualTransportEndpoint"]=endpoint;
+                var relayResponse=await BridgeTransportConnector.RequestAsync(status,JsonSerializer.Serialize(request),18000,deadline.Token);
+                using var decoded=JsonDocument.Parse(relayResponse);
+                return decoded.RootElement.Clone();
+            }
             using var peer = new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.Asynchronous);
             using (journal?.Measure(timingName + ".Connect")) await peer.ConnectAsync(deadline.Token);
             using (journal?.Measure(timingName + ".Write"))

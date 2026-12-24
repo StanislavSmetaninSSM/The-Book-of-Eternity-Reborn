@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-relay-repair",
+      "reason": "Neighbor real repair and stale request/direct helper controls.",
+      "contracts": [
+        "Original repair identity and terminal shape; stale witness refusal."
+      ]
+    },
+    {
+      "category": "gm-relay-reusable-main",
+      "reason": "Neighbor production bridge relocated worker fixed consumer.",
+      "contracts": [
+        "Real original Bridge/relay worker consumer, success and controlled invalid packet, original completion and stop."
+      ]
+    }
+  ]
+}

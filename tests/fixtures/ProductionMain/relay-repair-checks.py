@@ -2,7 +2,7 @@
 import errno,hashlib,json,os,pty,select,signal,subprocess,sys,termios,time
 from pathlib import Path
 repo=Path(__file__).resolve().parents[3];mode=sys.argv[1];own=Path(sys.argv[2]);session=own/'game_session';queue=own/'queue'
-control=session/'game_state/control';control.mkdir(parents=True);(session/'input').mkdir();(session/'game_state/meta').mkdir();queue.mkdir()
+control=session/'game_state/control';control.mkdir(parents=True,exist_ok=True);(session/'input').mkdir(exist_ok=True);(session/'game_state/meta').mkdir(exist_ok=True);queue.mkdir()
 sha=lambda b:hashlib.sha256(b).hexdigest()
 turn=dict(sessionId='repair-test-session',requestId='repair-test-request',turnNumber=1)
 paths=['input/turn_request.json','game_state/control/pending_turn_snapshot.json','game_state/control/pending_turn_snapshot.authority.json','game_state/control/validation_repair_request.json']
@@ -16,7 +16,7 @@ ready=control/'validation_repair_ready.json';terminal=session/'ready/turn_comple
 if mode=='helper-signature':
     req=dict(Kind='repair',Witnesses={p:sha((session/p).read_bytes()) for p in paths});request=own/'request.json';response=own/'response.json'
     request.write_text(json.dumps(req));response.write_bytes(packet_bytes)
-    p=subprocess.run(['pwsh','-NoProfile','-File',str(Path(__file__).with_name('relay-apply-response.ps1')),'-SessionPath',str(session),'-RequestPath',str(request),'-ResponsePath',str(response)],capture_output=True,timeout=6)
+    p=subprocess.run(['pwsh','-NoProfile','-File',str(Path(__file__).with_name('relay-apply-response.ps1')),'-SessionPath',str(session),'-RequestPath',str(request),'-ResponsePath',str(response)],capture_output=True,timeout=20)
     (own/'consumer.log').write_bytes(p.stdout+p.stderr)
     assert p.returncode==0,(p.returncode,(p.stdout+p.stderr).decode('utf8','replace'))
     assert json.loads(ready.read_text())['requestId']==turn['requestId'] and not terminal.exists()
@@ -31,7 +31,7 @@ def pump():
         except OSError as e:
             if e.errno!=errno.EIO:raise
 def until(test,label):
-    deadline=time.monotonic()+5
+    deadline=time.monotonic()+20
     while not test():
         pump();assert p.poll() is None,(label,p.returncode,bytes(capture));assert time.monotonic()<deadline,(label,bytes(capture))
 try:

@@ -723,3 +723,59 @@ may now carry exactly the fixed relay apply script change; other seven
 maintained relay assets must remain exact. Same exact cold-tested
 client in app and bridge still required. WIP, unbuilt/unrun; next
 official same stress and related actual consumer tests.
+
+### S3 preliminary GREEN, exact live continuation in progress
+
+Candidate 13810045 (managed relay preflight) fresh build 254.03s,
+zero errors, 89 warnings. Official preflight 3/3 PASS (4m53s, no
+duplicate/skip; exact controls):
+- original target held 75.205706241s, original consumer exit 0, 108
+  actual negotiated sharing progress frames;
+- original input witness held 75.180600722s, consumer exit 0, 116
+  progress frames;
+- changed target held 13.039346254s, 14 frames, exact original witness
+  refused after release, no write/repair ready. Same inode in all.
+These are independent isolated maintained-consumer executions, not
+accepted gameplay. All owned native guardians and runner cleanup clean.
+
+Neighbor repair initially refused at original helper bootstrap before
+preflight because the legacy test did not initialize a canonical root.
+Fixture-only correction uses existing typed storage bootstrap; protective
+guardian mode/range and process bounds now match actual fixture work.
+The intermediate incorrect guardian range returned exit64 (no scenario);
+retained as harness evidence, never counted as gameplay failure. Three
+exact repair neighbors PASS at corrected fixture (actual repair, stale
+repair, helper signature). Similarly three relocated production worker
+controls initially failed at a test-only hardcoded NamedPipeClientStream
+before reaching the consumer (Linux socket EACCES); corrected only these
+three tests to use their actual published status endpoint with original
+Main RunId preserved, the existing BridgeTransportConnector and exact
+same control bodies. No production transport or gameplay authority
+change. Protective test-only consumer observation 25s, guardian 70s;
+no new command retries. Official 3/3 PASS via genuine FIFO, including
+expected consumer refusal, normal/multiline successful packet and
+original scoped retirement; 2m28s tests/3m23.448s runner, no missing,
+duplicate or timeout, cleanup complete. Runtime source unchanged.
+Together these qualify 9 distinct targeted preflight and neighbor
+controls on this candidate, not a full suite. Independent source review
+reported no blocking finding on these production changes.
+
+Actual cold restore of original S1 turn3 archive repeated on runtime
+client/bridge shared SHA256
+18768485dd00432b329fff93c97a0c74fc42bf5269d5a1913d7481ce674a5b75:
+exact story 2911 bytes/journal, source archive unchanged, no transient
+authority/input/ready; controlled post-prompt fixture stop143, native
+guardian ECHILD driver0 no emergency/deadline/failure. Same world
+f8a7f07e-d680-472f-b765-8b7e75e0d843, original new Main
+7f44138e93b841919c0cf58cd854203a. The actual S3 game accepted turn4
+(request 212d7ba7da274c6b986d5880b41229d9) after simultaneous actual
+Main55s/canonical75s and then journal75.000658973s hold (same bytes
+and inode). Actual original relay execution0, story and journal append,
+autosave4, player prompt; archive has no transient authority. A clean
+turn5 (e87a799791d54afcb889a3e21b2bf4ff) accepted in same world and
+owner, exactly once, autosave5. Turn6 request is distinct and has
+reached original relay after canonical55.005091892s and journal
+45.000147885s. Original relay execution0, client acceptance is still
+in progress. No result claimed for later turns or S3 cleanup. Continue
+normal live play, then exact cold Load, and review to close scope.
+No raw diagnostic publication, hosted CI, merge or issue closure.
