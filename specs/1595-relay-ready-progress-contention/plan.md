@@ -49,3 +49,20 @@ official runner stopped at metadata validation before discovery/execution
 because new related-category entry was a string rather than the documented
 object. Corrected only that catalog entry; no production or test-body change.
 This preparation refusal is not a test RED. Actual test is still unrun.
+
+## Overlap diagnostic outcome (baseline)
+
+Official selected run on unchanged production and test WIP 40f713e1
+with catalog correction 49e6b09c: **1/1 PASS**, one planned/executed, no skips,
+duplicates or timeout; runner 68.254 s, test 28 s, cleanup complete.
+Actual native FIFO scenario: exact original Main record held 13.0066 s,
+canonical-holder continuation released after 2 s, 13 observed progress
+frames during the initial hold, body append once and original close
+confirmed, original holder close confirmed, native guardian driver exit0,
+ECHILD true, zero emergency/failure/deadline. No PowerShell reply-timeout.
+This rejects the simple overlap-only hypothesis; it does not prove that the
+live transition was safe or identify the cause of the six-minute latency.
+No production fix has been made. Next diagnostic should instrument the
+actual original helper's current-generation bootstrap/validation/recovery
+boundary across Ready without introducing a fake wait or extending the
+production reply bound. Retain the successful overlap case as a control.
