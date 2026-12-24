@@ -115,17 +115,23 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
                 !GmSessionRunValidation.AdmissionRootMatches(root,Identity.RootKey,backend) || (Closing && !finalization))throw GmSessionRunPersistence.Invalid();
         }
         var waited=false;
+        var contention=new OrdinaryContentionWait();
         byte[]? bytes;
         while(true)
         {
             VerifyOriginal();
-            try {bytes=originalWait==null?GmSessionRunPersistence.Read(root):GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(root);}
-            catch(GmSessionRunPersistence.MainRecordOpenBusy) when(originalWait!=null)
+            // The retained remote client cannot own the bridge's durable Main
+            // metadata writer. A busy exact final-record constructor is an
+            // independent wait for every original remote validator, not only
+            // for individual consumers with negotiated progress callbacks.
+            try {bytes=GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(root);}
+            catch(GmSessionRunPersistence.MainRecordOpenBusy)
             {
                 waited=true;
-                originalWait.ObserveSharing();
-                Thread.Sleep(FileSystemManager.TransientFileAccessRetryDelay);
-                originalWait.ValidateAfterSharing();
+                originalWait?.ObserveSharing();
+                contention.Wait();
+                VerifyOriginal();
+                originalWait?.ValidateAfterSharing();
                 continue;
             }
             break;
@@ -135,7 +141,7 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
         if(!GmSessionRunValidation.IdentityMatches(r.Identity,Identity) ||
             !(finalization && Closing ? r.Disposition is GmSessionRunDisposition.Running or GmSessionRunDisposition.Stopping or GmSessionRunDisposition.Uncertain : r.Disposition==GmSessionRunDisposition.Running))
             throw GmSessionRunPersistence.Invalid();
-        if(waited)originalWait!.ValidateAfterSharing();
+        if(waited)originalWait?.ValidateAfterSharing();
     }
     internal MainOperationClose DescribeClose(MainOperationOutcome outcome,bool closingFailed)=>new(_grant.PinId!,_grant.CloseId!,_grant.OperationId!,Identity,outcome,closingFailed);
     internal async Task CompleteAsync(MainOperationOutcome outcome,bool closingFailed)

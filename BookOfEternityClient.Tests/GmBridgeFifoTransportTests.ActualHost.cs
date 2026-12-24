@@ -23,6 +23,10 @@ public sealed partial class GmBridgeFifoTransportTests
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-direct-validation");
 
     [Fact]
+    public async Task ActualHost_DaemonHeartbeatWaitsForExactActiveMainRecord()
+        => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-daemon-heartbeat-active-record");
+
+    [Fact]
     public async Task ActualHost_LoadStopAndNoReplacementFinishRetainOneOriginalStream()
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-consumer-load-fifo");
 

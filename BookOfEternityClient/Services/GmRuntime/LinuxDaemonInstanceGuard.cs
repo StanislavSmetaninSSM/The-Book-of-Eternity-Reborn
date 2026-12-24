@@ -105,8 +105,16 @@ public sealed class LinuxDaemonInstanceGuard : IDisposable
 
     // Only the optional running status may decline here. The held singleton does
     // not grant the canonical lock or replace the original Main receipt.
-    public bool TryRefreshRunningStatus(string json, string expectedGeneration)
+    public bool TryRefreshRunningStatus(string json, string expectedGeneration) =>
+        TryRefreshRunningStatus(json,expectedGeneration,
+            new FileSystemManager(rootPath,NullLogger<FileSystemManager>.Instance));
+
+    // The same original heartbeat with an explicit same-root manager supports
+    // deterministic observation of the physical constructor boundary in tests.
+    internal bool TryRefreshRunningStatus(string json,string expectedGeneration,FileSystemManager files)
     {
+        if(files.BasePath!=rootPath || files.GameSessionPath!=SessionPath)
+            throw new IOException("Daemon heartbeat manager does not own the guarded root.");
         Validate();
         var status = Parse(json);
         var identity = ReadActiveIdentity(status, SessionPath);
@@ -115,15 +123,14 @@ public sealed class LinuxDaemonInstanceGuard : IDisposable
             !Guid.TryParseExact(expectedGeneration, "N", out var id) || id.ToString("N") != expectedGeneration)
             throw new IOException("Exact running daemon and observed generation required.");
         var bytes = new UTF8Encoding(false, true).GetBytes(json + Environment.NewLine);
-        var result = RefreshRunningStatusAsync(expectedGeneration, identity, bytes).GetAwaiter().GetResult();
+        var result = RefreshRunningStatusAsync(files,expectedGeneration, identity, bytes).GetAwaiter().GetResult();
         Validate();
         return result;
     }
 
-    private async Task<bool> RefreshRunningStatusAsync(string expectedGeneration, ActiveStatusIdentity identity, byte[] bytes)
+    private async Task<bool> RefreshRunningStatusAsync(FileSystemManager files,string expectedGeneration, ActiveStatusIdentity identity, byte[] bytes)
     {
         const string path = FileSystemManager.DaemonStatusRelativePath;
-        var files = new FileSystemManager(rootPath, NullLogger<FileSystemManager>.Instance);
         await using var main = files.BeginParticipatingMainAdmission();
         try { await main.AcquireAsync(deferBrowserIntentSharing: true); }
         catch (Exception e) when (!main.Acquired && !main.OwnsRemote &&

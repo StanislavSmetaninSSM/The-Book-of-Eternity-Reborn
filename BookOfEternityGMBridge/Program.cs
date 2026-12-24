@@ -1599,6 +1599,7 @@ internal sealed partial class BridgeHost : IDisposable
     {
         if(_productionConfig!=null)return _productionConfig;
         if(_windowsProductionConfig!=null)return _windowsProductionConfig;
+        var contention=new OrdinaryContentionWait();
         while(true)
         {
             token.ThrowIfCancellationRequested();
@@ -1611,7 +1612,7 @@ internal sealed partial class BridgeHost : IDisposable
             catch(IOException failure) when(FileSystemManager.IsSupportedConstructorSharingFailure(failure))
             {
                 await onSharingWait();
-                await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,token);
+                await contention.WaitAsync(token);
                 continue;
             }
             catch { return new GameSettings(); }

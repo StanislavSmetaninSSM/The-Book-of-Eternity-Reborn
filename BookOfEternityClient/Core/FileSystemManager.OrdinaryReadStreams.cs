@@ -54,6 +54,7 @@ public partial class FileSystemManager
         var scope = new TrustedLocalFileScope([GameSessionPath]);
         FileStream? stream;
         var waitedForOriginalSharing=false;
+        var contention=new OrdinaryContentionWait();
         for (var attempt = 0; ; attempt++)
         {
             if (attempt!=0||waitedForOriginalSharing)
@@ -89,7 +90,7 @@ public partial class FileSystemManager
                     // retained lease already admitted backup recovery; do not
                     // replay it on every exact sharing observation.
                     waitedForOriginalSharing=true;
-                    await Task.Delay(TransientFileAccessRetryDelay,cancellationToken);
+                    await contention.WaitAsync(cancellationToken);
                     attempt--;
                     continue;
                 }
@@ -107,7 +108,7 @@ public partial class FileSystemManager
             catch (Exception ex) when (retryTransientOpen && IsTransientOrdinaryReadOpenException(ex) &&
                                        attempt < TransientFileAccessRetryCount)
             {
-                await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
+                await contention.WaitAsync(cancellationToken);
             }
         }
         try

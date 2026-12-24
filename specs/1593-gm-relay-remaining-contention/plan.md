@@ -1925,3 +1925,36 @@ actual Linux category cases with no duplicates/skips; complete
 runner-owned cleanup and fresh Unit build (0 errors). This resolves
 that direct bound independent case only. Further recheck required;
 no QTE full-run or native Windows claim. Raw evidence stays local.
+
+### 2026-12-24: cumulative live recheck, two separate findings
+
+Remote f7c4b8d8, exact fresh 145 MiB Linux FIFO real console/daemon/
+managed bridge. First fresh attempt executed one authored answer,
+but the game correctly rejected four output-contract mistakes
+(first-person journal, debug timestamp, explicit journal surface
+and separate outside-scope reason). Its repair request arrived too
+late; closed queue refused the answer without replay. No accepted
+turn. This is an authored GM error, NOT evidence of an access race.
+
+Second fresh attempt supplied a corrected independent answer to the
+new original request. A real 3.004676s same-inode hold of main.json
+caused an actual daemon error in TryRefreshRunningStatus (exact
+file in use). The later original relay consumer also failed with an
+unresolved daemon request-end close, no retry; first captured
+active-close-reply-read TaskCanceledException in Linux FIFO, then
+sequence376 original participating caller lost before terminal
+close, later fresh helper refusals. Causal relation between the two
+errors is not proven. Driver accepted 0 turns, exit1, normal
+logical shutdown not qualified; guardian ECHILD, no emergency/
+deadline/process cleanup failures. Preserve prior accepted evidence
+separately, no blanket success.
+
+Next deterministic native test focuses on the actual guarded
+heartbeat, not the already fixed idle observation: retain its
+same-root guard, baseline exact status, hold exact original Main
+record after canonical lock open and verify one original heartbeat
+waits, publishes exact next status, original confirmed close, same
+Main bytes. Only source-equivalent internal same-root manager seam
+is added for the existing test hook; no new authority or fix yet.
+New heartbeat category only; no cache, inputs live and mutate.
+Investigate unresolved original close separately after this case.

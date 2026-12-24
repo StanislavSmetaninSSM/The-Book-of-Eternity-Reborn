@@ -149,6 +149,7 @@ internal sealed class GmSessionRunPersistence
     private static async Task<byte[]?> ReadWithPublicationWaitAsync(string root,CancellationToken cancellation,Func<Task>? onWait)
     {
         var witnessedExistingRecordOrStage=false;
+        var contention=new OrdinaryContentionWait();
         while(true)
         {
             cancellation.ThrowIfCancellationRequested();
@@ -166,7 +167,7 @@ internal sealed class GmSessionRunPersistence
             {
                 witnessedExistingRecordOrStage=true;
                 if(onWait!=null)await onWait();
-                await Task.Delay(FileSystemManager.TransientFileAccessRetryDelay,cancellation);
+                await contention.WaitAsync(cancellation);
             }
         }
     }
@@ -450,24 +451,28 @@ internal sealed class GmMainOwnerGuard : IDisposable
         var scope=new TrustedLocalFileScope([root]);root=scope.ValidateDirectory(root,false);
         var dir=scope.EnsureDirectory(Path.Combine(root,".boe_runtime","locks"));
         var path=scope.ValidateFile(Path.Combine(dir,"gm-main-owner.lock"));
+        FileStream Open()=>new(path,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,1,FileOptions.Asynchronous);
+        GmMainOwnerGuard ValidateOpened(FileStream stream)
+        {
+            var guard=new GmMainOwnerGuard(root,path,stream);
+            try{guard.Validate();return guard;}catch{guard.Dispose();throw;}
+        }
+        if(waitForOriginalSharing)
+        {
+            var contention=new OrdinaryContentionWait();
+            var stream=await contention.OpenFileAsync(Open,contended,()=>scope.ValidateFile(path),token);
+            return ValidateOpened(stream);
+        }
         for(var i=0;;i++)
         {
             token.ThrowIfCancellationRequested();
-            if(waitForOriginalSharing)scope.ValidateFile(path);
             FileStream stream;
-            try{stream=new FileStream(path,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,1,FileOptions.Asynchronous);}
-            catch(IOException failure) when(waitForOriginalSharing && FileSystemManager.IsSupportedConstructorSharingFailure(failure)){
-                if(contended!=null)await contended();
-                await Task.Delay(retryDelay??TimeSpan.FromMilliseconds(25),token);
-                i=-1;
-                continue;
-            }
-            catch(IOException) when(!waitForOriginalSharing && i<attempts-1){
+            try{stream=Open();}
+            catch(IOException) when(i<attempts-1){
                 if(contended!=null)await contended();
                 await Task.Delay(retryDelay??TimeSpan.FromMilliseconds(25),token);continue;
             }
-            var guard=new GmMainOwnerGuard(root,path,stream);
-            try{guard.Validate();return guard;}catch{guard.Dispose();throw;}
+            return ValidateOpened(stream);
         }
     }
     /// <summary>

@@ -16,8 +16,7 @@ public partial class FileSystemManager
     // Use only at an exact FileStream constructor catch. Linux flock EWOULDBLOCK
     // maps to raw errno 11 in the qualified .NET runtime, not a Win32 low-word code.
     internal static bool IsSupportedConstructorSharingFailure(IOException failure) =>
-        OperatingSystem.IsLinux() ? failure.HResult == 11 :
-        OperatingSystem.IsWindows() && (failure.HResult & 0xffff) is 32 or 33;
+        OrdinaryContentionWait.IsSharingFailure(failure);
 
     internal bool IsOriginalCanonicalLockContention(Exception failure) =>
         failure is CanonicalLockContention contention && ReferenceEquals(contention.Manager, this);
@@ -37,6 +36,7 @@ public partial class FileSystemManager
         Func<Task>? onSharingWait, CancellationToken beforeAcquisition = default)
     {
         var occurrence = new object();
+        var contention=new OrdinaryContentionWait();
         while (true)
         {
             beforeAcquisition.ThrowIfCancellationRequested();
@@ -49,7 +49,7 @@ public partial class FileSystemManager
                 ReferenceEquals(failure.Manager, this) && ReferenceEquals(failure.Occurrence, occurrence))
             {
                 if (onSharingWait != null) await onSharingWait();
-                await Task.Delay(TransientFileAccessRetryDelay, beforeAcquisition);
+                await contention.WaitAsync(beforeAcquisition);
             }
         }
     }

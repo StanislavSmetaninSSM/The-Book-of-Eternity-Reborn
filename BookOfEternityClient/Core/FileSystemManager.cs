@@ -2466,6 +2466,7 @@ public partial class FileSystemManager
     {
         StableReadFile? openedFile = null;
         var waitedForOriginalSharing=false;
+        var contention=new OrdinaryContentionWait();
         for (var attempt = 0; ; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -2483,7 +2484,7 @@ public partial class FileSystemManager
                 observation?.Fault(busy.Original);
                 // Parent/stream scope has unwound in the exact open caller.
                 // Preserve the same declared lease, no completed read replay.
-                await Task.Delay(TransientFileAccessRetryDelay,cancellationToken);
+                await contention.WaitAsync(cancellationToken);
                 attempt=-1;
             }
             catch (Exception ex) when (
@@ -2884,6 +2885,7 @@ public partial class FileSystemManager
         string relativePath, FileReadObservation? observation = null,CanonicalWriteLease? declaredLease=null)
     {
         var waitedForOriginalSharing=false;
+        var contention=new OrdinaryContentionWait();
         for (var attempt = 0; ; attempt++)
         {
             if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
@@ -2941,7 +2943,7 @@ public partial class FileSystemManager
             {
                 waitedForOriginalSharing=true;
                 observation?.Fault(busy.Original);
-                Thread.Sleep(TransientFileAccessRetryDelay);
+                contention.Wait();
                 attempt=-1;
             }
             catch (Exception ex) when (
@@ -4862,6 +4864,7 @@ public partial class FileSystemManager
         var mainAdmission=BeginMainAdmission(false, worldIssuance, physicalScope: true);
         if(ordinaryWait)
         {
+            var recordContention=new OrdinaryContentionWait();
             onBoundLaunchSharing=async()=>
             {
                 // A second independent Main record holder can overlap the
@@ -4879,7 +4882,7 @@ public partial class FileSystemManager
                     catch(GmSessionRunPersistence.MainRecordOpenBusy)
                     {
                         if(onOriginalCommandSharing!=null)await onOriginalCommandSharing();
-                        await Task.Delay(TransientFileAccessRetryDelay,cancellationToken);
+                        await recordContention.WaitAsync(cancellationToken);
                     }
                 }
                 if(onOriginalCommandSharing!=null)await onOriginalCommandSharing();
@@ -4953,6 +4956,7 @@ public partial class FileSystemManager
             ?? throw new InvalidDataException(
                 "Canonical write lock has no parent directory.");
         EnsureRuntimeDirectoryExistsAndIsSafe(lockParentPath);
+        var contention=new OrdinaryContentionWait();
         for (var attempt = 0; attempt < CanonicalWriteLockRetryCount; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -4975,7 +4979,7 @@ public partial class FileSystemManager
             {
                 parentAuthority.Dispose();
                 await onBoundLaunchSharing();
-                await Task.Delay(TransientFileAccessRetryDelay,cancellationToken);
+                await contention.WaitAsync(cancellationToken);
                 attempt=-1;
                 continue;
             }
@@ -5239,6 +5243,7 @@ public partial class FileSystemManager
             ?? throw new InvalidDataException(
                 "Session lifecycle lock has no parent directory.");
         EnsureRuntimeDirectoryExistsAndIsSafe(lockParentPath);
+        var contention=new OrdinaryContentionWait();
         for (var attempt = 0; attempt < SessionLifecycleLockRetryCount; attempt++)
         {
             token.ThrowIfCancellationRequested();
@@ -5266,7 +5271,8 @@ public partial class FileSystemManager
                 if (_hooks?.SessionLifecycleLockContendedAsync != null)
                     await _hooks.SessionLifecycleLockContendedAsync();
                 if (onSharingWait != null) await onSharingWait();
-                await Task.Delay(TransientFileAccessRetryDelay,token);
+                if(waitForOriginalSharing)await contention.WaitAsync(token);
+                else await Task.Delay(TransientFileAccessRetryDelay,token);
                 if (waitForOriginalSharing) attempt = -1; // Only actual constructor sharing renews this wait.
                 continue;
             }

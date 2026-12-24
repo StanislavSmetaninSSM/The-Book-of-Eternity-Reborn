@@ -151,6 +151,7 @@ public partial class FileSystemManager
             // Finalization borrows an actual original closing frame. The purpose
             // value alone cannot bypass admission or acquire recovery authority.
             if(closing && !BoundClosing)throw GmSessionRunPersistence.Invalid();
+            var contention=new OrdinaryContentionWait();
             var waitedForMetadata=false;
             var waitedForPendingBrowserFile=false;
             string? pendingBeforeManifestWait=null;
@@ -182,7 +183,7 @@ public partial class FileSystemManager
                 {
                     waitedForMetadata=true;
                     if(onPreSendWait!=null)await onPreSendWait();
-                    await Task.Delay(TransientFileAccessRetryDelay,preSendToken);
+                    await contention.WaitAsync(preSendToken);
                 }
                 catch (BrowserPendingActionOpenBusy failure) when (
                     canDeferTopLevelMainRead && !deferBrowserIntentSharing && ReferenceEquals(failure.Files,_files))
@@ -191,7 +192,7 @@ public partial class FileSystemManager
                     // Reselect the whole signed tuple; disappearance is not absence.
                     waitedForPendingBrowserFile=true;
                     if(onPreSendWait!=null)await onPreSendWait();
-                    await Task.Delay(TransientFileAccessRetryDelay,preSendToken);
+                    await contention.WaitAsync(preSendToken);
                 }
                 catch (BrowserManifestOpenBusy failure) when (
                     canDeferTopLevelMainRead && !deferBrowserIntentSharing && ReferenceEquals(failure.Files,_files))
@@ -202,7 +203,7 @@ public partial class FileSystemManager
                         throw BrowserOriginalMainCondition.Invalid();
                     pendingBeforeManifestWait=failure.PendingJson;
                     if(onPreSendWait!=null)await onPreSendWait();
-                    await Task.Delay(TransientFileAccessRetryDelay,preSendToken);
+                    await contention.WaitAsync(preSendToken);
                 }
                 catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (
                     !deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission())
@@ -249,7 +250,7 @@ public partial class FileSystemManager
             {
                 waitedForMetadata=true;
                 if(onPreSendWait!=null)await onPreSendWait();
-                await Task.Delay(TransientFileAccessRetryDelay,preSendToken);
+                await contention.WaitAsync(preSendToken);
                 goto RetryBeforeAdmission;
             }
             if(waitedForMetadata && observed==null)throw GmSessionRunPersistence.Invalid();
@@ -338,7 +339,7 @@ public partial class FileSystemManager
                 if(!retryingQuiescentValidation)quiescentOriginal=observed;
                 retryingQuiescentValidation=true;
                 if(onPreSendWait!=null)await onPreSendWait();
-                await Task.Delay(TransientFileAccessRetryDelay,preSendToken);
+                await contention.WaitAsync(preSendToken);
                 goto RetryBeforeAdmission;
             }
             catch{Dispose();throw;}
@@ -553,6 +554,7 @@ public partial class FileSystemManager
         private BrowserOriginalMainCondition CaptureRetainedQuiescentBrowserCondition(string generation,
             BrowserOriginalMainCondition retained)
         {
+            var contention=new OrdinaryContentionWait();
             while(true)
             {
                 _originalQuiescentBrowserWaitToken.ThrowIfCancellationRequested();
@@ -574,7 +576,7 @@ public partial class FileSystemManager
                 {
                     // Its exact original guarded scope stays retained; the
                     // failed validation observations have already unwound.
-                    Thread.Sleep(TransientFileAccessRetryDelay);
+                    contention.Wait(_originalQuiescentBrowserWaitToken);
                 }
             }
         }
@@ -638,6 +640,7 @@ public partial class FileSystemManager
                 return;
             }
             var waited=false;
+            var contention=new OrdinaryContentionWait();
             while(true)
             {
                 try
@@ -654,7 +657,7 @@ public partial class FileSystemManager
                     readPathPhase=null;
                     waited=true;
                     originalWait?.ObserveSharing();
-                    Thread.Sleep(TransientFileAccessRetryDelay);
+                    contention.Wait(_ordinaryBeforeRecoveryWaitToken);
                     _ordinaryBeforeRecoveryWaitToken.ThrowIfCancellationRequested();
                     originalWait?.ValidateAfterSharing();
                 }

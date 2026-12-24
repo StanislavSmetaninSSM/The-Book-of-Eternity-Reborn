@@ -24,6 +24,7 @@ public partial class FileSystemManager
         var path=ResolvePath(relativePath);
         var scope=new TrustedLocalFileScope([GameSessionPath]);
         FileStream? opened;
+        var contention=new OrdinaryContentionWait();
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -34,7 +35,7 @@ public partial class FileSystemManager
             // Diagnostic-only pollers can try again without delaying their authoritative work.
             if (!waitForSharing) return (null, true);
             if (onSharingWait != null) await onSharingWait();
-            await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
+            await contention.WaitAsync(cancellationToken);
         }
         await using var stream = opened;
         if (stream == null) return (null, false);
@@ -104,6 +105,7 @@ public partial class FileSystemManager
         }
         var scope=new TrustedLocalFileScope([GameSessionPath]);
         var waited=false;
+        var contention=new OrdinaryContentionWait();
         while(true)
         {
             if(waited)ValidateOriginalAfterSharing();
@@ -120,7 +122,7 @@ public partial class FileSystemManager
             if(sharing!=null)
             {
                 waited=true;
-                Thread.Sleep(TransientFileAccessRetryDelay);
+                contention.Wait();
                 continue;
             }
             if(stream==null)
@@ -296,6 +298,7 @@ public partial class FileSystemManager
         scopeTiming?.Dispose();
         t326Async1?.Dispose();
         FileStream? stream;
+        var contention=new OrdinaryContentionWait();
         for (var attempt = 0; ; attempt++)
         {
 #if DEBUG
@@ -350,7 +353,7 @@ public partial class FileSystemManager
                     observation?.Fault(originalSharing.SourceException);
                     pathPhase?.Dispose();
                     batch?.Dispose();
-                    await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
+                    await contention.WaitAsync(cancellationToken);
                     continue;
                 }
                 if (stream == null)
@@ -378,7 +381,7 @@ public partial class FileSystemManager
                 BrowserDiagnosticContent(relativePath, "ordinary-async", "retry", "open-fault");
 #endif
                 if (stream != null) await stream.DisposeAsync();
-                await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
+                await contention.WaitAsync(cancellationToken);
             }
             catch
             {
@@ -855,6 +858,7 @@ public partial class FileSystemManager
             scope = TrustedLocalFileScope.CreateForOrdinaryRead(GameSessionPath, observations);
         scopeTiming?.Dispose();
         t326Sync1?.Dispose();
+        var contention=new OrdinaryContentionWait();
         for (var attempt = 0; ; attempt++)
         {
 #if DEBUG
@@ -902,7 +906,7 @@ public partial class FileSystemManager
                     dataFailure = null;
                     pathPhase?.Dispose();
                     batch?.Dispose();
-                    Thread.Sleep(TransientFileAccessRetryDelay);
+                    contention.Wait();
                     continue;
                 }
                 if (stream == null)
@@ -984,7 +988,7 @@ public partial class FileSystemManager
 #if DEBUG
                 BrowserDiagnosticContent(relativePath, "ordinary-sync", "retry", "open-fault");
 #endif
-                Thread.Sleep(TransientFileAccessRetryDelay);
+                contention.Wait();
             }
         }
 

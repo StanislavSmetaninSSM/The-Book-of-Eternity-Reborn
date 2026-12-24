@@ -2,6 +2,42 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "ordinary-contention-wait-policy",
+      "responsibility": "#1593 shared progressive per-original acquisition wait, physical held file, permanent failure and cancellation without repeat.",
+      "excludes": "No complete game or Windows runtime qualification from a Linux run.",
+      "changeHints": [
+        "BookOfEternityClient/Core/OrdinaryContentionWait.cs",
+        "BookOfEternityClient.Tests/OrdinaryContentionWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {"project": "unit", "tests": [
+          "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.*"
+        ]}
+      ]
+    },
+    {
+      "id": "gm-daemon-heartbeat-active-record",
+      "responsibility": "#1593 actual guarded idle heartbeat retains one original active Main when an independent exact main.json constructor is held after the canonical lock opens, then publishes exact status and closes.",
+      "excludes": "No game turn, provider, new authority or Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Services/GmRuntime/LinuxDaemonInstanceGuard.cs",
+        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.DaemonHeartbeat.cs"
+      ],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {"project": "unit", "tests": [
+          "BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_DaemonHeartbeatWaitsForExactActiveMainRecord"
+        ]}
+      ]
+    },
+    {
       "id": "gm-main-bound-direct-validation-sharing",
       "responsibility": "#1593 real active remote Main and bound public response validation: independent held inventory constructor waits and preserves exact quality/equipment rules, current file identity and original close.",
       "excludes": "No worker/browser/own inherited physical scope, full gameplay, Windows execution or QTE acceptance.",

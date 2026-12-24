@@ -34,6 +34,7 @@ public partial class FileSystemManager
     internal async Task<(string? Generation,bool Waited)> ReadColdLoadGenerationExpectationAsync(CancellationToken token)
     {
         var waited=false;
+        var contention=new OrdinaryContentionWait();
         while(true)
         {
             token.ThrowIfCancellationRequested();
@@ -50,7 +51,7 @@ public partial class FileSystemManager
             catch(ColdLoadGenerationOpenBusy)
             {
                 waited=true;
-                await Task.Delay(TransientFileAccessRetryDelay,token);
+                await contention.WaitAsync(token);
             }
         }
     }
