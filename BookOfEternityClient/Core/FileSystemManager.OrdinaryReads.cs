@@ -299,8 +299,10 @@ public partial class FileSystemManager
         t326Async1?.Dispose();
         FileStream? stream;
         var contention=new OrdinaryContentionWait();
+        var waitedForOriginalSharing=false;
         for (var attempt = 0; ; attempt++)
         {
+            if(waitedForOriginalSharing)lease?.ValidateOriginalCommandWait?.Invoke();
 #if DEBUG
             BrowserDiagnosticContent(relativePath, "ordinary-async", "physical-attempt", "started");
 #endif
@@ -353,9 +355,12 @@ public partial class FileSystemManager
                     observation?.Fault(originalSharing.SourceException);
                     pathPhase?.Dispose();
                     batch?.Dispose();
-                    await contention.WaitAsync(cancellationToken);
+                    waitedForOriginalSharing=true;
+                    if(lease?.OriginalCommandSharingWait is { } notify)await notify();
+                    await contention.WaitAsync(cancellationToken,lease?.OriginalCommandSharingWait);
                     continue;
                 }
+                if(waitedForOriginalSharing)lease?.ValidateOriginalCommandWait?.Invoke();
                 if (stream == null)
                 {
 #if DEBUG

@@ -185,3 +185,31 @@ and daemon request-end quiet timeout, route all original daemon
 read/mutation acquisition through common bound access wait and
 original progress callbacks (no resend). Test current long delay
 policy through actual new live GM turn, not only fixture categories.
+
+### Original daemon exchange reads, 2026-12-24
+
+Two real PowerShell participating exchanges after Ready reproduced failure
+while an independently held target file or physical canonical lock stayed
+busy for thirteen seconds. Baseline: 0/2, original response unavailable;
+neither action was resent. The common canonical acquisition now carries the
+existing negotiated original command observer on its lease, shares the
+bound read-quiescence acquisition rather than creating a separate retry
+policy, and renews the original response while the exact ordinary snapshot
+or stream constructor is blocked. Mutating conditional exchanges use the
+same original-command observer. The fixed repair-marker probe remains
+optional and before-effect. Physical attempts continue to use the 1–60
+second policy; a progress frame is not a new physical attempt. No new DATA
+cache, authority, command or publication replay is introduced.
+
+Fresh Linux build: zero errors, 89 warnings; the same two tests passed
+(2/2). Each retained the original PowerShell context and exact bytes, with
+one request transfer and normal close. See the bounded official regression
+and subsequent live relay run separately; the historical long-history
+daemon-request-end timeout is not yet qualified as eliminated by these
+two cases.
+
+Official fresh Linux selection verification: original participating command
+sharing 11/11 (including the two new snapshot cases), terminal progress metadata
+18/18, genuine bound public sync read-quiescence 1/1. All three selections
+complete, zero duplicate IDs, no timeout, owned-tree cleanup complete. This
+does not replace the actual live relay and independent shutdown checks.

@@ -228,7 +228,7 @@ internal static partial class GmMainParticipatingControl
                                 if(recordWaitScope!=null&&observe!=null&&validateWait!=null)
                                     recordWaitScope.Current=MakeRecordWait(observe,validateWait);
                                 if(command.Action?.StartsWith("daemon-",StringComparison.Ordinal)==true)
-                                    result.Fields=await daemon.HandleAsync(files,command,result);
+                                    result.Fields=await daemon.HandleAsync(files,command,result,observe,validateWait);
                                 else
                                 {
                                     if(daemon.HasPending)throw new InvalidDataException("A daemon exchange is incomplete.");
@@ -335,8 +335,6 @@ internal static partial class GmMainParticipatingControl
             return;
         }
         await using var lease = await files.AcquireCanonicalWriteLeaseAsync(onOriginalCommandSharing:onOriginalSharing,validateOriginalCommandWait:validateOriginalWait);
-        lease.OriginalCommandSharingWait=onOriginalSharing;
-        lease.ValidateOriginalCommandWait=validateOriginalWait;
         validateOriginalWait?.Invoke();
         files.EnsureWorkerGeneralMutationAllowed(lease);
         switch (command.Action)

@@ -646,6 +646,10 @@ function Invoke-GmDaemonStorageRequest {
     if($Request.action -ceq 'snapshot' -and $Request.digestPaths.Count -gt 0){$end.digestProgress=$true}
     $header=Send-GmOperationCommand $context $end -ExpectedTerminalWait $Request.terminalWait
     } catch {
+        # Fixed operation family only, no request contents, paths or payload.
+        if($Request.action -cin @('snapshot','terminal-progress','repair-marker','write-if-current','delete-if-current')){
+            Write-GmOperationDiagnostic ('daemon-request-failure-'+$Request.action) $_ $context
+        }
         if(Test-GmDaemonReadFailure $_){throw}
         if($context.lost -or $Request.action -cin @('snapshot','terminal-progress','repair-marker')){throw (New-GmDaemonReadFailure 'Original daemon request or reply unavailable; no replay.' $_.Exception)}
         throw

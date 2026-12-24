@@ -187,8 +187,8 @@
     },
     {
       "id": "gm-original-command-sharing-progress",
-      "responsibility": "#1593 exact original participating ordinary command or explicit finalization waits for actual target, canonical lock or exact stopped record after Ready beyond the PowerShell 10-second quiet interval; EOF and record replacement do not repeat publication.",
-      "excludes": "No generic idle keepalive, daemon exchange/worker/browser widening, new authority, replay, or Windows native qualification.",
+      "responsibility": "#1593 exact original participating ordinary command, daemon snapshot or explicit finalization waits for actual target, canonical lock or exact stopped record after Ready beyond the PowerShell 10-second quiet interval; EOF and record replacement do not repeat publication.",
+      "excludes": "No generic idle keepalive, worker/browser authority widening, all daemon exchange qualification, new authority, replay, or Windows native qualification.",
       "changeHints": [
         "BookOfEternityClient/Launcher/gm_main_operation.ps1",
         "BookOfEternityClient/Services/GmRuntime/GmMainParticipatingControl.cs",

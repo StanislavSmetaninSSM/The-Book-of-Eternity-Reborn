@@ -61,6 +61,7 @@ public partial class FileSystemManager
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 EnsureValidCanonicalWriteLease(lease);
+                if(waitedForOriginalSharing)lease.ValidateOriginalCommandWait?.Invoke();
             }
             EnsureCanonicalPathStillSafe(relativePath, expectedPath);
             if (!File.Exists(scope.ValidateFile(expectedPath)))
@@ -90,7 +91,8 @@ public partial class FileSystemManager
                     // retained lease already admitted backup recovery; do not
                     // replay it on every exact sharing observation.
                     waitedForOriginalSharing=true;
-                    await contention.WaitAsync(cancellationToken);
+                    if(lease.OriginalCommandSharingWait is { } notify)await notify();
+                    await contention.WaitAsync(cancellationToken,lease.OriginalCommandSharingWait);
                     attempt--;
                     continue;
                 }
@@ -113,6 +115,7 @@ public partial class FileSystemManager
         }
         try
         {
+            if(waitedForOriginalSharing)lease.ValidateOriginalCommandWait?.Invoke();
             if (_hooks?.AfterCanonicalReadInitialValidationAsync != null)
                 await _hooks.AfterCanonicalReadInitialValidationAsync(relativePath);
             ObserveCanonicalRead(relativePath);

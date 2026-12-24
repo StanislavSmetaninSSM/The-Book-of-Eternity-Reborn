@@ -42,9 +42,12 @@ public sealed class GmOriginalCommandSharingProgressTests
     [InlineData("main-record")]
     [InlineData("main-record-close")]
     [InlineData("main-record-replaced")]
+    [InlineData("snapshot-target")]
+    [InlineData("snapshot-canonical")]
     public async Task PowerShellOriginalAppendWaitsBeyondQuietBudgetAfterReady(string phase)
     {
-        var canonicalLock=phase!="target";
+        var snapshot=phase.StartsWith("snapshot-",StringComparison.Ordinal);
+        var canonicalLock=phase is not ("target" or "snapshot-target");
         var closeHold=phase is "close" or "main-record-close";
         var mainRecordHold=phase.StartsWith("main-record",StringComparison.Ordinal);
         var substitute=phase=="main-record-replaced";
@@ -92,7 +95,11 @@ public sealed class GmOriginalCommandSharingProgressTests
                         if($w.Elapsed.TotalSeconds -ge 25){throw 'holder not reached'}
                         Start-Sleep -Milliseconds 30
                     }
-                    if($Phase -cnotin @('close','main-record-close')){Write-GmCanonicalText $Session $Target 'second' -Append}
+                    if($Phase.StartsWith('snapshot-')){
+                        $r=Invoke-GmDaemonStorageRequest @{action='snapshot';paths=@('game_state/control/held_command.txt');digestPaths=@();trees=@();expected=@{};generation=$null}
+                        if(!$r.matches -or $r.files.Count -ne 1 -or $r.files[0].path -cne 'game_state/control/held_command.txt' -or
+                            [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($r.files[0].bytes)) -cne "first`n"){throw 'Original snapshot changed'}
+                    }elseif($Phase -cnotin @('close','main-record-close')){Write-GmCanonicalText $Session $Target 'second' -Append}
                 } | Out-Null
                 @{bodyCount=$script:count;sequence=$script:ctx.sequence;lost=$script:ctx.lost;
                     localScopeCompleted=$script:ctx.localScopeCompleted}|ConvertTo-Json -Compress
@@ -129,10 +136,10 @@ public sealed class GmOriginalCommandSharingProgressTests
                 Assert.True(process.ExitCode==0,await stderr);
                 using var receipt=JsonDocument.Parse((await stdout).Trim());
                 Assert.Equal(1,receipt.RootElement.GetProperty("bodyCount").GetInt32());
-                Assert.Equal(2,receipt.RootElement.GetProperty("sequence").GetInt64());
+                Assert.Equal(snapshot?5:2,receipt.RootElement.GetProperty("sequence").GetInt64());
                 Assert.False(receipt.RootElement.GetProperty("lost").GetBoolean());
                 Assert.True(receipt.RootElement.GetProperty("localScopeCompleted").GetBoolean());
-                Assert.Equal("first\nsecond"+Environment.NewLine,await File.ReadAllTextAsync(target));
+                Assert.Equal(snapshot?"first\n":"first\nsecond"+Environment.NewLine,await File.ReadAllTextAsync(target));
                 if(mainRecordHold)Assert.Equal(originalRecord,File.ReadAllBytes(record));
             }
             finally

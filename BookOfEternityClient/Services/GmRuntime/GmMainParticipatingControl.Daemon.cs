@@ -39,7 +39,8 @@ internal static partial class GmMainParticipatingControl
         internal void Reset(){incoming.SetLength(0);outgoing=null;transfer=null;receiving=false;}
         public void Dispose()=>incoming.Dispose();
 
-        internal async Task<Dictionary<string,object?>> HandleAsync(FileSystemManager files,Command command,CommandResult result)
+        internal async Task<Dictionary<string,object?>> HandleAsync(FileSystemManager files,Command command,CommandResult result,
+            Func<Task>? onOriginalSharing,Action? validateOriginalWait)
         {
             try
             {
@@ -69,7 +70,7 @@ internal static partial class GmMainParticipatingControl
                         {
                             Func<long,Task>? report = command.DigestProgress && WriteDigestProgressAsync is { } write
                                 ? count => write(command,count) : null;
-                            try {payload=await SnapshotAsync(files,request,report);}
+                            try {payload=await SnapshotAsync(files,request,report,onOriginalSharing:onOriginalSharing,validateOriginalWait:validateOriginalWait);}
                             catch (Exception failure)
                             {
                                 result.ReadRefused = true;
@@ -121,11 +122,11 @@ internal static partial class GmMainParticipatingControl
                                 if(!fields.MoveNext() || !fields.Current.NameEquals("action") ||
                                     fields.Current.Value.GetString()!="terminal-progress" || fields.MoveNext())
                                     throw new InvalidDataException("Terminal progress accepts only its fixed action.");
-                                payload=await ObserveTerminalProgressAsync(files);
+                                payload=await ObserveTerminalProgressAsync(files,onOriginalSharing,validateOriginalWait);
                             }
                             catch {result.ReadRefused=true;throw;}
                         }
-                        else if(request.Action is "write-if-current" or "delete-if-current")payload=await ConditionalAsync(files,request,result);
+                        else if(request.Action is "write-if-current" or "delete-if-current")payload=await ConditionalAsync(files,request,result,onOriginalSharing,validateOriginalWait);
                         else throw new InvalidDataException("Unknown daemon request.");
                         outgoing=JsonSerializer.SerializeToUtf8Bytes(payload,MainOperationReader.Json);offset=0;
                         return new(){["transfer"]=transfer,["length"]=outgoing.LongLength,["hash"]=GmHelperCanonicalScope.Hash(outgoing)};
@@ -143,12 +144,13 @@ internal static partial class GmMainParticipatingControl
         }
 
         private static async Task<object> SnapshotAsync(FileSystemManager files,Request request,Func<long,Task>? writeProgress,
-            bool repairMarker = false)
+            bool repairMarker = false,Func<Task>? onOriginalSharing=null,Action? validateOriginalWait=null)
         {
             if(request.Generation!=null&&(!SessionOperationContext.TryGetExpectedGeneration(files.BasePath,out var bound)||bound!=request.Generation))return new {matches=false};
             await using var lease = repairMarker
                 ? await files.TryAcquireDaemonObservationLeaseAsync()
-                : await files.AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.PublicationReadQuiescence);
+                : await files.AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.PublicationReadQuiescence,
+                    onOriginalCommandSharing:onOriginalSharing,validateOriginalCommandWait:validateOriginalWait);
             if (lease == null)
                 return new { matches = false, deferred = true };
             var scope=new GmHelperCanonicalScope(files,lease,false);
@@ -217,9 +219,10 @@ internal static partial class GmMainParticipatingControl
 
         private sealed record TerminalProgressFile(string Path,long Length,long LastWriteUtcTicks);
 
-        private static async Task<object> ObserveTerminalProgressAsync(FileSystemManager files)
+        private static async Task<object> ObserveTerminalProgressAsync(FileSystemManager files,Func<Task>? onOriginalSharing,Action? validateOriginalWait)
         {
-            await using var lease=await files.AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.PublicationReadQuiescence);
+            await using var lease=await files.AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.PublicationReadQuiescence,
+                    onOriginalCommandSharing:onOriginalSharing,validateOriginalCommandWait:validateOriginalWait);
             var scope=new GmHelperCanonicalScope(files,lease,false);
             var observations=new List<TerminalProgressFile>();
             foreach(var root in new[]{"output","game_state","lore"})
@@ -254,13 +257,13 @@ internal static partial class GmMainParticipatingControl
             files.VerifyCurrentSessionOperation(lease);return true;
         }
 
-        private static async Task<object> ConditionalAsync(FileSystemManager files,Request request,CommandResult result)
+        private static async Task<object> ConditionalAsync(FileSystemManager files,Request request,CommandResult result,Func<Task>? onOriginalSharing,Action? validateOriginalWait)
         {
             // Existing mutation role is unchanged; broader reads cannot create a
             // broader writer. The target itself must have an explicit witness.
             var path=NormalizeControlPath(request.Path);
             if(request.Generation==null||!SessionOperationContext.TryGetExpectedGeneration(files.BasePath,out var bound)||bound!=request.Generation)return new {matches=false};
-            await using var lease=await files.AcquireCanonicalWriteLeaseAsync();
+            await using var lease=await files.AcquireCanonicalWriteLeaseAsync(onOriginalCommandSharing:onOriginalSharing,validateOriginalCommandWait:validateOriginalWait);
             files.EnsureWorkerGeneralMutationAllowed(lease);
             var scope=new GmHelperCanonicalScope(files,lease,false);
             var comparer=OperatingSystem.IsWindows()?StringComparer.OrdinalIgnoreCase:StringComparer.Ordinal;
