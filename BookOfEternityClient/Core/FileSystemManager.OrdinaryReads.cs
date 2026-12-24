@@ -139,6 +139,36 @@ public partial class FileSystemManager
         }
     }
 
+    // The caller has independently enumerated this exact name and owns the
+    // validation invocation. This remains a direct, non-cached text scan,
+    // not a second canonical acquisition or an implicit source-DATA read.
+    internal async Task<string> ReadEnumeratedOrdinaryTextAsync(string relativePath,
+        Action validateOriginal, CancellationToken cancellationToken=default)
+    {
+        ArgumentNullException.ThrowIfNull(validateOriginal);
+        var expectedPath=ResolvePath(relativePath);
+        var scope=new TrustedLocalFileScope([GameSessionPath]);
+        void Validate()
+        {
+            validateOriginal();
+            EnsureCanonicalPathStillSafe(relativePath,expectedPath);
+            scope.ValidateFile(expectedPath,allowMissing:false);
+        }
+        var contention=new OrdinaryContentionWait();
+        // Retain the raw File.ReadAllTextAsync sharing/BOM behavior, while
+        // sharing the original-constructor policy. Never retry decode or
+        // completion, and never treat a disappeared enumerated name as empty.
+        await using var stream=await contention.OpenFileAsync(
+            ()=>new FileStream(expectedPath,FileMode.Open,FileAccess.Read,FileShare.Read,4096,
+                FileOptions.Asynchronous|FileOptions.SequentialScan),
+            validateBeforeOpen:Validate,token:cancellationToken);
+        using var reader=new StreamReader(stream,Encoding.UTF8,detectEncodingFromByteOrderMarks:true,
+            bufferSize:1024,leaveOpen:true);
+        var content=await reader.ReadToEndAsync(cancellationToken);
+        Validate();
+        return content;
+    }
+
     // .NET's Linux FileStream reports an existing sharing lock as raw errno 11
     // (EWOULDBLOCK), rather than the Windows sharing/lock HRESULTs.
     private static bool IsTransientOrdinaryReadOpenException(Exception exception) =>

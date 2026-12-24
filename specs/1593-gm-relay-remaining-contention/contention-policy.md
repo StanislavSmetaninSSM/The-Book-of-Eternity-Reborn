@@ -407,3 +407,30 @@ zero skips/duplicates, complete owned cleanup, wall 107.680s. This is
 Linux unit/controlled process evidence; the 145 MiB actual relay turn
 and cold Load above describe the preceding production revision, not a
 new run on this settings change. No hosted CI or Windows claim.
+
+### Enumerated JSON integrity reads, 2026-12-24
+
+The ordinary full-validation scan bypassed FileSystemManager and called
+File.ReadAllTextAsync on each enumerated JSON file. Two independent
+exclusive holders (malformed game_state and lore JSON) reproduced an
+early failed scan while the actual name remained held for 3.6 seconds.
+The common fresh direct-text operation now uses the shared exact
+FileStream-constructor wait, checks the exact original invocation and
+resolved scope/name, retains the original BOM/FileShare.Read decoding
+contract and opens once per actual attempt. No source-data cache,
+whole-file byte copy, new lease acquisition, fabricated absence or
+retry of a completed decode/validation is introduced.
+
+Both hold/release cases now preserve identical validation issue path
+and code, original bytes and original scan. Owning build: 0 errors,
+89 warnings. The first neighboring phase suite exposed a preexisting
+unrelated missing storage_access fixture: the same alias-only test
+failed with the previously live-qualified client assembly (SHA256
+75e32cb8cf3ae1602a57b83762c07751bf7b38dce6bfefa65f6f77a5b849f75d).
+It specifically excludes JsonIntegrity. Its fixture now supplies the
+required explicit empty effective-access root for its empty storage
+list; no domain validation or original phase selection is weakened.
+Rebuild: 0 errors, 45 warnings. Official NoBuild phase and pending
+snapshot contracts: 71/71 (35+36), no skips/duplicates/timeouts, complete
+owned cleanup, 83.202s. Linux controlled evidence only; fresh actual
+relay read/acceptance remains separate.

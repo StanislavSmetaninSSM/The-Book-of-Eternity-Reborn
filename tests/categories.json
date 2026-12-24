@@ -21281,10 +21281,12 @@
     },
     {
       "id": "core-game-state-phase-selection",
-      "responsibility": "Exact existing GameState phase/state-file selection, ordered issue equivalence and invocation isolation controls affected by source DATA phase integration.",
+      "responsibility": "Exact existing GameState phase/state-file selection, ordered issue equivalence, invocation isolation and actual enumerated JSON sharing waits.",
       "excludes": "No full validation world, unrelated repair packets or aggregate selection.",
       "changeHints": [
-        "BookOfEternityClient/Services/Validation/ValidationService.ValidationPhases.cs"
+        "BookOfEternityClient/Services/Validation/ValidationService.ValidationPhases.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.BootstrapAndProtocol.cs",
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs"
       ],
       "related": [
         {

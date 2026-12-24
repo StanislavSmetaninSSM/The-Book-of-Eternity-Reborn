@@ -32,7 +32,7 @@ public partial class ValidationService
 
                 try
                 {
-                    var content = await File.ReadAllTextAsync(file);
+                    var content = await _fs.ReadEnumeratedOrdinaryTextAsync(relativePath, RequireWorldCacheAccess);
                     if (string.IsNullOrWhiteSpace(content))
                         continue;
 

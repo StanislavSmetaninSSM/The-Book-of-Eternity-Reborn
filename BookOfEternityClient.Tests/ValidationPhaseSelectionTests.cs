@@ -65,6 +65,35 @@ public sealed class ValidationPhaseSelectionTests : IDisposable
         Assert.DoesNotContain(requiredFileIssues, issue => issue.Code == "invalid_json_file");
     }
 
+    [Theory]
+    [InlineData("game_state/misc/integrity-held.json")]
+    [InlineData("lore/integrity-held.json")]
+    public async Task ValidateGameStateAsync_JsonIntegrityWaitsForActualOccupiedFile(string path)
+    {
+        if(!OperatingSystem.IsLinux()&&!OperatingSystem.IsWindows())return;
+        await _fileSystem.WriteFileAtomicAsync(path, "{");
+        var full=_fileSystem.ResolvePath(path);
+        var original=File.ReadAllBytes(full);
+        var before=await _validator.ValidateGameStateAsync(GameStateValidationPhase.JsonIntegrity);
+        Assert.Single(before, issue=>issue.Code=="invalid_json_file"&&issue.FilePath==path);
+        Task<List<ValidationIssue>> pending;
+        using(var holder=new FileStream(full,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+        {
+            var sharing=Assert.ThrowsAny<IOException>(()=>{
+                using var other=new FileStream(full,FileMode.Open,FileAccess.Read,FileShare.Read);
+            });
+            Assert.True(FileSystemManager.IsSupportedConstructorSharingFailure(sharing));
+            pending=_validator.ValidateGameStateAsync(GameStateValidationPhase.JsonIntegrity);
+            await Task.Delay(TimeSpan.FromSeconds(3.6));
+            Assert.False(pending.IsCompleted,"JSON integrity treated a real occupied file as a completed/failed scan.");
+            holder.Position=0;var same=new byte[original.Length];holder.ReadExactly(same);
+            Assert.Equal(original,same);Assert.Equal(-1,holder.ReadByte());
+        }
+        var after=await pending.WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.Equal(before.Select(i=>(i.FilePath,i.Code)),after.Select(i=>(i.FilePath,i.Code)));
+        Assert.Equal(original,File.ReadAllBytes(full));
+    }
+
     [Fact]
     public async Task ValidateGameStateAsync_CombinedSelection_PreservesCanonicalOrder()
     {
@@ -363,6 +392,12 @@ public sealed class ValidationPhaseSelectionTests : IDisposable
         await _fileSystem.WriteFileAtomicAsync(
             MortalLocationIdentityState.StatePath,
             MortalLocationTestFixture.CreateIdentityIndex(canonical).ToJsonString());
+        // This fixture has an explicit empty storage list. The accepted
+        // client-owned access projection is consequently an empty root,
+        // not an absent file (the #1515 contract is independent of aliases).
+        Assert.Empty(canonical["locationStorages"]!.AsArray());
+        await _fileSystem.WriteFileAtomicAsync(MortalStorageAccessProjection.StatePath,
+            """{"schemaVersion":1,"entries":[]}""");
         var selection = new GameStateValidationSelection(
             GameStateValidationPhase.WorldQuestCombatFactionStateFiles |
             GameStateValidationPhase.AcceptedTurnLocationMaterializationCompleteness,
