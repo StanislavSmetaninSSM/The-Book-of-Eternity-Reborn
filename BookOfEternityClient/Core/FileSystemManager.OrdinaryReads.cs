@@ -154,19 +154,9 @@ public partial class FileSystemManager
             EnsureCanonicalPathStillSafe(relativePath,expectedPath);
             scope.ValidateFile(expectedPath,allowMissing:false);
         }
-        var contention=new OrdinaryContentionWait();
-        // Retain the raw File.ReadAllTextAsync sharing/BOM behavior, while
-        // sharing the original-constructor policy. Never retry decode or
-        // completion, and never treat a disappeared enumerated name as empty.
-        await using var stream=await contention.OpenFileAsync(
-            ()=>new FileStream(expectedPath,FileMode.Open,FileAccess.Read,FileShare.Read,4096,
-                FileOptions.Asynchronous|FileOptions.SequentialScan),
-            validateBeforeOpen:Validate,token:cancellationToken);
-        using var reader=new StreamReader(stream,Encoding.UTF8,detectEncodingFromByteOrderMarks:true,
-            bufferSize:1024,leaveOpen:true);
-        var content=await reader.ReadToEndAsync(cancellationToken);
-        Validate();
-        return content;
+        // Preserve enumeration semantics: missing after selection is an
+        // observed error, not fabricated empty text or another chosen name.
+        return await OrdinaryContentionWait.ReadTextAsync(expectedPath,Validate,cancellationToken);
     }
 
     // .NET's Linux FileStream reports an existing sharing lock as raw errno 11

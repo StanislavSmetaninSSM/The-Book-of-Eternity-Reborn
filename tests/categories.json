@@ -543,6 +543,48 @@
       ]
     },
     {
+      "id": "gm-direct-text-source-sharing-wait",
+      "responsibility": "#1593 shared exact synchronous/asynchronous text open wait: real occupied guardian preset manifest/dossier and persisted Mortal wound recovery source, plus exact original admission and preset controls.",
+      "excludes": "Full guardian state or wound feature acceptance, arbitrary external write retry, native Windows qualification and independent worker lifecycle.",
+      "changeHints": [
+        "BookOfEternityClient/Core/OrdinaryContentionWait.cs",
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
+        "BookOfEternityClient/Services/SystemGuardianLibraryService.cs",
+        "BookOfEternityClient/Services/MortalWoundTreatmentAcceptedStateAuthority.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.GuardianAndRivalCrossRefs.cs",
+        "BookOfEternityClient/Services/CanonicalStateNormalizer/CanonicalStateNormalizer.PrivateImplementation.cs",
+        "BookOfEternityClient.IntegrationTests/SystemGuardianLibraryServiceTests.cs",
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResolverTests.ColdClaimRecovery.cs"
+      ],
+      "related": [
+        {
+          "id": "core-game-state-phase-selection",
+          "when": "Shared direct enumerated JSON text read changes."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SystemGuardianLibraryServiceTests.GetAvailablePresetsAsync_RealHeldSourceWaitsInsteadOfSilentlyDroppingPreset",
+            "BookOfEternityClient.Tests.SystemGuardianLibraryServiceTests.GetAvailablePresetsAsync_BuiltInWinsIdConflict_AndUserPresetStillLoadsForUniqueId",
+            "BookOfEternityClient.Tests.SystemGuardianLibraryServiceTests.GetAvailablePresetsAsync_WithCleanSession_LoadsRepoShippedBuiltInPresets",
+            "BookOfEternityClient.Tests.MortalWoundTreatmentResolverTests.ColdClaimRecovery_OccupiedPendingSourceWaitsForOriginalValidation",
+            "BookOfEternityClient.Tests.MortalWoundTreatmentResolverTests.ColdClaimRecovery_JointlyResealedRollSourceAndResultRollsBackRegistries",
+            "BookOfEternityClient.Tests.MortalWoundTreatmentResolverTests.ColdClaimRecovery_AcceptedStateIngressRestoresBeforeFirstNewRequest",
+            "BookOfEternityClient.Tests.MortalWoundTreatmentResolverTests.ColdClaimRecovery_ExactSecondRestoreDoesNotEraseNewLiveClaims"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-protected-read-sharing-wait",
       "responsibility": "#1593 actual protected async declared read and protected physical sync leaf wait on exact constructor sharing, cancellation and invalidated declared lease.",
       "excludes": "Ordinary read and backup stream recovery, write/rename/general I/O retry, native Windows qualification, all protected cache routes.",

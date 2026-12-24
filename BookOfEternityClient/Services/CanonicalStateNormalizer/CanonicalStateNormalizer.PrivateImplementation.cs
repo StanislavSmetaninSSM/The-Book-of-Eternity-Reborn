@@ -238,7 +238,7 @@ public partial class CanonicalStateNormalizer
         if (!File.Exists(absolutePath))
             return null;
 
-        return await File.ReadAllTextAsync(absolutePath);
+        return await OrdinaryContentionWait.ReadTextAsync(absolutePath);
     }
 
     private static string? GetNodeString(JsonNode? node)

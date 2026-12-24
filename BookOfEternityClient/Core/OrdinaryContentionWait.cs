@@ -150,4 +150,51 @@ internal sealed class OrdinaryContentionWait
             }
         }
     }
+    internal FileStream OpenFile(Func<FileStream> open,Action? validateBeforeOpen=null,
+        CancellationToken token=default,Action? onSharing=null,Action? keepAlive=null)
+    {
+        ArgumentNullException.ThrowIfNull(open);
+        while(true)
+        {
+            token.ThrowIfCancellationRequested();
+            validateBeforeOpen?.Invoke();
+            try{return open();}
+            catch(IOException failure) when(IsSharingFailure(failure))
+            {
+                onSharing?.Invoke();
+                Wait(token,keepAlive);
+            }
+        }
+    }
+
+    // Direct text sources used to call File.ReadAllText[Async] independently.
+    // The common wrapper preserves their sharing mode and BOM decoding. It
+    // retries only the exact constructor, not a callback, decode, or read body.
+    internal static async Task<string> ReadTextAsync(string physicalPath,Action? validateOriginal=null,
+        CancellationToken token=default)
+    {
+        await using var stream=await new OrdinaryContentionWait().OpenFileAsync(
+            ()=>new FileStream(physicalPath,FileMode.Open,FileAccess.Read,FileShare.Read,4096,
+                FileOptions.Asynchronous|FileOptions.SequentialScan),
+            validateBeforeOpen:validateOriginal,token:token);
+        using var reader=new StreamReader(stream,System.Text.Encoding.UTF8,detectEncodingFromByteOrderMarks:true,
+            bufferSize:1024,leaveOpen:true);
+        var content=await reader.ReadToEndAsync(token);
+        validateOriginal?.Invoke();
+        return content;
+    }
+
+    internal static string ReadText(string physicalPath,Action? validateOriginal=null,
+        CancellationToken token=default)
+    {
+        using var stream=new OrdinaryContentionWait().OpenFile(
+            ()=>new FileStream(physicalPath,FileMode.Open,FileAccess.Read,FileShare.Read,4096,
+                FileOptions.SequentialScan),validateBeforeOpen:validateOriginal,token:token);
+        using var reader=new StreamReader(stream,System.Text.Encoding.UTF8,detectEncodingFromByteOrderMarks:true,
+            bufferSize:1024,leaveOpen:true);
+        var content=reader.ReadToEnd();
+        validateOriginal?.Invoke();
+        return content;
+    }
+
 }

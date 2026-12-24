@@ -63,6 +63,37 @@ public sealed class SystemGuardianLibraryServiceTests : IDisposable
             string.Equals(p.LibraryKind, "user", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Theory]
+    [InlineData("manifest.json")]
+    [InlineData("dossier.md")]
+    public async Task GetAvailablePresetsAsync_RealHeldSourceWaitsInsteadOfSilentlyDroppingPreset(string member)
+    {
+        if(!OperatingSystem.IsLinux()&&!OperatingSystem.IsWindows())return;
+        const string id="occupied_fixture_guardian";
+        await SeedPresetAsync(_service.GetUserDirectoryPath(),id,"Хранитель у очага","Knowledge","user");
+        var full=Path.Combine(_service.GetUserDirectoryPath(),id,member);
+        var original=File.ReadAllBytes(full);
+        var before=Assert.Single(await _service.GetAvailablePresetsAsync(includeDossier:true),p=>p.PresetId==id);
+        Task<List<SystemGuardianLibraryService.SystemGuardianPresetDescriptor>> pending;
+        using(var holder=new FileStream(full,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+        {
+            var sharing=Assert.ThrowsAny<IOException>(()=>{
+                using var other=new FileStream(full,FileMode.Open,FileAccess.Read,FileShare.Read);
+            });
+            Assert.True(FileSystemManager.IsSupportedConstructorSharingFailure(sharing));
+            pending=_service.GetAvailablePresetsAsync(includeDossier:true);
+            await Task.Delay(TimeSpan.FromSeconds(3.6));
+            Assert.False(pending.IsCompleted,"A genuinely occupied preset source was interpreted as unavailable.");
+            holder.Position=0;var same=new byte[original.Length];holder.ReadExactly(same);
+            Assert.Equal(original,same);Assert.Equal(-1,holder.ReadByte());
+        }
+        var after=Assert.Single(await pending.WaitAsync(TimeSpan.FromSeconds(15)),p=>p.PresetId==id);
+        Assert.Equal(before.DisplayName,after.DisplayName);
+        Assert.Equal(before.DossierMarkdown,after.DossierMarkdown);
+        Assert.Equal(before.PromptPackage,after.PromptPackage);
+        Assert.Equal(original,File.ReadAllBytes(full));
+    }
+
     [Fact]
     public async Task BuildReminderFragmentAsync_IncludesPendingPresetAndAttractionRequest()
     {

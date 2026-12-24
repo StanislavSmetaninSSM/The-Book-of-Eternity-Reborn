@@ -473,3 +473,36 @@ console live path at this revision with 145 MiB prior synthetic history;
 the previous separate cold Load remains at 3e9f4232, and no new
 Windows/browser or whole-feature result is asserted. Raw logs are not
 committed.
+
+### Shared raw text consumers, 2026-12-24
+
+Real independent exclusive holders reproduced three early failures:
+user preset manifest and dossier reads silently omitted the known
+Guardian, and Mortal wound persisted-request recovery returned before
+the held source became available. Hold was 3.6 seconds, validated by
+an actual competing FileStream failure. The direct text entrypoints
+now share the same synchronous/asynchronous exact-constructor wait;
+FileShare.Read and BOM-aware decoding remain unchanged, and completed
+reads/callbacks/domain decisions are not repeated. The existing
+enumerated integrity reader delegates to it with its exact path/owner
+checks. The two preset readers, validation's preset manifest lookup,
+and external backup text fallback use the common ordinary direct
+reader; the wound reader retains the original accepted-state lease
+and coordinates and checks the exact path/authority around the open.
+No new cache, publication, state rule, or cross-owner recovery.
+
+Both preset sources still produce the same descriptor and text after
+release; wound recovery still rejects the genuine original
+procedure-authority mismatch, instead of misclassifying contention as
+a malformed recovery, with no altered source bytes or accepted claims.
+Initial baseline 3/3 FAIL after a test-only nested type correction;
+candidate selected integration 6/6 PASS, owning build 0 errors,
+168 warnings. Rebuilt unit assembly 0 errors, 45 warnings. Official
+three-category run 52/52 (8 direct text, 9 ordinary read/stream, 35
+phase selection), 0 skips/duplicates/timeouts and complete owned
+cleanup, wall 154.182s. Added dedicated catalog/explicit selection,
+no hosted CI or default selection mutation. This qualifies the
+changed Linux readers and exact wound/preset controls, not native
+Windows, arbitrary external write retries, or whole-feature acceptance.
+The previous actual v13 was before this consolidation; fresh live
+verification is separate.

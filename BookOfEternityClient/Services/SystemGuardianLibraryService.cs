@@ -1479,7 +1479,7 @@ public sealed class SystemGuardianLibraryService
         GuardianPresetManifest? manifest;
         try
         {
-            var manifestJson = await File.ReadAllTextAsync(manifestPath, Encoding.UTF8);
+            var manifestJson = await OrdinaryContentionWait.ReadTextAsync(manifestPath);
             manifest = JsonSerializer.Deserialize<GuardianPresetManifest>(manifestJson, JsonOpts);
         }
         catch (Exception ex)
@@ -1501,7 +1501,7 @@ public sealed class SystemGuardianLibraryService
         string dossierMarkdown;
         try
         {
-            dossierMarkdown = await File.ReadAllTextAsync(dossierPath, Encoding.UTF8);
+            dossierMarkdown = await OrdinaryContentionWait.ReadTextAsync(dossierPath);
         }
         catch (Exception ex)
         {

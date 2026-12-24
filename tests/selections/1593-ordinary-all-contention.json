@@ -9,6 +9,13 @@
       ]
     },
     {
+      "category": "gm-direct-text-source-sharing-wait",
+      "reason": "Actual direct-text consumers previously interpreted occupied library and Mortal wound recovery sources as missing or invalid.",
+      "contracts": [
+        "Common exact constructor wait, original content and owner retained, no retry of the decode or domain decision; exact recovery mismatch remains the same after release."
+      ]
+    },
+    {
       "category": "gm-protected-read-sharing-wait",
       "reason": "Linux immediate protected stable-handle read failure while actual file exclusively held.",
       "contracts": [
