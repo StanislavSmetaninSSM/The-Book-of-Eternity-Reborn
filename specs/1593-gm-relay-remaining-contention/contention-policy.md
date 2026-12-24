@@ -434,3 +434,42 @@ Rebuild: 0 errors, 45 warnings. Official NoBuild phase and pending
 snapshot contracts: 71/71 (35+36), no skips/duplicates/timeouts, complete
 owned cleanup, 83.202s. Linux controlled evidence only; fresh actual
 relay read/acceptance remains separate.
+
+### Fresh actual relay on settings and JSON-integrity changes, 2026-12-24
+
+At production 60d0a4c8, the first fresh run v12 submitted one actual GM
+response but its original consumer did not finish before the unchanged
+work limit; no output, execution receipt, accepted row or ordinary
+logical stop was established. Driver elapsed 680.43s, native guardian
+ECHILD, emergency0/failures0. The late read-record refusal occurred as
+the original Main was Stopping; this alone does not prove the cause of
+the earlier consumer delay. No response was replayed.
+
+A fresh isolated v13 on the identical build kept the same original
+ownership, long-history/acceptance/cleanup oracles and guardian limits.
+Only fixture observation was reduced to a status RPC at most once per
+second, with a fresh existing diagnostic nonce and read-only sample of
+the owned consumer process tree every 15 seconds. Helper children
+advanced across the same one original PowerShell response; no repeating
+command was submitted. The previous observation loop recorded ~815
+status RPCs/min after second 150; the fresh loop ~51/min through second
+324. Two fresh runs do not isolate a sole cause of v12.
+
+v13 accepted exactly one newly authored GM response via the genuine
+Linux FIFO/native-lineage relay. Queue request-1-e9b5be71cc9a4371a8e0a2bbb2fab30c,
+one execution exited0 with child and IO joined. Independent Main
+holder held the same inode 3.002179s. All 152,048,332 prior synthetic
+history bytes remained an exact prefix (SHA256
+5a8afc81142c0ed75851d1f4e1d5a6bac2a90b7e04be49516328567e7a00d618);
+one 1,283-byte story row appended, total 152,049,615 bytes, SHA256
+a8f9a88c63bcff126e77fb31288e1ff3aa88f442daecd65e68dc550cf1985920.
+Autosave's history member independently matches this entire file.
+Player control returned, one original shutdown confirmed
+stopped-within-scope with cleanupComplete and no retained authority.
+Client/bridge/daemon all exit0 with EOF/terminal restored; daemon one
+turn, zero errors; guardian ECHILD, no emergency signals, failures or
+deadline. Live elapsed 462.619s. This qualifies the actual Linux
+console live path at this revision with 145 MiB prior synthetic history;
+the previous separate cold Load remains at 3e9f4232, and no new
+Windows/browser or whole-feature result is asserted. Raw logs are not
+committed.
