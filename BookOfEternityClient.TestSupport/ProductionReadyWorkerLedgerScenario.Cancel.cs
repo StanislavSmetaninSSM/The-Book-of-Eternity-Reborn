@@ -14,7 +14,7 @@ internal static partial class ProductionReadyWorkerLedgerScenario
     // protocol writes its late Ready and close acknowledgement, never a body.
     private static async Task VerifyCancelledReadyAsync(FileSystemManager files,string folder,
         GmSessionRunRecord original,WorkerLedgerObservation prior,
-        Dictionary<string,object?> evidence,CancellationToken token)
+        Dictionary<string,object?> evidence,CancellationToken token,int cancelHoldSeconds)
     {
         var holderEntered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseHolder=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -66,8 +66,28 @@ internal static partial class ProductionReadyWorkerLedgerScenario
                 // command and no replacement reader/connection are sent.
                 await MainOperationReader.WriteAsync(child.StandardInput.BaseStream,new{sequence=1,action="close",outcome=MainOperationOutcome.Cancelled},token);
                 evidence["OriginalExplicitCancellationSent"]=true;
-                await Task.Delay(TimeSpan.FromSeconds(2),token);
-                if(!IsWait(await Read()))throw new IOException("Original waiting helper stopped progress or returned Ready before release.");
+                if(cancelHoldSeconds==2)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(2),token);
+                    if(!IsWait(await Read()))throw new IOException("Original waiting helper stopped progress or returned Ready before release.");
+                }
+                else
+                {
+                    var heldAfterCancel=Stopwatch.StartNew();
+                    var progress=0;
+                    while(heldAfterCancel.Elapsed<TimeSpan.FromSeconds(cancelHoldSeconds))
+                    {
+                        if(!IsWait(await Read()))
+                            throw new IOException("Original cancelled helper left its wait while exact record remained held.");
+                        progress++;
+                        if(child.HasExited||File.Exists(markerPath))
+                            throw new IOException("Cancelled original helper completed or applied body during prolonged hold.");
+                    }
+                    evidence["StressCancellationHeldAfterSendSeconds"]=heldAfterCancel.Elapsed.TotalSeconds;
+                    evidence["StressCancellationProgressCount"]=progress;
+                    if(progress<cancelHoldSeconds/4)
+                        throw new IOException("Continued original progress not demonstrated during long cancellation hold.");
+                }
                 if(child.HasExited||File.Exists(markerPath))throw new IOException("Original body or helper ended while record held.");
                 held.Position=0;var retained=new byte[record.Length];held.ReadExactly(retained);
                 if(held.ReadByte()!=-1||!record.SequenceEqual(retained))throw new IOException("Original Main record changed under holder.");

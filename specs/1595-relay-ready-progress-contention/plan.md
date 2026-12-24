@@ -444,3 +444,31 @@ causal durable-ledger failure and explicit cancellation negative. They do
 not prove every possible race, native Windows, the historical M5 exact
 cut, unrelated browser 1 GiB performance or entire living-world feature.
 No hosted CI, merge, issue closure or raw diagnostic publication.
+
+## Prolonged contention stress requested 2026-12-25 (WIP)
+
+Base verified by a new clean clone: 817063c85f4f378bcaa378ba3d99e3e20a9acd88.
+The user requested heavier tests, not another short happy-path smoke.
+First bounded block uses the actual production Main with durable Quiescent
+worker ledger and original Linux FIFO. Independently fresh positive and
+cancel fixtures hold the exact Main record beyond 60 seconds (nominal 75 s)
+after actual sequence-0 progress and the canonical holder's admission.
+The positive must demonstrate sustained progress across the actual hold
+(at least 65 s span), original Active identity, one append and close, no
+timeout/early completion, original unchanged ledger/scoped stop. Explicit
+cancel holds the actual record another 75 s after the single original
+cancel, drains original progress and proves late Ready + same-pin Cancelled
+close with zero body. The old short positive/negative remain separate
+unchanged controls. Only fixture protection/lifetime is extended; no
+production deadline, policy, owner, replay, cache or authority edits.
+The original real Unix FIFO is used; no direct unsupported socket substitute.
+
+Performance: reuse immutable prepared source/toolchain and the existing
+purpose-specific test setup; each child has its own mutable root and owner.
+Fresh record and current worker ledger checks intentionally remain; caching
+them would invalidate the actual race evidence. Existing short case
+assertions are retained. Full live stress (more consecutive gameplay turns
+and different contention points, exact history and save/load, normal stop)
+is separately pending; these are protocol-level tests, not gameplay.
+Sources, new discrete selection and catalog owner are WIP / unbuilt / unrun
+and not independently reviewed yet. No CI, raw logs, merge or issue closure.

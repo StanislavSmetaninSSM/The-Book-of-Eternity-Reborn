@@ -2,6 +2,41 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-production-ready-worker-ledger-prolonged-contention",
+      "responsibility": "#1595 stress: actual production Main and durable Quiescent worker ledger; exact original pre-Ready overlap held at least 75 seconds with sustained progress; positive single append/close and independent explicit cancellation with zero body.",
+      "excludes": "No synthetic success, worker execution, full gameplay, unrelated post-Ready phases or native Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.HeldReadySuccess.cs",
+        "BookOfEternityClient.TestSupport/ProductionReadyWorkerLedgerScenario.Cancel.cs",
+        "BookOfEternityClient.Tests/GmReadyWaitTests.cs"
+      ],
+      "related": [
+        {
+          "id": "gm-production-ready-worker-ledger-overlap",
+          "when": "Short original positive control."
+        },
+        {
+          "id": "gm-production-ready-worker-ledger-cancel",
+          "when": "Short original cancellation control."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmReadyWaitTests.ProductionOriginalReadySurvivesProlongedRecordContentionOrCancelsWithoutBody"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-production-ready-worker-ledger-cancel",
       "responsibility": "#1595 actual production Main and durable Quiescent worker ledger; explicit original sequence-1 cancellation while real pre-Ready remote record contention progress is active; late original Ready/cancelled close, zero body, unchanged ledger and scoped stop.",
       "excludes": "No forced timeout, provider/game turns, new admission, worker execution or Windows qualification.",

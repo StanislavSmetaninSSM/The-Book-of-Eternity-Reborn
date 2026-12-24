@@ -66,6 +66,12 @@ public sealed class GmReadyWaitTests
         ProductionMainLinuxFixture.RunAsync("production-main-ready-worker-ledger-cancel");
 
     [Theory]
+    [InlineData("production-main-ready-worker-ledger-stress-overlap")]
+    [InlineData("production-main-ready-worker-ledger-stress-cancel")]
+    public Task ProductionOriginalReadySurvivesProlongedRecordContentionOrCancelsWithoutBody(string mode) =>
+        ProductionMainLinuxFixture.RunAsync(mode);
+
+    [Theory]
     [InlineData("terminal-main-held-ready-success")]
     [InlineData("terminal-main-held-ready-eof")]
     [InlineData("terminal-main-held-ready-premature")]

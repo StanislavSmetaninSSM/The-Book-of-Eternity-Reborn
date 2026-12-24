@@ -11,12 +11,12 @@ namespace BookOfEternityClient.Tests;
 // ConfigureNeutral (which lacks the retained durable worker registration).
 internal static partial class ProductionReadyWorkerLedgerScenario
 {
-    internal static async Task<int> RunAsync(string folder,bool cancelBeforeReady=false)
+    internal static async Task<int> RunAsync(string folder,bool cancelBeforeReady=false,bool stress=false)
     {
         var root=Path.Combine(folder,"root");
         var session=Path.Combine(root,"game_session");
         var evidence=new Dictionary<string,object?>();
-        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(80));
+        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(stress?240:80));
         var oldNonce=Environment.GetEnvironmentVariable(GmSessionRunCoordinator.StopDiagnosticNonceVariable);
         Environment.SetEnvironmentVariable(GmSessionRunCoordinator.StopDiagnosticNonceVariable,Guid.NewGuid().ToString("N"));
         var files=new FileSystemManager(root,NullLogger<FileSystemManager>.Instance);
@@ -53,10 +53,10 @@ internal static partial class ProductionReadyWorkerLedgerScenario
                 throw new IOException("Production Main did not establish its actual quiescent worker ledger.");
             evidence["OriginalQuiescentWorkerLedger"]=prior;
             if(cancelBeforeReady)
-                await VerifyCancelledReadyAsync(files,folder,original!,prior,evidence,deadline.Token);
+                await VerifyCancelledReadyAsync(files,folder,original!,prior,evidence,deadline.Token,stress?75:2);
             else
                 await GmBridgeConsumerScenarioDriver.VerifyHeldReadySuccessAsync(files,status,session,folder,folder,original!,evidence,
-                    deadline.Token,overlapMainRecord:true,shippedClient:Path.Combine(folder,"ship/BookOfEternityClient"));
+                    deadline.Token,overlapMainRecord:true,shippedClient:Path.Combine(folder,"ship/BookOfEternityClient"),recordHoldSeconds:stress?75:13);
             var after=await GmWorkerRunLedger.ObserveAsync(target,deadline.Token);
             if(after.Kind!=WorkerRunObservationKind.Quiescent||after.Entries.Count!=0||after.Sequence!=prior.Sequence||after.EpochHighWater!=prior.EpochHighWater)
                 throw new IOException("Original worker ledger changed during Ready/append.");

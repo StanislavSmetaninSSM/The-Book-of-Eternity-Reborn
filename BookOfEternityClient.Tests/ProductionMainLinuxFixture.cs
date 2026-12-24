@@ -16,7 +16,8 @@ internal static class ProductionMainLinuxFixture
         var repo=TestRepoPaths.RepoRoot;var folder=Path.Combine(repo,"TestResults/production-main",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
         var daemonStopControl=mode is "production-main-daemon-stop" or "production-main-daemon-coordinated-stop";
         var reusableRelay=mode.StartsWith("production-main-relay-",StringComparison.Ordinal);
-        var workerReadyControl=mode is "production-main-ready-worker-ledger-overlap" or "production-main-ready-worker-ledger-cancel";
+        var workerReadyStress=mode is "production-main-ready-worker-ledger-stress-overlap" or "production-main-ready-worker-ledger-stress-cancel";
+        var workerReadyControl=workerReadyStress||mode is "production-main-ready-worker-ledger-overlap" or "production-main-ready-worker-ledger-cancel";
         if(reusableRelay||workerReadyControl) {
             var own=Path.Combine("/tmp",(workerReadyControl?"ready-ledger-":"reusable-relay-")+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(own);
             File.WriteAllText(Path.Combine(folder,"controlled-root.json"),JsonSerializer.Serialize(new{Root=own,OwnFixtureOnly=true}));folder=own;
@@ -39,7 +40,7 @@ internal static class ProductionMainLinuxFixture
         var compiler=(Environment.GetEnvironmentVariable("PATH")??"").Split(Path.PathSeparator).Select(d=>Path.Combine(d,"cc")).First(File.Exists);
         await Prepare(compiler,["--version"],"fixture-compiler-version");
         var fixtureCompileArgs=new[]{"-std=c11","-O2","-g","-Wall","-Wextra","-Werror"}
-            .Concat(workerReadyControl?new[]{"-DBOE_NEUTRAL_LIFETIME_SECONDS=90"}:daemonStopControl?new[]{"-DBOE_NEUTRAL_LIFETIME_SECONDS=65"}:Array.Empty<string>())
+            .Concat(workerReadyStress?new[]{"-DBOE_NEUTRAL_LIFETIME_SECONDS=270"}:workerReadyControl?new[]{"-DBOE_NEUTRAL_LIFETIME_SECONDS=90"}:daemonStopControl?new[]{"-DBOE_NEUTRAL_LIFETIME_SECONDS=65"}:Array.Empty<string>())
             .Concat(new[]{source,"-o",fixture}).ToArray();
         await Prepare(compiler,fixtureCompileArgs,"fixture-build");
         foreach(var name in new[]{"BookOfEternityClient","BookOfEternityGMBridge"}.Concat(mode.StartsWith("production-main-",StringComparison.Ordinal)?new[]{"BookOfEternityClient.TestSupport"}:Array.Empty<string>()))
@@ -160,8 +161,8 @@ internal static class ProductionMainLinuxFixture
         // --live-turn selects only the native guardian budget range here. These
         // two idle controls execute zero game turns and provide no GM qualification.
         if(daemonStopControl||workerReadyControl)start.ArgumentList.Add("--live-turn");
-        foreach(var a in new[]{Path.Combine(folder,"guardian.json"),workerReadyControl?"100000":daemonStopControl?"70000":"30000"}.Concat(scenarioArgs))start.ArgumentList.Add(a);
-        using var guardian=Process.Start(start)!;await LinuxFallbackSupervisorTests.NativeRun.ObserveBuild(guardian,TimeSpan.FromSeconds(workerReadyControl?105:daemonStopControl?75:35),Path.Combine(folder,"guardian.log"));
+        foreach(var a in new[]{Path.Combine(folder,"guardian.json"),workerReadyStress?"270000":workerReadyControl?"100000":daemonStopControl?"70000":"30000"}.Concat(scenarioArgs))start.ArgumentList.Add(a);
+        using var guardian=Process.Start(start)!;await LinuxFallbackSupervisorTests.NativeRun.ObserveBuild(guardian,TimeSpan.FromSeconds(workerReadyStress?275:workerReadyControl?105:daemonStopControl?75:35),Path.Combine(folder,"guardian.log"));
         using var report=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder,"guardian.json")));
         Assert.True(report.RootElement.GetProperty("echild").GetBoolean());Assert.Equal(0,report.RootElement.GetProperty("emergencySignals").GetInt32());Assert.Equal(0,report.RootElement.GetProperty("failures").GetInt32());Assert.False(report.RootElement.GetProperty("deadline").GetBoolean());
         using var result=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder,"scenario.json")));

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-production-ready-worker-ledger-prolonged-contention",
+      "reason": "Extend the actual production original Ready overlap and explicit cancellation cases to a hold exceeding the 60-second maximum retry step.",
+      "contracts": [
+        "Actual same Main record held 75s (positive) or 75s after explicit cancellation, sustained original progress, exact retained owner, single application/close or no body, original worker ledger unchanged and scoped stop."
+      ]
+    },
+    {
+      "category": "gm-production-ready-worker-ledger-overlap",
+      "reason": "Original positive short overlap unchanged.",
+      "contracts": [
+        "Same original real busy constructor, one exact append/close and original stop."
+      ]
+    },
+    {
+      "category": "gm-production-ready-worker-ledger-cancel",
+      "reason": "Original short explicit cancellation control unchanged.",
+      "contracts": [
+        "Same original cancellation, no body, ledger and scoped stop."
+      ]
+    }
+  ]
+}

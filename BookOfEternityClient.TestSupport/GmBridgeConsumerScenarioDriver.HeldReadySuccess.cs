@@ -11,7 +11,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
     // genuine append. Retain physical holder until observed wait exceeds the
     // former quiet/constructor budgets. No private timeout override.
     internal static async Task VerifyHeldReadySuccessAsync(FileSystemManager files,string status,string session,string repo,string output,
-        GmSessionRunRecord original,Dictionary<string,object?> evidence,CancellationToken token,bool overlapMainRecord=false,string? shippedClient=null)
+        GmSessionRunRecord original,Dictionary<string,object?> evidence,CancellationToken token,bool overlapMainRecord=false,string? shippedClient=null,int recordHoldSeconds=13)
     {
         const string marker="game_state/control/ready_wait_probe.txt";
         var markerPath=files.ResolvePath(marker);
@@ -45,6 +45,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
             await Task.WhenAny(actualWait.Task,exited,errors).WaitAsync(token);
             if(!actualWait.Task.IsCompletedSuccessfully)throw new IOException("Real helper wait progress missing.");
             var timer=Stopwatch.StartNew();
+            DateTimeOffset? stressHoldStart=null,stressHoldEnd=null;
             if(overlapMainRecord)
             {
                 // Begin from witnessed original Active wait, not a pre-send
@@ -63,12 +64,14 @@ internal static partial class GmBridgeConsumerScenarioDriver
                     if(!sharing)throw new IOException("Physical overlap of original Main record not established.");
                     evidence["OverlappingMainRecordHeld"]=true;
                     var recordTimer=Stopwatch.StartNew();
+                    stressHoldStart=DateTimeOffset.UtcNow;
                     await Task.Delay(TimeSpan.FromSeconds(2),token);
                     release.TrySetResult();
-                    await Task.Delay(TimeSpan.FromSeconds(11),token);
+                    await Task.Delay(TimeSpan.FromSeconds(recordHoldSeconds-2),token);
                     recordHolder.Position=0;var retained=new byte[recordBytes.Length];recordHolder.ReadExactly(retained);
                     if(recordHolder.ReadByte()!=-1||!retained.SequenceEqual(recordBytes))
                         throw new IOException("Overlapping exact Main record changed.");
+                    stressHoldEnd=DateTimeOffset.UtcNow;
                     evidence["MainRecordOverlapSeconds"]=recordTimer.Elapsed.TotalSeconds;
                     evidence["OriginalHelperExitedWhileRecordHeld"]=child.HasExited;
                     evidence["OriginalBodyPublishedWhileRecordHeld"]=File.Exists(markerPath);
@@ -100,6 +103,19 @@ internal static partial class GmBridgeConsumerScenarioDriver
             evidence["OriginalReadyBodyFileExists"]=File.Exists(markerPath);
             if(child.ExitCode!=0)throw new IOException("Production helper failed after release.");
             if(waits<2)throw new IOException("Original healthy progress did not renew quiet budget.");
+            if(recordHoldSeconds>13)
+            {
+                // The new heavy test must prove continued progress over the
+                // actual long same-record hold, not merely an elapsed delay.
+                var progress=events.Where(e=>e.GetProperty("stage").GetString()=="current-generation-wait")
+                    .Select(e=>e.GetProperty("observedAtUtc").GetDateTimeOffset())
+                    .Where(t=>t>=stressHoldStart!.Value&&t<=stressHoldEnd!.Value).Order().ToArray();
+                var span=progress.Length>1?(progress[^1]-progress[0]).TotalSeconds:0;
+                evidence["StressProgressCount"]=progress.Length;
+                evidence["StressProgressSpanSeconds"]=span;
+                if((double)evidence["MainRecordOverlapSeconds"]!<recordHoldSeconds-0.5 || span<recordHoldSeconds-10)
+                    throw new IOException("Long actual busy interval or continuous original progress not proved.");
+            }
             if(shippedClient!=null&&
                 (Equals(evidence["OriginalHelperExitedWhileRecordHeld"],true)||Equals(evidence["OriginalBodyPublishedWhileRecordHeld"],true)))
                 throw new IOException("Original pre-Ready helper exited or published while Main record remained busy.");
