@@ -152,6 +152,106 @@ public sealed class GmOriginalCommandSharingProgressTests
         finally{root.Delete(true);}
     }
 
+    [Theory]
+    [InlineData("init-canonical")]
+    [InlineData("init-config")]
+    [InlineData("init-generation")]
+    [InlineData("read-target")]
+    [InlineData("write-target")]
+    public async Task DedicatedHelperOriginalAdmissionAndCommandWaitBeyondQuietBudget(string phase)
+    {
+        if(!OperatingSystem.IsLinux()&&!OperatingSystem.IsWindows())return;
+        var root=Directory.CreateTempSubdirectory("boe-dedicated-sharing-");
+        try
+        {
+            var files=new FileSystemManager(root.FullName,NullLogger<FileSystemManager>.Instance);files.EnsureDirectoryStructure();
+            string generation;
+            const string target="output/dedicated-sharing.json";
+            var original=Encoding.UTF8.GetBytes("{\"value\":\"original\"}");
+            await using(var initial=await files.AcquireCanonicalWriteLeaseAsync())
+            {
+                files.BootstrapLocalStorage(initial,null,JsonSerializer.SerializeToUtf8Bytes(new BookOfEternityClient.Configuration.GameSettings()));
+                generation=files.GetOrCreateSessionGeneration(initial);
+                await files.WriteFileAtomicBytesAsync(initial,target,original);
+            }
+            var config=File.ReadAllBytes(files.ResolvePath("config.json"));
+            var ready=Path.Combine(root.FullName,"ready.marker");
+            var marker=Path.Combine(root.FullName,"held.marker");
+            var script=Path.Combine(root.FullName,"command.ps1");
+            await File.WriteAllTextAsync(script,"""
+                param([string]$Helper,[string]$Session,[string]$Ready,[string]$Marker,[string]$Phase)
+                $ErrorActionPreference='Stop'
+                . $Helper
+                $script:count=0
+                function Await-Holder {
+                    [IO.File]::WriteAllText($Ready,'ready')
+                    $w=[Diagnostics.Stopwatch]::StartNew()
+                    while(!(Test-Path -LiteralPath $Marker)){
+                        if($w.Elapsed.TotalSeconds -ge 25){throw 'holder not reached'}
+                        Start-Sleep -Milliseconds 30
+                    }
+                }
+                if($Phase.StartsWith('init-')){Await-Holder}
+                Initialize-BoeGmTurnHelper $Session
+                $mode=if($Phase -ceq 'write-target'){'write'}else{'read'}
+                Invoke-BoeHelperScope -Mode $mode -Body {
+                    $script:count++
+                    if($Phase -ceq 'read-target'){Await-Holder}
+                    $value=Read-BoeJson 'output/dedicated-sharing.json'
+                    if($value.value -cne 'original'){throw 'Original dedicated read changed'}
+                    if($Phase -ceq 'write-target'){
+                        Await-Holder
+                        Write-BoeJson 'output/dedicated-sharing.json' ([ordered]@{value='changed'})
+                    }
+                } | Out-Null
+                @{bodyCount=$script:count;generation=$script:BoeHelperGeneration;failed=($null -ne $script:BoeHelperFailure)}|ConvertTo-Json -Compress
+                """);
+            var helper=Path.Combine(AppContext.BaseDirectory,"Launcher","GM_Turn_Helper.ps1");
+            using var process=Start(OperatingSystem.IsWindows()?"pwsh.exe":"pwsh","-NoProfile","-File",script,helper,files.GameSessionPath,ready,marker,phase);
+            var stdout=process.StandardOutput.ReadToEndAsync();var stderr=process.StandardError.ReadToEndAsync();
+            try
+            {
+                await WaitMarker(ready,process);
+                var heldPath=phase=="init-canonical"?files.CanonicalWriteLockPath:
+                    phase=="init-config"?files.ResolvePath("config.json"):
+                    phase=="init-generation"?files.SessionGenerationPath:files.ResolvePath(target);
+                using(var holder=new FileStream(heldPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+                {
+                    ProveSharing(heldPath);
+                    await File.WriteAllTextAsync(marker,"held");
+                    await Task.Delay(TimeSpan.FromSeconds(13));
+                    Assert.False(process.HasExited,"Original dedicated operation quit while holder was active.");
+                    if(phase.StartsWith("init-",StringComparison.Ordinal))Assert.Equal(original,File.ReadAllBytes(files.ResolvePath(target)));
+                    else
+                    {
+                        holder.Position=0;var during=new byte[original.Length];holder.ReadExactly(during);
+                        Assert.Equal(original,during);Assert.Equal(-1,holder.ReadByte());
+                    }
+                }
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+                Assert.True(process.ExitCode==0,await stderr);
+                using var receipt=JsonDocument.Parse((await stdout).Trim());
+                Assert.Equal(1,receipt.RootElement.GetProperty("bodyCount").GetInt32());
+                Assert.Equal(generation,receipt.RootElement.GetProperty("generation").GetString());
+                Assert.False(receipt.RootElement.GetProperty("failed").GetBoolean());
+                if(phase=="write-target")
+                {
+                    using var written=JsonDocument.Parse(File.ReadAllBytes(files.ResolvePath(target)));
+                    Assert.Equal("changed",written.RootElement.GetProperty("value").GetString());
+                }
+                else Assert.Equal(original,File.ReadAllBytes(files.ResolvePath(target)));
+                Assert.Equal(config,File.ReadAllBytes(files.ResolvePath("config.json")));
+            }
+            finally
+            {
+                if(!process.HasExited){try{await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12));}
+                    catch(TimeoutException){process.Kill(entireProcessTree:true);await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));}}
+                await Task.WhenAll(stdout,stderr).WaitAsync(TimeSpan.FromSeconds(5));
+            }
+        }
+        finally{root.Delete(true);}
+    }
+
     [Fact]
     public async Task OriginalCallerEofStopsHeldCommandWithoutApplyingIt()
     {

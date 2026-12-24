@@ -265,3 +265,49 @@ journal target sharing 5/5, original command sharing 11/11. All selected
 cases completed, no duplicates or timeout, owned-tree cleanup complete.
 This qualifies the bounded cases, not all access routes or a successful
 fresh live turn, which must be checked separately.
+
+### Dedicated GM helper original wait, 2026-12-24
+
+Live 145 MiB FIFO turn at 642f7165 reached actual dispatch 14.015s after
+the original request (previous phase never dispatched). A newly authored
+response was published once but the original initialized helper lost its
+reply during admission, so execution failed and no turn was accepted.
+No replay; native guardian ECHILD with zero emergency signals, logical
+shutdown not qualified. Three actual PowerShell controls reproduced
+admission failure for the independently held canonical lock/config and
+a read-target command timeout after the original 10-second quiet interval.
+
+The dedicated role now negotiates the same original wait frames and
+common acquisition observer rather than inventing another retry policy.
+Pre-admission generation observation is shared with cold Load and remains
+unadmitted; the exact selected generation is bound/revalidated. Init
+and commands use original pending-input ownership and exact sequence
+progress; EOF or pipelining is not sharing. The held helper lease carries
+only the current request's observer, and close uses the existing original
+read-only finalization wait, without repeating any command or grant.
+Physical retry intervals and typed rollback/uncertainty rules stay
+unchanged. No new provider, authority or cached DATA.
+
+Fresh Linux real dedicated Init-generation, Init-canonical, Init-config,
+read-target and write-target checks passed 5/5 with independent 13s holds,
+one original body, exact generation and expected bytes. Existing native
+current-role regression uncovered two fixture-only limits: its neutral
+terminal expired before the third original running-owner helper (actual
+server OriginalRootExitRefusal), and 12s was insufficient to join eight
+or more case-baseline helper processes. Extended only those fixture
+lifetime/aggregate budgets, retaining all assertions. They passed on
+repeat. The new genuine remote-owner held admission completed with
+original owner retired, unchanged bytes during the hold and actual
+publication only after release. Its first scenario succeeded but the
+test's strict >=13s clock assertion missed by 2.2ms. The fixture now
+enforces the monotonic hold; the exact test passed on repeat. Native
+guardian exit0/ECHILD/no emergency for the successful held scenario.
+
+Regression: 17/18 current-role cases passed in the final complete selection;
+the eighteenth genuine held-owner scenario passed in its targeted
+monotonic-fixture recheck (13.0028825s, same production bytes). Nine
+admission-causal cases, one separate role/close neighbor, five dedicated
+sharing cases and eleven original participating-command cases all passed
+their official selections, no duplicates/timeouts and owned-tree cleanup.
+This is 44 distinct successful cases; the earlier failed executions and
+fixture limitations remain documented. Fresh live acceptance is pending.

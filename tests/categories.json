@@ -186,6 +186,34 @@
       ]
     },
     {
+      "id": "gm-dedicated-helper-sharing-progress",
+      "responsibility": "#1593 actual dedicated PowerShell helper Init and same-command read/write wait for independent generation, canonical lock, config and target sharing beyond the transport quiet interval; exact generation and bytes, no replay.",
+      "excludes": "No full live relay, remote-owner contention or Windows native qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Launcher/gm_turn_helper_transport.ps1",
+        "BookOfEternityClient/Services/GmRuntime/GmTurnHelperControl.cs",
+        "BookOfEternityClient/Core/SessionOperationContext.cs",
+        "BookOfEternityClient/Core/FileSystemManager.GenerationSnapshot.cs",
+        "BookOfEternityClient.Tests/GmOriginalCommandSharingProgressTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOriginalCommandSharingProgressTests.DedicatedHelperOriginalAdmissionAndCommandWaitBeyondQuietBudget"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-original-command-sharing-progress",
       "responsibility": "#1593 exact original participating ordinary command, daemon snapshot or explicit finalization waits for actual target, canonical lock or exact stopped record after Ready beyond the PowerShell 10-second quiet interval; EOF and record replacement do not repeat publication.",
       "excludes": "No generic idle keepalive, worker/browser authority widening, all daemon exchange qualification, new authority, replay, or Windows native qualification.",
@@ -50992,7 +51020,7 @@
     },
     {
       "id": "portable-gm-helper-current-linux",
-      "responsibility": "F13 exact17 current-role controls (nested-default separately owned): bounded chunks/large UTF8, actual wait cancellation and original closing fence, partial transfer close, publication outcomes, role/path/baseline/parse semantics; owned processes and original-main retirement.",
+      "responsibility": "F13 18 current-role controls (nested-default separately owned): bounded chunks/large UTF8, actual wait cancellation and held original remote-owner admission, original closing fence, partial transfer close, publication outcomes, role/path/baseline/parse semantics; owned processes and original-main retirement.",
       "excludes": "No full helper/daemon cohort, provider, live GM or native Windows/PowerShell5.1. SIGINT proves the owned Linux helper role, not PowerShell keyboard interruption.",
       "changeHints": [
         "BookOfEternityClient/Launcher/GM_Turn_Helper.ps1",

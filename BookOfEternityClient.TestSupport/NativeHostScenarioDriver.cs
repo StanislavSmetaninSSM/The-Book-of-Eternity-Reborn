@@ -74,7 +74,7 @@ internal static class NativeHostScenarioDriver
         if(args.Length==3 && args[0]=="daemon-storage-bootstrap")return await GmDaemonStorageScenario.RunChildAsync(args[1],args[2]);
         if(args.Length==3 && args[0]=="terminal-main-helper-contract")return await GmHelperContractScenario.RunDriverAsync(args[2]);
         if(args.Length==5 && args[0]=="helper-current-bootstrap")return await GmHelperCurrentScenario.RunChildAsync(args[1],args[2],args[3],args[4]);
-        if(args.Length==3 && args[0].StartsWith("terminal-main-helper-current-",StringComparison.Ordinal) && args[0] is not ("terminal-main-helper-current-running-owner" or "terminal-main-helper-current-admission-cancel"))return await GmHelperCurrentScenario.RunAsync(args[0]["terminal-main-helper-current-".Length..],args[2]);
+        if(args.Length==3 && args[0].StartsWith("terminal-main-helper-current-",StringComparison.Ordinal) && args[0] is not ("terminal-main-helper-current-running-owner" or "terminal-main-helper-current-running-owner-held" or "terminal-main-helper-current-admission-cancel"))return await GmHelperCurrentScenario.RunAsync(args[0]["terminal-main-helper-current-".Length..],args[2]);
         if(args.Length==4 && args[0]=="helper-storage-bootstrap")return await GmTurnHelperStorageScenario.RunHelperChildAsync(args[1],args[2],args[3]);
         if(args.Length==3 && args[0].StartsWith("terminal-main-helper-storage-",StringComparison.Ordinal))return await GmTurnHelperStorageScenario.RunAsync(args[0],args[2]);
         if(args.Length==3 && args[0].StartsWith("control-outcome-bootstrap-",StringComparison.Ordinal))return await ParticipatingControlOutcomeScenario.RunChildAsync(args[0]["control-outcome-bootstrap-".Length..],args[1],args[2]);

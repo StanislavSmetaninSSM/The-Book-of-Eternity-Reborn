@@ -189,6 +189,7 @@ internal static class MainRunFenceScenarioDriver
                 try {
                     var currentMode=mode["terminal-main-helper-current-".Length..];
                     if(currentMode=="admission-cancel")await GmHelperCurrentScenario.CancelAdmissionAsync(files,owner,folder,result);
+                    else if(currentMode=="running-owner-held")await GmHelperCurrentScenario.ExerciseHeldOriginalAdmissionAsync(files,owner,folder,result);
                     else await GmHelperCurrentScenario.ExerciseAsync(currentMode,files,folder,result);
                 }finally {await control.CancelAsync();await server;}
                 await Call("StopShellAsync");

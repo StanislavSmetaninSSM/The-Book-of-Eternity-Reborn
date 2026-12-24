@@ -29,9 +29,11 @@ public partial class FileSystemManager
 
     private sealed class ColdLoadGenerationOpenBusy(IOException inner) : IOException("Original generation record is busy.",inner);
 
-    // Cold Load only: no scope/IPC/admission is retained while this observation
-    // waits. Later Load validation still checks the generation under its lease.
-    internal async Task<(string? Generation,bool Waited)> ReadColdLoadGenerationExpectationAsync(CancellationToken token)
+    // An unadmitted cold Load or dedicated Init seed. No scope/IPC/admission
+    // is retained while observing it; later validation still checks the exact
+    // generation under the original acquired lease.
+    internal async Task<(string? Generation,bool Waited)> ReadColdLoadGenerationExpectationAsync(CancellationToken token,
+        Func<Task>? onOriginalSharing=null)
     {
         var waited=false;
         var contention=new OrdinaryContentionWait();
@@ -51,7 +53,8 @@ public partial class FileSystemManager
             catch(ColdLoadGenerationOpenBusy)
             {
                 waited=true;
-                await contention.WaitAsync(token);
+                if(onOriginalSharing!=null)await onOriginalSharing();
+                await contention.WaitAsync(token,onOriginalSharing);
             }
         }
     }

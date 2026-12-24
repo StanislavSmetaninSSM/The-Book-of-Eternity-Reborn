@@ -184,13 +184,54 @@ internal static class GmHelperCurrentScenario
     [DllImport("libc",EntryPoint="pidfd_send_signal",SetLastError=true)]
     private static extern int Signal(SafeFileHandle identity,int signal,IntPtr info,uint flags);
 
+    internal static async Task ExerciseHeldOriginalAdmissionAsync(FileSystemManager files,GmSessionRunCoordinator owner,
+        string folder,Dictionary<string,object?> evidence)
+    {
+        var acquired=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holder=owner.RunOperationAsync(async()=>{
+            await using var lease=await files.AcquireCanonicalWriteLeaseAsync();
+            acquired.SetResult();await release.Task;return 0;
+        });
+        Task? exercise=null;
+        try
+        {
+            await acquired.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var before=File.ReadAllBytes(files.ResolvePath(Target));
+            exercise=ExerciseAsync("running-owner",files,folder,evidence);
+            var hold=Stopwatch.StartNew();
+            // Task.Delay can complete a few milliseconds before the
+            // requested monotonic boundary. Retain the actual >=13s hold.
+            while(hold.Elapsed<TimeSpan.FromSeconds(13))
+                await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(1,(TimeSpan.FromSeconds(13)-hold.Elapsed).TotalMilliseconds)));
+            Require(!exercise.IsCompleted&&!holder.IsCompleted,"Original dedicated admission ended during the independent hold.");
+            Require(before.SequenceEqual(File.ReadAllBytes(files.ResolvePath(Target))),"Original target changed before admission.");
+            evidence["ActualCanonicalContention"]=true;
+            evidence["HeldOriginalCanonicalSeconds"]=hold.Elapsed.TotalSeconds;
+            release.SetResult();
+            await holder;
+            await exercise;
+            Require(!before.SequenceEqual(File.ReadAllBytes(files.ResolvePath(Target))),"Original helper did not publish after release.");
+        }
+        finally
+        {
+            release.TrySetResult();
+            await holder;
+            if(exercise!=null)await exercise;
+        }
+    }
+
     internal static async Task ExerciseAsync(string mode,FileSystemManager files,string folder,Dictionary<string,object?> evidence)
     {
         var start=new ProcessStartInfo("pwsh"){UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true};
         foreach(var argument in new[]{"-NoProfile","-NonInteractive","-File",Path.Combine(TestRepoPaths.RepoRoot,"tests/fixtures/GmTurnHelper/current.ps1"),
             "-RepoRoot",TestRepoPaths.RepoRoot,"-SessionPath",files.GameSessionPath,"-Scenario",mode,"-Folder",folder,"-TestSupport",typeof(GmHelperCurrentScenario).Assembly.Location})start.ArgumentList.Add(argument);
         using var process=Process.Start(start)!;var stdout=process.StandardOutput.ReadToEndAsync();var stderr=process.StandardError.ReadToEndAsync();
-        try {await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12));}
+        // Case-baselines joins 8+ short helper lifetimes. Running-owner
+        // also supports an independent 13s actual canonical holder. Give
+        // those aggregate fixtures room; no production deadline changes.
+        var fixtureSeconds=mode=="running-owner"?35:mode=="case-baselines"?25:12;
+        try {await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(fixtureSeconds));}
         finally
         {
             if(!process.HasExited){evidence["ForcedPowerShellTermination"]=true;process.Kill();await process.WaitForExitAsync();}
