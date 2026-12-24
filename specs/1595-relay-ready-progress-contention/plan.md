@@ -379,3 +379,68 @@ turns will cold Load the genuine M6 turn5 final archive, proceed in the
 same world with new requests and one physical Main hold, then normal
 shutdown/exact final restore. This is post-fix acceptance distinct from
 the pre-fix M6/M7 baseline controls.
+
+## Post-fix neighboring and live continuation, 2026-12-24
+
+The six-category neighbor selection planned 19 cases on the exact GREEN
+production source. First official run: 6 PASS, 1 FAIL, 12 UNRUN. The
+legacy held-Ready `coldPrepared: false` scenario expired/refused before
+proved post-release acquisition and was inconclusive; the native fixture
+required emergency cleanup. It deliberately uses LegacyReadiness (no
+negotiated observer, no known workers), so this is not evidence that the
+new gate caused a production failure. The original failure and cleanup
+are retained in local evidence. Bounded separate rerun of the unfinished
+categories passed 14/14, including both legacy held-Ready cases, 11
+original-command sharing/progress/EOF/abort checks and one active original
+Main record check: 268.023s, no duplicates/skips/timeouts, complete runner
+cleanup. Together the distinct neighbor cases are 19/19 PASS across
+these two runs; this is not an uninterrupted all-green first run.
+The separately executed production ledger causal GREEN and explicit
+cancellation negative each remain 1/1 PASS.
+
+M8 real console continuation on Linux native-lineage/FIFO, using the
+fresh built client SHA256
+`12c31045eab18021bf01cdf6a6114001ab0d58d177cf25611edba4c0568e219f`
+and an exact 479-file runtime, eight-file relay package: cold menu Load
+of the genuine M6 turn5 archive (SHA256
+`e2236b531d225e8392e5a3b85d347defa288bdbe806bd7193e7f3a107b534c57`)
+restored story and journal exactly, then a new original Main/terminal
+RunId `56ae8efb04114c1da3822efb0486a348` and input binding
+`05503b8812c5427fa51ac65e6de9f38e` stayed the same through **two
+genuine accepted gameplay turns 6 and 7** in world
+`df6fc2cf-e674-43dd-ab98-e37401a31eec`, using two actual separately
+authored Russian GM responses and no provider API dispatch. Exact
+request IDs `b1d949f5488d48c7a98751f75cf6fe91` and
+`0b0aa13e499e465c8721067d3ae751e8`; both original fresh prompt
+submissions, bound relay executions each exited 0 with I/O drained.
+Before the second action, the actual Main record was held on the same
+inode for 9.001608s. Both actions were accepted exactly once and control
+returned after each. No ready override, manual repair, new logical
+owner, duplicate execution or access refusal. Actual request progression
+ordinals 5→6→7 for Chaos Sea, guardian projects and resident agency.
+The scene remained an informational conversation without invented
+mechanics or movement; this is contention/lifecycle qualification,
+not all materialization behavior.
+
+Separate archive inspection verified exact prior byte prefixes of story
+5→6→7 (5384→6409→7589 bytes), exactly one new story row and one new
+unique journal entry per turn with old entries unchanged. Final story
+SHA256 `b140833c2a1aa2eb35f2761d0517d307cee8313b2d660cd6ec4d2a9d8da51a0f`;
+final journal `39e185fc0185f98f29c1604d82849ea8457198b9f95708e6d9630fe5a63cb2d7`.
+Normal warm stop: one original stop attempt, actual Stopped record
+same identity, OwnedScopeEmpty; client/bridge/daemon all exit 0, EOF
+and terminal modes restored. Daemon settled with two turns, zero errors;
+native guardian driver0 ECHILD, zero emergencies/failures/deadline. Total
+598.726s. Final separate cold menu Load of the sole actual turn7 autosave
+SHA256 `36c28b7eb2909746f7b242542ec400fce4109ab223b630ab6e9e54f62df53043`
+restored exact same soul/realm, story and journal; current player prompt
+observed, no new action or pending request; archive/story/journal unchanged
+after controlled fixture stop (SIGTERM 143 **not** normal client exit).
+Its guardian driver0 ECHILD, no emergencies/failures/deadline.
+
+M6/M7 baseline and M8 requalification therefore establish the requested
+multi-turn real Linux play and specific contention paths, including the
+causal durable-ledger failure and explicit cancellation negative. They do
+not prove every possible race, native Windows, the historical M5 exact
+cut, unrelated browser 1 GiB performance or entire living-world feature.
+No hosted CI, merge, issue closure or raw diagnostic publication.
