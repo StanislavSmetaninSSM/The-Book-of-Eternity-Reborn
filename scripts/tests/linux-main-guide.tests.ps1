@@ -14,6 +14,8 @@ function Test-Case([string]$Name, [scriptblock]$Action) {
     catch { $script:failed++; Write-Host "FAIL $Name`: $($_.Exception.Message)" }
 }
 try {
+    # Use the actual shared ordinary read policy without running the launcher entrypoint.
+    . (Join-Path $root 'BookOfEternityClient/Launcher/gm_main_operation.ps1')
     # Execute the actual data-only launcher functions, never its entrypoint.
     $tokens = $null; $parseErrors = $null
     $ast = [Management.Automation.Language.Parser]::ParseFile(

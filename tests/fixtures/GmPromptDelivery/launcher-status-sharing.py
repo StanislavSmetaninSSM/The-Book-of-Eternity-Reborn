@@ -11,7 +11,7 @@ REPO = Path(__file__).resolve().parents[3]
 HOLDER = """
 import fcntl,json,os,sys
 with open(sys.argv[1], 'w+') as stream:
-    json.dump({'helperPid': os.getpid(), 'ready': True}, stream)
+    json.dump({'helperPid': os.getpid(), 'ready': True, 'GmBridgeEnabled': False}, stream)
     stream.flush()
     fcntl.flock(stream, fcntl.LOCK_EX)
     print('held', flush=True)
@@ -23,16 +23,29 @@ with open(sys.argv[1], 'w+') as stream:
 READER = r"""
 param([string]$Launcher,[string]$Session,[string]$Mode)
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path -Parent $Launcher) 'gm_main_operation.ps1')
 $tokens=$null; $errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile($Launcher,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw 'Launcher source did not parse.'}
-$names=@('Get-BridgeStatusPath','Read-BridgeStatusText','Read-BridgeStatus','Test-BridgeHelperAlive','Invoke-BridgeRequest','Invoke-BridgePromptDeliveryCore','Get-BridgePromptContentHash','Invoke-BridgeShutdown','New-BridgeShutdownResult')
+$names=@('Read-GameConfig','Get-BridgeStatusPath','Read-BridgeStatusText','Read-BridgeStatus','Test-BridgeHelperAlive','Invoke-BridgeRequest','Invoke-BridgePromptDeliveryCore','Get-BridgePromptContentHash','Invoke-BridgeShutdown','New-BridgeShutdownResult')
 foreach($f in $ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst]},$true)){
     if($f.Name -in $names){. ([scriptblock]::Create($f.Extent.Text))}
 }
 function Get-ClientRoot { throw 'fixture-before-transport' }
+function New-DefaultGmWorkerBridgeProfiles { @() }
+function Convert-RetiredCodexLaunchDefaults { param($Config) $Config }
+if($Mode -eq 'schedule'){
+    function Start-Sleep {
+        param([int]$Milliseconds)
+        [Console]::WriteLine("wait=$Milliseconds")
+        Microsoft.PowerShell.Utility\Start-Sleep -Milliseconds $Milliseconds
+    }
+}
 [Console]::WriteLine('reader-entered')
-if($Mode -eq 'lookup'){
+if($Mode -eq 'config'){
+    $result=Read-GameConfig $Session
+    @{enabled=$result.GmBridgeEnabled} | ConvertTo-Json -Compress
+} elseif($Mode -in @('lookup','schedule')){
     $result=Read-BridgeStatus $Session
     @{statusPresent=$null -ne $result; helperPid=$result.helperPid} | ConvertTo-Json -Compress
 } elseif($Mode -eq 'dispatch') {
@@ -56,7 +69,7 @@ if($Mode -eq 'lookup'){
 
 def hold_and_probe(root, mode):
     session = root / mode / 'game_session'
-    status = session / 'game_state/control/gm_bridge_status.json'
+    status = session / ('config.json' if mode == 'config' else 'game_state/control/gm_bridge_status.json')
     status.parent.mkdir(parents=True)
     holder = subprocess.Popen([sys.executable, '-B', '-c', HOLDER, str(status)],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -91,16 +104,22 @@ def hold_and_probe(root, mode):
             assert holder.poll() is None
             print('dispatch: proved busy before any IPC; original identity is retained for source recheck')
             return
+        if mode == 'schedule':
+            assert reader.stdout.readline().strip() == 'wait=1000', 'First exact busy wait must be one second'
+            assert reader.stdout.readline().strip() == 'wait=2000', 'Second exact busy wait must be two seconds'
+            assert reader.stdout.readline().strip() == 'wait=4000', 'Third exact busy wait must be four seconds'
         time.sleep(.35)
         assert reader.poll() is None, 'Launcher returned while its original status file was still held'
         holder.stdin.write('release\n')
         holder.stdin.flush()
         assert holder.stdout.readline().strip() == 'released'
-        result, error = reader.communicate(timeout=5)
+        result, error = reader.communicate(timeout=8)
         assert reader.returncode == 0, error
         result = json.loads(result)
-        if mode == 'lookup':
+        if mode in ('lookup', 'schedule'):
             assert result == {'statusPresent': True, 'helperPid': holder.pid}, result
+        elif mode == 'config':
+            assert result == {'enabled': False}, result
         else:
             assert result == {'error': 'fixture-before-transport'}, result
         holder.communicate('done\n', timeout=3)
@@ -122,5 +141,5 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='boe-1593-launcher-status-') as temporary:
         root = Path(temporary)
         (root / 'probe.ps1').write_text(READER, encoding='utf-8')
-        for mode in ('lookup', 'request', 'dispatch', 'unbound', 'shutdown'):
+        for mode in (sys.argv[1:] or ('schedule', 'config', 'lookup', 'request', 'dispatch', 'unbound', 'shutdown')):
             hold_and_probe(root, mode)

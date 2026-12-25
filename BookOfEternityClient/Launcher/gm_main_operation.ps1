@@ -2,6 +2,40 @@
 # no canonical file handles. The original C# operation is the sole writer.
 $global:BoeMainOperationCodeRoot = Split-Path $PSScriptRoot -Parent
 
+# Shared read-only acquisition for PowerShell callers. Match the C#/Python
+# OrdinaryContentionWait policy; the old desktop shell cannot load .NET 8.
+# Only the actual constructor may classify sharing. No read body, command,
+# owner admission, or publication is replayed here. Missing remains distinct.
+function Open-GmOrdinaryReadFile {
+    param([string]$Path,[IO.FileShare]$Sharing,[switch]$DeferSharing)
+    $delay=1000
+    while ($true) {
+        try {
+            return [IO.File]::Open($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,$Sharing)
+        }
+        catch {
+            $failure=$_.Exception
+            if ($failure -is [Management.Automation.MethodInvocationException]) { $failure=$failure.InnerException }
+            if ($failure -is [IO.FileNotFoundException] -or $failure -is [IO.DirectoryNotFoundException]) { return $null }
+            $busy=$false
+            if ($failure -is [IO.IOException]) {
+                if ($PSVersionTable.PSEdition -eq 'Core' -and $IsLinux) { $busy=$failure.HResult -eq 11 }
+                elseif ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { $busy=($failure.HResult -band 0xffff) -in @(32,33) }
+            }
+            if (-not $busy) { throw }
+            if ($DeferSharing) {
+                $deferred=[IO.IOException]::new('Original ordinary read is busy before opening a file.', $failure)
+                $deferred.Data['BoeOrdinaryReadSharingBeforeOpen']=$true
+                throw $deferred
+            }
+        }
+        # Do not charge the later IPC response budget. Start-Sleep is
+        # interruptible; each invocation owns one independent schedule.
+        Start-Sleep -Milliseconds $delay
+        $delay=[Math]::Min(60000,$delay*2)
+    }
+}
+
 # Diagnostics are stderr-only observations, not authority or a reconnect mechanism.
 $script:BoeOperationDiagnosticNonce=$env:BOE_MAIN_STOP_DIAGNOSTIC_NONCE
 function Write-GmOperationDiagnostic {

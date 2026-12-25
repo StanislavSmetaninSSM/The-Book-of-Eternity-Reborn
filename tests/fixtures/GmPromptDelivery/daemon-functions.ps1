@@ -282,6 +282,12 @@ operationRevision=$payload.operationRevision; inputBindingId=$payload.inputBindi
         if ($Scenario -in @('connected-pipe','connected-held-pipe','launcher-lost-response')) {
             # Extract real launcher functions; the shim executes no launcher/main startup statements.
             $launcher = Join-Path $RepoRoot 'BookOfEternityClient/Launcher/bookofeternity.ps1'
+            # Extract only the ordinary read helper; preserve the controlled consumer.
+            $helperPath=Join-Path (Split-Path -Parent $launcher) 'gm_main_operation.ps1'
+            $helperAst=[Management.Automation.Language.Parser]::ParseFile($helperPath,[ref]$tokens,[ref]$errors)
+            if ($errors.Count) { throw 'Shared read helper source parsing failed.' }
+            $open=$helperAst.Find({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Open-GmOrdinaryReadFile'},$true)
+            . ([scriptblock]::Create($open.Extent.Text))
             $launcherAst = [Management.Automation.Language.Parser]::ParseFile($launcher, [ref]$tokens, [ref]$errors)
             if ($errors.Count) { throw 'Launcher source parsing failed.' }
             $lnames = @('Get-BridgeStatusPath','Test-BridgeHelperAlive','Read-BridgeStatus','Read-BridgeStatusText','Invoke-BridgeRequest','Invoke-BridgePromptDelivery','Invoke-BridgePromptDeliveryCore','Get-BridgePromptContentHash')

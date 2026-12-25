@@ -68,3 +68,47 @@ For performance, retain invocation-only backoff state, no extra full
 history read/hash per poll, no cache of authority, no diagnostic polling
 that restarts work. Record attempts, elapsed wait and actual effect count
 from real stress, not merely total suite duration.
+
+## Launcher/relay continuation: first bounded implementation block
+
+* PowerShell launcher `Read-BridgeStatusText` had exact pre-open sharing
+  classification but a separate 50 ms polling loop. `Read-GameConfig`
+  returned default configuration when the original file was busy.
+  The latter is before startup and no command is dispatched. Both now use
+  `Open-GmOrdinaryReadFile` in the already shared gm_main_operation.ps1.
+  Its schedule mirrors the common C# and Python policy (the legacy Desktop
+  shell cannot load the .NET 8 client); it retries only Open, returns absence
+  only for the original missing exceptions, and exposes typed pre-open
+  deferral. Status wrapper retains original before-IPC marker; unbound
+  mutations and dispatch still defer for original identity recheck rather
+  than wait and send stale commands. No new read, decode, or IPC replay.
+* `Copy-GmCanonicalFile` reads bytes inside an already participating Main
+  consumer before destination mutation. Its source may itself be required
+  by an owner; classify its real dependency before using the shared helper.
+  Worker task file read is an independent proposal producer before worker
+  dispatch; need verify original worker task identity and caller lifecycle.
+  Worker dry-run output is an effectful private file; do not loop its body.
+  Daemon external log append is optional diagnostic, not canonical evidence.
+* PowerShell transport command-sharing progress messages represent an in-flight
+  original command. They are not new file access retries. Existing bounded
+  watcher/poll intervals are not automatically contention waits.
+* Python relay reads must distinguish cooperative flock from Python/Linux
+  ordinary open that does not itself enforce the .NET sharing convention.
+  Stages, link publication, cleanup and closed acknowledgement remain
+  separate cuts. This block does not alter Python or logical owner paths.
+
+Evidence (Linux PowerShell 7.7; tests with separate physical flock holder):
+  RED schedule first delay 50 ms instead of 1000; RED config returned
+  while the holder was still active. Both verified before production edit.
+  GREEN seven independent probes: actual 1000/2000/4000 ms sleeps, configured
+  false preserved after release, status lookup, status request pre-transport,
+  exact dispatch not-written/busy, unbound command before IPC, and legacy
+  shutdown busy without fallback. Existing three Linux guide cases pass
+  (partial profile, missing, malformed). No native Windows execution.
+  This is a cheap independent fixture; only the lock acquisition retries,
+  no repeated JSON parse or same command, no authority caching. Short
+  waits now use real elapsed schedule rather than 50 ms repeated opens.
+  Official category neighbors and independent source review still pending;
+  no full feature acceptance or main merge. T001 continues, T002 has
+  reproduced physical pre-open failures in launcher only; actual logical
+  browser owner baseline and broader stress remain outstanding.

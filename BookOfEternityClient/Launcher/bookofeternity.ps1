@@ -248,12 +248,17 @@ function Read-GameConfig {
         GmWorkerBridgeProfiles = New-DefaultGmWorkerBridgeProfiles
     }
 
-    if (!(Test-Path $configPath)) {
-        return [pscustomobject]$defaults
-    }
-
     try {
-        $loaded = Get-Content -Path $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        # Startup has not dispatched a command. A busy source is not absent
+        # config and must not select another backend or endpoint.
+        $stream = Open-GmOrdinaryReadFile $configPath ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+        if ($null -eq $stream) { return [pscustomobject]$defaults }
+        try {
+            $reader = [IO.StreamReader]::new($stream,[Text.Encoding]::UTF8,$true,4096,$true)
+            try { $loaded = $reader.ReadToEnd() | ConvertFrom-Json }
+            finally { $reader.Dispose() }
+        }
+        finally { $stream.Dispose() }
         foreach ($key in @($defaults.Keys)) {
             if ($null -eq $loaded.$key) {
                 $loaded | Add-Member -NotePropertyName $key -NotePropertyValue $defaults[$key] -Force
@@ -290,34 +295,17 @@ function Test-BridgeHelperAlive {
 function Read-BridgeStatusText {
     param([string]$StatusPath, [switch]$DeferSharing,[int]$MaximumBytes=0)
     $sharing = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
-    while ($true) {
-        try {
-            $stream = [IO.File]::Open($StatusPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, $sharing)
-            break
+    try {
+        $stream=Open-GmOrdinaryReadFile $StatusPath $sharing -DeferSharing:$DeferSharing
+    } catch {
+        if ($_.Exception.Data['BoeOrdinaryReadSharingBeforeOpen'] -eq $true) {
+            $notSent=[IO.IOException]::new('Original bridge status is busy before IPC.', $_.Exception)
+            $notSent.Data['BoeBridgeStatusSharingBeforeRequest']=$true
+            throw $notSent
         }
-        catch {
-            $failure = $_.Exception
-            if ($failure -is [Management.Automation.MethodInvocationException]) { $failure = $failure.InnerException }
-            if ($failure -is [IO.FileNotFoundException] -or $failure -is [IO.DirectoryNotFoundException]) { return $null }
-            $busy = $false
-            if ($failure -is [IO.IOException]) {
-                if ($PSVersionTable.PSEdition -eq 'Core' -and $IsLinux) {
-                    $busy = $failure.HResult -eq 11
-                } elseif ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
-                    $busy = ($failure.HResult -band 0xffff) -in @(32,33)
-                }
-            }
-            if (-not $busy) { throw }
-            if ($DeferSharing) {
-                $notSent = [IO.IOException]::new('Original bridge status is busy before IPC.', $failure)
-                $notSent.Data['BoeBridgeStatusSharingBeforeRequest'] = $true
-                throw $notSent
-            }
-            # An exact sharing failure before opening input is not absence. Stay
-            # interruptible, and do not spend the subsequent IPC response budget.
-            Start-Sleep -Milliseconds 50
-        }
+        throw
     }
+    if ($null -eq $stream) { return $null }
 
     try {
         if ($MaximumBytes -gt 0) {
