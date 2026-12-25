@@ -210,4 +210,88 @@ public sealed class ExactPhysicalReadContentionTests
         finally { root.Delete(true); }
     }
 
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ActualSaveListingCancellationDoesNotSkipArchiveOrRetainLease(bool legacy)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var root = Directory.CreateTempSubdirectory("boe-protected-list-cancel-");
+        try
+        {
+            var seed = new FileSystemManager(root.FullName, NullLogger<FileSystemManager>.Instance);
+            var state = PortableSaveFixture.Seed(seed);
+            var producer = new SaveLoadService(seed, state, NullLogger<SaveLoadService>.Instance);
+            Assert.True(await producer.SaveGameAsync("cancel-list", "original archive"));
+            var archive = Assert.Single(Directory.GetFiles(seed.ResolvePath("saves/manual_saves"), "*.zip"));
+            var relative = Path.GetRelativePath(seed.GameSessionPath, archive).Replace('\\', '/');
+            var before = await File.ReadAllBytesAsync(archive);
+            var opened = 0;
+            var fs = new FileSystemManager(root.FullName, NullLogger<FileSystemManager>.Instance,
+                PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+                {
+                    AfterExactPhysicalReadInitialValidationAsync = path =>
+                    {
+                        if (path == archive) Interlocked.Increment(ref opened);
+                        return Task.CompletedTask;
+                    },
+                    AfterCanonicalReadInitialValidationAsync = path =>
+                    {
+                        if (path == relative) Interlocked.Increment(ref opened);
+                        return Task.CompletedTask;
+                    }
+                });
+            var logger = new PortableSaveFixture.CaptureLogger();
+            var reader = new SaveLoadService(fs, state, logger);
+            using var cancellation = new CancellationTokenSource();
+            using var holder = File.Open(archive, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            await using (var lease = await fs.AcquireCanonicalWriteLeaseAsync())
+            {
+                var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                lease.OriginalCommandSharingWait = () => { reached.TrySetResult(); return Task.CompletedTask; };
+                async Task List()
+                {
+                    Assert.Equal(!legacy, fs.UsesTrustedLocalWriter(lease, "saves/manual_saves"));
+                    _ = await reader.GetAvailableSavesAsync(lease, cancellationToken: cancellation.Token);
+                }
+                var pending = legacy ? fs.RunLegacyStorageRecoveryAsync(lease, List) : List();
+                try
+                {
+                    await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    cancellation.Cancel();
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(TimeSpan.FromSeconds(3)));
+                    Assert.Equal(0, Volatile.Read(ref opened));
+                    Assert.Empty(logger.Errors);
+                    var busy = Assert.ThrowsAny<IOException>(() =>
+                    {
+                        using var other = File.Open(archive, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    });
+                    Assert.True(OrdinaryContentionWait.IsSharingFailure(busy));
+                }
+                finally
+                {
+                    cancellation.Cancel();
+                    if (!pending.IsCompleted)
+                    {
+                        holder.Dispose();
+                        await Record.ExceptionAsync(() => pending.WaitAsync(TimeSpan.FromSeconds(15)));
+                    }
+                }
+            }
+            using (var admissionBudget = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+            await using (var another = await fs.AcquireCanonicalWriteLeaseAsync(cancellationToken: admissionBudget.Token))
+            {
+                Assert.Equal(0, Volatile.Read(ref opened));
+                Assert.False(holder.SafeFileHandle.IsClosed);
+            }
+            holder.Dispose();
+            Assert.Equal(before, await File.ReadAllBytesAsync(archive));
+            Assert.Equal("cancel-list", Assert.Single(await reader.GetAvailableSavesAsync()).Metadata?.SaveName);
+            Assert.Equal(1, Volatile.Read(ref opened));
+            Assert.Empty(logger.Errors);
+        }
+        finally { root.Delete(true); }
+    }
+
 }

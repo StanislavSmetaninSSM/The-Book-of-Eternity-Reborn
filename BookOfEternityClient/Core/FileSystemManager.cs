@@ -7063,16 +7063,18 @@ public partial class FileSystemManager
 
     internal StableReadFile? OpenExactPhysicalReadFile(
         string fullPath, string authorityName, CanonicalWriteLease? writeLease = null) =>
-        OpenExactPhysicalReadFileCoreAsync(fullPath, authorityName, writeLease, asynchronousWait: false)
+        OpenExactPhysicalReadFileCoreAsync(fullPath, authorityName, writeLease, asynchronousWait: false, CancellationToken.None)
             .GetAwaiter().GetResult();
 
     internal Task<StableReadFile?> OpenExactPhysicalReadFileAsync(
-        string fullPath, string authorityName, CanonicalWriteLease writeLease) =>
-        OpenExactPhysicalReadFileCoreAsync(fullPath, authorityName, writeLease, asynchronousWait: true);
+        string fullPath, string authorityName, CanonicalWriteLease writeLease, CancellationToken cancellationToken = default) =>
+        OpenExactPhysicalReadFileCoreAsync(fullPath, authorityName, writeLease, asynchronousWait: true, cancellationToken);
 
     private async Task<StableReadFile?> OpenExactPhysicalReadFileCoreAsync(
-        string fullPath, string authorityName, CanonicalWriteLease? writeLease, bool asynchronousWait)
+        string fullPath, string authorityName, CanonicalWriteLease? writeLease, bool asynchronousWait,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(authorityName);
         if (writeLease != null) EnsurePhysicalCanonicalWriteLease(writeLease);
@@ -7085,6 +7087,7 @@ public partial class FileSystemManager
         (Action Validate, Func<Task>? Pulse)? owner = null;
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             owner?.Validate();
             original.Observe(scope, expectedPath, out var observed);
             var parentAuthority = PhysicalFileAuthority.OpenStableDirectory(parentPath, authorityName);
@@ -7093,6 +7096,7 @@ public partial class FileSystemManager
             {
                 try
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     stream = PhysicalFileAuthority.OpenReadFile(parentAuthority, expectedPath,
                         authorityName, asynchronous: true, tagOriginalSharing: true);
                 }
@@ -7108,7 +7112,7 @@ public partial class FileSystemManager
                     if (asynchronousWait)
                     {
                         if (pulse != null) await pulse().ConfigureAwait(false);
-                        await wait.WaitAsync(keepAlive: pulse == null ? null : async () =>
+                        await wait.WaitAsync(cancellationToken, keepAlive: pulse == null ? null : async () =>
                         {
                             await pulse().ConfigureAwait(false);
                             validate();
@@ -7118,7 +7122,7 @@ public partial class FileSystemManager
                     {
                         Action? syncPulse = pulse == null ? null : () => pulse().GetAwaiter().GetResult();
                         syncPulse?.Invoke();
-                        wait.Wait(keepAlive: syncPulse == null ? null : () => { syncPulse(); validate(); });
+                        wait.Wait(cancellationToken, keepAlive: syncPulse == null ? null : () => { syncPulse(); validate(); });
                     }
                     continue;
                 }
@@ -7129,6 +7133,7 @@ public partial class FileSystemManager
                     if (owner != null) throw new InvalidDataException("Original occupied protected file disappeared.");
                     return null;
                 }
+                cancellationToken.ThrowIfCancellationRequested();
                 owner?.Validate();
                 original.VerifyOpened(scope, expectedPath, stream);
                 _hooks?.AfterExactPhysicalReadInitialValidationAsync

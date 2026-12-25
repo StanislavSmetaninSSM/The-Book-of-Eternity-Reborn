@@ -391,10 +391,11 @@ public partial class SaveLoadService
     /// <returns>
     /// Valid bounded archives ordered by descending metadata timestamp.
     /// </returns>
-    public async Task<List<SaveInfo>> GetAvailableSavesAsync(string saveDir = "saves/manual_saves")
+    public async Task<List<SaveInfo>> GetAvailableSavesAsync(string saveDir = "saves/manual_saves",
+        CancellationToken cancellationToken = default)
     {
-        await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
-        return await GetAvailableSavesAsync(lease, saveDir);
+        await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync(cancellationToken: cancellationToken);
+        return await GetAvailableSavesAsync(lease, saveDir, cancellationToken);
     }
 
     /// <summary>
@@ -410,8 +411,9 @@ public partial class SaveLoadService
     /// Successfully validated metadata and opened file lengths, ordered by descending timestamp.
     /// </returns>
     internal async Task<List<SaveInfo>> GetAvailableSavesAsync(FileSystemManager.CanonicalWriteLease lease,
-        string saveDir = "saves/manual_saves")
+        string saveDir = "saves/manual_saves", CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         _fs.ResolveBackupPublicationRecovery(lease);
         var saves = new List<SaveInfo>();
         var fullDir = _fs.ResolvePath(saveDir);
@@ -428,22 +430,24 @@ public partial class SaveLoadService
                 .Select(path => (FullPath: path, RelativePath: Path.GetRelativePath(_fs.GameSessionPath, path).Replace('\\', '/'))).ToArray();
         foreach (var (saveFile, relativePath) in selected)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 var info = ordinary
-                    ? await ReadOrdinarySaveMetadataAsync(lease, relativePath)
-                    : await ReadOriginalSaveMetadataAsync(lease, saveFile);
+                    ? await ReadOrdinarySaveMetadataAsync(lease, relativePath, cancellationToken)
+                    : await ReadOriginalSaveMetadataAsync(lease, saveFile, cancellationToken);
                 if (info?.Metadata == null)
                     continue;
 
                 saves.Add(info);
             }
-            catch (Exception ex) when (ex is not CoordinatedStatePublicationUncertainException && ex is not SessionReplacedException)
+            catch (Exception ex) when (ex is not OperationCanceledException && ex is not CoordinatedStatePublicationUncertainException && ex is not SessionReplacedException)
             {
                 _logger.LogWarning(ex, "Повреждённое сохранение: {File}", Path.GetFileName(saveFile));
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         _fs.ResolveBackupPublicationRecovery(lease);
         return saves.OrderByDescending(s => s.Metadata?.Timestamp).ToList();
     }
@@ -460,18 +464,20 @@ public partial class SaveLoadService
     /// <returns>
     /// Its bounded metadata and opened length, or null when the validated file is absent.
     /// </returns>
-    private async Task<SaveInfo?> ReadOrdinarySaveMetadataAsync(FileSystemManager.CanonicalWriteLease lease, string relativePath)
+    private async Task<SaveInfo?> ReadOrdinarySaveMetadataAsync(FileSystemManager.CanonicalWriteLease lease, string relativePath,
+        CancellationToken cancellationToken)
     {
         // The lower-level original stream owns the verified constructor wait.
         // Do not classify an exception from the opened callback or later
         // validation as permission to acquire and process the same source again.
-        var openedFile = await _fs.OpenOrdinaryReadFileAsync(lease, relativePath, waitForExactSharing: true);
+        var openedFile = await _fs.OpenOrdinaryReadFileAsync(lease, relativePath, cancellationToken, waitForExactSharing: true);
         if (openedFile == null) return null;
         await using (openedFile)
         {
             try
             {
-                var metadata = await ReadSaveMetadataStreamAsync(openedFile.Stream);
+                var metadata = await ReadSaveMetadataStreamAsync(openedFile.Stream, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
                 openedFile.Complete();
                 return new SaveInfo { FileName = _fs.ResolvePath(relativePath), Metadata = metadata, FileSize = openedFile.Length };
             }
@@ -488,16 +494,18 @@ public partial class SaveLoadService
     /// <returns>
     /// Its bounded metadata and opened length, or null for absence.
     /// </returns>
-    private async Task<SaveInfo?> ReadOriginalSaveMetadataAsync(FileSystemManager.CanonicalWriteLease lease, string saveFile)
+    private async Task<SaveInfo?> ReadOriginalSaveMetadataAsync(FileSystemManager.CanonicalWriteLease lease, string saveFile,
+        CancellationToken cancellationToken)
     {
-        var openedFile = await _fs.OpenExactPhysicalReadFileAsync(saveFile, "Save metadata archive", lease);
+        var openedFile = await _fs.OpenExactPhysicalReadFileAsync(saveFile, "Save metadata archive", lease, cancellationToken);
 
         if (openedFile == null) return null;
         await using (openedFile)
         {
             try
             {
-                var metadata = await ReadSaveMetadataStreamAsync(openedFile.Stream);
+                var metadata = await ReadSaveMetadataStreamAsync(openedFile.Stream, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
                 var length = openedFile.Stream.Length;
                 openedFile.Complete();
                 return new SaveInfo { FileName = saveFile, Metadata = metadata, FileSize = length };
@@ -519,14 +527,16 @@ public partial class SaveLoadService
     /// <returns>
     /// The decoded metadata, or null when the archive has no metadata entry.
     /// </returns>
-    private static async Task<SaveMetadata?> ReadSaveMetadataStreamAsync(Stream stream)
+    private static async Task<SaveMetadata?> ReadSaveMetadataStreamAsync(Stream stream, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         ValidateTrustedArchiveBeforeMaterialization(stream);
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
         ValidateTrustedArchiveBudget(archive);
+        cancellationToken.ThrowIfCancellationRequested();
         var entry = archive.GetEntry("save_metadata.json");
         if (entry == null) return null;
-        var content = await ReadArchiveEntryBytesAsync(entry, TrustedArchiveBudget.MaxEntryExpandedBytes, "Save metadata");
+        var content = await ReadArchiveEntryBytesAsync(entry, TrustedArchiveBudget.MaxEntryExpandedBytes, "Save metadata", cancellationToken);
         return JsonSerializer.Deserialize<SaveMetadata>(StripUtf8Bom(content).Span, SaveMetadataJsonOptions);
     }
 
@@ -1479,8 +1489,9 @@ public partial class SaveLoadService
     private static async Task<byte[]> ReadArchiveEntryBytesAsync(
         ZipArchiveEntry entry,
         long maximumLength,
-        string authorityName)
+        string authorityName, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (entry.Length < 0 || entry.Length > maximumLength)
         {
             throw new InvalidDataException(
@@ -1494,7 +1505,7 @@ public partial class SaveLoadService
         long total = 0;
         while (true)
         {
-            var read = await stream.ReadAsync(chunk);
+            var read = await stream.ReadAsync(chunk, cancellationToken);
             if (read == 0)
                 break;
 
@@ -1505,7 +1516,7 @@ public partial class SaveLoadService
                     $"{authorityName} exceeded its advertised expanded length.");
             }
 
-            await buffer.WriteAsync(chunk.AsMemory(0, read));
+            await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
         }
 
         if (total != entry.Length)

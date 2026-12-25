@@ -564,3 +564,31 @@ Windows-only bodies remain non-native evidence. Initial 26/27 remains
 recorded. These results establish no whole-project, Windows or live
 gameplay acceptance; source review and remaining cancellation, shared
 read/write and command surfaces stay open.
+
+### Read-only menu cancellation (WIP)
+
+Actual Linux loopback host, existing valid save, independent Python flock
+and real GET `/api/main-menu`: on `69753c27` unoccupied menu listed
+the archive; after holder confirmation the first GET and a second
+`/api/health` request were both pending. The client cancelled the
+first GET, but the independent second request timed out waiting for the
+original server admission before the holder released. Test reached line
+66 (successor wait), not setup or an unavailable socket. Official 1/1
+causal FAIL; 32.9724677 s, cleanup complete, no skip/duplicate, integration
+build 210.94 s/168 warnings/0 errors; run
+`20261225-150136-511-385-250ea438f32c4c9ca155e9fc366f70a7-categories`.
+
+Candidate threads the existing RequestAborted signal through only the
+read-only GET menu builder and ordinary/admitted archive-listing lease,
+exact ordinary/protected constructor wait and bounded metadata reads.
+Cancellation escapes the per-archive corrupt-data warning, disposes
+the opened stream/owned lease, and leaves original Main completion to
+the existing outcome/finalization layer. No action replay, timeout,
+poll frequency or changed save/ZIP contract; no persistent DATA cache.
+The existing parameterless menu builder and post-commit Load/Save
+refresh callers keep non-cancelled completion semantics; no console
+UI gesture is invented. Additional ordinary/legacy actual-list
+cancellation controls require verified sharing progress before cancel,
+zero opened callback or corrupt-save warning, continued holder,
+new canonical lease before release and exact normal listing after
+release. No Windows or full live qualification from this result.
