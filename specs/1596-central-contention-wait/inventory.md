@@ -739,3 +739,32 @@ hardlink/read completion/refresh debt and two bounded story append/
 rollback memory controls remain accepted. No broad speedup, live GM
 or Windows qualification. Next original identity across explicitly
 leased direct materialized ordinary snapshots remains unverified.
+
+### Leased direct materialized ordinary snapshot (WIP)
+
+Four causal RED cases on `05b2a84f` test-only checkpoint, unchanged
+runtime. Real separate-process held original, explicitly leased
+actual sync/async ordinary bytes reads and existing passive source
+fault event proving the exact data constructor encountered sharing.
+While displaced original remained held, the original name was absent
+or replaced by separately readable same-byte file. All four returned
+without required InvalidDataException before release, including
+false absence; 10 PASS/4 FAIL, 14 cases, cleanup complete, no
+skips/duplicates, runner54.3843008 s, unit build175.39 s/89 warnings/
+0 errors, run
+`20261225-155341-733-418-badc1881128241db9d057f8cdcbc7cc7-categories`.
+
+Candidate reuses common OriginalRead only for explicitly leased
+materialized snapshot reads. The captured leaf witness is fresh at the
+actual constructor: Linux existing statx type probe requests inode and
+device; active source batch uses its existing positive-directory DATA
+for ancestors, never cached leaf identity. Fresh original leaf probe
+retains real batch request/query accounting and no persistent data.
+On a confirmed hold, the batch/path observation is retired; retries
+revalidate original name and refuse disappearance. The shared
+constructor checks reopened descriptor before callback, caller checks
+after callback/completion before reporting physical snapshot.
+Unbound current-value observations retain original semantics,
+ordinary reads still copy/parse once, no cache or optimization claim
+without direct read-path/timing verification. Native Windows metadata
+cost and actual junction controls remain unqualified. Tests pending.

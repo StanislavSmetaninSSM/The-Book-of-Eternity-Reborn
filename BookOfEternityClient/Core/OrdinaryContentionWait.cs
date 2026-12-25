@@ -20,9 +20,11 @@ internal sealed class OrdinaryContentionWait
         private bool occupied;
 
         internal string Observe(TrustedLocalFileScope scope, string path,
-            out TrustedLocalFileScope.OriginalReadIdentity? observed)
+            out TrustedLocalFileScope.OriginalReadIdentity? observed,
+            Func<string, TrustedLocalFileScope.EntryKind>? observeParent = null,
+            Func<string, (TrustedLocalFileScope.EntryKind Kind, TrustedLocalFileScope.OriginalReadIdentity? Identity)>? observeLeaf = null)
         {
-            var admitted = scope.ValidateFileWithIdentity(path, out observed);
+            var admitted = scope.ValidateFileWithIdentity(path, out observed, observeParent, observeLeaf);
             RequireOriginal(observed);
             return admitted;
         }

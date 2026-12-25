@@ -320,6 +320,7 @@ public partial class FileSystemManager
         FileStream? stream;
         var contention=new OrdinaryContentionWait();
         var waitedForOriginalSharing=false;
+        var originalRead = lease == null ? null : new OrdinaryContentionWait.OriginalRead();
         while (true)
         {
             if(waitedForOriginalSharing)lease?.ValidateOriginalCommandWait?.Invoke();
@@ -341,13 +342,17 @@ public partial class FileSystemManager
                 string admittedPath;
                 using (MeasureOperation("OrdinaryRead.Async.Admission.ValidateFile"))
                 using (EnterOperationTimingContext())
-                    admittedPath = observations?.Active is { } data
+                    admittedPath = waitedForOriginalSharing && originalRead != null
+                        ? originalRead.Observe(scope, expectedPath, out _)
+                        : observations?.Active is { } data
                         ? scope.ValidateFile(expectedPath, allowMissing: true, data.ObserveTrusted) : scope.ValidateFile(expectedPath);
                 bool exists;
                 using (MeasureOperation("OrdinaryRead.Async.Admission.FileExists"))
                     exists = File.Exists(admittedPath);
                 if (!exists)
                 {
+                    if (waitedForOriginalSharing && originalRead != null)
+                        throw new InvalidDataException("The occupied original ordinary snapshot disappeared.");
 #if DEBUG
                     diagnosticOutcome = "missing";
 #endif
@@ -366,7 +371,7 @@ public partial class FileSystemManager
                     EnsureCanonicalPathStillSafe(relativePath, expectedPath, batch);
                 stream = OpenValidatedOrdinaryFile(scope, expectedPath, asynchronous: true,
                     out var originalSharing, nullableDataFailure: false, retriesExhausted: false,
-                    batch: batch, deferDiagnosticSharing: true);
+                    batch: batch, deferDiagnosticSharing: true, originalRead: originalRead);
                 if (originalSharing != null)
                 {
                     // Only the actual opened-name constructor may wait beyond the
@@ -383,6 +388,8 @@ public partial class FileSystemManager
                 if(waitedForOriginalSharing)lease?.ValidateOriginalCommandWait?.Invoke();
                 if (stream == null)
                 {
+                    if (waitedForOriginalSharing && originalRead != null)
+                        throw new InvalidDataException("The occupied original ordinary snapshot disappeared before admission.");
 #if DEBUG
                     diagnosticOutcome = "missing";
 #endif
@@ -393,6 +400,7 @@ public partial class FileSystemManager
                 using var t326AsyncAfterHook = MeasureOperation("OrdinaryRead.Async.AfterOpenHookAsync");
                 if (_hooks?.AfterCanonicalReadInitialValidationAsync != null)
                     await _hooks.AfterCanonicalReadInitialValidationAsync(relativePath);
+                originalRead?.VerifyOpened(scope, expectedPath, stream);
                 ObserveCanonicalRead(relativePath, observation);
                 t326AsyncAfterHook?.Dispose();
                 break;
@@ -419,6 +427,7 @@ public partial class FileSystemManager
                 {
                     using var t326AsyncRead = MeasureOperation("OrdinaryRead.Async.ReadOpenedSnapshotAsync");
                     var projection = await project(this, stream, scope, relativePath, expectedPath, cancellationToken, batch);
+                    originalRead?.VerifyOpened(scope, expectedPath, stream);
                     if (observeBytes != null) observation?.Snapshot(observeBytes(projection.Value));
                     if (lease != null) EnsureValidCanonicalWriteLease(lease, batch);
                     t326AsyncRead?.Dispose();
@@ -877,6 +886,8 @@ public partial class FileSystemManager
         scopeTiming?.Dispose();
         t326Sync1?.Dispose();
         var contention=new OrdinaryContentionWait();
+        var originalRead = lease == null ? null : new OrdinaryContentionWait.OriginalRead();
+        var waitedForOriginalSharing = false;
         while (true)
         {
 #if DEBUG
@@ -895,13 +906,17 @@ public partial class FileSystemManager
                 string admittedPath;
                 using (MeasureOperation("OrdinaryRead.Sync.Admission.ValidateFile"))
                 using (EnterOperationTimingContext())
-                    admittedPath = observations?.Active is { } data
+                    admittedPath = waitedForOriginalSharing && originalRead != null
+                        ? originalRead.Observe(scope, expectedPath, out _)
+                        : observations?.Active is { } data
                         ? scope.ValidateFile(expectedPath, allowMissing: true, data.ObserveTrusted) : scope.ValidateFile(expectedPath);
                 bool exists;
                 using (MeasureOperation("OrdinaryRead.Sync.Admission.FileExists"))
                     exists = File.Exists(admittedPath);
                 if (!exists)
                 {
+                    if (waitedForOriginalSharing && originalRead != null)
+                        throw new InvalidDataException("The occupied original ordinary snapshot disappeared.");
 #if DEBUG
                     diagnosticOutcome = "missing";
 #endif
@@ -913,7 +928,7 @@ public partial class FileSystemManager
                 using var t326SyncOpen = MeasureOperation("OrdinaryRead.Sync.ValidateAndOpen");
                 using var stream = OpenValidatedOrdinaryFile(scope, expectedPath, asynchronous: false,
                     out dataFailure, nullableDataFailure, retriesExhausted: true, batch,
-                    deferDiagnosticSharing: true);
+                    deferDiagnosticSharing: true, originalRead: originalRead);
                 if (stream == null && dataFailure?.SourceException is IOException constructorSharing &&
                     IsSupportedConstructorSharingFailure(constructorSharing))
                 {
@@ -923,11 +938,14 @@ public partial class FileSystemManager
                     dataFailure = null;
                     pathPhase?.Dispose();
                     batch?.Dispose();
+                    waitedForOriginalSharing = true;
                     contention.Wait();
                     continue;
                 }
                 if (stream == null)
                 {
+                    if (waitedForOriginalSharing && originalRead != null && dataFailure == null)
+                        throw new InvalidDataException("The occupied original ordinary snapshot disappeared before admission.");
                     // Open failures still prove neither data nor absence. Recheck
                     // authority and namespace outside the FileStream-only catch.
                     if (dataFailure != null)
@@ -948,6 +966,7 @@ public partial class FileSystemManager
                     using var t326SyncCopy = MeasureOperation("OrdinaryRead.Sync.HookAndCopy");
                     // Preserve the default reader's original data/check/materialization order.
                     _hooks?.AfterCanonicalReadInitialValidationAsync?.Invoke(relativePath).GetAwaiter().GetResult();
+                    originalRead?.VerifyOpened(scope, expectedPath, stream);
                     ObserveCanonicalRead(relativePath, observation);
                     var timestamp = File.GetLastWriteTimeUtc(stream.SafeFileHandle);
                     using var buffer = CreateOrdinaryReadBuffer(stream);
@@ -956,6 +975,7 @@ public partial class FileSystemManager
                     using var t326SyncComplete = MeasureOperation("OrdinaryRead.Sync.Complete");
                     CompleteOrdinaryRead(scope, relativePath, expectedPath, batch);
                     if (lease != null) EnsureValidCanonicalWriteLease(lease, batch);
+                    originalRead?.VerifyOpened(scope, expectedPath, stream);
                     t326SyncComplete?.Dispose();
                     var result = new CanonicalFileReadSnapshot(buffer.ToArray(), timestamp);
                     observation?.Snapshot(result.Content);
@@ -970,12 +990,14 @@ public partial class FileSystemManager
                     using var t326SyncNullableCopy = MeasureOperation("OrdinaryRead.Sync.NullableHookAndCopy");
                     // The existing synchronous reader has only the post-open hook.
                     _hooks?.AfterCanonicalReadInitialValidationAsync?.Invoke(relativePath).GetAwaiter().GetResult();
+                    originalRead?.VerifyOpened(scope, expectedPath, stream);
                     ObserveCanonicalRead(relativePath, observation);
                     var timestamp = File.GetLastWriteTimeUtc(stream.SafeFileHandle);
                     using var buffer = CreateOrdinaryReadBuffer(stream);
                     stream.CopyTo(buffer);
                     snapshot = new(buffer.ToArray(), timestamp);
-                    observation?.Snapshot(snapshot.Content);
+                    if (!waitedForOriginalSharing || originalRead == null)
+                        observation?.Snapshot(snapshot.Content);
                 }
                 catch (Exception error) when (nullableDataFailure &&
                     (error is IOException or UnauthorizedAccessException))
@@ -990,6 +1012,9 @@ public partial class FileSystemManager
                 using var t326SyncNullableComplete = MeasureOperation("OrdinaryRead.Sync.NullableComplete");
                 CompleteOrdinaryRead(scope, relativePath, expectedPath, batch);
                 if (lease != null) EnsureValidCanonicalWriteLease(lease, batch);
+                originalRead?.VerifyOpened(scope, expectedPath, stream);
+                if (waitedForOriginalSharing && originalRead != null)
+                    observation?.Snapshot(snapshot.Content);
 #if DEBUG
                 diagnosticOutcome = "present"; diagnosticBytes = snapshot.Content.Length;
 #endif
@@ -1073,9 +1098,16 @@ public partial class FileSystemManager
         string path;
         using (MeasureOperation("OrdinaryRead.Open.ValidateFile"))
         using (EnterOperationTimingContext())
-            path = originalRead != null ? originalRead.Observe(scope, expectedPath, out observed)
-                : batch?.Active is { } data
-                ? scope.ValidateFile(expectedPath, allowMissing: true, data.ObserveTrusted) : scope.ValidateFile(expectedPath);
+        {
+            var data = batch?.Active;
+            path = originalRead != null
+                ? originalRead.Observe(scope, expectedPath, out observed,
+                    data == null ? null : data.ObserveTrusted,
+                    data == null ? null : batch!.ObserveFreshOriginalLeaf)
+                : data != null
+                    ? scope.ValidateFile(expectedPath, allowMissing: true, data.ObserveTrusted)
+                    : scope.ValidateFile(expectedPath);
+        }
         FileStream stream;
         try
         {

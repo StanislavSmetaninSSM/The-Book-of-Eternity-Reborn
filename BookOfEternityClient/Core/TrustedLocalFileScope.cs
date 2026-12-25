@@ -279,15 +279,26 @@ internal sealed class TrustedLocalFileScope
     }
 
     // Fresh leaf identity is DATA for one original acquisition, never a grant.
-    internal string ValidateFileWithIdentity(string path, out OriginalReadIdentity? identity)
+    internal string ValidateFileWithIdentity(string path, out OriginalReadIdentity? identity,
+        Func<string, EntryKind>? observeParent = null,
+        Func<string, (EntryKind Kind, OriginalReadIdentity? Identity)>? observeLeaf = null)
     {
         using var operationTiming = FileSystemManager.MeasureCurrentOperation("TrustedScope.ValidateFile");
         var normalized = Normalize(path);
         EnsureAllowed(normalized, file: true);
-        ValidateDirectories(Path.GetDirectoryName(normalized)!, allowMissing: true, Probe);
-        var kind = ProbeCore(normalized, captureIdentity: true, out identity);
-        ValidateFileLeafKind(normalized, allowMissing: true, kind);
+        ValidateDirectories(Path.GetDirectoryName(normalized)!, allowMissing: true, observeParent ?? Probe);
+        var leaf = observeLeaf == null ? ProbeWithIdentity(normalized) : observeLeaf(normalized);
+        identity = leaf.Identity;
+        ValidateFileLeafKind(normalized, allowMissing: true, leaf.Kind);
         return normalized;
+    }
+
+    // Not eligible for retained directory DATA: this must inspect the actual
+    // named leaf of the current constructor attempt, even in a read batch.
+    internal static (EntryKind Kind, OriginalReadIdentity? Identity) ProbeWithIdentity(string path)
+    {
+        var kind = ProbeCore(path, captureIdentity: true, out var identity);
+        return (kind, identity);
     }
 
     internal static OriginalReadIdentity? ReadOpenedIdentity(SafeFileHandle handle)
