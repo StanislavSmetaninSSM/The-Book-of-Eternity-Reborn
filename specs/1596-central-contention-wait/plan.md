@@ -153,3 +153,19 @@ target and both nonreplay tests; build 171.61 s, 89 warnings/0 errors; runner
 The actual hold was another descriptor in the same process. Independent
 process hold, same-name replacement, impacted cleanup/storage controls and
 native Windows deletion remain separate gates. No full-issue or game claim.
+
+Test-only follow-up on exact runtime `70eedd78` used an actual independent
+Python process holding the original inode with exclusive flock. Both cases
+passed: normal release (7.0563707 s) and same-byte replacement while the
+holder was still alive (7.1086990 s). The current name remained unchanged
+through the initial 3.2 s hold; the original held descriptor's SHA-256 was
+unchanged, the normal case deleted once after release, the replacement case
+refused before holder release and preserved the replacement identity/data.
+Both mutation boundary callbacks ran once. The full selected Linux run
+passed 165/165 (24 policy, 37 client bootstrap, 27 coordinated publication,
+39 directory deletion, 38 worker transaction), no skips/duplicates/timeout,
+five complete descriptors and owned-tree cleanup. Build 160.00 s, 89 warnings,
+0 errors; runner 158.5915208 s, run
+`20261225-162943-790-419-23bf9c8f50174b58a705c3b2f58c3209-categories`.
+The raw test data stays outside Git. No prolonged 75-second deletion hold,
+native Windows kernel qualification, full game or entire issue claim.

@@ -460,4 +460,109 @@ public sealed class OrdinaryContentionWaitTests
         finally { folder.Delete(true); }
     }
 
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LegacyDeletionPreservesOriginalTargetAcrossIndependentProcessHold(bool replaceOriginal)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var folder = Directory.CreateTempSubdirectory("boe-legacy-delete-external-");
+        try
+        {
+            const string relative = "game_state/world/retained.txt";
+            var seed = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance);
+            seed.EnsureDirectoryStructure();
+            await seed.WriteFileAtomicAsync(relative, "исходные данные");
+            var target = seed.ResolvePath(relative);
+            var bytes = await File.ReadAllBytesAsync(target);
+            var identity = await LinuxFileIdentityAsync(target);
+            var expectedHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var before = 0;
+            var after = 0;
+            var fs = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance,
+                PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+                {
+                    BeforeCanonicalMutationBoundaryAsync = path =>
+                    {
+                        if (path == relative) Interlocked.Increment(ref before);
+                        return Task.CompletedTask;
+                    },
+                    AfterCanonicalMutationBoundaryValidatedAsync = path =>
+                    {
+                        if (path == relative)
+                        {
+                            Interlocked.Increment(ref after);
+                            entered.TrySetResult();
+                        }
+                        return Task.CompletedTask;
+                    }
+                });
+            await using var lease = await fs.AcquireCanonicalWriteLeaseAsync();
+            var start = new ProcessStartInfo("python3")
+                { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var arg in new[] {"-c",
+                "import fcntl,sys,hashlib; f=open(sys.argv[1],'rb'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); sys.stdin.readline(); print(hashlib.sha256(f.read()).hexdigest(),flush=True)",
+                target}) start.ArgumentList.Add(arg);
+            using var holder = Process.Start(start)!;
+            var errors = holder.StandardError.ReadToEndAsync();
+            Task? deletion = null;
+            try
+            {
+                Assert.Equal("held", await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+                var sharing = Assert.ThrowsAny<IOException>(() =>
+                {
+                    using var probe = File.Open(target, FileMode.Open, FileAccess.Read, FileShare.None);
+                });
+                Assert.True(OrdinaryContentionWait.IsSharingFailure(sharing));
+                deletion = Task.Run(() => fs.RunLegacyStorageRecoveryAsync(lease, () =>
+                {
+                    Assert.False(fs.UsesTrustedLocalWriter(lease, relative));
+                    fs.DeleteFile(lease, relative);
+                    return Task.CompletedTask;
+                }));
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                await Task.Delay(TimeSpan.FromSeconds(3.2));
+                Assert.False(deletion.IsCompleted);
+                Assert.Equal(identity, await LinuxFileIdentityAsync(target));
+                if (replaceOriginal)
+                {
+                    var staged = Path.Combine(folder.FullName, "same-content-replacement.bin");
+                    await File.WriteAllBytesAsync(staged, bytes);
+                    var replacementIdentity = await LinuxFileIdentityAsync(staged);
+                    Assert.NotEqual(identity, replacementIdentity);
+                    File.Move(staged, target, overwrite: true);
+                    await Assert.ThrowsAsync<InvalidDataException>(() => deletion.WaitAsync(TimeSpan.FromSeconds(8)));
+                    Assert.False(holder.HasExited);
+                    Assert.Equal(replacementIdentity, await LinuxFileIdentityAsync(target));
+                    Assert.Equal(bytes, await File.ReadAllBytesAsync(target));
+                }
+
+                await holder.StandardInput.WriteLineAsync("release");
+                Assert.Equal(expectedHash, await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+                await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.True(holder.ExitCode == 0, await errors);
+                if (!replaceOriginal)
+                {
+                    await deletion.WaitAsync(TimeSpan.FromSeconds(8));
+                    Assert.False(File.Exists(target));
+                }
+                Assert.Equal(1, Volatile.Read(ref before));
+                Assert.Equal(1, Volatile.Read(ref after));
+            }
+            finally
+            {
+                if (!holder.HasExited)
+                {
+                    holder.StandardInput.Close();
+                    await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                }
+                if (deletion != null && !deletion.IsCompleted)
+                    await Record.ExceptionAsync(() => deletion.WaitAsync(TimeSpan.FromSeconds(8)));
+            }
+        }
+        finally { folder.Delete(true); }
+    }
+
 }
