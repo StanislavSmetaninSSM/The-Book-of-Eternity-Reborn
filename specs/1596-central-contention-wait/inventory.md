@@ -661,3 +661,27 @@ as does the synchronous control. All original independent held-file,
 replacement/refusal, cancellation and release controls continue passing.
 No new timing gain claimed; exact constructor schedule retained.
 Fresh direct ordinary read/cache/timing/consumer impact checks follow.
+
+Direct snapshot impact on unchanged `1a165b4a` runtime:
+integration build212.49 s, 168 warnings/0 errors. First selected
+62-case run stopped at 33 results, 32 PASS/1 platform refusal, cleanup
+complete, runner27.5131449 s, no duplicates/skips; run
+`20261225-152756-627-421-f38c66edc5ae4bb7b80721a1dc0eda7c-categories`.
+core-ordinary-read-path-data 25/25 (actual query reduction, fresh
+classification, no stale DATA), fr063-ordinary-read-section-consumers
+integration7/8. The sole failure was the explicit Windows OS assertion
+of ReadFileBytesAsync_ParentReplacedByJunctionAfterOpenFailsClosed,
+before actual junction setup; its before-open sibling returns early
+on Linux. Keep the Windows test and failure, not a Linux qualification.
+The remaining original descriptors were unrun in that command.
+
+Equivalent directly affected Linux-capable portable-ordinary-readers
+(including the prior brief-hold control and bounded FIFO refusal) plus
+fr063-ordinary-read-section-timing-controls passed exact 34/34 on the
+same builds, no skips/duplicates, complete cleanup, runner31.7250133 s,
+run `20261225-152904-159-155-b4722dc6b9b64e938ea5e89ca323d4bc-categories`.
+This includes 18 timing/nullable/authority controls and 15 unit
+ordinary-reader/cancellation/byte/owner controls; one previously
+executed brief hold is repeated. No source changes, cache widening,
+new performance claim or Windows acceptance. The original native-only
+junction gap remains explicit.
