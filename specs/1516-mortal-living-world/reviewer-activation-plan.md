@@ -806,3 +806,18 @@ Closed/cancelled, one-consumption, foreign nonce and actual maintained PTY
 coverage remain green. Linux Python selected role tests 14/14 PASS (2.724 s),
 after observed RED 9 vs 0 reads. No game/engine, actual C# host exchange,
 Windows or live model qualification.
+
+### T024d original C# link exchange
+
+Bind one exact detached attempt to one private exchange directory. Publish
+packet and original instructions, then the immutable request envelope last.
+Wait for the small reply/settled marker, not whole packet reads. Freshly check
+the original retained Main/input/terminal around admission and return. Verify
+raw reply digest, exact run/generation/nonce/request/digest; a reply conveys
+DATA only. A cancelled/failed in-flight request leaves a one-use cancel marker
+and refuses any new request until a matching positive cancellation/refusal
+receipt; an uncertain outcome cannot be replayed. No GM prompt, mutation
+authority, or generic worker dispatch. No added cache: packet and instructions
+are frozen once per exchange, pending polls inspect only tiny markers, raw
+verdict and owner are checked at settlement. Native peer cancellation/EOF and
+engine acceptance remain separate checks.

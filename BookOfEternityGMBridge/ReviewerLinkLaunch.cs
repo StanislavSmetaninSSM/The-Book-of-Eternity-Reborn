@@ -6,7 +6,7 @@ namespace BookOfEternityGMBridge;
 
 // Per-original local role transport. A receipt is DATA, not Main authority;
 // the host must separately retain the actual owner, terminal and input lifetime.
-internal sealed class ReviewerLinkLaunch : IDisposable
+internal sealed partial class ReviewerLinkLaunch : IDisposable
 {
     internal GmSessionRunIdentity Identity { get; }
     internal string Root { get; }
@@ -70,7 +70,7 @@ internal sealed class ReviewerLinkLaunch : IDisposable
             bool Exact(string name,string value)=>root.TryGetProperty(name,out var property) &&
                 property.ValueKind==JsonValueKind.String && property.GetString()==value;
         }
-        catch(Exception error) when(error is IOException or UnauthorizedAccessException or JsonException)
+        catch(Exception error) when(error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
         {return false;}
     }
 

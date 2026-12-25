@@ -260,7 +260,8 @@ internal sealed partial class GmSessionRunCoordinator
     {
         ProductionMainConfiguration? admitted=null;
         return LaunchAsync(id=>{
-            ValidateProductionPrepared();
+            // LaunchAsync already bound the persisted exact Prepared identity;
+            // the native factory's Consume validates it before child preparation.
             var configuration=admitted??throw GmSessionRunPersistence.Invalid();
             if(bindPreparedConfiguration!=null)configuration=bindPreparedConfiguration(configuration,Identity);
             return OwnedTerminalSessionFactory.PrepareProductionAsync(new(this,configuration),id,token,held);
