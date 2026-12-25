@@ -127,3 +127,35 @@ guide controls pass, and the real held-then-released config still returns
 its configured value. No other launcher behavior changed; same existing
 common acquire policy and one read/parse. No cache or new lock. Native
 Windows and independent review remain pending; not a logical-handoff fix.
+
+### Proven terminal handoff: same original reentry
+
+A daemon read refusal after an already dispatched original action must not
+cause the next idle poll to open a competing participant for that action.
+The existing main terminal handoff proves client terminalProcessing only
+with the exact dispatch/request/generation and the original failed close
+receipt; prior code returned without retaining the observed key. RED:
+selected-reentry fixture executes actual Process-Turn and Process-TurnCore,
+reaches a valid matching handoff once, then feeds a later idle observation
+for the same generation/key. It opens another participant (caught before
+another command). This reproduces the source-level reentry seen in #1516;
+it is not a new whole-game live run.
+
+The common Test-GmClosedOriginalDeferral validates same root, generation,
+owner epoch/backend, run/host/boot, pin/operation/close and observed outcome
+with no uncertainty or transport loss. The handoff classifier retains the
+actual parsed pending key; only after the original close matches does the
+outer consumer register it in its existing volatile generation-bound set.
+No canonical read/write, no additional command, no accepted outcome; the
+usual idle selection can skip reentry and a new generation cannot inherit
+the key. Invalid action/generation, changed owner, unconfirmed close, and
+before-dispatch controls never register the key. No new cache: existing
+volatile dispatch-suppression data, not read or publication authority.
+
+GREEN: extended selected-reentry and next-generation control; complete
+daemon-terminal-progress valid PowerShell source fixture passed (all
+unchanged handoff/idle/repair/post-Ready controls). Native integration
+and actual #1516 browser session still pending. General initial-admission
+temporary refusal before sending any command remains separate: the
+selected hint may be stale before the first read. That path must yield
+after exact zero-effect/closed evidence, not suppress an unprocessed key.

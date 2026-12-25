@@ -138,6 +138,26 @@ function Test-GmIdleOriginalClose {
     return $true
 }
 
+# A typed temporary owner refusal may be deferred only after the exact
+# original participant has positively closed. Never use this for an
+# uncertain/committed publication or to replay a command body.
+function Test-GmClosedOriginalDeferral {
+    param($FailureData,$Original,[string]$SessionPath,[int]$Outcome=1)
+    $close=$FailureData['OriginalOperationClose']
+    $root=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($SessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar))
+    if (!$Original -or !$close -or
+        $FailureData['OriginalOperationCloseObserved'] -ne $true -or
+        $FailureData['OriginalOperationTransportLost'] -ne $false -or
+        $null -ne $FailureData['MainOperationCloseFailure'] -or
+        $FailureData['EstablishedOperationOutcome'] -ne $Outcome -or
+        !(Test-GmIdleOriginalClose -Close $close -Root $root -Outcome $Outcome) -or
+        $close.pinId -cne $Original.pinId -or $close.operationId -cne $Original.operationId -or $close.closeId -cne $Original.closeId) {return $false}
+    foreach($key in @('rootKey','runId','epoch','hostInstanceId','backend','bootId','generationId')){
+        if($close.identity.$key -cne $Original.identity.$key){return $false}
+    }
+    return $true
+}
+
 function Get-GmParticipatingAssembly {
     $candidates = @(Join-Path $global:BoeMainOperationCodeRoot 'BookOfEternityClient.dll') + @(@('Debug','Release') | ForEach-Object { Join-Path $global:BoeMainOperationCodeRoot "bin/$_/net8.0/BookOfEternityClient.dll" })
     $assembly = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1

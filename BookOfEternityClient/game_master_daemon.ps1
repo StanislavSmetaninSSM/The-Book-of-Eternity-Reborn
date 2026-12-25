@@ -6045,6 +6045,10 @@ function Test-GmTerminalProcessingHandoff {
         $TerminalSignal.Signal.sessionId -cne $request.sessionId -or
         $TerminalSignal.Signal.turnNumber -ne $request.turnNumber) { return $false }
     $Failure.Exception.Data['GmTerminalHandoffOriginalProjection']=$context.originalClose
+    # Record only an observation of the exact already-dispatched request.
+    # The enclosing consumer must prove its original close before retaining
+    # this key; it is not an acceptance or a canonical write authorization.
+    $Failure.Exception.Data['GmTerminalHandoffObservedKey']=Get-TurnRequestKey -TurnRequest $request
     return $true
 }
 
@@ -6101,16 +6105,19 @@ function Process-Turn {
         $data=$_.Exception.Data
         $original=$data['GmTerminalHandoffOriginalProjection']
         $close=$data['OriginalOperationClose']
-        if ($admission.BodyStarted -and $original -and $close -and
-            $data['OriginalOperationCloseObserved'] -eq $true -and
-            $data['OriginalOperationTransportLost'] -eq $false -and
-            $null -eq $data['MainOperationCloseFailure'] -and
-            $data['EstablishedOperationOutcome'] -eq 1 -and
-            (Test-GmIdleOriginalClose -Close $close -Root ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($GameSessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar))) -Outcome 1) -and
-            $close.pinId -ceq $original.pinId -and $close.operationId -ceq $original.operationId -and $close.closeId -ceq $original.closeId) {
-            foreach($key in @('rootKey','runId','epoch','hostInstanceId','backend','bootId','generationId')){
-                if($close.identity.$key -cne $original.identity.$key) { throw }
+        if ($admission.BodyStarted -and (Test-GmClosedOriginalDeferral -FailureData $data -Original $original -SessionPath $GameSessionPath -Outcome 1)) {
+            $observedKey=$data['GmTerminalHandoffObservedKey']
+            if ($observedKey -isnot [string] -or [string]::IsNullOrWhiteSpace($observedKey)) { throw }
+            # The client already owns terminalProcessing. Do not read or
+            # write the observed-key file while that owner is settling. The
+            # normal idle loop checks this existing generation-bound volatile
+            # set before opening another participant. A later fresh generation
+            # clears it through Load-ObservedTerminalRequestKeys.
+            if ($script:ObservedTerminalGeneration -cne $close.identity.generationId) {
+                $script:ObservedTerminalRequestKeys.Clear()
+                $script:ObservedTerminalGeneration=$close.identity.generationId
             }
+            [void]$script:ObservedTerminalRequestKeys.Add($observedKey)
             return
         }
         throw
