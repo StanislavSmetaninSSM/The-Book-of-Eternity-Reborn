@@ -228,6 +228,7 @@ export interface BrowserClientSettingsDto {
   language: BrowserSettingsChoiceGroupDto;
   difficulty: BrowserSettingsChoiceGroupDto;
   showGmThoughts: boolean;
+  mortalIndependentReviewerEnabled: boolean;
   audio: BrowserClientAudioSettingsDto;
   accessibility: BrowserClientAccessibilitySettingsDto;
   locality: BrowserClientLocalityDto;
@@ -272,6 +273,7 @@ export interface BrowserClientSettingsUpdateRequest {
   language?: string | null;
   difficulty?: string | null;
   showGmThoughts?: boolean | null;
+  mortalIndependentReviewerEnabled?: boolean | null;
   musicEnabled?: boolean | null;
   musicVolume?: number | null;
   soundEnabled?: boolean | null;

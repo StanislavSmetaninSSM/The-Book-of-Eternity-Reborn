@@ -38,6 +38,7 @@ public partial class GameEngine
             !SameMortalJointOriginalFrame(detachedFrame, activeSnapshotContext, expectedTurn))
             _mortalJointRepairCanonicalRefresh = null; // bookkeeping only; no physical signal/source cleanup
         MortalQteDecisionPublication.CurrentPublicationInspection entry;
+        Func<MortalTurnAuditPacket,Task<MortalTurnAuditResult?>>? ordinaryReviewer;
         await using (var lease = await _fs.AcquireCanonicalWriteLeaseAsync())
         {
             entry = activeSnapshotContext is null && !_fs.FileExists(lease, MortalQteDecisionPublication.StatePath)
@@ -45,6 +46,7 @@ public partial class GameEngine
                 : await MortalQteDecisionPublication.InspectCurrentAsync(_fs, lease,
                     activeSnapshotContext?.SessionId ?? string.Empty, activeSnapshotContext?.RequestId ?? string.Empty,
                     activeSnapshotContext?.Payload.ManifestPayloadHash ?? string.Empty, expectedTurn);
+            ordinaryReviewer=await ResolveOrdinaryLivingWorldReviewerAsync(lease,activeSnapshotContext);
         }
         if (entry.State == MortalQteDecisionPublication.CurrentPublicationState.IntegrityConflict ||
             entry.State == MortalQteDecisionPublication.CurrentPublicationState.VerifiedCompleted && !entry.MayResubmit)
@@ -108,7 +110,7 @@ public partial class GameEngine
             if (uncertainJointDiagnostic)
                 return AcceptedTurnValidationDisposition.MortalJointRepairPublicationHeldBlocked;
             var result = await ValidateAcceptedTurnOutcomeWithRepairLoopCoreAsync(source, activeSnapshotContext, rollbackSnapshot,
-                expectedTurn, progressionControl, BeforeDestructiveRefusalAsync, onOrdinaryPresentationAccepted);
+                expectedTurn, progressionControl, BeforeDestructiveRefusalAsync, onOrdinaryPresentationAccepted,ordinaryReviewer);
             if (result is not (AcceptedTurnValidationDisposition.Accepted or AcceptedTurnValidationDisposition.MortalJointRepairCompletionReady))
                 await BeforeDestructiveRefusalAsync();
             return result;
@@ -138,7 +140,8 @@ public partial class GameEngine
     private async Task<AcceptedTurnValidationDisposition> ValidateAcceptedTurnOutcomeWithRepairLoopCoreAsync(
         string source, ValidatedPendingTurnSnapshotContext? activeSnapshotContext, RollbackSnapshot? rollbackSnapshot,
         int expectedTurn, ProgressionControl? progressionControl, Func<Task> beforeDestructiveRefusal,
-        Action<OrdinaryAuditPresentation>? onOrdinaryPresentationAccepted)
+        Action<OrdinaryAuditPresentation>? onOrdinaryPresentationAccepted,
+        Func<MortalTurnAuditPacket,Task<MortalTurnAuditResult?>>? ordinaryReviewer)
     {
         using var coreTiming = _fs.MeasureOperation("PlayerTurn.AcceptedValidation.Core");
         _acceptedTurnWoundNotifications = Array.Empty<WoundPlayerNotification>();
@@ -474,7 +477,7 @@ public partial class GameEngine
                 using var refreshTiming = _fs.MeasureOperation("PlayerTurn.AcceptedValidation.RefreshCanonicalState");
                 canonicalRefresh = await RefreshAcceptedTurnCanonicalStateForValidationAsync(
                     expectedTurn,
-                    activeSnapshotContext);
+                    activeSnapshotContext,ordinaryReviewer is not null);
             }
             catch (CompensatedTreatmentPublicationException exception)
             {
@@ -783,7 +786,7 @@ public partial class GameEngine
                     canonicalRefresh.GuardianMusingsValidation);
                 var reviewOrdinary = treatmentResourcePublicationTransaction is null &&
                     RealmSemantics.IsMortalRealm(activeSnapshotContext?.ProgressionControl?.CurrentRealm)
-                    ? OrdinaryLivingWorldReviewer : null;
+                    ? ordinaryReviewer : null;
                 OrdinaryAuditDecision? auditDecision = null;
                 ProgressionScheduleService.AcceptedProgressionReadback? progressionReadback = null;
                 var currentStateValid = await ValidateCurrentGameStateOrShowErrorsAsync(

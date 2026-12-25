@@ -17,14 +17,34 @@ public partial class GameEngine
 
     private Func<MortalTurnAuditPacket, Task<MortalTurnAuditResult?>>? _ordinaryLivingWorldPilotReviewer;
 
-    private Func<MortalTurnAuditPacket, Task<MortalTurnAuditResult?>>? OrdinaryLivingWorldReviewer =>
+    private Func<MortalTurnAuditPacket, Task<MortalTurnAuditResult?>>? ExplicitOrdinaryLivingWorldReviewer =>
         Volatile.Read(ref _ordinaryLivingWorldPilotReviewer) ??
         _sessionFinalizationHooks?.ReviewOrdinaryLivingWorldAuditAsync;
 
+    // Resolve once at the original accepted-turn admission, using the existing
+    // local config file (the same persisted setting as both player menus).
+    // A later toggle must not change the reviewer for an in-flight repair.
+    private async Task<Func<MortalTurnAuditPacket,Task<MortalTurnAuditResult?>>?> ResolveOrdinaryLivingWorldReviewerAsync(
+        FileSystemManager.CanonicalWriteLease lease,ValidatedPendingTurnSnapshotContext? context)
+    {
+        if(!RealmSemantics.IsMortalRealm(context?.ProgressionControl?.CurrentRealm))return null;
+        if(ExplicitOrdinaryLivingWorldReviewer is { } explicitReviewer)return explicitReviewer;
+        var settings=StateManager.PrepareLocalLoadSettings(await _fs.ReadLocalFileBytesAsync(lease,"config.json"));
+        if(!settings.MortalIndependentReviewerEnabled)return null;
+        var timeout=TimeSpan.FromSeconds(Math.Clamp(settings.GmTimeoutSeconds,1,int.MaxValue/1000));
+        return async packet=>
+        {
+            using var reviewer=new MortalTurnAuditRelayTransport(new MortalAuditBridgeChannel(_fs),timeout,
+                ReviewerBridgeWire.RequestBudget,ReviewerBridgeWire.VerdictBudget);
+            var attempt=await reviewer.ReviewAsync(packet,CancellationToken.None);
+            return attempt.Status==MortalAuditTransportStatus.Received?attempt.Verdict:null;
+        };
+    }
+
     /// <summary>
     /// Explicit isolated pilot only. The caller installs before the first turn and
-    /// owns the transport lifetime. No game settings, default host or credential
-    /// discovery creates a reviewer.
+    /// owns the transport lifetime. This injection remains separate from the
+    /// persisted production player setting; neither path discovers credentials.
     /// </summary>
     internal void InstallOrdinaryLivingWorldPilotReviewer(MortalTurnAuditRelayTransport transport)
     {
@@ -41,6 +61,7 @@ public partial class GameEngine
 
     private sealed record OrdinaryAuditPresentation(string Narrative, byte[] NarrativeBytes, byte[]? InterfaceBytes,
         MortalOrdinaryLivingWorldAuditSlice Slice, int Attempt, IReadOnlyDictionary<string, byte[]?> ApprovedFiles,
+        Func<MortalTurnAuditPacket,Task<MortalTurnAuditResult?>> Reviewer,
         ProgressionScheduleService.AcceptedProgressionReadback? ProgressionReadback = null);
 
     private sealed record OrdinaryAuditDecision(bool Accepted, List<ValidationIssue>? Disagreements = null,
@@ -87,8 +108,7 @@ public partial class GameEngine
     private async Task<OrdinaryAuditPresentation?> TryReauditOrdinaryClockRepairAsync(
         OrdinaryAuditPresentation prior, Models.GameResponse response, Models.ProgressionControl progression)
     {
-        if (OrdinaryLivingWorldReviewer is not { } review)
-            return null;
+        var review=prior.Reviewer;
         var hadReports = prior.Slice.SubmittedLivingWorldReport is not null ||
             prior.Slice.SubmittedProgressionReport is not null;
         if (hadReports && (prior.Slice.SubmittedLivingWorldReport is null ||
@@ -288,7 +308,7 @@ public partial class GameEngine
                 return new(false);
             if (validation.IsConsistent)
                 return new(true, Presentation: new(rendering, narrativeBytes, original[OrdinaryAuditInterfacePath],
-                    slice, attempt, closing));
+                    slice, attempt, closing,review));
             if (validation.Verdict != MortalTurnAuditVerdict.Fail ||
                 validation.Findings.Any(f => f.Assessment == MortalTurnAuditAssessment.Uncertain))
                 return new(false);

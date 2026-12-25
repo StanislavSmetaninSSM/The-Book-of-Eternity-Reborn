@@ -38,6 +38,7 @@
     ]
   },
   "showGmThoughts": false,
+  "mortalIndependentReviewerEnabled": false,
   "audio": {
     "musicEnabled": true,
     "musicVolume": 65,

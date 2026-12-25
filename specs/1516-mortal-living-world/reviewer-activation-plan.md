@@ -848,3 +848,28 @@ control: truncated raw input, then observed large verdict header with its
 body intentionally undrained before peer disconnect; prove no replay and
 successful fresh distinct review on the same original plus ordinary scoped
 stop. This is separate from engine/session toggle and cursor qualification.
+
+Exact f86cce90 reply-body loss test: build 161.83 s (0 errors, 99 warnings);
+1/1 native test PASS (14 s case, 28.945 s runner), no skips/duplicates,
+owned cleanup complete. The actual production FIFO refused truncated input,
+transmitted a 2 MiB+ verdict header while the body stayed undrained, observed
+peer loss, rejected replay, then successfully performed a distinct reply and
+late-cancel refusal on the same original. No GM mutation, scoped Main stop,
+guardian ECHILD/zero emergency or failures/no deadline. Synthetic detached
+worker only, not a live semantic model.
+
+### T024d player selection
+
+Expose default-off MortalIndependentReviewerEnabled in existing local
+config, console draft/save and browser settings checkbox/public DTO. This is
+a player setting, not GM projection, provider API or worker prompt. Read the
+same committed config once under the existing accepted-turn entry lease for
+an eligible Mortal turn; preserve the selected delegate through canonical
+capture, repair loop and post-materialization re-review, not a mutable
+mid-attempt toggle. Default/off uses no production reviewer exchange;
+enabled unsupported/missing bridge refuses actual acceptance instead of
+bypassing the check. Existing isolated pilot/hook remains explicitly scoped.
+No new cache; local committed config is fresh DATA read once per eligible
+entry, expensive packet/authority checks stay in their existing owners.
+Existing Save/Load config archive semantics retained here; explicit live
+cross-menu/reload and enabled/disabled gameplay qualification remain open.

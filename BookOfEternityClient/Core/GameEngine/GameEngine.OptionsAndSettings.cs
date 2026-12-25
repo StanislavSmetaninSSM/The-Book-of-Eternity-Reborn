@@ -144,6 +144,10 @@ public partial class GameEngine
             {
                 settings.ShowGmThoughts = !settings.ShowGmThoughts;
             }
+            else if (chosen.Key == "mortal_reviewer")
+            {
+                settings.MortalIndependentReviewerEnabled = !settings.MortalIndependentReviewerEnabled;
+            }
             else if (chosen.Key == "auto_discard")
             {
                 settings.AutoDiscardBrokenItems = !settings.AutoDiscardBrokenItems;
@@ -353,6 +357,7 @@ public partial class GameEngine
         var settings = session.Draft;
         var histStatus = settings.AllowHistoryManipulation ? _loc.T("enabled") : _loc.T("disabled");
         var gmStatus = settings.ShowGmThoughts ? _loc.T("enabled") : _loc.T("disabled");
+        var reviewerStatus=settings.MortalIndependentReviewerEnabled ? _loc.T("enabled") : _loc.T("disabled");
         var autoDiscardStatus = settings.AutoDiscardBrokenItems ? _loc.T("enabled") : _loc.T("disabled");
         var sceneImgStatus = settings.GenerateSceneImages ? _loc.T("enabled") : _loc.T("disabled");
         var noDisplayStatus = settings.GenerateImagesWithoutDisplay ? _loc.T("enabled") : _loc.T("disabled");
@@ -386,6 +391,7 @@ public partial class GameEngine
             new("difficulty", $"⚔️ {_loc.T("opt_difficulty")}: [{difficultyColor}]{difficultyLabel}[/]"),
             new("history", $"{_loc.T("opt_history_manipulation")}: [{(histStatus == _loc.T("enabled") ? "green" : "red")}]{histStatus}[/]"),
             new("show_gm", $"{_loc.T("opt_show_gm")}: [{(gmStatus == _loc.T("enabled") ? "green" : "red")}]{gmStatus}[/]"),
+            new("mortal_reviewer", $"🔎 {_loc.T("opt_mortal_reviewer")}: [{(settings.MortalIndependentReviewerEnabled ? "green" : "red")}]{reviewerStatus}[/]"),
             new("auto_discard", $"🗑️ Авто-выброс сломанных: [{(autoDiscardStatus == _loc.T("enabled") ? "green" : "red")}]{autoDiscardStatus}[/]"),
             new("qte", $"🎬 QTE события: [{(qteStatus == _loc.T("enabled") ? "green" : "red")}]{qteStatus}[/]"),
             new("gm_cli_launch_command", $"🌉 {_loc.T("opt_gm_cli_launch_command")}: [yellow]{Markup.Escape(TruncateDiagnosticValue(settings.GmCliLaunchCommand, 56))}[/]"),

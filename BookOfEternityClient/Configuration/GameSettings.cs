@@ -25,6 +25,8 @@ public class GameSettings
     public string Language { get; set; } = "ru";
     public bool AllowHistoryManipulation { get; set; } = false;
     public bool ShowGmThoughts { get; set; } = false;
+    /// <summary>Player opt-in: independent bridge review of eligible Mortal World turns.</summary>
+    public bool MortalIndependentReviewerEnabled { get; set; } = false;
     public bool ShowImagesInConsole { get; set; } = true;
     public string ImageProvider { get; set; } = "placeholder";
     public int ImageWidth { get; set; } = 768;

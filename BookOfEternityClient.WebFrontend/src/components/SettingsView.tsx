@@ -190,6 +190,16 @@ export function SettingsView() {
             onChange={(e) => { setSettings({ ...settings, showGmThoughts: e.target.checked }); debouncedUpdate({ showGmThoughts: e.target.checked }); }}
           />
         </div>
+        <div className="settings-row">
+          <label htmlFor="mortal-independent-reviewer">Независимый проверяющий ГМа (мир смертных)</label>
+          <input id="mortal-independent-reviewer"
+            type="checkbox"
+            aria-label="Независимый проверяющий ГМа"
+            checked={settings.mortalIndependentReviewerEnabled}
+            onChange={(e) => { setSettings({ ...settings, mortalIndependentReviewerEnabled: e.target.checked }); debouncedUpdate({ mortalIndependentReviewerEnabled: e.target.checked }); }}
+          />
+        </div>
+        <p className="block-text--muted">Следующие подходящие ходы проверяются отдельно через мост ГМа. Без действительного вердикта ход не принимается.</p>
       </section>
 
       <AudioPanel writeScope={writeScope.current} />

@@ -11,6 +11,7 @@ public sealed partial class GameEngineTurnLifecycleTests
 {
     [Theory]
     [InlineData("default", true)]
+    [InlineData("player-enabled-no-bridge", false)]
     [InlineData("bound", true)]
     [InlineData("malformed", false)]
     [InlineData("wrong-digest", false)]
@@ -39,10 +40,15 @@ public sealed partial class GameEngineTurnLifecycleTests
             await WriteMortalLivingWorldJourneyOutputAsync(request, prose, [MortalLivingWorldSource.WorldTimePath],
                 omitNoDueProgressionReport: true);
         });
+        if(outcome=="player-enabled-no-bridge")
+        {
+            runtime.StateManager.Settings.MortalIndependentReviewerEnabled=true;
+            await runtime.StateManager.SaveSettingsAsync();
+        }
         var handler = new OrdinaryPilotHandler(outcome, prose);
         var baselineClock = await _fs.ReadFileBytesAsync(MortalLivingWorldSource.WorldTimePath);
         var registrations = 0;
-        OrdinaryConsoleAuditRegistration? registration = outcome == "default" ? null : () =>
+        OrdinaryConsoleAuditRegistration? registration = outcome is "default" or "player-enabled-no-bridge" ? null : () =>
         {
             registrations++;
             return CreateOrdinaryPilotTransport(handler);
@@ -50,7 +56,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         await OrdinaryConsoleAuditSession.RunAsync(runtime.Engine,
             () => runtime.Engine.ProcessPlayerTurn("Подождать пять минут в покоях."), registration);
 
-        var expectedCalls = outcome == "default" ? 0 : 1;
+        var expectedCalls = outcome is "default" or "player-enabled-no-bridge" ? 0 : 1;
         Assert.Equal(expectedCalls, registrations);
         Assert.Equal(expectedCalls, handler.Sends);
         Assert.Equal(expectedCalls, handler.Disposals);

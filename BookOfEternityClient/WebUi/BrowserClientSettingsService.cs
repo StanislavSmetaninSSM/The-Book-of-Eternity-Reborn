@@ -108,6 +108,8 @@ public sealed class BrowserClientSettingsService
             settings.Difficulty = NormalizeDifficulty(request.Difficulty);
         if (request.ShowGmThoughts.HasValue)
             settings.ShowGmThoughts = request.ShowGmThoughts.Value;
+        if(request.MortalIndependentReviewerEnabled.HasValue)
+            settings.MortalIndependentReviewerEnabled=request.MortalIndependentReviewerEnabled.Value;
         if (request.MusicEnabled.HasValue)
             settings.MusicEnabled = request.MusicEnabled.Value;
         if (request.MusicVolume.HasValue)
@@ -165,7 +167,8 @@ public sealed class BrowserClientSettingsService
                 GmBridgeLabel: settings.GmBridgeEnabled
                     ? "Локальный мост ГМа включён"
                     : "Локальный мост ГМа выключен",
-                SafetySummary: "Книга открыта только на этом устройстве и хранит настройки вместе с вашим прохождением."));
+                SafetySummary: "Книга открыта только на этом устройстве и хранит настройки вместе с вашим прохождением."),
+            MortalIndependentReviewerEnabled: settings.MortalIndependentReviewerEnabled);
     }
 
     private static byte[] BuildGmSettingsProjection(GameSettings settings)
@@ -258,7 +261,8 @@ public sealed record BrowserClientSettingsDto(
     BrowserClientAudioSettingsDto Audio,
     BrowserClientAccessibilitySettingsDto Accessibility,
     BrowserClientLocalityDto Locality,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PersistenceWarning = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PersistenceWarning = null,
+    bool MortalIndependentReviewerEnabled = false);
 
 public sealed record BrowserSettingsChoiceGroupDto(
     string Value,
@@ -301,4 +305,5 @@ public sealed record BrowserClientSettingsUpdateRequest(
     int? BrowserFontScalePercent,
     int? BrowserUiScalePercent,
     bool? BrowserReducedMotion,
-    bool? BrowserContrastFriendly);
+    bool? BrowserContrastFriendly,
+    bool? MortalIndependentReviewerEnabled = null);

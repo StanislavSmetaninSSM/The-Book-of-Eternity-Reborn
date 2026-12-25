@@ -43,13 +43,14 @@ export function createSettingsComponentHarness() {
   const action = deferred<any>();
   const persistedSettings = {
     language: { value: 'ru', choices: [] }, difficulty: { value: 'normal', choices: [] },
-    showGmThoughts: false, accessibility: { fontScalePercent: 100, uiScalePercent: 100, reducedMotion: false },
+    showGmThoughts: false, mortalIndependentReviewerEnabled: false, accessibility: { fontScalePercent: 100, uiScalePercent: 100, reducedMotion: false },
     locality: { sessionLabel: 'test', gmBridgeLabel: 'test', safetySummary: 'test' }
   };
   const initialAudio = { musicEnabled: false, musicVolume: 17, soundEnabled: false, soundVolume: 20,
     playlists: [], cues: [], autoplayGuidance: '', missingAssetsMessage: '' };
   let refreshes = 0;
   let settingsPosts = 0;
+  const settingsPatches: any[] = [];
   let audioPosts = 0;
   let refreshFailure = false;
   let savePosts = 0;
@@ -71,7 +72,7 @@ export function createSettingsComponentHarness() {
     getCommandCoverage: async () => ok({}),
     executeExplorerCommand: () => { commandPosts++; return command.promise; },
     submitPlayerAction: () => { actionPosts++; return action.promise; },
-    updateClientSettings: async () => { settingsPosts++; return ok(persistedSettings); },
+    updateClientSettings: async (patch: any) => { settingsPosts++; settingsPatches.push(patch); if(typeof patch?.mortalIndependentReviewerEnabled==='boolean') persistedSettings.mortalIndependentReviewerEnabled=patch.mortalIndependentReviewerEnabled; return ok(persistedSettings); },
     loadSave: (request: any) => { loadRequest = request; loadPosts++; return load.promise; },
     completeLoad: () => { loadCompletions++; return loadComplete.promise; },
     cancelLoad: async () => { loadCancels++;return ok({}); },
@@ -214,7 +215,7 @@ export function createSettingsComponentHarness() {
   const launcher = () => renderer('src/components/GameLauncher.tsx', 'GameLauncher', { menu: shell.menu });
   const settings = () => renderer('src/components/SettingsView.tsx', 'SettingsView');
   const audio = (writeScope: { generation: number }) => renderer('src/components/AudioPanel.tsx', 'AudioPanel', { writeScope });
-  return { settings, launcher, provider, audio, shell, loadRequest: () => loadRequest, load, loadComplete, save, command, action, audioWrite, initialAudio, persistedSettings, timers,
+  return { settings, launcher, provider, audio, shell, settingsPatches: () => settingsPatches, loadRequest: () => loadRequest, load, loadComplete, save, command, action, audioWrite, initialAudio, persistedSettings, timers,
     setRefreshFailure: () => { refreshFailure = true; },
     setRealRefreshClient: (client: unknown) => { realRefreshClient = client; },
     realRefreshState: () => realRefreshState,

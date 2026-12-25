@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "mortal-reviewer-player-setting-ui",
+      "responsibility": "#1516 explicit default-off browser settings toggle, controlled actual component handler sends enable and disable patch; production frontend typecheck/build.",
+      "excludes": "Real browser pixels, native relay qualification, independent model or actual accepted gameplay.",
+      "changeHints": ["BookOfEternityClient.WebFrontend/src/components/SettingsView.tsx", "BookOfEternityClient.WebFrontend/src/api/contracts.ts", "BookOfEternityClient.WebFrontend/test/mortalReviewerSetting.test.ts"],
+      "related": [],
+      "requirements": {"frontendBuild": true, "exclusive": false, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [{"project": "frontend", "runner": "vitest", "tests": ["BookOfEternityClient.WebFrontend/test/mortalReviewerSetting.test.ts"]}]
+    },
+    {
       "id": "gm-reviewer-native-reply-loss",
       "responsibility": "#1516 actual Linux FIFO original reviewer: truncated raw input refused, multi-megabyte reply header followed by stalled body and peer loss; no original resend, fresh exchange and exact scoped stop.",
       "excludes": "Independent semantic model, engine gameplay acceptance, production cursor or Windows.",

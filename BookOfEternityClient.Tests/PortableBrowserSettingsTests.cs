@@ -71,6 +71,30 @@ public sealed class PortableBrowserSettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task IndependentMortalReviewerDefaultsOffAndBrowserConsoleShareDurableChoice()
+    {
+        await Initialize();
+        Assert.False(new GameSettings().MortalIndependentReviewerEnabled);
+        Assert.False((await _service.BuildAsync()).MortalIndependentReviewerEnabled);
+        var request=new BrowserClientSettingsUpdateRequest(null,null,null,null,null,null,null,null,null,null,null,
+            MortalIndependentReviewerEnabled:true);
+        var enabled=await _service.UpdateAsync(request);
+        Assert.True(enabled.Success,enabled.Message);
+        Assert.True(enabled.Settings!.MortalIndependentReviewerEnabled);
+        Assert.Equal(ProjectionBefore,File.ReadAllBytes(_files.ResolvePath(Projection)));
+        var mods=new SystemModService(_files,_settings,NullLogger<SystemModService>.Instance);
+        var console=await ConsoleSettingsSession.OpenAsync(_files,_state,mods);
+        Assert.True(console.Draft.MortalIndependentReviewerEnabled);
+        console.Draft.MortalIndependentReviewerEnabled=false;
+        Assert.True(_settings.MortalIndependentReviewerEnabled); // draft only
+        Assert.Equal(BrowserPreparedWriteDisposition.Committed,(await console.SaveAsync()).Disposition);
+        Assert.False((await _service.BuildAsync()).MortalIndependentReviewerEnabled);
+        Assert.False(_settings.MortalIndependentReviewerEnabled);
+        var restored=StateManager.PrepareLocalLoadSettings(File.ReadAllBytes(_files.ResolvePath("config.json")));
+        Assert.False(restored.MortalIndependentReviewerEnabled);
+    }
+
+    [Fact]
     public async Task SettingsUseOnePreparedPairAndApplyTheSameRuntimeInstanceOnlyAfterCommit()
     {
         await Initialize(); var intent = false; var commit = false;

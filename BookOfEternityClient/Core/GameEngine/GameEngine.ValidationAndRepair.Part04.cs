@@ -312,7 +312,7 @@ public partial class GameEngine
     private async Task<AcceptedTurnCanonicalRefreshResult>
         RefreshAcceptedTurnCanonicalStateForValidationAsync(
         int expectedTurn,
-        ValidatedPendingTurnSnapshotContext? activeSnapshotContext)
+        ValidatedPendingTurnSnapshotContext? activeSnapshotContext,bool captureReview)
     {
         var snapshot = await LoadCanonicalBaselineSnapshotAsync(expectedTurn, activeSnapshotContext);
         if (snapshot == null)
@@ -338,8 +338,7 @@ public partial class GameEngine
 
         var observeAuditSlice = _sessionFinalizationHooks?.ObserveOrdinaryLivingWorldAuditSliceAsync;
         var refresh = await RefreshCanonicalStateAsync(snapshot,
-            captureOrdinaryLivingWorldAuditSlice: observeAuditSlice is not null ||
-                OrdinaryLivingWorldReviewer is not null);
+            captureOrdinaryLivingWorldAuditSlice: observeAuditSlice is not null || captureReview);
         if (observeAuditSlice is not null && refresh.OrdinaryLivingWorldAuditSlice is { } auditSlice)
             await observeAuditSlice(auditSlice);
         if (refresh.TreatmentResourcePublicationTransaction is not null)
