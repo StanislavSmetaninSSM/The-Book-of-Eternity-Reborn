@@ -619,3 +619,25 @@ matching, zero-grace busy, missing deferral channel). The first new fixture
 failed against the old implementation because it attempted a different wire
 route. This is not live relay qualification; actual same-owner pending and
 busy marker controls need targeted native verification before acceptance.
+
+#### Current integration and unit checkpoint (2026-12-25)
+
+Exact remote `492ed91d1eb6d3dfc14367a0aa2dc5aa25566597` compiled successfully
+for integration (0 errors, 200 warnings, 219.43s) and unit (0 errors,
+48 warnings, 62.03s). Four official unit categories completed 45/45, no
+skip/duplicate, full owned cleanup in 45.187s: StateManager held highest-story
+projection, bounded allocation/legacy scope, Mortal birth confirmation and
+joined daemon-return. These qualify those selected behaviors at this pin only.
+
+The next integration selection planned three descriptors / 17 cases, but
+stopped at first category: protected-v2 reselection refusal hit its exact
+expected original-protected-member error, two selections, zero physical locks
+and zero recoveries; only old expected one pre-lock inventory walk was RED
+(actual zero). 6/7 passed, no skips/duplicates, cleanup complete, wall21.875s.
+The other two descriptors (eight journal transition/held inventory controls,
+two mixed-line-ending streaming cases) did not run. Correct that outdated
+observation expectation to zero for all pre-lock refusals, retaining the exact
+failure reason, current journal/original bytes and no recovery checks. The
+new separate held actual-journal unsafe-member control is not yet qualified.
+No production change for this expectation correction; no reused authority or
+additional whole inventory read. No live GM/reviewer outcome yet.

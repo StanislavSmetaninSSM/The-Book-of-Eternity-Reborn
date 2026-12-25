@@ -172,7 +172,11 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
         Assert.Equal(0, physicalLocks);
         Assert.Equal(0, recoveries);
-        Assert.Equal(damage == "protected-v2" ? 1 : 0, physicalWalks);
+        // The exact signed member set and story-path predicate refuse even the
+        // protected v2 case before acquiring a physical lock. Do not enumerate
+        // the changing whole session at that pre-lock cut; the distinct held
+        // uncommitted-journal control retains the inventory-safety oracle.
+        Assert.Equal(0, physicalWalks);
         Assert.NotNull(retained);
         AssertOriginalAdmissionTree(retained!);
         if (damage == "leaf-directory") Assert.True(Directory.Exists(active));
