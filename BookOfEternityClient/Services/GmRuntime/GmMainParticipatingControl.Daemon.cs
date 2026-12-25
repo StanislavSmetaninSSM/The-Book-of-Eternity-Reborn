@@ -74,6 +74,12 @@ internal static partial class GmMainParticipatingControl
                             catch (Exception failure)
                             {
                                 result.ReadRefused = true;
+                                if (request.TerminalWait == null &&
+                                    request.Paths is ["input/turn_request.json"] &&
+                                    request.DigestPaths.Length == 0 && request.Trees.Length == 0 && request.Expected.Count == 0 &&
+                                    files.ObservePreEffectBrowserPhaseRefusal(failure) is { } owner &&
+                                    (request.Generation == null || request.Generation == owner.Generation))
+                                    result.InitialOwnerContention = owner;
                                 if (files.ObserveTerminalProcessingRefusal(failure) is { } handoff)
                                 {
                                     if (request.TerminalWait is { } wait)

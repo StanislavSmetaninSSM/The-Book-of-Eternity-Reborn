@@ -168,3 +168,37 @@ cleanup, 35.55 seconds runner wall. First comma-string invocation was
 rejected before workload; correct PowerShell array was used. The scripted
 reentry and adjacent negative controls execute inside this selection.
 No native Windows, native browser session, or whole #1516 acceptance claim.
+
+## Selected pending, before the first snapshot
+
+On 74cd0ca9 the selected idle hint could become stale while the real
+browser original enters preparing or terminalProcessing. The first turn
+read then raises the typed daemon refusal but the earlier handoff handler
+only knows post-dispatch phases. The daemon must not replay, suppress this
+request permanently, or hold its participant while waiting.
+
+The actual C# browser issuer now projects the original action, generation,
+and phase only for a before-effect refusal on the simple input snapshot;
+no DATA, publication, authority change, or general negative-reply retry.
+The PS transport preserves that typed refusal, and the selected caller
+checks the exact idle key and original owner before a positively observed
+failed close. The next admission has the same bounded-increment schedule
+(1/2/4/8/16/32/60/60 seconds), using a monotonic advisory deadline outside
+the closed participant. The clock is not an authority cache. Every attempt
+still authenticates a fresh idle observation, original identity and input;
+the wait state does not register an observed turn or dispatch a command.
+
+Source fixture RED on 74cd0ca9: exact preparing refusal escaped the
+selected caller instead of yielding after the original close. GREEN:
+eight controlled fixture cases (preparing, terminalProcessing, wrong
+action/generation/phase, unconfirmed close, changed closing owner,
+after-read refusal); valid cases verify all eight delays through the
+minute cap and ten individual original closes, with no dispatch or
+observed request. The existing seven selected-pending routing scenarios
+also pass directly. The terminal-progress valid source cohort ran
+successfully before the last two added negative cases (both independently
+passed). Real native frame assertions were added to the browser phase
+integration test; native build and execution must be verified separately.
+This is WIP; startup/restart, unrelated logical cohorts, actual held
+browser/live relay, Windows and all remaining physical entries are
+not qualified. No hosted CI, raw diagnostic publication, or merge.

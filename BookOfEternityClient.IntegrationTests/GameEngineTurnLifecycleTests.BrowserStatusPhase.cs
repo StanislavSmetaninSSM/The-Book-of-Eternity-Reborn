@@ -459,11 +459,19 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.Equal(staged.Binding.Generation, marker["generation"]!.GetValue<string>());
         Assert.Null(refusal["publicationDisposition"]);
         Assert.Equal(requestPath, marker["memberPath"]!.GetValue<string>());
+        var owner = refusal["initialOwnerContention"]!;
+        Assert.Equal(staged.Binding.ActionId, owner["actionId"]!.GetValue<string>());
+        Assert.Equal(staged.Binding.Generation, owner["generation"]!.GetValue<string>());
+        Assert.Equal("terminalProcessing", owner["phase"]!.GetValue<string>());
+        Assert.Equal(requestPath, owner["memberPath"]!.GetValue<string>());
+        Assert.Null(refusal["bytes"]);
+        Assert.Null(refusal["length"]);
         var (readyRefusal, _) = await SnapshotAsync(readyPath);
         var readySequence = sequence;
         Assert.False(readyRefusal["ok"]!.GetValue<bool>());
         Assert.True(readyRefusal["daemonReadRefused"]!.GetValue<bool>());
         Assert.Null(readyRefusal["publicationDisposition"]);
+        Assert.Null(readyRefusal["initialOwnerContention"]);
         var readyMarker = readyRefusal["terminalProcessingHandoff"]!;
         Assert.Equal(staged.Binding.ActionId, readyMarker["actionId"]!.GetValue<string>());
         Assert.Equal(staged.Binding.Generation, readyMarker["generation"]!.GetValue<string>());
@@ -493,6 +501,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.Null(batchReply["publicationDisposition"]);
             Assert.Null(batchReply["bytes"]);
             Assert.Null(batchReply["length"]);
+            Assert.Null(batchReply["initialOwnerContention"]);
             if (!scoped)
                 Assert.Null(batchReply["terminalProcessingHandoff"]);
             else
@@ -508,6 +517,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         var writeSequence = sequence;
         Assert.False(write["ok"]!.GetValue<bool>());
         Assert.Null(write["terminalProcessingHandoff"]);
+        Assert.Null(write["initialOwnerContention"]);
         Assert.Null(write["publicationDisposition"]);
         var closed = await FrameAsync(new() { ["action"] = "close", ["outcome"] = 1 });
         Assert.True(closed["closeObserved"]!.GetValue<bool>());

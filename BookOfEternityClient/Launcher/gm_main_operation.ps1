@@ -6,6 +6,24 @@ $global:BoeMainOperationCodeRoot = Split-Path $PSScriptRoot -Parent
 # OrdinaryContentionWait policy; the old desktop shell cannot load .NET 8.
 # Only the actual constructor may classify sharing. No read body, command,
 # owner admission, or publication is replayed here. Missing remains distinct.
+function Get-GmNextContentionDelayMilliseconds {
+    param([long]$Previous)
+    if ($Previous -lt 1000) { return 1000L }
+    return [Math]::Min(60000L,$Previous*2)
+}
+function Get-GmContentionClockMilliseconds {
+    return [long]([Diagnostics.Stopwatch]::GetTimestamp()*1000.0/[Diagnostics.Stopwatch]::Frequency)
+}
+# A wait is advisory and scoped only to the exact original idle hint.
+# Neither the hint nor this record authorizes the next participant.
+function Test-GmSameContentionOwner {
+    param($Wait,$Idle)
+    if (!$Wait -or !$Idle -or $Wait.turnKey -cne $Idle.turnKey -or $Wait.generation -cne $Idle.generation) { return $false }
+    foreach($key in @('rootKey','runId','epoch','hostInstanceId','backend','bootId','generationId')){
+        if($Wait.ownerIdentity.$key -cne $Idle.ownerIdentity.$key){return $false}
+    }
+    return $true
+}
 function Open-GmOrdinaryReadFile {
     param([string]$Path,[IO.FileShare]$Sharing,[switch]$DeferSharing)
     $delay=1000
@@ -32,7 +50,7 @@ function Open-GmOrdinaryReadFile {
         # Do not charge the later IPC response budget. Start-Sleep is
         # interruptible; each invocation owns one independent schedule.
         Start-Sleep -Milliseconds $delay
-        $delay=[Math]::Min(60000,$delay*2)
+        $delay=Get-GmNextContentionDelayMilliseconds $delay
     }
 }
 
@@ -328,6 +346,18 @@ function Send-GmOperationCommand {
     if (-not $reply.ok) {
         if($reply.daemonReadRefused -eq $true){
             $failure=New-GmDaemonReadFailure 'Original admitted daemon read refused.' $null
+            $owner=$reply.initialOwnerContention
+            if($Command.action -ceq 'daemon-request-end' -and !$ExpectedTerminalWait -and !$Context.publicationUncertain -and
+                $null -eq $reply.publicationDisposition -and $reply.blockedByPriorUncertainty -is [bool] -and
+                !$reply.blockedByPriorUncertainty -and $null -ne $Context.originalClose -and
+                $owner -is [pscustomobject] -and @($owner.PSObject.Properties).Count -eq 4 -and
+                $owner.memberPath -is [string] -and $owner.memberPath -ceq 'input/turn_request.json' -and
+                $owner.phase -is [string] -and $owner.phase -cin @('preparing','terminalProcessing') -and
+                $owner.actionId -is [string] -and $owner.actionId -cmatch '^[0-9a-f]{32}$' -and
+                $owner.generation -is [string] -and $owner.generation -cmatch '^[0-9a-f]{32}$' -and
+                $owner.generation -ceq $Context.originalClose.identity.generationId) {
+                $failure.Data['GmInitialOwnerContention']=$owner
+            }
             $handoff=$reply.terminalProcessingHandoff
             if($Command.action -ceq 'daemon-request-end' -and !$Context.publicationUncertain -and
                 $null -eq $reply.publicationDisposition -and $reply.blockedByPriorUncertainty -is [bool] -and

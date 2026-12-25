@@ -10,6 +10,9 @@ if ($Scenario -ceq 'valid') {
     foreach ($mode in @('matched','wrong-action','wrong-generation','changed-owner','unconfirmed','ready-matched','ready-wrong-action','cohort-matched','cohort-wrong-generation','cohort-before-dispatch','cohort-source','cohort-post-signal','cohort-ready-error','cohort-close-failed','selected-reentry')) {
         & (Join-Path $PSScriptRoot 'daemon-terminal-handoff.ps1') -RepoRoot $RepoRoot -Scenario $mode -DaemonAst $ast
     }
+    foreach ($mode in @('preparing','terminalProcessing','wrong-action','wrong-generation','wrong-phase','unconfirmed','changed-owner','after-read')) {
+        & (Join-Path $PSScriptRoot 'daemon-initial-owner-wait.ps1') -RepoRoot $RepoRoot -Scenario $mode
+    }
     foreach ($mode in @('deferred','present','absent','lost')) {
         & (Join-Path $PSScriptRoot 'daemon-repair-marker-grace.ps1') -Repo $RepoRoot -Mode $mode -DaemonAst $ast
     }

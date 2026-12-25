@@ -257,6 +257,10 @@ internal static partial class GmMainParticipatingControl
                     fields["commandFollowUpRequired"]=committed&&result.Failure!=null;
                     fields["blockedByPriorUncertainty"]=blockedByPriorUncertainty;
                     fields["daemonReadRefused"]=result.ReadRefused;
+                    if (!blockedByPriorUncertainty && result.Publication == null && result.InitialOwnerContention is { } owner &&
+                        originalProjection?.Identity.GenerationId == owner.Generation)
+                        fields["initialOwnerContention"] = new { actionId = owner.ActionId, generation = owner.Generation,
+                            phase = owner.Phase, memberPath = "input/turn_request.json" };
                     if (!blockedByPriorUncertainty && result.Publication == null && result.TerminalProcessingRefusal is { } handoff &&
                         originalProjection?.Identity.GenerationId == handoff.Generation)
                         fields["terminalProcessingHandoff"] = handoff.MemberPath is { } path
@@ -320,6 +324,7 @@ internal static partial class GmMainParticipatingControl
         internal TrustedLocalPublicationOutcome? Publication;
         internal Exception? Failure;
         internal bool ReadRefused;
+        internal (string ActionId, string Generation, string Phase)? InitialOwnerContention;
         internal (string ActionId, string Generation, string? MemberPath)? TerminalProcessingRefusal;
         internal Dictionary<string,object?>? Fields;
     }

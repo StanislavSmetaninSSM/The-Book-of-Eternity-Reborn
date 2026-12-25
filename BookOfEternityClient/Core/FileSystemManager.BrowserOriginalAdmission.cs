@@ -81,6 +81,13 @@ public partial class FileSystemManager
         failure is BrowserOriginalPhaseRefusal { Phase: "terminalProcessing" } refusal
             ? (refusal.ActionId, refusal.Generation) : null;
 
+    // This is an authenticated before-effect refusal, not permission to read.
+    // The original participant must close before a caller may defer admission.
+    internal (string ActionId, string Generation, string Phase)? ObservePreEffectBrowserPhaseRefusal(Exception failure) =>
+        IsPreEffectBrowserPhaseRefusal(failure) &&
+        failure is BrowserOriginalPhaseRefusal { Phase: "preparing" or "terminalProcessing" } refusal
+            ? (refusal.ActionId, refusal.Generation, refusal.Phase) : null;
+
     internal bool IsOriginalBrowserPhaseRefusal(Exception failure) =>
         failure is BrowserOriginalPhaseRefusal refusal && ReferenceEquals(refusal.Files, this);
 
