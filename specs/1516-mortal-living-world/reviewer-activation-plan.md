@@ -476,3 +476,51 @@ and unfiltered controls passed. No cross-invocation cache: this avoids unrelated
 reads rather than reusing mutable game inputs. Selected files still use their
 old read policies. This is not cursor paging, live relay evidence, Windows
 qualification or independent review.
+
+### T024 continuation after #1595 integration, 2026-12-25 (WIP)
+
+The owner approved returning to the independent reviewer and paged read path.
+Restored detached task sources at `6da9c7ed2220d72061b3dcdf47f60d3e2c14ef31`;
+current remote `main` is `b54e1ab8155f73fb338f084087458e4c9c769402` after the
+completed #1595 integration. The common ancestor is
+`1efd1bfd7c9e3539e5e60c9a4014a7937fe51321`; task/main are respectively 564/242
+commits ahead. A read-only `git merge-tree --write-tree HEAD origin/main`
+reported 20 content conflicts (no working-tree merge). Do not treat old branch
+results as qualification on the integrated runtime. Especially preserve current
+main's contention/backoff, original-owner and one-execution rules, fresh
+readback, shutdown, streaming Save/Load and browser history changes when
+reconciling overlapping earlier work. No merge to main or issue closure here.
+
+Fresh Linux recovery: exact task checkout clean; Debian 13 amd64; SDK 8.0.428
+and 10.0.404, .NET/ASP.NET 8.0.34, PowerShell 7.7.0 restored from the owner's
+Library packages. `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s
+ tools/gm-relay -p test_relay_evidence.py -v` passed 14/14 existing standalone
+pager cases; `pwsh -NoProfile -File scripts/tests/gm-memory-source-selection.tests.ps1`
+passed 6/6 source-selection controls. They are recovery baselines, not new
+integration or production acceptance. No C# build/relay run during recovery.
+
+Next bounded blocks, in order:
+
+1. Reconcile task branch with current main in the isolated checkout, inspecting
+   each conflicted owner rather than choosing an entire side indiscriminately.
+   Reconcile test category inventory by ID/selector/contract; do not dispatch CI.
+   Review actual combined diff and run narrow affected runtime/relay controls.
+2. Replace the historic explicit Responses/API pilot (including registration
+   and tests that rely on it) with a bridge-only reviewer. Do not connect any
+   API/provider, request a key, or enable the pilot by default. Prove separate
+   verdict-role lifetime, detached input, no GM apply and fail-closed outcome.
+3. Connect T024b paging incrementally to actual production capture and transport,
+   not just the Python prototype. First bind one current exact history section
+   and prove late ordinal/identity lookup + next, stale cursor after repair,
+   unserved required evidence refusal and role independence. For immutable input,
+   reuse the established per-owner/attempt index only; no global cache, no retained
+   whole-history response, and no reusing current acceptance authority. Measure
+   distinct capture/bind/read work and bytes before claiming scale improvement.
+4. Implement shared explicit default-off local settings via existing console and
+   browser entry points; freeze the setting for the eligible attempt/repair and
+   preserve across Load. Test actual enable→review→disable→zero sends.
+5. Live Linux GM and independent reviewer acceptance with exact attempt digest,
+   good/contradictory→repair sequences and one resulting story row per action;
+   meaningful history lookup, then long-history capacity. Continue verified Mortal
+   object-level scenarios from the #1516 plan. Native Windows stays unqualified
+   unless independently executed. Do not repeat unrelated closed #1595 stress tests.
