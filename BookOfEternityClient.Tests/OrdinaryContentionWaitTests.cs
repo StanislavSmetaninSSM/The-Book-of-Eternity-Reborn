@@ -161,6 +161,88 @@ public sealed class OrdinaryContentionWaitTests
         finally{folder.Delete(true);}
     }
 
+    [Theory]
+    [InlineData("lease")]
+    [InlineData("helper-seed")]
+    [InlineData("lease-disappeared")]
+    [InlineData("helper-disappeared")]
+    public async Task OriginalGenerationObservationWaitsForIndependentHeldRecord(string mode)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var folder=Directory.CreateTempSubdirectory("boe-generation-observation-wait-");
+        try
+        {
+            var files=new FileSystemManager(folder.FullName,NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            string generation;
+            await using(var initial=await files.AcquireCanonicalWriteLeaseAsync())
+                generation=files.GetOrCreateSessionGeneration(initial);
+            var path=files.SessionGenerationPath;
+            var bytes=await File.ReadAllBytesAsync(path);
+            var bound=mode.StartsWith("lease",StringComparison.Ordinal);
+            await using var lease=bound?await files.AcquireCanonicalWriteLeaseAsync():null;
+            using var originalReader=bound?null:files.BeginParticipatingRecordWaitScope();
+            var pulses=0;var validations=0;
+            if(lease!=null)
+            {
+                lease.OriginalCommandSharingWait=()=>{Interlocked.Increment(ref pulses);return Task.CompletedTask;};
+                lease.ValidateOriginalCommandWait=()=>Interlocked.Increment(ref validations);
+            }
+            else originalReader!.Current=new FileSystemManager.ParticipatingRecordWait(
+                ()=>Interlocked.Increment(ref pulses),()=>Interlocked.Increment(ref validations));
+            var start=new ProcessStartInfo("python3"){UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};
+            foreach(var arg in new[]{"-c","import fcntl,sys; f=open(sys.argv[1],'rb'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); sys.stdin.readline()",path})
+                start.ArgumentList.Add(arg);
+            using var holder=Process.Start(start)!;
+            var errors=holder.StandardError.ReadToEndAsync();
+            Task<string?>? pending=null;
+            try
+            {
+                Assert.Equal("held",await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+                var conflict=Assert.ThrowsAny<IOException>(()=>{using var stream=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);});
+                Assert.True(OrdinaryContentionWait.IsSharingFailure(conflict));
+                var entering=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                pending=Task.Run(()=>{
+                    entering.TrySetResult();
+                    if(lease==null)return files.ObserveExistingHelperGeneration();
+                    var observed=files.ReadLocalGenerationSnapshotBelowWorkerFence(lease);
+                    Assert.Equal(bytes,observed.Bytes);
+                    return observed.Binding.Id;
+                });
+                await entering.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                await Task.Delay(TimeSpan.FromSeconds(3.2));
+                if(pending.IsCompleted)
+                {
+                    var failure=await Record.ExceptionAsync(async()=>{await pending;});
+                    Assert.Fail($"Original generation record is still held; reader completed prematurely: {failure}");
+                }
+                Assert.True(Volatile.Read(ref pulses)>=2,"The original reader must report progress while occupied.");
+                Assert.True(Volatile.Read(ref validations)>=2,"The original reader must retain its command validation.");
+                var disappeared=mode.EndsWith("disappeared",StringComparison.Ordinal);
+                if(disappeared)File.Delete(path); // external test-only unlink while old inode remains held
+                await holder.StandardInput.WriteLineAsync("release");
+                await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.True(holder.ExitCode==0,await errors);
+                if(disappeared)
+                {
+                    await Assert.ThrowsAsync<InvalidDataException>(()=>pending.WaitAsync(TimeSpan.FromSeconds(8)));
+                    Assert.False(File.Exists(path));
+                }
+                else
+                {
+                    Assert.Equal(generation,await pending.WaitAsync(TimeSpan.FromSeconds(8)));
+                    Assert.Equal(bytes,await File.ReadAllBytesAsync(path));
+                }
+            }
+            finally
+            {
+                if(!holder.HasExited){holder.StandardInput.Close();await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));}
+                if(pending is {IsCompleted:false})await Record.ExceptionAsync(async()=>{await pending.WaitAsync(TimeSpan.FromSeconds(8));});
+            }
+        }
+        finally{folder.Delete(true);}
+    }
+
     [Fact]
     public async Task CancellationDuringExactRealHoldStopsWithoutOpeningAfterRelease()
     {

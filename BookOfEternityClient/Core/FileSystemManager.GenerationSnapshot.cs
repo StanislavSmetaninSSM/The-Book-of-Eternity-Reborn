@@ -18,16 +18,73 @@ public partial class FileSystemManager
     internal LocalSessionGenerationSnapshot ReadLocalGenerationSnapshotBelowWorkerFence(CanonicalWriteLease lease)
     {
         EnsurePhysicalCanonicalWriteLease(lease);
-        return ObserveLocalGenerationSnapshot();
+        return ObserveLocalGenerationSnapshotWithWait(lease);
     }
 
     // Read-only seed for an Init-bound helper. This observation grants no lease
     // or recovery authority; the caller must bind and revalidate it on admission.
     internal string ObserveExistingHelperGeneration() =>
-        ObserveLocalGenerationSnapshot().Binding.Id
+        ObserveLocalGenerationSnapshotWithWait(null).Binding.Id
         ?? throw new InvalidDataException("An existing initialized session generation is required.");
 
-    private sealed class ColdLoadGenerationOpenBusy(IOException inner) : IOException("Original generation record is busy.",inner);
+    private sealed class GenerationRecordOpenBusy(IOException inner) : IOException("Original generation record is busy.",inner);
+
+    // Generation is itself used to validate Main/worker authority. Never
+    // re-enter the full owner fence here. The original physical lease (if
+    // supplied) already excludes a cooperating writer. A seed is only an
+    // untrusted observation that its caller subsequently binds and validates.
+    // Both modes wait on the exact record constructor, not on the read body.
+    private LocalSessionGenerationSnapshot ObserveLocalGenerationSnapshotWithWait(CanonicalWriteLease? lease)
+    {
+        // The common case is still one ordinary observation, with no new
+        // progress closures, wait state or extra file/owner reads.
+        try { return ObserveLocalGenerationSnapshot(tagOrdinarySharing: true); }
+        catch (GenerationRecordOpenBusy) { return WaitForOriginalGenerationRecord(lease); }
+    }
+
+    private LocalSessionGenerationSnapshot WaitForOriginalGenerationRecord(CanonicalWriteLease? lease)
+    {
+        var contention = new OrdinaryContentionWait();
+        var originalScope = OriginalParticipatingRecordWaitScope;
+        var originalRecordWait = originalScope?.Current;
+        var originalCommandPulse = lease?.OriginalCommandSharingWait;
+        var originalCommandValidate = lease?.ValidateOriginalCommandWait;
+
+        void ValidateOriginal()
+        {
+            if (lease != null) EnsurePhysicalCanonicalWriteLease(lease);
+            if (originalRecordWait != null)
+            {
+                if (originalScope is not { Active:true } || !ReferenceEquals(originalScope.Current, originalRecordWait))
+                    throw new InvalidDataException("Original generation observation lost its participating reader.");
+                originalRecordWait.ValidateAfterSharing();
+            }
+            else
+            {
+                if (lease != null && (!ReferenceEquals(lease.OriginalCommandSharingWait, originalCommandPulse) ||
+                    !ReferenceEquals(lease.ValidateOriginalCommandWait, originalCommandValidate)))
+                    throw new InvalidDataException("Original generation observation lost its command reader.");
+                originalCommandValidate?.Invoke();
+            }
+        }
+
+        Action? pulse = originalRecordWait != null ? originalRecordWait.ObserveSharing :
+            originalCommandPulse != null ? () => originalCommandPulse().GetAwaiter().GetResult() : null;
+        while (true)
+        {
+            ValidateOriginal();
+            pulse?.Invoke();
+            contention.Wait(keepAlive: pulse == null ? null : () => { pulse(); ValidateOriginal(); });
+            ValidateOriginal();
+            LocalSessionGenerationSnapshot snapshot;
+            try { snapshot = ObserveLocalGenerationSnapshot(tagOrdinarySharing: true); }
+            catch (GenerationRecordOpenBusy) { continue; }
+            ValidateOriginal();
+            if (!snapshot.Binding.Exists)
+                throw new InvalidDataException("Original generation disappeared while observation waited.");
+            return snapshot;
+        }
+    }
 
     // An unadmitted cold Load or dedicated Init seed. No scope/IPC/admission
     // is retained while observing it; later validation still checks the exact
@@ -50,7 +107,7 @@ public partial class FileSystemManager
                     throw new InvalidDataException("Original generation disappeared while Load waited.");
                 return (generation,waited);
             }
-            catch(ColdLoadGenerationOpenBusy)
+            catch(GenerationRecordOpenBusy)
             {
                 waited=true;
                 if(onOriginalSharing!=null)await onOriginalSharing();
@@ -59,7 +116,7 @@ public partial class FileSystemManager
         }
     }
 
-    private LocalSessionGenerationSnapshot ObserveLocalGenerationSnapshot(bool tagColdLoadSharing=false)
+    private LocalSessionGenerationSnapshot ObserveLocalGenerationSnapshot(bool tagColdLoadSharing=false,bool tagOrdinarySharing=false)
     {
         var scope = new TrustedLocalFileScope([RuntimeRootPath]);
         var path = scope.ValidateFile(SessionGenerationPath);
@@ -71,9 +128,9 @@ public partial class FileSystemManager
             streamHandle=new FileStream(path,FileMode.Open,FileAccess.Read,
                 tagColdLoadSharing?FileShare.Read:FileShare.ReadWrite|FileShare.Delete);
         }
-        catch(IOException failure) when(tagColdLoadSharing && IsSupportedConstructorSharingFailure(failure))
+        catch(IOException failure) when((tagColdLoadSharing || tagOrdinarySharing) && IsSupportedConstructorSharingFailure(failure))
         {
-            throw new ColdLoadGenerationOpenBusy(failure);
+            throw new GenerationRecordOpenBusy(failure);
         }
         using var authority=streamHandle;
         var length=authority.Length;

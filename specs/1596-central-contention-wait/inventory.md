@@ -291,3 +291,52 @@ exit 137, 175.72 s, no completed build. The last complete 9/9 pass
 is the pre-guard source. Preserve this as WIP and rerun the exact
 guard build when resources permit; no tests from the interrupted
 build are accepted.
+
+### Exact evidence-reader checkpoint verified (f8ce2df)
+
+The interrupted guard build was not counted. Exact remote f8ce2df01bbafbfb0cf45c325b5a3316438f62e1
+was restored cleanly and rebuilt with 0 errors (unit build 172.53 s,
+89 warnings). Official `ordinary-contention-wait-policy` matched 5 methods,
+9 cases, 9/9 PASS, no skips/duplicates, runner 53.739 s, cleanup complete.
+TRX run `20261225-125813-379-2-dd15fe1e2add4cc283c7cf9ec01888ba-categories`.
+
+Fresh integration build 0 errors, 124 warnings, 106.75 s. Official combined
+selection `portable-browser-protocol-admission-linux`,
+`portable-browser-protocol-consumers-linux`, and
+`portable-daren-protocol-consumers-linux`: exact 3 descriptors, 22 methods,
+47 cases; 5 + 19 + 23 PASS, no skips/duplicates, 35.363 s official runner,
+complete owned cleanup. TRX run
+`20261225-131718-155-2-3e9b5c7905304264a79a898b36712bff-categories`.
+No Windows, full project or live-game qualification is implied.
+
+### Shared generation observation (TDD WIP)
+
+The generation record is itself an input to the Main/worker lease fence,
+so its reader cannot re-enter that fence. Independent Linux `flock` tests
+confirmed both held-record bypasses on f8ce2df (leased below-worker-fence
+reader and existing helper seed): 4 new real sharing constructor failures,
+9 existing PASS, 13 total, no skips/duplicates, 65.422 s, cleanup complete.
+Original test-only RED run
+`20261225-131942-904-2-f888bedf9a404d658e1dfc41882f026e-categories`.
+
+The new common sync wait uses the exact failed generation constructor and
+existing `OrdinaryContentionWait`; the cold-load asynchronous path retains
+its original share/cancellation semantics, and the other two retain their
+original read/write/delete sharing. No ordinary hot-path work or source
+cache is introduced: first observation exactly as before, wait state only
+on exact contention. Below the fence validate the original physical lease
+and retained progress reader, never acquire a new owner or retry the read
+body. A formerly occupied record cannot be interpreted as absent; generation
+semantics are still validated by its current original caller. Four selective
+Linux scenarios include release and disappearance, with progress/validation
+callbacks asserted on the GREEN candidate. Fresh verification is underway;
+no new PASS is claimed by this section yet. Raw logs remain outside Git.
+
+GREEN candidate: unit build 0 errors, 89 warnings, 176.76 s; official
+`ordinary-contention-wait-policy` exact 6 methods / 13 cases, 13/13 PASS,
+0 skips/duplicate IDs, complete owned cleanup, wall 81.942 s. Run
+`20261225-132505-653-2-6bf1ea04d55f47bf9dc368c24be3c3b7-categories`.
+All four generation cases now wait for the independent holder, emit and
+validate original progress while waiting, and return exact original bytes
+or reject witnessed disappearance. Impact suites still pending; this is
+bounded WIP, not whole-project or native Windows acceptance.
