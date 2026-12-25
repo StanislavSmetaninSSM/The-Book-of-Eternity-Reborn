@@ -650,3 +650,14 @@ unbounded unrelated IO retry or source/effect replay. The existing
 short-retry owner-specific ordinary stream/physical/image paths are
 separate, not silently converted to indefinite waits under other
 owners. Tests/impact pending.
+
+Ordinary snapshot provenance candidate `1308aca8`: fresh unit build
+161.47 s/89 warnings/0 errors. Official ordinary-contention-wait-policy
+19/19 PASS, no skips, duplicates or timeout, complete cleanup, runner
+102.3215035 s; run
+`20261225-152204-636-453-e1625dbdd62b4504b23ec97ed443a466-categories`.
+Both formerly 21-call unrelated async fixture boundaries now run once,
+as does the synchronous control. All original independent held-file,
+replacement/refusal, cancellation and release controls continue passing.
+No new timing gain claimed; exact constructor schedule retained.
+Fresh direct ordinary read/cache/timing/consumer impact checks follow.
