@@ -1076,10 +1076,11 @@ public partial class FileSystemManager
             path = originalRead != null ? originalRead.Observe(scope, expectedPath, out observed)
                 : batch?.Active is { } data
                 ? scope.ValidateFile(expectedPath, allowMissing: true, data.ObserveTrusted) : scope.ValidateFile(expectedPath);
+        FileStream stream;
         try
         {
             using var streamTiming = MeasureOperation("OrdinaryRead.Open.FileStream");
-            return new FileStream(path, FileMode.Open, FileAccess.Read, share,
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read, share,
                 bufferSize: 4096, FileOptions.SequentialScan | (asynchronous ? FileOptions.Asynchronous : FileOptions.None));
         }
         catch (FileNotFoundException)
@@ -1111,6 +1112,20 @@ public partial class FileSystemManager
         {
             dataFailure = ExceptionDispatchInfo.Capture(error);
             return null;
+        }
+
+        // The resumed descriptor must be the original admitted leaf, before
+        // any caller hook can consume it. This is outside the constructor
+        // classifier: an identity/namespace failure is not another busy open.
+        try
+        {
+            originalRead?.VerifyOpened(scope, path, stream);
+            return stream;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
         }
     }
 

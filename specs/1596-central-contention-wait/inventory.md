@@ -685,3 +685,31 @@ ordinary-reader/cancellation/byte/owner controls; one previously
 executed brief hold is repeated. No source changes, cache widening,
 new performance claim or Windows acceptance. The original native-only
 junction gap remains explicit.
+
+### Ordinary canonical stream identity (WIP)
+
+Two actual independent-holder controls on `ca79919d` (unchanged
+runtime) entered the exact leased ordinary stream wait, moved the
+still-occupied original to a retained sibling, then either left the
+original name absent or installed a separate readable regular file
+with the same bytes. In both scenarios the original stream returned
+without InvalidDataException while the displaced old object was still
+provably occupied; replacement and false absence both violate the
+retained original read. Official 8 PASS/2 causal FAIL of 10, runner
+50.0750429 s, cleanup complete, no skips or duplicates, run
+`20261225-153444-356-437-459e253f82504e30a3283b4c75a2d498-categories`.
+This deliberately changes a fixture outside the cooperating writer
+contract; no claim of hostile player-save protection.
+
+Candidate shares the existing OriginalRead witness for the exact
+ordinary-stream wait. The common validated ordinary constructor now
+checks the resumed descriptor/name before returning to a caller,
+outside the constructor-sharing catch. Stream retry requires original
+name, exact owner callback identities and actual shared hold; no false
+absence after occupation, no broad secondary numeric retry for the
+exact-wait route. Completion rechecks the original witness. No new
+persistent cache or data read; Linux initial leaf uses existing
+statx type probe with identity on declared exact wait, Windows
+metadata path remains unqualified. The original finite/owner-specific
+non-exact fallback is unchanged; no indefinite wait added under
+its release dependencies. Tests and impact pending.

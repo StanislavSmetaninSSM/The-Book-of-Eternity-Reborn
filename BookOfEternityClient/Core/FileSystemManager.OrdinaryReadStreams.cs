@@ -55,20 +55,32 @@ public partial class FileSystemManager
         FileStream? stream;
         var waitedForOriginalSharing=false;
         var contention=new OrdinaryContentionWait();
+        var originalRead = waitForExactSharing ? new OrdinaryContentionWait.OriginalRead() : null;
+        var originalPulse = lease.OriginalCommandSharingWait;
+        var originalValidate = lease.ValidateOriginalCommandWait;
+        void CheckWaitBinding()
+        {
+            if (!ReferenceEquals(originalPulse, lease.OriginalCommandSharingWait) ||
+                !ReferenceEquals(originalValidate, lease.ValidateOriginalCommandWait))
+                throw new InvalidDataException("The original ordinary stream lost its command reader.");
+        }
+        void ValidateWait() { CheckWaitBinding(); originalValidate?.Invoke(); }
         for (var attempt = 0; ; attempt++)
         {
             if (attempt!=0||waitedForOriginalSharing)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 EnsureValidCanonicalWriteLease(lease);
-                if(waitedForOriginalSharing)lease.ValidateOriginalCommandWait?.Invoke();
+                if(waitedForOriginalSharing)ValidateWait();
             }
             EnsureCanonicalPathStillSafe(relativePath, expectedPath);
-            if (!File.Exists(scope.ValidateFile(expectedPath)))
+            var admittedPath = waitedForOriginalSharing
+                ? originalRead!.Observe(scope, expectedPath, out _) : scope.ValidateFile(expectedPath);
+            if (!File.Exists(admittedPath))
             {
-                if(!waitedForOriginalSharing)return null;
-                VerifyOrdinaryStreamBoundary(lease,recoverBackup);
-                if(!File.Exists(scope.ValidateFile(expectedPath)))return null;
+                if (waitedForOriginalSharing)
+                    throw new InvalidDataException("The occupied original ordinary stream disappeared.");
+                return null;
             }
             await InvokeBeforeCanonicalReadOpenAsync(relativePath);
             cancellationToken.ThrowIfCancellationRequested();
@@ -84,30 +96,32 @@ public partial class FileSystemManager
             {
                 stream = OpenValidatedOrdinaryFile(scope, expectedPath, asynchronous: true,
                     out var originalSharing, nullableDataFailure: false, retriesExhausted: false,
-                    deferDiagnosticSharing:waitForExactSharing);
+                    deferDiagnosticSharing:waitForExactSharing, originalRead:originalRead);
                 if(originalSharing!=null)
                 {
                     // No source, row or archive entry has been opened. The
                     // retained lease already admitted backup recovery; do not
                     // replay it on every exact sharing observation.
                     waitedForOriginalSharing=true;
-                    if(lease.OriginalCommandSharingWait is { } notify)await notify();
-                    await contention.WaitAsync(cancellationToken,lease.OriginalCommandSharingWait);
+                    CheckWaitBinding();
+                    if(originalPulse!=null)await originalPulse();
+                    await contention.WaitAsync(cancellationToken,originalPulse==null?null:async ()=>
+                    {
+                        CheckWaitBinding();
+                        await originalPulse();
+                    });
                     attempt--;
                     continue;
                 }
                 if(stream==null)
                 {
                     if(waitedForOriginalSharing)
-                    {
-                        VerifyOrdinaryStreamBoundary(lease,recoverBackup);
-                        if(File.Exists(scope.ValidateFile(expectedPath)))continue;
-                    }
+                        throw new InvalidDataException("The occupied original ordinary stream disappeared before admission.");
                     return null;
                 }
                 break;
             }
-            catch (Exception ex) when (retryTransientOpen && IsTransientOrdinaryReadOpenException(ex) &&
+            catch (Exception ex) when (retryTransientOpen && !waitForExactSharing && IsTransientOrdinaryReadOpenException(ex) &&
                                        attempt < TransientFileAccessRetryCount)
             {
                 await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
@@ -115,12 +129,19 @@ public partial class FileSystemManager
         }
         try
         {
-            if(waitedForOriginalSharing)lease.ValidateOriginalCommandWait?.Invoke();
+            if(waitedForOriginalSharing)ValidateWait();
             if (_hooks?.AfterCanonicalReadInitialValidationAsync != null)
                 await _hooks.AfterCanonicalReadInitialValidationAsync(relativePath);
             ObserveCanonicalRead(relativePath);
             VerifyOrdinaryStreamBoundary(lease, recoverBackup);
-            return new OrdinaryReadFile(this, lease, scope, relativePath, expectedPath, stream, recoverBackup);
+            if (waitedForOriginalSharing)
+            {
+                ValidateWait();
+                originalRead!.VerifyOpened(scope, expectedPath, stream);
+            }
+            return new OrdinaryReadFile(this, lease, scope, relativePath, expectedPath, stream, recoverBackup,
+                waitedForOriginalSharing ? originalRead : null,
+                waitedForOriginalSharing ? ValidateWait : null);
         }
         catch
         {
@@ -140,6 +161,8 @@ public partial class FileSystemManager
         private readonly string _relativePath;
         private readonly string _expectedPath;
         private readonly bool _recoverBackup;
+        private readonly OrdinaryContentionWait.OriginalRead? _originalRead;
+        private readonly Action? _validateOriginalWait;
         private FileStream? _stream;
         private bool _completionResolved;
 
@@ -168,11 +191,14 @@ public partial class FileSystemManager
         /// Whether the existing save or backup route requires recovery at the boundary.
         /// </param>
         internal OrdinaryReadFile(FileSystemManager owner, CanonicalWriteLease lease, TrustedLocalFileScope scope,
-            string relativePath, string expectedPath, FileStream stream, bool recoverBackup)
+            string relativePath, string expectedPath, FileStream stream, bool recoverBackup,
+            OrdinaryContentionWait.OriginalRead? originalRead = null, Action? validateOriginalWait = null)
         {
             _owner = owner; _lease = lease; _scope = scope; _relativePath = relativePath; _expectedPath = expectedPath;
             _stream = stream; Length = stream.Length;
             _recoverBackup = recoverBackup;
+            _originalRead = originalRead;
+            _validateOriginalWait = validateOriginalWait;
         }
 
         /// <summary>
@@ -193,6 +219,8 @@ public partial class FileSystemManager
             _ = Stream;
             _owner.VerifyOrdinaryStreamBoundary(_lease, _recoverBackup);
             _owner.CompleteOrdinaryRead(_scope, _relativePath, _expectedPath);
+            _validateOriginalWait?.Invoke();
+            _originalRead?.VerifyOpened(_scope, _expectedPath, Stream);
             if (Stream.Length != Length)
                 throw new InvalidDataException("The ordinary file length changed during stream consumption.");
             _completionResolved = true;
