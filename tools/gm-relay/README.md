@@ -268,3 +268,13 @@ These commands do not themselves launch a reviewer, grant canonical write
 access, accept a turn, or establish independent model execution. Production
 bridge dispatch, detached cursor pages and menu activation are still pending;
 do not use this as a qualified gameplay route yet.
+
+For the next bridge integration, a maintained relay process admits a reviewer
+link only when all four original launch environment fields are set:
+`BOE_REVIEWER_LINK_ROOT`, `_RUN`, `_GENERATION`, `_NONCE` (all prefixed
+`BOE_REVIEWER_LINK`). The bridge must create a fresh run-specific link directory
+and authenticate the original ready receipt against that same terminal owner.
+The relay pumps only while the previous GM consumer is settled, and retires
+its pending role during original close. Do not set these fields from a GM or
+reviewer prompt; absent fields keep normal GM-only behavior. Bridge-side
+configuration and qualification remain pending.

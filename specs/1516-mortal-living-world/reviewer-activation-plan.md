@@ -728,3 +728,35 @@ resend, no accepted story/clock change and no GM-role interference. The
 engine's current `CancellationToken.None` is not proof of session-close
 cancellation; bind cancellation to the real role lifetime before claiming
 close coverage. No provider-specific API, and no new global retry/cache.
+
+#### T024d original relay process role-link (WIP)
+
+`c62e9c0f` role queue and worker commands are integrated into the maintained
+`relay_cli.py` via a dedicated `ReviewerLink`. The link is supplied through four
+original bridge launch environment fields (`BOE_REVIEWER_LINK_ROOT`,
+`BOE_REVIEWER_LINK_RUN`, `BOE_REVIEWER_LINK_GENERATION`,
+`BOE_REVIEWER_LINK_NONCE`); absent means unchanged GM-only relay. The bridge
+must create a fresh private run-local location before launching the original
+terminal, supply exact run/generation and random nonce, verify the returned
+`reviewer-ready.json` capability against the actual owner, and never trust a
+worker's path/PID. A complete `exchange-<request-id>/request.json` with detached
+packet/instructions and exact owner/digest binds one role queue request. Only
+that queue's one exact raw verdict is returned; cancel and original close
+retire the role, late bytes remain inert. The relay pumps at most once per
+second while the original GM consumer is idle; it shares the existing queue
+serialization and cancellation, not terminal paste or the GM applier. No
+extra provider, new canonical writes, shared model context or retained history
+cache. This component does not create the bridge link itself.
+
+Linux direct selected Python run 12/12, 2.707s. The four link unit cases and
+actual production `relay_cli.py` process under a real Linux PTY verify capability
+registration, detached worker verdict, no ordinary GM queue/canonical apply and
+original relay close acknowledgement. The PTY test initially RED because the
+maintained CLI did not supply a reviewer-ready capability, then GREEN. This is
+an actual relay-process test with a synthetic verdict and fixture-supplied
+launch link, **not** a native bridge-owned role or game session/model result.
+Next, implement C# bridge-side role link owner, dispatch command on existing
+versioned endpoint, engine concrete `IMortalAuditRelayChannel` and setting.
+Use the existing owner/session lifetime rather than adding active ownership
+through arbitrary environment or a second GM admission. Test reached native
+cancellation, close and exact receipt/body settlement from actual bridge.

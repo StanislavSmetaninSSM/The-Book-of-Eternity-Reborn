@@ -7,6 +7,7 @@ import argparse,hashlib,json,os,signal,subprocess,sys,time,uuid
 from pathlib import Path
 from relay_contract import RelayLimits, atomic_write_once, execution_gate, RelayGateCancelled, RelayGateUnavailable, read_bounded as read_contract_bounded
 from relay_platform import Terminal, poll_child_output
+from relay_review_link import ReviewerLink
 def sha(data):return hashlib.sha256(data).hexdigest()
 def write_once(path,data):
     atomic_write_once(path,data)
@@ -23,6 +24,12 @@ def main():
     args=parser.parse_args();limits=RelayLimits(args.max_paste_bytes,args.max_packet_bytes,args.max_consumer_output_bytes,args.max_response_writes)
     session=Path(args.session).resolve();queue=Path(args.queue).resolve();queue.mkdir(exist_ok=True)
     if any(queue.iterdir()):raise ValueError('Relay requires its original fresh queue; no replay')
+    # Only the original bridge launch may opt into this independent role link.
+    # A normal CLI/GM run without this complete capability is unchanged.
+    link_values=[os.environ.get(name) for name in ('BOE_REVIEWER_LINK_ROOT','BOE_REVIEWER_LINK_RUN','BOE_REVIEWER_LINK_GENERATION','BOE_REVIEWER_LINK_NONCE')]
+    if any(link_values) and not all(link_values):raise ValueError('Incomplete original reviewer link')
+    reviewer=ReviewerLink(link_values[0],queue,*link_values[1:]) if all(link_values) else None
+    reviewer_due=time.monotonic()
     terminal=Terminal(sys.stdin.fileno(),sys.stdout.fileno())
     stop=False;closing=False;active=None;child=None;output=bytearray();draft=bytearray();paste=None;escape=bytearray();ordinal=0;metadata_error=None
     def stopped(*unused):
@@ -70,6 +77,7 @@ def main():
                         if code or metadata_error:render('RELAY ERROR')
                         elif not closing:render()
             if closing and child is None:
+                if reviewer is not None:reviewer.close(cancelled=lambda:stop)
                 close_ack();render('RELAY CLOSED')
                 # Execution disabled permanently; a late response stays inert.
                 while not stop:time.sleep(.02)
@@ -103,6 +111,12 @@ def main():
                     if child is None:record_execution(dict(Executed=False,Failure=failure))
                     else:metadata_error=failure # Popen succeeded; retain active/child until actual exit/I-O.
                     render('RELAY ERROR')
+            # Read the separate role inbox only while the original GM consumer
+            # is settled. Backoff/closure retain the original queue gate, and
+            # review never uses terminal paste or the GM applier.
+            if reviewer is not None and child is None and active is None and time.monotonic()>=reviewer_due:
+                reviewer.pump(cancelled=lambda:stop or (queue/'close-request.json').exists())
+                reviewer_due=time.monotonic()+1.0
             data=terminal.read(.02)
             if data is None:continue
             if not data:break
@@ -139,6 +153,8 @@ def main():
                 child.terminate();child.wait(timeout=2)
                 child.stdout.close()
             except subprocess.TimeoutExpired:pass
-        terminal.close()
+        try:
+            if reviewer is not None:reviewer.close(cancelled=lambda:stop)
+        finally:terminal.close()
     return 0
 if __name__=='__main__':sys.exit(main())

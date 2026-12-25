@@ -84,7 +84,7 @@ def _packet(owner,digest,packet,instructions,request_bytes):
         raise RelayMismatch('Detached reviewer packet belongs to a different attempt')
 
 
-def open_review(queue,owner,request_id,digest,packet,instructions,*,request_bytes,verdict_bytes):
+def open_review(queue,owner,request_id,digest,packet,instructions,*,request_bytes,verdict_bytes,cancelled=None):
     queue=Path(queue).resolve()
     if not _hex(request_id,32):raise RelayMismatch('Invalid exchange identity')
     _budget(request_bytes);_budget(verdict_bytes)
@@ -92,7 +92,7 @@ def open_review(queue,owner,request_id,digest,packet,instructions,*,request_byte
     directory=queue/('review-'+request_id)
     header=_wire(dict(Role='reviewer',RequestId=request_id,PacketDigest=digest,InstructionsSHA256=sha(instructions),Owner=owner.fields(),RequestBytes=request_bytes,VerdictBytes=verdict_bytes))
     if len(header)>HEADER_BYTES:raise RelayMismatch('Reviewer header too large')
-    with execution_gate(queue):
+    with execution_gate(queue,cancelled=cancelled):
         _open(queue)
         try:directory.mkdir()
         except FileExistsError as ex:raise RelayAnswered('Original review exchange already exists') from ex
@@ -136,9 +136,9 @@ def publish_verdict(request,verdict,*,adapter_id):
         atomic_write_once(d/'review-reply.json',_wire(dict(Role='reviewer',RequestId=request.request_id,PacketDigest=request.digest,VerdictSHA256=sha(verdict),Adapter=adapter_id)))
 
 
-def consume_verdict(request):
+def consume_verdict(request,*,cancelled=None):
     d=request.directory
-    with execution_gate(request.queue):
+    with execution_gate(request.queue,cancelled=cancelled):
         _open(request.queue,d)
         if (d/'review-received.json').exists():raise RelayAnswered('Original verdict already consumed')
         _current(request)
@@ -150,9 +150,9 @@ def consume_verdict(request):
         return verdict
 
 
-def cancel_review(request):
+def cancel_review(request,*,cancelled=None):
     d=request.directory
-    with execution_gate(request.queue):
+    with execution_gate(request.queue,cancelled=cancelled):
         _open(request.queue)
         if (d/'review-cancelled.json').exists():return
         if (d/'review-received.json').exists():raise RelayAnswered('Original verdict is already consumed')
