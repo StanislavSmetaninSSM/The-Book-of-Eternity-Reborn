@@ -907,3 +907,88 @@ action and GM packet published once after physically held Main/canonical
 pair and target journal. Player acceptance/second turn/stop/final
 cold restore are pending; no whole lifecycle claim. No hosted CI,
 raw diagnostic upload, main merge or issue closure.
+
+### Final production negotiated drain and live S4 acceptance
+
+At exact production source and corrected negative fixture, official
+gm-production-stop-active-pin-drain **2/2 PASS** (2m18s tests,
+2m58.821s runner, 0 skipped/duplicates, cleanup complete).
+Positive: one original active pin retained75.200328s after Stopping,
+61 correlated progress frames, maximum gap2.0120748s; exact original
+close, one original scoped stop, Stopped/OwnedScopeEmpty, host exit0.
+Negative: intentionally lost original connection after13.0103211s,
+11 correlated progress frames, max gap2.0034784s; original stop
+refused "Original active pin drain is unresolved" with same original
+identity and no Stopped receipt. The isolated fixture independently
+physically cleaned ONLY its own original controlled terminal after
+the verified logical negative; retained durable Uncertain, no
+StopEvidence. Both native guardians ECHILD driver0 zero emergency/
+deadline/failures. No product claim that a lost original command
+can be marked successfully completed. No repeated scoped stop.
+
+S4 actual maintained Linux FIFO relay **2/2 consecutive genuine
+accepted turns**, exact final runtime app and bridge client SHA
+faf39678bfea0f0d13c0acf92e5aeb687e85f78e74746522369c70b364bdd7a1,
+driver SHA0e55031f157878c24bd86a5910ab0ba07d8bed5dccd53ee4dbb2f7758dc51125.
+New original Main8c504090c9704973979f7d0f6562fca6; distinct world
+continuation from S1 exact cold archive, not reusing uncertain S3 owner.
+- Turn4 6fbdec11611644cca59a456ce535d6e1: Main55.001053346s and
+  canonical75.000409936s simultaneous staggered hold, then journal
+  75.000115758s before new distinct GM answer; all exact same inode/
+  bytes at release. Original real relay execution0, no duplicate,
+  one exact story row/journal entry, autosave and player prompt.
+- Turn5 67ae8a2832434846be1af08caffd1dfc: clean subsequent turn,
+  same world and original owner, fresh action/GM packet once,
+  original relay execution0, autosave and exact story/journal append.
+Both new ZIPs exclude transient pending authority. One negotiated
+shutdown; relay original queue closed and execution joined, original
+Main Stopped with OwnedScopeEmpty, client/bridge/daemon each exit0,
+EOF and terminal restoration. Daemon final turnCount2/errorCount0,
+same guard identity settled. Native guardian driver0 ECHILD, zero
+emergency, failure, deadline. Total live driver670.78s.
+Fresh independent cold Load final archive:
+42a5ed36d535b595b3a71699a72fb36cfd3c3b1ca25819af37f100f3b9556a5d;
+story e14aca365aa8a5b05cf021d243bd5ebc5b46dc6c9490e95f14ca5081a1cfb57a
+(4812 bytes), journal b57c01fdd1780817d63599689b5e9f4df42b37834d07afaf8024a8712b55b37b.
+Exact archive unchanged, original soul/realm, fresh player prompt,
+no input, pending manifest/authority or ready/error signal, controlled
+fixture stop143 not a further normal game exit; guardian driver0
+ECHILD no emergency/deadline/failure. Original S4 normal cessation
+is independently proven above. Together with S1 three and S3 five
+accepted turns this covers repeated same-world actions, actual
+physical contention, original receipt/closure, cold restore and
+intentional stale/lost refusal. Native Windows remains unqualified.
+
+A neighboring historical coordinated idle-daemon test under parallel
+final live load stopped before its actual operation: startup/Waiting
+observation expired30s with no terminal bytes, no signal or scoped
+shutdown reached. Guardian emergency3 in that failed fixture; no
+pass or product contention cause inferred. Separate existing
+CAS/legacy diagnostics in progress, followed by independent daemon
+check without competing game work. No claim of exhaustive absence of
+all races or whole suite/Windows; no hosted CI, merge or issue close.
+
+Existing scoped-stop neighbors on the exact final production candidate:
+settled-record CAS2/2, pre-metadata stop CAS4/4, legacy diagnostic
+neighbors4/5, 10/11 total (1m31.229s runner, cleanup complete). The
+single remaining old pin-timeout diagnostic test expects native
+retirement / downstream Confirm refusal despite unresolved pin. It
+also fails identically on the pre-pin-fix production binaries restored
+from the actual RED fixture (shared client SHA
+7d0bd7de03356410df5dd235709309ca5904d9ae4df46a993f6971730eb29fd5):
+same original TimeoutException, coordinator uncertainty true, native
+proof absent, original durable Stopping; guardian ECHILD driver1 zero
+emergency/deadline/failures. Thus it is a pre-existing stale diagnostic
+oracle, not a new negotiated wait regression. Updating only the old
+test oracle to assert the actual first/only legacy timeout, preserved
+owner/pin, input closure, no native retirement before pin resolution
+and first exception provenance; no runtime code changes.
+The standalone historical coordinated daemon fixture repeated its
+prior startup-only failure at30s, but actual original daemon status
+was running and heartbeat/context preparation observed before its
+Waiting line. No actual stop or signal reached. Test-only protective
+startup/operation windows now accommodate real daemon startup, and
+coordinated fixture invokes the existing production negotiated stop
+instead of its obsolete legacy frame. No game/bridge timeout or
+process behavior changed. Both revised fixture controls pending
+build/verification; actual S4 and six CAS cases remain established.
