@@ -6,7 +6,7 @@ MAIN_FOOTER='↑/↓ • W/S • 1-8 • Enter'
 _EDGE=r'(?:\x1b\[(?:0|1|2|3|4|9|22|23|24|29)(?:;(?:0|1|2|3|4|9|22|23|24|29))*m)*'
 def _line(text):return r' *'+_EDGE+r' *'+re.escape(text)+r' *'+_EDGE+r' *\r?\n'
 def main_ready(view,raw,cut,selected):
-    if view.pending or view.cut!=len(raw) or not 0<=cut<len(raw) or selected not in (0,7):return False
+    if view.pending or view.cut!=len(raw) or not 0<=cut<len(raw) or selected not in (0,5,7):return False
     try:text=raw[cut:].decode('utf-8')
     except UnicodeError:return False
     # Dynamic hero/status precede the grid. A complete fresh source grid is mandatory.
@@ -21,6 +21,15 @@ def main_ready(view,raw,cut,selected):
     expected=[MAIN_HEADING]+[('➤ ' if i==selected else '◆ ')+str(i+1)+'. '+title for i,title in enumerate(MAIN_CHOICES)]+[MAIN_FOOTER]
     cells=[s.strip() for s in view.lines if s.strip()]
     return cells[-len(expected):]==expected
+
+def settings_selection_ready(view,raw,cut,label,status=None):
+    """One fresh, acknowledged selected settings row, never an inferred index."""
+    if view.pending or view.cut!=len(raw) or not 0<=cut<len(raw):return False
+    lines=[line.strip() for line in view.lines if line.strip()]
+    if not any('⚙️ Опции' in line for line in lines) or not any('Enter — подтвердить • Esc — назад' in line for line in lines):return False
+    selected=[line for line in lines if line.startswith('➤ ')]
+    if len(selected)!=1 or label not in selected[0]:return False
+    return status is None or selected[0].endswith(': '+status)
 
 def player_ready(view,raw,cut):
     if view.pending or view.cut!=len(raw) or not 0<=cut<len(raw):return False

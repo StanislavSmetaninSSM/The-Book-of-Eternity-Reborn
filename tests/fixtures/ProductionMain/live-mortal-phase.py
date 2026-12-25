@@ -697,6 +697,8 @@ receipt_helper=Path(sys.argv[4]).resolve();assert receipt_helper.is_file()
 receipt_helper_sha=sha(receipt_helper.read_bytes())
 out=Path(sys.argv[1]).resolve();seed_path=Path(sys.argv[2]).resolve()
 trace_profile=phase_evidence.load_physical_trace_profile(out,os.environ)
+reviewer_choice=trace_profile.get('ReviewerChoice')
+if 'ReviewerChoice' in trace_profile and type(reviewer_choice) is not bool:raise ValueError('Explicit Boolean reviewer choice required')
 seed_bytes=seed_path.read_bytes();seed=strict_settings(seed_bytes)
 restored_diagnostic=seed.get('kind')=='restored-accepted-data-diagnostic'
 cold_loaded=seed.get('Kind')=='cold-loaded-save43-fresh-host'
@@ -1159,6 +1161,37 @@ def options_choice(number,label,*,cleanup=False):
     until(lambda:client.console.view.options(cut,label,False),8,'actual selected Options row')
     prior=cut
     return client.send(b'\r','Options Enter',lambda:client.console.view.options(prior,label,False),cleanup=cleanup)
+def configure_reviewer_choice(client,desired):
+    """Use the ordinary visible main/Options menus, not a configuration injection."""
+    if desired is None:return 0
+    cut=client.send(b'6','main select Options',lambda:client.console.main(0,0))
+    until(lambda:client.console.main(cut,5),8,'actual selected main Options')
+    prior=cut;cut=client.send(b'\r','main Options Enter',lambda:client.console.main(prior,5))
+    labels=('Сложность','Режим манипуляции истории','Показывать мысли ГМ','Независимый проверяющий ГМа (мир смертных)')
+    until(lambda:client.console.settings(cut,labels[0]),8,'actual initial Settings row')
+    for index in range(1,len(labels)):
+        prior=cut;previous=labels[index-1];current=labels[index]
+        cut=client.send(b's','Settings next '+current,lambda:client.console.settings(prior,previous))
+        until(lambda:client.console.settings(cut,current),8,'actual selected '+current)
+    label=labels[-1]
+    def shown(value):return client.console.settings(cut,label,'Включено' if value else 'Выключено')
+    if shown(True):before=True
+    elif shown(False):before=False
+    else:raise ValueError('Reviewer choice row has no exact current Boolean')
+    if before!=desired:
+        prior=cut;cut=client.send(b'\r','toggle independent Mortal reviewer',lambda:client.console.settings(prior,label,'Включено' if before else 'Выключено'))
+        until(lambda:shown(desired),8,'actual toggled independent reviewer')
+    prior=cut;cut=client.send(b'\x1b','save Settings and return',lambda:client.console.settings(prior,label,'Включено' if desired else 'Выключено'))
+    until(lambda:client.console.main(cut,5),12,'actual main after committing Settings')
+    settings=strict_settings(config_path.read_bytes())
+    key=next((key for key in settings if key.casefold()=='mortalindependentreviewerenabled'),None)
+    persisted=settings.get(key,False)
+    if type(persisted) is not bool or persisted!=desired:raise ValueError('Reviewer menu choice did not commit locally')
+    result['ReviewerChoice']={'Before':before,'After':persisted,'ActualToggle':before!=desired,'ConfigSHA256':sha(config_path.read_bytes())}
+    prior=cut;cut=client.send(b'1','main select Continue after Settings',lambda:client.console.main(prior,5))
+    until(lambda:client.console.main(cut,0),8,'actual selected Continue after Settings')
+    return cut
+
 def exit_client(client):
     global client_exit_attempted
     assert not client_exit_attempted,'Do not replay ambiguous UI close'
@@ -1716,7 +1749,8 @@ try:
         if sha(accepted_raw)!=seed['SourceProbeSHA256']:raise ValueError('Diagnostic accepted source changed before owner join')
         phase_evidence.require_restored_diagnostic_owner(record['Identity'],strict_settings(accepted_raw),base,daemon_owner)
         result['DiagnosticFreshOwnerQualified']=True
-    offset=client.send(b'\r','observed Continue selected',lambda:client.console.main(0,0))
+    main_cut=configure_reviewer_choice(client,reviewer_choice)
+    offset=client.send(b'\r','observed Continue selected',lambda:client.console.main(main_cut,0))
     preparation_phase(lambda:client.console.player(offset),'ordinary Continue current player prompt',client,offset=offset);client_prompt=True
     if route['Route']=='permission-with-denial':denied_storage_route()
     if route['Route']=='storage-local-proof':

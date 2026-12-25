@@ -228,6 +228,25 @@ class Fences(unittest.TestCase):
         m['TerminalNodePath']=str(unknown);m['TerminalNodeSHA256']=evidence.sha(unknown.read_bytes())
         with self.assertRaisesRegex(ValueError,'Node pin mismatch'):evidence.terminal_package_preflight(root,m)
 
+    def test_reviewer_settings_exact_fresh_selection(self):
+        import importlib.util
+        path=pathlib.Path(__file__).resolve().parents[1]/'SelectionPrompt/terminal/client_ui.py'
+        spec=importlib.util.spec_from_file_location('fixture_client_ui',path);ui=importlib.util.module_from_spec(spec);spec.loader.exec_module(ui)
+        main=[ui.MAIN_HEADING]+[('➤ ' if index==5 else '◆ ')+str(index+1)+'. '+title for index,title in enumerate(ui.MAIN_CHOICES)]+[ui.MAIN_FOOTER]
+        raw=('\n'.join(main)+'\n').encode();view=types.SimpleNamespace(pending=False,cut=len(raw),lines=main)
+        self.assertTrue(ui.main_ready(view,raw,0,5))
+        label='Независимый проверяющий ГМа (мир смертных)'
+        rows=['⚙️ Опции','Предпросмотр настроек.','➤ 🔎 '+label+': Выключено',
+              '↑/↓ или W/S — выбор • Enter — подтвердить • Esc — назад']
+        raw=('\n'.join(rows)+'\n').encode();view=types.SimpleNamespace(pending=False,cut=len(raw),lines=rows)
+        self.assertTrue(ui.settings_selection_ready(view,raw,0,label,'Выключено'))
+        self.assertFalse(ui.settings_selection_ready(view,raw,len(raw),label,'Выключено'))
+        self.assertFalse(ui.settings_selection_ready(view,raw,0,label,'Включено'))
+        view.pending=True
+        self.assertFalse(ui.settings_selection_ready(view,raw,0,label,'Выключено'))
+        view.pending=False;view.lines=rows+['➤ Сложность']
+        self.assertFalse(ui.settings_selection_ready(view,raw,0,label,'Выключено'))
+
     def test_package_extra_link_or_mode_refused(self):
         for change in ('extra','link','mode'):
             root,m=self.package();p=root/'terminal-deps/node_modules/@xterm/authored/0'
@@ -614,7 +633,7 @@ class LocalTraceFreezer(unittest.TestCase):
 
 if __name__=='__main__':
     selected=LocalTraceFreezer if sys.argv[1:]==['local-trace-freezer'] else TraceFreezer if sys.argv[1:]==['trace-freezer'] else MixedTrace if sys.argv[1:]==['mixed-trace'] else OrdinarySave if sys.argv[1:]==['ordinary-save'] else Fences
-    expected=1 if selected in (MixedTrace,TraceFreezer,LocalTraceFreezer) else 8 if selected is OrdinarySave else 11
+    expected=1 if selected in (MixedTrace,TraceFreezer,LocalTraceFreezer) else 8 if selected is OrdinarySave else 13
     suite=unittest.defaultTestLoader.loadTestsFromTestCase(selected);assert suite.countTestCases()==expected
     result=unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() and result.testsRun==expected and not result.skipped else 1)

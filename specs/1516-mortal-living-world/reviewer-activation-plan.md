@@ -920,3 +920,19 @@ binary and wrong manifest hash refuse. No production/sandbox change. Initial
 actual terminal qualification RED failed at exact old single hash despite
 verified candidate. Current official native qualification and source package
 fences are next; no use of unqualified terminal to claim a live event.
+
+Exact 43d6951e official Node fixture: actual owned terminal qualification
+1/1 GREEN (policy/transport, real Unicode11 emulator and owned .NET
+CursorTop, build 164.50 s, 4 s test, 18.999 s runner; both guardian exits
+and EOF/restore assertions). Mortal phase evidence 38/38 GREEN. The added
+manifest wrong/unknown binary refusal raised the expected test inventory from
+11 to 12; after updating the exact fence count, 12/12 PASS. No program
+runtime behavior changed.
+
+The live fixture now optionally takes a pinned Boolean ReviewerChoice.
+It must observe the actual main Options selection, then each fresh selected
+Settings row, status before/after toggle, Escape/save and durable config
+readback before the ordinary Continue route. No configuration injection or
+new game permission. Its data-oracle RED refused the previously unsupported
+main Options selection; GREEN 13/13 including stale/ambiguous selection
+refusal. Actual live player menu/GM and reviewer run is the next gate.
