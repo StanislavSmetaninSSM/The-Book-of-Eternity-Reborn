@@ -114,9 +114,6 @@ public partial class SaveLoadService
         {
             PropertyNameCaseInsensitive = true
         };
-    private const int SaveMetadataReadAttempts = 10;
-    private static readonly TimeSpan SaveMetadataReadRetryDelay = TimeSpan.FromMilliseconds(50);
-
     public SaveLoadService(FileSystemManager fs, StateManager stateManager, ILogger<SaveLoadService> logger)
         : this(fs, stateManager, logger, hooks: null)
     {
@@ -434,7 +431,7 @@ public partial class SaveLoadService
             try
             {
                 var info = ordinary
-                    ? await ReadOrdinarySaveMetadataWithRetryAsync(lease, relativePath)
+                    ? await ReadOrdinarySaveMetadataAsync(lease, relativePath)
                     : await ReadOriginalSaveMetadataAsync(lease, saveFile);
                 if (info?.Metadata == null)
                     continue;
@@ -463,15 +460,12 @@ public partial class SaveLoadService
     /// <returns>
     /// Its bounded metadata and opened length, or null when the validated file is absent.
     /// </returns>
-    private async Task<SaveInfo?> ReadOrdinarySaveMetadataWithRetryAsync(FileSystemManager.CanonicalWriteLease lease, string relativePath)
+    private async Task<SaveInfo?> ReadOrdinarySaveMetadataAsync(FileSystemManager.CanonicalWriteLease lease, string relativePath)
     {
-        FileSystemManager.OrdinaryReadFile? openedFile;
-        for (var attempt = 1; ; attempt++)
-        {
-            try { openedFile = await _fs.OpenOrdinaryReadFileAsync(lease,relativePath,waitForExactSharing:true); break; }
-            catch (Exception ex) when (IsTransientSaveMetadataOpenException(ex) && attempt < SaveMetadataReadAttempts)
-            { await Task.Delay(SaveMetadataReadRetryDelay); }
-        }
+        // The lower-level original stream owns the verified constructor wait.
+        // Do not classify an exception from the opened callback or later
+        // validation as permission to acquire and process the same source again.
+        var openedFile = await _fs.OpenOrdinaryReadFileAsync(lease, relativePath, waitForExactSharing: true);
         if (openedFile == null) return null;
         await using (openedFile)
         {
@@ -535,10 +529,6 @@ public partial class SaveLoadService
         var content = await ReadArchiveEntryBytesAsync(entry, TrustedArchiveBudget.MaxEntryExpandedBytes, "Save metadata");
         return JsonSerializer.Deserialize<SaveMetadata>(StripUtf8Bom(content).Span, SaveMetadataJsonOptions);
     }
-
-    private static bool IsTransientSaveMetadataOpenException(Exception ex) =>
-        ex is IOException &&
-        (ex.HResult & 0xFFFF) is 11 or 32 or 33;
 
     private async Task<int> AddDirectoryToArchive(
         FileSystemManager.CanonicalWriteLease canonicalSnapshotLease,

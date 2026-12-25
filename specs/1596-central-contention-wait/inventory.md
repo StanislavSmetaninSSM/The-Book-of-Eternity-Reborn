@@ -494,3 +494,21 @@ attempt; Linux leaf type and identity use one statx query; unchanged
 normal original path still uses original handle and completion proof.
 The ordinary metadata caller's separate finite fallback remains to audit.
 Native Windows, whole recovery/Load and live play are not qualified.
+
+Protected direct stream GREEN on `746d0b12`: 3/3, runner 29.1844921 s,
+0 errors/89 build warnings, build 168.70 s, complete cleanup, no skip or
+duplicate, run `20261225-143639-804-419-6c648b87894442d0b008b28f8cdd5aec-categories`.
+Three additional actual save-list controls on `fe0e0b88`: legacy
+original lease/recovery listing waited on actual held ZIP and returned
+one correct entry after release, with original progress and validation;
+legacy real post-open sharing-shaped failure consumed one callback and
+left archive bytes unchanged. Ordinary listing replayed the post-open
+callback **ten** times on an unrelated actual busy file despite the
+lower-level stream already owning the exact acquisition wait. Exact run:
+5 PASS / 1 causal FAIL, 38.1635110 s, complete cleanup, no skips or
+duplicates, `20261225-144129-592-425-af585cb717754fdfb9f995e68e78b6ce-categories`.
+Candidate removes the remaining outer numeric exception/finite retry
+loop from ordinary save listing; the existing shared stream admission
+retains its exact constructor wait. No replay after the callback,
+no changes to metadata validation or ZIP data, no new cache. Full
+six-case GREEN and affected consumers remain to verify.
