@@ -14,7 +14,7 @@ internal static class MainStopDiagnosticScenarioAssertions
     internal const string CurrentExceptionKey="BOE.MainStop.CurrentException";
 
     internal static JsonElement ReadReport(string output, string nonce, GmSessionRunIdentity identity,
-        string firstType, string currentPredicate)
+        string firstType, string? currentPredicate,int? distinctFailures=null)
     {
         var lines=output.Split('\n').Where(line=>line.StartsWith(Prefix,StringComparison.Ordinal)).ToArray();
         Require(lines.Length==1,"Missing exactly one first Stop failure diagnostic from the actual RPC boundary.");
@@ -26,7 +26,7 @@ internal static class MainStopDiagnosticScenarioAssertions
         Require(report.GetProperty("FirstFailure").GetProperty("ExceptionType").GetString()==firstType,"Diagnostic replaced the first Stop failure.");
         Require(report.GetProperty("CurrentFailure").GetProperty("FirstFailedPredicate").GetString()==currentPredicate,"Diagnostic did not identify the first actually failed predicate.");
         Require(report.GetProperty("CaptureComplete").GetBoolean(),"Diagnostic capture incomplete.");
-        Require(report.GetProperty("DistinctFailureCount").GetInt32()==(firstType=="System.TimeoutException"?2:1),"Failure report duplicated or discarded actual exception references.");
+        Require(report.GetProperty("DistinctFailureCount").GetInt32()==(distinctFailures??(firstType=="System.TimeoutException"?2:1)),"Failure report duplicated or discarded actual exception references.");
         return report.Clone();
     }
 
@@ -66,11 +66,10 @@ internal static class MainStopDiagnosticScenarioAssertions
         Require(!first.GetProperty("State").GetProperty("OwnerUncertain").GetBoolean() &&
             current.GetProperty("State").GetProperty("OwnerUncertain").GetBoolean(),"Report lost before/after NotifyUncertain state.");
         var settled=current.GetProperty("State");
-        Require(settled.GetProperty("InputDrainCompleted").GetBoolean() && settled.GetProperty("RegisteredLoopStatuses").GetArrayLength()==6 &&
-            settled.GetProperty("RegisteredLoopStatuses").EnumerateArray().All(s=>s.GetString()=="RanToCompletion") &&
-            settled.GetProperty("RootExitStatus").GetString()=="RanToCompletion" && settled.GetProperty("AuthorityLostStatus").GetString()=="WaitingForActivation", "Report misrepresented actual managed settlement.");
-        var proof=JsonSerializer.Deserialize<TerminalStopEvidence>(settled.GetProperty("NativeProof").GetRawText());
-        Require(proof?.Identity==terminal && proof.State==GmWorkerStopState.StoppedWithinScope && proof.CleanupComplete && !proof.AuthorityRetained,"Report changed original native proof identity/outcome.");
+        Require(terminal.RunId==identity.RunId && current.GetProperty("Stage").GetString()=="pin_drain_timeout" &&
+            !settled.GetProperty("InputDrainCompleted").GetBoolean() && settled.GetProperty("RegisteredLoopStatuses").GetArrayLength()==6 &&
+            settled.GetProperty("RootExitStatus").GetString()!="RanToCompletion" && settled.GetProperty("AuthorityLostStatus").GetString()=="WaitingForActivation" &&
+            settled.GetProperty("NativeProof").ValueKind==JsonValueKind.Null,"Report invented native settlement before the unresolved original pin drained.");
     }
 
     internal static void NonPrimaryRefusalState(JsonElement report,GmSessionRunIdentity identity)

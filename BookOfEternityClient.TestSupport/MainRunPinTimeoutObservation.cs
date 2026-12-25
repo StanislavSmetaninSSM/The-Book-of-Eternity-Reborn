@@ -129,29 +129,25 @@ internal sealed class MainRunPinTimeoutObservation
         // Caller has unsubscribed. Frozen evidence and export precede held-operation release/cleanup retry.
         var final=ReadSnapshot();
         var timeout=_firstTimeout?.State;
-        var refusal=_firstConfirm?.State;
-        var complete=_captureFailure==null && timeout!=null && refusal!=null &&
+        var complete=_captureFailure==null && timeout!=null && _firstConfirm==null &&
             timeout.Pins>0 && !timeout.PinDrainCompleted && !timeout.LifecyclePresent &&
-            _firstTimeoutException is TimeoutException && _firstConfirm!.AdmissionMarker &&
-            !ReferenceEquals(_firstTimeoutException, _firstConfirmException) && ReferenceEquals(finalFailure,_firstConfirmException) &&
-            refusal.OriginalTerminalMatches && refusal.BindingPresent && refusal.BindingSessionMatches &&
-            refusal.InputRevoked && refusal.InputDrainCompleted && refusal.RegisteredLoopsCompleted &&
-            refusal.RegisteredLoopStatuses.All(status=>status=="RanToCompletion") &&
-            !refusal.LifecyclePresent && !refusal.LifecycleActive && refusal.OwnerUncertain && refusal.Pins>0 &&
-            refusal.NativeProof is { State: GmWorkerStopState.StoppedWithinScope, CleanupComplete: true, AuthorityRetained: false } &&
-            refusal.NativeDisposeTaskStatus=="RanToCompletion" && final.BridgeUncertain && final.GuardStreamPresent && !final.OwnerRetired &&
-            timeout.InMemoryRecord?.Identity==_expectedOwnerIdentity && refusal.InMemoryRecord?.Identity==_expectedOwnerIdentity &&
+            _firstTimeoutException is TimeoutException && ReferenceEquals(finalFailure,_firstTimeoutException) &&
+            final.OriginalTerminalMatches && final.BindingPresent && final.BindingSessionMatches &&
+            final.InputRevoked && !final.InputDrainCompleted && !final.LifecyclePresent && !final.LifecycleActive &&
+            final.OwnerUncertain && final.OwnerClosed && final.Pins==1 && !final.PinDrainCompleted &&
+            final.NativeStopTaskStatus==null && final.NativeProof==null && final.NativeDisposeTaskStatus==null &&
+            final.GuardStreamPresent && !final.OwnerRetired && !final.MetadataDebt &&
+            timeout.InMemoryRecord?.Identity==_expectedOwnerIdentity &&
             final.InMemoryRecord?.Identity==_expectedOwnerIdentity && durableRecord.Identity==_expectedOwnerIdentity &&
-            timeout.ActualTerminalIdentity==_expectedTerminalIdentity && refusal.ActualTerminalIdentity==_expectedTerminalIdentity &&
-            final.ActualTerminalIdentity==_expectedTerminalIdentity && refusal.NativeProof.Identity==_expectedTerminalIdentity &&
+            timeout.ActualTerminalIdentity==_expectedTerminalIdentity && final.ActualTerminalIdentity==_expectedTerminalIdentity &&
             _expectedTerminalIdentity.RunId==_expectedOwnerIdentity.RunId &&
-            durableRecord.Disposition!=GmSessionRunDisposition.Stopped;
+            durableRecord.Disposition==GmSessionRunDisposition.Stopping && durableRecord.StopEvidence==null;
         return (new { SnapshotConsistency="non-atomic memory observations; first timeout precedes catch/NotifyUncertain",
             GuardStreamMeaning="presence only; no authority validation or ownership grant",
             ExpectedOriginalOwnerIdentity=_expectedOwnerIdentity, ExpectedOriginalTerminalIdentity=_expectedTerminalIdentity,
             FirstTimeout=_firstTimeout, FirstConfirmRefusal=_firstConfirm, FinalBeforePinRelease=final,
             FinalFailureType=finalFailure?.GetType().FullName, FinalFailureStackText=finalFailure?.StackTrace,
-            FinalIsFirstConfirmRefusal=ReferenceEquals(finalFailure,_firstConfirmException), DurableRecordBeforePinRelease=durableRecord,
+            FinalIsFirstConfirmRefusal=ReferenceEquals(finalFailure,_firstConfirmException), FinalIsFirstTimeout=ReferenceEquals(finalFailure,_firstTimeoutException), DurableRecordBeforePinRelease=durableRecord,
             CaptureFailure=_captureFailure, MeasurementComplete=complete }, complete);
     }
 }

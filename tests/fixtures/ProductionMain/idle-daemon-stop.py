@@ -7,7 +7,10 @@ master, slave = pty.openpty()
 fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 25, 100, 0, 0))
 initial = termios.tcgetattr(slave); started = time.monotonic(); marker_tail = b''
 raw = (folder / 'idle-daemon-terminal.log').open('wb', buffering=0)
-startup_deadline = started + 30; operation_deadline = None
+coordinated = len(sys.argv)==3 and sys.argv[2]=='coordinated'
+startup_budget = 90 if coordinated else 30
+operation_budget = 90 if coordinated else 20
+startup_deadline = started + startup_budget; operation_deadline = None
 result = {'SignalCount': 0, 'EOF': False}; process = None
 def own():
     os.setsid(); fcntl.ioctl(slave, termios.TIOCSCTTY, 0); os.tcsetpgrp(slave, os.getpid())
@@ -31,7 +34,7 @@ try:
     process = subprocess.Popen(argv, cwd=ship, stdin=slave, stdout=slave, stderr=slave, preexec_fn=own)
     result['OriginalPid'] = process.pid; result['Argv'] = argv
     result['SpawnAtSeconds'] = time.monotonic() - started
-    result['StartupBudgetSeconds'] = 30; result['OperationBudgetSeconds'] = 20
+    result['StartupBudgetSeconds'] = startup_budget; result['OperationBudgetSeconds'] = operation_budget
     waiting = False; slave_closed = False
     while time.monotonic() < (operation_deadline if waiting else startup_deadline):
         if select.select([master], [], [], .001)[0]:
@@ -53,7 +56,7 @@ try:
         if not waiting and saw_waiting:
             waiting = True
             result['WaitingAtSeconds'] = time.monotonic() - started
-            operation_deadline = time.monotonic() + 20
+            operation_deadline = time.monotonic() + operation_budget
             (folder / 'daemon-waiting.json').write_text(json.dumps({'OriginalPid': process.pid}))
         if waiting and result['SignalCount'] == 0 and (folder / 'daemon-stop-request.json').exists():
             result['SignalCount'] = 1; result['SignalAtSeconds'] = time.monotonic() - started

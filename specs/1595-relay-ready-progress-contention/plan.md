@@ -992,3 +992,50 @@ coordinated fixture invokes the existing production negotiated stop
 instead of its obsolete legacy frame. No game/bridge timeout or
 process behavior changed. Both revised fixture controls pending
 build/verification; actual S4 and six CAS cases remain established.
+
+### Final adjacent diagnostic and foreground wrapper boundary
+
+Fresh test-fixture build only, 267.48s, zero errors/89 warnings.
+Corrected old diagnostic category 5/5 PASS (17s tests /49.204s
+runner, no skips/duplicates, cleanup complete): actual original
+pin-timeout is the first AND current same exception, no native proof
+on timeout, actual retained original Stopping record and closed
+admission, then the separate fixture cleanup after release preserves
+first exception provenance and actual owner_uncertain predicate.
+Legacy unnegotiated protocol unchanged in production; source prior
+binary reproduced the stale oracle exactly. No logical success
+manufactured for that control.
+
+Corrected coordinated daemon probe now actually reaches its purpose:
+original production daemon Waiting at44.826789s (old30s fixture
+deadline had excluded it), live original pin observed, one negotiated
+scoped shutdown ack ok with matching durable Stopped BEFORE the
+single foreground interrupt at46.312659s. Same daemon guard and
+status terminal settled; status stopped turnCount0/errorCount0;
+PTY EOF48.994797s, terminal flags restored, native guardian ECHILD
+zero emergency/failure/deadline. **The overall historical wrapper
+test still FAILS its independent strict process-exit assertion**:
+outer `bookofeternity.ps1 start-daemon visible` foreground wrapper
+returned code1 on the intentional Ctrl+C despite the daemon settlement
+and original Main stop. Do not count it as green or infer a physical
+file-access conflict. This is a distinct launcher interruption-status
+boundary, not a failed original stop or data-integrity failure.
+The S4 real direct foreground daemon, client and bridge all separately
+exited0, with exact final archive restored. No production change
+to wrapper or masking of this strict test. The corrected test
+fixture keeps its original exit0 requirement and now reaches the
+actual check. Record for separate launcher qualification.
+
+Final exact-production relay neighbor rerun after test-only fixture
+updates: repair3/3 and relocated production FIFO worker3/3, original
+controlled failure, normal and multiline original closure; 6/6
+PASS (29s + 1m23s tests; 2m31.227s runner, no skips/duplicates or
+timeout, owned cleanup complete). Across the bounded final related
+contracts: preflight4, relay repair/reusable6, negotiated active
+pin drain/loss2, original settled/pre-metadata CAS6, legacy
+diagnostics5 = **23 distinct passing selected cases**, separate
+from the actual live multi-turn scenarios and cold restores.
+The adjacent launcher Ctrl+C outer exit1 remains explicitly
+unqualified as recorded above despite logical and daemon-state
+settlement. No exhaustion/universal-race guarantee, Windows
+qualification, hosted build, merge or issue closure claimed.

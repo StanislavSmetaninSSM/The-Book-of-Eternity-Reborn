@@ -358,18 +358,18 @@ internal static class MainRunFenceScenarioDriver
                     result["PinTimeoutObservation"]=frozen.Evidence;
                     // One export after failure/handler removal, before finish or the outer cleanup retry.
                     await File.WriteAllTextAsync(Path.Combine(folder,"pin-timeout-observation.json"),JsonSerializer.Serialize(frozen.Evidence));
-                    Require(error!=null && (bool)Field("_terminalUncertain")! && owner.RetainsAuthority && Read().Disposition!=GmSessionRunDisposition.Stopped,"Pin timeout retired main or hid uncertainty.");
-                    Require(frozen.Complete,"Pin-timeout observation incomplete or first refusal did not match the bounded missing-lifecycle hypothesis.");
+                    Require(error is TimeoutException && owner.IsUncertain && owner.RetainsAuthority && Read().Disposition==GmSessionRunDisposition.Stopping,"Pin timeout retired main or hid uncertainty.");
+                    Require(frozen.Complete,"Pin-timeout observation incomplete or the original timeout did not preserve the active pin before native stop.");
                     using var reply=JsonDocument.Parse(response.ToArray());
                     Require(!reply.RootElement.GetProperty("ok").GetBoolean() && reply.RootElement.GetProperty("error").GetString()==error!.Message &&
-                        reply.RootElement.GetProperty("status").GetProperty("terminalUncertain").GetBoolean(),"Failure diagnostics changed the original RPC refusal/status.");
+                        reply.RootElement.GetProperty("status").GetProperty("terminalOwnerRetained").GetBoolean() && !reply.RootElement.GetProperty("status").GetProperty("ready").GetBoolean(),"Failure diagnostics changed the original RPC refusal/status.");
                     result["StopRpcReply"]=reply.RootElement.Clone();
                     await File.WriteAllTextAsync(Path.Combine(folder,"stop-rpc-stderr.txt"),diagnostics.ToString());
-                    var report=MainStopDiagnosticScenarioAssertions.ReadReport(diagnostics.ToString(),diagnosticNonce!,owner.Identity,"System.TimeoutException","stop_lifecycle_inactive");
+                    var report=MainStopDiagnosticScenarioAssertions.ReadReport(diagnostics.ToString(),diagnosticNonce!,owner.Identity,"System.TimeoutException",null,1);
                     result["StopDiagnosticReport"]=report;
                     MainStopDiagnosticScenarioAssertions.PinTimeoutState(report,owner.Identity,terminal.Identity);
                     MainStopDiagnosticScenarioAssertions.SameExceptionProvenance(error!,observation.FirstTimeoutException!);
-                    Require(ReferenceEquals(error,observation.FirstConfirmException),"RPC replaced the actual Confirm refusal exception.");
+                    Require(ReferenceEquals(error,observation.FirstTimeoutException),"RPC replaced the actual original pin-timeout exception.");
                     MainStopDiagnosticScenarioAssertions.ExportFailureCannotReplaceRefusal(type!,error!);
                     MainStopDiagnosticScenarioAssertions.CaptureFailureCannotReplaceRefusal(error!);
                     MainStopDiagnosticScenarioAssertions.DisabledOrMismatchedNonceCannotExport(type!,error!);
@@ -535,7 +535,7 @@ internal static class MainRunFenceScenarioDriver
                 if(diagnosticFirstReportQualified) {
                     try {
                         MainStopDiagnosticScenarioAssertions.SameExceptionProvenance(e,diagnosticFirstException!);
-                        result["StopRetryDiagnosticReport"]=MainStopDiagnosticScenarioAssertions.ReportObservedRefusal(type!,e,diagnosticNonce!,diagnosticOriginalOwner!.Identity,"System.TimeoutException","bridge_terminal_uncertain");
+                        result["StopRetryDiagnosticReport"]=MainStopDiagnosticScenarioAssertions.ReportObservedRefusal(type!,e,diagnosticNonce!,diagnosticOriginalOwner!.Identity,"System.TimeoutException","owner_uncertain");
                     } catch(Exception diagnosticError){result["Success"]=false;result["DiagnosticRetryValidationFailure"]=diagnosticError.ToString();}
                 }
             }try{((IDisposable)host).Dispose();}catch(Exception e){result["DisposeFailure"]=e.ToString();}}
