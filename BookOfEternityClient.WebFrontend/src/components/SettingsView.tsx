@@ -12,6 +12,7 @@ export function SettingsView() {
   const { readyState, menu, advancedEnabled, setAdvancedEnabled, setActiveRoute, loadBrowserState, blockSaveContinuation, refreshAfterSave, beginLoad, isLoadCurrent, finishLoad, isLoadInProgress, refreshAfterLoad, blockLoadContinuation, reportLoadNotice } = useShell();
   const [settings, setSettings] = useState<BrowserClientSettingsDto | null>(null);
   const [persistenceNotice, setPersistenceNotice] = useState<SettingsWriteNotice | null>(null);
+  const [reviewerPending, setReviewerPending] = useState(false);
   const writeScope = useRef({ generation: 0 });
   const persistenceTracker = useRef(createSettingsWriteNoticeTracker(writeScope.current));
   const pendingPatch = useRef<BrowserClientSettingsUpdateRequest>({});
@@ -31,6 +32,7 @@ export function SettingsView() {
     updateQueue.current = null;
     pendingPatch.current = {};
     pendingUpdate.current = false;
+    if (isMountedRef.current) setReviewerPending(false);
   }, []);
 
   useEffect(() => {
@@ -47,12 +49,12 @@ export function SettingsView() {
     }
   }, [readyState]);
 
-  const debouncedUpdate = useCallback((patch: BrowserClientSettingsUpdateRequest) => {
+  const debouncedUpdate = useCallback((patch: BrowserClientSettingsUpdateRequest, immediate = false) => {
     const request = persistenceTracker.current.begin();
     pendingUpdate.current = true;
     pendingPatch.current = mergeSettingsPatch(pendingPatch.current, patch);
     if (updateQueue.current) clearTimeout(updateQueue.current);
-    updateQueue.current = setTimeout(() => {
+    const dispatch = () => {
       const combined = pendingPatch.current;
       pendingPatch.current = {};
       updateQueue.current = null;
@@ -64,6 +66,7 @@ export function SettingsView() {
         return browserApi.updateClientSettings(combined).then((result) => {
           persistenceTracker.current.resolve(request, result, (writeNotice) => {
             pendingUpdate.current = false;
+            setReviewerPending(false);
             setPersistenceNotice(writeNotice);
             setSettings(result.ok ? result.data : null);
             void loadBrowserState(() => persistenceTracker.current.isCurrent(request));
@@ -71,13 +74,16 @@ export function SettingsView() {
         }, () => {
           persistenceTracker.current.interrupted(request, (writeNotice) => {
             pendingUpdate.current = false;
+            setReviewerPending(false);
             setPersistenceNotice(writeNotice);
             setSettings(null);
             void loadBrowserState(() => persistenceTracker.current.isCurrent(request));
           });
         });
       });
-    }, 500);
+    };
+    if (immediate) dispatch();
+    else updateQueue.current = setTimeout(dispatch, 500);
   }, [loadBrowserState]);
 
   async function createManualSave() {
@@ -196,8 +202,16 @@ export function SettingsView() {
             type="checkbox"
             aria-label="Независимый проверяющий ГМа"
             checked={settings.mortalIndependentReviewerEnabled}
-            onChange={(e) => { setSettings({ ...settings, mortalIndependentReviewerEnabled: e.target.checked }); debouncedUpdate({ mortalIndependentReviewerEnabled: e.target.checked }); }}
+            disabled={reviewerPending}
+            aria-busy={reviewerPending}
+            onChange={(e) => {
+              // The reviewer changes acceptance of the next eligible turn.
+              // Do not show an uncommitted choice as if it were effective.
+              setReviewerPending(true);
+              debouncedUpdate({ mortalIndependentReviewerEnabled: e.target.checked }, true);
+            }}
           />
+          {reviewerPending && <span className="block-text--muted" role="status">Сохраняется выбор проверяющего. Дождитесь подтверждения.</span>}
         </div>
         <p className="block-text--muted">Следующие подходящие ходы проверяются отдельно через мост ГМа. Без действительного вердикта ход не принимается.</p>
       </section>

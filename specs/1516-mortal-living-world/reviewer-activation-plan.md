@@ -1117,3 +1117,32 @@ qualify native Windows, browser visual/actual turn opt-out, large-evidence
 pagination or an automatic independent adapter for arbitrary CLI backends.
 The existing negative→correction same-turn qualification is separately
 recorded on f57fedc3. No task closure.
+
+### Browser confirmation before navigation
+
+Actual SettingsView controlled-component RED: committed reviewer on,
+click off, immediately navigate/unmount before dispatch. No POST, persisted
+on, yet the checkbox displayed off and no pending notice. Root cause:
+the generic 500 ms optimistic debounce cancels unsent work on unmount.
+The reviewer choice now dispatches immediately through the same serialized
+owned settings queue; it displays the last confirmed value and explicit
+pending text while the original response is outstanding. The checkbox is
+disabled during that pending interval. Before unmount, an unsent choice
+cannot appear confirmed; after a sent write, existing response-ownership,
+uncertainty and no-replay behavior apply unchanged. No change to ordinary
+settings debounce, endpoints or game acceptance authority.
+
+Vitest RED 1 failed/1 passed, exact visible-versus-durable mismatch
+(official runner build succeeded, raw Vitest report retained). GREEN 2/2,
+immediate controlled enable/disable and immediate unmount without false
+off. Neighboring Node contract initially could not start because an
+existing extensionless woundPresentation import was unresolved in compiled
+ESM. Exact .js spelling restores resolution without behavior change.
+That revealed a preexisting source-test expectation missing the existing
+hold-ready-on-failure parameter introduced in the shared refresh hook;
+updated only that exact source assertion, retaining all publication-owner
+checks and runtime scenarios. Final official two-category frontend
+typecheck/build and focused verification: 3 descriptors, 8/8 runner
+cases PASS, 16.082 s, no duplicates or skips, complete cleanup.
+This is component/build evidence, not a real Firefox turn or a claim that
+a pending/uncertain request is durably applied.

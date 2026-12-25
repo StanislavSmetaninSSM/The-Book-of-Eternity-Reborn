@@ -210,7 +210,7 @@ await scenario('shared refresh checks optional owner after asynchronous reads be
   const root = basename(cwd) === 'BookOfEternityClient.WebFrontend' ? cwd : join(cwd, 'BookOfEternityClient.WebFrontend');
   const hook = readFileSync(join(root, 'src', 'hooks', 'useShellState.ts'), 'utf8');
   const source = readFileSync(join(root, 'src', 'hooks', 'loadShellState.ts'), 'utf8');
-  assert(hook.includes('const publicationOwner = useRef(0)') && hook.includes('return loadShellState(browserApi, setShellState, publicationOwner, advancedEnabled, isCurrent)'), 'Hook does not use the tested shared publication owner.');
+  assert(hook.includes('const publicationOwner = useRef(0)') && hook.includes('return loadShellState(browserApi, setShellState, publicationOwner, advancedEnabled, isCurrent, preserveReadyOnFailure)'), 'Hook does not use the tested shared publication owner.');
   assert(hook.includes('return refreshShellAfterSave(browserApi, setShellState, publicationOwner, advancedEnabled, createdSaveId, isCurrent)'), 'Save confirmation no longer shares the ordinary refresh publication owner.');
   const context = readFileSync(join(root, 'src', 'context', 'ShellContext.tsx'), 'utf8');
   assert(context.includes('loadBrowserState: (isCurrent?: () => boolean) => Promise<void>'), 'Context type drops the optional refresh owner.');

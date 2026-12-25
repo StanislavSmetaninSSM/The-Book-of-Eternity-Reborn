@@ -10,7 +10,7 @@ import type {
   UiPrompt,
   UiSelectionOption
 } from '../api/contracts';
-import { woundPresentation } from './woundPresentation';
+import { woundPresentation } from './woundPresentation.js';
 
 export const compoundReplacements: Array<[RegExp, string]> = [
   [/\bMortal World\b/gi, 'Мир смертных'],
