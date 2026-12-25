@@ -713,3 +713,17 @@ statx type probe with identity on declared exact wait, Windows
 metadata path remains unqualified. The original finite/owner-specific
 non-exact fallback is unchanged; no indefinite wait added under
 its release dependencies. Tests and impact pending.
+
+Exact ordinary stream candidate `bb1cd4c0` GREEN: fresh unit build
+232.87 s, 89 warnings/0 errors. Official physical-original-read-contention
+10/10, gm-save-stream-metadata-sharing-wait 2/2, ordinary-contention-wait-policy
+19/19: 31/31 across three descriptors, no skips, duplicates or timeout;
+complete cleanup, runner161.7421573 s, run
+`20261225-154032-763-455-64b0c117c7ff498fb7e1585ab406258c-categories`.
+Both old-holder rename/disappearance/replacement controls refused
+before old holder release; existing actual ordinary Save and list,
+cold Load, cancellation, protected original and generation/evidence
+controls still pass. This is a bounded original-stream proof,
+not broad live game qualification or permission to reject
+unrelated player changes. Direct story/image/save/refresh/HTTP
+impact checks follow.
