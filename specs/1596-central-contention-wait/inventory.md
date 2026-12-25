@@ -512,3 +512,17 @@ loop from ordinary save listing; the existing shared stream admission
 retains its exact constructor wait. No replay after the callback,
 no changes to metadata validation or ZIP data, no new cache. Full
 six-case GREEN and affected consumers remain to verify.
+
+Final no-replay candidate `a1105236`: fresh unit build 198.14 s,
+89 warnings/0 errors. Official exact 8/8 PASS (six protected/original
+and actual legacy/ordinary listing controls; two existing ordinary
+Save + metadata held-stream controls that include cold Load), no skips,
+duplicate IDs or timeout; complete cleanup, runner 47.8360011 s, run
+`20261225-144558-799-439-0bbba10bcaca49ce99bd679b3ae6058c-categories`.
+The former ordinary ten-call callback now runs once; actual legacy
+archive holds resume correctly. The public/admitted listing currently
+exposes no caller cancellation; browser GET has a RequestAborted
+signal to carry through, separately from committed browser Load refresh.
+Remaining ordinary stream identity, general hot read provenance,
+physical mutation/native Windows and actual multi-turn qualification
+are not accepted by this result. Integration impact checks pending.
