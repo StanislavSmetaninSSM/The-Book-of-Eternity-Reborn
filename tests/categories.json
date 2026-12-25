@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-reviewer-native-reply-loss",
+      "responsibility": "#1516 actual Linux FIFO original reviewer: truncated raw input refused, multi-megabyte reply header followed by stalled body and peer loss; no original resend, fresh exchange and exact scoped stop.",
+      "excludes": "Independent semantic model, engine gameplay acceptance, production cursor or Windows.",
+      "changeHints": ["BookOfEternityGMBridge/BridgeHost.Reviewer.cs", "BookOfEternityClient.TestSupport/OwnedTerminalScenarioDriver.Reviewer.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmRelayReusableTests.ProductionBridge_ReviewerReplyBodyPeerLossAndFreshExchange"]}]
+    },
+    {
       "id": "gm-reviewer-native-exchange",
       "responsibility": "#1516 relocated production C# NativeLineage/FIFO bridge, maintained separate reviewer worker, exact detached raw verdict and actual peer cancellation/late refusal; original scoped stop.",
       "excludes": "Real independent semantic model, game acceptance, settings, production cursor and Windows.",

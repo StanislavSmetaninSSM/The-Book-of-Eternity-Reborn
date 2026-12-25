@@ -12,7 +12,7 @@ internal static partial class OwnedTerminalScenarioDriver
 {
     // Shipped bridge, real production NativeLineage/FIFO terminal, maintained
     // relay and separate verdict-only worker. No real model or game mutation.
-    private static async Task RunDetachedReviewerAsync(string folder,Func<object,Task<JsonElement>> rpc,Dictionary<string,object?> result)
+    private static async Task RunDetachedReviewerAsync(string folder,Func<object,Task<JsonElement>> rpc,Dictionary<string,object?> result,bool replyLoss)
     {
         void Require(bool condition,string message){if(!condition)throw new InvalidOperationException(message);}
         var files=new FileSystemManager(Path.Combine(folder,"root"),NullLogger<FileSystemManager>.Instance);
@@ -42,7 +42,62 @@ internal static partial class OwnedTerminalScenarioDriver
         }
         try
         {
-            var request=NewRequest(1);var pending=channel.ExchangeAsync(request,token);
+            if(replyLoss)
+            {
+                var interrupted=NewRequest(1);var bytes=Encoding.UTF8.GetBytes(interrupted.PacketJson);
+                var status=await files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json",token)
+                    ??throw new InvalidDataException("Original FIFO status missing.");
+                var endpoint=BridgeTransportConnector.DecodeStatus(status);
+                Require(endpoint.Kind=="linux-fifo-v1","Expected actual Linux FIFO.");
+                async Task<(Stream Peer,MainOperationReader Reader)> Begin(MortalAuditRelayRequest request,int length)
+                {
+                    var peer=await BridgeTransportConnector.ConnectAsync(endpoint,token);
+                    try {
+                        var reader=new MainOperationReader(peer);
+                        await MainOperationReader.WriteAsync(peer,new {command="reviewerExchange",rootKey=files.BasePath,
+                            expectedMainIdentity=record.Identity,reviewerExchange=new ReviewerBridgeBegin(request.RequestId,request.PacketDigest,length)},token);
+                        var grant=await reader.ReadAsync<ReviewerBridgeReply>(token);
+                        Require(grant==new ReviewerBridgeReply("grant",request.RequestId,request.PacketDigest,record.Identity.RunId),"Original role grant absent.");
+                        return(peer,reader);
+                    }catch{await peer.DisposeAsync();throw;}
+                }
+
+                // First cut: a peer disappears halfway through declared input.
+                // No review role request may be admitted from incomplete bytes.
+                var truncated=await Begin(interrupted,bytes.Length);
+                await truncated.Peer.WriteAsync(bytes.AsMemory(0,bytes.Length/2),token);
+                await truncated.Peer.DisposeAsync();
+                Require(!Directory.Exists(Path.Combine(queue,"review-"+interrupted.RequestId)),"Truncated input produced a review request.");
+
+                // Second cut: the reviewer has completed a genuinely large
+                // reply. Read the header (and at most one reader buffer); leave
+                // the multi-megabyte raw FIFO body undrained and disconnect.
+                var lost=NewRequest(2);var lostDir=Path.Combine(queue,"review-"+lost.RequestId);
+                var live=await Begin(lost,Encoding.UTF8.GetByteCount(lost.PacketJson));
+                try
+                {
+                    await live.Peer.WriteAsync(Encoding.UTF8.GetBytes(lost.PacketJson),token);
+                    await AwaitFile(Path.Combine(lostDir,"review-request.json"));
+                    // Multi-megabyte raw ASCII payload, larger than a normal FIFO buffer.
+                    var big=Encoding.UTF8.GetBytes("{\"raw\":\""+new string('X',2*1024*1024)+"\"}");
+                    var answerPath=Path.Combine(folder,"review-large-answer.json");File.WriteAllBytes(answerPath,big);
+                    Require((await Worker("review-answer",lostDir,answerPath,"--adapter","independent-large")).Exit==0,"Large verdict failed.");
+                    var header=await live.Reader.ReadAsync<ReviewerBridgeReply>(token);
+                    Require(header?.State=="reply"&&header.RequestId==lost.RequestId&&header.VerdictBytes==big.Length&&header.VerdictSHA256==ReviewerBridgeWire.Sha(big),"Large reply header not observed.");
+                    // No raw-body reads. The FIFO cannot drain this full reply
+                    // while the peer is idle; actual peer disposal must unblock.
+                    await Task.Delay(1000,token);
+                    Require(File.Exists(Path.Combine(lostDir,"review-received.json")),"Original verdict never consumed.");
+                }
+                finally {await live.Peer.DisposeAsync();}
+                using var duplicate=CancellationTokenSource.CreateLinkedTokenSource(token);
+                duplicate.CancelAfter(TimeSpan.FromSeconds(5));
+                var repeated=await channel.ExchangeAsync(lost,duplicate.Token);
+                Require(repeated==null,"Lost original verdict was replayed.");
+                Require(Directory.GetDirectories(queue,"review-*").Length==1,"Lost/truncated peer created another role request.");
+                result["TruncatedInputNotAdmitted"]=true;result["ReplyBodyPeerLossNotReplayed"]=true;
+            }
+            var request=NewRequest(replyLoss?3:1);var pending=channel.ExchangeAsync(request,token);
             var dir=Path.Combine(queue,"review-"+request.RequestId);
             await AwaitFile(Path.Combine(dir,"review-request.json"));
             var inspected=await Worker("review-inspect",dir);
@@ -60,7 +115,7 @@ internal static partial class OwnedTerminalScenarioDriver
             {await body.CopyToAsync(output,token);Require(output.ToArray().SequenceEqual(verdict),"Raw verdict bytes changed.");}
             Require(File.Exists(Path.Combine(dir,"review-received.json")),"Relay did not consume exactly once.");
 
-            var next=NewRequest(2);var nextDir=Path.Combine(queue,"review-"+next.RequestId);
+            var next=NewRequest(replyLoss?4:2);var nextDir=Path.Combine(queue,"review-"+next.RequestId);
             using(var cancel=CancellationTokenSource.CreateLinkedTokenSource(token))
             {
                 var cancelled=channel.ExchangeAsync(next,cancel.Token);
@@ -73,7 +128,7 @@ internal static partial class OwnedTerminalScenarioDriver
             await AwaitFile(Path.Combine(nextDir,"review-cancelled.json"));
             Require((await Worker("review-answer",nextDir,answer,"--adapter","late-fixture")).Exit!=0,"Late answer entered a cancelled role.");
             Require(!File.Exists(Path.Combine(nextDir,"review-received.json")),"Cancelled role acquired a received receipt.");
-            Require(Directory.GetDirectories(queue,"review-*").Length==2,"Reviewer exchange was replayed.");
+            Require(Directory.GetDirectories(queue,"review-*").Length==(replyLoss?3:2),"Reviewer exchange was replayed.");
             Require(Directory.GetDirectories(queue,"request-*").Length==0,"Reviewer submitted a GM command.");
             Require(!File.Exists(files.ResolvePath("ready/turn_complete.json"))&&!File.Exists(files.ResolvePath("output/response.json")),"Review mutated gameplay.");
             result["ExactReviewerReply"]=true;result["OriginalPeerCancelled"]=true;result["NoGmMutation"]=true;

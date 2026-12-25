@@ -834,3 +834,17 @@ Small start/grant and receipt frames bound the original owner and exchange.
 Raw packet/verdict payloads follow with exact length using the same reader
 and buffer; no double JSON string escaping or arbitrary inline frame limits
 on save files. No provider, no game acceptance claims.
+
+At 0a76bc53: initial native WIP build had one missing Services import; after
+correction and preventing a refusal header after a verdict body started,
+Linux 0 errors/99 warnings (167.04 s), selected native 1/1 PASS (12 s test,
+26.637 s runner, no duplicates/skips, owned cleanup complete). Actual restored
+production NativeLineage/FIFO host and maintained PTY relay used, exact
+Unicode/raw role packet/reply via separate worker, second peer cancelled and
+late role publication refused, no GM requests/output or turn completion,
+original Main stopped. Guardian ECHILD, zero emergency/failure, no deadline.
+Synthetic fixture worker, not actual semantic gameplay. Next actual close
+control: truncated raw input, then observed large verdict header with its
+body intentionally undrained before peer disconnect; prove no replay and
+successful fresh distinct review on the same original plus ordinary scoped
+stop. This is separate from engine/session toggle and cursor qualification.
