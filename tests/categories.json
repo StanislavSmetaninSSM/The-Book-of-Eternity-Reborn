@@ -2,6 +2,31 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "physical-original-read-contention",
+      "responsibility": "#1596 exact original protected physical read: separate-process holding/release and replacement; no replay of post-open failure.",
+      "excludes": "No archive Load/Save, recovery publication or Windows from Linux runtime qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.cs",
+        "BookOfEternityClient.Tests/ExactPhysicalReadContentionTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.ExactPhysicalReadContentionTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-production-stop-active-pin-drain",
       "responsibility": "#1595 one actual production FIFO scoped shutdown, retained active original pin, prolonged negotiated progress, exact original release and logical retirement or refusal on lost pin.",
       "excludes": "No gameplay/provider, Windows, new authority, replacement stop, broad process or whole feature qualification.",
