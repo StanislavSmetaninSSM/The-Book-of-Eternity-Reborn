@@ -256,16 +256,39 @@ public sealed partial class GameEngineTurnLifecycleTests
     public async Task BrowserOriginalAdmission_ValidatesWholeInventoryOnlyWithPhysicalLease()
     {
         if (!OperatingSystem.IsLinux()) return;
-        await PrepareBrowserInputStagingAsync(withRollback: true);
+        var (_, staged) = await PrepareBrowserInputStagingAsync(withRollback: true);
         var target = _fs.ResolvePath("game_state/control/c5_sharing_probe.json");
         var link = _fs.ResolvePath("game_state/control/c5_unexpected_link.json");
+        var intent = Path.Combine(_fs.RuntimeRootPath, "trusted-local-publication-v1", "intent.tmp");
+        byte[]? journal = null;
+        // A real encoded uncommitted intent is the boundary that requires
+        // inventory inspection. Journal-free admission intentionally does not
+        // walk unrelated paths (covered by the separate zero-walk control).
+        await using (var lease = await _fs.AcquireCanonicalWriteLeaseAsync())
+        {
+            var outcome = new TrustedLocalFilePublication(_fs, new TrustedLocalFileScope([_fs.BasePath]))
+                .PublishWithOutcome(lease, TrustedLocalGeneration.Existing(staged.Binding.Generation),
+                    [new(target, null, [1, 2, 3])], (phase, _) =>
+                    {
+                        if (phase != TrustedLocalPublicationPhase.IntentStaged) return;
+                        journal = File.ReadAllBytes(intent);
+                        throw new C5RecoveryInterruption();
+                    });
+            Assert.Equal(TrustedLocalPublicationDisposition.RolledBack, outcome.Disposition);
+            Assert.IsType<C5RecoveryInterruption>(outcome.Failure);
+        }
+        Assert.NotNull(journal);
+        Assert.False(File.Exists(target));
+        File.WriteAllBytes(intent, journal!);
         File.CreateSymbolicLink(link, target);
         var prelockProved = 0;
+        var physicalLocks = 0;
         var recovery = 0;
         var cold = new FileSystemManager(_fs.BasePath, NullLogger<FileSystemManager>.Instance,
             PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
             {
                 AfterBrowserOriginalPreflightAsync = () => { prelockProved++; return Task.CompletedTask; },
+                AfterCanonicalWriteLockOpenedAsync = () => { physicalLocks++; return Task.CompletedTask; },
                 LocalPublicationRecoveryObserver = (_, _) => recovery++
             });
 
@@ -277,11 +300,13 @@ public sealed partial class GameEngineTurnLifecycleTests
             });
             Assert.IsType<InvalidDataException>(failure);
             Assert.Equal(1, prelockProved); // Only the held, pre-recovery scan refuses the unrelated leaf.
+            Assert.Equal(1, physicalLocks);
             Assert.Equal(0, recovery);
+            Assert.Equal(journal, File.ReadAllBytes(intent));
             Assert.Equal(target, new FileInfo(link).LinkTarget);
             Assert.False(File.Exists(target));
         }
-        finally { File.Delete(link); }
+        finally { File.Delete(link); File.Delete(intent); }
     }
 
     [Theory]
