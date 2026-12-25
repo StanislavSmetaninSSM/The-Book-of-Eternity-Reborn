@@ -321,6 +321,8 @@ TERMINAL_SOURCE_FILES=frozenset({
     'SelectionPrompt/terminal/sidecar.mjs','SelectionPrompt/terminal/policy.mjs',
     'SelectionPrompt/terminal/provenance.json'})
 TERMINAL_NODE_SHA256='acbe4b8d9153b841ed0697cbfc4f93e767386620edb745ab9358306c0a6f31aa'
+# The separately verified official Linux x64 distribution is the same exact release.
+TERMINAL_NODE_SHA256S=frozenset({TERMINAL_NODE_SHA256,'a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01'})
 
 def terminal_package_preflight(out,manifest):
     """Exact fixed terminal package DATA. No import, execution, download or authority."""
@@ -348,7 +350,8 @@ def terminal_package_preflight(out,manifest):
         raise ValueError('Terminal dependency inventory/hash/mode mismatch')
     node=Path(manifest['TerminalNodePath'])
     if not node.is_absolute() or any(p.is_symlink() for p in [node,*node.parents]) or not stat.S_ISREG(node.stat().st_mode):raise ValueError('Terminal Node path refused')
-    if manifest.get('TerminalNodeSHA256')!=TERMINAL_NODE_SHA256 or sha(node.read_bytes())!=TERMINAL_NODE_SHA256:raise ValueError('Terminal Node pin mismatch')
+    actual_node_sha=sha(node.read_bytes())
+    if actual_node_sha not in TERMINAL_NODE_SHA256S or manifest.get('TerminalNodeSHA256')!=actual_node_sha:raise ValueError('Terminal Node pin mismatch')
     return root,node,prefix
 
 def relay_published_owner_join(record,status,pipe,previous):

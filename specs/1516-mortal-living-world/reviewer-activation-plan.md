@@ -897,3 +897,26 @@ it with new generation, then applies the merged typed settings; no post-commit
 rewrite. Same choice uses exact original archived bytes. If current config is
 invalid but archive valid, no verified local choice exists; use default-off.
 No new cache, no saved-file size or archive-integrity relaxation.
+
+Exact a6a5d66e Linux: corrected archive-choice RED 12 PASS/2 FAIL (both
+conflicting Boolean directions), GREEN portable-load-browser 14/14, 8 s
+tests, 22.514 s runner, build 156.41 s, 0 errors/99 warnings, exact cases,
+no duplicates/skips, full cleanup. Browser Save and actual Load restored
+unrelated archived value and preserved raw config other than explicit
+Boolean, with both UTF-8 BOM and UTF-16LE, immutable archive bytes;
+matching choice preserves original bytes. No live game route claims.
+
+### Native terminal test package restore
+
+The former curated exact Node24.22.3 pin is distinct from the official
+Linux x64 distribution binary of the same release. The allowed additional
+binary is exactly a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01,
+independently matched against the official nodejs.org archive
+SHA256 4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb
+and pinned npm node-linux-x64@24.22.3 extraction. Existing original
+acbe4b8d... pin remains admitted. Manifest must match actual exact allowlisted
+hash and existing independent provenance/runtime version checks; unknown
+binary and wrong manifest hash refuse. No production/sandbox change. Initial
+actual terminal qualification RED failed at exact old single hash despite
+verified candidate. Current official native qualification and source package
+fences are next; no use of unqualified terminal to claim a live event.

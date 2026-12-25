@@ -35,7 +35,12 @@ seven independent transport DATA methods, nonblocking bounded pipe writes,
 permanent protocol failure state, incremental raw/protocol evidence, and owned
 abort/drain on constructor or runtime failure. `closed` means joined/drained
 normal CLOSE, not merely an acknowledged command. Aborts retain separate evidence.
-Node v24.22.3 is bound to SHA256 acbe4b8d9153b841ed0697cbfc4f93e767386620edb745ab9358306c0a6f31aa;
+Node v24.22.3 is bound to the original curated runtime SHA256 acbe4b8d9153b841ed0697cbfc4f93e767386620edb745ab9358306c0a6f31aa or
+the official Linux x64 release binary SHA256 a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01.
+The official node-v24.22.3-linux-x64.tar.xz was checked against nodejs.org
+SHASUMS256.txt (archive SHA256 4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb);
+the extracted binary also matches the registry node-linux-x64@24.22.3 binary.
+The manifest must name the exact actual allowed digest; other binaries remain refused;
 all inherited mandatory instrumentation is preserved. Extra linked/special package
 entries are rejected before import, not silently excluded from inventory.
 

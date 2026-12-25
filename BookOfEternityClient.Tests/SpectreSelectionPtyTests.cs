@@ -55,8 +55,9 @@ public sealed class SpectreSelectionPtyTests
         var node = Environment.GetEnvironmentVariable("BOE_TERMINAL_NODE")
             ?? throw new InvalidOperationException("Explicit pinned BOE_TERMINAL_NODE required.");
         Assert.True(Path.IsPathFullyQualified(node));
-        Assert.Equal("acbe4b8d9153b841ed0697cbfc4f93e767386620edb745ab9358306c0a6f31aa",
-            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(node))).ToLowerInvariant());
+        Assert.Contains(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(node))).ToLowerInvariant(),
+            new[]{"acbe4b8d9153b841ed0697cbfc4f93e767386620edb745ab9358306c0a6f31aa",
+                 "a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01"});
         var prefix = Environment.GetEnvironmentVariable("BOE_TERMINAL_PREFIX")
             ?? throw new InvalidOperationException("Explicit reviewed BOE_TERMINAL_PREFIX required.");
         var root = Path.Combine(TestDiagnosticPaths.Root,"terminal-qualification",Guid.NewGuid().ToString("N"));

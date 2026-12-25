@@ -25,7 +25,7 @@ class OwnedTerminal:
             if any(x.is_symlink() for x in [p,*p.parents]) or hashlib.sha256(p.read_bytes()).hexdigest()!=digest:
                 raise ValueError('Dependency hash/link mismatch')
         nodepath=pathlib.Path(node)
-        if not nodepath.is_absolute() or nodepath.is_symlink() or hashlib.sha256(nodepath.read_bytes()).hexdigest()!='acbe4b8d9153b841ed0697cbfc4f93e767386620edb745ab9358306c0a6f31aa':
+        if not nodepath.is_absolute() or nodepath.is_symlink() or hashlib.sha256(nodepath.read_bytes()).hexdigest() not in ('acbe4b8d9153b841ed0697cbfc4f93e767386620edb745ab9358306c0a6f31aa','a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01'):
             raise ValueError('Pinned Node v24.22.3 binary mismatch')
         self.stderr=open(self.evidence/'terminal.stderr.raw','xb')
         try:

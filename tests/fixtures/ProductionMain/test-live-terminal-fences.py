@@ -211,12 +211,23 @@ class Fences(unittest.TestCase):
         (source/'SelectionPrompt/terminal/provenance.json').write_text(json.dumps(provenance))
         def pins(folder):return {str(p.relative_to(folder)):evidence.sha(p.read_bytes()) for p in folder.rglob('*') if p.is_file()}
         def modes(folder):return {str(p.relative_to(folder)):stat.S_IMODE(p.stat().st_mode) for p in folder.rglob('*') if p.is_file()}
-        manifest={'TerminalFixturePins':pins(source),'TerminalFixtureModes':modes(source),'TerminalDependencyPins':pins(deps),'TerminalDependencyModes':modes(deps),'TerminalNodePath':'/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node','TerminalNodeSHA256':evidence.TERMINAL_NODE_SHA256,'ConsoleRouteModuleSHA256':pins(source)['ProductionMain/mortal_console_routes.py']}
+        manifest={'TerminalFixturePins':pins(source),'TerminalFixtureModes':modes(source),'TerminalDependencyPins':pins(deps),'TerminalDependencyModes':modes(deps),'TerminalNodePath':os.environ['BOE_TERMINAL_NODE'],'TerminalNodeSHA256':evidence.sha(pathlib.Path(os.environ['BOE_TERMINAL_NODE']).read_bytes()),'ConsoleRouteModuleSHA256':pins(source)['ProductionMain/mortal_console_routes.py']}
         return root,manifest
     def test_package_exact_join_and_changed_source_refusal(self):
         root,m=self.package();evidence.terminal_package_preflight(root,m)
         (root/'terminal-fixture/SelectionPrompt/terminal/client_ui.py').write_text('changed')
         with self.assertRaises(ValueError):evidence.terminal_package_preflight(root,m)
+    def test_package_node_refuses_unknown_binary_and_wrong_manifest_pin(self):
+        root,m=self.package()
+        actual=m['TerminalNodeSHA256']
+        self.assertIn(actual,evidence.TERMINAL_NODE_SHA256S)
+        evidence.terminal_package_preflight(root,m)
+        m['TerminalNodeSHA256']=next(pin for pin in evidence.TERMINAL_NODE_SHA256S if pin!=actual)
+        with self.assertRaisesRegex(ValueError,'Node pin mismatch'):evidence.terminal_package_preflight(root,m)
+        unknown=root/'unknown-node';unknown.write_bytes(b'not an admitted runtime')
+        m['TerminalNodePath']=str(unknown);m['TerminalNodeSHA256']=evidence.sha(unknown.read_bytes())
+        with self.assertRaisesRegex(ValueError,'Node pin mismatch'):evidence.terminal_package_preflight(root,m)
+
     def test_package_extra_link_or_mode_refused(self):
         for change in ('extra','link','mode'):
             root,m=self.package();p=root/'terminal-deps/node_modules/@xterm/authored/0'

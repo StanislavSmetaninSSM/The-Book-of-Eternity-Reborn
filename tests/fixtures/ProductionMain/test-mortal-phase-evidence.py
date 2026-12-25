@@ -88,7 +88,7 @@ class MortalEvidenceTests(unittest.TestCase):
                 target=dependencies/name;target.parent.mkdir(parents=True,exist_ok=True)
                 target.write_bytes(data);target.chmod(source.stat().st_mode & 0o7777)
             modes=lambda root:{str(p.relative_to(root)):p.stat().st_mode & 0o7777 for p in root.rglob('*') if p.is_file()}
-            package.update(TerminalFixturePins=inventory(terminal),TerminalFixtureModes=modes(terminal),TerminalDependencyPins=inventory(dependencies),TerminalDependencyModes=modes(dependencies),TerminalNodePath=os.environ['BOE_TERMINAL_NODE'],TerminalNodeSHA256=phase_evidence.TERMINAL_NODE_SHA256)
+            package.update(TerminalFixturePins=inventory(terminal),TerminalFixtureModes=modes(terminal),TerminalDependencyPins=inventory(dependencies),TerminalDependencyModes=modes(dependencies),TerminalNodePath=os.environ['BOE_TERMINAL_NODE'],TerminalNodeSHA256=NS['sha'](Path(os.environ['BOE_TERMINAL_NODE']).read_bytes()))
             (out/'relay-phase-package.json').write_text(json.dumps(package))
             if continuation:
                 prior=valid();prior['OriginalRunningRecord']['Identity']['RootKey']=str(base)
