@@ -95,6 +95,29 @@ public sealed class PortableBrowserSettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task BrowserReviewerTogglePreservesTheCurrentPascalCaseBridgeProfile()
+    {
+        await Initialize();
+        var profile = new GameSettings {
+            GmBridgeBackend = "OwnedTerminal", GmMainOwnerBackend = "NativeLineage",
+            GmCliLaunchCommand = "configured-local-bridge", GmCliInputProfile = new() { PromptPrefix = "RELAY> " },
+            MusicEnabled = false, SoundEnabled = false
+        };
+        File.WriteAllText(_files.ResolvePath("config.json"), JsonSerializer.Serialize(profile));
+        Assert.False((await _service.BuildAsync()).MortalIndependentReviewerEnabled);
+        var request = new BrowserClientSettingsUpdateRequest(null,null,null,null,null,null,null,null,null,null,null,
+            MortalIndependentReviewerEnabled:true);
+        Assert.True((await _service.UpdateAsync(request)).Success);
+        var saved = StateManager.PrepareLocalLoadSettings(File.ReadAllBytes(_files.ResolvePath("config.json")));
+        Assert.True(saved.MortalIndependentReviewerEnabled);
+        Assert.Equal("OwnedTerminal", saved.GmBridgeBackend);
+        Assert.Equal("NativeLineage", saved.GmMainOwnerBackend);
+        Assert.Equal("configured-local-bridge", saved.GmCliLaunchCommand);
+        Assert.Equal("RELAY> ", saved.GmCliInputProfile.PromptPrefix);
+        Assert.False(saved.MusicEnabled); Assert.False(saved.SoundEnabled);
+    }
+
+    [Fact]
     public async Task SettingsUseOnePreparedPairAndApplyTheSameRuntimeInstanceOnlyAfterCommit()
     {
         await Initialize(); var intent = false; var commit = false;

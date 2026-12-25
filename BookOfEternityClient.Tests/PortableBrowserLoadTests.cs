@@ -151,16 +151,19 @@ public sealed class PortableBrowserLoadTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true,false,false)]
-    [InlineData(false,true,true)]
-    [InlineData(true,true,false)]
-    public async Task IndependentMortalReviewerPreferenceSurvivesConflictingArchive(bool archived,bool current,bool utf16)
+    [InlineData(true,false,false,false)]
+    [InlineData(false,true,true,false)]
+    [InlineData(true,true,false,false)]
+    [InlineData(true,false,false,true)]
+    [InlineData(false,true,true,true)]
+    public async Task IndependentMortalReviewerPreferenceSurvivesConflictingArchive(bool archived,bool current,bool utf16,bool pascalCase)
     {
         var files=new FileSystemManager(_root,NullLogger<FileSystemManager>.Instance);
         var state=PortableSaveFixture.Seed(files);
         var encoding=utf16?System.Text.Encoding.Unicode:new System.Text.UTF8Encoding(true);
         byte[] Bytes(string value)=>encoding.GetPreamble().Concat(encoding.GetBytes(value)).ToArray();
-        string Config(bool enabled,string language)=>"{\r\n  \"language\": \""+language+"\", \"unrelated\": { \"keep\": 42 },\r\n  \"mortalIndependentReviewerEnabled\": "+(enabled?"true":"false")+"\r\n}\r\n";
+        var key=pascalCase?"MortalIndependentReviewerEnabled":"mortalIndependentReviewerEnabled";
+        string Config(bool enabled,string language)=>"{\r\n  \"language\": \""+language+"\", \"unrelated\": { \"keep\": 42 },\r\n  \""+key+"\": "+(enabled?"true":"false")+"\r\n}\r\n";
         var archiveConfig=Bytes(Config(archived,"en"));
         File.WriteAllBytes(files.ResolvePath("config.json"),archiveConfig);
         state.Settings.ApplyLoadedValues(StateManager.PrepareLocalLoadSettings(archiveConfig));

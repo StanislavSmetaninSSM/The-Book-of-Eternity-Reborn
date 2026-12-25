@@ -1038,3 +1038,26 @@ profile-retention and ambiguous-case refusal checks before changing source;
 repeat live in a fresh world after publishing the correction. Guardian
 physical closure ECHILD/no emergency/no deadline; failed driver's logical
 owner cleanup was not established.
+
+Configuration agreement correction: the settings-only reader now uses the
+same case-insensitive property-name interpretation as the existing bridge
+for valid current profiles, and retains StrictJsonAuthority duplicate
+refusal (including conflicting case variants). Ordinary settings load and
+archive reviewer-preference token selection use the same settings reader;
+all canonical game-state JSON options and the camelCase config writer stay
+unchanged. No profile substitution, new transport, lock, API, or retry.
+Native strengthened RED failed exactly at the console draft losing the
+actual Running Linux profile; guardian cleanup green. Unit RED 33 PASS/
+2 FAIL: current PascalCase profile and conflicting duplicate. Both now
+pass. Exact official selected Linux GREEN: 110/110 in five descriptors
+(1 native active console; 37 bootstrap; 35 console; 16 browser Load;
+21 prepared browser settings), 67.408 s runner; build 159.61 s,
+zero errors/99 existing warnings. No skips/duplicates, complete cleanup.
+Native verifies unchanged OwnedTerminal/NativeLineage, original command,
+input profile, original owner and no role command after both toggles.
+Browser read/write retains the current profile and audio choice; real
+archive Load preserves the current reviewer preference across both
+PascalCase inverses (UTF-8 BOM and UTF-16LE) with exact token-only changes.
+The next fresh live continuation must demonstrate a profile surviving
+a shut down/restart, followed by an explicitly disabled reviewer and
+exactly zero reviewer invocations on the next eligible turn.

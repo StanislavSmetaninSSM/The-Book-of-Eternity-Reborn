@@ -8,6 +8,12 @@ internal sealed record LocalSettingsSnapshot(byte[] Bytes, GameSettings Settings
 
 public partial class StateManager
 {
+    // The launcher and bridge admit case-insensitive configuration property
+    // names. Decode that same local profile consistently, without changing
+    // canonical gameplay JSON options or the camelCase writer.
+    private static readonly JsonSerializerOptions SettingsReadJsonOpts =
+        new(SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed) { PropertyNameCaseInsensitive = true };
+
     internal async Task<LocalSettingsSnapshot> ReadLocalSettingsAsync(FileSystemManager.CanonicalWriteLease lease)
     {
         var bytes = await _fs.ReadLocalFileBytesAsync(lease, "config.json")
@@ -47,9 +53,9 @@ public partial class StateManager
             throw new InvalidDataException("Archived config encoding is not reversible.");
         var utf8=Encoding.UTF8.GetBytes(text);
         var reader=new Utf8JsonReader(utf8);
-        var name=JsonOpts.PropertyNamingPolicy?.ConvertName(nameof(GameSettings.MortalIndependentReviewerEnabled))
+        var name=SettingsReadJsonOpts.PropertyNamingPolicy?.ConvertName(nameof(GameSettings.MortalIndependentReviewerEnabled))
             ??nameof(GameSettings.MortalIndependentReviewerEnabled);
-        var comparison=JsonOpts.PropertyNameCaseInsensitive?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal;
+        var comparison=SettingsReadJsonOpts.PropertyNameCaseInsensitive?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal;
         int start=-1,end=-1,closing=-1;
         var hasProperties=false;
         if(!reader.Read()||reader.TokenType!=JsonTokenType.StartObject)
@@ -88,7 +94,7 @@ public partial class StateManager
         {
             using var stream = new MemoryStream(bytes, writable: false);
             using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-            return StrictJsonAuthority.Deserialize<GameSettings>(reader.ReadToEnd(), JsonOpts, "config.json")
+            return StrictJsonAuthority.Deserialize<GameSettings>(reader.ReadToEnd(), SettingsReadJsonOpts, "config.json")
                 ?? throw new InvalidDataException("config.json must contain a settings object.");
         }
         catch (JsonException ex)

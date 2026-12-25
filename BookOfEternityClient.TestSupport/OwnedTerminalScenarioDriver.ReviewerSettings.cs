@@ -22,6 +22,10 @@ internal static partial class OwnedTerminalScenarioDriver
         var original=await ReadOwner();
         Require(original.Disposition==GmSessionRunDisposition.Running,"Original Main not running.");
         var session=await ConsoleSettingsSession.OpenAsync(files,state,mods);
+        Require(session.Draft.GmBridgeBackend=="OwnedTerminal"&&session.Draft.GmMainOwnerBackend=="NativeLineage",
+            "Console draft silently replaced the actual running Linux profile.");
+        var originalCommand=session.Draft.GmCliLaunchCommand;
+        var originalInputProfile=session.Draft.GmCliInputProfile.PromptPrefix;
         _=await session.ReadModsAsync();
         Require(!session.Draft.MortalIndependentReviewerEnabled,"Reviewer initially enabled.");
         session.Draft.MortalIndependentReviewerEnabled=true;
@@ -35,6 +39,9 @@ internal static partial class OwnedTerminalScenarioDriver
         Require(saved.Disposition==BrowserPreparedWriteDisposition.Committed&&!saved.NeedsFollowUp,"Disable was not committed: "+saved.Message);
         var fresh=await ConsoleSettingsSession.OpenAsync(files,state,mods);
         Require(!fresh.Draft.MortalIndependentReviewerEnabled && !settings.MortalIndependentReviewerEnabled,"Disabled setting not restored.");
+        Require(fresh.Draft.GmBridgeBackend=="OwnedTerminal"&&fresh.Draft.GmMainOwnerBackend=="NativeLineage"
+            &&fresh.Draft.GmCliLaunchCommand==originalCommand&&fresh.Draft.GmCliInputProfile.PromptPrefix==originalInputProfile,
+            "Saving an unrelated choice changed the retained Linux profile.");
         var current=await ReadOwner();
         Require(current.Identity==original.Identity&&current.Disposition==GmSessionRunDisposition.Running,"Original Main changed during settings.");
         var queue=Path.Combine(folder,"queue");

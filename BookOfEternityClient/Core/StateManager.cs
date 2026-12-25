@@ -93,7 +93,7 @@ public partial class StateManager
 
         try
         {
-            var loaded = JsonSerializer.Deserialize<GameSettings>(json, JsonOpts);
+            var loaded = StrictJsonAuthority.Deserialize<GameSettings>(json, SettingsReadJsonOpts, "config.json");
             if (loaded != null)
             {
                 Settings.ApplyLoadedValues(loaded);

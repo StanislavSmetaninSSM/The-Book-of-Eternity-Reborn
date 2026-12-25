@@ -49,6 +49,45 @@ public sealed class ConsoleSettingsSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task CurrentPascalCaseBridgeProfileSurvivesAnUnrelatedReviewerChoice()
+    {
+        await _state.BootstrapLocalStorageAsync();
+        var profile = new GameSettings {
+            GmBridgeBackend = "OwnedTerminal", GmMainOwnerBackend = "NativeLineage",
+            GmCliLaunchCommand = "test-local-command", GmBridgeShellWorkingDirectory = "local-work",
+            MusicEnabled = false, SoundEnabled = false, GmTimeoutSeconds = 600,
+            GmCliInputProfile = new() { IdleMarker = "NEUTRAL READY", PromptPrefix = "RELAY> " }
+        };
+        File.WriteAllText(_files.ResolvePath("config.json"), System.Text.Json.JsonSerializer.Serialize(profile));
+        var draft = await ConsoleSettingsSession.OpenAsync(_files, _state, _mods);
+        Assert.Equal("OwnedTerminal", draft.Draft.GmBridgeBackend);
+        Assert.Equal("NativeLineage", draft.Draft.GmMainOwnerBackend);
+        Assert.Equal("RELAY> ", draft.Draft.GmCliInputProfile.PromptPrefix);
+        draft.Draft.MortalIndependentReviewerEnabled = true;
+        Assert.Equal(BrowserPreparedWriteDisposition.Committed, (await draft.SaveAsync()).Disposition);
+        var fresh = await ConsoleSettingsSession.OpenAsync(_files, _state, _mods);
+        Assert.True(fresh.Draft.MortalIndependentReviewerEnabled);
+        Assert.Equal("OwnedTerminal", fresh.Draft.GmBridgeBackend);
+        Assert.Equal("NativeLineage", fresh.Draft.GmMainOwnerBackend);
+        Assert.Equal("test-local-command", fresh.Draft.GmCliLaunchCommand);
+        Assert.Equal("local-work", fresh.Draft.GmBridgeShellWorkingDirectory);
+        Assert.Equal("RELAY> ", fresh.Draft.GmCliInputProfile.PromptPrefix);
+        Assert.Equal(600, fresh.Draft.GmTimeoutSeconds);
+        Assert.False(fresh.Draft.MusicEnabled); Assert.False(fresh.Draft.SoundEnabled);
+    }
+
+    [Fact]
+    public async Task ConflictingCaseVariantSettingsDoNotSilentlySelectOne()
+    {
+        await _state.BootstrapLocalStorageAsync();
+        var path = _files.ResolvePath("config.json");
+        const string ambiguous = "{\"gmBridgeBackend\":\"OwnedTerminal\",\"GmBridgeBackend\":\"ConPTYBridge\"}";
+        File.WriteAllText(path, ambiguous);
+        await Assert.ThrowsAnyAsync<InvalidDataException>(() => ConsoleSettingsSession.OpenAsync(_files, _state, _mods));
+        Assert.Equal(ambiguous, File.ReadAllText(path));
+    }
+
+    [Fact]
     public async Task OpenDoesNotCreateAMissingGeneration()
     {
         await _state.BootstrapLocalStorageAsync();
