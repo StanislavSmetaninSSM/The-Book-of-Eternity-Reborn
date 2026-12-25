@@ -2,6 +2,33 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "browser-save-list-cancellation",
+      "responsibility": "#1596 real request-aborted main menu held archive and successor state-handler admission before independent release.",
+      "excludes": "No committed Load cancellation, console UI gesture, provider dispatch or native Windows runtime from Linux.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/LocalWebUiSaveListCancellationTests.cs",
+        "BookOfEternityClient/WebUi/LocalWebUiMainMenuService.cs",
+        "BookOfEternityClient/WebUi/LocalWebUiHost.cs",
+        "BookOfEternityClient/Services/SaveLoadService.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.LocalWebUiSaveListCancellationTests.AbortedMainMenuListingReleasesOriginalRequestWhileArchiveRemainsHeld"
+          ]
+        }
+      ]
+    },
+    {
       "id": "physical-original-read-contention",
       "responsibility": "#1596 exact original protected physical read: separate-process holding/release and replacement; no replay of post-open failure.",
       "excludes": "No archive Load/Save, recovery publication or Windows from Linux runtime qualification.",
