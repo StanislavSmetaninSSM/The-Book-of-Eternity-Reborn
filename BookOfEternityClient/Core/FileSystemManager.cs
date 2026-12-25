@@ -6776,15 +6776,20 @@ public partial class FileSystemManager
     private string ReadRuntimeText(string path, CanonicalWriteLease? writeLease = null)
     {
         if (writeLease != null) EnsurePhysicalCanonicalWriteLease(writeLease);
-        var content = TryReadRuntimeText(path, writeLease != null, out var busy);
+        var original = writeLease == null ? null : new OrdinaryContentionWait.OriginalRead();
+        var scope = original == null ? null : new TrustedLocalFileScope([RuntimeRootPath]);
+        var owner = CaptureOriginalPhysicalReadWait(writeLease);
+        var content = TryReadRuntimeText(path, writeLease != null, out var busy, original, scope);
         if (!busy) return content!;
-        return WaitForOriginalRuntimeText(path, writeLease!);
+        return WaitForOriginalRuntimeText(path, original!, scope!, owner);
     }
 
-    private string WaitForOriginalRuntimeText(string path, CanonicalWriteLease writeLease)
+    private string WaitForOriginalRuntimeText(string path,
+        OrdinaryContentionWait.OriginalRead original, TrustedLocalFileScope scope,
+        (Action Validate, Func<Task>? Pulse) owner)
     {
         var wait = new OrdinaryContentionWait();
-        var (validateOriginal, originalPulse) = CaptureOriginalPhysicalReadWait(writeLease);
+        var (validateOriginal, originalPulse) = owner;
         Action? pulse = originalPulse == null ? null : () => originalPulse().GetAwaiter().GetResult();
         while (true)
         {
@@ -6792,7 +6797,8 @@ public partial class FileSystemManager
             pulse?.Invoke();
             wait.Wait(keepAlive: pulse == null ? null : () => { pulse(); validateOriginal(); });
             validateOriginal();
-            var content = TryReadRuntimeText(path, waitForSharing: true, out var busy);
+            var content = TryReadRuntimeText(path, waitForSharing: true, out var busy,
+                original, scope, resumed: true);
             if (busy) continue;
             validateOriginal();
             return content!;
@@ -6823,10 +6829,13 @@ public partial class FileSystemManager
         return (ValidateOriginal, originalPulse);
     }
 
-    private string? TryReadRuntimeText(string path, bool waitForSharing, out bool busy)
+    private string? TryReadRuntimeText(string path, bool waitForSharing, out bool busy,
+        OrdinaryContentionWait.OriginalRead? original = null, TrustedLocalFileScope? scope = null,
+        bool resumed = false)
     {
         busy = false;
         EnsureRuntimePathIsSafe(path);
+        if (resumed) _ = original!.Observe(scope!, path, out _);
         _hooks?.BeforeRuntimeFileReadOpenAsync?.Invoke(path)
             .GetAwaiter()
             .GetResult();
@@ -6848,7 +6857,7 @@ public partial class FileSystemManager
                     openedCallbackStarted = true;
                     _hooks?.AfterRuntimeFileReadOpenedAsync?.Invoke(path).GetAwaiter().GetResult();
                 },
-                tagOriginalSharing: waitForSharing);
+                tagOriginalSharing: waitForSharing, originalRead: original, originalScope: scope);
         }
         catch (PhysicalFileAuthority.OriginalProtectedReadSharing) when (waitForSharing && !openedCallbackStarted)
         {
@@ -6859,6 +6868,7 @@ public partial class FileSystemManager
         }
         using var stream = opened ?? throw new FileNotFoundException(
             "Runtime authority file does not exist.", path);
+        original?.VerifyOpened(scope!, path, stream);
         _hooks?.AfterRuntimeFileReadInitialValidationAsync?.Invoke(path)
             .GetAwaiter()
             .GetResult();
@@ -6871,6 +6881,7 @@ public partial class FileSystemManager
             stream.SafeFileHandle,
             path,
             "Runtime authority read completion");
+        original?.VerifyOpened(scope!, path, stream);
         return content;
     }
 

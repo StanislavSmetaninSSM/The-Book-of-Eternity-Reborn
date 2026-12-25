@@ -596,10 +596,19 @@ internal static partial class PhysicalFileAuthority
         Action? afterOpenedBeforeValidation = null,
         bool requireSingleLink = true,
         bool shareWrite = false,
-        bool tagOriginalSharing = false)
+        bool tagOriginalSharing = false,
+        OrdinaryContentionWait.OriginalRead? originalRead = null,
+        TrustedLocalFileScope? originalScope = null)
     {
         EnsureDirectChild(parent, expectedPath, authorityName);
         var normalizedPath = Path.GetFullPath(expectedPath);
+        TrustedLocalFileScope.OriginalReadIdentity? observed = null;
+        if (originalRead != null)
+        {
+            if (!tagOriginalSharing || originalScope == null)
+                throw new InvalidOperationException("An original protected witness requires its exact sharing acquisition.");
+            _ = originalRead.Observe(originalScope, normalizedPath, out observed);
+        }
         FileStream stream;
         try
         {
@@ -617,21 +626,25 @@ internal static partial class PhysicalFileAuthority
         }
         catch (FileNotFoundException)
         {
+            if (originalRead != null) _ = originalRead.Observe(originalScope!, normalizedPath, out _);
             return null;
         }
         catch (DirectoryNotFoundException)
         {
+            if (originalRead != null) _ = originalRead.Observe(originalScope!, normalizedPath, out _);
             return null;
         }
         catch(IOException failure)when(tagOriginalSharing && FileSystemManager.IsSupportedConstructorSharingFailure(failure))
         {
             // Only the actual FileStream constructor, never path/handle/hook
             // validation or data/copy/close failures, can enter protected wait.
+            originalRead?.MarkBusy(observed);
             throw new OriginalProtectedReadSharing(failure);
         }
 
         try
         {
+            originalRead?.VerifyOpened(originalScope!, normalizedPath, stream);
             afterOpenedBeforeValidation?.Invoke();
             if (requireSingleLink)
             {

@@ -227,3 +227,30 @@ integration build110.25 s/124 warnings/0 errors, runner52.6135996 s, run
 Both are test-only additions and the original shared witness integration is
 pending. Existing native Windows-only early-return controls are not native
 qualification; no whole-issue acceptance or game claim.
+
+GREEN original-before-image and leased-runtime witness integration:
+ordinary exact mutation before-image uses the existing shared constructor
+witness and frozen command binding; missing or different original after
+a real hold cannot become a publication input. Protected leased runtime
+generation/journal reads use the same witness inside their actual
+FileStream acquisition before any opened hook; matching descriptor and
+name checked again before and after the read. Optional unleased observation
+and typed daemon deferral retain their previous contract. No cache, new
+operation authority or retry of a publication/callback.
+
+Fresh unit build172.37 s/89 warnings/0 errors; integration build96.58 s/
+124 warnings/0 errors. The selected official run passed 54/54: 14 real
+ordinary mutation hold/release/cancel/commit-once controls, 5 protected
+wait/cancel controls, 20 exact original reads and before-images, 15
+generation/legacy runtime consumers. Five descriptors complete,
+zero skipped/duplicate/timeout, owned-tree cleanup complete, runner
+346.0722200 s, run
+`20261225-165955-501-596-3b2eb86612ef460ca0e2fe4bdfa899d0-categories`.
+Both ordinary RED cases now refused before the old holder release with no
+publication intent/member/commit and unchanged replacement/original bytes.
+Both runtime RED cases now refused changed original while its independent
+holder remained alive, zero validated old reader completions, exact held
+SHA and current generation/journal unchanged. The two original release
+controls still reached the intended later Linux legacy backend refusal,
+not a false success; no Windows publication qualification. Next actual
+multi-turn relay stress and cold Load on this exact production source.
