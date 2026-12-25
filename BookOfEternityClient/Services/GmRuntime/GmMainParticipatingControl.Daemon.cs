@@ -66,7 +66,7 @@ internal static partial class GmMainParticipatingControl
                         if(command.DigestProgress && (request.Action!="snapshot" || request.DigestPaths.Length==0))
                             throw new InvalidDataException("Digest progress requires an explicit digest batch.");
                         object payload;
-                        if(request.Action is "snapshot" or "snapshot-repair")
+                        if(request.Action=="snapshot")
                         {
                             Func<long,Task>? report = command.DigestProgress && WriteDigestProgressAsync is { } write
                                 ? count => write(command,count) : null;
@@ -147,17 +147,12 @@ internal static partial class GmMainParticipatingControl
             bool repairMarker = false,Func<Task>? onOriginalSharing=null,Action? validateOriginalWait=null)
         {
             if(request.Generation!=null&&(!SessionOperationContext.TryGetExpectedGeneration(files.BasePath,out var bound)||bound!=request.Generation))return new {matches=false};
-            var repairProbe=request.Action=="snapshot-repair";
-            if(repairProbe&&(request.Trees.Length!=0||request.DigestPaths.Length!=0||request.TerminalWait!=null||request.Expected.Count!=0||request.Generation!=null||
-                request.Path!=null||request.Bytes!=null||request.Paths.Length!=1||
-                request.Paths[0]!="game_state/control/validation_repair_request.json"))
-                throw new InvalidDataException("Invalid scoped daemon repair observation.");
-            await using var lease = (repairMarker || repairProbe)
+            await using var lease = repairMarker
                 ? await files.TryAcquireDaemonObservationLeaseAsync()
                 : await files.AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.PublicationReadQuiescence,
                     onOriginalCommandSharing:onOriginalSharing,validateOriginalCommandWait:validateOriginalWait);
             if (lease == null)
-                return repairProbe ? (object)new {matches=false,repairReadContended=true} : new { matches = false, deferred = true };
+                return new { matches = false, deferred = true };
             var scope=new GmHelperCanonicalScope(files,lease,false);
             if(request.Generation!=null&&files.ReadLocalGenerationSnapshot(lease).Binding.Id!=request.Generation)return new {matches=false};
             if(!await MatchesAsync(files,lease,scope,request.Expected))return new {matches=false};

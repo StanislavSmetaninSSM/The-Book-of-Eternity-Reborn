@@ -4566,36 +4566,28 @@ function Wait-CorrelatedValidationRepairRequest {
         [ref]$Deferred
     )
 
-    if($GraceMilliseconds -le 0){return Read-CorrelatedValidationRepairRequest -TurnRequest $TurnRequest -Deferred $Deferred}
-    # Start grace only after a successful nonmatching read. Busy cannot
-    # establish absence; require another admitted read started after grace.
-    # Grace is elapsed time, independent of how many polls got the lock.
+    if($null -ne $Deferred){$Deferred.Value=$false}
+    # A fixed optional marker read is not a required command. If its exact
+    # physical admission defers, retire this observation without another open
+    # or an absence claim; the ordinary repair watcher owns the next decision.
+    # Only admitted negative observations start/complete the normal grace.
     $elapsed=[Diagnostics.Stopwatch]::StartNew()
     $firstNegativeAt=$null
-    $observationLimitMs=20000
-    while($elapsed.ElapsedMilliseconds -lt $observationLimitMs){
+    while($true){
         $sampleStartedAt=$elapsed.ElapsedMilliseconds
-        $sample=Get-GmDaemonCorrelatedRepairObservation $RepairRequestFile
-        if($elapsed.ElapsedMilliseconds -ge $observationLimitMs){break}
-        if($sample.contended){
-            Start-Sleep -Milliseconds ([Math]::Max(0,[Math]::Min($script:CorrelatedRepairPollMilliseconds,$observationLimitMs-$elapsed.ElapsedMilliseconds)))
-            continue
+        $busy=$false
+        $repair=Read-CorrelatedValidationRepairRequest -TurnRequest $TurnRequest -Deferred ([ref]$busy)
+        if($busy){
+            if($null -ne $Deferred){$Deferred.Value=$true;return $null}
+            throw (New-GmDaemonReadFailure 'Original repair marker observation deferred; no absence or replay.' $null)
         }
-        if($sample.file.kind -ceq 'File'){
-            $text=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([string]$sample.file.bytes)).TrimStart([char]0xFEFF)
-            $repair=$null
-            try {$repair=ConvertFrom-Json -InputObject $text -ErrorAction Stop} catch {}
-            if(Test-GmRequestCorrelation -ExpectedRequest $TurnRequest -CandidateRequest $repair){return $repair}
-        }
+        if($null -ne $repair){return $repair}
+        if($GraceMilliseconds -le 0){return $null}
         if($null -eq $firstNegativeAt){$firstNegativeAt=$elapsed.ElapsedMilliseconds}
         if($sampleStartedAt-$firstNegativeAt -ge $GraceMilliseconds){return $null}
-        $now=$elapsed.ElapsedMilliseconds
-        $untilGrace=[Math]::Max(1,$GraceMilliseconds-($now-$firstNegativeAt))
-        $sleep=[Math]::Max(0,[Math]::Min([Math]::Min($untilGrace,$script:CorrelatedRepairPollMilliseconds),$observationLimitMs-$now))
-        Start-Sleep -Milliseconds $sleep
+        $remaining=[Math]::Max(1,$GraceMilliseconds-($elapsed.ElapsedMilliseconds-$firstNegativeAt))
+        Start-Sleep -Milliseconds ([Math]::Min($remaining,$script:CorrelatedRepairPollMilliseconds))
     }
-    if($null -ne $Deferred){$Deferred.Value=$true;return $null}
-    throw (New-GmDaemonReadFailure 'Original repair observation did not settle within its bounded window; no replay.' $null)
 }
 
 function Get-GmValidationRepairAttempt {

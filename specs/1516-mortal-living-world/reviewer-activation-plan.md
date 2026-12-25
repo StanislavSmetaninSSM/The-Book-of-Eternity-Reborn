@@ -588,3 +588,34 @@ consuming the internal deferred-operation handle in its owning branch only.
 The actual source fixture consumer mode now exits 0; this alone does not
 qualify live daemon behavior. No extra snapshot capture, file read or cache
 was introduced. Independent review and category-owned execution remain open.
+
+#### Optional-read reconciliation and scoped journal RED (WIP)
+
+Official integration plan selected eight journal cases and two streaming cases.
+Actual first category: 7 PASS / 1 FAIL, no skip/duplicate, completed owned
+cleanup. The historical task expected rejection of an unrelated symlink even
+without an actual journal, opposite main's verified journal-free zero-walk
+contract; the returned exception was null. The corrected test now constructs
+one actual encoded uncommitted intent, then proves original prelock succeeds,
+physical lease opens, unsafe inventory refuses before any recovery, journal
+bytes remain exact, and target stays absent. Production journal policy is
+unchanged. The journal-free control remains unchanged. New test not yet green;
+second streaming descriptor was not executed because runner stopped on RED.
+
+Eliminated the separate obsolete `snapshot-repair` wire route. The normal
+correlated read now uses only the existing original fixed `repair-marker`
+observation through the maintained relay. A confirmed physical deferral
+returns unknown immediately through the existing `Deferred` channel; no sleep
+or repeat acquisition inside the read owner and no false absence. A caller
+which omits this channel refuses instead of falsely accepting absence. It is
+optional DATA only; normal repair watcher and required original commands
+continue the existing authority and progressive wait contracts. Grace starts
+only after an admitted nonmatching read, another admitted read after elapsed
+grace can establish absence, actual transport loss still throws. This uses the
+existing snapshot view, no new cache or duplicated wire/lock policy.
+The narrow source fixture now passes 8/8 on Linux (busy once, negative then
+busy, matching current repair, actual wire loss, elapsed grace, immediate
+matching, zero-grace busy, missing deferral channel). The first new fixture
+failed against the old implementation because it attempted a different wire
+route. This is not live relay qualification; actual same-owner pending and
+busy marker controls need targeted native verification before acceptance.

@@ -1,71 +1,54 @@
 param([Parameter(Mandatory)][string]$Daemon)
 $ErrorActionPreference='Stop'
 $tokens=$null;$errors=$null
-$ast=[System.Management.Automation.Language.Parser]::ParseFile($Daemon,[ref]$tokens,[ref]$errors)
+$ast=[Management.Automation.Language.Parser]::ParseFile($Daemon,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw 'Source parse failed'}
-$wanted='Get-GmObjectPropertyValue','Test-GmRequestCorrelation','Wait-CorrelatedValidationRepairRequest'
+$wanted='Wait-CorrelatedValidationRepairRequest'
 foreach($name in $wanted){
- $m=@($ast.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$false))
+ $m=@($ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$false))
  if($m.Count -ne 1){throw "Unexpected function count: $name"}
  . ([scriptblock]::Create($m[0].Extent.Text))
 }
-$RepairRequestFile='game_state/control/validation_repair_request.json'
 $turn=[pscustomobject]@{sessionId='session-control';requestId='request-control';turnNumber=42}
-$script:CorrelatedRepairPollMilliseconds=60
+$script:CorrelatedRepairPollMilliseconds=70
 function New-GmDaemonReadFailure {param($message,$inner) [IO.IOException]::new($message,$inner)}
-function Get-GmDaemonCorrelatedRepairObservation {param($path)
- if($path -cne $RepairRequestFile){throw 'Wrong path'}
+function Read-CorrelatedValidationRepairRequest {param($TurnRequest,[ref]$Deferred)
+ if($TurnRequest.requestId -cne $turn.requestId){throw 'Wrong turn'}
  $script:calls++
- if(!$script:samples.Count){throw 'Unexpected extra observation after known grace and admitted final sample.'}
- $sample=$script:samples.Dequeue()
- switch ($sample) {
-  'missing' { return [pscustomobject]@{contended=$false;file=@{kind='Missing'}} }
-  'busy' { return [pscustomobject]@{contended=$true;file=$null} }
-  'repair' {
-    $wire=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($turn|ConvertTo-Json -Compress)))
-    return [pscustomobject]@{contended=$false;file=@{kind='File';bytes=$wire}}
-  }
+ if(!$script:samples.Count){throw 'Unexpected additional original observation'}
+ $sample=$script:samples.Dequeue();$Deferred.Value=$false
+ switch($sample){
+  'missing' {return $null}
+  'busy' {$Deferred.Value=$true;return $null}
+  'repair' {return $turn}
   'loss' {throw (New-GmDaemonReadFailure 'Original wire loss' ([IO.EndOfStreamException]::new()))}
   default {throw 'Unknown test sample'}
  }
 }
-function Run-Row([string]$name,[object[]]$rows,[string]$expect){
- $script:samples=[Collections.Generic.Queue[string]]::new()
- foreach($row in $rows){$script:samples.Enqueue([string]$row)}
- $script:calls=0
- $wall=[Diagnostics.Stopwatch]::StartNew()
- $result=$null
- try{
-   $r=Wait-CorrelatedValidationRepairRequest -TurnRequest $turn -GraceMilliseconds 200
-   $result=if($r){if($r.requestId -cne $turn.requestId){throw 'Wrong repair'};'repair'}else{'absent'}
- }
- catch {
-   if($_.Exception.Message -ceq 'Original wire loss'){$result='loss'}else{throw}
- }
- if($result -cne $expect -or $script:calls -ne $rows.Count -or $script:samples.Count){throw "$name unexpected $result x$script:calls"}
- if($rows.Count -gt 2 -and $wall.ElapsedMilliseconds -lt 200){throw "$name returned before elapsed grace"}
- [ordered]@{name=$name;outcome=$result;calls=$script:calls;ms=$wall.ElapsedMilliseconds}
+function Run-Row([string]$Name,[object[]]$Rows,[string]$Expect,[int]$Grace=120){
+ $script:samples=[Collections.Generic.Queue[string]]::new();foreach($row in $Rows){$script:samples.Enqueue([string]$row)}
+ $script:calls=0;$deferred=$false;$wall=[Diagnostics.Stopwatch]::StartNew();$actual=$null
+ try{$r=Wait-CorrelatedValidationRepairRequest -TurnRequest $turn -GraceMilliseconds $Grace -Deferred ([ref]$deferred);$actual=if($r){if($r.requestId -cne $turn.requestId){throw 'Wrong repair'};'repair'}elseif($deferred){'deferred'}else{'absent'}}
+ catch{if($_.Exception.Message -ceq 'Original wire loss'){$actual='loss'}else{throw}}
+ if($actual -cne $Expect -or $script:calls -ne $Rows.Count -or $script:samples.Count){throw "$Name unexpected $actual x$script:calls"}
+ if($Expect -ceq 'absent' -and $Grace -gt 0 -and $wall.ElapsedMilliseconds -lt $Grace){throw 'False early grace completion'}
+ [ordered]@{name=$Name;outcome=$actual;calls=$script:calls;ms=$wall.ElapsedMilliseconds}
 }
 @(
- (Run-Row 'four lock refusals do not restart grace or stand in for final absence' @('missing','busy','busy','busy','busy','missing') 'absent'),
- (Run-Row 'matching repair has priority over elapsed grace' @('missing','busy','busy','busy','busy','repair') 'repair'),
- (Run-Row 'actual read reply loss still refuses' @('missing','busy','busy','busy','busy','loss') 'loss'),
- (Run-Row 'prior busy does not start grace' @('busy','busy','busy','busy','missing','busy','busy','busy','busy','missing') 'absent'),
- (Run-Row 'first matching repair is immediate' @('repair') 'repair')
-) | ConvertTo-Json -Depth 5
-
-function Get-GmDaemonCorrelatedRepairObservation {param($path)
- $script:allBusyCalls++
- return [pscustomobject]@{contended=$true;file=$null}
+ (Run-Row 'first busy yields unknown without another open' @('busy') 'deferred'),
+ (Run-Row 'admitted absence followed by busy is still unknown' @('missing','busy') 'deferred'),
+ (Run-Row 'a real matching repair has priority' @('missing','repair') 'repair'),
+ (Run-Row 'wire loss cannot become absence or optional deferral' @('missing','loss') 'loss'),
+ (Run-Row 'two grace intervals require a fresh admitted final read' @('missing','missing','missing') 'absent'),
+ (Run-Row 'first matching repair is immediate' @('repair') 'repair'),
+ (Run-Row 'zero grace busy is still unknown' @('busy') 'deferred' 0)
+)|ConvertTo-Json -Depth 5
+$script:samples=[Collections.Generic.Queue[string]]::new();$script:samples.Enqueue('busy');$script:calls=0
+try{
+ $null=Wait-CorrelatedValidationRepairRequest -TurnRequest $turn -GraceMilliseconds 120
+ throw 'Busy observation falsely yielded absence without the deferral channel'
+}catch{
+ if($_.Exception.Message -cne 'Original repair marker observation deferred; no absence or replay.'){throw}
 }
-$script:allBusyCalls=0
-$script:CorrelatedRepairPollMilliseconds=100
-$total=[Diagnostics.Stopwatch]::StartNew()
-try {
-  $null=Wait-CorrelatedValidationRepairRequest -TurnRequest $turn -GraceMilliseconds 200
-  throw 'All-busy was falsely accepted'
-} catch {
-  if($_.Exception.Message -cne 'Original repair observation did not settle within its bounded window; no replay.'){throw}
-}
-if($total.ElapsedMilliseconds -lt 20000 -or $total.ElapsedMilliseconds -gt 23000 -or $script:allBusyCalls -lt 80){throw 'Bounded busy proof missing'}
-[ordered]@{name='all busy never claims absence';outcome='bounded refusal';calls=$script:allBusyCalls;ms=$total.ElapsedMilliseconds}|ConvertTo-Json
+if($script:calls -ne 1 -or $script:samples.Count){throw 'Busy refusal retried the original optional observation'}
+[ordered]@{name='missing deferral channel refuses without retry';outcome='refusal';calls=$script:calls}|ConvertTo-Json
