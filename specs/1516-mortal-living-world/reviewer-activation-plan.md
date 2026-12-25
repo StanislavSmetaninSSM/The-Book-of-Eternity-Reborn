@@ -778,3 +778,14 @@ cursor remain separate gates.
 Performance: one private directory per actual launched original, one
 immutable environment map and nonce; no repeated game-state inventory or
 packet parse. Read capability evidence fresh (no cache of owner or authority).
+
+At remote 34566b85 (tree bb4dbe94), the test-first compile failed with
+three missing ReviewerLinkLaunch references. After implementation, the exact
+Linux unit build completed in 181.08 s (0 errors, 99 warnings);
+gm-reviewer-original-link-launch passed 2/2, runner 14.408 s, full owned
+cleanup and no skip/duplicates. This is only the original Prepared binding
+and capability receipt unit slice. Native C# host role exchange and scope
+retirement, user setting, cursor and independent reviewer live verification
+are unqualified. In the next slice preserve original Consume validation and
+avoid redundant worker-inventory evaluation; test malformed/closed readiness
+and original peer disconnect with no replay. No provider/API or hosted CI.
