@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using BookOfEternityClient.Core;
+using BookOfEternityClient.Services;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace BookOfEternityClient.Tests;
@@ -79,6 +81,84 @@ public sealed class OrdinaryContentionWaitTests
             ()=>{attempts++;throw new InvalidOperationException("No access attempt after cancellation");},token:cts.Token));
         Assert.Equal(1,attempts);
         Assert.False(OrdinaryContentionWait.IsSharingFailure(new IOException("not a sharing error")));
+    }
+
+    [Theory]
+    [InlineData(false,"release")]
+    [InlineData(true,"release")]
+    [InlineData(true,"cancel")]
+    [InlineData(false,"disappeared")]
+    [InlineData(false,"redirected")]
+    public async Task OriginalEvidenceReadersWaitForIndependentHeldFile(bool profile,string mode)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var folder=Directory.CreateTempSubdirectory("boe-original-evidence-wait-");
+        try
+        {
+            var files=new FileSystemManager(folder.FullName,NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            // Acquire before introducing fixture-only evidence; otherwise
+            // normal cold recovery rightly refuses the incomplete synthetic tree.
+            await using var lease=await files.AcquireCanonicalWriteLeaseAsync();
+            var generation=files.GetOrCreateSessionGeneration(lease);
+            Assert.Throws<ArgumentNullException>(()=>files.ReadBrowserStorageEvidence(lease,null!));
+            var relative=ExplorerLocalTurnRollbackArtifacts.Root+"/original/txn-"+Guid.NewGuid().ToString("N")+"/browser_write_manifest.json";
+            var path=profile?Path.Combine(folder.FullName,DarenQteRewardProfileService.ProfileRelativePath):files.ResolvePath(relative);
+            Assert.Null(profile?await files.ReadLocalDarenProfileAsync(lease):files.ReadBrowserStorageEvidence(lease,relative));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var bytes=System.Text.Encoding.UTF8.GetBytes("{\"evidence\":\"неизменно\"}");
+            await File.WriteAllBytesAsync(path,bytes);
+            var start=new ProcessStartInfo("python3"){UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};
+            foreach(var arg in new[]{"-c","import fcntl,sys; f=open(sys.argv[1],'rb'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); sys.stdin.readline()",path})
+                start.ArgumentList.Add(arg);
+            using var holder=Process.Start(start)!;
+            var errors=holder.StandardError.ReadToEndAsync();
+            try
+            {
+                Assert.Equal("held",await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+                var conflict=Assert.ThrowsAny<IOException>(()=>{using var stream=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read);});
+                Assert.True(OrdinaryContentionWait.IsSharingFailure(conflict));
+                using var cancellation=new CancellationTokenSource();
+                var read=Task.Run(async()=>profile?await files.ReadLocalDarenProfileAsync(lease,cancellation.Token):files.ReadBrowserStorageEvidence(lease,relative));
+                await Task.Delay(TimeSpan.FromSeconds(3.2));
+                if(read.IsCompleted)
+                {
+                    var failure=await Record.ExceptionAsync(async()=>{await read;});
+                    Assert.Fail($"The exact original file is still held; reader completed prematurely: {failure}");
+                }
+                if(mode=="cancel")
+                {
+                    cancellation.Cancel();
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>read.WaitAsync(TimeSpan.FromSeconds(2)));
+                    Assert.False(holder.HasExited);
+                }
+                var replacement=Path.Combine(folder.FullName,"unrelated-evidence.json");
+                if(mode is "disappeared" or "redirected")
+                {
+                    File.Delete(path); // Linux test-only external namespace drift; original inode remains held.
+                    if(mode=="redirected")
+                    {
+                        await File.WriteAllBytesAsync(replacement,bytes);
+                        File.CreateSymbolicLink(path,replacement);
+                    }
+                }
+                await holder.StandardInput.WriteLineAsync("release");
+                await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.True(holder.ExitCode==0,await errors);
+                if(mode is "disappeared" or "redirected")
+                    await Assert.ThrowsAsync<InvalidDataException>(()=>read.WaitAsync(TimeSpan.FromSeconds(8)));
+                else if(mode=="release") Assert.Equal(bytes,await read.WaitAsync(TimeSpan.FromSeconds(8)));
+                Assert.Equal(generation,files.ReadExistingSessionGeneration(lease));
+                if(mode=="disappeared")Assert.False(File.Exists(path));
+                else if(mode=="redirected")Assert.Equal(bytes,await File.ReadAllBytesAsync(replacement));
+                else Assert.Equal(bytes,await File.ReadAllBytesAsync(path));
+            }
+            finally
+            {
+                if(!holder.HasExited){holder.StandardInput.Close();await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));}
+            }
+        }
+        finally{folder.Delete(true);}
     }
 
     [Fact]

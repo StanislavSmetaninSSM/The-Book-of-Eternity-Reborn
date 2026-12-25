@@ -47,19 +47,79 @@ public partial class FileSystemManager
 
     // Reads need the active original lease but do not grant an external mutation.
     // Used by actual browser state refresh after its transaction scope has closed.
-    internal async Task<byte[]?> ReadLocalDarenProfileAsync(CanonicalWriteLease lease, CancellationToken token = default)
+    internal Task<byte[]?> ReadLocalDarenProfileAsync(CanonicalWriteLease lease, CancellationToken token = default) =>
+        ReadOriginalLocalEvidenceAsync(lease, asynchronous: true, relativeEvidencePath: null, token);
+
+    // Both exact locally authorized readers use the same constructor admission,
+    // sharing policy and original lease. The canonical lease excludes another
+    // participating writer; only an independent physical holder can delay this
+    // opened-name read. Do not acquire another canonical scope or retry copying,
+    // callbacks, or completion checks. The synchronous branch never awaits.
+    private async Task<byte[]?> ReadOriginalLocalEvidenceAsync(CanonicalWriteLease lease,
+        bool asynchronous, string? relativeEvidencePath, CancellationToken token = default)
     {
+        // Preserve the original order: owner admission precedes even scope construction.
         EnsureCanonicalWriteLeaseActive(lease);
         VerifyCurrentSessionOperation(lease);
-        // Validate the exact registered name within the existing player root.
-        // A fresh profile parent may be absent; reads must not create it.
-        var scope = new TrustedLocalFileScope([BasePath]);
-        var path = scope.ValidateFile(RegisteredDarenProfilePath);
-        if (!File.Exists(path)) return null;
-        var bytes = await File.ReadAllBytesAsync(path, token);
-        scope.ValidateFile(path, allowMissing: false);
-        VerifyCurrentSessionOperation(lease);
-        return bytes;
+        var scope = new TrustedLocalFileScope([relativeEvidencePath == null ? BasePath : GameSessionPath]);
+        var path = relativeEvidencePath == null ? RegisteredDarenProfilePath : ResolvePath(relativeEvidencePath);
+        var contention = new OrdinaryContentionWait();
+        var waited = false;
+        var progress = lease.OriginalCommandSharingWait;
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            if (waited)
+            {
+                EnsureCanonicalWriteLeaseActive(lease);
+                VerifyCurrentSessionOperation(lease);
+                lease.ValidateOriginalCommandWait?.Invoke();
+            }
+
+            using var stream = OpenValidatedOrdinaryFile(scope, path, asynchronous, out var sharing,
+                nullableDataFailure: false, retriesExhausted: false,
+                deferDiagnosticSharing: true, share: FileShare.Read);
+            if (sharing != null)
+            {
+                waited = true;
+                // The exact file constructor refused before the first byte.
+                // Keep the original progress protocol, not a new command.
+                if (asynchronous)
+                {
+                    if (progress != null) await progress();
+                    await contention.WaitAsync(token, progress);
+                }
+                else
+                {
+                    Action? pulse = progress == null ? null : () => progress().GetAwaiter().GetResult();
+                    pulse?.Invoke();
+                    contention.Wait(token, pulse);
+                }
+                continue;
+            }
+            if (waited) lease.ValidateOriginalCommandWait?.Invoke();
+            if (stream == null)
+            {
+                if (waited) throw new InvalidDataException("Original occupied evidence disappeared before admission.");
+                VerifyCurrentSessionOperation(lease);
+                return null;
+            }
+
+            // These existing APIs return a byte array; allocate it once from
+            // the admitted handle, not an additional full-sized intermediate.
+            var length = stream.Length;
+            if (length > Array.MaxLength) throw new IOException("Local evidence exceeds byte-array capacity.");
+            var bytes = new byte[(int)length];
+            if (asynchronous) await stream.ReadExactlyAsync(bytes, token);
+            else stream.ReadExactly(bytes);
+            if (stream.Length != length) throw new InvalidDataException("Original local evidence length changed during read.");
+#if DEBUG
+            if (relativeEvidencePath != null) _hooks?.AfterSnapshotEvidenceRead?.Invoke(relativeEvidencePath);
+#endif
+            scope.ValidateFile(path, allowMissing: false);
+            VerifyCurrentSessionOperation(lease);
+            return bytes;
+        }
     }
     internal void RequireDeclaredDarenProfile(CanonicalWriteLease lease)
     {
@@ -101,18 +161,9 @@ public partial class FileSystemManager
     /// </returns>
     internal byte[]? ReadBrowserStorageEvidence(CanonicalWriteLease lease, string relativePath)
     {
-        EnsureCanonicalWriteLeaseActive(lease);
-        VerifyCurrentSessionOperation(lease);
-        var scope = new TrustedLocalFileScope([GameSessionPath]);
-        var path = scope.ValidateFile(ResolvePath(relativePath));
-        if (!File.Exists(path)) return null;
-        var bytes = File.ReadAllBytes(path);
-#if DEBUG
-        _hooks?.AfterSnapshotEvidenceRead?.Invoke(relativePath);
-#endif
-        scope.ValidateFile(path, allowMissing: false);
-        VerifyCurrentSessionOperation(lease);
-        return bytes;
+        ArgumentNullException.ThrowIfNull(relativePath);
+        return ReadOriginalLocalEvidenceAsync(lease, asynchronous: false,
+            relativeEvidencePath: relativePath).GetAwaiter().GetResult();
     }
 
     internal BrowserLocalStorageAccess BeginBrowserLocalStorage(CanonicalWriteLease lease, string root, string generation, bool includeDaren = false)

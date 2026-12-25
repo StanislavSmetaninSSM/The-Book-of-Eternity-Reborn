@@ -246,3 +246,48 @@ whole-project contention, genuine live GM relay, restart, or Windows
 qualification. Remaining direct physical entry points and #1516
 multi-turn acceptance remain open. No new cache, no raw diagnostic
 publication, no merge or closure.
+
+## Paired direct physical evidence readers (WIP)
+
+Actual independent Linux Python flock holder reproductions on 4e253b10:
+both ReadLocalDarenProfileAsync and ReadBrowserStorageEvidence faulted
+at the original File.ReadAllBytes[Async] constructor while the exact
+file was still held and the same canonical lease/generation remained
+active. The first evidence test had an invalid synthetic cold recovery
+tree and correctly failed before reaching the read. Acquiring the
+original lease before introducing fixture-only evidence corrected that
+setup; the second actual RED group is 4/6, two exact sharing failures,
+no skips/duplicates, complete owned cleanup (32.248 s).
+
+The two readers now share the existing OpenValidatedOrdinaryFile
+constructor classification and OrdinaryContentionWait progress schedule.
+The original canonical lease excludes a concurrent participating writer;
+the test holder is independent and can release without that lease. Each
+retry revalidates the original active lease, owner and trusted namespace.
+The read is executed only once after admission, FileShare.Read retained,
+one output byte array from the admitted handle, no DATA/authority cache,
+no retry of copying, hooks, completion or permanent failure. Initial
+absence remains distinct; a previously occupied name that disappears
+does not become a successful absence. Previously busy redirected
+namespace is refused. The byte[] return type is unchanged and imposes
+no new game-save size limit.
+
+First shared implementation 6/6 official checks PASS, 36.67 s.
+Follow-up preserves lease-before-scope ordering and adds profile
+cancellation, disappeared evidence and redirected link refusals,
+plus initially absent control for each reader. 9/9 official category
+`ordinary-contention-wait-policy` PASS, 54.644 s, no skips or duplicates,
+complete runner cleanup; exact result
+`20261225-124949-881-2-b01f1b3e56f14c1184fb539d1b586b20-categories`.
+The last small explicit null relative-name guard and its test are
+not included in that run; fresh build/verification is underway.
+No claim yet for the whole recovery route, same-name replacement
+out of the canonical protocol, Windows, or live GM game. Next run
+the affected browser/Daren protocol consumer/admission categories.
+Raw diagnostics remain local; no hosted CI/merge/closure.
+
+Guard follow-up build stopped before tests: MSB6006, Roslyn `csc`
+exit 137, 175.72 s, no completed build. The last complete 9/9 pass
+is the pre-guard source. Preserve this as WIP and rerun the exact
+guard build when resources permit; no tests from the interrupted
+build are accepted.
