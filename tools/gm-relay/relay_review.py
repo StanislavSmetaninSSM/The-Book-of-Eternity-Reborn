@@ -141,9 +141,13 @@ def consume_verdict(request,*,cancelled=None):
     with execution_gate(request.queue,cancelled=cancelled):
         _open(request.queue,d)
         if (d/'review-received.json').exists():raise RelayAnswered('Original verdict already consumed')
-        _current(request)
+        # A missing response admits nothing. Read only its bounded envelope
+        # while waiting; do not hash/parse the detached packet on each tick.
         h=_json(read_bounded(d/'review-reply.json',pending=True,limit=HEADER_BYTES,label='Reviewer reply'))
         if set(h)!={'Role','RequestId','PacketDigest','VerdictSHA256','Adapter'} or h['Role']!='reviewer' or h['RequestId']!=request.request_id or h['PacketDigest']!=request.digest or not isinstance(h['Adapter'],str) or not h['Adapter'].strip():raise RelayMismatch('Reviewer reply belongs to a different original exchange')
+        # Fresh owner, original packet and instructions must still agree under
+        # this same gate before any actual verdict may be consumed.
+        _current(request)
         verdict=read_bounded(d/'review-verdict.json',pending=True,limit=request.verdict_bytes,label='Reviewer verdict')
         if not verdict or h['VerdictSHA256']!=sha(verdict):raise RelayMismatch('Reviewer verdict bytes changed')
         atomic_write_once(d/'review-received.json',_wire(dict(RequestId=request.request_id,PacketDigest=request.digest,VerdictSHA256=h['VerdictSHA256'])))

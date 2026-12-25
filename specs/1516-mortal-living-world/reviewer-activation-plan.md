@@ -789,3 +789,20 @@ retirement, user setting, cursor and independent reviewer live verification
 are unqualified. In the next slice preserve original Consume validation and
 avoid redundant worker-inventory evaluation; test malformed/closed readiness
 and original peer disconnect with no replay. No provider/API or hosted CI.
+
+### T024d reviewer wait: no repeated detached input read
+
+The active relay used to revalidate the whole immutable detached input at every
+pending verdict tick, even when no reply existed. A measured small fixture
+recorded 9 successful metadata/payload/instruction reads (1,767 bytes total)
+during three empty ticks. After the correction: zero successful reads of those
+inputs on the three empty ticks, only the bounded reply-open attempt. On the
+first actual reply, the same queue gate freshly reads the exact envelope,
+request header, packet, instructions and verdict once, checks current ownership,
+identity, bytes and digests, and consumes once. No new cache, no permission
+reuse. A mutated packet after the reviewer has published still produces
+uncertain settlement, with neither received receipt nor link verdict exposed.
+Closed/cancelled, one-consumption, foreign nonce and actual maintained PTY
+coverage remain green. Linux Python selected role tests 14/14 PASS (2.724 s),
+after observed RED 9 vs 0 reads. No game/engine, actual C# host exchange,
+Windows or live model qualification.

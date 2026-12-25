@@ -25,6 +25,38 @@ class ReviewLinkTests(unittest.TestCase):
         d=self.create();self.role.pump(); original=read_review(self.queue,self.queue/('review-'+self.req));self.assertEqual('reviewer',json.loads(original.header)['Role'])
         self.assertEqual(self.packet,original.packet); verdict=b'{"raw":"verdict"}';publish_verdict(original,verdict,adapter_id='independent')
         self.role.pump();self.assertEqual(verdict,(d/'verdict.json').read_bytes()); reply=json.loads((d/'reply.json').read_bytes());self.assertEqual(sha(verdict),reply['VerdictSHA256']);self.assertEqual(self.req,reply['RequestId']); self.role.pump();self.assertFalse((original.directory/'executing-response.json').exists())
+    def test_waiting_ticks_do_not_reread_detached_packet(self):
+        from unittest.mock import patch
+        import relay_review
+        d=self.create();self.role.pump()
+        reads=[];actual_read=relay_review.read_bounded
+        def observe(path,**kwargs):
+            data=actual_read(path,**kwargs)
+            reads.append((path.name,len(data)))
+            return data
+        with patch.object(relay_review,'read_bounded',side_effect=observe):
+            for _ in range(3):self.role.pump()
+        self.assertEqual([],reads)
+        self.assertFalse((d/'reply.json').exists())
+        original=read_review(self.queue,self.queue/('review-'+self.req))
+        publish_verdict(original,b'{}',adapter_id='independent')
+        reads.clear()
+        with patch.object(relay_review,'read_bounded',side_effect=observe):
+            self.role.pump()
+        self.assertEqual(['review-reply.json','review-request.json','review-packet.json',
+                          'review-instructions.txt','review-verdict.json'],[path for path,_ in reads])
+        self.assertEqual(b'{}',(d/'verdict.json').read_bytes())
+
+    def test_pending_packet_mutation_refuses_at_reply_admission(self):
+        d=self.create();self.role.pump()
+        original=read_review(self.queue,self.queue/('review-'+self.req))
+        publish_verdict(original,b'{}',adapter_id='independent')
+        (original.directory/'review-packet.json').write_bytes(self.packet+b' ')
+        self.role.pump()
+        self.assertFalse((original.directory/'review-received.json').exists())
+        self.assertFalse((d/'reply.json').exists())
+        self.assertEqual('uncertain',json.loads((d/'settled.json').read_bytes())['State'])
+
     def test_foreign_link_refuses_before_review_queue_creation(self):
         d=self.create(nonce='e'*32);self.role.pump();self.assertFalse((self.queue/('review-'+self.req)).exists());self.assertEqual('refused',json.loads((d/'settled.json').read_bytes())['State'])
     def test_cancel_after_publish_before_consume_prevents_verdict(self):
