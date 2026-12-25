@@ -401,3 +401,26 @@ preserved refusal, NOT Linux legacy commit, native Windows qualification,
 worker journal/manifest runtime coverage, or the whole #1596 outcome.
 Raw diagnostics remain local. Further same-name identity/owner stress,
 worker recovery, archive/read and native deletion audits remain open.
+
+## Original same-name regular-file replacement: causal RED, test-only WIP
+
+Three real Linux controls retain the exclusive holder of the original
+inode while atomically replacing its name with a regular file containing
+the same bytes. Prior unlink/symlink tests did not cover this. Exact original
+and independent replacement device/inode are visibly distinct:
+generation 39:405677 -> 39:405679; profile 39:405876 -> 39:405877;
+browser evidence 39:405961 -> 39:405962. A legitimate held-file observation
+first remained pending, then returned successfully from the replacement
+before the original holder released. This reproduces an original identity
+continuity gap, not a reported gameplay mutation or general save-tamper
+protection requirement. Exact leased originals should refuse replacement.
+Official `ordinary-contention-wait-policy` on 3bc09f18 with test-only delta:
+13 previously expected PASS, 3 actual RED, 16 total, no skips/duplicates,
+complete cleanup, runner101.687 s; run
+`20261225-135458-158-2-e27b6d30e5454cefacdadfadc64b56e3-categories`.
+Unit build165.71 s, 89 warnings/0 errors. No production fix yet. A common
+identity proof needs pre-open metadata observation combined with the
+existing per-original wait and post-open validation, without extra hot-path
+work where metadata can supply it. Independent helper generation change
+must be tested through the original Ready/admission consumer, not inferred
+from the seed alone. Windows identity/backends remain unqualified.

@@ -89,6 +89,8 @@ public sealed class OrdinaryContentionWaitTests
     [InlineData(true,"cancel")]
     [InlineData(false,"disappeared")]
     [InlineData(false,"redirected")]
+    [InlineData(false,"replaced-held")]
+    [InlineData(true,"replaced-held")]
     public async Task OriginalEvidenceReadersWaitForIndependentHeldFile(bool profile,string mode)
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -133,6 +135,20 @@ public sealed class OrdinaryContentionWaitTests
                     Assert.False(holder.HasExited);
                 }
                 var replacement=Path.Combine(folder.FullName,"unrelated-evidence.json");
+                if(mode=="replaced-held")
+                {
+                    var originalIdentity=await LinuxFileIdentityAsync(path);
+                    await File.WriteAllBytesAsync(replacement,bytes);
+                    var newIdentity=await LinuxFileIdentityAsync(replacement);
+                    Assert.NotEqual(originalIdentity,newIdentity);
+                    File.Move(replacement,path,overwrite:true);
+                    Assert.Equal(newIdentity,await LinuxFileIdentityAsync(path));
+                    var refused=await Record.ExceptionAsync(async()=>{await read.WaitAsync(TimeSpan.FromSeconds(8));});
+                    Assert.True(refused is InvalidDataException,$"Original held inode {originalIdentity} was replaced by {newIdentity}; expected identity refusal before release, got: {refused}");
+                    Assert.False(holder.HasExited);
+                    Assert.Equal(bytes,await File.ReadAllBytesAsync(path));
+                    return;
+                }
                 if(mode is "disappeared" or "redirected")
                 {
                     File.Delete(path); // Linux test-only external namespace drift; original inode remains held.
@@ -166,6 +182,7 @@ public sealed class OrdinaryContentionWaitTests
     [InlineData("helper-seed")]
     [InlineData("lease-disappeared")]
     [InlineData("helper-disappeared")]
+    [InlineData("lease-replaced-held")]
     public async Task OriginalGenerationObservationWaitsForIndependentHeldRecord(string mode)
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -218,6 +235,21 @@ public sealed class OrdinaryContentionWaitTests
                 }
                 Assert.True(Volatile.Read(ref pulses)>=2,"The original reader must report progress while occupied.");
                 Assert.True(Volatile.Read(ref validations)>=2,"The original reader must retain its command validation.");
+                if(mode=="lease-replaced-held")
+                {
+                    var originalIdentity=await LinuxFileIdentityAsync(path);
+                    var replacement=path+".independent-replacement";
+                    await File.WriteAllBytesAsync(replacement,bytes);
+                    var newIdentity=await LinuxFileIdentityAsync(replacement);
+                    Assert.NotEqual(originalIdentity,newIdentity);
+                    File.Move(replacement,path,overwrite:true);
+                    Assert.Equal(newIdentity,await LinuxFileIdentityAsync(path));
+                    var refused=await Record.ExceptionAsync(async()=>{await pending.WaitAsync(TimeSpan.FromSeconds(8));});
+                    Assert.True(refused is InvalidDataException,$"Original held inode {originalIdentity} was replaced by {newIdentity}; expected identity refusal before release, got: {refused}");
+                    Assert.False(holder.HasExited);
+                    Assert.Equal(bytes,await File.ReadAllBytesAsync(path));
+                    return;
+                }
                 var disappeared=mode.EndsWith("disappeared",StringComparison.Ordinal);
                 if(disappeared)File.Delete(path); // external test-only unlink while old inode remains held
                 await holder.StandardInput.WriteLineAsync("release");
@@ -241,6 +273,19 @@ public sealed class OrdinaryContentionWaitTests
             }
         }
         finally{folder.Delete(true);}
+    }
+
+    private static async Task<string> LinuxFileIdentityAsync(string path)
+    {
+        var start=new ProcessStartInfo("stat"){UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true};
+        foreach(var arg in new[]{"--format=%d:%i","--",path})start.ArgumentList.Add(arg);
+        using var process=Process.Start(start)!;
+        var identity=await process.StandardOutput.ReadToEndAsync();
+        var errors=await process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(process.ExitCode==0,errors);
+        Assert.Matches("^[0-9]+:[0-9]+$",identity);
+        return identity;
     }
 
     [Fact]
