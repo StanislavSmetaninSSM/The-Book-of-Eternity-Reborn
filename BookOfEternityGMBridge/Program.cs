@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using BookOfEternityClient.Core;
 using BookOfEternityClient.Configuration;
+using BookOfEternityClient.Services;
 using BookOfEternityClient.Services.GmWorkers;
 using BookOfEternityClient.Services.GmRuntime;
 using Microsoft.Extensions.Logging.Abstractions;

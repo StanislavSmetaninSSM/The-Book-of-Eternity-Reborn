@@ -40,6 +40,7 @@ internal sealed partial class BridgeHost
     {
         using var lifetime=CancellationTokenSource.CreateLinkedTokenSource(peerToken,input.Token,_cts.Token);
         var token=lifetime.Token;
+        var replyStarted=false;var peerAbandoned=0;
         void RequireOriginal()
         {
             token.ThrowIfCancellationRequested();
@@ -78,6 +79,7 @@ internal sealed partial class BridgeHost
                         RequireOriginal();exchange.Token.ThrowIfCancellationRequested();
                         using var replyBudget=CancellationTokenSource.CreateLinkedTokenSource(exchange.Token);
                         replyBudget.CancelAfter(TimeSpan.FromSeconds(30));
+                        replyStarted=true;
                         await MainOperationReader.WriteAsync(stream,new ReviewerBridgeReply("reply",begin.RequestId,begin.PacketDigest,
                             link.Identity.RunId,raw.Length,ReviewerBridgeWire.Sha(raw)),replyBudget.Token);
                         await stream.WriteAsync(raw,replyBudget.Token);await stream.FlushAsync(replyBudget.Token);
@@ -91,7 +93,7 @@ internal sealed partial class BridgeHost
                         try { _=await reader.ReadAsync<JsonElement?>(observe.Token); }
                         catch(OperationCanceledException) when(observe.IsCancellationRequested){return;}
                         catch(Exception){/* Any unexpected frame/read failure closes this role exchange. */}
-                        exchange.Cancel();
+                        Interlocked.Exchange(ref peerAbandoned,1);exchange.Cancel();
                     }
                 }
                 return true;
@@ -101,7 +103,7 @@ internal sealed partial class BridgeHost
         {
             // An original peer may have already closed. A bounded refusal is
             // informational only; it can never be a second verdict.
-            if(!token.IsCancellationRequested)
+            if(!replyStarted && Volatile.Read(ref peerAbandoned)==0 && !token.IsCancellationRequested)
                 try { await RefuseReviewerAsync(stream,begin,link.Identity.RunId,token); } catch { }
         }
     }
