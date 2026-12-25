@@ -623,3 +623,30 @@ was introduced. Existing protected read wait and listing controls stay
 GREEN. No build or source change between targeted and impact runtime.
 Remaining ordinary read provenance, exact stream identity, broader
 physical mutation and live GM/Windows qualification remain open.
+
+### Ordinary snapshot boundary provenance (WIP)
+
+On `5c4d1c30` test-only checkpoint with unchanged runtime, public
+ordinary asynchronous ReadFileAsync called a before-open fixture
+callback **21 times**, and separately an after-open fixture callback
+**21 times**, when each callback encountered an actual sharing refusal
+on an unrelated independently named held file. Original requested
+source was not held. Equivalent synchronous after-open control made one
+call and retained the actual IOException. Official 17 PASS / 2 causal
+FAIL, 19 cases, runner103.5598754 s, no skips/duplicates and complete
+cleanup; run `20261225-151652-439-422-603461adda0c434e971de8e16f4bf6ca-categories`.
+Both failures originate in broad numeric catches outside the actual
+FileStream constructor; such callbacks cannot establish original
+acquisition contention.
+
+Candidate removes redundant exception-shaped retry from ordinary
+snapshot async and sync loops, retaining only their existing shared
+exact constructor-sharing result with progressive backoff. Any
+unrelated failure propagates once (nullable sync path retains its
+explicit data-failure result and completion checks). Original
+namespace, lease, callbacks and source snapshots remain authoritative;
+retire request-local observations on failure, no new cached DATA,
+unbounded unrelated IO retry or source/effect replay. The existing
+short-retry owner-specific ordinary stream/physical/image paths are
+separate, not silently converted to indefinite waits under other
+owners. Tests/impact pending.

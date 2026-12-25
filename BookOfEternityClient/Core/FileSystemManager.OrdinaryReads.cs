@@ -320,7 +320,7 @@ public partial class FileSystemManager
         FileStream? stream;
         var contention=new OrdinaryContentionWait();
         var waitedForOriginalSharing=false;
-        for (var attempt = 0; ; attempt++)
+        while (true)
         {
             if(waitedForOriginalSharing)lease?.ValidateOriginalCommandWait?.Invoke();
 #if DEBUG
@@ -397,19 +397,12 @@ public partial class FileSystemManager
                 t326AsyncAfterHook?.Dispose();
                 break;
             }
-            catch (Exception ex) when (IsTransientOrdinaryReadOpenException(ex) && attempt < TransientFileAccessRetryCount)
+            catch (Exception failure)
             {
-                observation?.Fault(ex);
-                pathPhase?.Dispose();
-                batch?.Dispose();
-#if DEBUG
-                BrowserDiagnosticContent(relativePath, "ordinary-async", "retry", "open-fault");
-#endif
-                if (stream != null) await stream.DisposeAsync();
-                await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
-            }
-            catch
-            {
+                // An actual sharing constructor returned originalSharing above.
+                // An exception from a hook, validation, or an already-opened
+                // source is not permission to re-enter this ordinary read.
+                if (IsTransientOrdinaryReadOpenException(failure)) observation?.Fault(failure);
                 pathPhase?.Dispose();
                 batch?.Dispose();
                 if (stream != null) await stream.DisposeAsync();
@@ -884,12 +877,11 @@ public partial class FileSystemManager
         scopeTiming?.Dispose();
         t326Sync1?.Dispose();
         var contention=new OrdinaryContentionWait();
-        for (var attempt = 0; ; attempt++)
+        while (true)
         {
 #if DEBUG
             BrowserDiagnosticContent(relativePath, "ordinary-sync", "physical-attempt", "started");
 #endif
-            var initialValidationComplete = false;
             try
             {
                 using var t326SyncAdmission = MeasureOperation("OrdinaryRead.Sync.Admission");
@@ -920,7 +912,7 @@ public partial class FileSystemManager
                 pathPhase?.Dispose();
                 using var t326SyncOpen = MeasureOperation("OrdinaryRead.Sync.ValidateAndOpen");
                 using var stream = OpenValidatedOrdinaryFile(scope, expectedPath, asynchronous: false,
-                    out dataFailure, nullableDataFailure, attempt >= TransientFileAccessRetryCount, batch,
+                    out dataFailure, nullableDataFailure, retriesExhausted: true, batch,
                     deferDiagnosticSharing: true);
                 if (stream == null && dataFailure?.SourceException is IOException constructorSharing &&
                     IsSupportedConstructorSharingFailure(constructorSharing))
@@ -951,7 +943,6 @@ public partial class FileSystemManager
                     return null;
                 }
                 t326SyncOpen?.Dispose();
-                initialValidationComplete = true;
                 if (!nullableDataFailure)
                 {
                     using var t326SyncCopy = MeasureOperation("OrdinaryRead.Sync.HookAndCopy");
@@ -1004,16 +995,14 @@ public partial class FileSystemManager
 #endif
                 return snapshot;
             }
-            catch (Exception ex) when (!initialValidationComplete &&
-                IsTransientOrdinaryReadOpenException(ex) && attempt < TransientFileAccessRetryCount)
+            catch (Exception failure)
             {
-                observation?.Fault(ex);
+                // Use the constructor's exact sharing response above, not a
+                // numeric resemblance from later validation or another file.
+                if (IsTransientOrdinaryReadOpenException(failure)) observation?.Fault(failure);
                 pathPhase?.Dispose();
                 batch?.Dispose();
-#if DEBUG
-                BrowserDiagnosticContent(relativePath, "ordinary-sync", "retry", "open-fault");
-#endif
-                Thread.Sleep(TransientFileAccessRetryDelay);
+                throw;
             }
         }
 
