@@ -424,3 +424,47 @@ existing per-original wait and post-open validation, without extra hot-path
 work where metadata can supply it. Independent helper generation change
 must be tested through the original Ready/admission consumer, not inferred
 from the seed alone. Windows identity/backends remain unqualified.
+
+### Same-name occupied original read, 2026-12-26 (bounded GREEN)
+
+The previous test-only checkpoint `981c4fd6` produced 13 PASS and
+3 causal FAIL: after real separate-process exclusive flock, replacing the
+occupied pathname with an unrelated regular file with identical bytes let
+the leased generation, registered Daren profile, and declared browser
+evidence readers return while the old inode remained held. Each fixture
+recorded different physical device/inode identities and exact bytes.
+
+Runtime candidate `a31a0d6a` shares `OrdinaryContentionWait.OriginalRead`
+across these three paths. The initial granted leaf metadata witness is
+retained only when the actual data constructor reports exact sharing;
+reacquisition checks the original name's identity and successful resumed
+stream's descriptor before data and at completion. The original lease,
+progress, cancellation and namespace checks still run. No policy is added
+to an unadmitted helper seed. Missing or redirected original remains
+invalid, ordinary release returns the original bytes, and cancellation
+does not re-open after release. Linux reuses the existing statx type probe
+with inode and device fields; on uncontended leased generation no wait
+object or extra Linux syscall is introduced. Windows source uses a
+metadata-only sharing-all CreateFile and existing FileIdInfo, but no native
+Windows runtime or performance qualification exists. The witness is not
+a new authority or persistent cache; mutation and subsequent attempts
+require fresh checks.
+
+Fresh official runner on this exact runtime: unit build 177.65 seconds,
+89 warnings, 0 errors; 16/16 GREEN, no skips/duplicates, complete cleanup,
+runner 103.5323123 seconds. TRX run
+`20261225-141943-025-453-4ca897a45449475c84fe318059bc891d-categories`.
+Fresh integration build 209.44 seconds, 168 warnings, 0 errors. Seven
+direct impact categories (portable-session-generation, its consumers,
+gm-active-helper-current-generation-wait,
+portable-original-participating-generation-close-linux,
+portable-browser-protocol-admission-linux,
+portable-browser-protocol-consumers-linux,
+portable-daren-protocol-consumers-linux): exact eight descriptors/89
+cases PASS (31 unit, 58 integration), no skips, duplicates or timeout;
+complete cleanup; runner 110.2984341 seconds, TRX run
+`20261225-142537-589-155-8f9f3676256d421dadb51a8ae83af634-categories`.
+No new speedup claim, raw logs remain local. This verifies the named
+read-boundary block on Linux and its impacted categories, not a live
+multi-turn game, Windows, generalized legacy/archive/native deletion,
+an independent source review, or whole #1596 convergence.
