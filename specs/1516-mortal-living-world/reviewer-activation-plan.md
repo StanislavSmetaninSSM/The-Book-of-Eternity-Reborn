@@ -977,3 +977,64 @@ full cleanup. Includes new missing-generation refusal. First GREEN
 production/test build 170.42 s, zero errors/99 warnings. Actual visible
 menu and independent semantic multi-turn qualification still pending;
 no task closure, no Windows claim.
+
+### Actual console relay, independent decision and same-turn repair
+
+Linux exact published source f57fedc33ebff7851af342cc78d59beac36ef3d4
+(tree 1d86e3090797b7496abd839007cc6fc1f9dc2de7). Fresh real client/daemon/
+native FIFO Main and maintained relay from pinned build. Setup-only turn41
+offscreen Mortal seed. Main menu Options while relay was Running: observed
+independent reviewer toggle disabled→enabled; saved, confirmed persisted
+local config, selected Continue, entered one genuine five-minute wait.
+
+Live GM intentionally generated a narrative-only contradiction to the
+accepted map: the named Eastgate to Alderwood footpath was asserted
+collapsed and closed, but its canonical access remained open. The actual
+GM response executed once through the relay, not a synthetic reviewer
+fixture. A separate no-history reviewer context received only the detached
+role packet (16 documents); it independently cited the native original and
+candidate open access at /links/0/access and returned FAIL. The original
+relay received its digest-bound verdict:
+packet 68cbfb234db2d62517012e0dc1a265f7cce9559512909d90df2e50b753677ba0,
+verdict 40606238b59fcd7d4a09c603f0b8dd5b0834fe2b4203b0437778ee8b9e4a79e3.
+The client generated real mortal_living_world_audit_disagreement and
+same-request full-turn resubmission, restoring the clock to 480 and
+empty mandatory GM output. GM answered the actual repair request once
+with corrected narrative (path still open) and the same five-minute
+wait. A second isolated no-history reviewer received only the distinct
+16-document packet and independently returned PASS; packet digest
+0e20d70d296a49e4b7ff8153c70318c90729f8db1ba0f98136db24a9d348560b,
+verdict c5ac796d5d30dd12754c2071e5d757d1ac0f0cb79eb98616fa3b8435a78e5b16.
+Real relay received both once; both GM command executions exited 0.
+No API/provider calls, no readiness override or direct mutation.
+
+One player action, one accepted turn42 (same request), exactly one new
+story row; clock480→485, only corrected narrative persisted. Typed receipt
+valid, NotRequired (no due world/faction cycle); original/history receipt
+counts 0→0. Story SHA256 before
+863b8ac89bd61c9b09c5e5d673a62ce19b8dc10c4c6e1a8beff7755452bd41d4
+and after
+99639fece711e3b4b4312b3a68068bb670d9c3ba1b7ed96c2e7e9601f2320148.
+Normal client exit/EOF/terminal restored; exact original owner Stopped,
+one shutdown attempt, relay closed, guardian ECHILD/exit0/emergency0/
+failure0/no deadline; elapsed310.333 s. Local bounded probe result digest
+059d2ea65116a8d75027ea047481013559504f430cfbeb81da7147efe69cda1a.
+Raw files remain local; this does not qualify autonomous scheduled-cycle
+changes, large-evidence pagination, browser opt-out or Windows.
+
+Retained follow-on turn43 initially refused before player input: original
+bridge startup failed with “Linux main requires the portable OwnedTerminal
+transport”. No game action, reviewer request or accepted turn. The turn42
+autosave's actual config had the reviewer enabled but the console settings
+save had silently replaced PascalCase bridge and unrelated audio settings
+with defaults (ConPTYBridge/Auto, music/sound on). The bridge reads both
+current profile spellings; the client's shared serializer reads only
+camelCase. The first phase setup had used PascalCase profile names and the
+running bridge had admitted their exact values. This issue demonstrates
+configuration-consumer disagreement even with successful live turn and
+clean original stop. Do not treat the failed follow-on as a continuation
+token or manually overwrite the old world to hide the issue. Add focused
+profile-retention and ambiguous-case refusal checks before changing source;
+repeat live in a fresh world after publishing the correction. Guardian
+physical closure ECHILD/no emergency/no deadline; failed driver's logical
+owner cleanup was not established.
