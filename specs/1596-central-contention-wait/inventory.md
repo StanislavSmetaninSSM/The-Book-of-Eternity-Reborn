@@ -548,3 +548,19 @@ candidate, not a production fix. First run
 32.6458203 s, cleanup complete, no duplicate/skip; remaining worker
 and generation descriptors did not execute. Rerun exact corrected
 caller category and previously unrun descriptors; retain this failure.
+
+Corrected unchanged-runtime oracle at `3974df24`: official
+portable-save-filesystem-callers 5/5, portable-session-generation-consumers
+13/13, portable-worker-consumers 15/15, exact 33/33 across four
+descriptors; no skips/duplicates or timeout; complete cleanup,
+50.3474552 s; run
+`20261225-145548-868-496-afd89af8f16545dabd6d13660925148e-categories`.
+The expired-link preflight assertion now passes with one retention and
+zero deletion entry, exact typed refusal, committed archive and preserved
+outside sentinel. No production source changed between the original
+22/22 save-consumer run and this one. Combined affected selection
+55 runner controls GREEN across the two runs; nine pre-existing
+Windows-only bodies remain non-native evidence. Initial 26/27 remains
+recorded. These results establish no whole-project, Windows or live
+gameplay acceptance; source review and remaining cancellation, shared
+read/write and command surfaces stay open.
