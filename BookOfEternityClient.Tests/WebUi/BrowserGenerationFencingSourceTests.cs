@@ -568,7 +568,7 @@ public sealed class BrowserGenerationFencingSourceTests
         // This wrapper is expression-bodied. Do not let the brace-only helper
         // consume the following write method as its body.
         var readSessionStart = fileSystemSource.IndexOf(
-            "private string ReadSessionGeneration()", StringComparison.Ordinal);
+            "private string ReadSessionGeneration(CanonicalWriteLease writeLease)", StringComparison.Ordinal);
         Assert.True(readSessionStart >= 0);
         var readSessionEnd = fileSystemSource.IndexOf(';', readSessionStart);
         Assert.True(readSessionEnd > readSessionStart);
@@ -619,7 +619,7 @@ public sealed class BrowserGenerationFencingSourceTests
         Assert.DoesNotContain("Directory.Exists(", fileExistsCore, StringComparison.Ordinal);
 
         Assert.Contains(
-            "ParseSessionGenerationText(ReadRuntimeText(SessionGenerationPath))",
+            "ParseSessionGenerationText(ReadRuntimeText(SessionGenerationPath, writeLease))",
             readSessionGeneration,
             StringComparison.Ordinal);
         Assert.Contains(

@@ -361,3 +361,43 @@ no skips/duplicates, cleanup complete, run
 Thus the 40 distinct impact cases are passing across the two runs with
 the same production source and the corrected source oracle. Historical
 failure retained, conditional Windows branches not native qualification.
+
+## Legacy protected runtime text reader (bounded WIP)
+
+Actual Unix independent holder cases for the legacy Load journal and
+legacy generation read reached `PhysicalFileAuthority.OpenReadFile`
+from `ReadRuntimeText` on 859a56d7 and prematurely failed with the actual
+sharing IOException. Official RED 11/13; two new failures, no skips or
+duplicates, 28.934 s, complete cleanup; run
+`20261225-134052-564-2-970009c846e34ca8b4749619678fd90f-categories`.
+The original generic hook-fault refusal remained passing.
+
+One shared `ReadRuntimeText` boundary now receives the exact original
+physical lease from authoritative legacy load/worker journal, manifest,
+and generation paths. It tags only the exact actual protected constructor
+before its opened callback. Stable parent unwinds before the common wait;
+original physical lease and already retained Main/command callback are
+rechecked; successful original read/body/callback and mutation never replay.
+The optional inactive-load reference observation receives no original lease
+and remains conservative on unavailable evidence, without false absence.
+No new cache or duplicate file read on the noncontention path.
+
+Initial GREEN candidate reached the existing exact Linux reversible
+legacy-overwrite backend refusal after release in both targeted cases:
+11/13, 36.896 s, complete cleanup, run
+`20261225-134652-262-2-d562fa591b3d430bb297ec6c3db29508-categories`.
+This was a fixture's unsupported success expectation, not admission failure;
+legacy overwrite remains intentionally refused. Test-only correction now
+asserts actual original pre-open while held, no completed read before
+release, one validated read on release, same exact backend refusal and
+unchanged full journal and generation bytes. No Windows path enabled.
+Final official category 13/13 PASS, 9 integration + 4 unit, no skips or
+duplicates, cleanup complete, 37.328 s; run
+`20261225-134949-379-2-96046547080547afae283219a85d933b-categories`.
+Unit build 156.83 s, 89 warnings/0 errors; first integration build106.43 s,
+124 warnings/0 errors, test-only final integration build99.91 s,
+124 warnings/0 errors. This demonstrates both legacy read boundaries and
+preserved refusal, NOT Linux legacy commit, native Windows qualification,
+worker journal/manifest runtime coverage, or the whole #1596 outcome.
+Raw diagnostics remain local. Further same-name identity/owner stress,
+worker recovery, archive/read and native deletion audits remain open.

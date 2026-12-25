@@ -5687,7 +5687,7 @@ public partial class FileSystemManager
         EnsureValidSessionReplacementLease(writeLease);
         RecoverInterruptedLoadTransaction(writeLease);
         var previousGenerationId = RuntimeFileExists(SessionGenerationPath)
-            ? ReadSessionGeneration()
+            ? ReadSessionGeneration(writeLease)
             : null;
         var replacementGenerationId = Guid.NewGuid().ToString("N");
         WriteLoadTransactionJournal(
@@ -5705,7 +5705,7 @@ public partial class FileSystemManager
         string transactionId)
     {
         EnsureValidSessionReplacementLease(writeLease);
-        var journal = ReadLoadTransactionJournal();
+        var journal = ReadLoadTransactionJournal(writeLease);
         if (!string.Equals(journal.TransactionId, transactionId, StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(journal.ReplacementGenerationId))
         {
@@ -5719,13 +5719,13 @@ public partial class FileSystemManager
     internal void CommitLoadTransaction(CanonicalWriteLease writeLease, string transactionId)
     {
         EnsureValidSessionReplacementLease(writeLease);
-        var journal = ReadLoadTransactionJournal();
+        var journal = ReadLoadTransactionJournal(writeLease);
         // This unmigrated load journal retains its original physical generation
         // read; ordinary logical readers must not alter its commit admission.
         if (!string.Equals(journal.TransactionId, transactionId, StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(journal.ReplacementGenerationId) ||
             !RuntimeFileExists(SessionGenerationPath) ||
-            !string.Equals(ReadSessionGeneration(), journal.ReplacementGenerationId, StringComparison.Ordinal))
+            !string.Equals(ReadSessionGeneration(writeLease), journal.ReplacementGenerationId, StringComparison.Ordinal))
         {
             throw new InvalidDataException("Active load transaction generation was not activated.");
         }
@@ -5757,7 +5757,7 @@ public partial class FileSystemManager
         if (!RuntimeFileExists(ActiveLoadTransactionJournalPath))
             return;
 
-        var journal = ReadLoadTransactionJournal();
+        var journal = ReadLoadTransactionJournal(writeLease);
         var paths = GetLoadTransactionPaths(journal.TransactionId);
 
         if (!journal.Committed || !LoadDirectoryExists(GameSessionPath))
@@ -6161,12 +6161,12 @@ public partial class FileSystemManager
         WriteSessionGeneration(previousGenerationId);
     }
 
-    private LoadTransactionJournal ReadLoadTransactionJournal()
+    private LoadTransactionJournal ReadLoadTransactionJournal(CanonicalWriteLease? writeLease = null)
     {
         try
         {
             var journal = StrictJsonAuthority.Deserialize<LoadTransactionJournal>(
-                ReadRuntimeText(ActiveLoadTransactionJournalPath),
+                ReadRuntimeText(ActiveLoadTransactionJournalPath, writeLease),
                 RecoveryJsonOptions,
                 "Active load transaction journal");
             if (journal is null ||
@@ -6325,7 +6325,7 @@ public partial class FileSystemManager
             return;
         }
         writeLease.EnsureNoPendingLocalDecision();
-        EnsureActiveWorkerApplyTransaction(transaction.TransactionId);
+        EnsureActiveWorkerApplyTransaction(writeLease, transaction.TransactionId);
         WriteWorkerApplyJournal(transaction.TransactionId, committed: true, rolledBack: false);
         try
         {
@@ -6367,7 +6367,7 @@ public partial class FileSystemManager
                 return [];
             }
             writeLease.EnsureNoPendingLocalDecision();
-            EnsureActiveWorkerApplyTransaction(transaction.TransactionId);
+            EnsureActiveWorkerApplyTransaction(writeLease, transaction.TransactionId);
             await RecoverInterruptedWorkerApplyTransactionAsync(writeLease);
             return [];
         }
@@ -6393,7 +6393,7 @@ public partial class FileSystemManager
         if (!RuntimeFileExists(ActiveWorkerApplyTransactionJournalPath))
             return;
 
-        var journal = ReadWorkerApplyJournal();
+        var journal = ReadWorkerApplyJournal(writeLease);
         var transactionRoot = GetWorkerApplyTransactionRoot(journal.TransactionId);
         if (journal.Committed || journal.RolledBack)
         {
@@ -6406,7 +6406,7 @@ public partial class FileSystemManager
         try
         {
             manifest = StrictJsonAuthority.Deserialize<WorkerApplyTransactionManifest>(
-                           ReadRuntimeText(manifestPath),
+                           ReadRuntimeText(manifestPath, writeLease),
                            RecoveryJsonOptions,
                            "Worker apply transaction manifest") ??
                        throw new InvalidDataException("Worker apply transaction manifest is missing.");
@@ -6605,19 +6605,19 @@ public partial class FileSystemManager
         return bytes;
     }
 
-    private void EnsureActiveWorkerApplyTransaction(string expectedTransactionId)
+    private void EnsureActiveWorkerApplyTransaction(CanonicalWriteLease writeLease, string expectedTransactionId)
     {
-        var journal = ReadWorkerApplyJournal();
+        var journal = ReadWorkerApplyJournal(writeLease);
         if (!string.Equals(journal.TransactionId, expectedTransactionId, StringComparison.Ordinal))
             throw new InvalidOperationException("Active worker apply transaction identity changed.");
     }
 
-    private WorkerApplyTransactionJournal ReadWorkerApplyJournal()
+    private WorkerApplyTransactionJournal ReadWorkerApplyJournal(CanonicalWriteLease writeLease)
     {
         try
         {
             var journal = StrictJsonAuthority.Deserialize<WorkerApplyTransactionJournal>(
-                ReadRuntimeText(ActiveWorkerApplyTransactionJournalPath),
+                ReadRuntimeText(ActiveWorkerApplyTransactionJournalPath, writeLease),
                 RecoveryJsonOptions,
                 "Active worker apply transaction journal");
             if (journal is null || journal.SchemaVersion != 1 ||
@@ -6900,8 +6900,53 @@ public partial class FileSystemManager
             authorityName);
     }
 
-    private string ReadRuntimeText(string path)
+    // The same physical authority reader is shared by legacy load/worker
+    // journals, their manifests and the original legacy generation check.
+    // A merely optional inventory observation has no declared owner and
+    // retains the conservative immediate failure path (never false absence).
+    private string ReadRuntimeText(string path, CanonicalWriteLease? writeLease = null)
     {
+        if (writeLease != null) EnsurePhysicalCanonicalWriteLease(writeLease);
+        var content = TryReadRuntimeText(path, writeLease != null, out var busy);
+        if (!busy) return content!;
+        return WaitForOriginalRuntimeText(path, writeLease!);
+    }
+
+    private string WaitForOriginalRuntimeText(string path, CanonicalWriteLease writeLease)
+    {
+        var wait = new OrdinaryContentionWait();
+        var originalMain = writeLease.MainAdmission;
+        var originalPulse = writeLease.OriginalCommandSharingWait;
+        var originalValidate = writeLease.ValidateOriginalCommandWait;
+        void ValidateOriginal()
+        {
+            EnsurePhysicalCanonicalWriteLease(writeLease);
+            if (!ReferenceEquals(originalMain, writeLease.MainAdmission) ||
+                !ReferenceEquals(originalPulse, writeLease.OriginalCommandSharingWait) ||
+                !ReferenceEquals(originalValidate, writeLease.ValidateOriginalCommandWait))
+                throw new InvalidDataException("Original runtime reader lost its operation owner.");
+            // Verify the already retained Main access without re-reading the
+            // physical generation through the full lease fence here.
+            originalMain?.Validate(null);
+            originalValidate?.Invoke();
+        }
+        Action? pulse = originalPulse == null ? null : () => originalPulse().GetAwaiter().GetResult();
+        while (true)
+        {
+            ValidateOriginal();
+            pulse?.Invoke();
+            wait.Wait(keepAlive: pulse == null ? null : () => { pulse(); ValidateOriginal(); });
+            ValidateOriginal();
+            var content = TryReadRuntimeText(path, waitForSharing: true, out var busy);
+            if (busy) continue;
+            ValidateOriginal();
+            return content!;
+        }
+    }
+
+    private string? TryReadRuntimeText(string path, bool waitForSharing, out bool busy)
+    {
+        busy = false;
         EnsureRuntimePathIsSafe(path);
         _hooks?.BeforeRuntimeFileReadOpenAsync?.Invoke(path)
             .GetAwaiter()
@@ -6910,18 +6955,31 @@ public partial class FileSystemManager
             Path.GetDirectoryName(path)
             ?? throw new InvalidDataException(
                 "Runtime authority file has no parent."));
-        using var stream = PhysicalFileAuthority.OpenReadFile(
-            parentAuthority,
-            path,
-            "Runtime authority read",
-            asynchronous: false,
-            afterOpenedBeforeValidation: () =>
-                _hooks?.AfterRuntimeFileReadOpenedAsync?.Invoke(path)
-                    .GetAwaiter()
-                    .GetResult())
-            ?? throw new FileNotFoundException(
-                "Runtime authority file does not exist.",
-                path);
+        FileStream? opened;
+        var openedCallbackStarted = false;
+        try
+        {
+            opened = PhysicalFileAuthority.OpenReadFile(
+                parentAuthority,
+                path,
+                "Runtime authority read",
+                asynchronous: false,
+                afterOpenedBeforeValidation: () =>
+                {
+                    openedCallbackStarted = true;
+                    _hooks?.AfterRuntimeFileReadOpenedAsync?.Invoke(path).GetAwaiter().GetResult();
+                },
+                tagOriginalSharing: waitForSharing);
+        }
+        catch (PhysicalFileAuthority.OriginalProtectedReadSharing) when (waitForSharing && !openedCallbackStarted)
+        {
+            // The exact failed constructor precedes any hook or read. The
+            // retained parent is disposed on return before the caller waits.
+            busy = true;
+            return null;
+        }
+        using var stream = opened ?? throw new FileNotFoundException(
+            "Runtime authority file does not exist.", path);
         _hooks?.AfterRuntimeFileReadInitialValidationAsync?.Invoke(path)
             .GetAwaiter()
             .GetResult();
@@ -7311,8 +7369,8 @@ public partial class FileSystemManager
 
     // Original load-transaction generation read; keep its physical open contract
     // separate until the load journal itself is migrated.
-    private string ReadSessionGeneration() =>
-        ParseSessionGenerationText(ReadRuntimeText(SessionGenerationPath));
+    private string ReadSessionGeneration(CanonicalWriteLease writeLease) =>
+        ParseSessionGenerationText(ReadRuntimeText(SessionGenerationPath, writeLease));
 
     private void WriteSessionGeneration(string generationId)
     {
