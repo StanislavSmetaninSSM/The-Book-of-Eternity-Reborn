@@ -202,3 +202,47 @@ integration test; native build and execution must be verified separately.
 This is WIP; startup/restart, unrelated logical cohorts, actual held
 browser/live relay, Windows and all remaining physical entries are
 not qualified. No hosted CI, raw diagnostic publication, or merge.
+
+### Native phase follow-up and fixture provenance
+
+Saved source block 622c48d3bc8dff0faf4a4b42203fceb6ab1056ae; fresh unit
+build 0 errors / 89 warnings, 189.96 s. Official targeted unit selection
+`gm-daemon-selected-pending-wait` + `gm-daemon-terminal-progress-metadata`:
+25/25 PASS, no skipped or duplicate tests, full runner-owned cleanup,
+46.831 s, including all eight new source cases.
+
+Native initial category `gm-daemon-browser-heartbeat-phase`: 0/3, no
+skips or duplicates, cleanup complete. The genuine both-cuts observation
+and terminalClaim frame assertions (including typed initial refusal)
+completed; the old outer status-republication assertion failed because
+the isolated fixture had no production periodic status source to present
+fresh DATA after the established status backoff. The staged mode additionally
+failed the later helper admission.
+
+The test-only fixture now drives the production periodic status method
+after a real one-second interval, and uses ordinary participating admission
+with the exact observed staged identity (not an optional idle admission).
+Second category run and diagnostic repetition: 2/3 PASS; only the staged
+observer failed. The opt-in local server diagnostic captured exact
+`OriginalRootExitRefusal` at `BeginRemoteOperation / CreateOperationPin /
+ValidateOriginalLive`, before a new grant; the previous idle observation
+had successfully identified the original pending request. The inert CLI
+fixture's default alarm is eight seconds and expired before the new
+admission. Do not retry a retired root. Use the existing fixture-only
+30-second lifetime flag within the existing finite host guard, preserve
+actual Stop/cleanup and exact owner/bytes checks. No gameplay or production
+timeout is changed. Historical failed category attempts are retained
+locally and are not recast as successful tests.
+
+Final fixture-only recompile: 0 errors / 124 warnings, 109.53 s.
+Official native selection: 3/3 PASS, no skips/duplicates, complete
+runner-owned cleanup, 40.752 s. Actual before-effect read refusal
+and original terminalClaim markers, fresh staged original, status
+republish, and native root retirement/cleanup all verified in this
+bounded fixture. Native test TRX run identity
+`20261225-123353-962-2-0e2daee230d2452f9dbccb590991f133-categories`.
+Unit and integration combined: 28 targeted tests PASS, not evidence of
+whole-project contention, genuine live GM relay, restart, or Windows
+qualification. Remaining direct physical entry points and #1516
+multi-turn acceptance remain open. No new cache, no raw diagnostic
+publication, no merge or closure.

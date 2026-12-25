@@ -40,7 +40,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         var package = Path.Combine(own, "package");
         await RunBrowserColdChildAsync("pwsh", ["-NoLogo", "-NoProfile", "-File",
             Path.Combine(TestRepoPaths.RepoRoot, "scripts/build-linux-supervisor.ps1"), "-OutputDirectory", package,
-            "-IncludeHostGuardian", "-IncludeTerminalFixture"], Path.Combine(own, "native.log"), 25);
+            "-IncludeHostGuardian", "-IncludeTerminalFixture", "-TerminalFixtureLifetimeSeconds", "30"],
+            Path.Combine(own, "native.log"), 25);
         var support = Path.Combine(Path.GetDirectoryName(typeof(GameEngineTurnLifecycleTests).Assembly.Location)!, "BookOfEternityClient.TestSupport.dll");
         await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode != 0 ? "50000" : "25000",
             Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!, "dotnet"), support, "engine-browser-status-phase",
@@ -192,9 +193,17 @@ public sealed partial class GameEngineTurnLifecycleTests
                 var staged = await InvokePrivateAsync<PendingPlayerActionService.Staged>(engine, "PublishBrowserStagingAsync", binding,
                     JsonSerializer.Serialize(request, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
                 type.GetMethod("WriteStatusFile", flags)!.Invoke(host, null);
+                // The production status source periodically presents fresh DATA.
+                // The fixture has no running Program timer; drive precisely that
+                // source again after the original one-second backoff instead of
+                // expecting the publisher to self-signal an early queued write.
                 watch.Restart();
-                while (!publisher.IsCompleted && (attempts < 2 || (int)pinField.GetValue(owner)! != 1) && watch.Elapsed < TimeSpan.FromSeconds(3))
-                    await Task.Delay(10);
+                while (!publisher.IsCompleted && (Volatile.Read(ref attempts) < 2 || (int)pinField.GetValue(owner)! != 1) &&
+                    watch.Elapsed < TimeSpan.FromSeconds(5))
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(1));
+                    type.GetMethod("TryWritePeriodicStatus", flags)!.Invoke(host, null);
+                }
                 republished = !publisher.IsCompleted && !owner.IsUncertain && attempts >= 2 &&
                     !File.ReadAllBytes(files.ResolvePath("game_state/control/gm_bridge_status.json")).SequenceEqual(beforeStatus);
                 if (daemon != null)
@@ -323,9 +332,19 @@ public sealed partial class GameEngineTurnLifecycleTests
                 if ([Console]::ReadLine() -cne 'staged') { throw 'Staged signal unavailable.' }
                 $staged = Read-GmIdleObservation -SessionPath $GameSessionPath
                 if ($staged.deferred -or !$staged.hasPending -or !$staged.statusExists) { throw 'Staged request observation unavailable.' }
+                # The exact selected pending turn is real work, not an idle
+                # heartbeat. Mirror normal Process-Turn's owner revalidation.
+                if (!$staged.turnKey -or !$staged.ownerIdentity -or $staged.generation -cne $staged.ownerIdentity.generationId) {
+                    throw 'Staged original identity is missing.'
+                }
                 Invoke-GmParticipatingConsumer $GameSessionPath {
+                    foreach ($key in @('rootKey','runId','epoch','hostInstanceId','backend','bootId','generationId')) {
+                        if ($global:BoeMainOperationContext.originalClose.identity.$key -cne $staged.ownerIdentity.$key) {
+                            throw 'Staged original owner changed.'
+                        }
+                    }
                     if (!(Test-GmDaemonPath (Join-Path $GameSessionPath 'input/turn_request.json'))) { throw 'Staged turn bootstrap did not reach an admitted request.' }
-                } -IdleHeartbeat
+                }
                 [Console]::WriteLine(($staged | ConvertTo-Json -Compress))
             } finally {
                 if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Dispose() }
