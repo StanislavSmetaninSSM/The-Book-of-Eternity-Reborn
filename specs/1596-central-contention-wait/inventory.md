@@ -468,3 +468,29 @@ No new speedup claim, raw logs remain local. This verifies the named
 read-boundary block on Linux and its impacted categories, not a live
 multi-turn game, Windows, generalized legacy/archive/native deletion,
 an independent source review, or whole #1596 convergence.
+
+### Protected exact stream admission (WIP)
+
+On runtime `7ef3ff5a` the test-only checkpoint `732ef37f` gave
+1 PASS / 2 causal FAIL in `physical-original-read-contention`: an
+independent holder caused the actual PhysicalFileAuthority.OpenReadFile
+constructor in OpenExactPhysicalReadFile to exit immediately, before the
+opened callback. Both release and same-name replacement scenarios failed
+at this same pre-effect boundary; an unrelated actual sharing-shaped
+post-open callback still produced one invocation and the original failure.
+Runner 19.8291762 seconds, no duplicate/skip, cleanup complete; run
+`20261225-143207-629-424-9bd70c9b7c734ff080d4e7ebcb2320f0-categories`,
+unit build 167.19 seconds, 0 errors/89 warnings.
+
+Candidate: existing protected OpenReadFile tag plus shared wait and
+OriginalRead witness. One admitted handle; release stable parent before
+waiting, retain original physical lease/Main/callback identity via the
+same capture helper as runtime text, and recheck descriptor/name at
+successful retry and completion. The legacy save metadata reader uses
+the async wait path directly rather than a finite exception-shaped loop;
+worker before-image uses the existing physical lease. No read/body or
+publication retries, no additional data cache. Metadata is fresh each
+attempt; Linux leaf type and identity use one statx query; unchanged
+normal original path still uses original handle and completion proof.
+The ordinary metadata caller's separate finite fallback remains to audit.
+Native Windows, whole recovery/Load and live play are not qualified.

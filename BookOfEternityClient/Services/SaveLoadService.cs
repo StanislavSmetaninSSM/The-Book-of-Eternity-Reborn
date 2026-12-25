@@ -435,7 +435,7 @@ public partial class SaveLoadService
             {
                 var info = ordinary
                     ? await ReadOrdinarySaveMetadataWithRetryAsync(lease, relativePath)
-                    : await ReadOriginalSaveMetadataWithRetryAsync(saveFile);
+                    : await ReadOriginalSaveMetadataAsync(lease, saveFile);
                 if (info?.Metadata == null)
                     continue;
 
@@ -494,25 +494,9 @@ public partial class SaveLoadService
     /// <returns>
     /// Its bounded metadata and opened length, or null for absence.
     /// </returns>
-    private async Task<SaveInfo?> ReadOriginalSaveMetadataWithRetryAsync(string saveFile)
+    private async Task<SaveInfo?> ReadOriginalSaveMetadataAsync(FileSystemManager.CanonicalWriteLease lease, string saveFile)
     {
-        FileSystemManager.StableReadFile? openedFile = null;
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                openedFile = _fs.OpenExactPhysicalReadFile(
-                    saveFile,
-                    "Save metadata archive");
-                break;
-            }
-            catch (Exception ex) when (
-                IsTransientSaveMetadataOpenException(ex) &&
-                attempt < SaveMetadataReadAttempts)
-            {
-                await Task.Delay(SaveMetadataReadRetryDelay);
-            }
-        }
+        var openedFile = await _fs.OpenExactPhysicalReadFileAsync(saveFile, "Save metadata archive", lease);
 
         if (openedFile == null) return null;
         await using (openedFile)

@@ -2968,18 +2968,21 @@ public partial class FileSystemManager
         private PhysicalFileAuthority.StableDirectory? _parentAuthority;
         private readonly string _expectedPath;
         private readonly string _authorityName;
+        private readonly Action<FileStream>? _completeOriginal;
         private bool _completionResolved;
 
         internal StableReadFile(
             FileStream stream,
             PhysicalFileAuthority.StableDirectory parentAuthority,
             string expectedPath,
-            string authorityName)
+            string authorityName,
+            Action<FileStream>? completeOriginal = null)
         {
             _stream = stream;
             _parentAuthority = parentAuthority;
             _expectedPath = Path.GetFullPath(expectedPath);
             _authorityName = authorityName;
+            _completeOriginal = completeOriginal;
         }
 
         internal FileStream Stream => _stream ??
@@ -2991,6 +2994,7 @@ public partial class FileSystemManager
                 Stream.SafeFileHandle,
                 _expectedPath,
                 $"{_authorityName} completion");
+            _completeOriginal?.Invoke(Stream);
             _completionResolved = true;
         }
 
@@ -6432,7 +6436,7 @@ public partial class FileSystemManager
             try
             {
                 EnsureSafeCanonicalRelativePath(entry.Path);
-                var baseline = ReadWorkerApplyBeforeImage(transactionRoot, entry);
+                var baseline = ReadWorkerApplyBeforeImage(writeLease, transactionRoot, entry);
                 var fullPath = ResolvePath(entry.Path);
                 using var parentAuthority =
                     EnsureStableCanonicalParent(
@@ -6567,6 +6571,7 @@ public partial class FileSystemManager
     }
 
     private byte[]? ReadWorkerApplyBeforeImage(
+        CanonicalWriteLease writeLease,
         string transactionRoot,
         WorkerApplyTransactionEntry entry)
     {
@@ -6598,7 +6603,7 @@ public partial class FileSystemManager
         if (!File.Exists(beforePath))
             throw new InvalidDataException("Worker apply before-image is missing or escapes its transaction.");
 
-        var bytes = ReadExactBytesFromStablePath(beforePath);
+        var bytes = ReadExactBytesFromStablePath(beforePath, writeLease);
         EnsureRuntimePathIsSafe(beforePath);
         if (!string.Equals(ComputeSha256OrMissing(bytes), entry.BeforeSha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Worker apply before-image hash is invalid.");
@@ -6915,6 +6920,27 @@ public partial class FileSystemManager
     private string WaitForOriginalRuntimeText(string path, CanonicalWriteLease writeLease)
     {
         var wait = new OrdinaryContentionWait();
+        var (validateOriginal, originalPulse) = CaptureOriginalPhysicalReadWait(writeLease);
+        Action? pulse = originalPulse == null ? null : () => originalPulse().GetAwaiter().GetResult();
+        while (true)
+        {
+            validateOriginal();
+            pulse?.Invoke();
+            wait.Wait(keepAlive: pulse == null ? null : () => { pulse(); validateOriginal(); });
+            validateOriginal();
+            var content = TryReadRuntimeText(path, waitForSharing: true, out var busy);
+            if (busy) continue;
+            validateOriginal();
+            return content!;
+        }
+    }
+
+    // The physical read layer uses the same original owner/progress proof
+    // for legacy runtime records and exact protected stream acquisition.
+    // It never recursively enters the full generation-dependent lease fence.
+    private (Action Validate, Func<Task>? Pulse) CaptureOriginalPhysicalReadWait(CanonicalWriteLease? writeLease)
+    {
+        if (writeLease == null) return (static () => { }, null);
         var originalMain = writeLease.MainAdmission;
         var originalPulse = writeLease.OriginalCommandSharingWait;
         var originalValidate = writeLease.ValidateOriginalCommandWait;
@@ -6930,18 +6956,7 @@ public partial class FileSystemManager
             originalMain?.Validate(null);
             originalValidate?.Invoke();
         }
-        Action? pulse = originalPulse == null ? null : () => originalPulse().GetAwaiter().GetResult();
-        while (true)
-        {
-            ValidateOriginal();
-            pulse?.Invoke();
-            wait.Wait(keepAlive: pulse == null ? null : () => { pulse(); ValidateOriginal(); });
-            ValidateOriginal();
-            var content = TryReadRuntimeText(path, waitForSharing: true, out var busy);
-            if (busy) continue;
-            ValidateOriginal();
-            return content!;
-        }
+        return (ValidateOriginal, originalPulse);
     }
 
     private string? TryReadRuntimeText(string path, bool waitForSharing, out bool busy)
@@ -7047,48 +7062,92 @@ public partial class FileSystemManager
     }
 
     internal StableReadFile? OpenExactPhysicalReadFile(
-        string fullPath,
-        string authorityName)
+        string fullPath, string authorityName, CanonicalWriteLease? writeLease = null) =>
+        OpenExactPhysicalReadFileCoreAsync(fullPath, authorityName, writeLease, asynchronousWait: false)
+            .GetAwaiter().GetResult();
+
+    internal Task<StableReadFile?> OpenExactPhysicalReadFileAsync(
+        string fullPath, string authorityName, CanonicalWriteLease writeLease) =>
+        OpenExactPhysicalReadFileCoreAsync(fullPath, authorityName, writeLease, asynchronousWait: true);
+
+    private async Task<StableReadFile?> OpenExactPhysicalReadFileCoreAsync(
+        string fullPath, string authorityName, CanonicalWriteLease? writeLease, bool asynchronousWait)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(authorityName);
+        if (writeLease != null) EnsurePhysicalCanonicalWriteLease(writeLease);
         var expectedPath = Path.GetFullPath(fullPath);
         var parentPath = Path.GetDirectoryName(expectedPath)
-            ?? throw new InvalidDataException(
-                $"{authorityName} file has no parent directory.");
-        var parentAuthority = PhysicalFileAuthority.OpenStableDirectory(
-            parentPath,
-            authorityName);
-        FileStream? stream = null;
-        try
+            ?? throw new InvalidDataException($"{authorityName} file has no parent directory.");
+        var scope = new TrustedLocalFileScope([parentPath]);
+        var original = new OrdinaryContentionWait.OriginalRead();
+        var wait = new OrdinaryContentionWait();
+        (Action Validate, Func<Task>? Pulse)? owner = null;
+        while (true)
         {
-            stream = PhysicalFileAuthority.OpenReadFile(
-                parentAuthority,
-                expectedPath,
-                authorityName,
-                asynchronous: true);
-            if (stream == null)
+            owner?.Validate();
+            original.Observe(scope, expectedPath, out var observed);
+            var parentAuthority = PhysicalFileAuthority.OpenStableDirectory(parentPath, authorityName);
+            FileStream? stream = null;
+            try
             {
-                parentAuthority.Dispose();
-                return null;
-            }
+                try
+                {
+                    stream = PhysicalFileAuthority.OpenReadFile(parentAuthority, expectedPath,
+                        authorityName, asynchronous: true, tagOriginalSharing: true);
+                }
+                catch (PhysicalFileAuthority.OriginalProtectedReadSharing)
+                {
+                    // No stream or callback exists yet. Release the original
+                    // parent before sleeping so the releaser is not blocked.
+                    original.MarkBusy(observed);
+                    parentAuthority.Dispose();
+                    owner ??= CaptureOriginalPhysicalReadWait(writeLease);
+                    var (validate, pulse) = owner.Value;
+                    validate();
+                    if (asynchronousWait)
+                    {
+                        if (pulse != null) await pulse().ConfigureAwait(false);
+                        await wait.WaitAsync(keepAlive: pulse == null ? null : async () =>
+                        {
+                            await pulse().ConfigureAwait(false);
+                            validate();
+                        }).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        Action? syncPulse = pulse == null ? null : () => pulse().GetAwaiter().GetResult();
+                        syncPulse?.Invoke();
+                        wait.Wait(keepAlive: syncPulse == null ? null : () => { syncPulse(); validate(); });
+                    }
+                    continue;
+                }
 
-            _hooks?.AfterExactPhysicalReadInitialValidationAsync
-                ?.Invoke(expectedPath)
-                .GetAwaiter()
-                .GetResult();
-            ObserveExactPhysicalRead(expectedPath);
-            return new StableReadFile(
-                stream,
-                parentAuthority,
-                expectedPath,
-                authorityName);
-        }
-        catch
-        {
-            stream?.Dispose();
-            parentAuthority.Dispose();
-            throw;
+                if (stream == null)
+                {
+                    parentAuthority.Dispose();
+                    if (owner != null) throw new InvalidDataException("Original occupied protected file disappeared.");
+                    return null;
+                }
+                owner?.Validate();
+                original.VerifyOpened(scope, expectedPath, stream);
+                _hooks?.AfterExactPhysicalReadInitialValidationAsync
+                    ?.Invoke(expectedPath).GetAwaiter().GetResult();
+                ObserveExactPhysicalRead(expectedPath);
+                original.VerifyOpened(scope, expectedPath, stream);
+                Action<FileStream>? complete = owner == null ? null : admitted =>
+                {
+                    owner.Value.Validate();
+                    original.VerifyOpened(scope, expectedPath, admitted);
+                };
+                return new StableReadFile(stream, parentAuthority, expectedPath, authorityName, complete);
+            }
+            catch
+            {
+                stream?.Dispose();
+                parentAuthority.Dispose();
+                throw;
+            }
         }
     }
 
@@ -7702,12 +7761,12 @@ public partial class FileSystemManager
     internal static bool IsReparsePoint(string path) =>
         (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
 
-    private byte[] ReadExactBytesFromStablePath(string expectedFullPath)
+    private byte[] ReadExactBytesFromStablePath(string expectedFullPath, CanonicalWriteLease writeLease)
     {
         var normalizedExpectedPath = Path.GetFullPath(expectedFullPath);
         var openedFile = OpenExactPhysicalReadFile(
             normalizedExpectedPath,
-            "Recovery evidence")
+            "Recovery evidence", writeLease)
             ?? throw new FileNotFoundException(
                 "Recovery evidence file does not exist.",
                 normalizedExpectedPath);
