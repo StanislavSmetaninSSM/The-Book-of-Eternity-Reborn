@@ -387,4 +387,101 @@ public sealed class ExactPhysicalReadContentionTests
         finally { root.Delete(true); }
     }
 
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task LeasedMaterializedSnapshotRefusesOriginalNameLossAfterActualConstructorFault(bool synchronous, bool replace)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var root = Directory.CreateTempSubdirectory("boe-ordinary-snapshot-identity-");
+        try
+        {
+            const string relative = "game_state/world/original_snapshot.bin";
+            byte[] bytes = [0x51, 0x52, 0x53];
+            var reads = new CanonicalReadActivityAccumulator();
+            var timings = new OperationTimingAccumulator();
+            var fs = new FileSystemManager(root.FullName, NullLogger<FileSystemManager>.Instance,
+                PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+                { PassiveCanonicalReads = reads, PassiveOperationTimings = timings });
+            fs.EnsureDirectoryStructure();
+            await fs.WriteFileAtomicBytesAsync(relative, bytes);
+            var path = fs.ResolvePath(relative);
+            var displaced = Path.Combine(root.FullName, "retained-held-snapshot.bin");
+            await using var lease = await fs.AcquireCanonicalWriteLeaseAsync();
+            fs.GetOrCreateSessionGeneration(lease);
+            using var window = timings.StartWindow();
+            using var observed = reads.BeginObservation(fs, window);
+            var start = new ProcessStartInfo("python3")
+            {
+                UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            foreach (var arg in new[] { "-c",
+                "import fcntl,sys; f=open(sys.argv[1],'rb'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); sys.stdin.readline()", path })
+                start.ArgumentList.Add(arg);
+            using var holder = Process.Start(start)!;
+            var holderErrors = holder.StandardError.ReadToEndAsync();
+            Task<byte[]?>? pending = null;
+            try
+            {
+                Assert.Equal("held", await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+                var busy = Assert.ThrowsAny<IOException>(() =>
+                {
+                    using var original = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                });
+                Assert.True(OrdinaryContentionWait.IsSharingFailure(busy));
+                pending = Task.Run(async () => synchronous
+                    ? fs.ReadFileBytesSync(lease, relative) : await fs.ReadFileBytesAsync(lease, relative));
+                // Use existing passive per-source fault evidence, not a new
+                // game hook or an assumption based only on the holder's age.
+                var deadline = Stopwatch.StartNew();
+                while (!observed.Capture().Events.Any(row => row.Path == relative &&
+                    row.Kind == CanonicalReadEventKind.Fault && row.Fault?.StartsWith("IOException:", StringComparison.Ordinal) == true))
+                {
+                    Assert.False(pending.IsCompleted, "Original snapshot returned before actual constructor contention was observed.");
+                    Assert.True(deadline.Elapsed < TimeSpan.FromSeconds(5), "No actual original constructor fault recorded.");
+                    await Task.Delay(50);
+                }
+                Assert.False(pending.IsCompleted);
+                File.Move(path, displaced);
+                if (replace)
+                {
+                    await File.WriteAllBytesAsync(path, bytes);
+                    Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+                }
+                else Assert.False(File.Exists(path));
+                var oldBusy = Assert.ThrowsAny<IOException>(() =>
+                {
+                    using var original = File.Open(displaced, FileMode.Open, FileAccess.Read, FileShare.Read);
+                });
+                Assert.True(OrdinaryContentionWait.IsSharingFailure(oldBusy));
+                await Assert.ThrowsAsync<InvalidDataException>(() => pending.WaitAsync(TimeSpan.FromSeconds(8)));
+                Assert.False(holder.HasExited);
+                observed.CloseCapture();
+                var evidence = observed.Capture();
+                Assert.True(evidence.Available, evidence.Fault);
+                Assert.DoesNotContain(evidence.Events, row => row.Path == relative &&
+                    row.Kind is CanonicalReadEventKind.PhysicalAbsence or CanonicalReadEventKind.PhysicalSnapshot);
+            }
+            finally
+            {
+                if (!holder.HasExited)
+                {
+                    holder.StandardInput.Close();
+                    await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                }
+                Assert.True(holder.ExitCode == 0, await holderErrors);
+                if (pending != null)
+                    await Record.ExceptionAsync(async () => { await pending.WaitAsync(TimeSpan.FromSeconds(8)); });
+            }
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(displaced));
+            if (replace) Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+            else Assert.False(File.Exists(path));
+        }
+        finally { root.Delete(true); }
+    }
+
 }
