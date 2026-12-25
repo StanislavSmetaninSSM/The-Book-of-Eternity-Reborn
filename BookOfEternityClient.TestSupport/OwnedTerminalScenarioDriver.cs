@@ -132,7 +132,7 @@ internal static partial class OwnedTerminalScenarioDriver
         var type = Assembly.LoadFrom(bridgeAssembly)
             .GetType("BookOfEternityGMBridge.BridgeHost", true)!;
         var pipe = "neutral-" + Guid.NewGuid().ToString("N");
-        var usePublishedRelayTransport=mode is "production-main-relay-reusable" or "production-main-relay-consumer-error" or "production-main-relay-multiline" or "production-main-relay-reviewer" or "production-main-relay-reviewer-reply-loss";
+        var usePublishedRelayTransport=mode is "production-main-relay-reusable" or "production-main-relay-consumer-error" or "production-main-relay-multiline" or "production-main-relay-reviewer" or "production-main-relay-reviewer-reply-loss" or "production-main-relay-reviewer-settings";
         object? Invoke(string name, params object?[] args) => type.GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.Invoke(host, args);
         IOwnedTerminalSession? declaredOriginal=null;
         DeclaredBridgeFixtureAdmission? declaredAdmission=null;
@@ -293,7 +293,8 @@ internal static partial class OwnedTerminalScenarioDriver
                     Require(ready.GetProperty("status").GetProperty("ready").GetBoolean(),"Original relay did not become ready from its own output.");
                     await RunOriginalOwnerHttpReadsAsync(folder,host!,type,Rpc,result);result["Success"]=true;return 0;
                 }
-                if(mode is "production-main-relay-reviewer" or "production-main-relay-reviewer-reply-loss")await RunDetachedReviewerAsync(folder,Rpc,result,mode.EndsWith("-reply-loss",StringComparison.Ordinal));
+                if(mode=="production-main-relay-reviewer-settings")await RunActiveRelaySettingsAsync(folder,Rpc,result);
+                else if(mode is "production-main-relay-reviewer" or "production-main-relay-reviewer-reply-loss")await RunDetachedReviewerAsync(folder,Rpc,result,mode.EndsWith("-reply-loss",StringComparison.Ordinal));
                 else await RunReusableRelayAsync(mode,folder,host!,type,Rpc,result);result["Success"]=true;return 0;
             }
             if(mode=="production-main-console-pending-availability") {

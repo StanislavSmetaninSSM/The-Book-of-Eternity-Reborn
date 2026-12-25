@@ -13,6 +13,17 @@
       "selectors": [{"project": "frontend", "runner": "vitest", "tests": ["BookOfEternityClient.WebFrontend/test/mortalReviewerSetting.test.ts"]}]
     },
     {
+      "id": "gm-reviewer-active-console-settings",
+      "responsibility": "#1516 actual Linux running relay: open/read/save/reload/synchronized console settings without replacing the original owner or sending a game command.",
+      "excludes": "Visible UI, semantic review, accepted gameplay and Windows.",
+      "changeHints": ["BookOfEternityClient/Core/ConsoleSettingsSession.cs", "BookOfEternityClient.TestSupport/OwnedTerminalScenarioDriver.ReviewerSettings.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmRelayReusableTests.ProductionBridge_ConsoleSettingsRetainOriginalOwner"]}]
+    },
+    {
       "id": "gm-reviewer-native-reply-loss",
       "responsibility": "#1516 actual Linux FIFO original reviewer: truncated raw input refused, multi-megabyte reply header followed by stalled body and peer loss; no original resend, fresh exchange and exact scoped stop.",
       "excludes": "Independent semantic model, engine gameplay acceptance, production cursor or Windows.",

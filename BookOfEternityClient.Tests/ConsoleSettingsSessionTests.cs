@@ -49,6 +49,15 @@ public sealed class ConsoleSettingsSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task OpenDoesNotCreateAMissingGeneration()
+    {
+        await _state.BootstrapLocalStorageAsync();
+        File.Delete(_files.SessionGenerationPath);
+        await Assert.ThrowsAnyAsync<InvalidDataException>(() => ConsoleSettingsSession.OpenAsync(_files, _state, _mods));
+        Assert.False(File.Exists(_files.SessionGenerationPath));
+    }
+
+    [Fact]
     public async Task DraftIsDetachedAndDoesNotKeepTheCanonicalLeaseAcrossMenuInput()
     {
         var session = await Open();
@@ -365,7 +374,9 @@ public sealed class ConsoleSettingsSessionTests : IDisposable
     {
         await Open();
         var script = Path.Combine(_root, "menu-input.json"); var artifacts = Path.Combine(_root, "menu-artifacts");
-        var keys = new[] { "Down", "Down", "Down", "Down", "Enter", "Enter" };
+        // QTE follows difficulty, history, GM thoughts, independent reviewer
+        // and auto-discard. Retain the same immediate-publication route.
+        var keys = new[] { "Down", "Down", "Down", "Down", "Down", "Enter", "Enter" };
         File.WriteAllText(script, System.Text.Json.JsonSerializer.Serialize(new { steps = keys.Select(key => new { kind = "key", key }) }));
         var input = ConsoleE2EScriptedInputSource.FromFile(script, artifacts);
         var engine = CreateConsoleSettingsEngine(input);

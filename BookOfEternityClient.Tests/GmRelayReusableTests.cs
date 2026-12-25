@@ -42,6 +42,9 @@ public sealed class GmRelayReusableTests
     public Task ProductionBridge_DetachedReviewerVerdictAndPeerCancel()=>ProductionMainLinuxFixture.RunAsync("production-main-relay-reviewer");
 
     [Fact]
+    public Task ProductionBridge_ConsoleSettingsRetainOriginalOwner()=>ProductionMainLinuxFixture.RunAsync("production-main-relay-reviewer-settings");
+
+    [Fact]
     public Task ProductionBridge_ReviewerReplyBodyPeerLossAndFreshExchange()=>ProductionMainLinuxFixture.RunAsync("production-main-relay-reviewer-reply-loss");
 
     [Theory]

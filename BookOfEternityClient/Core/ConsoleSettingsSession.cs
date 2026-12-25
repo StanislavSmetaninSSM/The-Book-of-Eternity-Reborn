@@ -37,12 +37,23 @@ internal sealed class ConsoleSettingsSession
         await BrowserAudioService.SettingsWriteGate.WaitAsync();
         try
         {
-            await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
-            var generation = files.ReadExistingSessionGeneration(lease)
-                ?? throw new InvalidDataException("Сначала завершите начальную подготовку локального хранилища.");
-            var snapshot = await state.ReadLocalSettingsAsync(lease);
-            files.VerifyCurrentSessionOperation(lease);
-            return new(files, state, mods, new(generation, snapshot.Bytes), snapshot.Settings);
+            // Opening Options may occur while the original GM Main is running.
+            // Participate only for this snapshot; the draft owns no pin while
+            // waiting for menu input, and cannot create a missing generation.
+            return await SessionOperationContext.RunParticipatingCurrentSessionAsync(files, async () =>
+            {
+                await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
+                var generation = files.ReadExistingSessionGeneration(lease)
+                    ?? throw new InvalidDataException("Сначала завершите начальную подготовку локального хранилища.");
+                var snapshot = await state.ReadLocalSettingsAsync(lease);
+                files.VerifyCurrentSessionOperation(lease);
+                return new ConsoleSettingsSession(files, state, mods, new(generation, snapshot.Bytes), snapshot.Settings);
+            }, beforeCurrentGeneration: lease =>
+            {
+                if (files.ReadExistingSessionGeneration(lease) is null)
+                    throw new InvalidDataException("Сначала завершите начальную подготовку локального хранилища.");
+                return Task.CompletedTask;
+            });
         }
         finally { BrowserAudioService.SettingsWriteGate.Release(); }
     }
@@ -53,19 +64,22 @@ internal sealed class ConsoleSettingsSession
         try
         {
             if (RequiresReload) return false;
-            await using var lease = await _files.AcquireCanonicalWriteLeaseAsync();
-            var prepared = await _preparation.PrepareAsync(lease, _baseline, Draft);
-            // No file publication is needed only after the entire current set
-            // and captured generation match. An edited/unconfirmed draft is
-            // never applied to runtime through this path.
-            var synchronized = prepared.Changes.All(change => change.Before == null
-                ? change.After == null
-                : change.After != null && change.Before.AsSpan().SequenceEqual(change.After));
-            if (!synchronized) return false;
-            _state.Settings.ApplyLoadedValues(prepared.Settings);
-            Draft.ApplyLoadedValues(_state.CaptureRuntimeSnapshot().Settings);
-            VerifyGeneration(lease);
-            return true;
+            return await SessionOperationContext.RunBoundAsync(_files, _baseline.Generation, async () =>
+            {
+                await using var lease = await _files.AcquireCanonicalWriteLeaseAsync();
+                var prepared = await _preparation.PrepareAsync(lease, _baseline, Draft);
+                // No file publication is needed only after the entire current set
+                // and captured generation match. An edited/unconfirmed draft is
+                // never applied to runtime through this path.
+                var synchronized = prepared.Changes.All(change => change.Before == null
+                    ? change.After == null
+                    : change.After != null && change.Before.AsSpan().SequenceEqual(change.After));
+                if (!synchronized) return false;
+                _state.Settings.ApplyLoadedValues(prepared.Settings);
+                Draft.ApplyLoadedValues(_state.CaptureRuntimeSnapshot().Settings);
+                VerifyGeneration(lease);
+                return true;
+            });
         }
         finally { BrowserAudioService.SettingsWriteGate.Release(); }
     }
@@ -76,14 +90,17 @@ internal sealed class ConsoleSettingsSession
         try
         {
             RequiresReload = true;
-            await using var lease = await _files.AcquireCanonicalWriteLeaseAsync();
-            VerifyGeneration(lease);
-            var snapshot = await _state.ReadLocalSettingsAsync(lease);
-            VerifyGeneration(lease);
-            _state.Settings.ApplyLoadedValues(snapshot.Settings);
-            Draft.ApplyLoadedValues(_state.CaptureRuntimeSnapshot().Settings);
-            _baseline = _baseline with { ConfigBytes = snapshot.Bytes };
-            if (refreshRuntime != null) await refreshRuntime();
+            await SessionOperationContext.RunBoundAsync(_files, _baseline.Generation, async () =>
+            {
+                await using var lease = await _files.AcquireCanonicalWriteLeaseAsync();
+                VerifyGeneration(lease);
+                var snapshot = await _state.ReadLocalSettingsAsync(lease);
+                VerifyGeneration(lease);
+                _state.Settings.ApplyLoadedValues(snapshot.Settings);
+                Draft.ApplyLoadedValues(_state.CaptureRuntimeSnapshot().Settings);
+                _baseline = _baseline with { ConfigBytes = snapshot.Bytes };
+                if (refreshRuntime != null) await refreshRuntime();
+            });
             RequiresReload = false;
         }
         finally { BrowserAudioService.SettingsWriteGate.Release(); }
@@ -94,9 +111,12 @@ internal sealed class ConsoleSettingsSession
         await BrowserAudioService.SettingsWriteGate.WaitAsync();
         try
         {
-            await using var lease = await _files.AcquireCanonicalWriteLeaseAsync();
-            VerifyGeneration(lease);
-            return await _mods.ReadAvailableModsAsync(lease, Draft.EnabledSystemMods);
+            return await SessionOperationContext.RunBoundAsync(_files, _baseline.Generation, async () =>
+            {
+                await using var lease = await _files.AcquireCanonicalWriteLeaseAsync();
+                VerifyGeneration(lease);
+                return await _mods.ReadAvailableModsAsync(lease, Draft.EnabledSystemMods);
+            });
         }
         finally { BrowserAudioService.SettingsWriteGate.Release(); }
     }

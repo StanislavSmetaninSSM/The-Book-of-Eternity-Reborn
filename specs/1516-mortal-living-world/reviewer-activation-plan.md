@@ -936,3 +936,44 @@ readback before the ordinary Continue route. No configuration injection or
 new game permission. Its data-oracle RED refused the previously unsupported
 main Options selection; GREEN 13/13 including stale/ambiguous selection
 refusal. Actual live player menu/GM and reviewer run is the next gate.
+
+### Active original relay and console settings
+
+The first genuine player-menu attempt on a8494c14 reached Options with
+the original Linux FIFO GM relay running and displayed “Main run metadata
+or original owner admission is unavailable”, before the first Settings
+row. No gameplay request or reviewer invocation was sent. This is not a
+transport-size or semantic-review failure. Physical guardian cleanup
+observed ECHILD, no emergency signal or deadline; the failed UI driver's
+logical shutdown was unconfirmed and that world is not reused.
+
+Dedicated native regression gm-reviewer-active-console-settings reproduces
+the same IOException inside ConsoleSettingsSession.OpenAsync using the
+actual original running bridge: 0/1 PASS, 9 s test, 23.202 s runner;
+guardian ECHILD and ScopedRetired true, zero emergency/failure/deadline,
+0 build errors. Direct canonical lease acquisition was missing
+participation in the existing Main. Open now uses the existing current
+session participating scope with an explicit missing-generation veto;
+mod listing, synchronized acceptance and reload use the exact captured
+draft generation through the existing bound operation. Save already used
+that mechanism and remains unchanged. Each operation closes its owner
+scope before interactive input; no new lock, retry, authority, cache or
+gameplay command is introduced. Reload stays marked required until its
+operation has closed successfully. Browser settings already use the
+existing participating coordinator.
+
+Native GREEN 1/1, 10 s test: enabled through console settings, reloaded,
+confirmed synchronized settings, disabled and reopened; exact original
+Main remained Running with its retained worker inventory, no GM or reviewer
+command was queued, scoped stop retired the same identity, guardian
+ECHILD true, emergency/failure/deadline zero. First selected neighboring
+run 32/33 passed; the one legacy menu-script failure was its navigation
+target (four Down keys now chose auto-discard, not QTE after adding the
+reviewer row). Corrected the script to reach the original QTE command;
+the original fault injection and recovery assertions are unchanged.
+Rerun portable-console-settings-session 33/33 PASS, 2 s tests and
+15.967 s runner, 0 errors/48 existing warnings, no duplicates/skips,
+full cleanup. Includes new missing-generation refusal. First GREEN
+production/test build 170.42 s, zero errors/99 warnings. Actual visible
+menu and independent semantic multi-turn qualification still pending;
+no task closure, no Windows claim.
