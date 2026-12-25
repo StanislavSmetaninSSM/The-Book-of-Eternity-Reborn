@@ -768,3 +768,14 @@ Unbound current-value observations retain original semantics,
 ordinary reads still copy/parse once, no cache or optimization claim
 without direct read-path/timing verification. Native Windows metadata
 cost and actual junction controls remain unqualified. Tests pending.
+
+Materialized leased read candidate `3c897b47` GREEN: fresh unit
+build172.72 s/89 warnings/0 errors; ordinary-contention-wait-policy
+19/19 and physical-original-read-contention 14/14, exact 33/33,
+no skips/duplicates/timeout and complete cleanup, runner147.6382010 s,
+run `20261225-155901-340-393-ee86cbb86f5649059a70fc8db5117c3f-categories`.
+All four prior actual leased snapshot name-loss controls now refused
+before holder release and did not declare physical absence or data;
+other original streams, cancellation and no-callback-replay still
+pass. Direct DATA/cache/timing/reader impact checks follow;
+Windows identity metadata cost and full game remain unqualified.
