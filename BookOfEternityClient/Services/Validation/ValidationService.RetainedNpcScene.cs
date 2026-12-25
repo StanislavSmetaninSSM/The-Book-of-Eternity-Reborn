@@ -18,20 +18,20 @@ public partial class ValidationService
             original.Status != ValidatedPendingTurnSnapshotStatus.Missing)
             return null;
 
-        foreach (var path in new[]
-        {
-            LiveTurnPreparationService.TurnRequestPath,
-            PendingTurnSnapshotAuthority.AuthorityPath,
-            "game_state/control/validation_repair_request.json",
-            "game_state/control/validation_repair_ready.json",
-            "ready/turn_complete.json", "ready/turn_error.json"
-        })
+        foreach (var path in OrdinaryIdleMarkers)
         {
             // Read failures propagate through the established validation pipeline;
             // an empty or malformed existing marker is still active, not absent.
             if (ReadInspectionCurrentText(path) != null)
                 return null;
         }
+
+        // A missing manifest is not idle if its original directory remains.
+        // This is only a namespace observation, never deletion or admission.
+        if (PhysicalFileAuthority.ProbeNamespaceEntryFromRoot(_fs.GameSessionPath,
+                _fs.ResolvePath(LiveTurnPreparationService.PendingTurnSnapshotDirectory),
+                "Read-only inspection pending snapshot namespace") != PhysicalFileAuthority.NamespaceEntryKind.Missing)
+            return null;
 
         var json = ReadInspectionCurrentText(MortalLocationMaterializationContract.WorldMapPath);
         if (string.IsNullOrWhiteSpace(json)) return null;
@@ -50,6 +50,24 @@ public partial class ValidationService
     private string? ReadInspectionCurrentText(string path) =>
         _sameTurnOwnerInputs is { } inputs ? inputs.ReadText(path) :
         CurrentWorldReadPhase() is { } phase ? phase.ReadTextSync(path) : _fs.ReadFileSync(path);
+
+    /// <summary>Recognizes a complete settled NPC carrier in an idle read-only inspection, never a current response or a mutation grant.</summary>
+    private bool IsIdleInspectionRetainedUpdateNpc(JsonElement actor, string section,
+        MortalActorMaterializationPreTurnAuthority original, IReadOnlySet<string>? idleLocations,
+        bool isResponseCreationValidation)
+    {
+        if (isResponseCreationValidation || _activeGameStateValidationSelection.Value?.IsReadOnlyInspection != true ||
+            original.Status != ValidatedPendingTurnSnapshotStatus.Missing || idleLocations is null ||
+            !string.Equals(section, "UpdateNPCs", StringComparison.Ordinal) ||
+            !TryReadCanonicalCurrentMortalActorId(actor, out var id) ||
+            !actor.TryGetProperty("NPCId", out var identity) || identity.ValueKind != JsonValueKind.String ||
+            !string.Equals(identity.GetString(), id, StringComparison.Ordinal) ||
+            !actor.TryGetProperty("currentLocationId", out var location) || location.ValueKind != JsonValueKind.String ||
+            !idleLocations.Contains(location.GetString()!))
+            return false;
+        return !ActorMaterializationContract.ValidateHistoricalMortalNpc(actor, section)
+            .Any(issue => issue.Severity == IssueSeverity.Error);
+    }
 
     /// <summary>Recognizes exact signed retention, or validated idle historical DATA, without changing actor shape or local interaction rules.</summary>
     /// <param name="actor">Current full canonical actor row.</param>

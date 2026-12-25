@@ -1146,3 +1146,36 @@ typecheck/build and focused verification: 3 descriptors, 8/8 runner
 cases PASS, 16.082 s, no duplicates or skips, complete cleanup.
 This is component/build evidence, not a real Firefox turn or a claim that
 a pending/uncertain request is durably applied.
+
+### Browser idle canonical NPC inspection
+
+First actual Firefox startup opened the shipped local client and scene, but
+the composer stayed disabled and no player action or GM/reviewer request
+was submitted. A second run with actual read-only game-screen diagnostics
+proved canStartBrowserWrite=true but actionComposer.canSubmit=false,
+because of world validation. On a separate fresh offscreen seed with the
+actual web host and no bridge/model, GET lifecycle/dashboard reproduced
+exactly two npc_existing_inventory_resend_forbidden errors for the
+settled captain and courier UpdateNPCs inventory ([]). Ordinary admitted
+pre-send validation for this same explicit seed had zero issues. The
+failure driver previously retired the bridge during unsuccessful teardown
+before its still-polling daemon; those connection failures are not evidence
+that a player action was dispatched or an independent idle relay failure.
+
+The existing read-only historical inspection path now admits a complete
+settled UpdateNPCs inventory carrier only when original status is Missing,
+exact permanent NPC identity and canonical current-map location match,
+historical materialization validates, and all ordinary pending markers
+and the pending-snapshot namespace are absent. Read-only selection and
+non-response purpose are mandatory; one invocation-local map observation
+is reused, no new publication authority, no cross-call cache, no general
+relaxation of raw responses, active/orphan state, or inventory reducers.
+Actual BrowserLifecycleDashboardService offscreen unit RED 29/30 PASS,
+one exact two-issue failure reproduced. GREEN 30/30 (11 s tests,
+25.744 s runner, build141.78 s zero errors/99 warnings), including
+unchanged actor bytes, raw-response refusal and active/orphan controls.
+Neighbor retained NPC scene continuity integration 17/17 (8 s tests,
+22.145 s runner, build92.17 s zero errors/149 warnings). No skips/
+duplicates and complete owned cleanup. Actual Firefox on/off and live
+gameplay rerun remains required; no claim about cursor or acceptance
+from these inspection-only tests.

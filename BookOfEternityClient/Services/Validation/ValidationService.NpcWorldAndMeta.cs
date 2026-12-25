@@ -5213,17 +5213,24 @@ public partial class ValidationService
                 }
                 var initialLocationId = GetFirstNonEmptyString(item, "initialLocationId");
                 var currentLocationId = GetFirstNonEmptyString(item, "currentLocationId");
-                // Other NPC sidecars and already-local rows do not need idle marker/map reads.
-                // One relevant root retains this DATA for its candidate rows only.
-                if (!idleHistoricalLocationsRead &&
+                // One invocation-local map/marker observation serves the relevant
+                // historical scene or inventory carriers, not every actor/sidecar.
+                var needsHistoricalSceneRead =
                     string.Equals(sectionName, "NPCsInScene", StringComparison.Ordinal) &&
+                    ((!string.IsNullOrWhiteSpace(currentSceneLocationId) &&
+                      !string.Equals(currentLocationId, currentSceneLocationId, StringComparison.Ordinal)) ||
+                     !string.IsNullOrWhiteSpace(currentSceneInitialId));
+                var needsIdleInventoryInspection =
+                    string.Equals(sectionName, "UpdateNPCs", StringComparison.Ordinal) &&
+                    !isResponseCreationValidation &&
+                    _activeGameStateValidationSelection.Value?.IsReadOnlyInspection == true &&
+                    item.TryGetProperty("inventory", out _);
+                if (!idleHistoricalLocationsRead &&
+                    (needsHistoricalSceneRead || needsIdleInventoryInspection) &&
                     hasEffectiveNpcId && !usesSameTurnInitialId &&
                     item.TryGetProperty("materialization", out var historicalEnvelope) &&
                     historicalEnvelope.ValueKind == JsonValueKind.Object &&
-                    !string.IsNullOrWhiteSpace(currentLocationId) &&
-                    ((!string.IsNullOrWhiteSpace(currentSceneLocationId) &&
-                      !string.Equals(currentLocationId, currentSceneLocationId, StringComparison.Ordinal)) ||
-                     !string.IsNullOrWhiteSpace(currentSceneInitialId)))
+                    !string.IsNullOrWhiteSpace(currentLocationId))
                 {
                     idleHistoricalLocationsRead = true;
                     idleHistoricalLocations = ReadIdleInspectionHistoricalLocations(
@@ -5335,6 +5342,8 @@ public partial class ValidationService
                     !(mortalActorPreTurnAuthority.Status == ValidatedPendingTurnSnapshotStatus.Missing &&
                       !isResponseCreationValidation && IsOrdinaryCanonicalActor(item, sectionName)) &&
                     item.TryGetProperty("inventory", out var currentInventory) &&
+                    !IsIdleInspectionRetainedUpdateNpc(item, sectionName, mortalActorPreTurnAuthority,
+                        idleHistoricalLocations, isResponseCreationValidation) &&
                     !IsCompletedOffscreenNpcRow(item, sectionName, effectiveNpcId) &&
                     ShouldBlockMortalActorInventoryResend(
                         item,

@@ -1,5 +1,6 @@
 using BookOfEternityClient.Core;
 using BookOfEternityClient.Services;
+using BookOfEternityClient.WebUi;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -233,6 +234,51 @@ public sealed class OrdinaryPreSendValidationTests
         f.OnRead = null;
         var rawIssues = f.Validator.ValidateResponse(response.RootElement);
         Assert.Contains(rawIssues, issue => issue.Code == "npc_existing_inventory_resend_forbidden");
+    }
+
+    [Fact]
+    public async Task BrowserInspectionAcceptsSettledOffscreenInventoryWithoutAuthorizingAResend()
+    {
+        using var f = new Fixture();
+        await MortalLiveSeedBuilder.PrepareAsync(f.Files, TestRepoPaths.BaseSessionRoot,
+            MortalLiveSeedBuilder.SeedOffscreenActorsAsync, stateOnly: true);
+        await f.InitializeAsync();
+        var npcPath = f.Files.ResolvePath("game_state/npcs/npc_core.json");
+        var before = File.ReadAllBytes(npcPath);
+        var browser = new BrowserLifecycleDashboardService(f.Files,
+            new LocalWebUiSessionStatusService(f.Files, new BrowserLocalWriteCoordinator(f.Files, new LocalUiSessionLockService(f.Files))),
+            f.Validator);
+        var dashboard = await browser.BuildDashboardAsync();
+        Assert.DoesNotContain(dashboard.Validation.Issues, issue => issue.Code == "npc_existing_inventory_resend_forbidden");
+        Assert.Equal(0, dashboard.Validation.ErrorCount);
+        Assert.Equal(before, File.ReadAllBytes(npcPath));
+        using var core = System.Text.Json.JsonDocument.Parse(File.ReadAllText(npcPath));
+        var raw = f.Validator.ValidateResponse(core.RootElement);
+        Assert.Contains(raw, issue => issue.Code == "npc_existing_inventory_resend_forbidden");
+    }
+
+    [Theory]
+    [InlineData("game_state/control/validation_repair_ready.json")]
+    [InlineData("orphan-snapshot-directory")]
+    public async Task BrowserInspectionDoesNotUseIdleInventoryInterpretationDuringActiveOrOrphanState(string marker)
+    {
+        using var f = new Fixture();
+        await MortalLiveSeedBuilder.PrepareAsync(f.Files, TestRepoPaths.BaseSessionRoot,
+            MortalLiveSeedBuilder.SeedOffscreenActorsAsync, stateOnly: true);
+        await f.InitializeAsync();
+        if (marker == "orphan-snapshot-directory")
+            Directory.CreateDirectory(f.Files.ResolvePath(LiveTurnPreparationService.PendingTurnSnapshotDirectory));
+        else
+            f.Raw(marker, "{}");
+        var npcPath = f.Files.ResolvePath("game_state/npcs/npc_core.json");
+        var before = File.ReadAllBytes(npcPath);
+        var browser = new BrowserLifecycleDashboardService(f.Files,
+            new LocalWebUiSessionStatusService(f.Files, new BrowserLocalWriteCoordinator(f.Files, new LocalUiSessionLockService(f.Files))),
+            f.Validator);
+        var dashboard = await browser.BuildDashboardAsync();
+        Assert.Contains(dashboard.Validation.Issues, issue => issue.Code == "npc_existing_inventory_resend_forbidden" ||
+            issue.Code == "browser_validation_exception");
+        Assert.Equal(before, File.ReadAllBytes(npcPath));
     }
 
     private sealed class Fixture : IDisposable
