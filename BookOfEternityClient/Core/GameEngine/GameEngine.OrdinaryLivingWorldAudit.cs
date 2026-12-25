@@ -26,7 +26,7 @@ public partial class GameEngine
     /// owns the transport lifetime. No game settings, default host or credential
     /// discovery creates a reviewer.
     /// </summary>
-    internal void InstallOrdinaryLivingWorldPilotReviewer(MortalTurnAuditResponsesTransport transport)
+    internal void InstallOrdinaryLivingWorldPilotReviewer(MortalTurnAuditRelayTransport transport)
     {
         ArgumentNullException.ThrowIfNull(transport);
         if (Interlocked.CompareExchange(ref _ordinaryLivingWorldPilotReviewer, ReviewPilotAsync, null) is not null)

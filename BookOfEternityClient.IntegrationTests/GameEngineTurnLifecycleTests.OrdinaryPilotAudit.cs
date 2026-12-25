@@ -1,4 +1,4 @@
-using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BookOfEternityClient.Configuration;
@@ -100,59 +100,31 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.Equal(0, handler.Sends);
     }
 
-    private static MortalTurnAuditResponsesTransport CreateOrdinaryPilotTransport(HttpMessageHandler handler) =>
-        new("offline-pilot-model", "fake-local-test-key", 300, TimeSpan.FromSeconds(5), 1_000_000, 64_000, handler);
+    private static MortalTurnAuditRelayTransport CreateOrdinaryPilotTransport(IMortalAuditRelayChannel channel) =>
+        new(channel,TimeSpan.FromSeconds(5),1_000_000,64_000);
 
-    private sealed class OrdinaryPilotHandler(string outcome, string prose) : HttpMessageHandler
+    private sealed class OrdinaryPilotHandler(string outcome,string prose):IMortalAuditRelayChannel
     {
-        internal int Sends { get; private set; }
-        internal int Disposals { get; private set; }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) Disposals++;
-            base.Dispose(disposing);
-        }
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        internal int Sends{get;private set;}
+        internal int Disposals{get;private set;}
+        public void Dispose()=>Disposals++;
+        public Task<MortalAuditRelayReply?> ExchangeAsync(MortalAuditRelayRequest request,CancellationToken cancellationToken)
         {
             Sends++;
-            Assert.Equal(new Uri("https://api.openai.com/v1/responses"), request.RequestUri);
-            using var requestJson = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
-            using var input = JsonDocument.Parse(requestJson.RootElement.GetProperty("input").GetString()!);
-            var docs = input.RootElement.GetProperty("packet").GetProperty("documents").EnumerateArray().ToArray();
-            Assert.Equal(prose, Assert.Single(docs, doc => doc.GetProperty("id").GetString() == "narrative.response")
-                .GetProperty("text").GetString());
-            Assert.Contains(docs, doc => doc.GetProperty("id").GetString() == "original.map");
-            Assert.Contains(docs, doc => doc.GetProperty("id").GetString() == "readback.map");
-            // The engine fences current_location independently. A reviewer that
-            // receives no such document cannot act as the off-screen oracle.
-            Assert.DoesNotContain(docs, doc =>
-                doc.GetProperty("path").GetString() == StorageTransportMoveService.CurrentLocationPath);
-            if (outcome == "unavailable")
-                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
-            if (outcome == "malformed")
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") };
-            var reply = JsonSerializer.Serialize(new
+            Assert.Equal("reviewer",request.Role);
+            using var input=JsonDocument.Parse(request.PacketJson);
+            var docs=input.RootElement.GetProperty("documents").EnumerateArray().ToArray();
+            Assert.Equal(prose,Assert.Single(docs,doc=>doc.GetProperty("id").GetString()=="narrative.response").GetProperty("text").GetString());
+            Assert.Contains(docs,doc=>doc.GetProperty("id").GetString()=="original.map");
+            Assert.Contains(docs,doc=>doc.GetProperty("id").GetString()=="readback.map");
+            Assert.DoesNotContain(docs,doc=>doc.GetProperty("path").GetString()==StorageTransportMoveService.CurrentLocationPath);
+            if(outcome=="unavailable")return Task.FromResult<MortalAuditRelayReply?>(null);
+            var raw=outcome=="malformed"?"{}":JsonSerializer.Serialize(new
             {
-                schemaVersion = 1,
-                packetDigest = outcome == "bound" ? input.RootElement.GetProperty("packetDigest").GetString() : new string('0', 64),
-                verdict = "pass",
-                reviewedDocuments = docs.Select(doc => doc.GetProperty("id").GetString()).ToArray(),
-                findings = Array.Empty<object>()
+                schemaVersion=1,packetDigest=outcome=="bound"?request.PacketDigest:new string('0',64),
+                verdict="pass",reviewedDocuments=docs.Select(doc=>doc.GetProperty("id").GetString()).ToArray(),findings=Array.Empty<object>()
             });
-            return new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(JsonSerializer.Serialize(new
-                {
-                    @object = "response", status = "completed",
-                    output = new[]
-                    {
-                        new { type = "message", status = "completed", role = "assistant",
-                            content = new[] { new { type = "output_text", text = reply } } }
-                    }
-                }))
-            };
+            return Task.FromResult<MortalAuditRelayReply?>(new(request.RequestId,request.PacketDigest,new MemoryStream(Encoding.UTF8.GetBytes(raw))));
         }
     }
 }

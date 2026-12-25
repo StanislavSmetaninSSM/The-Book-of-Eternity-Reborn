@@ -1585,12 +1585,12 @@
       ]
     },
     {
-      "id": "mortal-independent-audit-responses-protocol",
-      "responsibility": "#1515/#1516 standalone no-tool JSON request shape and strict provider envelope handoff to exact audit evidence validation.",
-      "excludes": "No HTTP dispatch, account or model qualification, engine gate, Windows or live GM acceptance.",
+      "id": "mortal-independent-audit-relay-protocol",
+      "responsibility": "#1515/#1516 strict raw reviewer verdict, exact evidence and bound document identifiers; no provider envelope.",
+      "excludes": "No relay channel dispatch, model qualification, engine gate, Windows or live GM acceptance.",
       "changeHints": [
-        "BookOfEternityClient/Services/MortalTurnAuditResponsesProtocol.cs",
-        "BookOfEternityClient.Tests/MortalTurnAuditResponsesProtocolTests.cs"
+        "BookOfEternityClient/Services/MortalTurnAuditContract.cs",
+        "BookOfEternityClient.Tests/MortalTurnAuditRelayProtocolTests.cs"
       ],
       "related": [
         {
@@ -1609,23 +1609,23 @@
         {
           "project": "unit",
           "tests": [
-            "BookOfEternityClient.Tests.MortalTurnAuditResponsesProtocolTests.*"
+            "BookOfEternityClient.Tests.MortalTurnAuditRelayProtocolTests.*"
           ]
         }
       ]
     },
     {
       "id": "mortal-independent-audit-offline-transport",
-      "responsibility": "#1516 fake-handler Responses transport tests: physical send count, deadline, cancellation, cap, exact packet and opaque per-send diagnostics.",
-      "excludes": "No socket, credentials, account usage, live provider, actual GM relay or engine activation.",
+      "responsibility": "#1516 typed verdict-only relay channel boundary: exchange count, deadline, cancellation, inline caps, role, exact packet and fresh correlation.",
+      "excludes": "No actual native role launch, live model, production paging or engine activation.",
       "changeHints": [
-        "BookOfEternityClient/Services/MortalTurnAuditResponsesTransport.cs",
-        "BookOfEternityClient.Tests/MortalTurnAuditResponsesTransportTests.cs"
+        "BookOfEternityClient/Services/MortalTurnAuditRelayTransport.cs",
+        "BookOfEternityClient.Tests/MortalTurnAuditRelayTransportTests.cs"
       ],
       "related": [
         {
-          "id": "mortal-independent-audit-responses-protocol",
-          "when": "Changing the request or provider response passed through the transport."
+          "id": "mortal-independent-audit-relay-protocol",
+          "when": "Changing the exact packet or raw verdict passed through the role channel."
         }
       ],
       "requirements": {
@@ -1639,7 +1639,7 @@
         {
           "project": "unit",
           "tests": [
-            "BookOfEternityClient.Tests.MortalTurnAuditResponsesTransportTests.*"
+            "BookOfEternityClient.Tests.MortalTurnAuditRelayTransportTests.*"
           ]
         }
       ]
@@ -60382,8 +60382,8 @@
     },
     {
       "id": "mortal-ordinary-living-world-pilot-offline",
-      "responsibility": "#1516 real ordinary turn through explicitly installed Responses transport, socketless handler, bound and foreign verdicts and unavailable-provider rollback.",
-      "excludes": "No configured provider, CLI startup, credentials, network use, real inference or native relay qualification.",
+      "responsibility": "#1516 real ordinary turn through explicitly installed relay transport, typed offline reviewer channel, bound and foreign verdicts and unavailable-reviewer rollback.",
+      "excludes": "No actual CLI startup, model inference, player setting or native relay qualification.",
       "changeHints": [
         "BookOfEternityClient/Core/GameEngine/GameEngine.OrdinaryLivingWorldAudit.cs",
         "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.OrdinaryPilotAudit.cs"

@@ -641,3 +641,46 @@ failure reason, current journal/original bytes and no recovery checks. The
 new separate held actual-journal unsafe-member control is not yet qualified.
 No production change for this expectation correction; no reused authority or
 additional whole inventory read. No live GM/reviewer outcome yet.
+
+### Reconciliation verified and bridge-only migration, 2026-12-25
+
+Exact test-only/doc checkpoint `3b15890bbe04e30387914274027e90d24f0e635e`
+recovered in clean checkout, integration build 0 errors/200 warnings (247.25s).
+Official 17/17 selected integration cases passed (7 strict reselection refusals,
+8 held/transition/journal-free checks, 2 mixed-line-ending story projections),
+3/3 descriptors, no skips or duplicates, cleanup complete (33.059s). Previous
+45/45 unit results remain on identical production and unit sources. No broad
+suite, live reviewer or Windows qualification. Move on; avoid repeating these
+checks unless relevant behavior changes.
+
+#### T024c bounded migration of the old pilot (implementation plan)
+
+The owner already approved bridge-only, no model/provider API or key, and a
+separate reviewer context. Remove the historical concrete `Responses` pilot,
+not merely disable it. First introduce the provider-independent relay boundary:
+`MortalAuditRelayRequest` carries a per-exchange GUID, fixed role `reviewer`,
+exact packet digest, detached packet JSON and fixed reviewer instructions.
+`IMortalAuditRelayChannel` is a verdict-only owned channel; it returns one raw
+reply stream with exact echo of request/digest or unavailable. It owns and
+settles its original exchange on cancellation/close; it never routes to GM
+apply or creates game authority. `MortalTurnAuditRelayTransport` validates
+exact correlation and the existing `MortalTurnAuditContract`, with bounded
+inline request and verdict bytes, no retry or provider credentials. The
+inline request budget is a temporary transport limit, not a save-file cap;
+T024b production cursor wiring must replace giant inline materialization.
+The old Responses envelope is invalid raw evidence. No new file/cache owner;
+packet remains immutable attempt-local DATA and the engine fresh fence remains.
+
+TDD: new relay transport controls for unavailable/lost/swapped request/digest,
+pre-cancel, blocked body timeout, cap, exact packet and role, fresh exchange ID,
+disposal and rejection of former provider envelope. Adapt existing real-turn
+pilot fixture to fake verdict-only channel (not a live check). Preserve gate's
+fail-closed results, missing reviewer, loop error and rollback. Replace old
+HTTP-specific wire tests with direct strict raw verdict and instruction/packet
+separation controls; keep evidence-value and current digest checks. Remove both
+provider source files and their dedicated provider envelope tests/catalog refs.
+Do not register a fake channel in default startup. This block is not actual
+relay integration or player setting. The next block binds this channel to the
+existing maintained bridge/relay with dedicated verdict-only independent role;
+production generic worker refusal remains unchanged. Then attach selective
+history provider to that same role, separate from GM writes, and test live.
