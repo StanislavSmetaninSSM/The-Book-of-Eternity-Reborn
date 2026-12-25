@@ -208,10 +208,37 @@ public partial class SaveLoadService
             _fs.ObserveLoadOperation("LiveCaptureStarted");
             var live = _fs.CaptureLoadReplacementNamespace(writeLease, candidate.SourcePath);
             _fs.ObserveLoadOperation("LiveCaptureCompleted");
-            var settings = candidate.ArchiveSettings ?? StateManager.PrepareLocalLoadSettings(
-                await _fs.ReadLocalFileBytesAsync(writeLease, "config.json"));
+            // This Boolean is the current player's local preference, not
+            // archived game-state authority. Read the already captured exact
+            // live image, retaining immutable archive/staging revalidation.
+            var liveConfig=live.Nodes.GetValueOrDefault("config.json")?.FileImage;
+            var liveConfigBytes=liveConfig is null?null:ReadLoadSettingsImage(liveConfig);
+            GameSettings liveSettings;
+            try {liveSettings=StateManager.PrepareLocalLoadSettings(liveConfigBytes);}
+            catch(InvalidDataException) when(candidate.ArchiveSettings!=null)
+            {
+                // A valid archive may repair invalid current configuration.
+                // There is no verified current preference in that case.
+                _logger.LogWarning("Current local configuration is invalid; restoring archived settings with reviewer disabled.");
+                liveSettings=new GameSettings();
+            }
+            var settings=candidate.ArchiveSettings??liveSettings;
+            IReadOnlyDictionary<string,TrustedLocalFileImage> incoming=candidate.Images;
+            if(candidate.ArchiveSettings is { } archive &&
+                archive.MortalIndependentReviewerEnabled!=liveSettings.MortalIndependentReviewerEnabled)
+            {
+                var archiveBytes=ReadLoadSettingsImage(candidate.Images["config.json"]);
+                var mergedBytes=StateManager.ReplaceArchivedReviewerPreference(archiveBytes,liveSettings.MortalIndependentReviewerEnabled);
+                settings=StateManager.PrepareLocalLoadSettings(mergedBytes);
+                if(settings.MortalIndependentReviewerEnabled!=liveSettings.MortalIndependentReviewerEnabled)
+                    throw new InvalidDataException("Derived reviewer preference did not survive config preparation.");
+                var derived=new Dictionary<string,TrustedLocalFileImage>(candidate.Images,
+                    OperatingSystem.IsWindows()?StringComparer.OrdinalIgnoreCase:StringComparer.Ordinal)
+                    {["config.json"]=TrustedLocalFileImage.FromBytes(mergedBytes)};
+                incoming=derived;
+            }
             _fs.ObserveLoadOperation("PlanCreationStarted");
-            var namespacePlan = _fs.CreateLoadReplacementNamespacePlan(live, candidate.Images,
+            var namespacePlan = _fs.CreateLoadReplacementNamespacePlan(live, incoming,
                 preserveConfiguration: candidate.ArchiveSettings == null);
             _fs.ObserveLoadOperation("PlanCreationCompleted");
 
@@ -433,6 +460,13 @@ public partial class SaveLoadService
             }
             throw;
         }
+    }
+
+    private static byte[] ReadLoadSettingsImage(TrustedLocalFileImage image)
+    {
+        using var output=new MemoryStream();
+        image.CopyTo(output); // checks original complete length/digest, no authority reuse
+        return output.ToArray();
     }
 
     /// <summary>

@@ -32,6 +32,56 @@ public partial class StateManager
         return candidate;
     }
 
+    // A player-local preference survives the archive's unrelated settings.
+    // Preserve all other payload bytes, BOM, key spelling and line endings.
+    internal static byte[] ReplaceArchivedReviewerPreference(byte[] archiveBytes,bool enabled)
+    {
+        using var stream=new MemoryStream(archiveBytes,writable:false);
+        using var textReader=new StreamReader(stream,Encoding.UTF8,detectEncodingFromByteOrderMarks:true);
+        var text=textReader.ReadToEnd();
+        var encoding=textReader.CurrentEncoding;
+        var preamble=encoding.GetPreamble();
+        var hasPreamble=preamble.Length>0&&archiveBytes.AsSpan().StartsWith(preamble);
+        var originalBody=encoding.GetBytes(text);
+        if(!archiveBytes.AsSpan(hasPreamble?preamble.Length:0).SequenceEqual(originalBody))
+            throw new InvalidDataException("Archived config encoding is not reversible.");
+        var utf8=Encoding.UTF8.GetBytes(text);
+        var reader=new Utf8JsonReader(utf8);
+        var name=JsonOpts.PropertyNamingPolicy?.ConvertName(nameof(GameSettings.MortalIndependentReviewerEnabled))
+            ??nameof(GameSettings.MortalIndependentReviewerEnabled);
+        var comparison=JsonOpts.PropertyNameCaseInsensitive?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal;
+        int start=-1,end=-1,closing=-1;
+        var hasProperties=false;
+        if(!reader.Read()||reader.TokenType!=JsonTokenType.StartObject)
+            throw new InvalidDataException("Archived config must be a JSON object.");
+        while(reader.Read())
+        {
+            if(reader.TokenType==JsonTokenType.PropertyName&&reader.CurrentDepth==1)
+            {
+                hasProperties=true;
+                if(!string.Equals(reader.GetString(),name,comparison))continue;
+                if(start>=0||!reader.Read()||reader.TokenType is not (JsonTokenType.True or JsonTokenType.False))
+                    throw new InvalidDataException("Archived reviewer preference is not one Boolean.");
+                start=checked((int)reader.TokenStartIndex);end=checked((int)reader.BytesConsumed);
+            }
+            else if(reader.TokenType==JsonTokenType.EndObject&&reader.CurrentDepth==0)
+                closing=checked((int)reader.TokenStartIndex);
+        }
+        if(closing<0)throw new InvalidDataException("Archived config is incomplete.");
+        var value=enabled?"true":"false";
+        if(start<0)
+        {
+            start=end=closing;
+            value=(hasProperties?",":"")+JsonSerializer.Serialize(name)+":"+value;
+        }
+        // Convert the JSON token byte offsets to source-encoding coordinates;
+        // do not reserialize the object or lose unknown properties.
+        var startChar=Encoding.UTF8.GetCharCount(utf8.AsSpan(0,start));
+        var endChar=Encoding.UTF8.GetCharCount(utf8.AsSpan(0,end));
+        var updated=text[..startChar]+value+text[endChar..];
+        return (hasPreamble?preamble:Array.Empty<byte>()).Concat(encoding.GetBytes(updated)).ToArray();
+    }
+
     private static GameSettings DecodeLocalSettings(byte[] bytes)
     {
         try

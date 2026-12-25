@@ -150,6 +150,40 @@ public sealed class PortableBrowserLoadTests : IDisposable
         if (scenario is "rollback" or "uncertain" or "service-refresh" or "menu-refresh") Assert.True(cuts > 0);
     }
 
+    [Theory]
+    [InlineData(true,false,false)]
+    [InlineData(false,true,true)]
+    [InlineData(true,true,false)]
+    public async Task IndependentMortalReviewerPreferenceSurvivesConflictingArchive(bool archived,bool current,bool utf16)
+    {
+        var files=new FileSystemManager(_root,NullLogger<FileSystemManager>.Instance);
+        var state=PortableSaveFixture.Seed(files);
+        var encoding=utf16?System.Text.Encoding.Unicode:new System.Text.UTF8Encoding(true);
+        byte[] Bytes(string value)=>encoding.GetPreamble().Concat(encoding.GetBytes(value)).ToArray();
+        string Config(bool enabled,string language)=>"{\r\n  \"language\": \""+language+"\", \"unrelated\": { \"keep\": 42 },\r\n  \"mortalIndependentReviewerEnabled\": "+(enabled?"true":"false")+"\r\n}\r\n";
+        var archiveConfig=Bytes(Config(archived,"en"));
+        File.WriteAllBytes(files.ResolvePath("config.json"),archiveConfig);
+        state.Settings.ApplyLoadedValues(StateManager.PrepareLocalLoadSettings(archiveConfig));
+        var saves=new SaveLoadService(files,state,NullLogger<SaveLoadService>.Instance);
+        Assert.True(await saves.SaveGameAsync("reviewer-archive","reviewer preference"));
+        var path=Assert.Single(Directory.GetFiles(files.ResolvePath("saves/manual_saves"),"*.zip"));
+        var exactArchive=File.ReadAllBytes(path);
+        // A separately committed current local choice, not an in-memory draft.
+        state.Settings.Language="ru";
+        state.Settings.MortalIndependentReviewerEnabled=current;
+        await state.SaveSettingsAsync();
+        var coordinator=new BrowserLocalWriteCoordinator(files,new LocalUiSessionLockService(files));
+        var session=new LocalWebUiSessionStatusService(files,coordinator);
+        var lifecycle=new BrowserLifecycleDashboardService(files,session,new ValidationService(files,NullLogger<ValidationService>.Instance));
+        var menu=new LocalWebUiMainMenuService(files,lifecycle,saves,state,coordinator);
+        var loaded=await menu.LoadSaveAsync(new BrowserLoadSaveRequest("manual:"+Path.GetFileName(path)));
+        Assert.True(loaded.Success,loaded.Error);
+        Assert.Equal(current,state.Settings.MortalIndependentReviewerEnabled);
+        Assert.Equal("en",state.Settings.Language); // unrelated archived setting still wins
+        Assert.Equal(Bytes(Config(current,"en")),File.ReadAllBytes(files.ResolvePath("config.json")));
+        Assert.Equal(exactArchive,File.ReadAllBytes(path));
+    }
+
     /// <summary>Removes only this case's owned temporary root.</summary>
     public void Dispose() { if (Directory.Exists(_root)) Directory.Delete(_root, true); }
 }

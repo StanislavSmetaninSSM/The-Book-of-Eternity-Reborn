@@ -873,3 +873,27 @@ No new cache; local committed config is fresh DATA read once per eligible
 entry, expensive packet/authority checks stay in their existing owners.
 Existing Save/Load config archive semantics retained here; explicit live
 cross-menu/reload and enabled/disabled gameplay qualification remain open.
+
+Exact 555295e1: official settings/frontend 21/21, including actual browser
+component both toggles and shared durable console/browser storage, production
+frontend build PASS (26.854 s runner, 167.84 s C# build). Actual engine 41/41
+(33 audit gates +8 pilot/production settings; 305.060 s runner, 221.18 s
+integration build). New player-enabled/no-bridge control rejected one authored
+turn without story/clock change or fake transport. All selected cases complete
+with no duplicates/skips, full owned cleanup; no live model yet.
+
+### T024d preserve choice on archive Load
+
+A valid archived configuration must not flip the current local reviewer
+preference. A real browser Save/Load inverse pair RED showed both true→false
+and false→true lost the current choice; same-value and 11 old browser cases
+passed after correcting the fixture to actual camelCase spelling. One case
+uses UTF-16LE, another UTF-8 BOM. Preserve the exact captured live setting
+from the original namespace image, revalidate via its existing source hash.
+Derive only the archived Boolean token in the incoming configuration image
+when values differ; preserve every unrelated byte/encoding, archived source
+and staging manifest unchanged. The existing replacement transaction publishes
+it with new generation, then applies the merged typed settings; no post-commit
+rewrite. Same choice uses exact original archived bytes. If current config is
+invalid but archive valid, no verified local choice exists; use default-off.
+No new cache, no saved-file size or archive-integrity relaxation.
