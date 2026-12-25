@@ -294,4 +294,97 @@ public sealed class ExactPhysicalReadContentionTests
         finally { root.Delete(true); }
     }
 
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OrdinaryCanonicalStreamRefusesOriginalNameLossDuringVerifiedHold(bool replace)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var root = Directory.CreateTempSubdirectory("boe-ordinary-stream-identity-");
+        try
+        {
+            const string relative = "game_state/world/original_stream.bin";
+            byte[] bytes = [0x41, 0x42, 0x43];
+            var fs = new FileSystemManager(root.FullName, NullLogger<FileSystemManager>.Instance);
+            fs.EnsureDirectoryStructure();
+            await fs.WriteFileAtomicBytesAsync(relative, bytes);
+            var path = fs.ResolvePath(relative);
+            var displaced = Path.Combine(root.FullName, "retained-held-original.bin");
+            await using var lease = await fs.AcquireCanonicalWriteLeaseAsync();
+            var start = new ProcessStartInfo("python3")
+            {
+                UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            foreach (var arg in new[] { "-c",
+                "import fcntl,sys; f=open(sys.argv[1],'rb'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); sys.stdin.readline()", path })
+                start.ArgumentList.Add(arg);
+            using var holder = Process.Start(start)!;
+            var holderErrors = holder.StandardError.ReadToEndAsync();
+            var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            lease.OriginalCommandSharingWait = () => { reached.TrySetResult(); return Task.CompletedTask; };
+            Task<byte[]?>? pending = null;
+            try
+            {
+                Assert.Equal("held", await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+                var busy = Assert.ThrowsAny<IOException>(() =>
+                {
+                    using var original = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                });
+                Assert.True(OrdinaryContentionWait.IsSharingFailure(busy));
+                pending = Task.Run(async () =>
+                {
+                    var opened = await fs.OpenOrdinaryReadFileAsync(lease, relative, waitForExactSharing: true);
+                    if (opened == null) return null;
+                    await using (opened)
+                    {
+                        try
+                        {
+                            using var buffer = new MemoryStream();
+                            await opened.Stream.CopyToAsync(buffer);
+                            opened.Complete();
+                            return buffer.ToArray();
+                        }
+                        catch { opened.Abandon(); throw; }
+                    }
+                });
+                await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                await Task.Delay(TimeSpan.FromSeconds(3.2));
+                Assert.False(pending.IsCompleted);
+                File.Move(path, displaced);
+                if (replace)
+                {
+                    // The held object remains named at displaced; these same
+                    // bytes inhabit a new, demonstrably unoccupied file.
+                    await File.WriteAllBytesAsync(path, bytes);
+                    Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+                }
+                else Assert.False(File.Exists(path));
+                var oldBusy = Assert.ThrowsAny<IOException>(() =>
+                {
+                    using var original = File.Open(displaced, FileMode.Open, FileAccess.Read, FileShare.Read);
+                });
+                Assert.True(OrdinaryContentionWait.IsSharingFailure(oldBusy));
+                await Assert.ThrowsAsync<InvalidDataException>(() => pending.WaitAsync(TimeSpan.FromSeconds(8)));
+                Assert.False(holder.HasExited);
+            }
+            finally
+            {
+                if (!holder.HasExited)
+                {
+                    holder.StandardInput.Close();
+                    await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                }
+                Assert.True(holder.ExitCode == 0, await holderErrors);
+                if (pending != null)
+                    await Record.ExceptionAsync(async () => { await pending.WaitAsync(TimeSpan.FromSeconds(8)); });
+            }
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(displaced));
+            if (replace) Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+            else Assert.False(File.Exists(path));
+        }
+        finally { root.Delete(true); }
+    }
+
 }
