@@ -560,3 +560,31 @@ negative before using either in a live turn. Do not replay after uncertain close
 No reviewer transport, cursor production wiring or player setting completed by
 this reconciliation. No hosted CI, raw diagnostic publication, main mutation or
 issue closure. No new cross-session cache; remaining physical fences stay fresh.
+
+#### First merged source verification (WIP)
+
+Remote merge `90998429ee3ba6951af6c8b18394b5d02b91d2eb`, exact tree
+`3b08801f081142f73a2483fdd6add74ca692fbb5`, both original parents verified by
+fetch and independent fresh shallow checkout, clean worktree. Linux client
+build initially refused one diagnostic-marker overload after the source merge;
+corrected it to preserve the original root and exact new Main marker names.
+Client build of the remote merge tree succeeded (0 errors, 22 warnings,
+90.71 seconds); Integration build and catalog discovery remain open.
+
+The preserved post-terminal repair-grace fixture passed 6/6 including actual
+read loss and all-busy bounded refusal. The latter made 197 synthetic attempts
+in 20.022 seconds: this is **not** acceptable retry pacing for physical
+contention. Next bounded block must reconcile the old fixed `snapshot-repair`
+probe with current `repair-marker`/deferred observation and the user's common
+1, 2, 4, 8, 16, 32, 60-second policy. Distinguish normal grace observation from
+an explicit busy-file refusal, and never hold a new pin or falsely infer
+absence. Keep the no-replay loss oracle; do not rerun the old 197-poll behavior.
+
+The daemon joined-return control initially RED on the nested row because the
+source-only fixture had no mock for the newly merged frozen-operation lookup;
+with that narrow hash-bound stub it exposed missing return preservation in the
+merged outer function. The fix retains the ordinary/nested return value while
+consuming the internal deferred-operation handle in its owning branch only.
+The actual source fixture consumer mode now exits 0; this alone does not
+qualify live daemon behavior. No extra snapshot capture, file read or cache
+was introduced. Independent review and category-owned execution remain open.

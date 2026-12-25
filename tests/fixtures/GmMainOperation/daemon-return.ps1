@@ -65,6 +65,7 @@ function Get-GmDaemonFileObservation {
  return [pscustomobject]@{kind='File';hash=('a'*64);bytes=[Convert]::ToBase64String($bytes);lastWriteTimeUtc=[datetime]::UtcNow}
 }
 function Get-TurnRequestKey {param($TurnRequest);return 'exact-key'}
+function New-GmPromptOperation {param($PendingPath,$ExpectedSourceHash,[switch]$LookupFrozen) Require ($LookupFrozen -and $ExpectedSourceHash -ceq ('A'*64)) 'Frozen lookup not bound to the actual request hash';return $null}
 function Test-ObservedTerminalRequestKey {param($Key);return $script:duplicate}
 function Test-TurnRequestHasPendingSnapshotContext {param($TurnRequest,$RequestPath,$ExpectedSourceHash,[ref]$SamplingMismatch);$SamplingMismatch.Value=($script:case -eq 'sampling-mismatch');return $script:valid}
 function Add-ObservedTerminalRequestKey {param($Key)}

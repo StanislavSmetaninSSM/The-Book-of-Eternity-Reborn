@@ -6230,7 +6230,11 @@ function Process-Turn {
             # The original close returned normally. Next tick authenticates the
             # pending source and can reuse only that source's frozen operation.
             $deferred.OrdinaryDeferredOperation.OrdinaryDeferredClosePending = $false
+            return
         }
+        # Preserve the consumer's established return for nested and ordinary callers.
+        # The internal deferred-operation handle never leaves this owner.
+        if($deferred -isnot [hashtable] -or !$deferred.OrdinaryDeferredOperation){return $deferred}
     } catch {
         if (!$useIdleHeartbeat) { throw }
         if (!$selectedPending -and !$admission.BodyStarted -and $_.Exception.Data['GmIdleHeartbeatDeferred'] -eq $true) { return }
