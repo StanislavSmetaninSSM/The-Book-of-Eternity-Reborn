@@ -40,7 +40,15 @@ public sealed partial class GameEngineTurnLifecycleTests
                 }
             });
         CopyDirectory(TestRepoPaths.BaseSessionRoot, files.GameSessionPath);
+        // The checked-in example predates #1515 effective storage access. Establish the
+        // actual client-owned projection before queueing the first original, never during a GM turn.
+        var map = JsonNode.Parse((await files.ReadFileAsync(MortalLocationMaterializationContract.WorldMapPath))!)!.AsObject();
+        var access = MortalStorageAccessProjection.Build(map, null);
+        Assert.True(access.IsValid, JsonSerializer.Serialize(access.Issues));
+        await files.WriteFileAtomicAsync(MortalStorageAccessProjection.StatePath, access.Root!.ToJsonString());
+        Assert.Empty(MortalStorageAccessProjection.ValidateCanonical(map, access.Root));
         var binding = await QueueBrowserInputAsync(files);
+        var diagnosticLog = new SpiritualLifecycleTestLogger();
         engine = CreateGameEngine(new QueuedConsoleInputSource([Key(ConsoleKey.Enter)]),
             settings => { InertRealmSettings(settings); settings.AutosaveIntervalTurns = 0; },
             finalizationHooks: new GameEngineSessionFinalizationHooks
@@ -65,10 +73,11 @@ public sealed partial class GameEngineTurnLifecycleTests
                         timestamp = DateTime.UtcNow.ToString("O"), status = "error", error = "Controlled correlated browser terminal error."
                     }, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
                 }
-            }, fileSystem: files);
+            }, fileSystem: files, logger: diagnosticLog);
         var failure = await Record.ExceptionAsync(() => InvokePrivateTaskAsync(engine, "ProcessPlayerTurn",
             binding.Action, null, null, null, true, binding));
         var final = InvokePrivateValue<JsonObject>(engine, "ExportHotOrdinarySubmissionDiagnostic");
+        if (terminalWaits == 0 && cuts == 0) Assert.True(false, diagnosticLog.Describe());
         if (failClosing)
         {
             Assert.NotNull(failure); Assert.Equal(1, cuts); Assert.Equal(0, terminalWaits); Assert.Null(acknowledged);

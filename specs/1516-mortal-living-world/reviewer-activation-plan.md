@@ -1217,3 +1217,21 @@ injected fault. Fixture compile failure (generic return inference) corrected
 before final execution, not counted as behavioral RED. Related targeted
 regressions and fresh actual Firefox on/off with independent role are still
 open; no hosted CI, raw diagnostics, Windows, cursor or whole-feature claim.
+
+Neighbor lifecycle regression triage: both existing fr063-hot-browser-stage-
+lifetime cases failed before their intended stage/terminal cuts on the new
+3939fd68 tree, then reproduced the identical two failures on rebuilt parent
+a5fa0281 (0/2, owned cleanup). The baseline diagnostic test logger proved
+both refusals are mortal_location_storage_access_projection_mismatch:
+the old FileSystemExample fixture has an accepted map but no client-owned
+storage_access.json. This is an existing fixture problem after #1515, not a
+new preparing-state regression. The test now builds the actual canonical
+storage projection through the same producer used by MortalLiveSeedBuilder,
+validates it, writes it before queuing the original, and retains both
+original staging/closing assertions. Diagnostic logging is retained to
+explain any future failure before the test reaches its intended cut.
+Official GREEN 2/2, 23 s tests, 37.551 s runner, build 204.23 s (0 errors,
+201 warnings), exact categories, no duplicates/skips, owned cleanup
+complete. No production or save migration change. Other neighboring
+categories were not reached by the earlier stop-on-failure runner and
+remain separate from this bounded result.
