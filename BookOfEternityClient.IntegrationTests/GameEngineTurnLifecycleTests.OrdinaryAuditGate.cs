@@ -12,6 +12,98 @@ namespace BookOfEternityClient.Tests;
 public sealed partial class GameEngineTurnLifecycleTests
 {
     [Fact]
+    public async Task OrdinaryAuditGate_BrowserOriginalWithSettledOffscreenActorsReachesReviewerAndAccepts()
+    {
+        using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
+        int gmCalls = 0, reviewerCalls = 0;
+        const string narrative = "В покоях тихо. Прошло пять минут.";
+        var runtime = await CreateMortalLivingWorldJourneyAsync(async request =>
+        {
+            gmCalls++;
+            var time = JsonNode.Parse((await _fs.ReadFileAsync(MortalLivingWorldSource.WorldTimePath))!)!.AsObject();
+            time["currentTimeInMinutes"] = time["currentTimeInMinutes"]!.GetValue<long>() + 5;
+            time["timeOfDay"] = "08:05";
+            await _fs.WriteFileAtomicAsync(MortalLivingWorldSource.WorldTimePath, time.ToJsonString());
+            await WriteMortalLivingWorldJourneyOutputAsync(request, narrative,
+                [MortalLivingWorldSource.WorldTimePath], omitNoDueProgressionReport: true);
+        }, seed: MortalLiveSeedBuilder.SeedOffscreenActorsAsync, reviewAudit: packet =>
+        {
+            reviewerCalls++;
+            return Task.FromResult<string?>(JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1, packetDigest = packet.Digest, verdict = "pass",
+                reviewedDocuments = packet.Documents.Select(doc => doc.Id), findings = Array.Empty<object>()
+            }));
+        });
+        var actorsPath = _fs.ResolvePath("game_state/npcs/npc_core.json");
+        var originalActors = File.ReadAllBytes(actorsPath);
+        var binding = await QueueBrowserInputAsync(_fs);
+        await runtime.Engine.ProcessPlayerTurn(binding.Action, browserAction: binding);
+        Assert.True(gmCalls == 1, $"GM calls={gmCalls}; {_journeyLogger.Describe()}");
+        Assert.Equal(1, reviewerCalls);
+        Assert.Equal(42, runtime.GameLoop.TurnNumber);
+        Assert.False(_fs.FileExists(PendingPlayerActionService.PendingPath));
+        Assert.Equal(originalActors, File.ReadAllBytes(actorsPath));
+        Assert.Contains(narrative, (await _fs.ReadFileAsync("stories/mortal_life_2.jsonl"))!);
+    }
+
+    [Theory]
+    [InlineData("queued")]
+    [InlineData("foreign-pending")]
+    [InlineData("repair")]
+    [InlineData("orphan-directory")]
+    public async Task OrdinaryAuditGate_BrowserPreparingReadRefusesOtherOriginals(string control)
+    {
+        using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
+        var runtime = await CreateMortalLivingWorldJourneyAsync(static _ => Task.CompletedTask);
+        var binding = await QueueBrowserInputAsync(_fs);
+        await SessionOperationContext.RunParticipatingExpectedSessionAsync(_fs, binding.Generation, async () =>
+        {
+            using var original = _fs.BeginBrowserOriginalOperation(binding);
+            if (control == "queued")
+            {
+                Assert.Throws<InvalidDataException>(_fs.RequireBrowserPreparingCanonicalState);
+                Assert.Equal(binding.Json, File.ReadAllText(_fs.ResolvePath(PendingPlayerActionService.PendingPath)));
+                return true;
+            }
+            await InvokePrivateTaskAsync(runtime.Engine, "ClaimBrowserPreparationAsync", binding);
+            _fs.RequireBrowserPreparingCanonicalState();
+            var pending = _fs.ResolvePath(PendingPlayerActionService.PendingPath);
+            var pendingBytes = File.ReadAllBytes(pending);
+            var repair = _fs.ResolvePath("game_state/control/validation_repair_ready.json");
+            var orphan = _fs.ResolvePath(LiveTurnPreparationService.PendingTurnSnapshotDirectory);
+            try
+            {
+                if (control == "foreign-pending")
+                    File.WriteAllText(pending, "{}");
+                else if (control == "repair")
+                    File.WriteAllText(repair, "{}");
+                else
+                    Directory.CreateDirectory(orphan);
+                Assert.Throws<InvalidDataException>(_fs.RequireBrowserPreparingCanonicalState);
+                if (control == "foreign-pending") Assert.Equal("{}", File.ReadAllText(pending));
+                else
+                {
+                    Assert.Equal(pendingBytes, File.ReadAllBytes(pending));
+                    if (control == "repair") Assert.Equal("{}", File.ReadAllText(repair));
+                    else Assert.True(Directory.Exists(orphan));
+                }
+            }
+            finally
+            {
+                // Restore only this test-owned injected fault before closing the original owner.
+                if (control == "foreign-pending") File.WriteAllBytes(pending, pendingBytes);
+                else if (control == "repair") File.Delete(repair);
+                else Directory.Delete(orphan);
+            }
+            _fs.RequireBrowserPreparingCanonicalState();
+            return true;
+        });
+        Assert.False(_fs.FileExists("input/turn_request.json"));
+        Assert.Equal(41, runtime.GameLoop.TurnNumber);
+    }
+
+    [Fact]
     public async Task OrdinaryAuditGate_BrowserPollDuringStagedTurnWithholdsDraftPresentation()
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));

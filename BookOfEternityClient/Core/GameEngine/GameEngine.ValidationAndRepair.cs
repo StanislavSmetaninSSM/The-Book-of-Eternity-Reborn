@@ -283,7 +283,8 @@ public partial class GameEngine
         ValidationService.CompletedLocationComparison? completedLocation = null,
         bool ordinaryPreSend = false, string? loadedCanonicalGeneration = null,
         Func<Task<bool>>? beforeSuccessfulSettlement = null,
-        Action<ProgressionScheduleService.AcceptedProgressionReadback>? onVerifiedProgressionReadback = null)
+        Action<ProgressionScheduleService.AcceptedProgressionReadback>? onVerifiedProgressionReadback = null,
+        bool browserPreSend = false)
     {
         using var stateTiming = _fs.MeasureOperation("PlayerTurn.ValidateCurrentState.Total");
         var repairAttempt = 0;
@@ -299,6 +300,7 @@ public partial class GameEngine
         while (true)
         {
             if (ordinaryPreSend) await _validator.RequireOrdinaryPreSendIdleAsync();
+            if (browserPreSend) _fs.RequireBrowserPreparingCanonicalState();
             if (loadedCanonicalGeneration is not null)
                 await _validator.RequireLoadedCanonicalIdleAsync(loadedCanonicalGeneration);
             using (_fs.MeasureOperation("PlayerTurn.ValidateCurrentState.SystemHealth"))
@@ -322,6 +324,8 @@ public partial class GameEngine
                         ? await _validator.ValidateLoadedCanonicalGameStateAsync(loadedCanonicalGeneration)
                         : ordinaryPreSend
                         ? await _validator.ValidateOrdinaryPreSendGameStateAsync()
+                        : browserPreSend
+                        ? await _validator.InspectGameStateAsync()
                         : completedLocation is not null
                         ? await _validator.ValidateCompletedLocationStateAsync(completedLocation, GameStateValidationSelection.All)
                         : source == PostAcceptedMaterializedStateValidationSource && !_fs.HasBrowserOriginalOperation
@@ -382,6 +386,9 @@ public partial class GameEngine
                     .FilterExactPublishedItemValidationIssuesAsync(_fs, issues))
                     .ToList();
             }
+            // The read-only interpretation can describe settled historical actor DATA only for this
+            // original preparing browser action. Recheck before returning any result for staging.
+            if (browserPreSend) _fs.RequireBrowserPreparingCanonicalState();
             var errors = PrioritizeValidationErrors(issues.Where(i => i.Severity == IssueSeverity.Error)).ToList();
 
             if (allowRepairLoop)

@@ -1179,3 +1179,41 @@ Neighbor retained NPC scene continuity integration 17/17 (8 s tests,
 duplicates and complete owned cleanup. Actual Firefox on/off and live
 gameplay rerun remains required; no claim about cursor or acceptance
 from these inspection-only tests.
+
+### Browser original preparing-state pre-send (component checkpoint)
+
+The fresh actual Firefox run on a5fa0281 used the shipped web host, the
+console GameEngine consumer, daemon and native FIFO relay. The real
+Settings checkbox changed false to true and settings POST returned 200.
+The player action reached the console and its exact pending original moved
+to preparing. The client displayed the player-safe rejection before any GM
+request, response or review; zero accepted turns. The diagnostic driver
+later timed out (300 s) and its failure-path stop did not qualify normal
+daemon/bridge shutdown; native host guardian reaped all 14 child processes.
+The subsequent BiDi keepalive error is not the primary turn refusal.
+
+A new actual GameEngine browser-binding component repro with the same
+offscreen actor seed and test GM/reviewer hooks reached the same rejection
+before GM: exactly two npc_existing_inventory_resend_forbidden codes for
+settled UpdateNPCs inventories. The ordinary console route already uses its
+authenticated current-state interpretation; browser preparing used the plain
+response-sensitive validation. Only the Mortal browser pre-send now uses
+the existing full read-only current-state interpretation, after authenticating
+its exact preparing original/owner and absence of active/orphan markers.
+The original and marker absence are rechecked before staging. No terminal
+validation or raw GM-response rules are relaxed and no new authority or
+cache is introduced.
+
+Official focused RED 0/1, 2 exact errors, runner 19.639 s, owned cleanup
+complete; initial GREEN 1/1, runner 76.583 s. Final focused verification 5/5
+(64 s tests, 80.677 s runner, final integration build 92.46 s, 0 errors,
+149 existing warnings), zero duplicates/skips, all test-owned roots removed.
+The positive uses actual browser-binding ProcessPlayerTurn, fixture-authored
+GM/reviewer, one GM and one review call, accepted turn42, removed pending
+action, unchanged NPC bytes and the accepted story. Four negative controls
+refuse queued phase, changed pending identity, active repair and orphan
+snapshot without clearing original evidence; the test then removes only its
+injected fault. Fixture compile failure (generic return inference) corrected
+before final execution, not counted as behavioral RED. Related targeted
+regressions and fresh actual Firefox on/off with independent role are still
+open; no hosted CI, raw diagnostics, Windows, cursor or whole-feature claim.

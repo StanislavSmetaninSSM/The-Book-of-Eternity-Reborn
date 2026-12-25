@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "mortal-browser-offscreen-preparation",
+      "responsibility": "#1516 actual browser original pre-send with settled offscreen actors, one GM response and independent-review contract acceptance; queued, foreign, repair and orphan preparing-state refusal controls.",
+      "excludes": "Real Firefox, external reviewer, physical contention, Windows and long history.",
+      "changeHints": [
+        "BookOfEternityClient/Core/GameEngine/GameEngine.TurnLifecycle.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.OrdinaryAuditGate.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_BrowserOriginalWithSettledOffscreenActorsReachesReviewerAndAccepts",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_BrowserPreparingReadRefusesOtherOriginals"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-reviewer-player-setting-ui",
       "responsibility": "#1516 explicit default-off browser settings toggle, controlled actual component handler sends enable and disable patch; production frontend typecheck/build.",
       "excludes": "Real browser pixels, native relay qualification, independent model or actual accepted gameplay.",

@@ -1712,7 +1712,8 @@ public partial class GameEngine
         using (_fs.MeasureOperation("PlayerTurn.Stage.ValidateBeforeTurn"))
             if (!await (browserAction is null
                     ? ValidateBeforeOrdinaryPlayerTurnAsync()
-                    : ValidateCurrentGameStateOrShowErrorsAsync("перед отправкой хода")))
+                    : ValidateCurrentGameStateOrShowErrorsAsync("перед отправкой хода",
+                        browserPreSend: RealmSemantics.IsMortalRealm(_stateManager.CurrentState.CurrentRealm))))
                 return null;
 
         var hotOrigin = BeginHotOrdinaryOriginal(ordinal, sessionGeneration, browserAction);

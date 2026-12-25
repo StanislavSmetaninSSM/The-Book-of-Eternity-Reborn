@@ -254,6 +254,31 @@ public partial class FileSystemManager
 
     internal bool HasBrowserOriginalOperation=>CurrentBrowserOriginalScope()!=null;
 
+    /// <summary>Authenticates the exact preparing browser original before inspecting settled canonical DATA.
+    /// A staged, processing, replaced or orphaned original cannot use this entry.</summary>
+    internal void RequireBrowserPreparingCanonicalState()
+    {
+        var scope = CurrentBrowserOriginalScope() ?? throw BrowserOriginalMainCondition.Invalid();
+        scope.ValidateOwner(MainAdmissions.Value);
+        if (scope.ExpectedState?.Phase != "preparing" || scope.Staged != null ||
+            scope.Cleanup || scope.Processing ||
+            ReadOriginalBrowserText(PendingPlayerActionService.PendingPath) != scope.ExpectedPendingJson)
+            throw BrowserOriginalMainCondition.Invalid();
+        foreach (var marker in new[]
+        {
+            "input/turn_request.json", BrowserManifestPath, PendingTurnSnapshotAuthority.AuthorityPath,
+            "game_state/control/validation_repair_request.json", "game_state/control/validation_repair_ready.json",
+            "ready/turn_complete.json", "ready/turn_error.json", LiveTurnPreparationService.PendingTurnSnapshotDirectory
+        })
+        {
+            if (PhysicalFileAuthority.ProbeNamespaceEntryFromRoot(GameSessionPath, ResolvePath(marker),
+                    "Preparing browser original absence") != PhysicalFileAuthority.NamespaceEntryKind.Missing)
+                throw BrowserOriginalMainCondition.Invalid();
+        }
+        scope.ValidateOwner(MainAdmissions.Value);
+    }
+
+
     // DATA origin identity, not a new admission. All reads keep the exact
     // original physical lease and participating owner.
     internal BrowserOriginalOperationScope? CaptureBrowserLocationComparisonOwner(CanonicalWriteLease lease,
