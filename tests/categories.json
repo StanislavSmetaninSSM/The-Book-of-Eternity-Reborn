@@ -2,6 +2,31 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-production-stop-active-pin-drain",
+      "responsibility": "#1595 one actual production FIFO scoped shutdown, retained active original pin, prolonged negotiated progress, exact original release and logical retirement or refusal on lost pin.",
+      "excludes": "No gameplay/provider, Windows, new authority, replacement stop, broad process or whole feature qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/GmRuntime/GmSessionRunCoordinator.cs",
+        "BookOfEternityClient.TestSupport/ProductionReadyWorkerLedgerScenario.StopDrain.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmReadyWaitTests.ProductionOriginalScopedStopWaitsForActivePinOrRefusesLoss"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-relay-preflight-contention",
       "responsibility": "#1595 exact actual maintained relay fixed consumer + dedicated GM helper: physically occupied target or original witness waits beyond quiet budget, exact changed target refuses without publication or terminal, current original identity retained.",
       "excludes": "Isolated local owner protocol control only, not live accepted game, native Windows or arbitrary provider/API.",

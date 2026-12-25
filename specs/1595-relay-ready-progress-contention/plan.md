@@ -844,3 +844,66 @@ after exact settled cold resume and one negotiated original stop; same
 short per-frame quiet budget, independent outer fixture-only observation
 window. Generated source syntax verified; this follow-up is UNRUN.
 No hosted CI, raw diagnostics, main merge or task closure.
+
+### Negotiated stop and the original active pin
+
+Isolated source tests reproduced the same real S3 timeout with the
+**production** negotiated scoped shutdown through its actual FIFO,
+one actually activated original remote pin, one original stop
+operation, durable owner and quiescent real worker ledger. Both
+positive75s and loss13s desired cases FAILED on old source in ~5s
+before the pin was released/lost; exact ack ok:false "The operation
+has timed out.", pin_drain_timeout Pins=1. Original pin closed
+during RED fixture cleanup, no replacement request. Official 0/2
+(37s tests, 61.926s runner, two native guardians driver1/ECHILD no
+emergency/deadline/failures). The setup-only missing namespace
+build errors were corrected before this causal execution.
+
+Production correction confined to negotiated progress-capable original
+stop after durable closure: await same original pin completion task,
+wake on actual close, keep the original peer's negotiated one-second
+progress pulse while pending. No filesystem acquisition or lease held
+during the pin wait; no new pin, command, stop pass, transition,
+publication or authority/retry. Clearly lost/unresolved original pin
+or actual terminal authority loss refuses and retains original
+uncertainty; a progress failure is distinct. Legacy unnegotiated
+protocol retains its existing five-second refusal behavior.
+The next original lifecycle lease and native stop/confirmation fences
+are unmodified.
+
+Fresh build 293.89s / 89 warnings / 0 errors. Actual positive control
+PASS: original pin retained 75.1584912s after durable Stopping;
+63 validated correlated progress frames, maximum gap2.0828537s.
+Same actual FIFO pin ClosedObserved once and same one stop ack ok,
+native scoped cleanup complete and durable Stopped with OwnedScopeEmpty,
+host exit0 and native guardian driver0/ECHILD, zero emergencies,
+failures/deadline. Negative separately reached intentional original
+connection loss after 13.0045876s,10 progress frames, max2.0095904s;
+same original reply ok:false "Original active pin drain is unresolved.",
+durable Stopping same identity, no StopEvidence, actual close-read
+and pin_drain_unresolved diagnostics. However test-owned host cleanup
+join had a short observation timeout and guardian emergency3, so
+negative overall FAIL and is not a clean fixture qualification.
+No production claim for lost-peer normal exit. A separate test-only
+explicit original scoped physical teardown after validated logical
+refusal is prepared to close precisely this disposable intentionally
+unresolved fixture; no second bridge stop or logical retirement claim,
+same durable refusal checked after cleanup. Fresh fixture build117.09s
+/70 warnings/0 errors. Official final same positive/negative and
+neighbor selection running; result not yet claimed.
+
+Final two-turn independent live follow-up uses exact settled original
+S1 turn3 archive in a fresh owner/root (never S3 uncertain owner).
+Candidate runtime exact shared app/bridge client SHA
+faf39678bfea0f0d13c0acf92e5aeb687e85f78e74746522369c70b364bdd7a1.
+Cold load matches prior story/journal/archive, no transient authority
+and controlled fixture exit143, native guardian clean. First follow-up
+startup fixture failed before any game action or bridge launch because
+menu rendered at14s beyond old12s observation. Increased only fixture
+startup menu observation to45s and reran independent fresh exact cold
+restore, no replay of a game operation. S4 on final runtime running, one
+new actual turn4 request 6fbdec11611644cca59a456ce535d6e1, distinct
+action and GM packet published once after physically held Main/canonical
+pair and target journal. Player acceptance/second turn/stop/final
+cold restore are pending; no whole lifecycle claim. No hosted CI,
+raw diagnostic upload, main merge or issue closure.

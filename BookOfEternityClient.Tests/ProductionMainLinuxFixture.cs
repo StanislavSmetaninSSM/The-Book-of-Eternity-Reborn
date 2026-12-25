@@ -17,7 +17,8 @@ internal static class ProductionMainLinuxFixture
         var daemonStopControl=mode is "production-main-daemon-stop" or "production-main-daemon-coordinated-stop";
         var reusableRelay=mode.StartsWith("production-main-relay-",StringComparison.Ordinal);
         var relayConsumerControl=mode is "production-main-relay-reusable" or "production-main-relay-consumer-error" or "production-main-relay-multiline";
-        var workerReadyStress=mode is "production-main-ready-worker-ledger-stress-overlap" or "production-main-ready-worker-ledger-stress-cancel";
+        var workerReadyStress=mode is "production-main-ready-worker-ledger-stress-overlap" or "production-main-ready-worker-ledger-stress-cancel"
+            or "production-main-stop-pin-drain-wait" or "production-main-stop-pin-drain-loss";
         var workerReadyControl=workerReadyStress||mode is "production-main-ready-worker-ledger-overlap" or "production-main-ready-worker-ledger-cancel";
         if(reusableRelay||workerReadyControl) {
             var own=Path.Combine("/tmp",(workerReadyControl?"ready-ledger-":"reusable-relay-")+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(own);

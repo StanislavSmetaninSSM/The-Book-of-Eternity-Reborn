@@ -204,6 +204,8 @@ if final_two_turn_resume:
         "'Я спрашиваю, что для Элиары означает милость к раненому.',\n            'Я прошу объяснить, в чём разница между уважением к прошлому и желанием его изменить.',\n            'Я интересуюсь, почему нельзя исцелять другого против его воли.',\n            'Я спрашиваю, что Хранительница считает терпением при исцелении.',\n            'Я благодарю Элиару и прошу пояснить, зачем человеку оставляют выбор.'":"'Я прошу Элиару объяснить, как быть рядом с тем, кто пока не просит помощи.',\n            'Я благодарю за беседу и спрашиваю, почему свидетельство о пережитом важно.'",
         "(expected_turn==4 or (resume_mode and phase_index==3))":"(resume_mode and phase_index==1)",
         "'timeoutMilliseconds':int(seconds*1000)":"'timeoutMilliseconds':int(min(seconds,12)*1000)",
+        "fresh(client,'Продолжить',offset)":"fresh(client,'Продолжить',offset,45)",
+        "if relay_mode:\n        try:relay_closed=close_relay_execution(relay_queue,6)":"if relay_mode and bridge is not None:\n        try:relay_closed=close_relay_execution(relay_queue,6)",
         "stop=rpc({'command':'shutdown','rootKey':original['rootKey'],'expectedMainIdentity':original},12)":"stop=rpc({'command':'shutdown','rootKey':original['rootKey'],'expectedMainIdentity':original,'operationId':uuid.uuid4().hex,'waitForContention':True},180)",
     }
     for old,new in replacements.items():

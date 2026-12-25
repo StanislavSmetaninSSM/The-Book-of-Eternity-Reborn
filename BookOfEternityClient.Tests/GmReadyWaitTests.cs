@@ -72,6 +72,12 @@ public sealed class GmReadyWaitTests
         ProductionMainLinuxFixture.RunAsync(mode);
 
     [Theory]
+    [InlineData("production-main-stop-pin-drain-wait")]
+    [InlineData("production-main-stop-pin-drain-loss")]
+    public Task ProductionOriginalScopedStopWaitsForActivePinOrRefusesLoss(string mode) =>
+        ProductionMainLinuxFixture.RunAsync(mode);
+
+    [Theory]
     [InlineData("terminal-main-held-ready-success")]
     [InlineData("terminal-main-held-ready-eof")]
     [InlineData("terminal-main-held-ready-premature")]

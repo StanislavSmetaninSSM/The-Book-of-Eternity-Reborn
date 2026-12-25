@@ -600,8 +600,34 @@ internal sealed partial class GmSessionRunCoordinator
         if(_terminal==null)throw GmSessionRunPersistence.Invalid(); // retained no-child uncertainty cannot claim retirement
         metadataReady?.Invoke();
         Task drain;lock(_sync)drain=_drained.Task;
-        try {await drain.WaitAsync(TimeSpan.FromSeconds(5));}
-        catch(TimeoutException failure){RecordStopFailure(failure,"pin_drain_timeout");NotifyUncertain();throw;} // no filesystem locks across pin drain
+        // Admission is already closed and the durable stop boundary committed.
+        // The same live original pin can take longer than the old legacy
+        // quiet budget; its completion event, not a retry, releases the wait.
+        // Negotiated progress renews this original peer while no filesystem
+        // lease is held. Lost pins keep their unresolved authority and cannot
+        // be treated as ordinary contention or silently retired.
+        if(onSharingWait==null)
+        {
+            try {await drain.WaitAsync(TimeSpan.FromSeconds(5));}
+            catch(TimeoutException failure){RecordStopFailure(failure,"pin_drain_timeout");NotifyUncertain();throw;}
+        }
+        else
+        {
+            while(!drain.IsCompleted)
+            {
+                if(IsUncertain||_terminal.AuthorityLost.IsCompleted)
+                {
+                    var failure=new InvalidOperationException("Original active pin drain is unresolved.");
+                    RecordStopFailure(failure,"pin_drain_unresolved");NotifyUncertain();throw failure;
+                }
+                try {await onSharingWait();}
+                catch(Exception failure){RecordStopFailure(failure,"pin_drain_progress_failure");NotifyUncertain();throw;}
+                // This wakes immediately on the original close. A quiet pulse
+                // observes the same task, never attempts another acquisition.
+                await Task.WhenAny(drain,Task.Delay(TimeSpan.FromSeconds(1)));
+            }
+            await drain;
+        }
         using(Enter(true))if(_stopLifecycle==null)_stopLifecycle=await _files.AcquireStopLifecycleLeaseAsync(onSharingWait);
     }
     private void CloseStopAdmissionUnderLock()
