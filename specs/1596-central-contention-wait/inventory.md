@@ -727,3 +727,15 @@ controls still pass. This is a bounded original-stream proof,
 not broad live game qualification or permission to reject
 unrelated player changes. Direct story/image/save/refresh/HTTP
 impact checks follow.
+
+Direct ordinary-stream impacts on the unchanged `114ecc5a` runtime:
+browser-save-list-cancellation 1, gm-ordinary-story-image-sharing-wait
+2, portable-save-filesystem-callers 5, portable-save-read-refresh 9,
+save-ordinary-story-image-append 2. Exact 19/19 PASS, five descriptors,
+no skips, duplicates or timeout, cleanup complete, runner67.6285258 s,
+run `20261225-154814-299-426-a694d0956c03482781251f5e24c897e3-categories`.
+Real HTTP cancellation, held ordinary story/image source, existing
+hardlink/read completion/refresh debt and two bounded story append/
+rollback memory controls remain accepted. No broad speedup, live GM
+or Windows qualification. Next original identity across explicitly
+leased direct materialized ordinary snapshots remains unverified.
