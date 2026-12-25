@@ -667,7 +667,8 @@ internal static partial class PhysicalFileAuthority
         string authorityName,
         bool writable = false,
         bool denyConcurrentWrites = false,
-        bool requireSingleLink = true)
+        bool requireSingleLink = true,
+        bool tagPublicationSharing = false)
     {
         EnsureDirectChild(parent, expectedPath, authorityName);
         if (!OperatingSystem.IsWindows())
@@ -701,9 +702,10 @@ internal static partial class PhysicalFileAuthority
         {
             var error = Marshal.GetLastWin32Error();
             handle.Dispose();
-            throw CreateIoException(
-                $"Could not open {authorityName} source.",
-                error);
+            var failure = CreateIoException($"Could not open {authorityName} source.", error);
+            throw tagPublicationSharing
+                ? OrdinaryContentionWait.TagNativePublicationOpenFailure(failure, error)
+                : failure;
         }
 
         try
@@ -1334,6 +1336,22 @@ internal static partial class PhysicalFileAuthority
             return true;
         }
 
+        using var handle = OpenForDeletion(parent, normalizedPath, authorityName);
+        if (handle == null) return false;
+        MarkOpenedObjectForDeletion(handle, authorityName);
+        return true;
+    }
+
+    // Separate the original native target acquisition from irreversible
+    // deletion. Existing private cleanup callers keep their old behavior.
+    internal static SafeFileHandle? OpenForDeletion(
+        StableDirectory parent, string expectedPath, string authorityName,
+        bool tagPublicationSharing = false)
+    {
+        EnsureDirectChild(parent, expectedPath, authorityName);
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("Opened-target deletion is available only on Windows.");
+        var normalizedPath = Path.GetFullPath(expectedPath);
         var handle = CreateFile(
             ToWindowsExtendedPath(normalizedPath),
             DeleteAccess | FileReadAttributes | SynchronizeAccess,
@@ -1347,23 +1365,22 @@ internal static partial class PhysicalFileAuthority
             var error = Marshal.GetLastWin32Error();
             handle.Dispose();
             if (error is ErrorFileNotFound or ErrorPathNotFound)
-                return false;
-            throw CreateIoException(
-                $"Could not open {authorityName} deletion target.",
-                error);
+                return null;
+            var failure = CreateIoException($"Could not open {authorityName} deletion target.", error);
+            throw tagPublicationSharing
+                ? OrdinaryContentionWait.TagNativePublicationOpenFailure(failure, error)
+                : failure;
         }
-
-        using (handle)
+        try
         {
-            EnsureHandleMatchesExpectedPath(
-                handle,
-                normalizedPath,
-                authorityName,
-                FileNameOpened);
-            MarkOpenedObjectForDeletion(handle, authorityName);
+            EnsureHandleMatchesExpectedPath(handle, normalizedPath, authorityName, FileNameOpened);
+            return handle;
         }
-
-        return true;
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
     }
 
     internal static bool TryDeleteTree(

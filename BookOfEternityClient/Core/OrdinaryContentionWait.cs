@@ -44,11 +44,18 @@ internal sealed class OrdinaryContentionWait
                 throw new InvalidDataException("The occupied original file identity changed while waiting.");
         }
 
-        internal void VerifyOpened(TrustedLocalFileScope scope, string path, FileStream stream)
+        internal void VerifyOpened(TrustedLocalFileScope scope, string path, FileStream stream) =>
+            VerifyOpened(scope, path, stream.SafeFileHandle);
+
+        internal void VerifyOpened(TrustedLocalFileScope scope, string path,
+            Microsoft.Win32.SafeHandles.SafeFileHandle handle, bool requireCurrentMatch = false)
         {
-            if (!occupied || occupiedIdentity == null) return;
-            RequireOriginal(TrustedLocalFileScope.ReadOpenedIdentity(stream.SafeFileHandle));
-            _ = Observe(scope, path, out _);
+            if ((!occupied || occupiedIdentity == null) && !requireCurrentMatch) return;
+            var opened = TrustedLocalFileScope.ReadOpenedIdentity(handle);
+            RequireOriginal(opened);
+            _ = Observe(scope, path, out var named);
+            if (requireCurrentMatch && (opened == null || opened != named))
+                throw new InvalidDataException("The opened original does not match the current file name.");
         }
     }
 
@@ -80,6 +87,13 @@ internal sealed class OrdinaryContentionWait
 
     internal static bool IsPublicationConstructorSharing(Exception? failure) =>
         failure is PublicationConstructorSharing;
+
+    // The actual native CreateFile call knows its Win32 error independently
+    // of the managed wrapper's generic IOException HResult. Only that call
+    // may carry this provenance forward; later disposition failures must not.
+    internal static Exception TagNativePublicationOpenFailure(Exception failure, int nativeError) =>
+        failure is IOException io && nativeError is 32 or 33
+            ? new PublicationConstructorSharing(io) : failure;
 
     /// <summary>
     /// A transaction may be attempted again only after its publisher has

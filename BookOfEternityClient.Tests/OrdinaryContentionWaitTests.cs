@@ -404,4 +404,60 @@ public sealed class OrdinaryContentionWaitTests
         finally { folder.Delete(true); }
     }
 
+
+    [Fact]
+    public async Task LegacyDeletionWaitsForHeldOriginalTargetBeforeRemovingItOnce()
+    {
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows()) return;
+        var folder = Directory.CreateTempSubdirectory("boe-legacy-delete-held-target-");
+        try
+        {
+            const string relative = "game_state/world/retained.txt";
+            var seed = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance);
+            seed.EnsureDirectoryStructure();
+            await seed.WriteFileAtomicAsync(relative, "исходные данные");
+            var target = seed.ResolvePath(relative);
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var calls = 0;
+            var fs = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance,
+                PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+                {
+                    BeforeCanonicalMutationBoundaryAsync = path =>
+                    {
+                        if (path == relative)
+                        {
+                            Interlocked.Increment(ref calls);
+                            entered.TrySetResult();
+                        }
+                        return Task.CompletedTask;
+                    }
+                });
+            await using var lease = await fs.AcquireCanonicalWriteLeaseAsync();
+            using var holder = File.Open(target, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var pending = Task.Run(() => fs.RunLegacyStorageRecoveryAsync(lease, () =>
+            {
+                Assert.False(fs.UsesTrustedLocalWriter(lease, relative));
+                Assert.Null(lease.MutationIntentRecorder);
+                fs.DeleteFile(lease, relative);
+                return Task.CompletedTask;
+            }));
+            bool completedBeforeRelease;
+            bool targetStillPresent;
+            try
+            {
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                await Task.Delay(TimeSpan.FromMilliseconds(1500));
+                completedBeforeRelease = pending.IsCompleted;
+                targetStillPresent = File.Exists(target);
+            }
+            finally { holder.Dispose(); }
+            await pending.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.False(completedBeforeRelease);
+            Assert.True(targetStillPresent);
+            Assert.False(File.Exists(target));
+            Assert.Equal(1, Volatile.Read(ref calls));
+        }
+        finally { folder.Delete(true); }
+    }
+
 }

@@ -130,3 +130,26 @@ two causal RED, complete selection/cleanup, no timeout, build 178.13 s
 89 warnings/0 errors, runner 109.4037824 s, run
 `20261225-161057-217-443-c4f9d5f4567644598767a1b13268e433-categories`.
 No production correction or native deletion contention qualification yet.
+
+A separate real held-target test with another exclusive FileStream reproduced
+premature POSIX removal (deletion already complete before the holder released);
+the two earlier unrelated-callback RED cases still repeated 21 times. Baseline
+`ca8b9489` with test only: 19 PASS/3 causal FAIL of 22, complete cleanup,
+no timeout, build 177.96 s, runner 109.3314244 s, run
+`20261225-161738-049-410-74cae560b9844b0eb70236936597e8b8-categories`.
+
+The shared canonical deletion route now uses only the actual original
+pre-effect acquisition: cooperative exclusive FileStream on Linux before
+unlink, or native Windows deletion/rename handle with sharing provenance from
+the actual Win32 error 32/33. Existing reader witness checks original named
+and opened identities; callbacks/receipt/disposition stay outside the
+constructor retry, original admission and command observer are retained,
+parent scope is released before each common backoff. Private native cleanup
+callers retain their existing nonwaiting semantics. No new cache or broad
+permission retry. Current candidate ran all 22/22 PASS, including the held
+target and both nonreplay tests; build 171.61 s, 89 warnings/0 errors; runner
+108.1287887 s, zero duplicate IDs/skips/timeout, complete cleanup, run
+`20261225-162347-169-434-f2c7e797661b4a829be4778540bfeaa0-categories`.
+The actual hold was another descriptor in the same process. Independent
+process hold, same-name replacement, impacted cleanup/storage controls and
+native Windows deletion remain separate gates. No full-issue or game claim.

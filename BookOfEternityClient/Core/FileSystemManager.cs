@@ -1453,7 +1453,7 @@ public partial class FileSystemManager
         {
             publication = DeleteFileCore(
                 relativePath,
-                capturePublication: writeLease.MutationIntentRecorder != null);
+                capturePublication: writeLease.MutationIntentRecorder != null, declaredLease: writeLease);
             if (publication == null)
             {
                 await RecordCanonicalMutationNonPublicationAsync(
@@ -2535,8 +2535,6 @@ public partial class FileSystemManager
         ex is IOException &&
         (ex.HResult & 0xFFFF) is 32 or 33;
 
-    private static bool IsTransientFileAccessException(Exception ex) =>
-        ex is IOException or UnauthorizedAccessException;
 
     /// <summary>
     /// Observes ordinary canonical file presence after the existing publication recovery and follow-up probes.
@@ -3333,7 +3331,7 @@ public partial class FileSystemManager
             .GetResult();
         var publication = DeleteFileCore(
             relativePath,
-            capturePublication: writeLease.MutationIntentRecorder != null);
+            capturePublication: writeLease.MutationIntentRecorder != null, declaredLease: writeLease);
         if (publication != null)
         {
             RecordCanonicalMutationPublicationAsync(
@@ -4506,60 +4504,8 @@ public partial class FileSystemManager
         var fullPath = ResolvePath(relativePath);
         using var mutationRegistration =
             new InProcessMutationRegistration(fullPath);
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                await InvokeBeforeCanonicalMutationBoundaryAsync(
-                    relativePath);
-                using var parentAuthority = EnsureStableCanonicalParent(
-                    relativePath,
-                    fullPath);
-                EnsureCanonicalMutationBoundary(relativePath, fullPath);
-                var entry = PhysicalFileAuthority.ProbeNamespaceEntry(
-                    parentAuthority,
-                    fullPath,
-                    "Identity-bound canonical deletion");
-                if (entry !=
-                    PhysicalFileAuthority.NamespaceEntryKind.RegularFile)
-                {
-                    throw new InvalidDataException(
-                        "Identity-bound canonical deletion target is not the expected physical regular file.");
-                }
-
-                using var targetHandle =
-                    PhysicalFileAuthority.OpenForRename(
-                        parentAuthority,
-                        fullPath,
-                        isDirectory: false,
-                        "Identity-bound canonical deletion",
-                        denyConcurrentWrites: true);
-                PhysicalFileAuthority.EnsureExactOpenedFileAuthority(
-                    targetHandle,
-                    fullPath,
-                    expectedCurrentIdentity,
-                    expectedHash,
-                    "Identity-bound canonical deletion target");
-                await InvokeAfterCanonicalMutationBoundaryValidatedAsync(
-                    relativePath);
-                PhysicalFileAuthority.EnsureExactOpenedFileAuthority(
-                    targetHandle,
-                    fullPath,
-                    expectedCurrentIdentity,
-                    expectedHash,
-                    "Identity-bound canonical deletion final authority");
-                PhysicalFileAuthority.DeleteOpenedFile(
-                    targetHandle,
-                    "Identity-bound canonical deletion target");
-                return;
-            }
-            catch (Exception ex) when (
-                IsTransientFileAccessException(ex) &&
-                attempt < TransientFileAccessRetryCount)
-            {
-                await Task.Delay(TransientFileAccessRetryDelay);
-            }
-        }
+        await DeleteCanonicalOriginalAsync(relativePath, fullPath, writeLease,
+            capturePublication: false, expectedIdentity: expectedCurrentIdentity, expectedSha256: expectedHash);
     }
 
     private async Task DeleteFileWithLockAsync(string relativePath)
@@ -4654,88 +4600,12 @@ public partial class FileSystemManager
     /// </returns>
     private CanonicalMutationPublication? DeleteFileCore(
         string relativePath,
-        bool capturePublication = false)
+        bool capturePublication = false,
+        CanonicalWriteLease? declaredLease = null)
     {
         using var validationMutation = BeginValidationMutation();
-        var fullPath = ResolvePath(relativePath);
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                InvokeBeforeCanonicalMutationBoundaryAsync(relativePath)
-                    .GetAwaiter()
-                    .GetResult();
-                using var parentAuthority = EnsureStableCanonicalParent(
-                    relativePath,
-                    fullPath);
-                EnsureCanonicalMutationBoundary(relativePath, fullPath);
-                if (!capturePublication)
-                {
-                    InvokeAfterCanonicalMutationBoundaryValidatedAsync(
-                            relativePath)
-                        .GetAwaiter()
-                        .GetResult();
-                    PhysicalFileAuthority.TryDeleteFile(
-                        parentAuthority,
-                        fullPath,
-                        "Canonical file deletion");
-                    return null;
-                }
-
-                var entry = PhysicalFileAuthority.ProbeNamespaceEntry(
-                    parentAuthority,
-                    fullPath,
-                    "Canonical file deletion receipt");
-                if (entry ==
-                    PhysicalFileAuthority.NamespaceEntryKind.Missing)
-                {
-                    InvokeAfterCanonicalMutationBoundaryValidatedAsync(
-                            relativePath)
-                        .GetAwaiter()
-                        .GetResult();
-                    return null;
-                }
-                if (entry !=
-                    PhysicalFileAuthority.NamespaceEntryKind.RegularFile)
-                {
-                    throw new InvalidDataException(
-                        "Canonical deletion receipt requires one physical regular file.");
-                }
-
-                using var targetHandle =
-                    PhysicalFileAuthority.OpenForRename(
-                        parentAuthority,
-                        fullPath,
-                        isDirectory: false,
-                        "Canonical file deletion receipt",
-                        denyConcurrentWrites: true);
-                var deletedAuthority =
-                    PhysicalFileAuthority.CaptureOpenedFileAuthority(
-                        targetHandle,
-                        fullPath,
-                        "Canonical file deletion receipt");
-                InvokeAfterCanonicalMutationBoundaryValidatedAsync(relativePath)
-                    .GetAwaiter()
-                    .GetResult();
-                PhysicalFileAuthority.EnsureExactOpenedFileAuthority(
-                    targetHandle,
-                    fullPath,
-                    deletedAuthority.Identity,
-                    deletedAuthority.Sha256,
-                    "Canonical file deletion final authority");
-                PhysicalFileAuthority.DeleteOpenedFile(
-                    targetHandle,
-                    "Canonical file deletion receipt");
-                return new CanonicalMutationPublication(
-                    CanonicalMutationOperation.Delete,
-                    deletedAuthority.Identity,
-                    deletedAuthority.Sha256);
-            }
-            catch (Exception ex) when (IsTransientFileAccessException(ex) && attempt < TransientFileAccessRetryCount)
-            {
-                Thread.Sleep(TransientFileAccessRetryDelay);
-            }
-        }
+        return DeleteCanonicalOriginalAsync(relativePath, ResolvePath(relativePath), declaredLease,
+            capturePublication).GetAwaiter().GetResult();
     }
 
     internal Task<CanonicalWriteLease> AcquireCanonicalWriteLeaseAsync(
