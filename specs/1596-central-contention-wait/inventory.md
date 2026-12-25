@@ -159,3 +159,12 @@ and actual #1516 browser session still pending. General initial-admission
 temporary refusal before sending any command remains separate: the
 selected hint may be stale before the first read. That path must yield
 after exact zero-effect/closed evidence, not suppress an unprocessed key.
+
+Follow-up exact WIP ad72cee99: fresh unit build 0 errors, 89 warnings,
+166.86 seconds. Official PlanOnly discovered 25 cases across
+gm-daemon-selected-pending-wait and gm-daemon-terminal-progress-metadata;
+official execution 25/25 PASS, zero skips/duplicates, complete owned-tree
+cleanup, 35.55 seconds runner wall. First comma-string invocation was
+rejected before workload; correct PowerShell array was used. The scripted
+reentry and adjacent negative controls execute inside this selection.
+No native Windows, native browser session, or whole #1516 acceptance claim.
