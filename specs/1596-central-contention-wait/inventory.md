@@ -609,3 +609,17 @@ archive normally. Existing no-replay and held-release controls remain
 GREEN. This is not native Windows, a committed Load cancellation change,
 a complete menu or live-game qualification, nor evidence for every
 shared wait consumer. Direct affected browser Load/Save controls follow.
+
+Read-only menu cancellation direct impact on same runtime:
+gm-main-browser-bundle, gm-save-stream-metadata-sharing-wait,
+portable-load-browser-refresh, portable-load-browser-required-generation,
+portable-save-filesystem-callers. Exact 22/22 PASS (15 integration
+including real Load/required-generation menu bundle and rollback owner
+controls, 7 unit), five descriptors, no skips/duplicate/timeout; complete
+cleanup, runner97.2973868 s, run
+`20261225-151126-092-154-84b7890c09a242dc87db623a29c4b99d-categories`.
+No repeat of a committed Load or weakening of original refresh behavior
+was introduced. Existing protected read wait and listing controls stay
+GREEN. No build or source change between targeted and impact runtime.
+Remaining ordinary read provenance, exact stream identity, broader
+physical mutation and live GM/Windows qualification remain open.
