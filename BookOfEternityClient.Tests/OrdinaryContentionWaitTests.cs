@@ -312,4 +312,49 @@ public sealed class OrdinaryContentionWaitTests
         }
         finally{folder.Delete(true);}
     }
+
+    [Theory]
+    [InlineData("before-async")]
+    [InlineData("after-async")]
+    [InlineData("after-sync")]
+    public async Task OrdinarySnapshotDoesNotReplayAnUnrelatedSharingShapedBoundaryFailure(string mode)
+    {
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows()) return;
+        var folder = Directory.CreateTempSubdirectory("boe-ordinary-snapshot-provenance-");
+        try
+        {
+            const string relative = "game_state/world/original_read.txt";
+            const string source = "исходные данные";
+            var seed = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance);
+            seed.EnsureDirectoryStructure();
+            await seed.WriteFileAtomicAsync(relative, source);
+            var unrelated = Path.Combine(folder.FullName, "unrelated.bin");
+            await File.WriteAllBytesAsync(unrelated, [1, 2, 3]);
+            using var holder = File.Open(unrelated, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var invocations = 0;
+            Task ReadUnrelated(string path)
+            {
+                if (path != relative) return Task.CompletedTask;
+                Interlocked.Increment(ref invocations);
+                using var other = File.Open(unrelated, FileMode.Open, FileAccess.Read, FileShare.Read);
+                return Task.CompletedTask;
+            }
+            var fs = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance,
+                PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+                {
+                    BeforeCanonicalReadOpenAsync = mode == "before-async" ? ReadUnrelated : null,
+                    AfterCanonicalReadInitialValidationAsync = mode.StartsWith("after-", StringComparison.Ordinal) ? ReadUnrelated : null
+                });
+            Exception error;
+            if (mode == "after-sync")
+                error = Assert.ThrowsAny<IOException>(() => fs.ReadFileSync(relative));
+            else
+                error = await Assert.ThrowsAnyAsync<IOException>(() => fs.ReadFileAsync(relative));
+            Assert.True(OrdinaryContentionWait.IsSharingFailure((IOException)error));
+            Assert.Equal(1, Volatile.Read(ref invocations));
+            Assert.Equal(source, await File.ReadAllTextAsync(seed.ResolvePath(relative)));
+        }
+        finally { folder.Delete(true); }
+    }
+
 }
