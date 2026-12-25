@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using BookOfEternityClient.Core;
+using BookOfEternityClient.Services;
+using BookOfEternityClient.Models;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -135,4 +137,77 @@ public sealed class ExactPhysicalReadContentionTests
         }
         finally { root.Delete(true); }
     }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task ActualSaveListingUsesOriginalReadAndDoesNotReplayPostOpen(bool legacy, bool postOpenFailure)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var root = Directory.CreateTempSubdirectory("boe-protected-list-wait-");
+        try
+        {
+            var seed = new FileSystemManager(root.FullName, NullLogger<FileSystemManager>.Instance);
+            var state = PortableSaveFixture.Seed(seed);
+            var producer = new SaveLoadService(seed, state, NullLogger<SaveLoadService>.Instance);
+            Assert.True(await producer.SaveGameAsync("protected-list", "exact read"));
+            var archive = Assert.Single(Directory.GetFiles(seed.ResolvePath("saves/manual_saves"), "*.zip"));
+            var relative = Path.GetRelativePath(seed.GameSessionPath, archive).Replace('\\', '/');
+            var before = await File.ReadAllBytesAsync(archive);
+            var unrelated = Path.Combine(root.FullName, "other.bin");
+            await File.WriteAllBytesAsync(unrelated, [3, 4]);
+            var opened = 0;
+            Task OnOpened()
+            {
+                Interlocked.Increment(ref opened);
+                if (postOpenFailure)
+                {
+                    using var other = File.Open(unrelated, FileMode.Open, FileAccess.Read, FileShare.Read);
+                }
+                return Task.CompletedTask;
+            }
+            var fs = new FileSystemManager(root.FullName, NullLogger<FileSystemManager>.Instance,
+                PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+                {
+                    AfterExactPhysicalReadInitialValidationAsync = path => path == archive ? OnOpened() : Task.CompletedTask,
+                    AfterCanonicalReadInitialValidationAsync = path => path == relative ? OnOpened() : Task.CompletedTask
+                });
+            var reader = new SaveLoadService(fs, state, NullLogger<SaveLoadService>.Instance);
+            using var holder = File.Open(postOpenFailure ? unrelated : archive,
+                FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            List<SaveInfo>? listed = null;
+            await using var lease = await fs.AcquireCanonicalWriteLeaseAsync();
+            var pulses = 0;
+            var validations = 0;
+            lease.OriginalCommandSharingWait = () => { Interlocked.Increment(ref pulses); return Task.CompletedTask; };
+            lease.ValidateOriginalCommandWait = () => Interlocked.Increment(ref validations);
+            async Task List()
+            {
+                Assert.Equal(!legacy, fs.UsesTrustedLocalWriter(lease, "saves/manual_saves"));
+                listed = await reader.GetAvailableSavesAsync(lease);
+            }
+            var pending = legacy ? fs.RunLegacyStorageRecoveryAsync(lease, List) : List();
+            if (!postOpenFailure)
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(3.2));
+                    Assert.False(pending.IsCompleted);
+                    Assert.Equal(0, Volatile.Read(ref opened));
+                    Assert.True(Volatile.Read(ref pulses) >= 2);
+                    Assert.True(Volatile.Read(ref validations) >= 2);
+                }
+                finally { holder.Dispose(); }
+            }
+            await pending.WaitAsync(TimeSpan.FromSeconds(25));
+            Assert.NotNull(listed);
+            Assert.Equal(1, Volatile.Read(ref opened));
+            if (postOpenFailure) Assert.Empty(listed!);
+            else Assert.Equal("protected-list", Assert.Single(listed!).Metadata?.SaveName);
+            Assert.Equal(before, await File.ReadAllBytesAsync(archive));
+        }
+        finally { root.Delete(true); }
+    }
+
 }
