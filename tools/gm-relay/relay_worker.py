@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 
 from relay_contract import RelayError, publish_response, read_bounded, read_request, request_close
+from relay_review import read_review, publish_verdict
 
 
 def output(value):
@@ -24,12 +25,26 @@ def main():
     answer.add_argument('request', type=Path)
     answer.add_argument('packet', type=Path)
     answer.add_argument('--adapter', required=True)
+    commands.add_parser('review-inspect').add_argument('request', type=Path)
+    review_answer = commands.add_parser('review-answer')
+    review_answer.add_argument('request', type=Path)
+    review_answer.add_argument('packet', type=Path)
+    review_answer.add_argument('--adapter', required=True)
     commands.add_parser('close').add_argument('queue', type=Path)
     args = parser.parse_args()
     try:
         if args.command == 'close':
             request_close(args.queue)
             output(dict(CloseRequested=True, ClosedObserved=False))
+        elif args.command in ('review-inspect','review-answer'):
+            directory = args.request.resolve()
+            review = read_review(directory.parent,directory)
+            if args.command == 'review-inspect':
+                output(dict(Request=json.loads(review.header),Packet=review.packet.decode('utf8'),
+                            Instructions=review.instructions.decode('utf8')))
+            else:
+                publish_verdict(review,read_bounded(args.packet,limit=review.verdict_bytes,label='Reviewer verdict'),adapter_id=args.adapter)
+                output(dict(Published=True,Executed=False,Accepted=False))
         else:
             directory = args.request.resolve()
             request = read_request(directory.parent, directory)

@@ -684,3 +684,47 @@ relay integration or player setting. The next block binds this channel to the
 existing maintained bridge/relay with dedicated verdict-only independent role;
 production generic worker refusal remains unchanged. Then attach selective
 history provider to that same role, separate from GM writes, and test live.
+
+#### T024c verified boundary and first actual relay role component (WIP)
+
+Exact source checkpoint `9cb3a719eb0ad76cb5be9f0d1cabfdb58c62464f`
+(tree `1132dc282a31e418803ceff7bea4ef17376d9b31`) recovered clean. Source removal
+guard and both new relay-boundary classes confirmed all three unit categories
+69/69 PASS (47 exact audit contract, 11 relay transport, 11 relay protocol),
+runner 26.542s, complete cleanup/no skips or duplicates. Integration 40/40
+PASS (33 ordinary audit gate, 7 explicit fake-channel engine fixture),
+runner 286.999s, complete cleanup/no skips or duplicates. Unit build 0 errors
+164.90s; integration build 0 errors 96.98s. New tests RED before role transport
+existed; no provider API or native role was invoked. No game menu setting yet.
+
+T024d first maintained relay component: `relay_review.py` isolates
+`review-<exchange-id>` from the original GM `request-*` queue. A typed owner
+contains native run ID, generation, session/request, turn and attempt. It
+validates detached packet SHA and packet/owner identity, publishes header last,
+uses existing stable `execution_gate`, and has one verdict publisher/one
+consumer and terminal cancellation. A partial winner cannot be completed by
+retry. `relay_worker.py` now offers only `review-inspect` and `review-answer`
+for this role; ordinary GM commands refuse it. Raw verdict never reaches
+`relay-apply-response.ps1`. Python selected 7/7 PASS, including actual
+worker CLI subprocesses; initial missing-module RED then missing role command
+RED. No native terminal/bridge dispatch in this block, no actual verdict from
+an independent model, no production cursor or menu parity. This is a
+transitional inline packet only. Reopen/compare exact detached content at each
+commit boundary: no cross-attempt cache or canonical game file read. Publish
+WIP before the actual adapter work.
+
+Next connect this role to the original bridge/relay lifecycle. Bind the role
+channel to the original OS-owned bridge/relay run and its actual endpoint;
+not a path advertised by an untrusted worker, old PID or unrelated owner.
+The bridge should issue a dedicated review operation, deliver a compact
+role marker/descriptor and detached packet through the maintained route, and
+retire exactly the original role exchange. A review worker receives a distinct
+context; the GM apply path never consumes its verdict, and generic production
+worker dispatch remains refused. Reuse the existing scope/closure gate, reject
+unavailable/non-capable CLI without sending to a GM context. Native qualification
+must include actual close after the original reply begins while its body is
+stalled: one original settlement (or explicit retained uncertainty), no
+resend, no accepted story/clock change and no GM-role interference. The
+engine's current `CancellationToken.None` is not proof of session-close
+cancellation; bind cancellation to the real role lifetime before claiming
+close coverage. No provider-specific API, and no new global retry/cache.

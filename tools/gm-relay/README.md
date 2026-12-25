@@ -246,3 +246,25 @@ categories: `gm-relay-reusable-contract`, `gm-relay-reusable-main`, and directly
 affected `gm-relay-transport`/`gm-relay-repair`. Native Windows qualification is
 tracked in [#1578](https://github.com/StanislavSmetaninSSM/The-Book-of-Eternity-Reborn/issues/1578);
 systemd S2/S3/real manager and future provider adapters remain separate.
+
+### Detached independent reviewer role (#1516, work in progress)
+
+A role-specific queue contract is under development. `review-<exchange-id>/`
+inside the original relay queue is not a `request-*` GM action. The original
+relay owner creates the exchange with a bound run/generation/turn/attempt,
+exact detached packet and instructions. A separately selected reviewer context
+can inspect the detached packet and submit one raw verdict using:
+
+```sh
+python3 /absolute/relay/relay_worker.py review-inspect /absolute/queue/review-EXCHANGE_ID
+python3 /absolute/relay/relay_worker.py review-answer /absolute/queue/review-EXCHANGE_ID /absolute/verdict.json --adapter independent-reviewer-task
+```
+
+The original role consumes the verdict once; cancellation or original queue
+closure refuses a late response. The same stable queue gate arbitrates close,
+reply and consumption. The worker cannot use GM `inspect` or `answer` on the
+review directory, and no review operation invokes `relay-apply-response.ps1`.
+These commands do not themselves launch a reviewer, grant canonical write
+access, accept a turn, or establish independent model execution. Production
+bridge dispatch, detached cursor pages and menu activation are still pending;
+do not use this as a qualified gameplay route yet.
