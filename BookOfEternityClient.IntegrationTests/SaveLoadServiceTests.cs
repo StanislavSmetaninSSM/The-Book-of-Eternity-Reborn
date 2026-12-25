@@ -72,6 +72,521 @@ public sealed class SaveLoadServiceTests : IDisposable
         _service = new SaveLoadService(_fs, stateManager, _serviceLogger);
     }
 
+    private const string DaemonArchiveStatus = "game_state/control/gm_daemon_status.json";
+    private const string ArchivedDaemonStatus = """{"status":"running","pid":123,"daemonGuardVersion":1,"terminalSettled":false}""";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaveGameAsync_OmitsDaemonStatusWithoutTouchingLiveStatus(bool autosave)
+    {
+        await _fs.WriteFileAtomicAsync(DaemonArchiveStatus, ArchivedDaemonStatus);
+        if (autosave)
+            Assert.True(await _service.AutosaveAsync(1));
+        else
+            Assert.True(await _service.SaveGameAsync("daemon-status", "runtime-only status"));
+        var directory = autosave ? "saves/autosaves" : "saves/manual_saves";
+        var save = Assert.Single(await _service.GetAvailableSavesAsync(directory));
+        using var archive = ZipFile.OpenRead(save.FileName);
+        Assert.Null(archive.GetEntry(DaemonArchiveStatus));
+        await using var manifestStream = archive.GetEntry("save_manifest.json")!.Open();
+        using var manifest = await JsonDocument.ParseAsync(manifestStream);
+        Assert.DoesNotContain(manifest.RootElement.GetProperty("entries").EnumerateArray(),
+            row => row.GetProperty("path").GetString() == DaemonArchiveStatus);
+        Assert.Equal(ArchivedDaemonStatus, await _fs.ReadFileAsync(DaemonArchiveStatus));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LoadGameAsync_VerifiesButNeverInstallsLegacyDaemonStatus(bool corrupt)
+    {
+        const string durable = "game_state/world/test_fixture_state.json";
+        var originalDurable = await _fs.ReadFileAsync(durable);
+        Assert.True(await _service.SaveGameAsync("legacy-daemon-status", "legacy fixture base"));
+        var source = Assert.Single(await _service.GetAvailableSavesAsync("saves/manual_saves")).FileName;
+        using (var archive = ZipFile.Open(source, ZipArchiveMode.Update))
+        {
+            var entry = archive.GetEntry("save_manifest.json")!;
+            JsonNode manifest;
+            await using (var stream = entry.Open())
+                manifest = (await JsonNode.ParseAsync(stream))!;
+            entry.Delete();
+            var bytes = Encoding.UTF8.GetBytes(ArchivedDaemonStatus);
+            manifest["entries"]!.AsArray().Add(new JsonObject
+            {
+                ["path"] = DaemonArchiveStatus,
+                ["length"] = bytes.LongLength,
+                ["sha256"] = Convert.ToHexString(SHA256.HashData(bytes))
+            });
+            await WriteArchiveEntryAsync(archive, "save_manifest.json", manifest.ToJsonString());
+            await WriteArchiveEntryAsync(archive, DaemonArchiveStatus, corrupt
+                ? ArchivedDaemonStatus.Replace("123", "124", StringComparison.Ordinal)
+                : ArchivedDaemonStatus);
+        }
+        byte[] sourceHash;
+        await using (var stream = File.OpenRead(source))
+            sourceHash = await SHA256.HashDataAsync(stream);
+        const string newer = """{"state":"live after the save"}""";
+        await _fs.WriteFileAtomicAsync(durable, newer);
+        var listed = await _service.GetAvailableSavesAsync("saves/manual_saves");
+        Assert.Single(listed); // Listing must not rehash the archive payload.
+        Assert.Equal(!corrupt, await _service.LoadGameAsync(source));
+        Assert.False(_fs.FileExists(DaemonArchiveStatus));
+        Assert.Equal(corrupt ? newer : originalDurable, await _fs.ReadFileAsync(durable));
+        await using (var stream = File.OpenRead(source))
+            Assert.Equal(sourceHash, await SHA256.HashDataAsync(stream));
+    }
+
+    // The signed payload belongs to the live pending operation, not a save.
+    // Opaque fixture bytes suffice for the archive path classifier; the real
+    // signed sidecar was independently witnessed in an actual autosave.
+    private const string ArchivedPendingAuthority = """{"formatVersion":4,"payloadJsonBase64":"dGVzdC10dXJuLWF1dGhvcml0eQ=="}""";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaveGameAsync_OmitsPendingAuthorityWithoutTouchingLiveSidecar(bool autosave)
+    {
+        const string path = PendingTurnSnapshotAuthority.AuthorityPath;
+        await _fs.WriteFileAtomicAsync(path, ArchivedPendingAuthority);
+        if (autosave)
+            Assert.True(await _service.AutosaveAsync(1));
+        else
+            Assert.True(await _service.SaveGameAsync("pending-authority", "runtime sidecar"));
+        var directory = autosave ? "saves/autosaves" : "saves/manual_saves";
+        var save = Assert.Single(await _service.GetAvailableSavesAsync(directory));
+        using var archive = ZipFile.OpenRead(save.FileName);
+        Assert.Null(archive.GetEntry(path));
+        await using var manifestStream = archive.GetEntry("save_manifest.json")!.Open();
+        using var manifest = await JsonDocument.ParseAsync(manifestStream);
+        Assert.DoesNotContain(manifest.RootElement.GetProperty("entries").EnumerateArray(),
+            row => row.GetProperty("path").GetString() == path);
+        Assert.Equal(ArchivedPendingAuthority, await _fs.ReadFileAsync(path));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LoadGameAsync_VerifiesButNeverInstallsManifestedPendingAuthority(bool corrupt)
+    {
+        const string path = PendingTurnSnapshotAuthority.AuthorityPath;
+        const string durable = "game_state/world/test_fixture_state.json";
+        var originalDurable = await _fs.ReadFileAsync(durable);
+        Assert.True(await _service.SaveGameAsync("manifested-pending-authority", "actual older runtime member shape"));
+        var source = Assert.Single(await _service.GetAvailableSavesAsync("saves/manual_saves")).FileName;
+        using (var archive = ZipFile.Open(source, ZipArchiveMode.Update))
+        {
+            var entry = archive.GetEntry("save_manifest.json")!;
+            JsonNode manifest;
+            await using (var stream = entry.Open())
+                manifest = (await JsonNode.ParseAsync(stream))!;
+            entry.Delete();
+            var bytes = Encoding.UTF8.GetBytes(ArchivedPendingAuthority);
+            manifest["entries"]!.AsArray().Add(new JsonObject
+            {
+                ["path"] = path,
+                ["length"] = bytes.LongLength,
+                ["sha256"] = Convert.ToHexString(SHA256.HashData(bytes))
+            });
+            await WriteArchiveEntryAsync(archive, "save_manifest.json", manifest.ToJsonString());
+            await WriteArchiveEntryAsync(archive, path, corrupt
+                ? ArchivedPendingAuthority.Replace("dGVz", "eGVz", StringComparison.Ordinal)
+                : ArchivedPendingAuthority);
+        }
+        byte[] sourceHash;
+        await using (var stream = File.OpenRead(source))
+            sourceHash = await SHA256.HashDataAsync(stream);
+        const string newer = """{"state":"live after the save"}""";
+        await _fs.WriteFileAtomicAsync(durable, newer);
+        Assert.Single(await _service.GetAvailableSavesAsync("saves/manual_saves"));
+        Assert.Equal(!corrupt, await _service.LoadGameAsync(source));
+        Assert.False(_fs.FileExists(path));
+        Assert.Equal(corrupt ? newer : originalDurable, await _fs.ReadFileAsync(durable));
+        await using (var stream = File.OpenRead(source))
+            Assert.Equal(sourceHash, await SHA256.HashDataAsync(stream));
+    }
+
+    [Fact]
+    public async Task SaveGameAsync_DoesNotWaitForOccupiedExcludedPendingAuthority()
+    {
+        const string path = PendingTurnSnapshotAuthority.AuthorityPath;
+        await _fs.WriteFileAtomicAsync(path, ArchivedPendingAuthority);
+        var target = _fs.ResolvePath(path);
+        Task<bool> save;
+        bool completedDuringHold;
+        using (var holder = new FileStream(target, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var busy = Assert.ThrowsAny<IOException>(() =>
+            {
+                using var probe = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read);
+            });
+            Assert.True(FileSystemManager.IsSupportedConstructorSharingFailure(busy));
+            // Save is the actual method. Release the fixture on timeout and
+            // settle that same invocation; never create another save.
+            save = _service.SaveGameAsync("occupied-pending-authority", "excluded runtime sidecar");
+            completedDuringHold = await Task.WhenAny(save, Task.Delay(TimeSpan.FromSeconds(20))) == save;
+        }
+        Assert.True(await save.WaitAsync(TimeSpan.FromSeconds(90)));
+        var archivePath = Assert.Single(await _service.GetAvailableSavesAsync("saves/manual_saves")).FileName;
+        using var archive = ZipFile.OpenRead(archivePath);
+        Assert.True(completedDuringHold, "Save unnecessarily waited on the occupied runtime-only authority sidecar.");
+        Assert.Null(archive.GetEntry(path));
+        Assert.Equal(ArchivedPendingAuthority, await _fs.ReadFileAsync(path));
+    }
+
+    [Fact]
+    public async Task PendingTurnReader_LargeUnselectedRollbackUsesBoundedMemoryAndChecksFreshBytes()
+    {
+        const string lore = "lore/authority-mechanics.bin";
+        const string soul = "game_state/meta/soul_state.json";
+        const long length = 64L * 1024 * 1024 + 1;
+        await _fs.WriteFileAtomicAsync(soul,
+            """{"currentRealm":"Chaos Sea","soulName":"Проверочная душа","currentIncarnation":0}""");
+        await using (var file = File.Create(_fs.ResolvePath(lore)))
+        {
+            file.Position = length - 1;
+            file.WriteByte(151);
+        }
+        const string encoded = "lore/authority-encoded.bin";
+        const string blank = "lore/authority-blank.bin";
+        const string late = "lore/authority-late.bin";
+        var utf32 = new UTF32Encoding(bigEndian: false, byteOrderMark: true);
+        await File.WriteAllBytesAsync(_fs.ResolvePath(encoded),
+            utf32.GetPreamble().Concat(utf32.GetBytes("Элиара")).ToArray());
+        await File.WriteAllBytesAsync(_fs.ResolvePath(blank),
+            utf32.GetPreamble().Concat(utf32.GetBytes(" \t\u2003\r\n")).ToArray());
+        await File.WriteAllBytesAsync(_fs.ResolvePath(late), Encoding.UTF8.GetBytes(new string(' ', 4500) + "x"));
+        const string story = "stories/mortal_life_1.jsonl";
+        const string bomOnlyStory = "stories/mortal_life_2.jsonl";
+        var storyText = "{\"turn\":1,\"narrative\":\"" + new string('я', 8191) + "🐦\"}\r\n{\"turn\":2}";
+        await File.WriteAllBytesAsync(_fs.ResolvePath(story), utf32.GetPreamble().Concat(utf32.GetBytes(storyText)).ToArray());
+        await File.WriteAllBytesAsync(_fs.ResolvePath(bomOnlyStory), Encoding.UTF8.GetPreamble());
+        var engine = ProductionLoadGameEngine.Create(_fs, new GameSettings { GmBridgeEnabled = false });
+        var request = new BookOfEternityClient.Models.TurnRequest
+        {
+            SessionId = Guid.NewGuid().ToString("N"), TurnNumber = 2, PlayerAction = "Осматриваю берег.",
+            ProgressionControl = new() { CurrentRealm = "Chaos Sea" }
+        };
+        var backup = await engine.CaptureOriginalRollbackAsync("mechanics-scale");
+        var physical = _fs.ResolvePath(backup.BackupFiles[lore]);
+        Assert.Equal(length, new FileInfo(physical).Length);
+        var originals = await engine.CaptureOriginalValidationSnapshotAsync(request, backup, "обработки хода");
+        var expected = File.ReadAllBytes(_fs.ResolvePath(originals[soul]));
+        var storyManifest = JsonSerializer.Deserialize<LiveTurnPendingSnapshotManifest>(
+            (await _fs.ReadFileAsync(LiveTurnPreparationService.PendingTurnSnapshotManifestPath))!,
+            LiveTurnPreparationService.ManifestJsonOptions)!;
+        var continuity = storyManifest.ClientOwnedValidationHashes;
+        Assert.Equal(PendingTurnSnapshotAuthority.ComputeSha256(storyText), continuity[story]);
+        Assert.Equal(PendingTurnSnapshotAuthority.ComputeSha256(string.Empty), continuity[bomOnlyStory]);
+        Assert.DoesNotContain("stories/mortal_life_3.jsonl", continuity.Keys);
+        await _fs.WriteFileAtomicAsync("input/turn_request.json",
+            JsonSerializer.Serialize(request, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
+
+        // Use a genuine exact-hash manifest through the same predicate as RealmSegregation.
+        var manifestType = typeof(ValidationService).GetNestedType("ValidationPendingTurnSnapshotManifest",
+            System.Reflection.BindingFlags.NonPublic)!;
+        var manifest = JsonSerializer.Deserialize(
+            (await _fs.ReadFileAsync(LiveTurnPreparationService.PendingTurnSnapshotManifestPath))!,
+            manifestType, LiveTurnPreparationService.ManifestJsonOptions)!;
+        var validator = new ValidationService(_fs, NullLogger<ValidationService>.Instance);
+        var comparison = typeof(ValidationService).GetMethod("DescribeTrackedFileChangeAgainstManifestAsync",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        async Task<string> Describe(string path)
+        {
+            var compared = (Task)comparison.Invoke(validator, [manifest, path])!;
+            await compared;
+            return compared.GetType().GetProperty("Result")!.GetValue(compared)!.ToString()!;
+        }
+        var comparisonStart = GC.GetTotalAllocatedBytes(precise: true);
+        Assert.Equal("Unchanged", await Describe(lore));
+        var comparisonAllocated = GC.GetTotalAllocatedBytes(precise: true) - comparisonStart;
+        Assert.True(comparisonAllocated < length,
+            $"Equality comparison allocated {comparisonAllocated:N0} bytes for a {length:N0}-byte lore member.");
+        Assert.Equal("Unchanged", await Describe(encoded));
+        Assert.Equal("Unchanged", await Describe(late));
+        Assert.Equal("MissingValidatedBaseline", await Describe(blank));
+        await File.WriteAllBytesAsync(_fs.ResolvePath(encoded), Encoding.UTF8.GetBytes("Элиара"));
+        Assert.Equal("Unchanged", await Describe(encoded)); // Different valid encodings, same text.
+        await File.WriteAllBytesAsync(_fs.ResolvePath(encoded), Encoding.UTF8.GetBytes("Зерно"));
+        Assert.Equal("Changed", await Describe(encoded));
+        File.Delete(_fs.ResolvePath(encoded));
+        Assert.Equal("Changed", await Describe(encoded));
+        using (var file = File.OpenWrite(_fs.ResolvePath(originals[encoded])))
+        {
+            file.Position = file.Length - 1;
+            file.WriteByte(1);
+        }
+        Assert.Equal("MissingValidatedBaseline", await Describe(encoded));
+        File.Delete(_fs.ResolvePath(originals[encoded]));
+        Assert.Equal("MissingValidatedBaseline", await Describe(encoded));
+        var restoredEncoding = utf32.GetPreamble().Concat(utf32.GetBytes("Элиара")).ToArray();
+        await File.WriteAllBytesAsync(_fs.ResolvePath(encoded), restoredEncoding);
+        await File.WriteAllBytesAsync(_fs.ResolvePath(originals[encoded]), restoredEncoding);
+        var authorityPath = _fs.ResolvePath(PendingTurnSnapshotAuthority.AuthorityPath);
+        var authorityBytes = await File.ReadAllBytesAsync(authorityPath);
+        File.Delete(authorityPath);
+        Assert.Equal("MissingValidatedBaseline", await Describe(encoded));
+        await File.WriteAllBytesAsync(authorityPath, authorityBytes);
+
+        using (var main = _fs.BeginMainAdmission())
+        {
+            await main.AcquireAsync();
+            await using (var generationLease = await _fs.AcquireCanonicalWriteLeaseAsync())
+                _fs.GetOrCreateSessionGeneration(generationLease);
+            var scopeRunner = typeof(ValidationService).GetMethod("RunPendingSnapshotValidationAsync",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var lookup = typeof(ValidationService).GetMethod("CurrentPendingSnapshotLookup",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            Task<List<ValidationIssue>> RunWithLookup(Action? mutation = null)
+            {
+                Func<Task<List<ValidationIssue>>> consume = () =>
+                {
+                    var result = lookup.Invoke(validator, [null])!;
+                    Assert.Equal("Usable", result.GetType().GetProperty("Status")!.GetValue(result)!.ToString());
+                    mutation?.Invoke();
+                    return Task.FromResult(new List<ValidationIssue>());
+                };
+                return (Task<List<ValidationIssue>>)scopeRunner.Invoke(validator, [consume])!;
+            }
+            var scopeStart = GC.GetTotalAllocatedBytes(precise: true);
+            Assert.Empty(await RunWithLookup());
+            var scopeAllocated = GC.GetTotalAllocatedBytes(precise: true) - scopeStart;
+            Assert.True(scopeAllocated < length,
+                $"Reserved physical evidence allocated {scopeAllocated:N0} bytes for a {length:N0}-byte rollback.");
+            var scopeDrift = await Assert.ThrowsAsync<InvalidDataException>(() => RunWithLookup(() =>
+            {
+                using var file = File.OpenWrite(physical);
+                file.Position = length - 1;
+                file.WriteByte(153);
+            }));
+            Assert.Contains("Pending snapshot dependencies changed", scopeDrift.Message);
+            using (var restore = File.OpenWrite(physical))
+            {
+                restore.Position = length - 1;
+                restore.WriteByte(151);
+            }
+        }
+
+        await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
+        _fs.GetOrCreateSessionGeneration(lease);
+        using var owner = _fs.BeginSourceDataOperationIfNeeded();
+        Assert.NotNull(owner);
+        var allocationStart = GC.GetTotalAllocatedBytes(precise: true);
+        var valid = PendingTurnSnapshotReader.ReadCurrent(_fs, lease, [soul]);
+        var allocated = GC.GetTotalAllocatedBytes(precise: true) - allocationStart;
+        Assert.True(valid.Success, string.Join("; ", valid.Issues.Select(x => x.Code + ": " + x.Message)));
+        Assert.Equal(new[] { soul }, valid.Snapshot!.CoveredLogicalPaths);
+        Assert.Equal(expected, valid.Snapshot.ReadRequiredBytes(soul));
+        Assert.True(allocated < length, $"Allocated {allocated:N0} bytes for an unselected {length:N0}-byte rollback.");
+
+        allocationStart = GC.GetTotalAllocatedBytes(precise: true);
+        var observed = PendingTurnSnapshotReader.ReadObservedNaturalCurrent(_fs, lease, [soul]);
+        Assert.True(observed.Success, string.Join("; ", observed.Issues.Select(x => x.Code + ": " + x.Message)));
+        var observedSnapshot = observed.Snapshot!;
+        var evidence = observed.Evidence!;
+        evidence.RequireCurrent(_fs, lease, observedSnapshot);
+        var observedAllocated = GC.GetTotalAllocatedBytes(precise: true) - allocationStart;
+        Assert.True(observedAllocated < length,
+            $"Natural evidence allocated {observedAllocated:N0} bytes for an unselected {length:N0}-byte rollback.");
+        Assert.Equal(expected, observedSnapshot.ReadRequiredBytes(soul));
+        var row = Assert.Single(evidence.ExportDiagnosticData()["operations"]!.AsArray(),
+            operation => operation!["logicalPath"]?.GetValue<string>() == lore);
+        Assert.True(row!["digestOnly"]!.GetValue<bool>());
+        Assert.Null(row["bytesBase64"]);
+        Assert.Equal(backup.BackupHashes[lore], row["rawHash"]!.GetValue<string>(), ignoreCase: true);
+
+        using (var file = File.OpenWrite(physical))
+        {
+            file.Position = length - 1;
+            file.WriteByte(152);
+        }
+        Assert.Equal(length, new FileInfo(physical).Length);
+        var drift = Assert.Throws<InvalidDataException>(() => evidence.RequireCurrent(_fs, lease, observedSnapshot));
+        Assert.Contains("pending_turn_snapshot_reader_source_changed", drift.Message);
+        Assert.Contains(PendingTurnSnapshotReader.ReadCurrent(_fs, lease, [soul]).Issues,
+            issue => issue.Code == "pending_turn_snapshot_reader_authority_invalid");
+        File.Delete(physical);
+        var absence = Assert.Throws<InvalidDataException>(() => evidence.RequireCurrent(_fs, lease, observedSnapshot));
+        Assert.Contains("pending_turn_snapshot_reader_source_changed", absence.Message);
+        Assert.Contains(PendingTurnSnapshotReader.ReadCurrent(_fs, lease, [soul]).Issues,
+            issue => issue.Code == "pending_turn_snapshot_reader_authority_invalid");
+        await owner.CompleteAsync();
+    }
+
+    [Fact]
+    public async Task AutosaveAsync_LargeAcceptedTurnExcludesOnlyCurrentRollbackCopies()
+    {
+        const string lore = "lore/scale.bin";
+        const string unrelated = "lore/scale.bin.rollback.unenrolled";
+        const string autosaves = "saves/autosaves";
+        const long length = 64L * 1024 * 1024 + 1;
+        var settings = new GameSettings { GmBridgeEnabled = false };
+        string generation;
+        await using (var lease = await _fs.AcquireCanonicalWriteLeaseAsync())
+            generation = _fs.GetOrCreateSessionGeneration(lease);
+        await using (var file = File.Create(_fs.ResolvePath(lore)))
+        {
+            file.Position = length - 1;
+            file.WriteByte(147);
+        }
+        await _fs.WriteFileAtomicAsync(unrelated, "Не копия отката.");
+        var loreHash = await HashAsync(File.OpenRead(_fs.ResolvePath(lore)));
+        var unrelatedHash = await HashAsync(File.OpenRead(_fs.ResolvePath(unrelated)));
+        var engine = ProductionLoadGameEngine.Create(_fs, settings);
+        var backup = await engine.CaptureOriginalRollbackAsync("autosave-scale");
+        var backupPaths = backup.BackupFiles.Values.ToArray();
+        Assert.DoesNotContain(unrelated, backupPaths);
+        var stale = await _service.CreateAutosaveAsync(40,
+            new TurnAutosaveRollbackScope("stale-generation", backupPaths));
+        Assert.Equal(SaveCreationDisposition.NotCreated, stale.Disposition);
+        Assert.IsType<SessionReplacedException>(stale.Failure);
+        Assert.True(stale.ContinuationBlocked);
+        Assert.Empty(await _service.GetAvailableSavesAsync(autosaves));
+        var saveDirectory = _fs.ResolvePath(autosaves);
+        if (Directory.Exists(saveDirectory)) Assert.Empty(Directory.GetFiles(saveDirectory, "*.zip"));
+
+        var result = await _service.CreateAutosaveAsync(41,
+            new TurnAutosaveRollbackScope(generation, backupPaths));
+        Assert.Equal(SaveCreationDisposition.Committed, result.Disposition);
+        Assert.Null(result.Failure);
+        Assert.False(result.NeedsFollowUp);
+        Assert.All(backupPaths, path => Assert.True(_fs.FileExists(path)));
+        Assert.Equal(loreHash, await HashAsync(File.OpenRead(_fs.ResolvePath(backup.BackupFiles[lore]))));
+
+        var listed = Assert.Single(await _service.GetAvailableSavesAsync(autosaves));
+        Assert.Equal(_fs.ResolvePath(result.DestinationRelativePath!), listed.FileName);
+        using (var zip = ZipFile.OpenRead(listed.FileName))
+        {
+            await using var stream = zip.GetEntry("save_manifest.json")!.Open();
+            using var manifest = await JsonDocument.ParseAsync(stream);
+            var rows = manifest.RootElement.GetProperty("entries").EnumerateArray().ToArray();
+            var excluded = backupPaths.ToHashSet(StringComparer.Ordinal);
+            Assert.DoesNotContain(zip.Entries, entry => excluded.Contains(entry.FullName));
+            Assert.DoesNotContain(rows, row => excluded.Contains(row.GetProperty("path").GetString()!));
+            foreach (var (path, hash) in new[] { (lore, loreHash), (unrelated, unrelatedHash) })
+            {
+                var member = Assert.Single(zip.Entries, entry => entry.FullName == path);
+                var row = Assert.Single(rows, entry => entry.GetProperty("path").GetString() == path);
+                Assert.Equal(member.Length, row.GetProperty("length").GetInt64());
+                Assert.Equal(hash, row.GetProperty("sha256").GetString(), ignoreCase: true);
+                Assert.Equal(hash, await HashAsync(member.Open()));
+                if (path == lore) Assert.Equal(length, member.Length);
+            }
+        }
+
+        foreach (var path in backupPaths) _fs.DeleteFile(path);
+        var freshFiles = new FileSystemManager(_rootPath, NullLogger<FileSystemManager>.Instance);
+        var freshState = new StateManager(freshFiles, settings, NullLogger<StateManager>.Instance);
+        var fresh = new SaveLoadService(freshFiles, freshState, _serviceLogger);
+        var loaded = await fresh.LoadGameWithOutcomeAsync(listed.FileName);
+        Assert.Equal(LoadReplacementDisposition.Committed, loaded.Disposition);
+        Assert.Null(loaded.Failure);
+        Assert.Equal(loreHash, await HashAsync(File.OpenRead(freshFiles.ResolvePath(lore))));
+        Assert.Equal(unrelatedHash, await HashAsync(File.OpenRead(freshFiles.ResolvePath(unrelated))));
+        Assert.All(backupPaths, path => Assert.False(freshFiles.FileExists(path)));
+
+        static async Task<string> HashAsync(Stream stream)
+        {
+            await using (stream) return Convert.ToHexString(await SHA256.HashDataAsync(stream));
+        }
+    }
+
+    [Fact]
+    public async Task SaveGameAsync_StreamsLargeOrdinaryPayloadAndRecordsItsExactManifest()
+    {
+        const string relative = "lore/large-world.bin";
+        const long expectedLength = (72L * 1024 * 1024) + 1;
+        var path = _fs.ResolvePath(relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using (var stream = File.Create(path))
+        {
+            stream.SetLength(expectedLength - 1);
+            stream.Seek(0, SeekOrigin.End);
+            stream.WriteByte(0x71);
+        }
+        string expectedDigest;
+        using (var stream = File.OpenRead(path))
+            expectedDigest = Convert.ToHexString(await SHA256.HashDataAsync(stream));
+
+        // This category executes one isolated test. Start after source preparation
+        // so a whole-member allocation in the ordinary producer fails causally.
+        var before = GC.GetTotalAllocatedBytes(precise: true);
+        Assert.True(await _service.SaveGameAsync("large_world", "bounded producer test"));
+        var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+        Assert.True(allocated < expectedLength,
+            $"Ordinary save allocated {allocated} bytes for a {expectedLength}-byte streamed payload.");
+
+        using var archive = ZipFile.OpenRead(
+            Directory.GetFiles(_fs.ResolvePath("saves/manual_saves"), "*.zip").Single());
+        var entry = Assert.Single(archive.Entries, item => item.FullName == relative);
+        Assert.Equal(expectedLength, entry.Length);
+        await using (var source = entry.Open())
+            Assert.Equal(expectedDigest, Convert.ToHexString(await SHA256.HashDataAsync(source)));
+        var manifestEntry = Assert.Single(archive.Entries, item => item.FullName == "save_manifest.json");
+        await using var manifestStream = manifestEntry.Open();
+        using var manifest = await JsonDocument.ParseAsync(manifestStream);
+        var claim = Assert.Single(manifest.RootElement.GetProperty("entries").EnumerateArray(),
+            item => item.GetProperty("path").GetString() == relative);
+        Assert.Equal(expectedLength, claim.GetProperty("length").GetInt64());
+        Assert.Equal(expectedDigest, claim.GetProperty("sha256").GetString());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SaveGameAsync_TransientOrdinaryMemberSharingPreservesSaveOutcome(bool releaseOnRetry)
+    {
+        const string relative = "lore/temporarily-locked.bin";
+        var path = _fs.ResolvePath(relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var content = Encoding.UTF8.GetBytes("Точные байты после временной блокировки.");
+        await File.WriteAllBytesAsync(path, content);
+        FileStream? blocker = null;
+        var opens = 0;
+        var raceFs = new FileSystemManager(
+            _rootPath, NullLogger<FileSystemManager>.Instance,
+            PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+            {
+                BeforeCanonicalReadOpenAsync = current =>
+                {
+                    if (string.Equals(current, relative, StringComparison.Ordinal))
+                    {
+                        if (++opens == 1)
+                            blocker = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+                        else if (opens == 2 && releaseOnRetry)
+                            blocker!.Dispose();
+                    }
+                    return Task.CompletedTask;
+                }
+            });
+        var save = new SaveLoadService(raceFs,
+            new StateManager(raceFs, new GameSettings(), NullLogger<StateManager>.Instance),
+            _serviceLogger);
+        try
+        {
+            var saved = await save.SaveGameAsync("transient_member_share", "open retry");
+            Assert.True(opens > 1);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(raceFs.RuntimeRootPath, "save-staging")));
+            var saveRoot = _fs.ResolvePath("saves/manual_saves");
+            var archives = Directory.Exists(saveRoot) ? Directory.GetFiles(saveRoot, "*.zip") : [];
+            Assert.Equal(releaseOnRetry, saved);
+            if (!releaseOnRetry)
+            {
+                Assert.Empty(archives);
+                return;
+            }
+            Assert.Equal(2, opens);
+            var zip = Assert.Single(archives);
+            using var archive = ZipFile.OpenRead(zip);
+            var entry = Assert.Single(archive.Entries, member => member.FullName == relative);
+            await using var stream = entry.Open();
+            Assert.Equal(Convert.ToHexString(SHA256.HashData(content)),
+                Convert.ToHexString(await SHA256.HashDataAsync(stream)));
+        }
+        finally { blocker?.Dispose(); }
+    }
+
     [Fact]
     public async Task SaveAndLoad_ConsolePreparationArtifactsRemainEphemeral()
     {
@@ -704,6 +1219,103 @@ public sealed class SaveLoadServiceTests : IDisposable
         Assert.Equal("temporarily_locked_metadata", save.Metadata?.SaveName);
     }
 
+    [Theory]
+    [InlineData(2L * 1024 * 1024, false)]
+    [InlineData(64L * 1024 * 1024 + 1, false)]
+    [InlineData(512L * 1024 * 1024 + 1, false)]
+    [InlineData(64L * 1024 * 1024, true)]
+    [InlineData(64L * 1024 * 1024 + 1, true)]
+    public async Task GetAvailableSavesAsync_ListsNormalSaveWithHighlyCompressibleMember(long expandedLength, bool story)
+    {
+        var relative = story ? StoryService.GetStoryPath("Mortal World", 1) : "lore/compressible-history-fixture.bin";
+        const string saveName = "compressible_campaign";
+        const string description = "ordinary save list regression";
+        var payloadPath = _fs.ResolvePath(relative);
+        using (var payload = File.Create(payloadPath))
+        {
+            if (story)
+            {
+                const string prefix = "{\"turn\":42,\"narrative\":\"";
+                const string suffix = "\"}\n";
+                var row = Encoding.UTF8.GetBytes(prefix + new string('я', 1024) + suffix);
+                while (expandedLength - payload.Length >= 2 * row.Length)
+                    await payload.WriteAsync(row);
+                var last = prefix + new string('x', (int)(expandedLength - payload.Length) -
+                    prefix.Length - suffix.Length) + suffix;
+                await payload.WriteAsync(Encoding.UTF8.GetBytes(last));
+            }
+            else
+                payload.SetLength(expandedLength);
+        }
+        byte[] expectedHash;
+        await using (var payload = File.OpenRead(payloadPath))
+            expectedHash = await SHA256.HashDataAsync(payload);
+
+        Assert.True(await _service.SaveGameAsync(saveName, description));
+        var path = Assert.Single(Directory.GetFiles(_fs.ResolvePath("saves/manual_saves"), "*.zip"));
+        using (var archive = ZipFile.OpenRead(path))
+        {
+            var member = Assert.Single(archive.Entries, entry => entry.FullName == relative);
+            Assert.Equal(expandedLength, member.Length);
+            // Isolate crossing the old aggregate threshold to the opaque payload.
+            Assert.Equal(expandedLength > 512L * 1024 * 1024,
+                archive.Entries.Sum(entry => entry.Length) > 512L * 1024 * 1024);
+            Assert.DoesNotContain(archive.Entries, entry =>
+                entry.FullName != relative && entry.Length >= 2L * 1024 * 1024);
+            Assert.True(member.CompressedLength * 200 < member.Length);
+        }
+
+        var listed = Assert.Single(await _service.GetAvailableSavesAsync());
+        Assert.Equal(path, listed.FileName);
+        Assert.Equal(new FileInfo(path).Length, listed.FileSize);
+        Assert.Equal(saveName, listed.Metadata?.SaveName);
+        Assert.Equal(description, listed.Metadata?.Description);
+
+        await File.WriteAllTextAsync(payloadPath, "post-save active state");
+        var freshFiles = new FileSystemManager(_rootPath, NullLogger<FileSystemManager>.Instance);
+        var freshState = new StateManager(freshFiles, new GameSettings(), NullLogger<StateManager>.Instance);
+        var freshService = new SaveLoadService(freshFiles, freshState, _serviceLogger);
+        var outcome = await freshService.LoadGameWithOutcomeAsync(listed.FileName);
+        Assert.Equal(LoadReplacementDisposition.Committed, outcome.Disposition);
+        Assert.Null(outcome.Failure);
+        Assert.False(outcome.NeedsFollowUp);
+        Assert.False(outcome.ContinuationBlocked);
+        await using (var restored = File.OpenRead(payloadPath))
+        {
+            Assert.Equal(expandedLength, restored.Length);
+            Assert.Equal(expectedHash, await SHA256.HashDataAsync(restored));
+        }
+        if (story)
+        {
+            await freshState.RefreshGameStateAsync();
+            Assert.Equal(42, freshState.CurrentState.TurnNumber);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, 43)]
+    [InlineData(true, 42)]
+    public async Task RefreshGameStateAsync_StoryTurnPreservesMixedLineEndingsAndFinalRecord(
+        bool trailingRealmMarker, int expectedTurn)
+    {
+        var path = _fs.ResolvePath("stories/mortal_life_streaming.jsonl");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        const string prefix = "{\"turn\":40,\"content\":\"Лес\"}\n{\"Turn\":999}\r\n" +
+            "{\"turnNumber\":42,\"content\":\"Путь\"}\n";
+        var last = trailingRealmMarker
+            ? """{"turn":-1,"content":"Переход"}"""
+            : """{"turn":43,"content":"Город"}""";
+        await File.WriteAllTextAsync(path, prefix + last, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        // Preserve existing per-file failure semantics even if a valid prefix has a larger turn.
+        await File.WriteAllTextAsync(_fs.ResolvePath("stories/malformed_streaming.jsonl"),
+            "{\"turn\":1000}\n{\"turn\":", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        var state = new StateManager(_fs, new GameSettings(), NullLogger<StateManager>.Instance);
+        await state.RefreshGameStateAsync();
+
+        Assert.Equal(expectedTurn, state.CurrentState.TurnNumber);
+    }
+
     [Fact]
     public async Task GetAvailableSavesAsync_RejectsOversizedMetadataThroughTrustedBudget()
     {
@@ -1288,10 +1900,6 @@ public sealed class SaveLoadServiceTests : IDisposable
         AssertEntryLimitBoundary(
             "game_state/meta/soul_state.json",
             budget.MaxSoulStateExpandedBytes);
-        AssertEntryLimitBoundary(
-            "game_state/world/payload.bin",
-            budget.MaxEntryExpandedBytes);
-
         var aggregateExact = Enumerable
             .Range(
                 0,
@@ -1306,6 +1914,40 @@ public sealed class SaveLoadServiceTests : IDisposable
                     CompressedLength: 1024 * 1024))
             .ToList();
         SaveLoadService.ValidateTrustedArchiveBudget(aggregateExact);
+        // The full aggregate can now be one qualified opaque binary member.
+        // Keep eager-document and unresolved-path inputs at their old ceiling.
+        foreach (var path in new[]
+                 {
+                     "config.json", "./CONFIG.JSON", "stories/current.jsonl",
+                     "stories/mortal_life_0.jsonl", "stories/mortal_life_01.jsonl",
+                     "stories/mortal_life_2147483648.jsonl", "stories/nested/chaos_sea.jsonl",
+                     "stories/mortal_life_1.json", "stories/CHAOS_SEA.jsonl",
+                     AfterlifeEntityProfileState.StatePath, ShiningAbodeState.StatePath,
+                     "lore/document.json", "lore/subdir/large.bin", "lore/../large.bin"
+                 })
+        {
+            AssertEntryLimitBoundary(path, budget.MaxEntryExpandedBytes);
+        }
+        SaveLoadService.ValidateTrustedArchiveBudget(
+            [
+                new("lore/large.bin", IsDirectory: false,
+                    Length: budget.MaxTotalExpandedBytes, CompressedLength: 1)
+            ]);
+        // Opaque streamed files do not consume the allowance for eager inputs.
+        aggregateExact.Add(new("lore/large.bin", IsDirectory: false,
+            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
+        foreach (var story in new[]
+                 {
+                     StoryService.GetStoryPath("Mortal World", 1),
+                     StoryService.GetStoryPath("Chaos Sea", 0),
+                     StoryService.GetStoryPath("Shining Abode", 0)
+                 })
+        {
+            aggregateExact.Add(new(story, IsDirectory: false,
+                Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
+        }
+        SaveLoadService.ValidateTrustedArchiveBudget(aggregateExact);
+
         aggregateExact.Add(
             new SaveLoadService.SaveArchiveEntryDescriptor(
                 "game_state/world/over-by-one.bin",
@@ -1314,42 +1956,6 @@ public sealed class SaveLoadServiceTests : IDisposable
                 CompressedLength: 1));
         Assert.Throws<InvalidDataException>(() =>
             SaveLoadService.ValidateTrustedArchiveBudget(aggregateExact));
-
-        SaveLoadService.ValidateTrustedArchiveBudget(
-            [
-                new SaveLoadService.SaveArchiveEntryDescriptor(
-                    "game_state/world/ratio-exact.bin",
-                    IsDirectory: false,
-                    Length: 2_000_000,
-                    CompressedLength: 10_000)
-            ]);
-        Assert.Throws<InvalidDataException>(() =>
-            SaveLoadService.ValidateTrustedArchiveBudget(
-                [
-                    new SaveLoadService.SaveArchiveEntryDescriptor(
-                        "game_state/world/ratio-over.bin",
-                        IsDirectory: false,
-                        Length: 2_000_001,
-                        CompressedLength: 10_000)
-                ]));
-        SaveLoadService.ValidateTrustedArchiveBudget(
-            [
-                new SaveLoadService.SaveArchiveEntryDescriptor(
-                    "game_state/world/ratio-grace.bin",
-                    IsDirectory: false,
-                    Length: budget.CompressionRatioGraceExpandedBytes,
-                    CompressedLength: 1)
-            ]);
-        Assert.Throws<InvalidDataException>(() =>
-            SaveLoadService.ValidateTrustedArchiveBudget(
-                [
-                    new SaveLoadService.SaveArchiveEntryDescriptor(
-                        "game_state/world/ratio-after-grace.bin",
-                        IsDirectory: false,
-                        Length:
-                            budget.CompressionRatioGraceExpandedBytes + 1,
-                        CompressedLength: 1)
-                ]));
     }
 
     [Theory]
@@ -1445,9 +2051,7 @@ public sealed class SaveLoadServiceTests : IDisposable
     [InlineData("entry-name-metadata")]
     [InlineData("manifest-expanded")]
     [InlineData("soul-state-expanded")]
-    [InlineData("single-entry-expanded")]
     [InlineData("aggregate-expanded")]
-    [InlineData("compression-ratio")]
     [InlineData("alternate-data-stream")]
     public async Task LoadGameAsync_ArchiveBudgetRejectionPrecedesLifecycleAndPreservesSession(
         string attack)
@@ -2242,32 +2846,19 @@ public sealed class SaveLoadServiceTests : IDisposable
                     budget.MaxSoulStateExpandedBytes + 1);
                 break;
 
-            case "single-entry-expanded":
-                await WriteRepeatedArchiveBytesAsync(
-                    archive,
-                    "game_state/world/oversized.bin",
-                    budget.MaxEntryExpandedBytes + 1);
-                break;
-
             case "aggregate-expanded":
+                const long aggregateMemberLength = 1024L * 1024;
                 var entryCount = checked((int)(
                     budget.MaxTotalExpandedBytes /
-                    budget.CompressionRatioGraceExpandedBytes + 1));
+                    aggregateMemberLength + 1));
                 for (var index = 0; index < entryCount; index++)
                 {
                     await WriteRepeatedArchiveBytesAsync(
                         archive,
                         $"game_state/world/aggregate-{index:D3}.bin",
-                        budget.CompressionRatioGraceExpandedBytes);
+                        aggregateMemberLength);
                 }
 
-                break;
-
-            case "compression-ratio":
-                await WriteRepeatedArchiveBytesAsync(
-                    archive,
-                    "game_state/world/compression-ratio.bin",
-                    budget.CompressionRatioGraceExpandedBytes + 1);
                 break;
 
             case "alternate-data-stream":

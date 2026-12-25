@@ -360,9 +360,15 @@ public sealed class BrowserGenerationFencingSourceTests
             "BookOfEternityClient",
             "Core",
             "FileSystemManager.cs"));
+        // The protected dispatcher moved to the validation read-set partial.
+        // Audit its actual uncached physical leaf, not only a DATA wrapper.
+        var readSetSource=File.ReadAllText(SourcePath(
+            "BookOfEternityClient","Core","FileSystemManager.ValidationReadSet.cs"));
+        var synchronousDispatch=ExtractMethod(readSetSource,"ReadFileSnapshotCore","private CanonicalFileReadSnapshot?");
+        var synchronousWrapper=ExtractMethod(fileSystemSource,"ReadFileSnapshotUncached","private CanonicalFileReadSnapshot?");
         var synchronousReadSource = ExtractMethod(
             fileSystemSource,
-            "ReadFileSnapshotCore",
+            "ReadFileSnapshotUncachedT607Original",
             "private CanonicalFileReadSnapshot?");
         var asynchronousReadSource = ExtractMethod(
             fileSystemSource,
@@ -437,6 +443,14 @@ public sealed class BrowserGenerationFencingSourceTests
             "fs.DeleteOriginalDirectoryTree(writeLease, cleanupDirectory)",
             browserRestoreSource,
             StringComparison.Ordinal);
+        Assert.Contains("ReadFileSnapshotUncached(relativePath",synchronousDispatch,StringComparison.Ordinal);
+        Assert.Contains("ReadFileSnapshotUncachedT607Original(relativePath",synchronousWrapper,StringComparison.Ordinal);
+        Assert.DoesNotContain("File.Exists(",synchronousDispatch,StringComparison.Ordinal);
+        Assert.DoesNotContain("File.Exists(",synchronousWrapper,StringComparison.Ordinal);
+        Assert.Contains("FileExistsCore(relativePath)",synchronousReadSource,StringComparison.Ordinal);
+        Assert.Contains("PhysicalFileAuthority.OpenReadFile(",synchronousReadSource,StringComparison.Ordinal);
+        Assert.Contains("FileExistsCore(relativePath)",asynchronousReadSource,StringComparison.Ordinal);
+        Assert.Contains("PhysicalFileAuthority.OpenReadFile(",asynchronousReadSource,StringComparison.Ordinal);
         Assert.DoesNotContain(
             "File.Exists(",
             synchronousReadSource,

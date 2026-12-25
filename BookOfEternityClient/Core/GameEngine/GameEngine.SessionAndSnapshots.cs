@@ -641,6 +641,12 @@ public partial class GameEngine
         manifest.ManifestPayloadHash = ComputePendingTurnManifestPayloadHash(manifest);
         manifestHashTiming?.Dispose();
         using var authorityTiming = _fs.MeasureOperation("OriginalSnapshot.CreateAuthorityJson");
+        var streamedRollbackPaths = browserAction is null && writeLease.BrowserLocalAccess is null
+            ? PendingTurnSnapshotAuthority.CopyNormalizedRollbackCoordinates(manifest.RollbackBackups)
+                .Where(static row => PendingTurnSnapshotAuthority.IsOpaqueLoreRollbackSibling(row.Key, row.Value))
+                .Select(static row => row.Value)
+                .ToHashSet(StringComparer.Ordinal)
+            : null;
         var authorityJson = PendingTurnSnapshotAuthority.CreateDetachedAuthorityJson(
             manifest,
             SnapshotHashJsonOpts,
@@ -655,7 +661,11 @@ public partial class GameEngine
             static snapshotManifest => snapshotManifest.RollbackBaselineFiles,
             static snapshotManifest => snapshotManifest.SourceLabel,
             static snapshotManifest => snapshotManifest.RollbackBackups,
-            relativePath => ReadRelativeFileBytesFromWorkspace(writeLease, relativePath));
+            relativePath => ReadRelativeFileBytesFromWorkspace(writeLease, relativePath),
+            exactRollbackHash: streamedRollbackPaths is { Count: > 0 }
+                ? relativePath => ReadOriginalSnapshotRollbackHashAsync(
+                    writeLease, relativePath, streamedRollbackPaths).GetAwaiter().GetResult()
+                : null);
 
         authorityTiming?.Dispose();
         using var serializeTiming = _fs.MeasureOperation("OriginalSnapshot.SerializeManifest");
@@ -811,8 +821,7 @@ public partial class GameEngine
         FileSystemManager.CanonicalWriteLease writeLease,
         string relativePath)
     {
-        var content = await _fs.ReadFileAsync(writeLease, relativePath);
-        return content == null ? string.Empty : ComputeSha256(content);
+        return await _fs.ReadDecodedTextSha256Async(writeLease, relativePath) ?? string.Empty;
     }
 
     private IEnumerable<string> EnumerateStoryContinuityFiles(
@@ -1241,30 +1250,37 @@ public partial class GameEngine
         IDictionary<string, string> files,
         IDictionary<string, string> snapshotHashes)
     {
-        using var readTiming = _fs.MeasureOperation("OriginalSnapshot.Member.Read");
-        byte[]? content = null;
         var useCurrentValidationState =
             rollbackSnapshot?.ValidationSnapshotFiles.Contains(relativePath) == true;
-        if (!useCurrentValidationState &&
-            rollbackSnapshot?.BackupFiles.TryGetValue(relativePath, out var backupPath) == true)
-        {
-            content = await _fs.ReadFileBytesAsync(writeLease, backupPath);
-        }
-        else
-        {
-            content = await _fs.ReadFileBytesAsync(writeLease, relativePath);
-        }
-
-        readTiming?.Dispose();
-        if (content == null)
-            return;
-
+        var sourcePath = !useCurrentValidationState &&
+            rollbackSnapshot?.BackupFiles.TryGetValue(relativePath, out var backupPath) == true
+                ? backupPath : relativePath;
         var snapshotPath = $"{PendingTurnSnapshotDirectory}/{relativePath}";
-        using (_fs.MeasureOperation("OriginalSnapshot.Member.Write"))
-            await _fs.WriteFileAtomicBytesAsync(writeLease, snapshotPath, content);
+        string? hash = null;
+        var handled = false;
+        if (SaveLoadService.IsOpaqueLoreBinary(relativePath))
+        {
+            using var streamTiming = _fs.MeasureOperation("OriginalSnapshot.Member.Stream");
+            (handled, hash) = await _fs.TryCaptureOrdinaryCreateOnlyImageAsync(writeLease, sourcePath, snapshotPath);
+        }
+
+        if (!handled)
+        {
+            using var readTiming = _fs.MeasureOperation("OriginalSnapshot.Member.Read");
+            var content = await _fs.ReadFileBytesAsync(writeLease, sourcePath);
+            readTiming?.Dispose();
+            if (content == null)
+                return;
+            using (_fs.MeasureOperation("OriginalSnapshot.Member.Write"))
+                await _fs.WriteFileAtomicBytesAsync(writeLease, snapshotPath, content);
+            hash = ComputeSha256(content);
+        }
+
+        if (hash == null)
+            return;
         using var captureTiming = _fs.MeasureOperation("OriginalSnapshot.Member.CaptureHashAndMaps");
         files[relativePath] = snapshotPath;
-        snapshotHashes[relativePath] = ComputeSha256(content);
+        snapshotHashes[relativePath] = hash;
         captureTiming?.Dispose();
         using (_fs.MeasureOperation("OriginalSnapshot.Member.Callback"))
             await InvokeSnapshotFileCapturedAsync(relativePath);
@@ -1397,6 +1413,32 @@ public partial class GameEngine
         var authorityJson = writeLease is null
             ? await _fs.ReadFileAsync(PendingTurnSnapshotAuthority.AuthorityPath)
             : await _fs.ReadFileAsync(writeLease, PendingTurnSnapshotAuthority.AuthorityPath);
+        var streamedRollbackPaths = manifest.BrowserActionId is null && manifest.BrowserSessionGeneration is null &&
+                                    manifest.BrowserOriginalMainCondition is null && writeLease?.BrowserLocalAccess is null
+            ? PendingTurnSnapshotAuthority.CopyNormalizedRollbackCoordinates(manifest.RollbackBackups)
+                .Where(static row => PendingTurnSnapshotAuthority.IsOpaqueLoreRollbackSibling(row.Key, row.Value))
+                .Select(static row => row.Value)
+                .ToHashSet(StringComparer.Ordinal)
+            : null;
+        byte[]? ReadBytes(string path) => writeLease is null
+            ? ReadRelativeFileBytesFromWorkspace(path)
+            : ReadRelativeFileBytesFromWorkspace(writeLease, path);
+
+        string? ReadExactHash(string path)
+        {
+            try
+            {
+                if (streamedRollbackPaths!.Contains(path))
+                    return _fs.ReadExactOrdinarySha256Async(writeLease, path).GetAwaiter().GetResult();
+                var bytes = ReadBytes(path);
+                return bytes == null ? null : ComputeSha256(bytes);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         if (!PendingTurnSnapshotAuthority.TryValidateManifestForDestructiveAuthority(
                 manifest,
                 authorityJson,
@@ -1412,11 +1454,10 @@ public partial class GameEngine
                 static snapshotManifest => snapshotManifest.RollbackBaselineFiles,
                 static snapshotManifest => snapshotManifest.SourceLabel,
                 static snapshotManifest => snapshotManifest.RollbackBackups,
-                relativePath => writeLease is null
-                    ? ReadRelativeFileBytesFromWorkspace(relativePath)
-                    : ReadRelativeFileBytesFromWorkspace(writeLease, relativePath),
+                ReadBytes,
                 out var payload,
-                out _))
+                out _,
+                exactRollbackHash: streamedRollbackPaths is { Count: > 0 } ? ReadExactHash : null))
         {
             return null;
         }
@@ -1490,6 +1531,42 @@ public partial class GameEngine
         }
         catch
         {
+            return null;
+        }
+    }
+
+    // The digest is produced afresh on the original lease, not taken from prior
+    // capture DATA. The old reader and byte digest remain the fallback for every
+    // other coordinate, including an original protected physical route.
+    private async Task<string?> ReadOriginalSnapshotRollbackHashAsync(
+        FileSystemManager.CanonicalWriteLease lease, string relativePath, IReadOnlySet<string> streamedPaths)
+    {
+        try
+        {
+            if (streamedPaths.Contains(relativePath) && _fs.UsesTrustedLocalWriter(lease, relativePath))
+            {
+                await using var opened = await _fs.OpenReadOnlyOrdinaryFileAsync(lease, relativePath);
+                if (opened == null) return null;
+                try
+                {
+                    var digest = await SHA256.HashDataAsync(opened.Stream);
+                    if (opened.Stream.Position != opened.Length)
+                        throw new InvalidDataException("Ordinary rollback extent changed during hashing.");
+                    opened.Complete();
+                    return Convert.ToHexString(digest);
+                }
+                catch
+                {
+                    opened.Abandon();
+                    throw;
+                }
+            }
+            var content = ReadRelativeFileBytesFromWorkspace(lease, relativePath);
+            return content == null ? null : ComputeSha256(content);
+        }
+        catch
+        {
+            // Match the existing detached authority reader's unavailable result.
             return null;
         }
     }
@@ -2319,20 +2396,34 @@ public partial class GameEngine
             foreach (var file in trackedFiles)
             {
                 using var memberTiming = _fs.MeasureOperation("OriginalBackup.Member:" + file);
-                using var readTiming = _fs.MeasureOperation("OriginalBackup.Read:" + file);
-                var content = await _fs.ReadFileBytesAsync(writeLease, file) ??
-                              throw new IOException(
-                                  $"Canonical file '{file}' disappeared while its rollback baseline was captured.");
-                readTiming?.Dispose();
                 var backupPath = file + $".rollback.{backupId}";
-                using var writeTiming = _fs.MeasureOperation("OriginalBackup.Write:" + file);
-                await _fs.WriteFileAtomicBytesAsync(writeLease, backupPath, content);
-                writeTiming?.Dispose();
-                createdBackupPaths.Add(backupPath);
+                string? hash = null;
+                if (SaveLoadService.IsOpaqueLoreBinary(file))
+                {
+                    using var streamTiming = _fs.MeasureOperation("OriginalBackup.Stream:" + file);
+                    hash = await _fs.TryCaptureOrdinaryRollbackImageAsync(writeLease, file, backupPath);
+                }
+                if (hash == null)
+                {
+                    using var readTiming = _fs.MeasureOperation("OriginalBackup.Read:" + file);
+                    var content = await _fs.ReadFileBytesAsync(writeLease, file) ??
+                                  throw new IOException(
+                                      $"Canonical file '{file}' disappeared while its rollback baseline was captured.");
+                    readTiming?.Dispose();
+                    using var writeTiming = _fs.MeasureOperation("OriginalBackup.Write:" + file);
+                    await _fs.WriteFileAtomicBytesAsync(writeLease, backupPath, content);
+                    writeTiming?.Dispose();
+                    createdBackupPaths.Add(backupPath);
+                    using var hashTiming = _fs.MeasureOperation("OriginalBackup.Hash:" + file);
+                    hash = ComputeSha256(content);
+                }
+                else
+                {
+                    createdBackupPaths.Add(backupPath);
+                }
                 snapshot.BaselineFiles.Add(file);
                 snapshot.BackupFiles[file] = backupPath;
-                using (var hashTiming = _fs.MeasureOperation("OriginalBackup.Hash:" + file))
-                    snapshot.BackupHashes[file] = ComputeSha256(content);
+                snapshot.BackupHashes[file] = hash;
             }
 
             using (var overlayTiming = _fs.MeasureOperation("OriginalBackup.OverlayExplorer"))
@@ -2841,9 +2932,13 @@ public partial class GameEngine
         RollbackSnapshot snapshot)
     {
         var cleanupFailed = false;
-        foreach (var backup in snapshot.BackupFiles.Values)
+        foreach (var (logicalPath, backup) in snapshot.BackupFiles)
         {
-            try { _fs.DeleteFile(writeLease, backup); }
+            try
+            {
+                if (!_fs.TryDeleteOrdinaryOpaqueRollbackImageAsync(writeLease, logicalPath, backup).GetAwaiter().GetResult())
+                    _fs.DeleteFile(writeLease, backup);
+            }
             catch (Exception ex) when (ex is not CoordinatedStatePublicationUncertainException and not SessionReplacedException)
             {
                 cleanupFailed = true;

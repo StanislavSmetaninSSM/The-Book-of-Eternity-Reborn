@@ -1080,7 +1080,15 @@ internal sealed partial class MortalWoundTreatmentAcceptedStateAuthority
         var physicalPath = _fileSystem.ResolvePath(logicalPath);
         if (!File.Exists(physicalPath))
             return null;
-        using var document = JsonDocument.Parse(File.ReadAllText(physicalPath));
+        void ValidateOriginal()
+        {
+            _fileSystem.EnsureCanonicalWriteLeaseActive(_writeLease);
+            if (!HasCurrentAdmissionAuthority() ||
+                !string.Equals(_fileSystem.ResolvePath(logicalPath),physicalPath,StringComparison.Ordinal))
+                throw new InvalidOperationException("The original persisted treatment read authority changed.");
+        }
+        using var document = JsonDocument.Parse(
+            OrdinaryContentionWait.ReadText(physicalPath,ValidateOriginal));
         return document.RootElement.Clone();
     }
 

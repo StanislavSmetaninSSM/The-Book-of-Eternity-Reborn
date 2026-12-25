@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using BookOfEternityClient.Core;
 using BookOfEternityClient.Services.GmRuntime;
 using BookOfEternityGMBridge;
@@ -14,15 +15,29 @@ internal static partial class GmBridgeConsumerScenarioDriver
 {
     internal static async Task<int> RunAsync(string mode, string package, string output)
     {
-        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-explorer-dispatch" or "terminal-main-explorer-stopping"))
+        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-overlap" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-held-active-main-record" or "terminal-main-status-steady-cadence" or "terminal-main-status-slow-cadence" or "terminal-main-status-not-ready-cadence" or "terminal-main-idle-active-record" or "terminal-main-bound-read-quiescence" or "terminal-main-bound-direct-validation" or "terminal-main-daemon-heartbeat-active-record" or "terminal-main-explorer-dispatch" or "terminal-main-explorer-stopping"))
             throw new ArgumentException("Unknown bridge consumer mode.", nameof(mode));
         var soak = mode == "terminal-main-consumer-pidfd-soak";
+        var notReadyStatus=mode=="terminal-main-status-not-ready-cadence";
+        var slowStatus=mode=="terminal-main-status-slow-cadence"||notReadyStatus;
+        var steady = mode == "terminal-main-status-steady-cadence" || slowStatus;
+        var slowStatusArmed=0;
+        var idleActiveRecord=mode=="terminal-main-idle-active-record";
+        var idleActiveMatched=false;
+        var daemonHeartbeatRecord=mode=="terminal-main-daemon-heartbeat-active-record";
+        var daemonHeartbeatMatched=false;
+        var boundRead=mode is "terminal-main-bound-read-quiescence" or "terminal-main-bound-direct-validation";
+        var boundDirectValidation=mode=="terminal-main-bound-direct-validation";
+        var boundReadMatched=false;
+        var statusAttempts=0;
+        var steadyMatched=false;
         var race = mode == "terminal-main-prepared-stop-race";
         var loss = mode is "terminal-main-loss-prepared" or "terminal-main-loss-active";
         var nested = mode == "terminal-main-nested-heartbeat";
-        var heldReady = mode == "terminal-main-held-ready";
+        var activeMainRecord = mode=="terminal-main-held-active-main-record";
+        var heldReady = activeMainRecord || mode is "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-overlap" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature";
         var explorer = mode is "terminal-main-explorer-dispatch" or "terminal-main-explorer-stopping";
-        var diagnostic = soak || race || loss || nested || heldReady;
+        var diagnostic = soak || race || loss || nested || heldReady || steady || idleActiveRecord || boundRead || daemonHeartbeatRecord;
         var expectedLossProven = false;
         var priorNonce = Environment.GetEnvironmentVariable(GmSessionRunCoordinator.StopDiagnosticNonceVariable);
         if (diagnostic) Environment.SetEnvironmentVariable(GmSessionRunCoordinator.StopDiagnosticNonceVariable, Guid.NewGuid().ToString("N"));
@@ -35,7 +50,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
         Task<int>? running = null;
         GmMainOperationClient? pin = null;
         var exit = 1;
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(soak ? 140 : nested || heldReady || explorer ? 30 : race || loss ? 20 : 25));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(soak ? 140 : mode=="terminal-main-held-ready-overlap" ? 85 : heldReady ? 40 : steady || idleActiveRecord || boundRead || daemonHeartbeatRecord ? 42 : nested || explorer ? 30 : race || loss ? 20 : 25));
         try
         {
             var expectedKind = "named-pipe-v1";
@@ -48,8 +63,21 @@ internal static partial class GmBridgeConsumerScenarioDriver
             var files = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance);
             files.EnsureDirectoryStructure();
             var explorerFixture = explorer ? await ExplorerParticipationFixture.CreateAsync(files) : null;
+            if(boundDirectValidation)SeedBoundDirectValidationFixture(files);
+            var idleSession=Guid.NewGuid().ToString("D");var idleRequest=Guid.NewGuid().ToString("N");
+            if(idleActiveRecord)File.WriteAllText(files.ResolvePath("input/turn_request.json"),
+                JsonSerializer.Serialize(new{sessionId=idleSession,requestId=idleRequest,turnNumber=42}));
             host = new BridgeHost(launch.Scratch, "consumer-" + Guid.NewGuid().ToString("N"));
-            host.ConfigureNeutral(launch);
+            var lateStatusCut=activeMainRecord?new HeldActiveStatusCut(deadline.Token):null;
+            host.ConfigureNeutralWithTestFileHooks(launch,lateStatusCut==null?null:new FileSystemManagerHooks {
+                BeforeCanonicalMutationBoundaryAsync=lateStatusCut.ObserveAsync
+            });
+            if(steady)host.BeforeStatusPublication=()=>{
+                Interlocked.Increment(ref statusAttempts);
+                return slowStatus&&Volatile.Read(ref slowStatusArmed)!=0
+                    ? Task.Delay(TimeSpan.FromMilliseconds(750),deadline.Token)
+                    : Task.CompletedTask;
+            };
             var stoppingReadback = new TaskCompletionSource<GmSessionRunRecord>(TaskCreationOptions.RunContinuationsAsynchronously);
             if (race || mode == "terminal-main-explorer-stopping") host.ObserveMainMetadata = stage =>
             {
@@ -66,7 +94,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
             running = host.RunAsync();
 
             using var startupDeadline = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
-            startupDeadline.CancelAfter(TimeSpan.FromSeconds(5));
+            startupDeadline.CancelAfter(TimeSpan.FromSeconds(steady||idleActiveRecord||boundRead||daemonHeartbeatRecord?10:5));
             while (status == null)
             {
                 startupDeadline.Token.ThrowIfCancellationRequested();
@@ -111,13 +139,104 @@ internal static partial class GmBridgeConsumerScenarioDriver
                         shutdown.RootElement.GetProperty("status").GetString() != "original-scoped-stopped") throw new IOException("Original Explorer shutdown receipt missing.");
                 }
             }
+            else if(steady)
+            {
+                // Measure only a genuinely ready original host, not a frozen
+                // or simulated state. First/last status reads and a count from
+                // the actual publisher are independent observations.
+                JsonObject? first=null;
+                using var readyDeadline=CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+                readyDeadline.CancelAfter(TimeSpan.FromSeconds(8));
+                async Task<JsonObject> ObserveReady(CancellationToken token)
+                {
+                    var raw=await files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json",token);
+                    var node=JsonNode.Parse(raw??throw new IOException("Actual status absent."));
+                    return node as JsonObject??throw new IOException("Actual status not an object.");
+                }
+                while(first==null)
+                {
+                    var candidate=await ObserveReady(readyDeadline.Token);
+                    if(candidate["ready"]?.GetValue<bool>()==true)first=candidate;
+                    else await Task.Delay(30,readyDeadline.Token);
+                }
+                if(notReadyStatus)
+                {
+                    // Genuine manual input on the original native terminal
+                    // latches takeover; no prompt submission or simulated status.
+                    var manual=await BridgeTransportConnector.RequestAsync(status,
+                        JsonSerializer.Serialize(new{command="addtext",text="neutral-manual-draft"}),3000,deadline.Token);
+                    using(var accepted=JsonDocument.Parse(manual))
+                        if(!accepted.RootElement.GetProperty("ok").GetBoolean())throw new IOException("Original manual input refused.");
+                    first=null;
+                    while(first==null)
+                    {
+                        var candidate=await ObserveReady(readyDeadline.Token);
+                        if(candidate["ready"]?.GetValue<bool>()==false &&
+                            candidate["state"]?.GetValue<string>()=="OperatorNotReady")first=candidate;
+                        else await Task.Delay(30,readyDeadline.Token);
+                    }
+                }
+                if(slowStatus)Interlocked.Exchange(ref slowStatusArmed,1);
+                var stamp=first["updatedAtUtc"]!.GetValue<string>();
+                var before=Volatile.Read(ref statusAttempts);
+                first.Remove("updatedAtUtc");
+                var stamps=new HashSet<string>{stamp};
+                var stable=true;
+                var clock=Stopwatch.StartNew();
+                for(var i=0;i<4;i++)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(2),deadline.Token);
+                    var last=await ObserveReady(deadline.Token);
+                    stamps.Add(last["updatedAtUtc"]!.GetValue<string>());
+                    last.Remove("updatedAtUtc");
+                    stable &= JsonNode.DeepEquals(first,last) &&
+                        GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)!)==original && !running.IsCompleted;
+                }
+                var attempts=Volatile.Read(ref statusAttempts)-before;
+                result["SteadyStatusSlowPublisher"]=slowStatus;
+                result["SteadyStatusOperatorNotReady"]=notReadyStatus;
+                result["SteadyStatusWindowSeconds"]=clock.Elapsed.TotalSeconds;
+                result["SteadyStatusActualWriteAttempts"]=attempts;
+                result["SteadyStatusTimestampCount"]=stamps.Count;
+                result["SteadyStatusSemanticOwnerUnchanged"]=stable;
+                // A bounded heartbeat must still refresh the status. The old
+                // per-250ms identical writes should not persist at this cadence.
+                steadyMatched=stable && attempts>=1 && attempts<=6 && stamps.Count>=2;
+                result["SteadyStatusCadenceMatched"]=steadyMatched;
+                await StopOriginalSoakAsync(status,original!,output);
+            }
+            else if(boundRead)
+            {
+                boundReadMatched=boundDirectValidation
+                    ?await VerifyBoundDirectValidationWaitAsync(files,original!,result,deadline.Token)
+                    :await VerifyBoundReadQuiescenceWaitAsync(files,original!,result,deadline.Token);
+                await StopOriginalSoakAsync(status,original!,output);
+            }
+            else if(daemonHeartbeatRecord)
+            {
+                daemonHeartbeatMatched=await VerifyDaemonHeartbeatActiveRecordAsync(files,original!,result,deadline.Token);
+                await StopOriginalSoakAsync(status,original!,output);
+            }
+            else if(idleActiveRecord)
+            {
+                idleActiveMatched=await VerifyIdleActiveMainRecordAsync(files,original!,
+                    $"{idleSession}|{idleRequest}|42",result,deadline.Token);
+                await StopOriginalSoakAsync(status,original!,output);
+            }
             else if (heldReady)
             {
                 if(endpoint.Kind!="linux-fifo-v1")throw new IOException("Held-ready control requires actual FIFO.");
                 var directory=new DirectoryInfo(AppContext.BaseDirectory);
                 while(directory!=null&&!File.Exists(Path.Combine(directory.FullName,"AGENTS.md")))directory=directory.Parent;
                 var repo=directory?.FullName??throw new IOException("Source root missing.");
-                loss=await VerifyHeldReadyAsync(files,status,launch.Scratch,host,repo,output,original!,result,deadline.Token);
+                if(activeMainRecord)
+                    await VerifyHeldActiveMainRecordAsync(files,launch.Scratch,repo,output,original!,result,lateStatusCut!,deadline.Token);
+                else if(mode is "terminal-main-held-ready-success" or "terminal-main-held-ready-overlap")
+                    await VerifyHeldReadySuccessAsync(files,status,launch.Scratch,repo,output,original!,result,deadline.Token, overlapMainRecord:mode=="terminal-main-held-ready-overlap");
+                else if(mode is "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature")
+                    await VerifyHeldReadyEofAsync(files,original!,output,result,deadline.Token,
+                        premature:mode=="terminal-main-held-ready-premature");
+                else loss=await VerifyHeldReadyAsync(files,status,launch.Scratch,host,repo,output,original!,result,deadline.Token);
                 if(loss)
                 {
                     await VerifyOriginalUnresolvedStopAsync(status,original!,root,output,result,deadline.Token);
@@ -216,8 +335,8 @@ internal static partial class GmBridgeConsumerScenarioDriver
             if (TransportEntryExists(endpoint.Address)) throw new IOException("Original transport entry survived actual host shutdown.");
             result["OriginalStoppedAndEndpointRemoved"] = true;
             }
-            result["Success"] = true;
-            exit = 0;
+            result["Success"] = (!steady || steadyMatched) && (!idleActiveRecord || idleActiveMatched) && (!boundRead || boundReadMatched) && (!daemonHeartbeatRecord || daemonHeartbeatMatched);
+            exit = (!steady || steadyMatched) && (!idleActiveRecord || idleActiveMatched) && (!boundRead || boundReadMatched) && (!daemonHeartbeatRecord || daemonHeartbeatMatched) ? 0 : 1;
         }
         catch (Exception error) { result["Failure"] = error.ToString(); }
         finally

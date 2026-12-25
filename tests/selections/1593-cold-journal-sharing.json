@@ -1,0 +1,4 @@
+{
+ "schemaVersion":1,
+ "selections":[{"category":"gm-ordinary-cold-journal-sharing-wait","reason":"Four actual v1/v3 pending-publication cold recovery constructor failures: durable journal header or member comparison.","contracts":["Original intent unchanged until independent holder release; no earlier recovery effects, cancellation preserves debt; real cold acquisition settles exact original rollback."]}]
+}

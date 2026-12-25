@@ -524,3 +524,39 @@ Next bounded blocks, in order:
    meaningful history lookup, then long-history capacity. Continue verified Mortal
    object-level scenarios from the #1516 plan. Native Windows stays unqualified
    unless independently executed. Do not repeat unrelated closed #1595 stress tests.
+
+### Integration reconciliation after #1595, 2026-12-25 (WIP; not qualified)
+
+The local merge of task checkpoint `2fa4ad5585c880f87817d52c7aa2a44418b01db8`
+with main `b54e1ab8155f73fb338f084087458e4c9c769402` has no unresolved index
+entries; both are intended ordered parents. Reconciled all 20 conflicted paths
+at source level. Preserved main's current progressive owner/lease waits, status
+coalescing, original shutdown progress, Load pre-send cancellation, streaming
+history/save and runtime-only archive exclusions. Retained task-side Explorer
+and declared transport tests using the actual advertised FIFO endpoint, optional
+joined daemon observations, exact Mortal audit repair guidance and rollback-file
+Save exclusion. The latest unique Mortal birth row is projected in the existing
+streaming story scan with one disposable pooled row and no whole-file buffer or
+cross-operation cache; parse the retained unique latest row only after EOF.
+
+Catalog combined by exact ID and selector, 1,962 entries (1,844 byte-identical
+main entries as records, 117 byte-identical task entries, one combined journal
+selection control). Preserved task entry order and prepended main-specific IDs
+rather than rewriting/reordering the whole catalog. Both daemon and launcher
+PowerShell scripts parse successfully. Current Linux project restore from local
+feed passes. C# compilation and all integration/catalog/actual relay tests
+remain unqualified, independent source and outcome review pending.
+
+Open reconciliation risk: the task's no-journal unsafe-inventory control and
+main's zero physical inventory walk on journal-free staged admission encode
+competing assumptions. The merged source currently keeps main's lazy path and
+restricts any current-story inventory projection to a physical lease. Test both
+controls; clarify the precise governed namespace protection, not blanket new
+security scans or dropping a failing test. Preserve actual before-effect authority.
+Existing snapshot-repair compatibility uses main's fixed optional observation
+lease; verify old and new caller shapes, original graceful deferral and no false
+negative before using either in a live turn. Do not replay after uncertain close.
+
+No reviewer transport, cursor production wiring or player setting completed by
+this reconciliation. No hosted CI, raw diagnostic publication, main mutation or
+issue closure. No new cross-session cache; remaining physical fences stay fresh.

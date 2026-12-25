@@ -34,40 +34,159 @@ function Get-GmOperationFailureKind {
     return 'Unspecified'
 }
 
+function Test-GmPreAdmissionWaitProgress {
+    param($Reply)
+    return ($Reply -is [pscustomobject] -and @($Reply.PSObject.Properties).Count -eq 2 -and
+        $Reply.state -is [string] -and $Reply.state -ceq 'pre-admission-wait' -and
+        ($Reply.sequence -is [int] -or $Reply.sequence -is [long]) -and $Reply.sequence -eq 0)
+}
+
+function Test-GmCurrentGenerationWaitProgress {
+    param($Reply)
+    return ($Reply -is [pscustomobject] -and @($Reply.PSObject.Properties).Count -eq 2 -and
+        $Reply.state -is [string] -and $Reply.state -ceq 'current-generation-wait' -and
+        ($Reply.sequence -is [int] -or $Reply.sequence -is [long]) -and $Reply.sequence -eq 0)
+}
+
 function Read-GmOperationReply {
     param($Context)
-    $read = $Context.process.StandardOutput.ReadLineAsync(); $Context.pendingRead=$read
-    if (-not $read.Wait(10000)) {
-        $Context.lost = $true
-        # Optional observation metadata must never replace the transport failure.
-        try {
-            if($Context.sequence -eq 0 -and $Context.PSObject.Properties['lastAction'] -and $Context.lastAction -ceq 'helper-ready'){
-                $Context | Add-Member -NotePropertyName readyTimedOut -NotePropertyValue $true -Force -ErrorAction Stop
-            }
-        } catch { }
-        Write-GmOperationDiagnostic 'reply-timeout' $null $Context; throw 'Original operation reply unavailable; no replay.' }
-    $line = $read.Result
-    if ($null -eq $line -or [Text.Encoding]::UTF8.GetByteCount($line) -gt 65536) { $Context.lost = $true; throw 'Original operation connection lost; no replay.' }
-    if ($Context.sequence -eq 0 -and $Context.lastAction -ceq 'helper-ready' -and
-        [string]::Equals($line, '{"ok":false,"state":"browser-phase-deferred","sequence":0}', [StringComparison]::Ordinal)) {
-        $Context.browserPhaseDeferredFrame = $true
+    while ($true) {
+        $read = $Context.process.StandardOutput.ReadLineAsync(); $Context.pendingRead=$read
+        if (-not $read.Wait(10000)) {
+            $Context.lost = $true
+            # Optional observation metadata must never replace the transport failure.
+            try {
+                if($Context.sequence -eq 0 -and $Context.PSObject.Properties['lastAction'] -and $Context.lastAction -ceq 'helper-ready'){
+                    $Context | Add-Member -NotePropertyName readyTimedOut -NotePropertyValue $true -Force -ErrorAction Stop
+                }
+            } catch { }
+            Write-GmOperationDiagnostic 'reply-timeout' $null $Context; throw 'Original operation reply unavailable; no replay.' }
+        $line = $read.Result
+        if ($null -eq $line -or [Text.Encoding]::UTF8.GetByteCount($line) -gt 65536) { $Context.lost = $true; throw 'Original operation connection lost; no replay.' }
+        if ($Context.sequence -eq 0 -and $Context.lastAction -ceq 'helper-ready' -and
+            [string]::Equals($line, '{"ok":false,"state":"browser-phase-deferred","sequence":0}', [StringComparison]::Ordinal)) {
+            $Context.browserPhaseDeferredFrame = $true
+        }
+        $reply=$line | ConvertFrom-Json -ErrorAction Stop
+        if ((Test-GmPreAdmissionWaitProgress $reply) -and $Context.sequence -eq 0 -and
+            $Context.PSObject.Properties['lastAction'] -and $Context.lastAction -cin @('helper-ready','idle-observe')) { continue }
+        if ((Test-GmCurrentGenerationWaitProgress $reply) -and $Context.sequence -eq 0 -and
+            $Context.PSObject.Properties['lastAction'] -and $Context.lastAction -cin @('helper-ready','idle-observe')) {
+            Write-GmOperationDiagnostic $(if($Context.lastAction -ceq 'idle-observe'){'idle-original-record-wait'}else{'current-generation-wait'}) $null $Context
+            continue
+        }
+        return $reply
     }
-    return ($line | ConvertFrom-Json -ErrorAction Stop)
+}
+
+function Test-GmIdleHeartbeatDeferredReceipt {
+    param($Reply,[string]$Root)
+    if($null -eq $Reply -or @($Reply.PSObject.Properties).Count -ne 5 -or
+        $Reply.ok -isnot [bool] -or $Reply.ok -or $Reply.state -cne 'idle-deferred' -or
+        ($Reply.sequence -isnot [long] -and $Reply.sequence -isnot [int]) -or $Reply.sequence -ne 0 -or
+        $Reply.closeObserved -isnot [bool] -or -not $Reply.closeObserved){return $false}
+    return Test-GmIdleOriginalClose -Close $Reply.terminalClose -Root $Root -Outcome 2
+}
+
+function Test-GmIdleOriginalClose {
+    param($Close,[string]$Root,[int]$Outcome)
+    if($null -eq $Close -or $Close.closingFailed -isnot [bool] -or $Close.closingFailed -or
+        ($Close.outcome -isnot [long] -and $Close.outcome -isnot [int]) -or $Close.outcome -ne $Outcome){return $false}
+    foreach($name in @('pinId','closeId','operationId')){
+        $id=[guid]::Empty
+        if($close.$name -isnot [string] -or -not [guid]::TryParseExact($close.$name,'N',[ref]$id)){return $false}
+    }
+    $identity=$close.identity
+    if($null -eq $identity -or $identity.rootKey -isnot [string] -or $identity.rootKey -cne $Root -or
+        ($identity.epoch -isnot [long] -and $identity.epoch -isnot [int]) -or $identity.epoch -lt 1 -or
+        ($identity.backend -isnot [long] -and $identity.backend -isnot [int]) -or $identity.backend -ne 2 -or
+        $identity.bootId -isnot [string] -or [string]::IsNullOrWhiteSpace($identity.bootId)){return $false}
+    foreach($name in @('runId','generationId','hostInstanceId')){
+        $id=[guid]::Empty
+        if($identity.$name -isnot [string] -or -not [guid]::TryParseExact($identity.$name,'N',[ref]$id)){return $false}
+    }
+    return $true
+}
+
+function Get-GmParticipatingAssembly {
+    $candidates = @(Join-Path $global:BoeMainOperationCodeRoot 'BookOfEternityClient.dll') + @(@('Debug','Release') | ForEach-Object { Join-Path $global:BoeMainOperationCodeRoot "bin/$_/net8.0/BookOfEternityClient.dll" })
+    $assembly = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $assembly) { throw 'Built participating client is unavailable.' }
+    return $assembly
+}
+
+function Read-GmIdleObservation {
+    param([string]$SessionPath)
+    if ($global:BoeMainOperationContext) { throw 'Idle observation requires its own original scope.' }
+    $session=[IO.Path]::GetFullPath($SessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar)
+    if ([IO.Path]::GetFileName($session) -cne 'game_session') { throw 'An explicit game_session root is required.' }
+    $root=[IO.Path]::GetDirectoryName($session)
+    $start=[Diagnostics.ProcessStartInfo]::new('dotnet')
+    $start.UseShellExecute=$false
+    $start.RedirectStandardInput=$true; $start.RedirectStandardOutput=$true; $start.RedirectStandardError=$true
+    foreach ($arg in @((Get-GmParticipatingAssembly),'--gm-main-operation','--root',$root,'--idle-observe')) {
+        [void]$start.ArgumentList.Add($arg)
+    }
+    $process=[Diagnostics.Process]::Start($start)
+    $context=[pscustomobject]@{process=$process;errorRead=$process.StandardError.ReadToEndAsync();pendingRead=$null;
+        sequence=0L;lastAction='idle-observe';disposed=$false;lost=$false}
+    $replyFailure=$null
+    try { $reply=Read-GmOperationReply $context }
+    catch { $replyFailure=$_ }
+    finally { Dispose-GmOperationTransport $context }
+    if ($replyFailure) {
+        Write-GmOperationDiagnostic 'idle-observation-reply-failure' $replyFailure $context
+        throw $replyFailure
+    }
+
+    if ($context.exitCode -eq 0 -and $reply.ok -is [bool] -and $reply.ok -and
+        $reply.state -ceq 'idle-deferred-before-admission' -and @($reply.PSObject.Properties).Count -eq 2) {
+        Write-GmOperationDiagnostic 'idle-observation-deferred-before-main' $null $context
+        return [pscustomobject]@{deferred=$true}
+    }
+
+    if ($context.exitCode -ne 0 -or $reply.ok -isnot [bool] -or !$reply.ok -or
+        $reply.completionKind -cne 'original-main' -or $reply.localScopeCompleted -isnot [bool] -or
+        $reply.localScopeCompleted -or $reply.closeObserved -isnot [bool] -or !$reply.closeObserved) {
+        throw 'Original idle observation did not close with confirmation.'
+    }
+
+    if ($reply.state -ceq 'idle-deferred') {
+        if ($null -ne $reply.observation -or !(Test-GmIdleOriginalClose $reply.terminalClose $root 2)) {
+            throw 'Invalid deferred idle observation.'
+        }
+        Write-GmOperationDiagnostic 'idle-observation-deferred-after-main' $null $context
+        return [pscustomobject]@{deferred=$true}
+    }
+
+    $data=$reply.observation
+    if ($reply.state -cne 'idle-observed' -or !(Test-GmIdleOriginalClose $reply.terminalClose $root 0) -or
+        $data.generation -cne $reply.terminalClose.identity.generationId -or
+        $data.hasPending -isnot [bool] -or $data.statusExists -isnot [bool] -or
+        ($null -ne $data.turnKey -and (!$data.hasPending -or $data.turnKey -isnot [string] -or
+            $data.turnKey -cnotmatch '^[^|]+\|[^|]+\|[1-9][0-9]*$'))) {
+        throw 'Invalid original idle observation.'
+    }
+    Write-GmOperationDiagnostic $(if($data.hasPending){'idle-observation-pending'}else{'idle-observation-empty'}) $null $context
+    # This immutable original identity is an observation, not an admission.
+    # A later selected pending turn must authenticate its own new scope.
+    return [pscustomobject]@{deferred=$false;generation=$data.generation;hasPending=$data.hasPending;
+        turnKey=$data.turnKey;statusExists=$data.statusExists;ownerIdentity=$reply.terminalClose.identity}
 }
 
 function Open-GmParticipatingOperation {
-    param([string]$SessionPath)
+    param([string]$SessionPath,[switch]$IdleHeartbeat,[switch]$LegacyReadiness)
     $session = [IO.Path]::GetFullPath($SessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar)
     if ([IO.Path]::GetFileName($session) -cne 'game_session') { throw 'An explicit game_session root is required.' }
     $root = [IO.Path]::GetDirectoryName($session)
     if (-not [IO.Directory]::Exists($root)) { throw 'Participating root must already exist.' }
-    $candidates = @(Join-Path $global:BoeMainOperationCodeRoot 'BookOfEternityClient.dll') + @(@('Debug','Release') | ForEach-Object { Join-Path $global:BoeMainOperationCodeRoot "bin/$_/net8.0/BookOfEternityClient.dll" })
-    $assembly = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if (-not $assembly) { throw 'Built participating client is unavailable.' }
+    $assembly = Get-GmParticipatingAssembly
     $start = [Diagnostics.ProcessStartInfo]::new('dotnet')
     $start.UseShellExecute = $false
     $start.RedirectStandardInput = $true; $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true
     foreach ($arg in @($assembly,'--gm-main-operation','--root',$root)) { [void]$start.ArgumentList.Add($arg) }
+    if($IdleHeartbeat){[void]$start.ArgumentList.Add('--idle-heartbeat')}
+    elseif(!$LegacyReadiness){[void]$start.ArgumentList.Add('--ready-wait')}
     $process = [Diagnostics.Process]::Start($start)
     $context = [pscustomobject]@{ process=$process; errorRead=$process.StandardError.ReadToEndAsync(); session=$session; sequence=0L; lastAction='helper-ready'; browserPhaseDeferredFrame=$false; closed=$false; lost=$false; disposed=$false; pendingRead=$null; originalClose=$null; closeObserved=$false; closeOutcome=0; terminalClose=$null; lastCommandReply=$null; publicationUncertain=$false; uncertainCommandReply=$null; localScopeCompleted=$false }
     $browserPhaseDeferred = $false
@@ -77,11 +196,23 @@ function Open-GmParticipatingOperation {
             $browserPhaseDeferred = $true
             throw 'Original browser phase deferred before any participating command.'
         }
+        if($IdleHeartbeat -and (Test-GmIdleHeartbeatDeferredReceipt $ready $root)){
+            $context.terminalClose=$ready.terminalClose
+            $context.closeObserved=$true
+            $context.closed=$true
+            Dispose-GmOperationTransport $context
+            if($context.exitCode -ne 0){throw 'Idle heartbeat helper exit was not confirmed.'}
+            Write-GmOperationDiagnostic 'idle-heartbeat-deferred' $null $context
+            $failure=[IO.IOException]::new('Idle heartbeat deferred: original canonical lock was busy before Ready.')
+            $failure.Data['GmIdleHeartbeatDeferred']=$true
+            throw $failure
+        }
         if (-not $ready.ok -or $ready.state -cne 'active' -or $ready.sequence -ne 0) { throw 'Participating admission refused.' }
         $context.originalClose=$ready.originalClose
         return $context
     } catch {
         $originalOpenFailure=$_
+        if($context.disposed -and $_.Exception.Data['GmIdleHeartbeatDeferred'] -eq $true){throw}
         Write-GmOperationDiagnostic 'helper-open-failure-before-dispose' $originalOpenFailure $context
         if($context.PSObject.Properties['readyTimedOut'] -and $context.readyTimedOut){Stop-GmTimedOutReadiness $context}
         if($context.PSObject.Properties['readinessCleanupClock']){
@@ -111,20 +242,48 @@ function Test-GmBrowserPhaseDeferral {
 }
 
 function Send-GmOperationCommand {
-    param($Context,[hashtable]$Command)
+    param($Context,[hashtable]$Command,$ExpectedTerminalWait=$null)
     if ($Context.closed -or $Context.lost) { throw 'Original operation is closed or lost; no reconnect.' }
     if ($Context.publicationUncertain -and $Command.action -cne 'close') { throw 'Original command publication is uncertain; later mutation refused before admission.' }
     # Shared callers may omit or reject this optional diagnostic slot.
     try { $Context.lastAction=$Command.action } catch { }
     $nextSequence = $Context.sequence + 1
     $Command.sequence = $nextSequence
+    # Ordinary original mutations and the explicit immutable close negotiate
+    # evidence-based wait progress for their exact command.
+    $allowSharingProgress = $Command.action -cin @('write','append','delete','directory','close','daemon-request-end')
+    if($allowSharingProgress){$Command.contentionProgress=$true}
     $frame = $Command | ConvertTo-Json -Depth 8 -Compress
     if ([Text.Encoding]::UTF8.GetByteCount($frame) -gt 4194304) { throw 'Participating control frame exceeds its bound.' }
     try {
         $Context.sequence = $nextSequence
         $Context.process.StandardInput.WriteLine($frame); $Context.process.StandardInput.Flush()
-        $reply = Read-GmOperationReply $Context
-        if ($reply.sequence -ne $Context.sequence) { throw 'Original operation response identity mismatch.' }
+        $allowDigestProgress = $Command.action -ceq 'daemon-request-end' -and $Command.digestProgress -is [bool] -and $Command.digestProgress
+        $digestBytes = 0L
+        do {
+            $reply = Read-GmOperationReply $Context
+            if ($reply.sequence -ne $Context.sequence) { throw 'Original operation response identity mismatch.' }
+            if($reply.state -ceq 'command-sharing-wait') {
+                if(!$allowSharingProgress -or @($reply.PSObject.Properties).Count -ne 3 -or
+                    ($reply.sequence -isnot [int] -and $reply.sequence -isnot [long]) -or
+                    $reply.action -isnot [string] -or $reply.action -cne $Command.action) {
+                    throw 'Invalid original command sharing progress.'
+                }
+                $progress=$true
+                continue
+            }
+            $progress = $null -ne $reply.PSObject.Properties['digestBytes']
+            if ($progress) {
+                if (!$allowDigestProgress -or
+                    @($reply.PSObject.Properties).Count -ne 3 -or
+                    $reply.sequence -isnot [long] -or
+                    $reply.transfer -isnot [string] -or $reply.transfer -cne $Command.transfer -or
+                    $reply.digestBytes -isnot [long] -or $reply.digestBytes -le $digestBytes) {
+                    throw 'Invalid original daemon digest progress.'
+                }
+                $digestBytes = $reply.digestBytes
+            }
+        } while ($progress)
     } catch { $Context.lost=$true; throw }
     # A valid negative reply is a command result, not transport loss. Preserve
     # its first actual unknown decision even if a surrounding body catches it.
@@ -137,7 +296,25 @@ function Send-GmOperationCommand {
         Set-GmOperationCloseReceipt $Context $reply
     }
     if (-not $reply.ok) {
-        if($reply.daemonReadRefused -eq $true){throw (New-GmDaemonReadFailure 'Original admitted daemon read refused.' $null)}
+        if($reply.daemonReadRefused -eq $true){
+            $failure=New-GmDaemonReadFailure 'Original admitted daemon read refused.' $null
+            $handoff=$reply.terminalProcessingHandoff
+            if($Command.action -ceq 'daemon-request-end' -and !$Context.publicationUncertain -and
+                $null -eq $reply.publicationDisposition -and $reply.blockedByPriorUncertainty -is [bool] -and
+                !$reply.blockedByPriorUncertainty -and $null -ne $Context.originalClose -and
+                $handoff -is [pscustomobject] -and @($handoff.PSObject.Properties).Count -eq 3 -and
+                (($handoff.memberPath -is [string] -and
+                    $handoff.memberPath -cin @('input/turn_request.json','ready/turn_complete.json','ready/turn_error.json')) -or
+                 ($handoff.scope -is [string] -and $handoff.scope -ceq 'post-dispatch-snapshot' -and
+                    $null -ne $ExpectedTerminalWait -and $handoff.actionId -ceq $ExpectedTerminalWait.actionId -and
+                    $handoff.generation -ceq $ExpectedTerminalWait.generation)) -and
+                $handoff.actionId -is [string] -and $handoff.actionId -cmatch '^[0-9a-f]{32}$' -and
+                $handoff.generation -is [string] -and $handoff.generation -cmatch '^[0-9a-f]{32}$' -and
+                $handoff.generation -ceq $Context.originalClose.identity.generationId) {
+                $failure.Data['GmTerminalProcessingHandoff']=$handoff
+            }
+            throw $failure
+        }
         throw 'Participating canonical mutation or original close refused.'
     }
     return $reply
@@ -195,9 +372,13 @@ function Stop-GmTimedOutReadiness {
         $null=Wait-GmReadinessCleanupTask $Context ($Context.process.StandardInput.FlushAsync())
         Write-GmOperationDiagnostic 'readiness-cancel-sent' $null $Context
         # Consume the original ready reader exactly once. No second read while pending.
-        $line=Wait-GmReadinessCleanupTask $Context $Context.pendingRead
-        if($null -eq $line -or [Text.Encoding]::UTF8.GetByteCount($line) -gt 65536){throw 'Original late ready unavailable.'}
-        $ready=$line|ConvertFrom-Json -ErrorAction Stop
+        while ($true) {
+            $line=Wait-GmReadinessCleanupTask $Context $Context.pendingRead
+            if($null -eq $line -or [Text.Encoding]::UTF8.GetByteCount($line) -gt 65536){throw 'Original late ready unavailable.'}
+            $ready=$line|ConvertFrom-Json -ErrorAction Stop
+            if (!(Test-GmPreAdmissionWaitProgress $ready) -and !(Test-GmCurrentGenerationWaitProgress $ready)) { break }
+            $Context.pendingRead=$Context.process.StandardOutput.ReadLineAsync()
+        }
         if($ready.ok -isnot [bool] -or -not $ready.ok -or $ready.state -cne 'active' -or ($ready.sequence -isnot [long] -and $ready.sequence -isnot [int]) -or $ready.sequence -ne 0 -or
             $null -eq $ready.PSObject.Properties['originalClose']){throw 'Original late ready refused.'}
         $projection=$ready.originalClose
@@ -315,14 +496,14 @@ function Dispose-GmOperationTransport {
 }
 
 function Invoke-GmParticipatingConsumer {
-    param([string]$SessionPath,[scriptblock]$Body,[ref]$Observation)
+    param([string]$SessionPath,[scriptblock]$Body,[switch]$IdleHeartbeat,[switch]$LegacyReadiness,[ref]$Observation)
     if($null -ne $Observation){$Observation.Value=$null}
     $session = [IO.Path]::GetFullPath($SessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar)
     if ($global:BoeMainOperationContext) {
         if ($global:BoeMainOperationContext.session -cne $session -or $global:BoeMainOperationContext.closed -or $global:BoeMainOperationContext.lost) { throw 'Enclosing original operation is unavailable; no reconnect.' }
         return (& $Body)
     }
-    $context = Open-GmParticipatingOperation $session
+    $context = if($IdleHeartbeat){Open-GmParticipatingOperation $session -IdleHeartbeat}else{Open-GmParticipatingOperation $session -LegacyReadiness:$LegacyReadiness}
     $global:BoeMainOperationContext = $context
     $failure = $null; $result = $null
     try { $result = & $Body }
@@ -427,6 +608,23 @@ function Write-GmCanonicalText {
     $text = (@($Value) -join [Environment]::NewLine) + [Environment]::NewLine
     Invoke-GmCanonicalControl $SessionPath $(if($Append){'append'}else{'write'}) $Path ([Text.UTF8Encoding]::new($false).GetBytes($text))
 }
+function Write-GmActiveDaemonStatus {
+    param([string]$Json)
+    $context = $global:BoeMainOperationContext
+    if (!$context -or $context.closed -or $context.lost) { throw 'Active daemon status requires its original participating scope.' }
+    $command = @{action='write-active-daemon-status';path='game_state/control/gm_daemon_status.json'
+        bytes=[Convert]::ToBase64String([Text.UTF8Encoding]::new($false).GetBytes($Json + [Environment]::NewLine))}
+    $reply = Send-GmOperationCommand $context $command
+    if ($reply.ok -isnot [bool] -or !$reply.ok -or $reply.daemonStatusDeferred -isnot [bool] -or
+        $reply.blockedByPriorUncertainty -isnot [bool] -or $reply.blockedByPriorUncertainty -or
+        $reply.cleanupPending -isnot [bool] -or $reply.cleanupPending -or
+        $reply.commandFollowUpRequired -isnot [bool] -or $reply.commandFollowUpRequired) {
+        throw 'Active daemon diagnostic result is not confirmed.'
+    }
+    if ($reply.daemonStatusDeferred -and $null -eq $reply.publicationDisposition) { return $false }
+    if (!$reply.daemonStatusDeferred -and $reply.publicationDisposition -ceq 'Committed') { return $true }
+    throw 'Active daemon diagnostic result is inconsistent.'
+}
 function Remove-GmCanonicalFile {
     param([string]$SessionPath,[string]$Path)
     Invoke-GmCanonicalControl $SessionPath 'delete' $Path $null
@@ -485,10 +683,16 @@ function Invoke-GmDaemonStorageRequest {
         [void](Send-GmOperationCommand $context @{action='daemon-request-chunk';transfer=$transfer;offset=$offset;bytes=[Convert]::ToBase64String($bytes,[int]$offset,$count)})
     }
     # Valid negative storage/decision replies stay outside malformed-wire handling.
-    $header=Send-GmOperationCommand $context @{action='daemon-request-end';transfer=$transfer}
+    $end=@{action='daemon-request-end';transfer=$transfer}
+    if($Request.action -ceq 'snapshot' -and $Request.digestPaths.Count -gt 0){$end.digestProgress=$true}
+    $header=Send-GmOperationCommand $context $end -ExpectedTerminalWait $Request.terminalWait
     } catch {
+        # Fixed operation family only, no request contents, paths or payload.
+        if($Request.action -cin @('snapshot','terminal-progress','repair-marker','write-if-current','delete-if-current')){
+            Write-GmOperationDiagnostic ('daemon-request-failure-'+$Request.action) $_ $context
+        }
         if(Test-GmDaemonReadFailure $_){throw}
-        if($context.lost -or $Request.action -cin @('snapshot','snapshot-repair')){throw (New-GmDaemonReadFailure 'Original daemon request or reply unavailable; no replay.' $_.Exception)}
+        if($context.lost -or $Request.action -cin @('snapshot','snapshot-repair','terminal-progress','repair-marker')){throw (New-GmDaemonReadFailure 'Original daemon request or reply unavailable; no replay.' $_.Exception)}
         throw
     }
     $buffer=[IO.MemoryStream]::new()
@@ -511,13 +715,29 @@ function Invoke-GmDaemonStorageRequest {
         if($null -ne $contentionProperty -and ($Request.action -cne 'snapshot-repair' -or $payload.matches -or
             $contentionProperty.Value -isnot [bool] -or !$contentionProperty.Value -or
             @($payload.PSObject.Properties).Count -ne 2)){throw 'Invalid daemon repair contention result.'}
-        if($Request.action -cin @('snapshot','snapshot-repair') -and $payload.matches){
+        if($Request.action -cin @('snapshot','snapshot-repair','repair-marker') -and $payload.matches){
             if($payload.generation -cnotmatch '^[0-9a-f]{32}$' -or $payload.files -isnot [array] -or $payload.trees -isnot [array]){throw 'Invalid daemon snapshot shape.'}
             $seen=New-GmDaemonPathMap
+            $digestPaths=New-GmDaemonPathMap
+            foreach($path in $Request.digestPaths){$digestPaths.Add((ConvertTo-GmDaemonRelativePath $path),$true)}
+            $requested=$null
+            if($digestPaths.Count -gt 0){
+                $requested=New-GmDaemonPathMap
+                foreach($path in $Request.paths){$requested[(ConvertTo-GmDaemonRelativePath $path)]=$false}
+                foreach($path in $digestPaths.Keys){$requested.Add($path,$true)}
+                if($payload.generation -cne $Request.generation -or $payload.files.Count -ne $requested.Count -or $payload.trees.Count -ne 0){throw 'Invalid witnessed digest cohort.'}
+            }
             foreach($file in $payload.files){
                 if([string]::IsNullOrWhiteSpace([string]$file.path) -or $file.kind -cnotin @('File','Directory','Missing')){throw 'Invalid daemon file observation.'}
                 $seen.Add([string]$file.path,$true)
-                if($file.kind -ceq 'File'){
+                if($null -ne $requested -and -not $requested.ContainsKey([string]$file.path)){throw 'Unrequested daemon snapshot member.'}
+                if($null -ne $file.digestOnly -and $file.digestOnly -isnot [bool]){throw 'Invalid daemon digest representation.'}
+                if($digestPaths.ContainsKey([string]$file.path) -ne ($file.digestOnly -eq $true)){throw 'Unexpected daemon digest representation.'}
+                if($file.digestOnly){
+                    if($null -ne $file.bytes -or $null -ne $file.lastWriteTimeUtc -or
+                        ($file.kind -ceq 'File' -and $file.hash -cnotmatch '^[0-9a-f]{64}$') -or
+                        ($file.kind -cne 'File' -and $null -ne $file.hash)){throw 'Invalid daemon digest observation.'}
+                } elseif($file.kind -ceq 'File'){
                     $content=[Convert]::FromBase64String([string]$file.bytes)
                     if((Get-GmDaemonBytesHash $content) -cne $file.hash -or -not $file.lastWriteTimeUtc){throw 'Invalid daemon file bytes/hash.'}
                     [void][datetime]::Parse([string]$file.lastWriteTimeUtc,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind)
@@ -532,9 +752,11 @@ function Invoke-GmDaemonStorageRequest {
     } finally {$buffer.Dispose()}
 }
 function Get-GmDaemonSnapshot {
-    param([string[]]$Paths=@(),[string[]]$Trees=@(),$Expected=$null,[string]$Generation=$null)
+    param([string[]]$Paths=@(),[string[]]$Trees=@(),$Expected=$null,[string]$Generation=$null,[string[]]$DigestPaths=@())
     if($null -eq $Expected){$Expected=New-GmDaemonPathMap}
-    try {return Invoke-GmParticipatingConsumer $GameSessionPath {Invoke-GmDaemonStorageRequest @{action='snapshot';paths=$Paths;trees=$Trees;expected=$Expected;generation=$(if([string]::IsNullOrEmpty($Generation)){$null}else{$Generation})}}}
+    $request=@{action='snapshot';paths=$Paths;digestPaths=$DigestPaths;trees=$Trees;expected=$Expected;generation=$(if([string]::IsNullOrEmpty($Generation)){$null}else{$Generation})}
+    if($gmTerminalWaitIdentity -and $Trees.Length -eq 0){$request.terminalWait=$gmTerminalWaitIdentity}
+    try {return Invoke-GmParticipatingConsumer $GameSessionPath {Invoke-GmDaemonStorageRequest $request}}
     catch {
         if(Test-GmDaemonReadFailure $_){throw}
         throw (New-GmDaemonReadFailure 'Original daemon read admission or completion was refused.' $_.Exception)
@@ -559,6 +781,39 @@ function Get-GmDaemonCorrelatedRepairObservation {
     } catch {
         if(Test-GmDaemonReadFailure $_){throw}
         throw (New-GmDaemonReadFailure 'Original repair observation admission or completion was refused.' $_.Exception)
+    }
+}
+function Get-GmDaemonRepairMarkerProbe {
+    try {
+        $payload = Invoke-GmParticipatingConsumer $GameSessionPath {
+            Invoke-GmDaemonStorageRequest @{action='repair-marker'}
+        }
+        if (!$payload.matches) {
+            if (@($payload.PSObject.Properties).Count -ne 2 -or $payload.deferred -isnot [bool] -or !$payload.deferred) {
+                throw 'Invalid deferred repair-marker observation.'
+            }
+        } elseif ($payload.PSObject.Properties['deferred'] -or $payload.files.Count -ne 1 -or
+            $payload.trees.Count -ne 0 -or
+            $payload.files[0].path -cne 'game_state/control/validation_repair_request.json') {
+            throw 'Invalid fixed repair-marker observation.'
+        }
+        return $payload
+    } catch {
+        if(Test-GmDaemonReadFailure $_){throw}
+        throw (New-GmDaemonReadFailure 'Original repair-marker observation was refused.' $_.Exception)
+    }
+}
+function Get-GmDaemonTerminalProgress {
+    try {
+        $payload=Invoke-GmParticipatingConsumer $GameSessionPath {Invoke-GmDaemonStorageRequest @{action='terminal-progress'}}
+        if($payload.matches -isnot [bool] -or -not $payload.matches -or
+            $payload.generation -cnotmatch '^[0-9a-f]{32}$' -or $payload.files -isnot [array]){
+            throw 'Invalid terminal progress snapshot.'
+        }
+        return $payload
+    } catch {
+        if(Test-GmDaemonReadFailure $_){throw}
+        throw (New-GmDaemonReadFailure 'Original terminal progress observation was refused.' $_.Exception)
     }
 }
 function Invoke-GmDaemonConditionalMutation {
@@ -604,7 +859,7 @@ function Get-GmDaemonFileBytes {
     param([string]$Path)
     $file=Get-GmDaemonFileObservation $Path
     if($file.kind -ceq 'Missing'){return $null}
-    if($file.kind -cne 'File'){throw (New-GmDaemonReadFailure 'Daemon file target has the wrong kind.' $null)}
+    if($file.kind -cne 'File' -or $file.digestOnly){throw (New-GmDaemonReadFailure 'Daemon file bytes are unavailable for this observation.' $null)}
     return ,([Convert]::FromBase64String([string]$file.bytes))
 }
 function Get-GmDaemonText {

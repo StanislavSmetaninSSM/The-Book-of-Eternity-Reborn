@@ -22,13 +22,109 @@ public sealed class GmDaemonPromptDeliveryTests
             Assert.Equal(new[] { "dispatch-operation" }, commands);
         });
 
-    [Fact]
-    public async Task ProvenBusy_RetriesIdenticalFrozenOperation() => await Run("typed-retry", result =>
+    [Theory]
+    [InlineData("typed-retry")]
+    [InlineData("terminal-busy")]
+    [InlineData("terminal-deferral")]
+    [InlineData("terminal-close-unconfirmed")]
+    [InlineData("ordinary-busy")]
+    [InlineData("ordinary-close-unconfirmed")]
+    [InlineData("bridge-disabled-during-dispatch")]
+    [InlineData("retained-route-change")]
+    [InlineData("repair-busy")]
+    [InlineData("qte-busy")]
+    [InlineData("repair-close-unconfirmed")]
+    [InlineData("qte-close-unconfirmed")]
+    [InlineData("qte-retained-route-change")]
+    [InlineData("qte-malformed-busy")]
+    [InlineData("qte-malformed-busy-replaced")]
+    public async Task ProvenBusy_RetriesIdenticalFrozenOperation(string scenario) => await Run(scenario, result =>
     {
         var commands = result.GetProperty("commands").EnumerateArray().ToArray();
+        switch (scenario)
+        {
+            case "repair-busy":
+            case "qte-busy":
+                AssertAdjacentBusyRetry(result, scenario == "repair-busy" ? "repair" : "qte");
+                return;
+            case "repair-close-unconfirmed":
+            case "qte-close-unconfirmed":
+                AssertAdjacentBusyUnconfirmedClose(result);
+                return;
+            case "qte-retained-route-change":
+                Assert.Single(commands);
+                Assert.Equal(1, result.GetProperty("qteMessageBuilds").GetInt32());
+                Assert.Equal(0, result.GetProperty("errorCount").GetInt32());
+                Assert.False(result.GetProperty("processing").GetBoolean());
+                return;
+            case "qte-malformed-busy":
+                Assert.Single(commands);
+                Assert.True(result.GetProperty("paused").GetBoolean());
+                Assert.Equal(0, result.GetProperty("errorCount").GetInt32());
+                Assert.False(result.GetProperty("processing").GetBoolean());
+                return;
+            case "qte-malformed-busy-replaced":
+                Assert.Equal(new[] { "dispatchPrompt", "cancelPrompt" }, commands.Select(c => c.GetProperty("command").GetString()));
+                Assert.Equal(commands[0].GetProperty("operationId").GetString(), commands[1].GetProperty("operationId").GetString());
+                Assert.True(result.GetProperty("paused").GetBoolean());
+                Assert.Equal(0, result.GetProperty("errorCount").GetInt32());
+                Assert.False(result.GetProperty("processing").GetBoolean());
+                return;
+        }
+        if (scenario == "retained-route-change")
+        {
+            Assert.Single(commands);
+            Assert.Equal(new[] { "sent", "sent", "sent" },
+                result.GetProperty("routeChangeStatuses").EnumerateArray().Select(x => x.GetString()).ToArray());
+            return;
+        }
+        if (scenario == "bridge-disabled-during-dispatch")
+        {
+            Assert.Empty(commands);
+            Assert.Equal("bridge-not-written", result.GetProperty("status").GetString());
+            Assert.Equal(0, result.GetProperty("readyFiles").GetInt32());
+            return;
+        }
+        if (scenario == "ordinary-close-unconfirmed")
+        {
+            Assert.Equal("Controlled original consumer close unconfirmed.", result.GetProperty("terminalCloseFailure").GetString());
+            Assert.Equal(1, result.GetProperty("deferredFirstTick").GetInt32()); // no replay of old source
+            Assert.Equal(0, result.GetProperty("firstBusyReadyFiles").GetInt32());
+            Assert.Equal(2, commands.Length);
+            Assert.NotEqual(commands[0].GetProperty("operationId").GetString(), commands[1].GetProperty("operationId").GetString());
+            Assert.Equal("new-request", Assert.Single(result.GetProperty("observed").EnumerateArray()).GetString());
+            Assert.Equal(1, result.GetProperty("readyFiles").GetInt32());
+            return;
+        }
+        if (scenario == "terminal-close-unconfirmed")
+        {
+            Assert.Single(commands);
+            Assert.Equal("Controlled original consumer close unconfirmed.", result.GetProperty("terminalCloseFailure").GetString());
+            Assert.True(result.GetProperty("pending").GetBoolean());
+            Assert.Equal(0, result.GetProperty("readyFiles").GetInt32());
+            return;
+        }
         Assert.Equal(2, commands.Length);
         Assert.Equal(commands[0].GetRawText(), commands[1].GetRawText());
-        Assert.Equal("sent", result.GetProperty("status").GetString());
+        Assert.Equal("sent", result.GetProperty(scenario == "typed-retry" ? "status" : "trajectory").GetString());
+        if (scenario == "ordinary-busy")
+        {
+            Assert.Equal(1, result.GetProperty("deferredFirstTick").GetInt32());
+            Assert.Equal(0, result.GetProperty("firstBusyReadyFiles").GetInt32());
+            Assert.Equal(0, result.GetProperty("firstBusyErrors").GetInt32());
+            Assert.Equal(0, result.GetProperty("firstBusyObserved").GetInt32());
+            Assert.Equal(1, result.GetProperty("turnCount").GetInt32());
+            Assert.Equal(1, result.GetProperty("lessonCalls").GetInt32());
+            Assert.Single(result.GetProperty("observed").EnumerateArray());
+            Assert.Equal(1, result.GetProperty("readyFiles").GetInt32());
+            return;
+        }
+        if (scenario != "typed-retry")
+        {
+            Assert.True(result.GetProperty("pending").GetBoolean());
+            Assert.Equal(0, result.GetProperty("readyFiles").GetInt32());
+            if (scenario == "terminal-deferral") Assert.Equal(1, result.GetProperty("deferredFirstTick").GetInt32());
+        }
     });
 
     [Fact]
@@ -102,8 +198,21 @@ public sealed class GmDaemonPromptDeliveryTests
     [InlineData("qte")]
     [InlineData("repair")]
     [InlineData("terminal")]
-    public async Task RealConsumers_AmbiguityPreservesAuthorityAndCreatesNoTerminal(string kind) => await Run("consumer-" + kind, result =>
+    [InlineData("qte-status-fault")]
+    [InlineData("qte-read-and-status-fault")]
+    public async Task RealConsumers_AmbiguityPreservesAuthorityAndCreatesNoTerminal(string kind) => await Run(
+        kind.EndsWith("-fault", StringComparison.Ordinal) ? kind : "consumer-" + kind, result =>
     {
+        if (kind == "qte-status-fault")
+        {
+            AssertQteStatusFault(result, "Controlled QTE status publication was refused.", null);
+            return;
+        }
+        if (kind == "qte-read-and-status-fault")
+        {
+            AssertQteStatusFault(result, "Controlled original QTE read was refused.", "Controlled QTE status publication was refused.");
+            return;
+        }
         var commands = result.GetProperty("commands").EnumerateArray().ToArray();
         Assert.Single(commands);
         Assert.Equal(kind == "terminal" ? "terminal-repair" : kind == "qte" ? "qte-effect" : kind,
@@ -125,6 +234,48 @@ public sealed class GmDaemonPromptDeliveryTests
         Assert.True(result.GetProperty("pending").GetBoolean());
         Assert.Equal(0, result.GetProperty("readyFiles").GetInt32());
     });
+
+    private static void AssertAdjacentBusyRetry(JsonElement result, string kind)
+    {
+        Assert.Equal(1, result.GetProperty("deferredFirstTick").GetInt32());
+        Assert.Equal(0, result.GetProperty("firstBusyErrors").GetInt32());
+        Assert.False(result.GetProperty("firstBusyStall").GetBoolean());
+        Assert.False(result.GetProperty("firstBusyWatch").GetBoolean());
+        var commands = result.GetProperty("commands").EnumerateArray().ToArray();
+        Assert.Equal(2, commands.Length);
+        Assert.Equal(commands[0].GetRawText(), commands[1].GetRawText());
+        Assert.Equal(kind == "repair" ? "repair" : "qte-effect", commands[1].GetProperty("operationKind").GetString());
+        Assert.Equal(1, result.GetProperty(kind == "repair" ? "lessonCalls" : "qteMessageBuilds").GetInt32());
+        Assert.Equal(0, result.GetProperty("errorCount").GetInt32());
+        Assert.Equal(0, result.GetProperty("readyFiles").GetInt32());
+        Assert.True(result.GetProperty("pending").GetBoolean());
+        Assert.False(result.GetProperty("processing").GetBoolean());
+        if (kind == "repair") Assert.Equal("sent", result.GetProperty("trajectory").GetString());
+    }
+
+    private static void AssertAdjacentBusyUnconfirmedClose(JsonElement result)
+    {
+        Assert.Equal("Controlled original consumer close unconfirmed.", result.GetProperty("terminalCloseFailure").GetString());
+        Assert.Equal(1, result.GetProperty("afterOldSource").GetInt32());
+        Assert.Equal(0, result.GetProperty("firstBusyErrors").GetInt32());
+        Assert.False(result.GetProperty("firstBusyStall").GetBoolean());
+        var commands = result.GetProperty("commands").EnumerateArray().ToArray();
+        Assert.Equal(2, commands.Length);
+        Assert.NotEqual(commands[0].GetProperty("operationId").GetString(), commands[1].GetProperty("operationId").GetString());
+        Assert.Contains("new-request", commands[1].GetProperty("text").GetString());
+        Assert.Equal(0, result.GetProperty("errorCount").GetInt32());
+        Assert.False(result.GetProperty("processing").GetBoolean());
+    }
+
+    private static void AssertQteStatusFault(JsonElement result, string failure, string? secondary)
+    {
+        Assert.Equal(failure, result.GetProperty("statusFailure").GetString());
+        Assert.Equal(secondary, result.GetProperty("secondaryStatusFailure").GetString());
+        Assert.False(result.GetProperty("processing").GetBoolean());
+        Assert.Equal(new[] { "qte-effect", "turn" },
+            result.GetProperty("commands").EnumerateArray().Select(c => c.GetProperty("operationKind").GetString()));
+        Assert.Equal("accepted", result.GetProperty("validation").GetString());
+    }
 
     [Fact]
     public async Task LauncherLostResponse_OnlyQueriesSameOperation() => await Run("launcher-lost-response", result =>

@@ -7,10 +7,11 @@ namespace BookOfEternityGMBridge;
 
 internal sealed partial class BridgeHost
 {
-    private async Task StartWindowsShellAsync(string? expectedGeneration)
+    private async Task StartWindowsShellAsync(string? expectedGeneration,Func<Task>? onFirstStatusSharing,
+        GmSessionRunIdentity? stoppedPredecessor,Func<Task> onLaunchSharing)
     {
         if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException("Windows original shell requires Windows.");
-        var config=LoadBridgeConfig();
+        var config=await LoadBridgeStartupConfigAsync(onLaunchSharing,_cts.Token);
         var shellExe=ResolveWindowsShellExecutable(Environment.GetEnvironmentVariable("PATH"),
             Environment.GetFolderPath(Environment.SpecialFolder.System));
         var shellArgs=BuildShellArguments(shellExe);
@@ -21,8 +22,10 @@ internal sealed partial class BridgeHost
         var observation=await ReadStartupObservationAsync();
         _neutralFiles=new FileSystemManager(_clientRoot,NullLogger<FileSystemManager>.Instance);
         IOwnedTerminalSession session;
+        string? admittedConfigSource=null;
         try {
-            _mainRun=await GmSessionRunCoordinator.OpenWindowsProductionAsync(_neutralFiles,observation,ObserveMainMetadata);
+            _mainRun=await GmSessionRunCoordinator.OpenWindowsProductionAsync(_neutralFiles,observation,ObserveMainMetadata,
+                stoppedPredecessor,onLaunchSharing,_cts.Token);
             session=await _mainRun.LaunchWindowsPreparedAsync(runId=> {
                 var original=ConPtySession.Prepare(shellExe,shellArgs,workingDirectory,width,height,runId);
                 return Task.FromResult(new OwnedTerminalSessionFactory.PreparedTerminal(original,token=> {
@@ -31,11 +34,12 @@ internal sealed partial class BridgeHost
                     return Task.CompletedTask;
                 }));
             },_cts.Token,expectedGeneration,async lease=> {
-                config=await ReadAdmittedBridgeConfigAsync(_neutralFiles,lease);
+                var admitted=await ReadAdmittedBridgeConfigAsync(_neutralFiles,lease);
+                config=admitted.Settings;admittedConfigSource=admitted.Source;
                 workingDirectory=ResolveGmBridgeShellWorkingDirectory(config.GmBridgeShellWorkingDirectory);
                 config.GmCliInputProfile=config.GmCliInputProfile.Snapshot();
                 _windowsProductionConfig=config;
-            });
+            },onLaunchSharing,lease=>VerifyAdmittedBridgeConfigAsync(_neutralFiles,lease,admittedConfigSource));
         }
         catch(OwnedTerminalStartException failure) {
             AttachOwnedTerminalCore(failure.Owner,Console.OpenStandardOutput(),false);
@@ -54,9 +58,9 @@ internal sealed partial class BridgeHost
             _status.WorkerStatuses=GmWorkerBridgePool.BuildInitialStatuses(config.GmWorkerBridgeProfiles).ToList();
             _status.Ready=false;_status.State="OperatorNotReady";_status.LastError=null;
         }
-        OpenOriginalStatusPublication();
+        OpenOriginalStatusPublication(onFirstStatusSharing);
         var input=AttachOwnedTerminal(session,Console.OpenStandardOutput());
-        await _firstStatus.Task;
+        await FirstStatusPublication;
         Console.WriteLine();
         Console.WriteLine($"[Bridge] Hosted PTY shell started (pid={session.Identity.RootPid}).");
         Console.WriteLine($"[Bridge] Working directory: {workingDirectory}");

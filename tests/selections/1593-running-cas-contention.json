@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-main-running-cas-contention",
+      "reason": "Real exact held-record initial Prepared\u2192Running native failure and original release.",
+      "contracts": [
+        "Both physical scopes released before wait, exact original Prepared remains, native held root alive past watchdog, one Running and original shutdown."
+      ]
+    },
+    {
+      "category": "gm-main-prepared-cas-contention",
+      "reason": "Common initial CAS zero-effect admission and existing Stopped\u2192Prepared controls.",
+      "contracts": [
+        "No new pending/plan or altered authority on constructor busy; config/generation/cancellation remain strict."
+      ]
+    },
+    {
+      "category": "gm-main-held-ready-fifo",
+      "reason": "Existing independent held native/Ready/canonical contention controls.",
+      "contracts": [
+        "Keep same original native owner and release with no duplicate startup."
+      ]
+    }
+  ]
+}

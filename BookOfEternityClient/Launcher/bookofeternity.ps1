@@ -287,13 +287,59 @@ function Test-BridgeHelperAlive {
     }
 }
 
-function Read-BridgeStatus {
-    param([string]$ResolvedSessionPath)
-    $statusPath = Get-BridgeStatusPath $ResolvedSessionPath
-    if (!(Test-Path $statusPath)) { return $null }
+function Read-BridgeStatusText {
+    param([string]$StatusPath, [switch]$DeferSharing,[int]$MaximumBytes=0)
+    $sharing = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
+    while ($true) {
+        try {
+            $stream = [IO.File]::Open($StatusPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, $sharing)
+            break
+        }
+        catch {
+            $failure = $_.Exception
+            if ($failure -is [Management.Automation.MethodInvocationException]) { $failure = $failure.InnerException }
+            if ($failure -is [IO.FileNotFoundException] -or $failure -is [IO.DirectoryNotFoundException]) { return $null }
+            $busy = $false
+            if ($failure -is [IO.IOException]) {
+                if ($PSVersionTable.PSEdition -eq 'Core' -and $IsLinux) {
+                    $busy = $failure.HResult -eq 11
+                } elseif ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
+                    $busy = ($failure.HResult -band 0xffff) -in @(32,33)
+                }
+            }
+            if (-not $busy) { throw }
+            if ($DeferSharing) {
+                $notSent = [IO.IOException]::new('Original bridge status is busy before IPC.', $failure)
+                $notSent.Data['BoeBridgeStatusSharingBeforeRequest'] = $true
+                throw $notSent
+            }
+            # An exact sharing failure before opening input is not absence. Stay
+            # interruptible, and do not spend the subsequent IPC response budget.
+            Start-Sleep -Milliseconds 50
+        }
+    }
 
     try {
-        $status = Get-Content -Path $statusPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($MaximumBytes -gt 0) {
+            $buffer=[byte[]]::new($MaximumBytes+1);$count=0
+            while($count -lt $buffer.Length){$read=$stream.Read($buffer,$count,$buffer.Length-$count);if($read -eq 0){break};$count+=$read}
+            if($count -eq 0 -or $count -gt $MaximumBytes){throw 'Original bridge metadata is absent or exceeds its bound.'}
+            return [Text.UTF8Encoding]::new($false,$true).GetString($buffer,0,$count)
+        }
+        $reader = [IO.StreamReader]::new($stream, [Text.Encoding]::UTF8, $true, 4096, $true)
+        try { return $reader.ReadToEnd() }
+        finally { $reader.Dispose() }
+    }
+    finally { $stream.Dispose() }
+}
+
+function Read-BridgeStatus {
+    param([string]$ResolvedSessionPath)
+    $statusJson = Read-BridgeStatusText (Get-BridgeStatusPath $ResolvedSessionPath)
+    if ($null -eq $statusJson) { return $null }
+
+    try {
+        $status = $statusJson | ConvertFrom-Json
         if (-not (Test-BridgeHelperAlive $status)) {
             # Stale PID is diagnostic only; retain the file.
             return $null
@@ -313,9 +359,12 @@ function Invoke-BridgeRequest {
     )
 
     # Retain raw JSON until the shared codec checks duplicate/ambiguous fields.
-    $statusPath = Get-BridgeStatusPath $ResolvedSessionPath
-    if (-not (Test-Path -LiteralPath $statusPath)) { throw "GM bridge status file not found." }
-    $statusJson = Get-Content -LiteralPath $statusPath -Raw -Encoding UTF8
+    # Waiting across endpoint replacement is safe for observations and for an
+    # explicitly bound stop/cancel, not for unbound terminal mutations.
+    $mayWaitForStatus = $Payload.command -in @('status','diagnostics','promptStatus','cancelPrompt') -or
+        ($Payload.command -in @('shutdown','restartShell','restartCli') -and $null -ne $Payload.expectedMainIdentity)
+    $statusJson = Read-BridgeStatusText (Get-BridgeStatusPath $ResolvedSessionPath) -DeferSharing:(-not $mayWaitForStatus)
+    if ($null -eq $statusJson) { throw "GM bridge status file not found." }
     $status = $statusJson | ConvertFrom-Json -ErrorAction Stop
     if (-not (Test-BridgeHelperAlive $status)) { throw "GM bridge helper is unavailable." }
 
@@ -343,7 +392,9 @@ function Invoke-BridgeRequest {
 function Get-BridgePromptContentHash {
     param([object]$Payload)
     $prefix = if ($Payload.appendEnter) { "1`n" } else { "0`n" }
-    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($prefix + [string]$Payload.text)))
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($prefix + [string]$Payload.text))).Replace('-', '') }
+    finally { $sha.Dispose() }
 }
 
 function Invoke-BridgePromptDelivery {
@@ -354,11 +405,11 @@ function Invoke-BridgePromptDelivery {
 function Invoke-BridgePromptDeliveryCore {
     param([string]$ResolvedSessionPath, [hashtable]$Payload)
     $original = $Payload.Clone()
-    function ConvertTo-UnknownDelivery {
+    function New-LocalDelivery([string]$disposition,[string]$reason) {
         [pscustomobject]@{ ok=$true; promptDelivery=[pscustomobject]@{
             operationId=[string]$original.operationId; operationKind=[string]$original.operationKind;
             operationRevision=[string]$original.operationRevision; inputBindingId=[string]$original.inputBindingId;
-            contentHash=(Get-BridgePromptContentHash $original); disposition='unknown-outcome'; phase='terminal'; reason='transport-or-response-ambiguous' } }
+            contentHash=(Get-BridgePromptContentHash $original); disposition=$disposition; phase='terminal'; reason=$reason } }
     }
     function Test-ReplyIdentity($response) {
         $d = $response.promptDelivery
@@ -369,7 +420,13 @@ function Invoke-BridgePromptDeliveryCore {
     try {
         $response = Invoke-BridgeRequest -ResolvedSessionPath $ResolvedSessionPath -Payload $original
         if ((Test-ReplyIdentity $response) -and $response.promptDelivery.disposition) { return $response }
-    } catch { }
+    } catch {
+        # Restore the daemon's opportunity to check the pending hash before the
+        # next send instead of hiding a potentially stale prompt behind a wait.
+        if ($original.command -ieq 'dispatchPrompt' -and $_.Exception.Data['BoeBridgeStatusSharingBeforeRequest'] -eq $true) {
+            return (New-LocalDelivery 'not-written' 'busy')
+        }
+    }
     # A lost response may only query the original live identity. This never sends another paste/submit.
     if ($original.command -eq 'dispatchPrompt') {
         try {
@@ -378,7 +435,7 @@ function Invoke-BridgePromptDeliveryCore {
             if ((Test-ReplyIdentity $response) -and $response.promptDelivery.disposition) { return $response }
         } catch { }
     }
-    return (ConvertTo-UnknownDelivery)
+    return (New-LocalDelivery 'unknown-outcome' 'transport-or-response-ambiguous')
 }
 
 function Assert-BridgeResponseOk {
@@ -576,14 +633,9 @@ function Get-OriginalMainStopExpectation {
     $retained=$global:BoeMainOperationContext.originalClose
     if(-not (Test-Path -LiteralPath $record) -and -not $retained){return $null}
     $identity=if($retained){$retained.identity}else{
-        $stream=[IO.File]::Open($record,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
-        try {
-            $buffer=[byte[]]::new(65537);$count=0
-            while($count -lt $buffer.Length){$read=$stream.Read($buffer,$count,$buffer.Length-$count);if($read -eq 0){break};$count+=$read}
-            if($count -eq 0 -or $count -gt 65536){throw 'Original main record unavailable.'}
-            $bytes=$buffer[0..($count-1)]
-        } finally {$stream.Dispose()}
-        $decoded=([Text.UTF8Encoding]::new($false,$true).GetString($bytes) | ConvertFrom-Json -ErrorAction Stop)
+        $raw=Read-BridgeStatusText $record -MaximumBytes 65536
+        if($null -eq $raw){throw 'Original main record unavailable.'}
+        $decoded=$raw | ConvertFrom-Json -ErrorAction Stop
         if($decoded.SchemaVersion -ne 1 -or -not $decoded.Identity){throw 'Original main record unavailable.'}
         $id=$decoded.Identity
         $backend=switch -CaseSensitive ($id.Backend){'WindowsJob'{1};'LinuxSupervisor'{2};default{throw 'Original main backend unavailable.'}}
@@ -601,7 +653,7 @@ function Invoke-BridgeShutdown {
     catch {return New-BridgeShutdownResult $ResolvedSessionPath $false 'original-stop-unconfirmed' $false $null $null 'Original main expectation unavailable; no PID fallback.'}
     if($expected) {
         try {
-            $response=Invoke-BridgeRequest $ResolvedSessionPath @{command='shutdown';rootKey=$expected.root;expectedMainIdentity=$expected.identity}
+            $response=Invoke-BridgeRequest $ResolvedSessionPath @{command='shutdown';rootKey=$expected.root;expectedMainIdentity=$expected.identity;operationId=[guid]::NewGuid().ToString('N');waitForContention=$true}
             Assert-BridgeResponseOk $response
             return New-BridgeShutdownResult $ResolvedSessionPath $true 'original-scoped-stopped' $false $response $null
         } catch {return New-BridgeShutdownResult $ResolvedSessionPath $false 'original-stop-unconfirmed' $false $null $null 'Original scoped stop is unconfirmed; no PID fallback or replay.'}
@@ -660,6 +712,9 @@ function Invoke-BridgeShutdown {
             -ErrorMessage "Graceful shutdown did not stop all tracked session-local processes within timeout."
     }
     catch {
+        if ($_.Exception.Data['BoeBridgeStatusSharingBeforeRequest'] -eq $true) {
+            return New-BridgeShutdownResult $ResolvedSessionPath $false 'status-busy' $false $null $null 'Status is busy; no shutdown request or PID fallback was attempted.'
+        }
         $fallback = Stop-SessionLocalBridgeProcesses -Status $statusBefore
         $ok = @($fallback.remainingProcessIds).Count -eq 0
         if ($ok) {
@@ -985,8 +1040,11 @@ switch ($Command.ToLowerInvariant()) {
         break
     }
     "restart-shell" {
+        $expected=Get-OriginalMainStopExpectation $resolvedSessionPath
+        if(!$expected){throw 'Original Main expectation is unavailable; restart not sent.'}
         Invoke-BridgeRequestChecked -ResolvedSessionPath $resolvedSessionPath -Payload @{
-            command = "restartShell"
+            command='restartShell'; rootKey=$expected.root; expectedMainIdentity=$expected.identity;
+            operationId=[guid]::NewGuid().ToString('N'); waitForContention=$true
         } | ConvertTo-Json -Depth 8
         break
     }

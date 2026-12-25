@@ -1,6 +1,7 @@
 using MainOperationFailureDiagnostic = BookOfEternityClient.Services.GmRuntime.MainOperationFailureDiagnostic;
 using NarrativeWriteObservation = BookOfEternityClient.Services.ValidationService.NarrativeInterfaceSourceSession.NarrativeWriteObservation;
 using BookOfEternityClient.Services.GmWorkers;
+using BookOfEternityClient.Services.GmRuntime;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
 using System.Text;
@@ -313,6 +314,15 @@ public partial class FileSystemManager
             _stream != null &&
             _parentAuthority != null;
 
+        internal void ValidateOriginalHandle()
+        {
+            var stream=_stream;
+            if(stream==null || _parentAuthority==null)throw GmSessionRunPersistence.Invalid();
+            Owner.EnsureRuntimePathIsSafe(Owner.SessionLifecycleLockPath);
+            PhysicalFileAuthority.EnsureHandleMatchesExpectedPath(stream.SafeFileHandle,
+                Owner.SessionLifecycleLockPath,"Original session lifecycle lock");
+        }
+
         public async ValueTask DisposeAsync()
         {
             var stream = _stream;
@@ -412,6 +422,10 @@ public partial class FileSystemManager
         internal FileSystemManager Owner { get; }
         internal CanonicalWritePurpose Purpose { get; }
         internal GmWorkerCanonicalPurpose? WorkerPurpose { get; set; }
+        // Only the original negotiated participating command installs this
+        // observer on its newly acquired ordinary command lease.
+        internal Func<Task>? OriginalCommandSharingWait { get; set; }
+        internal Action? ValidateOriginalCommandWait { get; set; }
         internal IDisposable? WorkerRootPin { get; set; }
         internal RetiredWorkerRemoteAdmission? RetiredWorkerAdmission { get; set; }
         internal object? ExternalPublicationContext { get; set; }
@@ -681,7 +695,7 @@ public partial class FileSystemManager
         PropertyNameCaseInsensitive = true
     };
     private const int TransientFileAccessRetryCount = 20;
-    private static readonly TimeSpan TransientFileAccessRetryDelay = TimeSpan.FromMilliseconds(50);
+    internal static readonly TimeSpan TransientFileAccessRetryDelay = TimeSpan.FromMilliseconds(50);
     private const int CanonicalWriteLockRetryCount = 200;
     private const int SessionLifecycleLockRetryCount = 200;
 
@@ -1097,7 +1111,8 @@ public partial class FileSystemManager
     }
 
     private async Task<bool> WriteOrdinaryFileAtomicBytesAsync(
-        string relativePath, byte[] content, NarrativeWriteObservation? observation, bool deferOriginalContention)
+        string relativePath, byte[] content, NarrativeWriteObservation? observation, bool deferOriginalContention,
+        bool tryPhysicalLockOnce = false)
     {
         var contextFactory = _hooks?.OrdinaryWriteLeaseCloseContextFactory;
         using var freshHookData = contextFactory is null ? null : SuppressValidationReuse();
@@ -1106,7 +1121,19 @@ public partial class FileSystemManager
         try
         {
             writeLock = await AcquireCanonicalWriteLeaseWithAmbientAsync(
-                CanonicalWritePurpose.SessionMutation, default, acquisitionOccurrence: occurrence);
+                CanonicalWritePurpose.SessionMutation, default, acquisitionOccurrence: occurrence,
+                tryPhysicalLockOnce: tryPhysicalLockOnce,deferBusyDiagnosticMainRecord:deferOriginalContention,
+                waitForIndependentOrdinarySharing:!deferOriginalContention);
+        }
+        catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException) when (deferOriginalContention)
+        {
+            return false; // No physical status write was attempted.
+        }
+        catch (GmSessionRunPersistence.MainRecordOpenBusy) when (deferOriginalContention)
+        {
+            // The exact original Main read was blocked before recovery. The
+            // failed lease and pin unwind before the next diagnostic attempt.
+            return false;
         }
         catch (CanonicalLockContention failure) when (deferOriginalContention &&
             ReferenceEquals(failure.Manager, this) && ReferenceEquals(failure.Occurrence, occurrence))
@@ -1207,11 +1234,21 @@ public partial class FileSystemManager
         observation?.Published(content);
     }
 
-    public async Task AppendFileAtomicAsync(string relativePath, string content)
+    public Task AppendFileAtomicAsync(string relativePath, string content) =>
+        AppendWithOwnedLeaseAsync(relativePath, content, ordinaryStory: false);
+
+    internal Task AppendOrdinaryStoryFileAtomicAsync(string relativePath, string content) =>
+        AppendWithOwnedLeaseAsync(relativePath, content, ordinaryStory: true);
+
+    private async Task AppendWithOwnedLeaseAsync(string relativePath, string content, bool ordinaryStory)
     {
         var writeLock = await AcquireCanonicalWriteLeaseAsync();
         Exception? publicationUncertainty = null;
-        try { await AppendFileAtomicAsync(writeLock, relativePath, content); }
+        try
+        {
+            if (!ordinaryStory || !await TryAppendOrdinaryStoryImageAsync(writeLock, relativePath, content))
+                await AppendFileAtomicAsync(writeLock, relativePath, content);
+        }
         catch (CoordinatedStatePublicationUncertainException failure)
         {
             publicationUncertainty = failure;
@@ -1349,7 +1386,7 @@ public partial class FileSystemManager
     {
         var writeLock = await AcquireCanonicalWriteLeaseAsync();
         Exception? publicationUncertainty = null;
-        try { return await CompareExchangeFileBytesAsync(writeLock, relativePath, expectedContent, desiredContent); }
+        try { return await CompareExchangeFileBytesAsync(writeLock,relativePath,expectedContent,desiredContent,waitForOrdinarySharing:true); }
         catch (CoordinatedStatePublicationUncertainException failure)
         {
             publicationUncertainty = failure;
@@ -1388,7 +1425,7 @@ public partial class FileSystemManager
         string relativePath,
         byte[]? expectedContent,
         byte[]? desiredContent,
-        Func<Task>? validatePreparedNamespace = null)
+        Func<Task>? validatePreparedNamespace = null,bool waitForOrdinarySharing=false)
     {
         using var validationMutation = BeginValidationMutation(writeLease);
         if (writeLease.WorkerPurpose?.Dispatch is { } dispatch)
@@ -1399,7 +1436,8 @@ public partial class FileSystemManager
         if (!useLocalWriter && validatePreparedNamespace != null)
             throw new InvalidOperationException("A prepared ordinary guard cannot replace legacy publication authority.");
         var currentContent = useLocalWriter
-            ? await ReadLocalFileBytesAsync(writeLease, relativePath)
+            ? await ReadLocalFileBytesAsync(writeLease,relativePath,
+                waitForOrdinaryMutationSharing:waitForOrdinarySharing&&writeLease.WorkerPurpose==null&&validatePreparedNamespace==null)
             : await ReadFileBytesCoreAsync(relativePath);
 
         if (!ExactBytesEqual(currentContent, expectedContent))
@@ -2410,17 +2448,17 @@ public partial class FileSystemManager
     /// <param name="observation">Sealed explicit source or writer sink; null preserves existing behavior.</param>
     private Task<CanonicalFileReadSnapshot?> ReadFileSnapshotUncachedAsync(
         string relativePath,
-        CancellationToken cancellationToken, FileReadObservation? observation = null)
+        CancellationToken cancellationToken, FileReadObservation? observation = null,CanonicalWriteLease? declaredLease=null)
     {
         observation = AttachCanonicalReadActivity(relativePath, "physical-async", observation, out var ownsActivity);
-        if (observation?.HasActivity != true) return ReadFileSnapshotUncachedAsyncT607Original(relativePath, cancellationToken, observation);
-        return ObserveAsync(this, relativePath, cancellationToken, observation, ownsActivity);
+        if (observation?.HasActivity != true) return ReadFileSnapshotUncachedAsyncT607Original(relativePath, cancellationToken, observation,declaredLease);
+        return ObserveAsync(this, relativePath, cancellationToken, observation, ownsActivity,declaredLease);
 
-        static async Task<CanonicalFileReadSnapshot?> ObserveAsync(FileSystemManager files, string relativePath, CancellationToken cancellationToken, FileReadObservation observation, bool ownsActivity)
+        static async Task<CanonicalFileReadSnapshot?> ObserveAsync(FileSystemManager files, string relativePath, CancellationToken cancellationToken, FileReadObservation observation, bool ownsActivity,CanonicalWriteLease? declaredLease)
         {
             try
             {
-                var result = await files.ReadFileSnapshotUncachedAsyncT607Original(relativePath, cancellationToken, observation);
+                var result = await files.ReadFileSnapshotUncachedAsyncT607Original(relativePath, cancellationToken, observation,declaredLease);
                 observation.Activity(CanonicalReadEventKind.ReaderReturned);
                 return result;
             }
@@ -2431,18 +2469,30 @@ public partial class FileSystemManager
 
     private async Task<CanonicalFileReadSnapshot?> ReadFileSnapshotUncachedAsyncT607Original(
         string relativePath,
-        CancellationToken cancellationToken, FileReadObservation? observation = null)
+        CancellationToken cancellationToken, FileReadObservation? observation = null,CanonicalWriteLease? declaredLease=null)
     {
         StableReadFile? openedFile = null;
+        var waitedForOriginalSharing=false;
+        var contention=new OrdinaryContentionWait();
         for (var attempt = 0; ; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
             try
             {
                 openedFile = await OpenCanonicalReadStreamAsync(
                     relativePath,
                     cancellationToken, observation);
                 break;
+            }
+            catch(PhysicalFileAuthority.OriginalProtectedReadSharing busy)
+            {
+                waitedForOriginalSharing=true;
+                observation?.Fault(busy.Original);
+                // Parent/stream scope has unwound in the exact open caller.
+                // Preserve the same declared lease, no completed read replay.
+                await contention.WaitAsync(cancellationToken);
+                attempt=-1;
             }
             catch (Exception ex) when (
                 IsTransientReadOpenException(ex) &&
@@ -2455,6 +2505,7 @@ public partial class FileSystemManager
 
         if (openedFile == null)
         {
+            if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
             observation?.Snapshot(null);
             return null;
         }
@@ -2463,6 +2514,7 @@ public partial class FileSystemManager
         {
             try
             {
+                if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
                 var stream = openedFile.Stream;
                 var lastWriteTimeUtc = File.GetLastWriteTimeUtc(
                     stream.SafeFileHandle);
@@ -2471,8 +2523,10 @@ public partial class FileSystemManager
                     : new MemoryStream();
                 await stream.CopyToAsync(buffer, cancellationToken);
                 var snapshot = new CanonicalFileReadSnapshot(buffer.ToArray(), lastWriteTimeUtc);
-                observation?.Snapshot(snapshot.Content);
+                if(!waitedForOriginalSharing)observation?.Snapshot(snapshot.Content);
+                if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
                 openedFile.Complete();
+                if(waitedForOriginalSharing)observation?.Snapshot(snapshot.Content);
                 return snapshot;
             }
             catch
@@ -2820,13 +2874,13 @@ public partial class FileSystemManager
     /// </returns>
     /// <param name="observation">Sealed explicit source or writer sink; null preserves existing behavior.</param>
     private CanonicalFileReadSnapshot? ReadFileSnapshotUncached(
-        string relativePath, FileReadObservation? observation = null)
+        string relativePath, FileReadObservation? observation = null,CanonicalWriteLease? declaredLease=null)
     {
         observation = AttachCanonicalReadActivity(relativePath, "physical-sync", observation, out var ownsActivity);
-        if (observation?.HasActivity != true) return ReadFileSnapshotUncachedT607Original(relativePath, observation);
+        if (observation?.HasActivity != true) return ReadFileSnapshotUncachedT607Original(relativePath, observation,declaredLease);
         try
         {
-            var result = ReadFileSnapshotUncachedT607Original(relativePath, observation);
+            var result = ReadFileSnapshotUncachedT607Original(relativePath, observation,declaredLease);
             observation.Activity(CanonicalReadEventKind.ReaderReturned);
             return result;
         }
@@ -2835,16 +2889,20 @@ public partial class FileSystemManager
     }
 
     private CanonicalFileReadSnapshot? ReadFileSnapshotUncachedT607Original(
-        string relativePath, FileReadObservation? observation = null)
+        string relativePath, FileReadObservation? observation = null,CanonicalWriteLease? declaredLease=null)
     {
+        var waitedForOriginalSharing=false;
+        var contention=new OrdinaryContentionWait();
         for (var attempt = 0; ; attempt++)
         {
+            if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
             var initialValidationComplete = false;
             try
             {
                 var expectedFullPath = ResolvePath(relativePath);
                 if (!FileExistsCore(relativePath))
                 {
+                    if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
                     observation?.Snapshot(null);
                     return null;
                 }
@@ -2857,14 +2915,16 @@ public partial class FileSystemManager
                     parentAuthority,
                     expectedFullPath,
                     "Canonical synchronous game-session read",
-                    asynchronous: false);
+                    asynchronous: false,tagOriginalSharing:true);
                 if (stream == null)
                 {
+                    if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
                     observation?.Snapshot(null);
                     return null;
                 }
 
                 initialValidationComplete = true;
+                if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
                 _hooks?.AfterCanonicalReadInitialValidationAsync
                     ?.Invoke(relativePath)
                     .GetAwaiter()
@@ -2877,12 +2937,21 @@ public partial class FileSystemManager
                     : new MemoryStream();
                 stream.CopyTo(buffer);
                 var snapshot = new CanonicalFileReadSnapshot(buffer.ToArray(), lastWriteTimeUtc);
-                observation?.Snapshot(snapshot.Content);
+                if(!waitedForOriginalSharing)observation?.Snapshot(snapshot.Content);
+                if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
                 PhysicalFileAuthority.EnsureRegularFileHandleMatchesExpectedPath(
                     stream.SafeFileHandle,
                     expectedFullPath,
                     "Canonical synchronous game-session read completion");
+                if(waitedForOriginalSharing)observation?.Snapshot(snapshot.Content);
                 return snapshot;
+            }
+            catch(PhysicalFileAuthority.OriginalProtectedReadSharing busy)
+            {
+                waitedForOriginalSharing=true;
+                observation?.Fault(busy.Original);
+                contention.Wait();
+                attempt=-1;
             }
             catch (Exception ex) when (
                 !initialValidationComplete &&
@@ -4674,7 +4743,8 @@ public partial class FileSystemManager
     internal Task<CanonicalWriteLease> AcquireCanonicalWriteLeaseAsync(
         CanonicalWritePurpose purpose = CanonicalWritePurpose.SessionMutation,
         CancellationToken cancellationToken = default,
-        GmWorkerCanonicalPurpose? workerPurpose = null)
+        GmWorkerCanonicalPurpose? workerPurpose = null,
+        Func<Task>? onOriginalCommandSharing=null,Action? validateOriginalCommandWait=null)
     {
         if (purpose == CanonicalWritePurpose.SessionReplacement)
         {
@@ -4682,9 +4752,14 @@ public partial class FileSystemManager
                 "Session replacement writes require an active session lifecycle lease.");
         }
 
+        if(purpose==CanonicalWritePurpose.PublicationReadQuiescence && workerPurpose==null)
+            return AcquirePublicationReadQuiescenceLeaseAsync(cancellationToken,onOriginalCommandSharing,validateOriginalCommandWait);
+
         return AcquireCanonicalWriteLeaseWithAmbientAsync(
             purpose,
-            cancellationToken, workerPurpose);
+            cancellationToken, workerPurpose,
+            waitForIndependentOrdinarySharing:purpose==CanonicalWritePurpose.SessionMutation&&workerPurpose==null,
+            onOriginalCommandSharing:onOriginalCommandSharing,validateOriginalCommandWait:validateOriginalCommandWait);
     }
 
     internal Task<CanonicalWriteLease> AcquireSessionReplacementWriteLeaseAsync(
@@ -4692,17 +4767,83 @@ public partial class FileSystemManager
         CancellationToken cancellationToken = default)
     {
         EnsureValidSessionLifecycleLease(lifecycleLease);
-        return AcquireCanonicalWriteLeaseWithAmbientAsync(
-            CanonicalWritePurpose.SessionReplacement,
-            cancellationToken);
+        return AcquireCanonicalUnderOriginalLifecycleAsync(lifecycleLease,
+            CanonicalWritePurpose.SessionReplacement,cancellationToken);
     }
 
-    private Task<CanonicalWriteLease>
-        AcquirePublicationReadQuiescenceLeaseAsync(
-            CancellationToken cancellationToken = default) =>
-        AcquireCanonicalWriteLeaseWithAmbientAsync(
-            CanonicalWritePurpose.PublicationReadQuiescence,
-            cancellationToken);
+    // Only the exact caller-owned lifecycle permits this replacement-side
+    // pre-acquisition wait. Keep idle/status/ordinary mutation probes unchanged.
+    private Task<CanonicalWriteLease> AcquireCanonicalUnderOriginalLifecycleAsync(SessionLifecycleLease lifecycleLease,
+        CanonicalWritePurpose purpose,CancellationToken cancellationToken=default)
+    {
+        EnsureValidSessionLifecycleLease(lifecycleLease);
+        var original=lifecycleLease.MainAdmission ?? throw GmSessionRunPersistence.Invalid();
+        if(!CanWaitForIndependentReplacementPhysicalScope(original))
+            return AcquireCanonicalWriteLeaseWithAmbientAsync(purpose,cancellationToken);
+        void ValidateLifecycle()
+        {
+            EnsureValidSessionLifecycleLease(lifecycleLease);
+            lifecycleLease.ValidateOriginalHandle();
+            if(!ReferenceEquals(original,lifecycleLease.MainAdmission))throw GmSessionRunPersistence.Invalid();
+            original.Validate(null);
+        }
+        ValidateLifecycle();
+        return AcquireCanonicalWriteLeaseWithAmbientAsync(purpose,cancellationToken,
+            onBoundLaunchSharing:()=>{ValidateLifecycle();return Task.CompletedTask;},
+            validateReplacementLifecycle:ValidateLifecycle);
+    }
+
+    private Task<CanonicalWriteLease> AcquirePublicationReadQuiescenceLeaseAsync(
+        CancellationToken cancellationToken = default,Func<Task>? onOriginalCommandSharing=null,
+        Action? validateOriginalCommandWait=null)
+    {
+        // The read's initial missing/pending observation is not authority.
+        // A bound ordinary caller that already owns its original remote Main
+        // can wait for an independent physical publication reader/writer, then
+        // use the existing fresh follow-up/recovery path. Do not wait under
+        // an inherited physical owner or invent/reconnect an original pin.
+        if(CanWaitForIndependentReplacementPhysicalScope(null) && !HasBrowserOriginalOperation &&
+            CanonicalRootAuthorityIdentity.WorkerContext==null &&
+            SessionOperationContext.TryGetExpectedGeneration(BasePath,out var generation))
+        {
+            MainAdmission? original=null;
+            for(var candidate=MainAdmissions.Value;candidate!=null;candidate=candidate.Parent)
+            {
+                if(candidate.RootIdentity!=CanonicalRootAuthorityIdentity||candidate.Closed||!candidate.Acquired)continue;
+                if(!candidate.WasRemote||candidate.ActiveGeneration!=generation)break;
+                if(candidate.OwnsRemote){original=candidate;break;}
+            }
+            if(original!=null)
+            {
+                void ValidateOriginalReadQuiescence()
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var current=MainAdmissions.Value;
+                    if(original.Closed||!original.Acquired||!original.OwnsRemote||
+                        current==null||!current.Acquired||!current.PhysicalScope||
+                        current.RootIdentity!=CanonicalRootAuthorityIdentity||
+                        !current.SharesAccess(original)||current.ActiveGeneration!=generation||
+                        HasBrowserOriginalOperation||CanonicalRootAuthorityIdentity.WorkerContext!=null||
+                        !SessionOperationContext.TryGetExpectedGeneration(BasePath,out var currentGeneration)||
+                        currentGeneration!=generation)
+                        throw GmSessionRunPersistence.Invalid();
+                    current.Validate(null);
+                    validateOriginalCommandWait?.Invoke();
+                }
+                return AcquireCanonicalWriteLeaseWithAmbientAsync(
+                    CanonicalWritePurpose.PublicationReadQuiescence,cancellationToken,
+                    onBoundLaunchSharing:async()=>{
+                        ValidateOriginalReadQuiescence();
+                        if(onOriginalCommandSharing!=null)await onOriginalCommandSharing();
+                    },onOriginalCommandSharing:onOriginalCommandSharing,
+                    validateOriginalCommandWait:ValidateOriginalReadQuiescence);
+            }
+        }
+        return AcquireCanonicalWriteLeaseWithAmbientAsync(
+            CanonicalWritePurpose.PublicationReadQuiescence,cancellationToken,
+            waitForIndependentOrdinarySharing:onOriginalCommandSharing!=null&&validateOriginalCommandWait!=null,
+            onOriginalCommandSharing:onOriginalCommandSharing,validateOriginalCommandWait:validateOriginalCommandWait);
+    }
 
     /// <summary>
     /// Installs ambient registration in the caller before starting the existing canonical lease acquisition.
@@ -4725,48 +4866,76 @@ public partial class FileSystemManager
     private Task<CanonicalWriteLease>
         AcquireCanonicalWriteLeaseWithAmbientAsync(
             CanonicalWritePurpose purpose,
-            CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose = null, ValidationReadReservation? worldIssuance = null, object? acquisitionOccurrence = null, bool singlePhysicalAttempt = false)
+            CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose = null, ValidationReadReservation? worldIssuance = null, object? acquisitionOccurrence = null, bool tryPhysicalLockOnce = false,
+            Func<Task>? onBoundLaunchSharing = null,bool deferBusyDiagnosticMainRecord = false,Action? validateReplacementLifecycle=null,
+            bool waitForIndependentOrdinarySharing=false,Func<Task>? onOriginalCommandSharing=null,Action? validateOriginalCommandWait=null)
     {
+        // Select before installing the new frame. Inherited physical owners may
+        // be waiting for this caller; retain their existing bounded semantics.
+        var ordinaryWait=waitForIndependentOrdinarySharing && workerPurpose==null &&
+            (purpose==CanonicalWritePurpose.SessionMutation ||
+             (purpose==CanonicalWritePurpose.PublicationReadQuiescence && onOriginalCommandSharing!=null &&
+              validateOriginalCommandWait!=null && !HasBrowserOriginalOperation && CanonicalRootAuthorityIdentity.WorkerContext==null)) &&
+            worldIssuance==null && !tryPhysicalLockOnce && onBoundLaunchSharing==null && validateReplacementLifecycle==null &&
+            CanWaitForIndependentReplacementPhysicalScope(null);
         var mainAdmission=BeginMainAdmission(false, worldIssuance, physicalScope: true);
+        if(ordinaryWait)
+        {
+            var recordContention=new OrdinaryContentionWait();
+            onBoundLaunchSharing=async()=>
+            {
+                // A second independent Main record holder can overlap the
+                // canonical wait. Preserve the same Main admission and wait
+                // only for its tagged final-record constructor, never for an
+                // authority or shape failure.
+                while(true)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        mainAdmission.Validate(null,deferBusyDiagnosticMainRecord:true,deferBusyGuardedMainRecord:true);
+                        break;
+                    }
+                    catch(GmSessionRunPersistence.MainRecordOpenBusy)
+                    {
+                        if(onOriginalCommandSharing!=null)await onOriginalCommandSharing();
+                        await recordContention.WaitAsync(cancellationToken,onOriginalCommandSharing);
+                    }
+                }
+                if(onOriginalCommandSharing!=null)await onOriginalCommandSharing();
+                if(_hooks?.CanonicalWriteLockContendedAsync!=null)
+                    await InvokeRecoveryValidationCallbackAsync(_hooks.CanonicalWriteLockContendedAsync);
+            };
+        }
         var registration = new AmbientCanonicalLeaseRegistration(
             CompactAmbientCanonicalLeaseHead());
         _ambientCanonicalLease.Value = registration;
         return CompleteCanonicalWriteLeaseAcquisitionAsync(
             registration,
             purpose,
-            cancellationToken, workerPurpose, mainAdmission, acquisitionOccurrence ?? new object(), singlePhysicalAttempt);
-    }
-
-    // Only the daemon's correlated repair observation may defer a physical open.
-    // No Main-admission, post-open or cleanup failure is a retryable read result.
-    internal async Task<CanonicalWriteLease?> TryAcquireDaemonRepairReadLeaseAsync()
-    {
-        var occurrence = new object();
-        try
-        {
-            return await AcquireCanonicalWriteLeaseWithAmbientAsync(
-                CanonicalWritePurpose.PublicationReadQuiescence, default,
-                acquisitionOccurrence: occurrence, singlePhysicalAttempt: true);
-        }
-        catch (CanonicalLockContention failure) when (
-            ReferenceEquals(failure.Manager, this) && ReferenceEquals(failure.Occurrence, occurrence))
-        {
-            return null;
-        }
+            cancellationToken, workerPurpose, mainAdmission, acquisitionOccurrence ?? new object(), tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord,validateReplacementLifecycle,ordinaryWait,onOriginalCommandSharing,validateOriginalCommandWait);
     }
 
     private async Task<CanonicalWriteLease>
         CompleteCanonicalWriteLeaseAcquisitionAsync(
             AmbientCanonicalLeaseRegistration registration,
             CanonicalWritePurpose purpose,
-            CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, MainAdmission mainAdmission, object acquisitionOccurrence, bool singlePhysicalAttempt)
+        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, MainAdmission mainAdmission, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord,Action? validateReplacementLifecycle,bool ordinaryWait,Func<Task>? onOriginalCommandSharing,Action? validateOriginalCommandWait)
     {
         try
         {
-            await mainAdmission.AcquireAsync(cancellationToken,purpose==CanonicalWritePurpose.SessionFinalization,workerPurpose:workerPurpose);
+            var retainOrdinaryRecord=ordinaryWait&&!HasBrowserOriginalOperation&&
+                !SessionOperationContext.TryGetExpectedGeneration(_basePath,out _)&&CanonicalRootAuthorityIdentity.WorkerContext==null;
+            await mainAdmission.AcquireAsync(cancellationToken,purpose==CanonicalWritePurpose.SessionFinalization,
+                workerPurpose:workerPurpose,deferBrowserIntentSharing:tryPhysicalLockOnce,
+                waitForQuiescentOwnerSharing:ordinaryWait,retainOrdinaryGuardedRecord:retainOrdinaryRecord);
             var writeLease = await AcquireCanonicalWriteLeaseCoreAsync(
                 purpose,
-                cancellationToken, workerPurpose, acquisitionOccurrence, singlePhysicalAttempt);
+                cancellationToken,workerPurpose,acquisitionOccurrence,tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord,validateReplacementLifecycle,
+                ordinaryWait&&!mainAdmission.WasRemote&&mainAdmission.ActiveGeneration==null&&CanonicalRootAuthorityIdentity.WorkerContext==null&&
+                !HasBrowserOriginalOperation&&!SessionOperationContext.TryGetExpectedGeneration(_basePath,out _),
+                onOriginalCommandSharing,validateOriginalCommandWait,
+                ordinaryWait||purpose==CanonicalWritePurpose.PublicationReadQuiescence);
             writeLease.MainAdmission=mainAdmission;
             registration.Activate();
             writeLease.AmbientRegistration = registration;
@@ -4798,7 +4967,8 @@ public partial class FileSystemManager
     /// </returns>
     private async Task<CanonicalWriteLease> AcquireCanonicalWriteLeaseCoreAsync(
         CanonicalWritePurpose purpose,
-        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, object acquisitionOccurrence, bool singlePhysicalAttempt)
+        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord,Action? validateReplacementLifecycle,bool waitForColdOrdinarySharing,Func<Task>? onOriginalCommandSharing,Action? validateOriginalCommandWait,
+        bool separateCommandProgress)
     {
         EnsureCanonicalSessionRootIsNotReparsePoint();
         var lockPath = CanonicalWriteLockPath;
@@ -4809,6 +4979,12 @@ public partial class FileSystemManager
         var observationNonce = MainOperationFailureDiagnostic.ReadNonce();
         var physicalObservation = observationNonce == null ? null : MainOperationFailureDiagnostic.BeginPhysicalLease(
             observationNonce, BasePath, purpose.ToString(), MainAdmissions.Value?.ObservedPhysicalPin);
+        var contention=new OrdinaryContentionWait();
+        // Pre-Ready participating bootstrap only. Observe actual boundaries
+        // on the existing DEBUG channel, not every failed constructor/pulse.
+        var readyDiagnostic=onBoundLaunchSharing!=null&&OriginalParticipatingRecordWaitScope is {Current:not null}
+            ? MainOperationFailureDiagnostic.ReadNonce():null;
+        void ObserveReadyBoundary(string stage)=>MainOperationFailureDiagnostic.Mark(readyDiagnostic,BasePath,stage);
         for (var attempt = 0; attempt < CanonicalWriteLockRetryCount; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -4828,7 +5004,15 @@ public partial class FileSystemManager
                     FileOptions.Asynchronous);
                 MainOperationFailureDiagnostic.ReportPhysical(physicalObservation, "physical-opened", attempt + 1);
             }
-            catch (IOException) when (!singlePhysicalAttempt && attempt < CanonicalWriteLockRetryCount - 1)
+            catch (IOException failure) when (onBoundLaunchSharing!=null && IsSupportedConstructorSharingFailure(failure))
+            {
+                parentAuthority.Dispose();
+                await onBoundLaunchSharing();
+                await contention.WaitAsync(cancellationToken,separateCommandProgress?onOriginalCommandSharing:onBoundLaunchSharing);
+                attempt=-1;
+                continue;
+            }
+            catch (IOException) when (onBoundLaunchSharing==null && !tryPhysicalLockOnce && attempt < CanonicalWriteLockRetryCount - 1)
             {
                 parentAuthority.Dispose();
 #if DEBUG
@@ -4853,6 +5037,7 @@ public partial class FileSystemManager
 
             try
             {
+                ObserveReadyBoundary("ready-canonical-physical-opened");
                 if (_hooks?.AfterCanonicalWriteLockOpenedAsync != null)
                     await InvokeRecoveryValidationCallbackAsync(_hooks.AfterCanonicalWriteLockOpenedAsync);
                 EnsureRuntimePathIsSafe(lockPath);
@@ -4860,6 +5045,10 @@ public partial class FileSystemManager
                     stream.SafeFileHandle,
                     lockPath,
                     "Canonical write lock");
+                // Still the exact original lifecycle before any canonical
+                // recovery or replacement authority is admitted.
+                validateReplacementLifecycle?.Invoke();
+                validateOriginalCommandWait?.Invoke();
             }
             catch
             {
@@ -4874,7 +5063,8 @@ public partial class FileSystemManager
                 stream,
                 parentAuthority,
                 purpose) { WorkerPurpose = workerPurpose, MainAdmission=MainAdmissions.Value,
-                    PhysicalObservation=physicalObservation, PhysicalAttempt=attempt+1 };
+                    PhysicalObservation=physicalObservation, PhysicalAttempt=attempt+1,
+                    OriginalCommandSharingWait=onOriginalCommandSharing,ValidateOriginalCommandWait=validateOriginalCommandWait };
 #if DEBUG
             if (_browserAdmissionDiagnostic != null) writeLease.BrowserDiagnosticId = _browserAdmissionDiagnostic.LeaseOpened();
 #endif
@@ -4898,7 +5088,13 @@ public partial class FileSystemManager
                     // publication recovery or granting mutation authority.
                     writeLease.MainAdmission!.Validate(writeLease);MainOperationFailureDiagnostic.ReportPhysical(physicalObservation, "lease-granted", attempt + 1);return writeLease;
                 }
-                EnsureMainBeforeRecovery(writeLease, "acquired-lock-before-recovery");
+                ObserveReadyBoundary("ready-canonical-before-recovery-check-enter");
+                EnsureMainBeforeRecovery(writeLease, "acquired-lock-before-recovery", BrowserPhaseCut.BeforeRecovery,deferBusyDiagnosticMainRecord);
+                ObserveReadyBoundary("ready-canonical-before-recovery-check-return");
+                // Before-effect admission may observe its original token; the
+                // retained validation on the issued ordinary lease is not a new
+                // cancellation decision after recovery/publication starts.
+                writeLease.MainAdmission!.CompleteOrdinaryRecordWaitAdmission();
                 // An explicitly bound reader is fenced before any recovery or
                 // evidence classification, including quiescent local admission.
                 EnsureBoundSessionOperationCanWrite(writeLease);
@@ -4915,9 +5111,15 @@ public partial class FileSystemManager
                     try
                     {
                         // A pending member/manifest publication must settle before browser rollback.
-                        RecoverTrustedLocalStorage(writeLease);
+                        ObserveReadyBoundary("ready-canonical-local-recovery-enter");
+                        RecoverTrustedLocalStorageCore(writeLease,waitForColdOrdinarySharing?cancellationToken:null);
+                        ObserveReadyBoundary("ready-canonical-local-recovery-return");
                         if (purpose is CanonicalWritePurpose.SessionMutation or CanonicalWritePurpose.SessionReplacement)
+                        {
+                            ObserveReadyBoundary("ready-canonical-browser-recovery-enter");
                             await ExplorerLocalTurnRollbackArtifacts.RecoverLocalBrowserEvidenceAsync(this, writeLease);
+                            ObserveReadyBoundary("ready-canonical-browser-recovery-return");
+                        }
                     }
                     catch (Exception failure) when (purpose == CanonicalWritePurpose.SessionReplacement)
                     {
@@ -4959,8 +5161,11 @@ public partial class FileSystemManager
                 }
                 // Permitted unrelated recovery cannot leave a different browser
                 // tuple or main condition behind and still return a mutable lease.
+                ObserveReadyBoundary("ready-canonical-after-recovery-check-enter");
                 EnsureMainBeforeRecovery(writeLease, "acquired-lock-after-recovery");
+                ObserveReadyBoundary("ready-canonical-after-recovery-check-return");
                 AdmitConsoleRollbackEvidence(writeLease);
+                ObserveReadyBoundary("ready-canonical-console-evidence-return");
                 if (purpose == CanonicalWritePurpose.SessionMutation)
                     EnsureBoundSessionOperationCanWrite(writeLease);
                 MainOperationFailureDiagnostic.ReportPhysical(physicalObservation, "lease-granted", attempt + 1);return writeLease;
@@ -5021,19 +5226,61 @@ public partial class FileSystemManager
     internal Task InvokeSessionOperationClosingHookAsync() =>
         _hooks?.SessionOperationClosingAsync?.Invoke() ?? Task.CompletedTask;
 
-    internal Task<SessionLifecycleLease> AcquireSessionLifecycleLeaseAsync()
+    internal Task<SessionLifecycleLease> AcquireSessionLifecycleLeaseAsync() => AcquireMainLifecycleAsync(false,null,default);
+
+    // Replacement consumers are eligible to wait on the original quiescent
+    // guard and lifecycle. Keep existing direct/legacy and bound callers' mode.
+    internal Task<SessionLifecycleLease> AcquireReplacementLifecycleLeaseAsync(CancellationToken cancellationToken=default)
     {
-        var main=BeginMainAdmission(false, physicalScope: true);
-        return AcquireMainLifecycleAsync(main);
+        var independent=CanWaitForIndependentReplacementPhysicalScope(null);
+        return AcquireMainLifecycleAsync(independent,null,cancellationToken,waitForQuiescentOwnerSharing:independent);
     }
 
-    private async Task<SessionLifecycleLease> AcquireMainLifecycleAsync(MainAdmission main)
+    // An inherited physical frame may belong to concurrently scheduled work,
+    // or may be our own incompatible nested lock. The existing bounded
+    // acquisition is retained for that ambiguous situation; only an
+    // independent original scope is eligible for indefinite sharing wait.
+    private bool CanWaitForIndependentReplacementPhysicalScope(MainAdmission? allowedLifecycle)
     {
-        try { await main.AcquireAsync();return await AcquireSessionLifecycleLeaseCoreAsync(main); }
+        if(HasAmbientCanonicalLease())return false;
+        var found=allowedLifecycle==null;
+        for(var p=MainAdmissions.Value;p!=null;p=p.Parent)
+        {
+            if(p.Closed || p.RootIdentity!=CanonicalRootAuthorityIdentity || !p.PhysicalScope)continue;
+            if(ReferenceEquals(p,allowedLifecycle)) {found=p.Acquired;continue;}
+            return false;
+        }
+        return found;
+    }
+
+    internal Task<SessionLifecycleLease> AcquireStopLifecycleLeaseAsync(Func<Task>? onSharingWait) =>
+        AcquireMainLifecycleAsync(true, onSharingWait,default);
+
+    internal Task<SessionLifecycleLease> AcquireBoundLaunchLifecycleLeaseAsync(Func<Task> onSharingWait,CancellationToken token) =>
+        AcquireMainLifecycleAsync(true,onSharingWait,token);
+
+    // Install the exact physical lifecycle admission synchronously in its
+    // caller. AsyncLocal changes made inside an async method do not flow back
+    // to the caller that must later borrow this same Main access.
+    private Task<SessionLifecycleLease> AcquireMainLifecycleAsync(bool waitForOriginalSharing, Func<Task>? onSharingWait,CancellationToken token,
+        bool waitForQuiescentOwnerSharing=false)
+    {
+        var main=BeginMainAdmission(false, physicalScope: true);
+        return CompleteMainLifecycleAcquisitionAsync(main,waitForOriginalSharing,onSharingWait,token,waitForQuiescentOwnerSharing);
+    }
+
+    private async Task<SessionLifecycleLease> CompleteMainLifecycleAcquisitionAsync(MainAdmission main,
+        bool waitForOriginalSharing,Func<Task>? onSharingWait,CancellationToken token,bool waitForQuiescentOwnerSharing)
+    {
+        try {
+            await main.AcquireAsync(token,waitForQuiescentOwnerSharing:waitForQuiescentOwnerSharing);
+            return await AcquireSessionLifecycleLeaseCoreAsync(main,waitForOriginalSharing,onSharingWait,token,waitForQuiescentOwnerSharing);
+        }
         catch { main.Dispose();throw; }
     }
 
-    private async Task<SessionLifecycleLease> AcquireSessionLifecycleLeaseCoreAsync(MainAdmission main)
+    private async Task<SessionLifecycleLease> AcquireSessionLifecycleLeaseCoreAsync(MainAdmission main,
+        bool waitForOriginalSharing, Func<Task>? onSharingWait,CancellationToken token,bool validateOrdinaryMain)
     {
         EnsureCanonicalSessionRootIsNotReparsePoint();
         var lockPath = SessionLifecycleLockPath;
@@ -5041,8 +5288,10 @@ public partial class FileSystemManager
             ?? throw new InvalidDataException(
                 "Session lifecycle lock has no parent directory.");
         EnsureRuntimeDirectoryExistsAndIsSafe(lockParentPath);
+        var contention=new OrdinaryContentionWait();
         for (var attempt = 0; attempt < SessionLifecycleLockRetryCount; attempt++)
         {
+            token.ThrowIfCancellationRequested();
             EnsureRuntimePathIsSafe(lockPath);
             if (_hooks?.BeforeSessionLifecycleLockOpenAsync != null)
                 await _hooks.BeforeSessionLifecycleLockOpenAsync();
@@ -5058,12 +5307,18 @@ public partial class FileSystemManager
                     bufferSize: 1,
                     FileOptions.Asynchronous);
             }
-            catch (IOException) when (attempt < SessionLifecycleLockRetryCount - 1)
+            catch (IOException failure) when (waitForOriginalSharing
+                ? IsSupportedConstructorSharingFailure(failure)
+                : attempt < SessionLifecycleLockRetryCount - 1)
             {
                 parentAuthority.Dispose();
+                if (validateOrdinaryMain)main.Validate(null);
                 if (_hooks?.SessionLifecycleLockContendedAsync != null)
                     await _hooks.SessionLifecycleLockContendedAsync();
-                await Task.Delay(TransientFileAccessRetryDelay);
+                if (onSharingWait != null) await onSharingWait();
+                if(waitForOriginalSharing)await contention.WaitAsync(token,onSharingWait);
+                else await Task.Delay(TransientFileAccessRetryDelay,token);
+                if (waitForOriginalSharing) attempt = -1; // Only actual constructor sharing renews this wait.
                 continue;
             }
             catch
@@ -5081,6 +5336,7 @@ public partial class FileSystemManager
                     stream.SafeFileHandle,
                     lockPath,
                     "Session lifecycle lock");
+                if(validateOrdinaryMain)main.Validate(null);
                 return new SessionLifecycleLease(
                     this,
                     stream,
@@ -5097,13 +5353,16 @@ public partial class FileSystemManager
         throw new IOException("Timed out waiting for the game-session lifecycle lock.");
     }
 
-    internal async Task<SessionLifecycleLease?> TryAcquireSessionLifecycleLeaseAsync(
-        string expectedSessionGeneration)
+    internal Task<SessionLifecycleLease?> TryAcquireSessionLifecycleLeaseAsync(string expectedSessionGeneration) =>
+        CompleteTryAcquireSessionLifecycleLeaseAsync(AcquireReplacementLifecycleLeaseAsync(),expectedSessionGeneration);
+
+    private async Task<SessionLifecycleLease?> CompleteTryAcquireSessionLifecycleLeaseAsync(
+        Task<SessionLifecycleLease> acquisition,string expectedSessionGeneration)
     {
-        var lifecycleLease = await AcquireSessionLifecycleLeaseAsync();
+        var lifecycleLease = await acquisition;
         try
         {
-            await using var writeLease = await AcquireCanonicalWriteLeaseAsync();
+            await using var writeLease = await AcquireCanonicalUnderOriginalLifecycleAsync(lifecycleLease,CanonicalWritePurpose.SessionMutation);
             if (!IsCurrentSessionGeneration(writeLease, expectedSessionGeneration))
             {
                 await lifecycleLease.DisposeAsync();
@@ -6812,7 +7071,7 @@ public partial class FileSystemManager
                 parentAuthority,
                 expectedFullPath,
                 "Canonical game-session read",
-                asynchronous: true);
+                asynchronous: true,tagOriginalSharing:true);
             if (stream == null)
             {
                 parentAuthority.Dispose();
@@ -7305,7 +7564,7 @@ public partial class FileSystemManager
 
     public async Task ClearGameStateAsync()
     {
-        await using var lifecycleLease = await AcquireSessionLifecycleLeaseAsync();
+        await using var lifecycleLease = await AcquireReplacementLifecycleLeaseAsync();
         _ = await ClearGameStateAsync(lifecycleLease);
     }
 

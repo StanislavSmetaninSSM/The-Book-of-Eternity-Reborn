@@ -30,7 +30,7 @@ internal sealed partial class TrustedLocalFilePublication
         long offset;
         long payloadStart;
         long fileLength;
-        using (var output = new FileStream(_journalScope.ValidateFile(path), FileMode.CreateNew,
+        using (var output = OrdinaryContentionWait.OpenPublicationFile(_journalScope.ValidateFile(path), FileMode.CreateNew,
                    FileAccess.ReadWrite, FileShare.None, TrustedLocalFileImage.CopyBufferSize, FileOptions.SequentialScan))
         {
             output.Write(FrameMagic);
@@ -71,11 +71,12 @@ internal sealed partial class TrustedLocalFilePublication
     /// <returns>
     /// A fully admitted v1 or v2 journal with exact image sources.
     /// </returns>
-    private Journal ReadJournal(string path)
+    private Journal ReadJournal(string path,Action? validateColdWait=null)
     {
-        using var stream = new FileStream(_journalScope.ValidateFile(path, allowMissing: false),
-            FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
-            TrustedLocalFileImage.CopyBufferSize, FileOptions.SequentialScan);
+        using var stream=validateColdWait==null
+            ? OrdinaryContentionWait.OpenPublicationFile(_journalScope.ValidateFile(path,allowMissing:false),FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete,
+                TrustedLocalFileImage.CopyBufferSize,FileOptions.SequentialScan)
+            : OpenColdExistingJournal(path,validateColdWait,TrustedLocalFileImage.CopyBufferSize,FileOptions.SequentialScan);
         Span<byte> magic = stackalloc byte[8];
         var count = stream.ReadAtLeast(magic, FrameMagic.Length, throwOnEndOfStream: false);
         stream.Position = 0;

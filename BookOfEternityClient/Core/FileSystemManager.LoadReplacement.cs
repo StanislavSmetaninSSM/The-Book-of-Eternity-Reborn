@@ -107,6 +107,7 @@ public partial class FileSystemManager
                 await InvokeAfterCanonicalMutationBoundaryValidatedAsync(change.RelativePath);
             }
             var publisher = new TrustedLocalFilePublication(this, scope);
+            var publicationContention=new OrdinaryContentionWait();
             for (var attempt = 0; ; attempt++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -114,11 +115,9 @@ public partial class FileSystemManager
                 var outcome = publisher.PublishImagesWithOutcome(lease, expectedGeneration.Binding, members, _hooks?.LocalPublicationObserver);
                 if (outcome.Disposition == TrustedLocalPublicationDisposition.Committed)
                     CanonicalRootAuthorityIdentity.AdvanceSessionGenerationRevision();
-                if (outcome.Disposition != TrustedLocalPublicationDisposition.RolledBack ||
-                    outcome.Failure is InvalidDataException || outcome.Failure == null ||
-                    !IsTransientFileAccessException(outcome.Failure) || attempt >= TransientFileAccessRetryCount - 1)
+                if(!OrdinaryContentionWait.CanRetryConfirmedRollback(outcome,attempt,TransientFileAccessRetryCount))
                     return outcome;
-                await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
+                await publicationContention.WaitAfterConfirmedRollbackAsync(outcome,cancellationToken,lease.OriginalCommandSharingWait);
             }
         }
         finally { foreach (var registration in registrations) registration.Dispose(); }

@@ -5,7 +5,7 @@ This process and its fixed helper child are owned by the original M1 terminal.
 """
 import argparse,hashlib,json,os,signal,subprocess,sys,time,uuid
 from pathlib import Path
-from relay_contract import RelayLimits, atomic_write_once, execution_gate, RelayGateUnavailable, read_bounded as read_contract_bounded
+from relay_contract import RelayLimits, atomic_write_once, execution_gate, RelayGateCancelled, RelayGateUnavailable, read_bounded as read_contract_bounded
 from relay_platform import Terminal, poll_child_output
 def sha(data):return hashlib.sha256(data).hexdigest()
 def write_once(path,data):
@@ -85,7 +85,7 @@ def main():
                         if not (session/path).is_file() or sha(read_bounded(session/path,limits.PacketBytes))!=witness:raise ValueError('Original request/pending changed')
                     # Shared API close and this reservation serialize on the same stable inode.
                     # Release after snapshot: an already-authorized original child may settle.
-                    with execution_gate(queue):
+                    with execution_gate(queue, cancelled=lambda: stop):
                         if (queue/'close-request.json').exists() or (queue/'closed.json').exists():
                             closing=True
                             continue
@@ -94,6 +94,8 @@ def main():
                     child=subprocess.Popen(['pwsh','-NoLogo','-NoProfile','-File',str(consumer),'-SessionPath',str(session),'-RequestPath',str(active/'request.json'),'-ResponsePath',str(active/'executing-response.json')],
                         cwd=session,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
                     save(active/'started.json',dict(ChildPid=child.pid,ResponseSHA256=sha(packet),AgentTask=reply['AgentTask'],Model=reply['Model']))
+                except RelayGateCancelled:
+                    break # Original stop was observed before a reservation.
                 except RelayGateUnavailable:
                     raise # Serialization uncertainty cannot mint execution or a close ACK.
                 except Exception as ex:

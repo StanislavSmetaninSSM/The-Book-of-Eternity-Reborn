@@ -1,0 +1,10 @@
+{
+  "schemaVersion":1,
+  "selections":[
+    {"category":"gm-main-late-cas-phase-contention","reason":"Original planned second compare and durable-readback real holder failures; original phase and native receipt retained, abandoned committed peers settled.","contracts":["One plan, exact original before/after under actual holder, no reflush/rename/readback replay, original native terminal effect once; changed recorded image refuses."]},
+    {"category":"gm-main-prepared-cas-contention","reason":"Previous pre-plan Prepared hold and cancellation contracts.","contracts":["Initial no-effect compare can cancel without pending/plan; one subsequent valid original start."]},
+    {"category":"gm-main-running-cas-contention","reason":"Previous pre-plan Running native held-watchdog controls.","contracts":["Same original held root survives until exact acknowledgment and native release once."]},
+    {"category":"gm-main-stop-cas-contention","reason":"Previous pre-plan stop peer, legacy and cancellation controls.","contracts":["Before first metadata callback cancellation leaves original Running; exact stop once."]},
+    {"category":"gm-main-settled-stop-cas-contention","reason":"Previous initial settled metadata comparator after native exit.","contracts":["Retain exact original actual physical proof and settle one original Stopped even after abandonment."]}
+  ]
+}

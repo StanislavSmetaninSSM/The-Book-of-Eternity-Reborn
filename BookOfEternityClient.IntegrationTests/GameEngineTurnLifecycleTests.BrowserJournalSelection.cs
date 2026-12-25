@@ -13,6 +13,35 @@ namespace BookOfEternityClient.Tests;
 
 public sealed partial class GameEngineTurnLifecycleTests
 {
+    [Fact]
+    public async Task BrowserOriginalAdmission_StagedRecoveryWithoutJournalDoesNotWalkPhysicalInventory()
+    {
+        var (_, staged) = await PrepareBrowserInputStagingAsync(withRollback: true);
+        var original = OriginalAdmissionTree();
+        var journalRoot = Path.Combine(_fs.RuntimeRootPath, "trusted-local-publication-v1");
+        Assert.False(Directory.Exists(journalRoot) && Directory.EnumerateFileSystemEntries(journalRoot).Any());
+        var physicalWalks = 0;
+        var selectedJournals = 0;
+        var cold = new FileSystemManager(_fs.BasePath, NullLogger<FileSystemManager>.Instance,
+            PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+            {
+                BrowserOriginalAdmissionTimingObserver = (stage, _) =>
+                {
+                    if (stage == "physical-inventory-walk") physicalWalks++;
+                },
+                BrowserRecoveryJournalSelectedObserver = _ => selectedJournals++
+            });
+        await using (var lease = await cold.AcquireCanonicalWriteLeaseAsync())
+        {
+            cold.EnsureCanonicalWriteLeaseActive(lease);
+            Assert.Equal(staged.Binding.Generation, cold.ReadExistingSessionGeneration(lease));
+            Assert.Equal(staged.RequestJson, await cold.ReadFileAsync(lease, "input/turn_request.json"));
+        }
+        AssertOriginalAdmissionTree(original);
+        Assert.Equal(0, selectedJournals);
+        Assert.Equal(0, physicalWalks);
+    }
+
     [Theory]
     [InlineData("protected-v2")]
     [InlineData("generation")]
@@ -80,6 +109,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         var selections = 0;
         var physicalLocks = 0;
         var recoveries = 0;
+        var physicalWalks = 0;
         Dictionary<string, byte[]>? retained = null;
         var cold = new FileSystemManager(_fs.BasePath, NullLogger<FileSystemManager>.Instance,
             PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
@@ -112,7 +142,11 @@ public sealed partial class GameEngineTurnLifecycleTests
                     retained = OriginalAdmissionTree();
                 },
                 AfterCanonicalWriteLockOpenedAsync = () => { physicalLocks++; return Task.CompletedTask; },
-                LocalPublicationRecoveryObserver = (_, _) => recoveries++
+                LocalPublicationRecoveryObserver = (_, _) => recoveries++,
+                BrowserOriginalAdmissionTimingObserver = (stage, _) =>
+                {
+                    if (stage == "physical-inventory-walk") physicalWalks++;
+                }
             });
         var failure = await Record.ExceptionAsync(async () => { await using var lease = await cold.AcquireCanonicalWriteLeaseAsync(); });
         if (damage == "second-disappearance")
@@ -138,6 +172,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
         Assert.Equal(0, physicalLocks);
         Assert.Equal(0, recoveries);
+        Assert.Equal(damage == "protected-v2" ? 1 : 0, physicalWalks);
         Assert.NotNull(retained);
         AssertOriginalAdmissionTree(retained!);
         if (damage == "leaf-directory") Assert.True(Directory.Exists(active));
@@ -252,6 +287,9 @@ public sealed partial class GameEngineTurnLifecycleTests
     [Theory]
     [InlineData("intent-rename")]
     [InlineData("committed-cleanup")]
+    [InlineData("intent-sharing")]
+    [InlineData("intent-sharing-cancelled")]
+    [InlineData("intent-sharing-nested")]
     public async Task BrowserOriginalAdmission_SelectedJournalSurvivesOwnedPublicationTransition(string transition)
     {
         var (_, staged) = await PrepareBrowserInputStagingAsync(withRollback: true);
@@ -267,8 +305,13 @@ public sealed partial class GameEngineTurnLifecycleTests
         var intent = Path.Combine(journalRoot, "intent.tmp");
         var active = Path.Combine(journalRoot, "active.json");
         var probe = _fs.ResolvePath("game_state/control/c5_recovery_probe.json");
-        var pausePhase = transition == "intent-rename" ? TrustedLocalPublicationPhase.IntentStaged : TrustedLocalPublicationPhase.Committed;
-        var witnessPhase = transition == "intent-rename" ? TrustedLocalPublicationPhase.IntentPublished : TrustedLocalPublicationPhase.CleanupComplete;
+        var cancelSharing = transition == "intent-sharing-cancelled";
+        var nestedSharing = transition == "intent-sharing-nested";
+        var sharing = transition == "intent-sharing" || cancelSharing || nestedSharing;
+        using var readCancellation = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+        var selectsIntent = transition != "committed-cleanup";
+        var pausePhase = selectsIntent ? TrustedLocalPublicationPhase.IntentStaged : TrustedLocalPublicationPhase.Committed;
+        var witnessPhase = selectsIntent ? TrustedLocalPublicationPhase.IntentPublished : TrustedLocalPublicationPhase.CleanupComplete;
         FileSystemManager.CanonicalWriteLease? publisherLease = null;
         TrustedLocalPublicationResult? publication = null;
         string? selectedPath = null;
@@ -281,12 +324,13 @@ public sealed partial class GameEngineTurnLifecycleTests
         var freshPhysicalProof = false;
 
         void Record(string kind, object detail) => rows.Enqueue(new { kind, ticks = Stopwatch.GetTimestamp(), frequency = Stopwatch.Frequency, detail });
-        object JournalImage(string path)
+        object JournalImage(string path, out string? transactionId)
         {
             var bytes = File.ReadAllBytes(path);
             Assert.InRange(bytes.Length, 1, 65536);
             using var json = JsonDocument.Parse(bytes);
-            return new { path = Path.GetRelativePath(_fs.BasePath, path), transactionId = json.RootElement.GetProperty("TransactionId").GetString(),
+            transactionId = json.RootElement.GetProperty("TransactionId").GetString();
+            return new { path = Path.GetRelativePath(_fs.BasePath, path), transactionId,
                 sha256 = Convert.ToHexString(SHA256.HashData(bytes)), bytes = Convert.ToBase64String(bytes) };
         }
         void SaveTree(string name, Dictionary<string, byte[]> tree)
@@ -299,6 +343,11 @@ public sealed partial class GameEngineTurnLifecycleTests
             }
         }
         SaveTree("before", before);
+
+        // A caller already retaining Main must not park that authority in the
+        // pre-lock waiter. The nested variant borrows this real local admission.
+        using var enclosingMain = nestedSharing ? _fs.BeginMainAdmission() : null;
+        if (enclosingMain != null) await enclosingMain.AcquireAsync(deadline.Token);
 
         // The publisher obtains its own real lease in this independent task.
         // The browser participant has no ambient publisher lease to borrow.
@@ -316,7 +365,19 @@ public sealed partial class GameEngineTurnLifecycleTests
                         if (phase == pausePhase)
                         {
                             _fs.EnsureCanonicalWriteLeaseActive(publisherLease);
-                            Record("publisher-paused", new { phase, publisherLease.IsActive, image = JournalImage(transition == "intent-rename" ? intent : active) });
+                            var image = JournalImage(selectsIntent ? intent : active, out var transactionId);
+                            Record("publisher-paused", new { phase, publisherLease.IsActive, image });
+                            // The real publisher owns this exact staged name and
+                            // physical lease. Retain its sharing denial through
+                            // the browser's first attempt without altering bytes.
+                            using var stagedWriter = sharing
+                                ? new FileStream(intent, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+                                : null;
+                            if (sharing)
+                            {
+                                selectedTransaction = transactionId;
+                                Record("publisher-intent-exclusively-open", new { path = "intent.tmp", publisherLease.IsActive });
+                            }
                             paused.TrySetResult();
                             Assert.True(advance.Wait(TimeSpan.FromSeconds(10)), "Publisher release latch timed out; causal observation incomplete.");
                         }
@@ -324,10 +385,10 @@ public sealed partial class GameEngineTurnLifecycleTests
                         {
                             _fs.EnsureCanonicalWriteLeaseActive(publisherLease);
                             Assert.False(File.Exists(intent));
-                            if (transition == "intent-rename")
+                            if (selectsIntent)
                             {
                                 Assert.True(File.Exists(active));
-                                Record("actual-intent-moved", new { phase, publisherLease.IsActive, intentAbsent = true, active = JournalImage(active) });
+                                Record("actual-intent-moved", new { phase, publisherLease.IsActive, intentAbsent = true, active = JournalImage(active, out var activeTransaction) });
                             }
                             else
                             {
@@ -362,12 +423,23 @@ public sealed partial class GameEngineTurnLifecycleTests
                             throw new TimeoutException("Shared selected-path observation deadline expired; causal observation incomplete.");
                         return remaining;
                     }
-                        Assert.Equal(1, Interlocked.Increment(ref selectedCount));
+                        var attempt = Interlocked.Increment(ref selectedCount);
+                        Assert.InRange(attempt, 1, sharing ? 3 : 1);
                         selectedPath = path;
-                        Assert.Equal(transition == "intent-rename" ? intent : active, path);
-                        using (var json = JsonDocument.Parse(File.ReadAllBytes(path)))
-                            selectedTransaction = json.RootElement.GetProperty("TransactionId").GetString();
-                        Record("browser-selected-before-fresh-validation", JournalImage(path));
+                        Assert.Equal(selectsIntent ? intent : active, path);
+                        if (sharing)
+                        {
+                            Record("browser-selected-under-owned-sharing", new { attempt, publisherLease!.IsActive });
+                            // Hold through both old prefix attempts. Only the
+                            // new cancellable wait reaches the third selection.
+                            if (attempt == 2 && cancelSharing) readCancellation.Cancel();
+                            if (attempt <= 2) return;
+                        }
+                        else
+                        {
+                            var image = JournalImage(path, out selectedTransaction);
+                            Record("browser-selected-before-fresh-validation", image);
+                        }
                         advance.Set();
                     Assert.True(transitioned.Wait(Remaining()), "Actual publication transition was not observed; causal observation incomplete.");
                         // Observe full success and actual lease disposal, not merely
@@ -382,6 +454,30 @@ public sealed partial class GameEngineTurnLifecycleTests
                     }
                 });
             await paused.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            if (cancelSharing)
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                {
+                    await using var refused = await cold.AcquireCanonicalWriteLeaseAsync(cancellationToken: readCancellation.Token);
+                });
+                Assert.Equal(2, selectedCount);
+                Assert.False(publisher.IsCompleted);
+                advance.Set();
+                publication = await publisher.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            if (nestedSharing)
+            {
+                var refusal = await Xunit.Record.ExceptionAsync(async () =>
+                {
+                    await using var heldByReader = await cold.AcquireCanonicalWriteLeaseAsync(cancellationToken: deadline.Token);
+                }).WaitAsync(TimeSpan.FromSeconds(2));
+                Assert.IsType<TrustedLocalFilePublication.BrowserIntentProbeBusyException>(refusal);
+                Assert.Equal(1, selectedCount);
+                Assert.True(enclosingMain!.Acquired);
+                Assert.False(publisher.IsCompleted);
+                advance.Set();
+                publication = await publisher.WaitAsync(TimeSpan.FromSeconds(10));
+            }
             await using var fresh = await cold.AcquireCanonicalWriteLeaseAsync(cancellationToken: deadline.Token);
             cold.EnsureCanonicalWriteLeaseActive(fresh);
             Assert.True(fresh.IsActive);

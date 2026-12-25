@@ -21,10 +21,13 @@ public partial class GameEngine
         return payload!;
     }
     internal static void ValidateCompletedBrowserReceipt(PendingPlayerActionService.State state,PendingTurnSnapshotManifest manifest,
-        Func<string,byte[]?> read,Func<string,bool> exists,string[] physicalInventory)
+        Func<string,byte[]?> read,Func<string,bool> exists,string[] physicalInventory,
+        Func<string,Func<Stream,long,bool>,bool?>? inspectHistory = null)
     {
         if(state.Phase=="accepted")ValidateAcceptedBrowserRecordCoreAsync(state,manifest,
-            path=>Task.FromResult(read(path)),exists,physicalInventory).GetAwaiter().GetResult();
+            path=>Task.FromResult(read(path)),exists,physicalInventory,
+            (path, verify) => Task.FromResult(inspectHistory is null
+                ? InspectBufferedBrowserHistory(read(path), verify) : inspectHistory(path, verify))).GetAwaiter().GetResult();
         else if(state.Phase=="settled")ValidateRestoredBrowserSettlementCoreAsync(PendingPlayerActionService.ReadStaged(state),manifest,
             path=>Task.FromResult(read(path)),exists,physicalInventory).GetAwaiter().GetResult();
         else throw BrowserOriginalMainCondition.Invalid();

@@ -28,12 +28,39 @@ function Start-LinuxGmDaemonInstance {
 }
 
 function Write-LinuxGmDaemonStatus {
-    param($Payload)
+    param($Payload,[string]$IdleGeneration,[switch]$OptionalActive)
     $script:LinuxDaemonGuard.Validate()
     $Payload.daemonGuardVersion = 1
     $Payload.daemonGuardOwnerId = $script:LinuxDaemonGuard.OwnerId
     $Payload.terminalSettled = ($Payload.status -ceq 'stopped' -and $script:DaemonTerminalSettled -eq $true)
     $json = $Payload | ConvertTo-Json -Depth 12
+    if ($IdleGeneration) {
+        return $script:LinuxDaemonGuard.TryRefreshRunningStatus($json, $IdleGeneration)
+    }
+    if ($OptionalActive) {
+        if ($Payload.status -cnotin @('running','processing') -or $Payload.pid -isnot [int] -or $Payload.pid -ne $PID -or
+            $Payload.sessionPath -isnot [string] -or $Payload.sessionPath -cne $script:LinuxDaemonGuard.SessionPath) {
+            throw 'Only exact active diagnostics of this daemon may defer.'
+        }
+        $admission = @{ BodyStarted = $false }
+        $ownsConsumer = $null -eq $global:BoeMainOperationContext
+        try {
+            $result = Invoke-GmParticipatingConsumer $GameSessionPath {
+                $admission.BodyStarted = $true
+                if (!(Write-GmActiveDaemonStatus $json)) { return $false }
+                $observed = Get-GmDaemonText $DaemonStatusFile
+                if ($observed -cne ($json + [Environment]::NewLine)) { throw 'Guarded daemon status publication readback is not exact.' }
+                return $true
+            } -IdleHeartbeat:$ownsConsumer
+        } catch {
+            # Only the existing exact top-level cancelled admission is a
+            # pre-body no-write deferral. A nested/body/close error is real.
+            if (!$ownsConsumer -or $admission.BodyStarted -or $_.Exception.Data['GmIdleHeartbeatDeferred'] -ne $true) { throw }
+            $result = $false
+        }
+        $script:LinuxDaemonGuard.Validate()
+        return $result
+    }
     Write-GmCanonicalText -SessionPath $GameSessionPath -Path $DaemonStatusFile -Value $json
     $observed = Get-GmDaemonText $DaemonStatusFile
     if ($observed -cne ($json + [Environment]::NewLine)) { throw 'Guarded daemon status publication readback is not exact.' }

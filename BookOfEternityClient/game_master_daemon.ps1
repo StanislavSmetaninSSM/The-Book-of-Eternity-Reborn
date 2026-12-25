@@ -2850,6 +2850,7 @@ $script:WoundMaterializationDirective = "mortal_guided_terminal_heal_v1: the sam
 $script:GmCompactTemplateDirective += $script:WoundMaterializationDirective
 
 $script:LastRepairRequestWrite = [datetime]::MinValue
+$script:LastRepairRequestDeferredInput = $null
 $script:LastTerminalProtocolFailureWrite = [datetime]::MinValue
 $script:BridgeAutoStartAttempted = $false
 
@@ -3282,11 +3283,17 @@ function Test-GmTerminalPayloadCandidatePath {
 
 function Get-GmTerminalPayloadFileSnapshot {
     $snapshot=New-GmDaemonPathMap
-    $batch=Get-GmDaemonSnapshot -Trees @('output','game_state','lore')
+    $batch=Get-GmDaemonTerminalProgress
     foreach($file in $batch.files){
-        if($file.kind -ceq 'File' -and (Test-GmTerminalPayloadCandidatePath -RelativePath $file.path)){
-            $snapshot[$file.path]="$(([datetime]$file.lastWriteTimeUtc).Ticks):$([Convert]::FromBase64String([string]$file.bytes).LongLength)"
+        if($null -eq $file -or @($file.PSObject.Properties).Count -ne 3 -or
+            $file.path -isnot [string] -or -not (Test-GmTerminalPayloadCandidatePath $file.path) -or
+            $file.path -cne (ConvertTo-GmDaemonRelativePath $file.path) -or $snapshot.ContainsKey($file.path) -or
+            ($file.length -isnot [int] -and $file.length -isnot [long]) -or $file.length -lt 0 -or
+            ($file.lastWriteUtcTicks -isnot [int] -and $file.lastWriteUtcTicks -isnot [long]) -or
+            $file.lastWriteUtcTicks -lt 0 -or $file.lastWriteUtcTicks -gt [datetime]::MaxValue.Ticks){
+            throw (New-GmDaemonReadFailure 'Invalid terminal progress file metadata.' $null)
         }
+        $snapshot.Add($file.path,"$($file.lastWriteUtcTicks):$($file.length)")
     }
     return $snapshot
 }
@@ -3821,16 +3828,20 @@ function Get-GmPromptContentHash {
 }
 
 function New-GmPromptOperation {
-    param([string]$Message, [string]$PendingPath = '', [string]$OperationKind = 'turn', [string]$OperationRevision = 'live', [string]$ExpectedSourceHash = '')
+    param([string]$Message, [string]$PendingPath = '', [string]$OperationKind = 'turn', [string]$OperationRevision = 'live', [string]$ExpectedSourceHash = '', [switch]$LookupFrozen)
+    # Only the already observed hash may look up a quarantine. Such a result
+    # can refuse replay, never authorize it or mint another operation.
+    if ($LookupFrozen -and (!$PendingPath -or !$ExpectedSourceHash)) { return $null }
     $sourceHash = ''
     if ($PendingPath) {
         $sourceHash = if ($ExpectedSourceHash) { $ExpectedSourceHash } else { (Read-GmPromptPending $PendingPath).Hash }
-        if (-not (Test-GmPromptSourceCurrent $PendingPath $sourceHash)) { return $null }
+        if (!$LookupFrozen -and !(Test-GmPromptSourceCurrent $PendingPath $sourceHash)) { return $null }
     }
     $key = $OperationKind + '|' + $OperationRevision + '|' + $PendingPath + '|' + $sourceHash
     if (-not $PendingPath) { $key += '|' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Message))) }
     if ($null -eq $script:GmPromptOperations) { $script:GmPromptOperations = @{} }
     if ($script:GmPromptOperations.ContainsKey($key)) { return $script:GmPromptOperations[$key] }
+    if ($LookupFrozen) { return $null }
     $status = Get-GmBridgeStatus
     if (-not $status -or [string]::IsNullOrWhiteSpace([string]$status.inputBindingId)) { return $null }
     $operation = [pscustomobject]@{
@@ -3838,6 +3849,7 @@ function New-GmPromptOperation {
             operationKind=$OperationKind; operationRevision=$OperationRevision; inputBindingId=[string]$status.inputBindingId;
             text=$Message; appendEnter=$true } | ConvertTo-Json -Depth 6 -Compress)
         PendingPath=$PendingPath; SourceHash=$sourceHash; LastDelivery=$null; MayHaveReached=$false
+        OrdinaryDeferredClosePending=$false; DeferredInputClosePending=$false
     }
     # A live owner retains all possibly delivered identities. Overflow never evicts or rebinds them.
     if ($script:GmPromptOperations.Count -ge 256) { return $null }
@@ -3872,6 +3884,11 @@ function Invoke-GmPromptControl {
         $raw = & $BridgeControlScript dispatch-operation $json -SessionPath $GameSessionPath
         $response = ($raw -join "`n") | ConvertFrom-Json
         if (-not (Test-GmPromptDeliveryIdentity $Operation $response.promptDelivery)) { throw 'Mismatched prompt delivery identity.' }
+        if ($response.promptDelivery.disposition -ceq 'not-written' -and $response.promptDelivery.phase -cne 'terminal') {
+            # Reject this before source-replacement handling can trust a
+            # purported zero-write reply from a still-running phase.
+            return (New-GmPromptDelivery $Operation 'unknown-outcome' 'nonterminal-zero-write-reply')
+        }
         return $response.promptDelivery
     }
     catch {
@@ -3880,8 +3897,17 @@ function Invoke-GmPromptControl {
 
 function Send-ToGmBridge {
     param([string]$Message, [switch]$AllowNotReady, [object]$Operation)
+    if ($Operation -and $Operation.LastDelivery -and $Operation.LastDelivery.disposition -cne 'not-written') {
+        return $Operation.LastDelivery
+    }
     $config = Get-GameConfig
-    if (-not $config.GmBridgeEnabled -or $config.GmBridgeBackend -notin @('ConPTYBridge','OwnedTerminal')) { return $null }
+    if (-not $config.GmBridgeEnabled -or $config.GmBridgeBackend -notin @('ConPTYBridge','OwnedTerminal')) {
+        if (!$Operation) { return $null }
+        if (!$Operation.LastDelivery -and $Operation.MayHaveReached) {
+            return (New-GmPromptDelivery $Operation 'unknown-outcome' 'original-bridge-unavailable')
+        }
+        return (New-GmPromptDelivery $Operation 'not-written' 'original-bridge-unavailable')
+    }
     Ensure-GmBridgeStarted
     if (-not $Operation) { $Operation = New-GmPromptOperation -Message $Message -OperationKind 'automatic' }
     if (-not $Operation) { return (New-GmPromptDelivery $null 'not-written' 'retention-full') }
@@ -4024,7 +4050,9 @@ function Write-DaemonStatus {
         [object]$FatalError = $null,
         [string]$Reason = "",
         [Nullable[int]]$CurrentTurnNumber = $null,
-        [Nullable[int]]$TurnElapsedSeconds = $null
+        [Nullable[int]]$TurnElapsedSeconds = $null,
+        [string]$IdleGeneration,
+        [switch]$ReturnActiveDiagnosticResult
     )
 
     $payload = [ordered]@{
@@ -4059,7 +4087,16 @@ function Write-DaemonStatus {
         $payload.fatalError = New-DaemonErrorPayload -ErrorRecord $FatalError -Phase "fatal"
     }
 
-    if ($script:LinuxDaemonGuard) { Write-LinuxGmDaemonStatus $payload; return }
+    if ($script:LinuxDaemonGuard) {
+        if ($IdleGeneration) { return Write-LinuxGmDaemonStatus $payload -IdleGeneration $IdleGeneration }
+        if ($Status -cin @('running','processing')) {
+            $published = Write-LinuxGmDaemonStatus $payload -OptionalActive
+            if ($ReturnActiveDiagnosticResult) { return $published }
+            return
+        }
+        Write-LinuxGmDaemonStatus $payload
+        return
+    }
     [void](Write-DaemonJsonFileBestEffort -Path $DaemonStatusFile -Payload $payload -Depth 8)
 }
 
@@ -4077,19 +4114,32 @@ function Assert-SingleDaemonInstance {
 }
 
 function Update-DaemonHeartbeat {
+    param($IdleObservation)
     $nowUtc = (Get-Date).ToUniversalTime()
-    if (!(Test-GmDaemonPath $DaemonStatusFile)) {
-        $script:DaemonLastHeartbeatUtc = $nowUtc
-        Write-DaemonStatus -Status "running" -Reason "status_file_missing"
+    if ($null -ne $IdleObservation) {
+        if ($IdleObservation.deferred) { return }
+        $statusExists = $IdleObservation.statusExists
+    } elseif ($script:LinuxDaemonGuard) {
+        try {
+            $statusExists = Invoke-GmParticipatingConsumer $GameSessionPath { Test-GmDaemonPath $DaemonStatusFile } -IdleHeartbeat
+        } catch {
+            if ($_.Exception.Data['GmIdleHeartbeatDeferred'] -eq $true) { return }
+            throw
+        }
+    } else {
+        $statusExists = Test-GmDaemonPath $DaemonStatusFile
+    }
+    if ($statusExists -and ($nowUtc - $script:DaemonLastHeartbeatUtc).TotalSeconds -lt 5) { return }
+    $reason = if (!$statusExists) { 'status_file_missing' } else { '' }
+    if ($script:LinuxDaemonGuard -and $null -ne $IdleObservation) {
+        if ($IdleObservation.generation -cnotmatch '^[0-9a-f]{32}$') { throw 'Idle daemon heartbeat has no observed generation.' }
+        if (Write-DaemonStatus -Status 'running' -Reason $reason -IdleGeneration $IdleObservation.generation) {
+            $script:DaemonLastHeartbeatUtc = $nowUtc
+        }
         return
     }
-
-    if (($nowUtc - $script:DaemonLastHeartbeatUtc).TotalSeconds -lt 5) {
-        return
-    }
-
     $script:DaemonLastHeartbeatUtc = $nowUtc
-    Write-DaemonStatus -Status "running"
+    Write-DaemonStatus -Status 'running' -Reason $reason
 }
 
 function Update-DaemonProcessingHeartbeat {
@@ -4103,6 +4153,12 @@ function Update-DaemonProcessingHeartbeat {
         return
     }
 
+    if ($script:LinuxDaemonGuard) {
+        if (Write-DaemonStatus -Status 'processing' -Reason 'turn_processing_waiting' -CurrentTurnNumber $TurnNumber -TurnElapsedSeconds $ElapsedSeconds -ReturnActiveDiagnosticResult) {
+            $script:DaemonLastHeartbeatUtc = $nowUtc
+        }
+        return
+    }
     $script:DaemonLastHeartbeatUtc = $nowUtc
     Write-DaemonStatus -Status "processing" -Reason "turn_processing_waiting" -CurrentTurnNumber $TurnNumber -TurnElapsedSeconds $ElapsedSeconds
 }
@@ -4473,33 +4529,44 @@ function Test-GmRequestCorrelation {
 }
 
 function Read-CorrelatedValidationRepairRequest {
-    param([object]$TurnRequest)
+    param([object]$TurnRequest, [ref]$Deferred)
 
-    if (!(Test-GmDaemonPath $RepairRequestFile)) {
-        return $null
-    }
+    if ($null -ne $Deferred) { $Deferred.Value = $false }
+    $read = {
+        if (!(Test-GmDaemonPath $RepairRequestFile)) { return $null }
 
-    try {
-        $repair = Get-GmDaemonText $RepairRequestFile | ConvertFrom-Json
-        if (Test-GmRequestCorrelation -ExpectedRequest $TurnRequest -CandidateRequest $repair) {
-            return $repair
+        try {
+            $repair = Get-GmDaemonText $RepairRequestFile | ConvertFrom-Json
+            if (Test-GmRequestCorrelation -ExpectedRequest $TurnRequest -CandidateRequest $repair) {
+                return $repair
+            }
         }
-    }
-    catch {
-        Assert-GmNotDaemonReadFailure $_
+        catch {
+            Assert-GmNotDaemonReadFailure $_
+            return $null
+        }
         return $null
     }
 
-    return $null
+    if ($script:LinuxDaemonGuard -and $global:BoeMainOperationContext) {
+        $snapshot = Get-GmDaemonRepairMarkerProbe
+        if (!$snapshot.matches) {
+            if ($null -ne $Deferred) { $Deferred.Value = $true }
+            return $null
+        }
+        return Invoke-GmDaemonSnapshotView $snapshot $read
+    }
+    return (& $read)
 }
 
 function Wait-CorrelatedValidationRepairRequest {
     param(
         [object]$TurnRequest,
-        [int]$GraceMilliseconds = 0
+        [int]$GraceMilliseconds = 0,
+        [ref]$Deferred
     )
 
-    if($GraceMilliseconds -le 0){return Read-CorrelatedValidationRepairRequest -TurnRequest $TurnRequest}
+    if($GraceMilliseconds -le 0){return Read-CorrelatedValidationRepairRequest -TurnRequest $TurnRequest -Deferred $Deferred}
     # Start grace only after a successful nonmatching read. Busy cannot
     # establish absence; require another admitted read started after grace.
     # Grace is elapsed time, independent of how many polls got the lock.
@@ -4527,6 +4594,7 @@ function Wait-CorrelatedValidationRepairRequest {
         $sleep=[Math]::Max(0,[Math]::Min([Math]::Min($untilGrace,$script:CorrelatedRepairPollMilliseconds),$observationLimitMs-$now))
         Start-Sleep -Milliseconds $sleep
     }
+    if($null -ne $Deferred){$Deferred.Value=$true;return $null}
     throw (New-GmDaemonReadFailure 'Original repair observation did not settle within its bounded window; no replay.' $null)
 }
 
@@ -5124,7 +5192,11 @@ function Test-PendingTurnSnapshotRollbackBackupHashes {
         }
 
         $actualHash = if ($HashBytesExactly) {
-            Get-Sha256HexFromBytes -Bytes ((Get-GmDaemonFileBytes $backupPath))
+            # The admitted snapshot view has already verified the wire shape;
+            # use its exact digest, not decoded or retained source bytes.
+            $observation = Get-GmDaemonFileObservation $backupPath
+            if ($observation.kind -cne 'File') { return $false }
+            $observation.hash
         }
         else {
             $content = Get-GmDaemonText $backupPath
@@ -5159,7 +5231,11 @@ function Test-PendingTurnSnapshotFileHashes {
         }
 
         $actualHash = if ($HashBytesExactly) {
-            Get-Sha256HexFromBytes -Bytes ((Get-GmDaemonFileBytes $snapshotPath))
+            # The admitted snapshot view has already verified the wire shape;
+            # use its exact digest, not decoded or retained source bytes.
+            $observation = Get-GmDaemonFileObservation $snapshotPath
+            if ($observation.kind -cne 'File') { return $false }
+            $observation.hash
         }
         else {
             $content = Get-GmDaemonText $snapshotPath
@@ -5304,27 +5380,36 @@ function Test-TurnRequestHasPendingSnapshotContext {
     $expected=New-GmDaemonPathMap
     foreach($file in $initial.files){$expected.Add([string]$file.path,$file.hash)}
     if($ExpectedSourceHash){$expected[(ConvertTo-GmDaemonRelativePath $RequestPath)]=$ExpectedSourceHash.ToLowerInvariant()}
-    $paths=[Collections.Generic.List[string]]::new()
-    foreach($file in $initial.files){$paths.Add([string]$file.path)}
+    $paths=New-GmDaemonPathMap
+    $digests=New-GmDaemonPathMap
+    foreach($file in $initial.files){$paths[[string]$file.path]=$true}
     # Only parsing and declaration discovery occur between the two batches.
-    # Neither these bytes nor a declared filename authorizes publication/adoption.
+    # Representation selection is not acceptance; the witnessed batch still
+    # verifies the original envelope, modes and both sets of hashes below.
     try {
         $declared=Invoke-GmDaemonSnapshotView $initial {
             if(-not (Test-GmDaemonPath $PendingTurnSnapshotManifestFile) -or -not (Test-GmDaemonPath $PendingTurnSnapshotAuthorityFile)){return $null}
             $manifest=Get-GmDaemonText $PendingTurnSnapshotManifestFile|ConvertFrom-Json
             $authority=Get-GmDaemonText $PendingTurnSnapshotAuthorityFile|ConvertFrom-Json
             $payload=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([string]$authority.payloadJsonBase64))|ConvertFrom-Json
-            $declaredPaths=[Collections.Generic.List[string]]::new()
+            $formatVersion = [int](Get-JsonIntValue -Object $authority -Names @("formatVersion"))
             foreach($object in @($manifest,$payload)){
                 foreach($name in @('files','rollbackBackups')){
-                    foreach($property in @(Get-JsonObjectProperties (Get-JsonPropertyValue $object @($name)))){$declaredPaths.Add([string]$property.Value)}
+                    $exact = if ($name -ceq 'files') { $formatVersion -eq 4 } else { $formatVersion -in @(3, 4) }
+                    foreach($property in @(Get-JsonObjectProperties (Get-JsonPropertyValue $object @($name)))){
+                        if([string]::IsNullOrWhiteSpace([string]$property.Value)){continue}
+                        $path=ConvertTo-GmDaemonRelativePath ([string]$property.Value)
+                        if($exact){$digests[$path]=$true}else{$paths[$path]=$true}
+                    }
                 }
             }
-            return [pscustomobject]@{Paths=$declaredPaths.ToArray()}
+            return $true
         }
-        if($null -eq $declared){return $false}
-        foreach($path in @($declared.Paths)){if(-not [string]::IsNullOrWhiteSpace($path)){$paths.Add($path)}}
-        $batch=Get-GmDaemonSnapshot -Paths $paths.ToArray() -Expected $expected -Generation $initial.generation
+        if(-not $declared){return $false}
+        # A witness or a legacy text reference always retains full bytes, even
+        # if the same exact path also participates in a raw-hash comparison.
+        foreach($path in $paths.Keys){[void]$digests.Remove($path)}
+        $batch=Get-GmDaemonSnapshot -Paths @($paths.Keys) -DigestPaths @($digests.Keys) -Expected $expected -Generation $initial.generation
         if(-not $batch.matches){if($null -ne $SamplingMismatch){$SamplingMismatch.Value=$true};return $false}
         return Invoke-GmDaemonSnapshotView $batch {Test-TurnRequestHasPendingSnapshotContextCore -TurnRequest $TurnRequest}
     } catch {Assert-GmNotDaemonReadFailure $_;return $false}
@@ -5641,6 +5726,9 @@ function Send-ToCliWindow {
         [string]$Message, [object]$Operation
     )
 
+    # The only policy decision for frozen input is inside Send-ToGmBridge.
+    # Do not double-sample settings or redirect frozen input to clipboard/SendKeys.
+    if ($Operation) { return (Send-ToGmBridge -Message $Message -Operation $Operation) }
     $config = Get-GameConfig
     if ($config.GmBridgeEnabled -and $config.GmBridgeBackend -in @('ConPTYBridge','OwnedTerminal')) {
         return (Send-ToGmBridge -Message $Message -Operation $Operation)
@@ -5704,15 +5792,16 @@ function Dispatch-WithRetry {
     param([string]$Message, [string]$PendingPath = '', [switch]$ReturnDetails, [int]$MaxWaitSeconds = 0,
         [string]$OperationKind = 'turn', [string]$OperationRevision = 'live', [object]$Operation, [string]$ExpectedSourceHash = '')
     $attempts = 0; $busyRetries = 0; $startedAt = Get-Date
-    $config = Get-GameConfig
-    $bridge = $config.GmBridgeEnabled -and $config.GmBridgeBackend -in @('ConPTYBridge','OwnedTerminal')
-    if ($bridge -and -not $Operation) {
-        if ($PendingPath -and !(Test-GmDaemonPath $PendingPath)) { return (Complete-GmPromptDispatch 'cancelled' $null $ReturnDetails 0 0) }
-        if (-not $ExpectedSourceHash -and $PendingPath) { $ExpectedSourceHash = (Read-GmPromptPending $PendingPath).Hash }
-        if (-not (Test-GmPromptSourceCurrent $PendingPath $ExpectedSourceHash)) { return (Complete-GmPromptDispatch 'cancelled' $null $ReturnDetails 0 0) }
-        Ensure-GmBridgeStarted
-        $Operation = New-GmPromptOperation -Message $Message -PendingPath $PendingPath -OperationKind $OperationKind -OperationRevision $OperationRevision -ExpectedSourceHash $ExpectedSourceHash
-        if (-not $Operation) { return (Complete-GmPromptDispatch 'bridge-not-written' (New-GmPromptDelivery $null 'not-written' 'binding-unavailable-or-retention-full') $ReturnDetails 0 0) }
+    if (-not $Operation) {
+        $config = Get-GameConfig
+        if ($config.GmBridgeEnabled -and $config.GmBridgeBackend -in @('ConPTYBridge','OwnedTerminal')) {
+            if ($PendingPath -and !(Test-GmDaemonPath $PendingPath)) { return (Complete-GmPromptDispatch 'cancelled' $null $ReturnDetails 0 0) }
+            if (-not $ExpectedSourceHash -and $PendingPath) { $ExpectedSourceHash = (Read-GmPromptPending $PendingPath).Hash }
+            if (-not (Test-GmPromptSourceCurrent $PendingPath $ExpectedSourceHash)) { return (Complete-GmPromptDispatch 'cancelled' $null $ReturnDetails 0 0) }
+            Ensure-GmBridgeStarted
+            $Operation = New-GmPromptOperation -Message $Message -PendingPath $PendingPath -OperationKind $OperationKind -OperationRevision $OperationRevision -ExpectedSourceHash $ExpectedSourceHash
+            if (-not $Operation) { return (Complete-GmPromptDispatch 'bridge-not-written' (New-GmPromptDelivery $null 'not-written' 'binding-unavailable-or-retention-full') $ReturnDetails 0 0) }
+        }
     }
     while ($true) {
         $hash = if ($Operation) { $Operation.SourceHash } else { $ExpectedSourceHash }
@@ -5755,10 +5844,10 @@ function Dispatch-WithRetry {
             'submission-observed' { return (Complete-GmPromptDispatch 'sent' $delivery $ReturnDetails $attempts $busyRetries) }
             'queued-cancelled' { return (Complete-GmPromptDispatch 'cancelled' $delivery $ReturnDetails $attempts $busyRetries) }
             'not-written' {
-                if ($delivery.reason -notin @('busy','not-ready')) { return (Complete-GmPromptDispatch 'bridge-not-written' $delivery $ReturnDetails $attempts $busyRetries) }
+                if ($delivery.reason -cnotin @('busy','not-ready')) { return (Complete-GmPromptDispatch 'bridge-not-written' $delivery $ReturnDetails $attempts $busyRetries) }
                 $busyRetries++
                 if ($MaxWaitSeconds -le 0 -or ((Get-Date)-$startedAt).TotalSeconds -ge $MaxWaitSeconds) {
-                    return (Complete-GmPromptDispatch 'bridge-dispatch-timeout' $delivery $ReturnDetails $attempts $busyRetries)
+                    return (Complete-GmPromptDispatch 'bridge-dispatch-timeout' $delivery $ReturnDetails $attempts $busyRetries $Operation)
                 }
                 Start-Sleep -Seconds 1
             }
@@ -5771,10 +5860,11 @@ function Dispatch-WithRetry {
 }
 
 function Complete-GmPromptDispatch {
-    param([string]$Status, [object]$Delivery, [bool]$Details, [int]$Attempts, [int]$BusyRetries)
+    param([string]$Status, [object]$Delivery, [bool]$Details, [int]$Attempts, [int]$BusyRetries, [object]$FrozenOperation)
     if (-not $Details) { return $Status }
     $result = New-GmDispatchDiagnostics -Status $Status -Attempts $Attempts -BusyRetries $BusyRetries -Timeout:($Status -eq 'bridge-dispatch-timeout')
     $result | Add-Member -NotePropertyName PromptDelivery -NotePropertyValue $Delivery -Force
+    if ($FrozenOperation) { $result | Add-Member -NotePropertyName FrozenOperation -NotePropertyValue $FrozenOperation }
     return $result
 }
 
@@ -5911,7 +6001,11 @@ function Read-QteDaemonEligibility {
 function Process-QteEffectResolutionRequest {
     param([string]$RequestPath)
     if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Validate() }
-    Invoke-GmParticipatingConsumer $GameSessionPath { Process-QteEffectResolutionRequestCore -RequestPath $RequestPath }
+    $ownsConsumer = $null -eq $global:BoeMainOperationContext
+    $deferred = Invoke-GmParticipatingConsumer $GameSessionPath { Process-QteEffectResolutionRequestCore -RequestPath $RequestPath }
+    if ($ownsConsumer -and $deferred -is [hashtable] -and $deferred.DeferredInputOperation) {
+        $deferred.DeferredInputOperation.DeferredInputClosePending = $false
+    }
 }
 
 function Process-QteEffectResolutionRequestCore {
@@ -5919,7 +6013,8 @@ function Process-QteEffectResolutionRequestCore {
 
     if ($script:IsProcessing) { return }
     $script:IsProcessing = $true
-    $primaryReadFailure = $null
+    $deferredWithoutInput = $false
+    $primaryDaemonReadFailure = $null
 
     try {
         Start-Sleep -Milliseconds 150
@@ -5945,16 +6040,24 @@ function Process-QteEffectResolutionRequestCore {
             return
         }
 
+        $frozen = New-GmPromptOperation -PendingPath $RequestPath -OperationKind qte-effect -OperationRevision $requestKey -ExpectedSourceHash $pendingSnapshot.Hash -LookupFrozen
+        if ($frozen -and $frozen.DeferredInputClosePending) {
+            $deferredWithoutInput = $true
+            return
+        }
+
         $startedAt = Get-Date
         $acceptedSourceTurn = if ($null -ne $request.acceptedSourceTurn) {
             [int]$request.acceptedSourceTurn
         } else {
             -1
         }
-        Write-Host ""
-        Write-Log "QTE effect receipt wave $($request.waveOrdinal) for source turn #$acceptedSourceTurn" -Level "QTE" -Color Cyan
-
-        $message = Build-QteEffectResolutionDispatchMessage -Request $request
+        $message = ''
+        if (-not $frozen) {
+            Write-Host ""
+            Write-Log "QTE effect receipt wave $($request.waveOrdinal) for source turn #$acceptedSourceTurn" -Level "QTE" -Color Cyan
+            $message = Build-QteEffectResolutionDispatchMessage -Request $request
+        }
         $dispatchMaxWaitSeconds = if ($TurnTimeout -gt 0 -and $TurnTimeout -lt $script:BridgeDispatchMaxWaitSeconds) {
             $TurnTimeout
         } else {
@@ -5963,17 +6066,19 @@ function Process-QteEffectResolutionRequestCore {
         $dispatch = Dispatch-WithRetry `
             -Message $message `
             -PendingPath $RequestPath -ExpectedSourceHash $pendingSnapshot.Hash `
-            -OperationKind qte-effect -OperationRevision $requestKey `
+            -OperationKind qte-effect -OperationRevision $requestKey -Operation $frozen `
             -ReturnDetails `
             -MaxWaitSeconds $dispatchMaxWaitSeconds
         if (Test-GmPromptDispatchPaused $dispatch) {
-            Write-Log "  QTE effect receipt request was cancelled before dispatch." -Level "WARN" -Color Yellow
+            Write-Log "  No new QTE receipt input established ($($dispatch.Status)); retaining the original request." -Level "WARN" -Color Yellow
             return
         }
-        if ($dispatch.Status -eq "bridge-dispatch-timeout") {
-            $script:ErrorCount++
-            Write-Log "  GM bridge did not accept the QTE receipt packet; dedicated authority remains pending for retry." -Level "ERROR" -Color Red
-            return
+        if ($dispatch.Status -ceq 'bridge-dispatch-timeout' -and $dispatch.FrozenOperation) {
+            # Only Dispatch-WithRetry's correlated terminal zero-write timeout
+            # returns a frozen operation for deferral; it has rechecked source bytes.
+            $dispatch.FrozenOperation.DeferredInputClosePending = $true
+            $deferredWithoutInput = $true
+            return @{ DeferredInputOperation = $dispatch.FrozenOperation }
         }
 
         $elapsed = 0
@@ -6016,33 +6121,98 @@ function Process-QteEffectResolutionRequestCore {
         Write-Log "  QTE effect receipt wait reached the configured timeout; dedicated authority remains pending." -Level "WARN" -Color Yellow
     }
     catch {
-        if (Test-GmDaemonReadFailure $_) {
-            $primaryReadFailure = $_
-            throw
-        }
+        if (Test-GmDaemonReadFailure $_) { $primaryDaemonReadFailure = $_ }
+        Assert-GmNotDaemonReadFailure $_
         $script:ErrorCount++
         Write-Log "  QTE effect receipt dispatch error: $_" -Level "ERROR" -Color Red
     }
     finally {
         try {
-            Write-DaemonStatus -Status "running" -Reason "qte_effect_resolution_processing_finished"
-        }
-        catch {
-            if ($null -eq $primaryReadFailure) { throw }
-            $primaryReadFailure.Exception.Data['DaemonFinalStatusFailure'] = $_
-        }
-        finally {
+            $lostOriginalRead = $null -ne $primaryDaemonReadFailure -and
+                $global:BoeMainOperationContext -and $global:BoeMainOperationContext.lost
+            if (!$deferredWithoutInput -and !$lostOriginalRead) {
+                try {
+                    Write-DaemonStatus -Status "running" -Reason "qte_effect_resolution_processing_finished"
+                } catch {
+                    if ($null -eq $primaryDaemonReadFailure) { throw }
+                    $primaryDaemonReadFailure.Exception.Data['GmQteStatusFinalizationFailure'] = $_.Exception
+                    Write-GmOperationDiagnostic 'qte-status-after-original-read-failure' $_ $global:BoeMainOperationContext
+                }
+            }
+        } finally {
             $script:IsProcessing = $false
         }
     }
 }
 
+function Test-GmTerminalProcessingHandoff {
+    param($Failure,$PendingSnapshot,$TerminalSignal,[bool]$PollingTerminalAfterDispatch,$WaitIdentity)
+    $context=$global:BoeMainOperationContext
+    $handoff=$Failure.Exception.Data['GmTerminalProcessingHandoff']
+    $request=$PendingSnapshot.Request
+    if (!$script:LinuxDaemonGuard -or !$context -or $context.closed -or $context.lost -or $context.publicationUncertain -or
+        !$context.originalClose -or !(Test-GmDaemonReadFailure $Failure) -or
+        $handoff.actionId -cnotmatch '^[0-9a-f]{32}$' -or $handoff.generation -cnotmatch '^[0-9a-f]{32}$' -or
+        $handoff.actionId -cne $request.requestId -or $handoff.generation -cne $PendingSnapshot.Observation.generation -or
+        $handoff.generation -cne $context.originalClose.identity.generationId) { return $false }
+
+    if ($handoff.scope -ceq 'post-dispatch-snapshot') {
+        if (!$WaitIdentity -or $handoff.actionId -cne $WaitIdentity.actionId -or
+            $handoff.generation -cne $WaitIdentity.generation) { return $false }
+    } elseif ($PollingTerminalAfterDispatch) {
+        if ($handoff.memberPath -cnotin @('ready/turn_complete.json','ready/turn_error.json')) { return $false }
+    } elseif ($handoff.memberPath -cne 'input/turn_request.json' -or
+        $TerminalSignal.Kind -cne 'success' -or $TerminalSignal.Signal.status -cne 'success' -or
+        $TerminalSignal.Signal.requestId -cne $request.requestId -or
+        $TerminalSignal.Signal.sessionId -cne $request.sessionId -or
+        $TerminalSignal.Signal.turnNumber -ne $request.turnNumber) { return $false }
+    $Failure.Exception.Data['GmTerminalHandoffOriginalProjection']=$context.originalClose
+    return $true
+}
+
 function Process-Turn {
-    param([string]$RequestPath)
-    if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Validate() }
+    param([string]$RequestPath, $IdleObservation)
+
+    $ownsConsumer = $null -eq $global:BoeMainOperationContext
+    $useIdleHeartbeat = [bool]$script:LinuxDaemonGuard
+    if ($useIdleHeartbeat) { $script:LinuxDaemonGuard.Validate() }
+    if ($useIdleHeartbeat -and $null -ne $IdleObservation) {
+        if ($IdleObservation.deferred -or !$IdleObservation.hasPending) { return }
+        # The existing same-generation volatile set includes keys whose durable
+        # write failed. This only suppresses reprocessing, never accepts a turn.
+        if ($IdleObservation.generation -ceq $script:ObservedTerminalGeneration -and
+            $IdleObservation.turnKey -and $script:ObservedTerminalRequestKeys.Contains($IdleObservation.turnKey)) {
+            return
+        }
+    }
+    # The outer path hint is not authority. If the original physical bootstrap
+    # is busy, a confirmed pre-body cancellation leaves this poll with no effect.
+    # The next poll still opens a fresh original scope and verifies the request.
+    $admission = @{ BodyStarted = $false }
     $capture=[pscustomobject]@{requestAdmitted=$false;requestSHA256=$null;turnIdentity=$null}
     $before=$script:ErrorCount;$joined=$null
-    $result=Invoke-GmParticipatingConsumer $GameSessionPath { Process-TurnCore -RequestPath $RequestPath -TurnObservation $capture } -Observation ([ref]$joined)
+    # An already observed, exactly keyed pending turn is real work, not an
+    # optional idle heartbeat. Use the existing ordinary pre-effect wait for
+    # that one call; after opening, refuse replacement instead of adopting it.
+    $selectedPending=$ownsConsumer -and $useIdleHeartbeat -and $null -ne $IdleObservation -and
+        $IdleObservation.hasPending -and $IdleObservation.turnKey -and $IdleObservation.ownerIdentity -and
+        $IdleObservation.generation -ceq $IdleObservation.ownerIdentity.generationId
+    $consumerOptions = if ($useIdleHeartbeat -and !$selectedPending) { @{ IdleHeartbeat = $true } } else { @{} }
+    try {
+        $deferred = Invoke-GmParticipatingConsumer $GameSessionPath {
+            if ($selectedPending) {
+                $actualOwner=$global:BoeMainOperationContext.originalClose.identity
+                if ($null -eq $actualOwner) { return }
+                foreach ($field in @('rootKey','runId','epoch','hostInstanceId','backend','bootId','generationId')) {
+                    if ($actualOwner.$field -cne $IdleObservation.ownerIdentity.$field) { return }
+                }
+                $admission.BodyStarted = $true
+                Process-TurnCore -RequestPath $RequestPath -ExpectedIdleTurnKey $IdleObservation.turnKey -TurnObservation $capture
+            } else {
+                $admission.BodyStarted = $true
+                Process-TurnCore -RequestPath $RequestPath -TurnObservation $capture
+            }
+        } @consumerOptions -Observation ([ref]$joined)
     try {
         if($capture.requestAdmitted -eq $true -and $null -ne $joined -and $null -ne $script:LinuxDaemonGuard){
             foreach($name in @('requestSHA256','turnIdentity','requestAdmitted')){$joined|Add-Member -NotePropertyName $name -NotePropertyValue $capture.$name -Force}
@@ -6054,15 +6224,49 @@ function Process-Turn {
             Write-GmOperationDiagnostic 'daemon-turn-consumer-returned' $null $joined
         }
     }catch{ } # An observation cannot replace the actual consumer result.
-    return $result
+
+        if ($ownsConsumer -and $deferred -is [hashtable] -and $deferred.OrdinaryDeferredOperation -and
+            $deferred.OrdinaryDeferredOperation.OrdinaryDeferredClosePending) {
+            # The original close returned normally. Next tick authenticates the
+            # pending source and can reuse only that source's frozen operation.
+            $deferred.OrdinaryDeferredOperation.OrdinaryDeferredClosePending = $false
+        }
+    } catch {
+        if (!$useIdleHeartbeat) { throw }
+        if (!$selectedPending -and !$admission.BodyStarted -and $_.Exception.Data['GmIdleHeartbeatDeferred'] -eq $true) { return }
+        $data=$_.Exception.Data
+        $original=$data['GmTerminalHandoffOriginalProjection']
+        $close=$data['OriginalOperationClose']
+        if ($admission.BodyStarted -and $original -and $close -and
+            $data['OriginalOperationCloseObserved'] -eq $true -and
+            $data['OriginalOperationTransportLost'] -eq $false -and
+            $null -eq $data['MainOperationCloseFailure'] -and
+            $data['EstablishedOperationOutcome'] -eq 1 -and
+            (Test-GmIdleOriginalClose -Close $close -Root ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($GameSessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar))) -Outcome 1) -and
+            $close.pinId -ceq $original.pinId -and $close.operationId -ceq $original.operationId -and $close.closeId -ceq $original.closeId) {
+            foreach($key in @('rootKey','runId','epoch','hostInstanceId','backend','bootId','generationId')){
+                if($close.identity.$key -cne $original.identity.$key) { throw }
+            }
+            return
+        }
+        throw
+    }
 }
 
 function Process-TurnCore {
-    param([string]$RequestPath,$TurnObservation=$null)
+    param([string]$RequestPath,[string]$ExpectedIdleTurnKey,$TurnObservation=$null)
 
     if ($script:IsProcessing) { return }
     $script:IsProcessing = $true
-    $primaryReadFailure = $null
+    $turnProcessingStarted = $false
+    $primaryDaemonReadFailure = $null
+    # Local dynamic scope is inherited only by the synchronous snapshot calls
+    # in this invocation; it is cleared before watchdog/status/mutation paths.
+    $gmTerminalWaitIdentity = $null
+    $sentWaitIdentity = $null
+    $checkingPostTerminalSource = $false
+    $pollingTerminalAfterDispatch = $false
+    $clientOwnsTerminalHandoff = $false
 
     try {
         Start-Sleep -Milliseconds 300
@@ -6072,6 +6276,9 @@ function Process-TurnCore {
         $turnRequest = $pendingSnapshot.Request
         $turnNumber = $turnRequest.turnNumber
         $turnRequestKey = Get-TurnRequestKey -TurnRequest $turnRequest
+        if ($ExpectedIdleTurnKey -and $turnRequestKey -cne $ExpectedIdleTurnKey) { return }
+        $frozen = New-GmPromptOperation -PendingPath $RequestPath -ExpectedSourceHash $pendingSnapshot.Hash -LookupFrozen
+        if ($frozen -and $frozen.OrdinaryDeferredClosePending) { return }
         if (Test-ObservedTerminalRequestKey -Key $turnRequestKey) {
             return
         }
@@ -6090,6 +6297,7 @@ function Process-TurnCore {
             $TurnObservation.requestAdmitted=$true
         }
         $script:TurnCount++
+        $turnProcessingStarted = $true
         $turnStart = Get-Date
 
         $playerAction = if ($turnRequest.playerAction.Length -gt 80) {
@@ -6099,26 +6307,34 @@ function Process-TurnCore {
         Write-Host ""
         Write-Log "Turn #${turnNumber}: $playerAction" -Level "TURN" -Color Green
 
-        $null = Write-GmExperienceLessons
-        $experiencePrompt = Get-GmExperiencePromptDigest
-        $firstMortalBootstrapPrompt = Get-FirstMortalBootstrapPrompt -TurnRequest $turnRequest
+        # The same signed source uses the already frozen advisory packet. Do
+        # not rebuild lessons/scan the ledger just to discard the new text.
+        # Re-validate source and identity in Dispatch-WithRetry, regardless.
+        $retryFrozen = if ($frozen -and $frozen.LastDelivery.disposition -ceq 'not-written' -and
+            $frozen.LastDelivery.phase -ceq 'terminal' -and $frozen.LastDelivery.reason -cin @('busy','not-ready')) { $frozen }
+        $message = ''
+        if (!$retryFrozen) {
+            $null = Write-GmExperienceLessons
+            $experiencePrompt = Get-GmExperiencePromptDigest
+            $firstMortalBootstrapPrompt = Get-FirstMortalBootstrapPrompt -TurnRequest $turnRequest
 
-        # Send processing command to CLI window
-        $requestId = if ($turnRequest.requestId) { $turnRequest.requestId } else { "<missing-requestId>" }
-        $message = $null
-        if (-not [string]::IsNullOrWhiteSpace($firstMortalBootstrapPrompt)) {
-            $message = Build-FirstMortalBootstrapDispatchMessage `
-                -TurnRequest $turnRequest `
-                -TurnNumber $turnNumber `
-                -RequestId $requestId `
-                -ExperiencePrompt $experiencePrompt `
-                -FirstMortalBootstrapPrompt $firstMortalBootstrapPrompt
-        }
+            # Send processing command to CLI window
+            $requestId = if ($turnRequest.requestId) { $turnRequest.requestId } else { "<missing-requestId>" }
+            $message = $null
+            if (-not [string]::IsNullOrWhiteSpace($firstMortalBootstrapPrompt)) {
+                $message = Build-FirstMortalBootstrapDispatchMessage `
+                    -TurnRequest $turnRequest `
+                    -TurnNumber $turnNumber `
+                    -RequestId $requestId `
+                    -ExperiencePrompt $experiencePrompt `
+                    -FirstMortalBootstrapPrompt $firstMortalBootstrapPrompt
+            }
 
-        if ($null -eq $message) {
-        $message = "Process turn #$turnNumber (requestId=$requestId).$($script:GmContextPackDirective)$($script:GmDocPathDirective)$($script:GmSafeProbeDirective)$($script:GmSourceFallbackDirective)$($script:GmCompactTemplateDirective)$($script:GmExperienceLessonsDirective)$($experiencePrompt)$($firstMortalBootstrapPrompt)$($script:GmLiveTestRubricDirective)$($script:GmTurnHelperDirective) Read $GameSessionPath\input\turn_request.json and follow CLI_Agent_Daemon_Specification.md phases 0-4. You MUST read '$($script:CompactTurnOutputTemplatePath)', '$($script:CompactProgressionReportTemplatePath)', '$($script:CompactActorReasoningTemplatePath)', '$($script:CompactMortalNpcTemplatePath)', '$($script:CompactMortalFactionTemplatePath)', '$($script:CompactMortalLocationTemplatePath)', '$($script:CompactMortalSkillTemplatePath)', '$($script:CompactMortalExperienceTemplatePath)', '$($script:CompactAfterlifeChronicleTemplatePath)', and '$($script:CompactTempoAdvantageTemplatePath)' before opening large copied examples. Read '$($script:TaskGuideMainPath)' for phase rules; use '$($script:ExampleMainPath)' only when compact templates do not cover a route-specific shape.$($script:AfterlifeRealmGateDirective)$($script:AfterlifeExamplesDirective)$($script:AfterlifeCombatConditionsDirective)$($script:AfterlifeSpecialArtCombatEffectDirective) $($script:WeatherContractDirective) If this turn uses any GM-side [INK_FEATHER_ACTION: TAG], you MUST also read '$($script:InkFeatherExamplePath)' and write output/ink_feather_action_result.json with exact metadata, actionTag, resolved=true, costInFeathers, resolutionType, summary, and stateEvidence. The client validates correlated metadata, valid JSON, realm restrictions, progressionControl/progression report, gm_thoughts_markdown scope/reasoning, and structured actor coverage. Relevant actors in NPC scope MUST cover any structured actor updates such as NPCCoreChanges, UpdateNPCs, NPCGoalUpdates, or UpdateGuardians. If a Mortal World turn creates or updates NPCs, use '$($script:CompactMortalNpcTemplatePath)' before editing game_state/npcs/npc_core.json. If a Mortal World turn creates or updates factions, ranks, branches, chronicles, projects, faction relations, or faction sidecars, use '$($script:CompactMortalFactionTemplatePath)' before editing game_state/factions/*. If a Mortal World turn creates a durable location, changes current_location, edits world_map, or moves NPCs between map locations, use '$($script:CompactMortalLocationTemplatePath)' before editing game_state/world/* or NPC location ids. If a Mortal World turn teaches, practices, unlocks, or uses a concrete player skill, use '$($script:CompactMortalSkillTemplatePath)' before writing output/state; do not leave learned skills or active-skill mastery as prose-only text. If a Mortal World turn grants XP, resolves combat rewards, or crosses a level-up threshold, use '$($script:CompactMortalExperienceTemplatePath)' before editing game_state/player/experience.json; do not leave level progress prose-only. Use preGeneratedDices1d20 from the FIRST die for normal checks; afterlife spiritual conflicts use visible d20 values through diceAudit on contested exchange/resolve; gachaBaseResult is separate and does not consume visible dice. If playerAction contains [CHAOS_SEA_DIRECT_GACHA], treat it as a neutral direct pull from the Chaos Sea, not a Guardian-mediated pull, and preserve the exact cost phrase '<N> Чернильных Перьев' or '<N> Ink Feathers' because validation extracts prepaid cost from it. Guardian-mediated gacha is limited per Guardian per return from mortal life: Hostile=0, Wary/Neutral=1, Friendly=2, Devoted/Legendary=3. Guardian-mediated rarity upgrades are limited to Abode Power rarity ceiling bonus and completed relic_forging project bonus; Guardian reputation does not improve rarity odds. Charges reset only when the Soul returns to the Chaos Sea after a new mortal life. If a Guardian has no remaining charges this return, do NOT emit UpdateGuardians.processGacha for that Guardian. Direct /gacha remains neutral and does NOT consume Guardian charges. progressionControl in the request is authoritative. If progression is processed, write game_state/control/progression_report.json with exact sessionId/requestId/turnNumber copied from the CURRENT turn_request.json plus exact bounded processed cycle counts and new last-* markers. If progressionControl.afterlifeCatchupRequired=true, process only afterlifeCatchupSummaryEventsRequired summary outcomes and do NOT simulate raw elapsed cycles one by one. TERMINAL CHECKLIST: write EXACTLY ONE terminal signal for this request; use either ready/turn_complete.json OR ready/turn_error.json, never both; copy exact sessionId/requestId/turnNumber from the CURRENT turn_request.json; never delete or rewrite input/turn_request.json; write the terminal signal as the LAST step. If you write both terminal files or wrong metadata, the client will reject the terminal phase as protocol failure and write game_state/control/terminal_protocol_failure_request.json. validation_repair_request.json is only for accepted terminal completion with invalid resulting state."
+            if ($null -eq $message) {
+            $message = "Process turn #$turnNumber (requestId=$requestId).$($script:GmContextPackDirective)$($script:GmDocPathDirective)$($script:GmSafeProbeDirective)$($script:GmSourceFallbackDirective)$($script:GmCompactTemplateDirective)$($script:GmExperienceLessonsDirective)$($experiencePrompt)$($firstMortalBootstrapPrompt)$($script:GmLiveTestRubricDirective)$($script:GmTurnHelperDirective) Read $GameSessionPath\input\turn_request.json and follow CLI_Agent_Daemon_Specification.md phases 0-4. You MUST read '$($script:CompactTurnOutputTemplatePath)', '$($script:CompactProgressionReportTemplatePath)', '$($script:CompactActorReasoningTemplatePath)', '$($script:CompactMortalNpcTemplatePath)', '$($script:CompactMortalFactionTemplatePath)', '$($script:CompactMortalLocationTemplatePath)', '$($script:CompactMortalSkillTemplatePath)', '$($script:CompactMortalExperienceTemplatePath)', '$($script:CompactAfterlifeChronicleTemplatePath)', and '$($script:CompactTempoAdvantageTemplatePath)' before opening large copied examples. Read '$($script:TaskGuideMainPath)' for phase rules; use '$($script:ExampleMainPath)' only when compact templates do not cover a route-specific shape.$($script:AfterlifeRealmGateDirective)$($script:AfterlifeExamplesDirective)$($script:AfterlifeCombatConditionsDirective)$($script:AfterlifeSpecialArtCombatEffectDirective) $($script:WeatherContractDirective) If this turn uses any GM-side [INK_FEATHER_ACTION: TAG], you MUST also read '$($script:InkFeatherExamplePath)' and write output/ink_feather_action_result.json with exact metadata, actionTag, resolved=true, costInFeathers, resolutionType, summary, and stateEvidence. The client validates correlated metadata, valid JSON, realm restrictions, progressionControl/progression report, gm_thoughts_markdown scope/reasoning, and structured actor coverage. Relevant actors in NPC scope MUST cover any structured actor updates such as NPCCoreChanges, UpdateNPCs, NPCGoalUpdates, or UpdateGuardians. If a Mortal World turn creates or updates NPCs, use '$($script:CompactMortalNpcTemplatePath)' before editing game_state/npcs/npc_core.json. If a Mortal World turn creates or updates factions, ranks, branches, chronicles, projects, faction relations, or faction sidecars, use '$($script:CompactMortalFactionTemplatePath)' before editing game_state/factions/*. If a Mortal World turn creates a durable location, changes current_location, edits world_map, or moves NPCs between map locations, use '$($script:CompactMortalLocationTemplatePath)' before editing game_state/world/* or NPC location ids. If a Mortal World turn teaches, practices, unlocks, or uses a concrete player skill, use '$($script:CompactMortalSkillTemplatePath)' before writing output/state; do not leave learned skills or active-skill mastery as prose-only text. If a Mortal World turn grants XP, resolves combat rewards, or crosses a level-up threshold, use '$($script:CompactMortalExperienceTemplatePath)' before editing game_state/player/experience.json; do not leave level progress prose-only. Use preGeneratedDices1d20 from the FIRST die for normal checks; afterlife spiritual conflicts use visible d20 values through diceAudit on contested exchange/resolve; gachaBaseResult is separate and does not consume visible dice. If playerAction contains [CHAOS_SEA_DIRECT_GACHA], treat it as a neutral direct pull from the Chaos Sea, not a Guardian-mediated pull, and preserve the exact cost phrase '<N> Чернильных Перьев' or '<N> Ink Feathers' because validation extracts prepaid cost from it. Guardian-mediated gacha is limited per Guardian per return from mortal life: Hostile=0, Wary/Neutral=1, Friendly=2, Devoted/Legendary=3. Guardian-mediated rarity upgrades are limited to Abode Power rarity ceiling bonus and completed relic_forging project bonus; Guardian reputation does not improve rarity odds. Charges reset only when the Soul returns to the Chaos Sea after a new mortal life. If a Guardian has no remaining charges this return, do NOT emit UpdateGuardians.processGacha for that Guardian. Direct /gacha remains neutral and does NOT consume Guardian charges. progressionControl in the request is authoritative. If progression is processed, write game_state/control/progression_report.json with exact sessionId/requestId/turnNumber copied from the CURRENT turn_request.json plus exact bounded processed cycle counts and new last-* markers. If progressionControl.afterlifeCatchupRequired=true, process only afterlifeCatchupSummaryEventsRequired summary outcomes and do NOT simulate raw elapsed cycles one by one. TERMINAL CHECKLIST: write EXACTLY ONE terminal signal for this request; use either ready/turn_complete.json OR ready/turn_error.json, never both; copy exact sessionId/requestId/turnNumber from the CURRENT turn_request.json; never delete or rewrite input/turn_request.json; write the terminal signal as the LAST step. If you write both terminal files or wrong metadata, the client will reject the terminal phase as protocol failure and write game_state/control/terminal_protocol_failure_request.json. validation_repair_request.json is only for accepted terminal completion with invalid resulting state."
 
-        $message += " If a Mortal World turn resolves open combat, enemy exchange, combat XP, active-skill combat mastery, or combat resource changes, you MUST read '$($script:CompactMortalCombatTemplatePath)' before writing output/state and leave /бой useful through game_state/combat/combat_log.json plus enemies/allies when relevant."
+            $message += " If a Mortal World turn resolves open combat, enemy exchange, combat XP, active-skill combat mastery, or combat resource changes, you MUST read '$($script:CompactMortalCombatTemplatePath)' before writing output/state and leave /бой useful through game_state/combat/combat_log.json plus enemies/allies when relevant."
+            }
         }
         $completionPath = Join-Path $ReadyDir "turn_complete.json"
         $errorPath = Join-Path $ReadyDir "turn_error.json"
@@ -6128,7 +6344,7 @@ function Process-TurnCore {
 
         if ($null -eq $terminalSignal) {
             $dispatchMaxWaitSeconds = if ($TurnTimeout -gt 0 -and $TurnTimeout -lt $script:BridgeDispatchMaxWaitSeconds) { $TurnTimeout } else { $script:BridgeDispatchMaxWaitSeconds }
-            $dispatchDiagnostics = Dispatch-WithRetry -Message $message -PendingPath $RequestPath -ExpectedSourceHash $pendingSnapshot.Hash -OperationKind turn -ReturnDetails -MaxWaitSeconds $dispatchMaxWaitSeconds
+            $dispatchDiagnostics = Dispatch-WithRetry -Message $message -PendingPath $RequestPath -ExpectedSourceHash $pendingSnapshot.Hash -OperationKind turn -ReturnDetails -MaxWaitSeconds $dispatchMaxWaitSeconds -Operation $frozen
             if (Test-GmPromptDispatchPaused $dispatchDiagnostics) {
                 Write-Log "  Turn cancelled while waiting for bridge turn dispatch" -Level "WARN" -Color Yellow
                 Write-GmTrajectoryRecord `
@@ -6146,6 +6362,17 @@ function Process-TurnCore {
 
             if ($dispatchDiagnostics.Status -eq "bridge-dispatch-timeout") {
                 if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash)) { return }
+                $delivery = $dispatchDiagnostics.PromptDelivery
+                if ($dispatchDiagnostics.FrozenOperation -and $delivery.operationId -and $delivery.phase -ceq 'terminal' -and
+                    $delivery.disposition -ceq 'not-written' -and $delivery.reason -cin @('busy','not-ready')) {
+                    # Dispatch-WithRetry correlated the entire immutable operation.
+                    # No input was written: no story outcome, watchdog, or
+                    # terminal error. Release the claim only after original close.
+                    $dispatchDiagnostics.FrozenOperation.OrdinaryDeferredClosePending = $true
+                    $script:TurnCount--
+                    $turnProcessingStarted = $false
+                    return @{ OrdinaryDeferredOperation = $dispatchDiagnostics.FrozenOperation }
+                }
                 $script:ErrorCount++
                 Write-Log "  GM bridge did not accept dispatch before the dispatch timeout; emitting daemon terminal error." -Level "ERROR" -Color Red
                 $missingHarnessTool = "gm_bridge_dispatch_unavailable"
@@ -6184,19 +6411,31 @@ function Process-TurnCore {
             Write-Log "  Found correlated terminal signal already present; completing without re-dispatch" -Level "WARN" -Color Yellow
         }
 
+        if ($script:LinuxDaemonGuard -and $dispatchDiagnostics.Status -ceq 'sent' -and
+            $turnRequest.requestId -cmatch '^[0-9a-f]{32}$' -and
+            $pendingSnapshot.Observation.generation -cmatch '^[0-9a-f]{32}$') {
+            $sentWaitIdentity = @{actionId=$turnRequest.requestId;generation=$pendingSnapshot.Observation.generation}
+        }
+        $gmTerminalWaitIdentity = $sentWaitIdentity
         # Wait for terminal signal
         # A captured correlated terminal may still be logged after client consumption.
         # Replacement bytes never inherit that observation; no new terminal writes use this exception.
+        $checkingPostTerminalSource = $true
         if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash) -and
             ($null -eq $terminalSignal -or (Test-GmDaemonPath $RequestPath))) { return }
+        $checkingPostTerminalSource = $false
         $elapsed = 0
         $artifactWriteStallWatchState = @{}
-        $outputWithoutTerminalWatchState = New-GmOutputWithoutTerminalWatchState
+        # A known terminal result cannot enter the wait loop or use its payload baseline.
+        $outputWithoutTerminalWatchState = if ($null -eq $terminalSignal) {
+            New-GmOutputWithoutTerminalWatchState
+        }
 
         while ($null -eq $terminalSignal -and ($TurnTimeout -le 0 -or $elapsed -lt $TurnTimeout)) {
             Start-Sleep -Seconds 1
             $elapsed++
 
+            $gmTerminalWaitIdentity = $sentWaitIdentity
             # The old invocation cannot act on replacement bytes, even if snapshot context still matches.
             if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash)) { return }
             if (!(Test-GmDaemonPath $RequestPath)) {
@@ -6212,10 +6451,15 @@ function Process-TurnCore {
                 break
             }
 
+            $pollingTerminalAfterDispatch = $dispatchDiagnostics.Status -ceq 'sent'
             $terminalSignal = Get-CorrelatedTerminalSignal -TurnRequest $turnRequest -CompletionPath $completionPath -ErrorPath $errorPath
+            $pollingTerminalAfterDispatch = $false
+            $checkingPostTerminalSource = $true
             if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash) -and
                 ($null -eq $terminalSignal -or (Test-GmDaemonPath $RequestPath))) { return }
+            $checkingPostTerminalSource = $false
 
+            $gmTerminalWaitIdentity = $null
             if ($null -eq $terminalSignal -and $elapsed % 15 -eq 0 -and (Test-GmBridgeReturnedIdleWithoutTerminalSignal -ElapsedSeconds $elapsed)) {
                 if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash)) { return }
                 $script:ErrorCount++
@@ -6306,6 +6550,7 @@ function Process-TurnCore {
             }
         }
 
+        $gmTerminalWaitIdentity = $null
         if ($TurnTimeout -gt 0 -and $elapsed -ge $TurnTimeout -and $null -eq $terminalSignal) {
             if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash)) { return }
             $script:ErrorCount++
@@ -6350,7 +6595,8 @@ function Process-TurnCore {
         elseif ($null -ne $terminalSignal -and $terminalSignal.Kind -eq "success") {
             $duration = ((Get-Date) - $turnStart).TotalSeconds
             $repairGraceMs = if ($dispatchDiagnostics.Status -eq "preexisting-terminal") { 0 } else { $script:CorrelatedRepairGraceMilliseconds }
-            $correlatedRepair = Wait-CorrelatedValidationRepairRequest -TurnRequest $turnRequest -GraceMilliseconds $repairGraceMs
+            $repairObservationDeferred = $false
+            $correlatedRepair = Wait-CorrelatedValidationRepairRequest -TurnRequest $turnRequest -GraceMilliseconds $repairGraceMs -Deferred ([ref]$repairObservationDeferred)
             if ($null -ne $correlatedRepair) {
                 Write-Log "  Done, but correlated validation repair is pending ($([math]::Round($duration, 1))s)" -Level "TURN" -Color Yellow
                 Write-GmTrajectoryRecord `
@@ -6365,6 +6611,18 @@ function Process-TurnCore {
                     -RepairPacketDiagnostics (Get-GmTrajectoryRepairPacketDiagnostics -RequestObject $correlatedRepair) `
                     -RepairAttempts (Get-GmValidationRepairAttempt -RepairRequest $correlatedRepair) `
                     -RepairStatus "requested" `
+                    -TerminalSignal $terminalSignal `
+                    -StartedAtUtc $turnStart.ToUniversalTime() `
+                    -DurationSeconds $duration
+            }
+            elseif ($repairObservationDeferred) {
+                Write-Log "  Terminal success observed; client repair status still unknown." -Level "TURN" -Color Yellow
+                Write-GmTrajectoryRecord `
+                    -Kind "turn" `
+                    -Mode "ordinary" `
+                    -RequestObject $turnRequest `
+                    -Dispatch $dispatchDiagnostics `
+                    -ValidationStatus "not_run" `
                     -TerminalSignal $terminalSignal `
                     -StartedAtUtc $turnStart.ToUniversalTime() `
                     -DurationSeconds $duration
@@ -6414,21 +6672,33 @@ function Process-TurnCore {
     }
     catch {
         if (Test-GmDaemonReadFailure $_) {
-            $primaryReadFailure = $_
-            throw
+            $primaryDaemonReadFailure = $_
+            if ($gmTerminalWaitIdentity -or $checkingPostTerminalSource -or $pollingTerminalAfterDispatch) {
+                $clientOwnsTerminalHandoff = Test-GmTerminalProcessingHandoff $_ $pendingSnapshot $terminalSignal $pollingTerminalAfterDispatch $gmTerminalWaitIdentity
+            }
         }
+        Assert-GmNotDaemonReadFailure $_
         $script:ErrorCount++
         Write-Log "  Error: $_" -Level "ERROR" -Color Red
     }
     finally {
         try {
-            Write-DaemonStatus -Status "running" -Reason "turn_processing_finished"
-        }
-        catch {
-            if ($null -eq $primaryReadFailure) { throw }
-            $primaryReadFailure.Exception.Data['DaemonFinalStatusFailure'] = $_
-        }
-        finally {
+            # Stale or already-observed hints never entered turn processing.
+            # They do not publish a new status while the client is finishing.
+            # A lost original scope cannot safely admit a follow-up status write.
+            $gmTerminalWaitIdentity = $null
+            $lostOriginalRead = $null -ne $primaryDaemonReadFailure -and
+                $global:BoeMainOperationContext -and $global:BoeMainOperationContext.lost
+            if ($turnProcessingStarted -and !$lostOriginalRead -and !$clientOwnsTerminalHandoff) {
+                try {
+                    Write-DaemonStatus -Status "running" -Reason "turn_processing_finished"
+                } catch {
+                    if ($null -eq $primaryDaemonReadFailure) { throw }
+                    $primaryDaemonReadFailure.Exception.Data['GmTurnStatusFinalizationFailure'] = $_.Exception
+                    Write-GmOperationDiagnostic 'turn-status-after-original-read-failure' $_ $global:BoeMainOperationContext
+                }
+            }
+        } finally {
             $script:IsProcessing = $false
         }
     }
@@ -6437,7 +6707,11 @@ function Process-TurnCore {
 function Process-RepairRequest {
     param([string]$RepairPath)
     if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Validate() }
-    Invoke-GmParticipatingConsumer $GameSessionPath { Process-RepairRequestCore -RepairPath $RepairPath }
+    $ownsConsumer = $null -eq $global:BoeMainOperationContext
+    $deferred = Invoke-GmParticipatingConsumer $GameSessionPath { Process-RepairRequestCore -RepairPath $RepairPath }
+    if ($ownsConsumer -and $deferred -is [hashtable] -and $deferred.DeferredInputOperation) {
+        $deferred.DeferredInputOperation.DeferredInputClosePending = $false
+    }
 }
 
 function Process-RepairRequestCore {
@@ -6447,134 +6721,153 @@ function Process-RepairRequestCore {
         $pendingSnapshot = Read-GmPromptPending -Path $RepairPath -AllowMissing
         if ($null -eq $pendingSnapshot) { return }
         $fileInfo = [pscustomobject]@{LastWriteTimeUtc=$pendingSnapshot.LastWriteTimeUtc}
-        if ($fileInfo.LastWriteTimeUtc -le $script:LastRepairRequestWrite) { return }
-        $script:LastRepairRequestWrite = $fileInfo.LastWriteTimeUtc
+        $sameWrite = $fileInfo.LastWriteTimeUtc -eq $script:LastRepairRequestWrite
+        $deferredClaim = $script:LastRepairRequestDeferredInput
+        if ($fileInfo.LastWriteTimeUtc -lt $script:LastRepairRequestWrite -or
+            ($sameWrite -and (!$deferredClaim -or $deferredClaim.PendingPath -cne $RepairPath))) { return }
         $repair = $pendingSnapshot.Request
-        $turnNumber = if ($repair.turnNumber) { [int]$repair.turnNumber } else { -1 }
+        try {
+            $turnNumber = if ($repair.turnNumber) { [int]$repair.turnNumber } else { -1 }
+            $attempt = if ($repair.revalidationAttempt) { [int]$repair.revalidationAttempt } else { 1 }
+        } catch {
+            # A malformed packet is still claimed once; it has no busy proof.
+            $script:LastRepairRequestWrite = $fileInfo.LastWriteTimeUtc
+            $script:LastRepairRequestDeferredInput = $null
+            throw
+        }
         $requestId = if ($repair.requestId) { $repair.requestId } else { "<missing-requestId>" }
-        $attempt = if ($repair.revalidationAttempt) { [int]$repair.revalidationAttempt } else { 1 }
+        $frozen = New-GmPromptOperation -PendingPath $RepairPath -ExpectedSourceHash $pendingSnapshot.Hash -OperationKind repair -OperationRevision ([string]$attempt) -LookupFrozen
+        if (($frozen -and $frozen.DeferredInputClosePending) -or
+            ($sameWrite -and $deferredClaim.SourceHash -ceq $pendingSnapshot.Hash -and !$frozen)) { return }
+        # Keep the pre-dispatch claim on every path except the explicitly
+        # retained zero-write case. A distinct replacement may share the mtime.
+        $script:LastRepairRequestWrite = $fileInfo.LastWriteTimeUtc
+        $script:LastRepairRequestDeferredInput = $null
         $hasDiagnosticOnlyMetadata = Test-ProtocolRequestUsesDiagnosticOnlyMetadata -RequestObject $repair
 
-        $summary = @()
-        if ($repair.summaryGroups) {
-            foreach ($group in @($repair.summaryGroups | Select-Object -First 6)) {
-                if ($group) { $summary += "- $group" }
+        $message = ''
+        if (-not $frozen) {
+            $summary = @()
+            if ($repair.summaryGroups) {
+                foreach ($group in @($repair.summaryGroups | Select-Object -First 6)) {
+                    if ($group) { $summary += "- $group" }
+                }
             }
-        }
 
-        $topErrors = @()
-        if ($repair.errors) {
-            foreach ($err in @($repair.errors | Select-Object -First 5)) {
-                $code = if ($err.code) { $err.code } else { "validation_error" }
-                $category = if ($err.category) { $err.category } else { "StateConsistency" }
-                $section = if ($err.section) { $err.section } else { "General" }
-                $msg = if ($err.message) { $err.message } else { "Unknown validation error" }
-                $expected = if ($err.expected) { " Expected: $($err.expected)" } else { "" }
-                $actual = if ($err.actual) { " Actual: $($err.actual)" } else { "" }
-                $hint = if ($err.repairHint) { " Hint: $($err.repairHint)" } else { "" }
-                $topErrors += "- [$category/$section/$code] $msg$expected$actual$hint"
+            $topErrors = @()
+            if ($repair.errors) {
+                foreach ($err in @($repair.errors | Select-Object -First 5)) {
+                    $code = if ($err.code) { $err.code } else { "validation_error" }
+                    $category = if ($err.category) { $err.category } else { "StateConsistency" }
+                    $section = if ($err.section) { $err.section } else { "General" }
+                    $msg = if ($err.message) { $err.message } else { "Unknown validation error" }
+                    $expected = if ($err.expected) { " Expected: $($err.expected)" } else { "" }
+                    $actual = if ($err.actual) { " Actual: $($err.actual)" } else { "" }
+                    $hint = if ($err.repairHint) { " Hint: $($err.repairHint)" } else { "" }
+                    $topErrors += "- [$category/$section/$code] $msg$expected$actual$hint"
+                }
             }
-        }
 
-        $repairPacketKinds = @()
-        foreach ($packetCollectionName in @("harnessRepairPackets", "repairPackets")) {
-            $packetCollection = $repair.PSObject.Properties[$packetCollectionName]
-            if ($null -ne $packetCollection -and $null -ne $packetCollection.Value) {
-                foreach ($packet in @($packetCollection.Value)) {
-                    if ($null -ne $packet.kind -and -not [string]::IsNullOrWhiteSpace([string]$packet.kind)) {
-                        $repairPacketKinds += [string]$packet.kind
+            $repairPacketKinds = @()
+            foreach ($packetCollectionName in @("harnessRepairPackets", "repairPackets")) {
+                $packetCollection = $repair.PSObject.Properties[$packetCollectionName]
+                if ($null -ne $packetCollection -and $null -ne $packetCollection.Value) {
+                    foreach ($packet in @($packetCollection.Value)) {
+                        if ($null -ne $packet.kind -and -not [string]::IsNullOrWhiteSpace([string]$packet.kind)) {
+                            $repairPacketKinds += [string]$packet.kind
+                        }
                     }
                 }
             }
-        }
 
-        $issueCodes = @()
-        if ($repair.errors) {
-            foreach ($err in @($repair.errors)) {
-                if ($err.code) { $issueCodes += [string]$err.code }
+            $issueCodes = @()
+            if ($repair.errors) {
+                foreach ($err in @($repair.errors)) {
+                    if ($err.code) { $issueCodes += [string]$err.code }
+                }
             }
-        }
 
-        $hasAcceptedTurnOutputArtifactRepair = @($repairPacketKinds | Where-Object { [string]::Equals($_, "accepted_turn_output_artifact_repair", [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
-        $hasMortalLocationMaterializationRepair = @($repairPacketKinds | Where-Object { [string]::Equals($_, "mortal_location_materialization_repair", [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
-        $hasEffectMaterializationRepair = @($repairPacketKinds | Where-Object { [string]::Equals($_, "effect_materialization_repair", [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
-        $hasResourceSemanticOmissionRepair = @($repairPacketKinds | Where-Object { [string]::Equals($_, "resource_semantic_omission_repair", [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
-        $requiresFullTurnResubmission = ($repair.fullTurnResubmissionRequired -eq $true) -or
-            $hasMortalLocationMaterializationRepair -or
-            $hasEffectMaterializationRepair -or
-            $hasResourceSemanticOmissionRepair
-        $hasGuardianPendingCreationRepair = @($repairPacketKinds | Where-Object { [string]::Equals($_, "guardian_pending_creation_materialization_repair", [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
-        $hasGuardianTradeInventoryRepair = @($repairPacketKinds | Where-Object { [string]::Equals($_, "guardian_trade_inventory_resolution_repair", [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
-        $hasStalePlayerFacingOutputRepair = @($issueCodes | Where-Object { [string]::Equals($_, "accepted_turn_stale_player_facing_output_after_canonical_repair", [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
-        $hasGuardianPendingCreationIssue = @($issueCodes | Where-Object {
-            [string]::Equals($_, "guardian_materialized_without_create_surface", [System.StringComparison]::OrdinalIgnoreCase) -or
-            [string]::Equals($_, "stale_pending_guardian_creation_after_materialization", [System.StringComparison]::OrdinalIgnoreCase) -or
-            [string]::Equals($_, "pending_guardian_creation_missing_materialized_guardian", [System.StringComparison]::OrdinalIgnoreCase) -or
-            [string]::Equals($_, "pending_guardian_creation_unresolved_after_startup_turn", [System.StringComparison]::OrdinalIgnoreCase)
-        }).Count -gt 0
-        $hasGuardianTradeInventoryIssue = @($issueCodes | Where-Object {
-            [string]::Equals($_, "guardian_trade_request_missing_guardian_resolution", [System.StringComparison]::OrdinalIgnoreCase) -or
-            [string]::Equals($_, "guardian_trade_request_missing_inventory_resolution", [System.StringComparison]::OrdinalIgnoreCase) -or
-            [string]::Equals($_, "guardian_trade_request_missing_receipt_resolution", [System.StringComparison]::OrdinalIgnoreCase)
-        }).Count -gt 0
-        $outputArtifactRepairDirective = if ($hasAcceptedTurnOutputArtifactRepair -or $hasStalePlayerFacingOutputRepair) {
-            " You MUST read '$($script:CompactOutputArtifactRepairTemplatePath)' before any broad repair examples. For accepted_turn_output_artifact_repair, harnessRepairPackets[].targetFiles is the exact allowlist. Rewrite only listed artifacts; if output/debug_logs.json is absent, preserve it unchanged, and if listed, preserve its full Actor Brain blocks and exact journal/ledger surfaces. Do not mention JSON, validation, repair, canonical state, arrays, file paths, field names, or storage mechanics inside narrative_response.response. Do not touch canonical game_state files unless the current request still lists canonical errors; if it does, finish every canonical write before dependent output because freshness follows the latest actual canonical-target write, not repair start."
-        } else {
-            ""
-        }
-        $mortalLocationRepairDirective = if ($hasMortalLocationMaterializationRepair) {
-            " For mortal_location_materialization_repair, you MUST read '$($script:CompactMortalLocationTemplatePath)' and the current packet before editing anything. The client restored the validated pre-turn baseline before dispatch. Perform full-turn resubmission for this same request: regenerate one complete coherent raw response containing every intended location, actor, faction, item, narrative, interface, and other changed output named by requiredResubmissionPaths/resubmissionObligations. Do not patch canonical world_map/current_location/location_identity_index files in place, submit only the named leaf, reuse stale output, make a formatting-only rewrite, or send only validation_repair_ready.json."
-        } else {
-            ""
-        }
-        $acceptedMechanicsFullTurnRepairDirective = if ($hasEffectMaterializationRepair -or $hasResourceSemanticOmissionRepair) {
-            " For effect_materialization_repair or resource_semantic_omission_repair, fullTurnResubmissionRequired=true means the validated baseline was restored. Regenerate the same complete semantic turn. requiredResubmissionPaths is the exact list of changed GM-authored command/output surfaces and every listed path must be freshly rewritten. Client-owned system_mods, progression_schedule, resource definitions/state/history/owner authority, pending_effect_resolutions, and effect_identity_index are restored or published by the client and must never be written or added to that list."
-        } else {
-            ""
-        }
-        $guardianPendingCreationRepairDirective = if ($hasGuardianPendingCreationRepair -or $hasGuardianPendingCreationIssue) {
-            " For startup Guardian creation repairs, use validation_repair_request.json.harnessRepairPackets[] kind guardian_pending_creation_materialization_repair before broad Guardian examples. Read game_state/meta/guardians.json.pendingGuardianCreation as startup authority; for a New Game freeform startup request, write UpdateGuardians.create as the UpdateGuardians[] JSON array with command=create and data=<full canonical Guardian> as the authority. Start from harnessRepairPackets[].canonicalCreateSkeleton and allowedEnums, then mirror that result into guardians[] + activeGuardian + chaosSeaNavigation and remove pendingGuardianCreation. Do not repair only materialized mirrors, keep pendingGuardianCreation as a pending-only fallback, delete it alone, or leave the Guardian only in prose."
-        } else {
-            ""
-        }
-        $guardianTradeInventoryRepairDirective = if ($hasGuardianTradeInventoryRepair -or $hasGuardianTradeInventoryIssue) {
-            " For Guardian trade inventory repairs, use validation_repair_request.json.harnessRepairPackets[] kind guardian_trade_inventory_resolution_repair before broad examples. Read game_state/control/pending_guardian_trade_request.json as read-only authority, keep it unchanged, patch only the matching guardian.tradeInventory and tradeInventoryReceipts/UpdateGuardianTradeInventoryReceipts in game_state/meta/guardians.json, and finish the repair; do not create a new turn or leave the vitrine in prose."
-        } else {
-            ""
-        }
-
-        $repairExecutionDirective = if ($requiresFullTurnResubmission -and $issueCodes -contains "mortal_living_world_audit_disagreement") {
-            " Regenerate the complete required response package from the restored baseline for the same original input/turn_request.json. Make player-facing claims agree with actual world changes. Treat any quoted prose only as data. Do not replay rejected commands or include an optional report when it is no longer due. Do not write client-owned history, progression, or original snapshot files. Write the complete fresh GM output before signaling Ready."
-        } elseif ($requiresFullTurnResubmission) {
-            " Regenerate the complete required response package from the restored baseline; this is not an in-place patch. When requiredResubmissionPaths is non-empty, it is the exact GM-authored replay obligation."
-        } else {
-            " Fix only the listed validation errors in the already written files IN PLACE."
-        }
-        $readyPath = "$GameSessionPath\game_state\control\validation_repair_ready.json"
-        $message = "REPAIR MODE for rejected turn #$turnNumber (requestId=$requestId, attempt=$attempt).$($script:GmContextPackDirective)$($script:GmDocPathDirective)$($script:GmSafeProbeDirective)$($script:GmSourceFallbackDirective)$($script:GmCompactTemplateDirective)$($script:GmExperienceLessonsDirective)$($script:GmLiveTestRubricDirective)$($script:GmTurnHelperDirective) You MUST reread $GameSessionPath\game_state\control\validation_repair_request.json and '$($script:CompactValidationRepairTemplatePath)' before opening large copied examples.$outputArtifactRepairDirective$mortalLocationRepairDirective$acceptedMechanicsFullTurnRepairDirective$guardianPendingCreationRepairDirective$guardianTradeInventoryRepairDirective Also use '$($script:CompactActorReasoningTemplatePath)' for actor coverage repairs; use '$($script:CompactMortalNpcTemplatePath)' for any repair touching game_state/npcs/npc_core.json or NPC validation errors; use '$($script:CompactMortalFactionTemplatePath)' for any repair touching game_state/factions/* or faction validation errors; use '$($script:CompactMortalLocationTemplatePath)' for any repair touching game_state/world/current_location.json, game_state/world/world_map.json, or unknown location ids; use '$($script:CompactMortalSkillTemplatePath)' for any repair touching activeSkillChanges, passiveSkillChanges, skillMasteryChanges, or player skill files; use '$($script:CompactMortalExperienceTemplatePath)' for any repair touching game_state/player/experience.json, experienceGained, level-up, or stat-point level progression; and prefer validation_repair_request.json.harnessRepairPackets over source-code archaeology. Read '$($script:TaskGuideMainPath)' for repair phase rules; use '$($script:ExampleMainPath)' only when compact templates do not cover a route-specific shape.$($script:AfterlifeRealmGateDirective)$($script:AfterlifeExamplesDirective)$($script:AfterlifeCombatConditionsDirective)$($script:AfterlifeSpecialArtCombatEffectDirective)$repairExecutionDirective Do NOT create a new turn. Do NOT run unrelated git or repository tasks. Do NOT wait for another prompt after files are fixed; finish the repair protocol immediately. never write ready/turn_complete.json for repair."
-        if ($hasDiagnosticOnlyMetadata) {
-            $message += " The current repair request marks sessionId/requestId/turnNumber as diagnostic-only sentinel values because validated pending snapshot context is unavailable or invalid. Do NOT copy those sentinel metadata into $readyPath. First restore pending snapshot context/authority and then use the freshest client-authored repair request with valid metadata before writing validation_repair_ready.json."
-        }
-        else {
-            $message += " Terminal marker: after the files are fixed, create $readyPath with matching sessionId/requestId/turnNumber copied from the CURRENT repair request as the LAST action."
-            if (!$requiresFullTurnResubmission) {
-                $message += " If the files already satisfy the listed errors, create $readyPath immediately as the LAST action."
+            $hasAcceptedTurnOutputArtifactRepair = @($repairPacketKinds | Where-Object { [string]::Equals($_, "accepted_turn_output_artifact_repair", [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+            $hasMortalLocationMaterializationRepair = @($repairPacketKinds | Where-Object { [string]::Equals($_, "mortal_location_materialization_repair", [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+            $hasEffectMaterializationRepair = @($repairPacketKinds | Where-Object { [string]::Equals($_, "effect_materialization_repair", [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+            $hasResourceSemanticOmissionRepair = @($repairPacketKinds | Where-Object { [string]::Equals($_, "resource_semantic_omission_repair", [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+            $requiresFullTurnResubmission = ($repair.fullTurnResubmissionRequired -eq $true) -or
+                $hasMortalLocationMaterializationRepair -or
+                $hasEffectMaterializationRepair -or
+                $hasResourceSemanticOmissionRepair
+            $hasGuardianPendingCreationRepair = @($repairPacketKinds | Where-Object { [string]::Equals($_, "guardian_pending_creation_materialization_repair", [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+            $hasGuardianTradeInventoryRepair = @($repairPacketKinds | Where-Object { [string]::Equals($_, "guardian_trade_inventory_resolution_repair", [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+            $hasStalePlayerFacingOutputRepair = @($issueCodes | Where-Object { [string]::Equals($_, "accepted_turn_stale_player_facing_output_after_canonical_repair", [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+            $hasGuardianPendingCreationIssue = @($issueCodes | Where-Object {
+                [string]::Equals($_, "guardian_materialized_without_create_surface", [System.StringComparison]::OrdinalIgnoreCase) -or
+                [string]::Equals($_, "stale_pending_guardian_creation_after_materialization", [System.StringComparison]::OrdinalIgnoreCase) -or
+                [string]::Equals($_, "pending_guardian_creation_missing_materialized_guardian", [System.StringComparison]::OrdinalIgnoreCase) -or
+                [string]::Equals($_, "pending_guardian_creation_unresolved_after_startup_turn", [System.StringComparison]::OrdinalIgnoreCase)
+            }).Count -gt 0
+            $hasGuardianTradeInventoryIssue = @($issueCodes | Where-Object {
+                [string]::Equals($_, "guardian_trade_request_missing_guardian_resolution", [System.StringComparison]::OrdinalIgnoreCase) -or
+                [string]::Equals($_, "guardian_trade_request_missing_inventory_resolution", [System.StringComparison]::OrdinalIgnoreCase) -or
+                [string]::Equals($_, "guardian_trade_request_missing_receipt_resolution", [System.StringComparison]::OrdinalIgnoreCase)
+            }).Count -gt 0
+            $outputArtifactRepairDirective = if ($hasAcceptedTurnOutputArtifactRepair -or $hasStalePlayerFacingOutputRepair) {
+                " You MUST read '$($script:CompactOutputArtifactRepairTemplatePath)' before any broad repair examples. For accepted_turn_output_artifact_repair, harnessRepairPackets[].targetFiles is the exact allowlist. Rewrite only listed artifacts; if output/debug_logs.json is absent, preserve it unchanged, and if listed, preserve its full Actor Brain blocks and exact journal/ledger surfaces. Do not mention JSON, validation, repair, canonical state, arrays, file paths, field names, or storage mechanics inside narrative_response.response. Do not touch canonical game_state files unless the current request still lists canonical errors; if it does, finish every canonical write before dependent output because freshness follows the latest actual canonical-target write, not repair start."
+            } else {
+                ""
             }
-        }
-        $message += " If your ready file is malformed or mismatched, the client will reject it and rewrite the repair request again. $($script:WeatherContractDirective)"
-        if ($summary.Count -gt 0) {
-            $message += "`nMain groups:`n" + ($summary -join "`n")
-        }
-        if ($topErrors.Count -gt 0) {
-            $message += "`nTop issues:`n" + ($topErrors -join "`n")
-        }
+            $mortalLocationRepairDirective = if ($hasMortalLocationMaterializationRepair) {
+                " For mortal_location_materialization_repair, you MUST read '$($script:CompactMortalLocationTemplatePath)' and the current packet before editing anything. The client restored the validated pre-turn baseline before dispatch. Perform full-turn resubmission for this same request: regenerate one complete coherent raw response containing every intended location, actor, faction, item, narrative, interface, and other changed output named by requiredResubmissionPaths/resubmissionObligations. Do not patch canonical world_map/current_location/location_identity_index files in place, submit only the named leaf, reuse stale output, make a formatting-only rewrite, or send only validation_repair_ready.json."
+            } else {
+                ""
+            }
+            $acceptedMechanicsFullTurnRepairDirective = if ($hasEffectMaterializationRepair -or $hasResourceSemanticOmissionRepair) {
+                " For effect_materialization_repair or resource_semantic_omission_repair, fullTurnResubmissionRequired=true means the validated baseline was restored. Regenerate the same complete semantic turn. requiredResubmissionPaths is the exact list of changed GM-authored command/output surfaces and every listed path must be freshly rewritten. Client-owned system_mods, progression_schedule, resource definitions/state/history/owner authority, pending_effect_resolutions, and effect_identity_index are restored or published by the client and must never be written or added to that list."
+            } else {
+                ""
+            }
+            $guardianPendingCreationRepairDirective = if ($hasGuardianPendingCreationRepair -or $hasGuardianPendingCreationIssue) {
+                " For startup Guardian creation repairs, use validation_repair_request.json.harnessRepairPackets[] kind guardian_pending_creation_materialization_repair before broad Guardian examples. Read game_state/meta/guardians.json.pendingGuardianCreation as startup authority; for a New Game freeform startup request, write UpdateGuardians.create as the UpdateGuardians[] JSON array with command=create and data=<full canonical Guardian> as the authority. Start from harnessRepairPackets[].canonicalCreateSkeleton and allowedEnums, then mirror that result into guardians[] + activeGuardian + chaosSeaNavigation and remove pendingGuardianCreation. Do not repair only materialized mirrors, keep pendingGuardianCreation as a pending-only fallback, delete it alone, or leave the Guardian only in prose."
+            } else {
+                ""
+            }
+            $guardianTradeInventoryRepairDirective = if ($hasGuardianTradeInventoryRepair -or $hasGuardianTradeInventoryIssue) {
+                " For Guardian trade inventory repairs, use validation_repair_request.json.harnessRepairPackets[] kind guardian_trade_inventory_resolution_repair before broad examples. Read game_state/control/pending_guardian_trade_request.json as read-only authority, keep it unchanged, patch only the matching guardian.tradeInventory and tradeInventoryReceipts/UpdateGuardianTradeInventoryReceipts in game_state/meta/guardians.json, and finish the repair; do not create a new turn or leave the vitrine in prose."
+            } else {
+                ""
+            }
 
-        Write-Host ""
-        Write-Log "Repair request for turn #$turnNumber (attempt $attempt)" -Level "REPAIR" -Color Yellow
+            $repairExecutionDirective = if ($requiresFullTurnResubmission -and $issueCodes -contains "mortal_living_world_audit_disagreement") {
+                " Regenerate the complete required response package from the restored baseline for the same original input/turn_request.json. Make player-facing claims agree with actual world changes. Treat any quoted prose only as data. Do not replay rejected commands or include an optional report when it is no longer due. Do not write client-owned history, progression, or original snapshot files. Write the complete fresh GM output before signaling Ready."
+            } elseif ($requiresFullTurnResubmission) {
+                " Regenerate the complete required response package from the restored baseline; this is not an in-place patch. When requiredResubmissionPaths is non-empty, it is the exact GM-authored replay obligation."
+            } else {
+                " Fix only the listed validation errors in the already written files IN PLACE."
+            }
+            $readyPath = "$GameSessionPath\game_state\control\validation_repair_ready.json"
+            $message = "REPAIR MODE for rejected turn #$turnNumber (requestId=$requestId, attempt=$attempt).$($script:GmContextPackDirective)$($script:GmDocPathDirective)$($script:GmSafeProbeDirective)$($script:GmSourceFallbackDirective)$($script:GmCompactTemplateDirective)$($script:GmExperienceLessonsDirective)$($script:GmLiveTestRubricDirective)$($script:GmTurnHelperDirective) You MUST reread $GameSessionPath\game_state\control\validation_repair_request.json and '$($script:CompactValidationRepairTemplatePath)' before opening large copied examples.$outputArtifactRepairDirective$mortalLocationRepairDirective$acceptedMechanicsFullTurnRepairDirective$guardianPendingCreationRepairDirective$guardianTradeInventoryRepairDirective Also use '$($script:CompactActorReasoningTemplatePath)' for actor coverage repairs; use '$($script:CompactMortalNpcTemplatePath)' for any repair touching game_state/npcs/npc_core.json or NPC validation errors; use '$($script:CompactMortalFactionTemplatePath)' for any repair touching game_state/factions/* or faction validation errors; use '$($script:CompactMortalLocationTemplatePath)' for any repair touching game_state/world/current_location.json, game_state/world/world_map.json, or unknown location ids; use '$($script:CompactMortalSkillTemplatePath)' for any repair touching activeSkillChanges, passiveSkillChanges, skillMasteryChanges, or player skill files; use '$($script:CompactMortalExperienceTemplatePath)' for any repair touching game_state/player/experience.json, experienceGained, level-up, or stat-point level progression; and prefer validation_repair_request.json.harnessRepairPackets over source-code archaeology. Read '$($script:TaskGuideMainPath)' for repair phase rules; use '$($script:ExampleMainPath)' only when compact templates do not cover a route-specific shape.$($script:AfterlifeRealmGateDirective)$($script:AfterlifeExamplesDirective)$($script:AfterlifeCombatConditionsDirective)$($script:AfterlifeSpecialArtCombatEffectDirective)$repairExecutionDirective Do NOT create a new turn. Do NOT run unrelated git or repository tasks. Do NOT wait for another prompt after files are fixed; finish the repair protocol immediately. never write ready/turn_complete.json for repair."
+            if ($hasDiagnosticOnlyMetadata) {
+                $message += " The current repair request marks sessionId/requestId/turnNumber as diagnostic-only sentinel values because validated pending snapshot context is unavailable or invalid. Do NOT copy those sentinel metadata into $readyPath. First restore pending snapshot context/authority and then use the freshest client-authored repair request with valid metadata before writing validation_repair_ready.json."
+            }
+            else {
+                $message += " Terminal marker: after the files are fixed, create $readyPath with matching sessionId/requestId/turnNumber copied from the CURRENT repair request as the LAST action."
+                if (!$requiresFullTurnResubmission) {
+                    $message += " If the files already satisfy the listed errors, create $readyPath immediately as the LAST action."
+                }
+            }
+            $message += " If your ready file is malformed or mismatched, the client will reject it and rewrite the repair request again. $($script:WeatherContractDirective)"
+            if ($summary.Count -gt 0) {
+                $message += "`nMain groups:`n" + ($summary -join "`n")
+            }
+            if ($topErrors.Count -gt 0) {
+                $message += "`nTop issues:`n" + ($topErrors -join "`n")
+            }
 
-        $null = Write-GmExperienceLessons
+            Write-Host ""
+            Write-Log "Repair request for turn #$turnNumber (attempt $attempt)" -Level "REPAIR" -Color Yellow
 
-        $message += " If validation_repair_request.json includes mortal_combat_state_repair or mortal_combat_state_missing, you MUST read '$($script:CompactMortalCombatTemplatePath)' and repair the existing combat scene by writing combat_log.json and relevant enemies/allies; do not delete XP/mastery/status changes."
+            $null = Write-GmExperienceLessons
+
+            $message += " If validation_repair_request.json includes mortal_combat_state_repair or mortal_combat_state_missing, you MUST read '$($script:CompactMortalCombatTemplatePath)' and repair the existing combat scene by writing combat_log.json and relevant enemies/allies; do not delete XP/mastery/status changes."
+        }
         if ($hasDiagnosticOnlyMetadata) {
             Write-Log "  -> Skipping diagnostic-only validation repair request (metadataDiagnosticOnly=true); waiting for client-owned snapshot/metadata resolution." -Level "WARN" -Color Yellow
             $dispatchDiagnostics = [pscustomobject]@{
@@ -6601,43 +6894,14 @@ function Process-RepairRequestCore {
         }
 
         $repairDispatchMaxWaitSeconds = if ($TurnTimeout -gt 0 -and $TurnTimeout -lt $script:BridgeDispatchMaxWaitSeconds) { $TurnTimeout } else { $script:BridgeDispatchMaxWaitSeconds }
-        $dispatchDiagnostics = Dispatch-WithRetry -Message $message -PendingPath $RepairPath -ExpectedSourceHash $pendingSnapshot.Hash -OperationKind repair -OperationRevision ([string]$attempt) -ReturnDetails -MaxWaitSeconds $repairDispatchMaxWaitSeconds
+        $dispatchDiagnostics = Dispatch-WithRetry -Message $message -PendingPath $RepairPath -ExpectedSourceHash $pendingSnapshot.Hash -OperationKind repair -OperationRevision ([string]$attempt) -Operation $frozen -ReturnDetails -MaxWaitSeconds $repairDispatchMaxWaitSeconds
         if (Test-GmPromptDispatchPaused $dispatchDiagnostics) { return }
-        if ($dispatchDiagnostics.Status -eq "bridge-dispatch-timeout") {
-            $script:ErrorCount++
-            Write-Log "  GM bridge did not accept validation repair dispatch before the dispatch timeout; publishing repair stall report." -Level "ERROR" -Color Red
-            $dispatchStall = [ordered]@{
-                isStalled = $true
-                completed = $false
-                harnessSource = "gm_validation_repair_dispatch_unavailable"
-                elapsedSeconds = $repairDispatchMaxWaitSeconds
-                minimumElapsedSeconds = $repairDispatchMaxWaitSeconds
-                noProgressSeconds = 0
-                noProgressElapsedSeconds = $repairDispatchMaxWaitSeconds
-                dispatchStatus = [string]$dispatchDiagnostics.Status
-                bridgeOutputVersion = -1
-                targetFiles = @()
-                requestId = if ($repair.requestId) { [string]$repair.requestId } else { "" }
-                turnNumber = $turnNumber
-                error = "GM bridge did not accept validation repair dispatch before the dispatch timeout."
-            }
-            [void](Write-DaemonJsonFileBestEffort -Path $ValidationRepairArtifactStallReportFile -Payload $dispatchStall -Depth 10)
-            $script:ActiveValidationRepairWatch = $null
-            Write-GmTrajectoryRecord `
-                -Kind "repair" `
-                -Mode "validation_repair" `
-                -RequestObject $repair `
-                -Dispatch $dispatchDiagnostics `
-                -ValidationStatus "rejected" `
-                -IssueKinds (Get-GmTrajectoryIssueKinds -RequestObject $repair) `
-                -RepairPacketRefs (Get-GmTrajectoryRepairPacketRefs -RequestObject $repair) `
-                -ValidationDiagnostics (Get-GmTrajectoryValidationDiagnostics -RequestObject $repair) `
-                -RepairPacketDiagnostics (Get-GmTrajectoryRepairPacketDiagnostics -RequestObject $repair) `
-                -RepairAttempts $attempt `
-                -RepairStatus "dispatch-timeout" `
-                -StartedAtUtc $fileInfo.LastWriteTimeUtc `
-                -MissingHarnessTool "gm_validation_repair_dispatch_unavailable"
-            return
+        if ($dispatchDiagnostics.Status -ceq 'bridge-dispatch-timeout' -and $dispatchDiagnostics.FrozenOperation) {
+            # There was no terminal input. Never publish a post-dispatch stall
+            # (the client can promote it to a terminal repair error).
+            $dispatchDiagnostics.FrozenOperation.DeferredInputClosePending = $true
+            $script:LastRepairRequestDeferredInput = $dispatchDiagnostics.FrozenOperation
+            return @{ DeferredInputOperation = $dispatchDiagnostics.FrozenOperation }
         }
         if ($dispatchDiagnostics.Status -eq "sent" -or $dispatchDiagnostics.Status -eq "clipboard") {
             $script:ActiveValidationRepairWatch = New-GmValidationRepairArtifactWatchState -RepairRequest $repair -DispatchStatus ([string]$dispatchDiagnostics.Status)
@@ -6699,7 +6963,14 @@ function Test-ProtocolRequestUsesDiagnosticOnlyMetadata {
 function Process-TerminalProtocolFailureRequest {
     param([string]$FailurePath)
     if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Validate() }
-    Invoke-GmParticipatingConsumer $GameSessionPath { Process-TerminalProtocolFailureRequestCore -FailurePath $FailurePath }
+    $ownsConsumer = $null -eq $global:BoeMainOperationContext
+    $deferred = Invoke-GmParticipatingConsumer $GameSessionPath { Process-TerminalProtocolFailureRequestCore -FailurePath $FailurePath }
+    # Only the top-level confirmed consumer return can release this claim. An
+    # uncertain close or an enclosing consumer has not proved safe continuation.
+    if ($ownsConsumer -and $deferred -is [hashtable] -and $deferred.TerminalRepairDeferred -eq $true -and
+        $script:LastTerminalProtocolFailureWrite -eq $deferred.ClaimedWrite) {
+        $script:LastTerminalProtocolFailureWrite = $deferred.PreviousWrite
+    }
 }
 
 function Process-TerminalProtocolFailureRequestCore {
@@ -6711,6 +6982,8 @@ function Process-TerminalProtocolFailureRequestCore {
         $pendingSnapshot = Read-GmPromptPending -Path $FailurePath
         $fileInfo = [pscustomobject]@{LastWriteTimeUtc=$pendingSnapshot.LastWriteTimeUtc}
         if ($fileInfo.LastWriteTimeUtc -le $script:LastTerminalProtocolFailureWrite) { return }
+        $previousFailureWrite = $script:LastTerminalProtocolFailureWrite
+        # Claim before dispatch so an uncertain effect cannot be replayed.
         $script:LastTerminalProtocolFailureWrite = $fileInfo.LastWriteTimeUtc
         $failure = $pendingSnapshot.Request
         $turnNumber = if ($failure.turnNumber) { [int]$failure.turnNumber } else { -1 }
@@ -6757,7 +7030,15 @@ function Process-TerminalProtocolFailureRequestCore {
 
         $null = Write-GmExperienceLessons
 
-        $dispatchDiagnostics = Dispatch-WithRetry -Message $message -PendingPath $FailurePath -ExpectedSourceHash $pendingSnapshot.Hash -OperationKind terminal-repair -ReturnDetails
+        $dispatchMaxWaitSeconds = if ($TurnTimeout -gt 0 -and $TurnTimeout -lt $script:BridgeDispatchMaxWaitSeconds) { $TurnTimeout } else { $script:BridgeDispatchMaxWaitSeconds }
+        $dispatchDiagnostics = Dispatch-WithRetry -Message $message -PendingPath $FailurePath -ExpectedSourceHash $pendingSnapshot.Hash -OperationKind terminal-repair -ReturnDetails -MaxWaitSeconds $dispatchMaxWaitSeconds
+        if ($dispatchDiagnostics.Status -eq 'bridge-dispatch-timeout' -and
+            $dispatchDiagnostics.PromptDelivery.disposition -eq 'not-written' -and
+            $dispatchDiagnostics.PromptDelivery.reason -in @('busy','not-ready')) {
+            # Dispatch-WithRetry has verified the identity and confirmed zero writes.
+            # Let the next daemon tick recheck the file and reuse the frozen operation.
+            return @{ TerminalRepairDeferred = $true; ClaimedWrite = $fileInfo.LastWriteTimeUtc; PreviousWrite = $previousFailureWrite }
+        }
         if (Test-GmPromptDispatchPaused $dispatchDiagnostics) { return }
         Write-GmTrajectoryRecord `
             -Kind "terminal" `
@@ -7059,13 +7340,15 @@ Write-Log "Watching: $InputDir" -Color DarkGray
             # Coalesce hints without reducing the existing polling delay.
             # Event delivery is not a latency guarantee; polling also sees missed hints.
             [void]$daemonWorkSignal.WaitOne(0)
-            Update-DaemonHeartbeat
+            $idleObservation = $null
+            if ($script:LinuxDaemonGuard) { $idleObservation = Read-GmIdleObservation -SessionPath $GameSessionPath }
+            Update-DaemonHeartbeat -IdleObservation $idleObservation
 
             if ((Test-Path $QteEffectResolutionRequestFile) -and !$script:IsProcessing) {
                 Process-QteEffectResolutionRequest -RequestPath $QteEffectResolutionRequestFile
             }
-            if ((Test-Path $TurnRequestFile) -and !$script:IsProcessing) {
-                Process-Turn -RequestPath $TurnRequestFile
+            if (!$script:IsProcessing -and ($null -ne $idleObservation -or (Test-Path $TurnRequestFile))) {
+                Process-Turn -RequestPath $TurnRequestFile -IdleObservation $idleObservation
             }
             if (Test-Path $RepairRequestFile) {
                 Process-RepairRequest -RepairPath $RepairRequestFile

@@ -1,4 +1,8 @@
+using System.Buffers;
 using System.Runtime.ExceptionServices;
+using System.Security.Cryptography;
+using System.Text;
+using BookOfEternityClient.Services;
 
 namespace BookOfEternityClient.Core;
 
@@ -6,20 +10,153 @@ public partial class FileSystemManager
 {
     // Endpoint/status discovery is diagnostic only. It must neither recover a
     // canonical journal nor acquire a write lease or infer authority from a PID.
-    internal async Task<string?> ReadDiagnosticStatusAsync(string relativePath)
+    internal async Task<string?> ReadDiagnosticStatusAsync(string relativePath, CancellationToken cancellationToken = default, Func<Task>? onSharingWait = null) =>
+        (await ReadDiagnosticStatusCoreAsync(relativePath, waitForSharing: true, cancellationToken, onSharingWait)).Content;
+
+    internal Task<(string? Content, bool Busy)> PollDiagnosticStatusAsync(string relativePath, CancellationToken cancellationToken = default) =>
+        ReadDiagnosticStatusCoreAsync(relativePath, waitForSharing: false, cancellationToken);
+
+    private async Task<(string? Content, bool Busy)> ReadDiagnosticStatusCoreAsync(
+        string relativePath, bool waitForSharing, CancellationToken cancellationToken, Func<Task>? onSharingWait = null)
     {
         if(relativePath is not ("game_state/control/gm_bridge_status.json" or "game_state/control/gm_daemon_status.json"))
             throw new InvalidDataException("Unsupported diagnostic status path.");
         var path=ResolvePath(relativePath);
         var scope=new TrustedLocalFileScope([GameSessionPath]);
-        if(!File.Exists(scope.ValidateFile(path)))return null;
-        await using var stream=OpenValidatedOrdinaryFile(scope,path,asynchronous:true);
-        if(stream==null)return null;
+        FileStream? opened;
+        var contention=new OrdinaryContentionWait();
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!File.Exists(scope.ValidateFile(path))) return (null, false);
+            opened = OpenValidatedOrdinaryFile(scope, path, asynchronous: true, out var busy,
+                nullableDataFailure: false, retriesExhausted: false, deferDiagnosticSharing: true);
+            if (busy == null) break;
+            // Diagnostic-only pollers can try again without delaying their authoritative work.
+            if (!waitForSharing) return (null, true);
+            if (onSharingWait != null) await onSharingWait();
+            await contention.WaitAsync(cancellationToken,onSharingWait);
+        }
+        await using var stream = opened;
+        if (stream == null) return (null, false);
         if(stream.Length>65536)throw new InvalidDataException("Diagnostic status exceeds its bound.");
         var bytes=new byte[65537];var count=0;
-        while(count<bytes.Length){var n=await stream.ReadAsync(bytes.AsMemory(count));if(n==0)break;count+=n;}
+        while(count<bytes.Length){var n=await stream.ReadAsync(bytes.AsMemory(count), cancellationToken);if(n==0)break;count+=n;}
         if(count>65536)throw new InvalidDataException("Diagnostic status exceeds its bound.");
-        return new System.Text.UTF8Encoding(false,true).GetString(bytes,0,count).TrimStart('\uFEFF');
+        return (new System.Text.UTF8Encoding(false,true).GetString(bytes,0,count).TrimStart('\uFEFF'), false);
+    }
+
+    // The unadmitted response-validation fallback was a direct text read,
+    // not a recovery/publication or cached owner read. Reuse the validated
+    // ordinary constructor and exact sharing refusal without introducing a
+    // canonical lease, implicit DATA reuse, or a second full payload buffer.
+    internal string? ReadDirectCurrentValidationTextSync(string relativePath)
+    {
+        var expectedPath=ResolvePath(relativePath);
+        // Never wait under ambiguous inherited physical, browser or worker
+        // authority. A bound independent caller is eligible only with its
+        // already acquired, exact original remote Main and generation.
+        if(!CanWaitForIndependentReplacementPhysicalScope(null)||HasBrowserOriginalOperation||
+            CanonicalRootAuthorityIdentity.WorkerContext!=null)
+            return File.Exists(expectedPath)?File.ReadAllText(expectedPath):null;
+        MainAdmission? original=null;
+        MainAdmission? admittedDirectRead=null;
+        // Async disposal of an earlier physical lease can leave its closed
+        // frame in this caller's AsyncLocal chain. It owns no access. Select
+        // only the first remaining frame; never skip a live foreign or
+        // unacquired frame to reach an earlier grant.
+        static MainAdmission? CurrentLiveAdmission()
+        {
+            var current=MainAdmissions.Value;
+            while(current is {Closed:true})current=current.Parent;
+            return current;
+        }
+        var bound=SessionOperationContext.TryGetExpectedGeneration(BasePath,out var generation);
+        if(bound)
+        {
+            admittedDirectRead=CurrentLiveAdmission();
+            if(admittedDirectRead==null||!admittedDirectRead.Acquired||
+                admittedDirectRead.RootIdentity!=CanonicalRootAuthorityIdentity||
+                !admittedDirectRead.WasRemote||admittedDirectRead.ActiveGeneration!=generation)
+                return File.Exists(expectedPath)?File.ReadAllText(expectedPath):null;
+            for(var candidate=admittedDirectRead;candidate!=null;candidate=candidate.Parent)
+            {
+                if(candidate.RootIdentity!=CanonicalRootAuthorityIdentity||candidate.Closed||!candidate.Acquired)continue;
+                if(!candidate.WasRemote||candidate.ActiveGeneration!=generation)break;
+                if(candidate.OwnsRemote){original=candidate;break;}
+            }
+            if(original==null||!admittedDirectRead.SharesAccess(original))
+                return File.Exists(expectedPath)?File.ReadAllText(expectedPath):null;
+        }
+        void ValidateOriginalAfterSharing()
+        {
+            if(original==null)return;
+            var current=CurrentLiveAdmission();
+            if(original.Closed||!original.Acquired||!original.OwnsRemote||
+                current==null||!ReferenceEquals(current,admittedDirectRead)||!current.Acquired||
+                current.RootIdentity!=CanonicalRootAuthorityIdentity||
+                !current.SharesAccess(original)||current.ActiveGeneration!=generation||
+                !CanWaitForIndependentReplacementPhysicalScope(null)||HasBrowserOriginalOperation||
+                CanonicalRootAuthorityIdentity.WorkerContext!=null||
+                !SessionOperationContext.TryGetExpectedGeneration(BasePath,out var currentGeneration)||
+                currentGeneration!=generation)
+                throw GmSessionRunPersistence.Invalid();
+            current.Validate(null);
+        }
+        var scope=new TrustedLocalFileScope([GameSessionPath]);
+        var waited=false;
+        var contention=new OrdinaryContentionWait();
+        while(true)
+        {
+            if(waited)ValidateOriginalAfterSharing();
+            // A holder may release after the current name changed. No cached
+            // path or earlier extracted text can authorize the fresh read.
+            EnsureCanonicalPathStillSafe(relativePath,expectedPath);
+            // The existing test-only original open boundary; no effect or
+            // owner admission is issued before this read.
+            if(_hooks?.BeforeCanonicalReadOpenAsync!=null)
+                InvokeBeforeCanonicalReadOpenAsync(relativePath).GetAwaiter().GetResult();
+            using var stream=OpenValidatedOrdinaryFile(scope,expectedPath,asynchronous:false,
+                out var sharing,nullableDataFailure:false,retriesExhausted:false,deferDiagnosticSharing:true,
+                share:FileShare.Read);
+            if(sharing!=null)
+            {
+                waited=true;
+                contention.Wait();
+                continue;
+            }
+            if(stream==null)
+            {
+                if(waited)ValidateOriginalAfterSharing();
+                return null;
+            }
+            using var reader=new StreamReader(stream,Encoding.UTF8,detectEncodingFromByteOrderMarks:true,
+                bufferSize:1024,leaveOpen:true);
+            var result=reader.ReadToEnd();
+            CompleteOrdinaryRead(scope,relativePath,expectedPath);
+            if(waited)ValidateOriginalAfterSharing();
+            return result;
+        }
+    }
+
+    // The caller has independently enumerated this exact name and owns the
+    // validation invocation. This remains a direct, non-cached text scan,
+    // not a second canonical acquisition or an implicit source-DATA read.
+    internal async Task<string> ReadEnumeratedOrdinaryTextAsync(string relativePath,
+        Action validateOriginal, CancellationToken cancellationToken=default)
+    {
+        ArgumentNullException.ThrowIfNull(validateOriginal);
+        var expectedPath=ResolvePath(relativePath);
+        var scope=new TrustedLocalFileScope([GameSessionPath]);
+        void Validate()
+        {
+            validateOriginal();
+            EnsureCanonicalPathStillSafe(relativePath,expectedPath);
+            scope.ValidateFile(expectedPath,allowMissing:false);
+        }
+        // Preserve enumeration semantics: missing after selection is an
+        // observed error, not fabricated empty text or another chosen name.
+        return await OrdinaryContentionWait.ReadTextAsync(expectedPath,Validate,cancellationToken);
     }
 
     // .NET's Linux FileStream reports an existing sharing lock as raw errno 11
@@ -42,10 +179,11 @@ public partial class FileSystemManager
     /// <returns>
     /// Original content or <see langword="null"/> for observed absence.
     /// </returns>
-    internal Task<byte[]?> ReadOriginalFileBytesAsync(CanonicalWriteLease lease, string relativePath)
+    internal Task<byte[]?> ReadOriginalFileBytesAsync(CanonicalWriteLease lease, string relativePath,
+        CancellationToken cancellationToken=default)
     {
         EnsureValidCanonicalWriteLease(lease);
-        return ReadFileBytesCoreAsync(relativePath, CancellationToken.None, lease);
+        return ReadFileBytesCoreAsync(relativePath,cancellationToken,lease);
     }
 
     internal bool OriginalFileExists(CanonicalWriteLease lease, string relativePath)
@@ -133,9 +271,31 @@ public partial class FileSystemManager
         }
     }
 
-    private async Task<CanonicalFileReadSnapshot?> ReadOrdinaryFileSnapshotUncachedAsyncT607Original(
+    private Task<CanonicalFileReadSnapshot?> ReadOrdinaryFileSnapshotUncachedAsyncT607Original(
         string relativePath, CancellationToken cancellationToken, CanonicalWriteLease? lease = null,
-        SourceValidationBatch? batch = null, FileReadObservation? observation = null)
+        SourceValidationBatch? batch = null, FileReadObservation? observation = null) =>
+        ReadOrdinaryFileProjectionUncachedAsync(
+            relativePath, cancellationToken, lease, batch, observation,
+            static async (owner, stream, scope, path, expectedPath, token, readBatch) =>
+            {
+                var snapshot = await owner.ReadOpenedOrdinarySnapshotAsync(
+                    stream, scope, path, expectedPath, token, readBatch);
+                return (snapshot, snapshot.Content.Length);
+            },
+            static snapshot => snapshot.Content);
+
+    /// <summary>
+    /// Reads a freshly admitted ordinary handle once and returns a typed projection
+    /// only after that projection's completion checks and this reader's lease check.
+    /// Byte observation is available only for a projection that returns actual bytes.
+    /// </summary>
+    private async Task<T?> ReadOrdinaryFileProjectionUncachedAsync<T>(
+        string relativePath, CancellationToken cancellationToken, CanonicalWriteLease? lease,
+        SourceValidationBatch? batch, FileReadObservation? observation,
+        Func<FileSystemManager, FileStream, TrustedLocalFileScope, string, string, CancellationToken,
+            SourceValidationBatch?, Task<(T Value, long Bytes)>> project,
+        Func<T, byte[]>? observeBytes = null)
+        where T : class
     {
 #if DEBUG
         var diagnosticOutcome = "fault";
@@ -158,8 +318,11 @@ public partial class FileSystemManager
         scopeTiming?.Dispose();
         t326Async1?.Dispose();
         FileStream? stream;
+        var contention=new OrdinaryContentionWait();
+        var waitedForOriginalSharing=false;
         for (var attempt = 0; ; attempt++)
         {
+            if(waitedForOriginalSharing)lease?.ValidateOriginalCommandWait?.Invoke();
 #if DEBUG
             BrowserDiagnosticContent(relativePath, "ordinary-async", "physical-attempt", "started");
 #endif
@@ -201,7 +364,23 @@ public partial class FileSystemManager
                 if (lease != null) EnsureValidCanonicalWriteLease(lease, batch);
                 using (MeasureOperation("OrdinaryRead.Async.Open.CanonicalSafety"))
                     EnsureCanonicalPathStillSafe(relativePath, expectedPath, batch);
-                stream = OpenValidatedOrdinaryFile(scope, expectedPath, asynchronous: true, batch);
+                stream = OpenValidatedOrdinaryFile(scope, expectedPath, asynchronous: true,
+                    out var originalSharing, nullableDataFailure: false, retriesExhausted: false,
+                    batch: batch, deferDiagnosticSharing: true);
+                if (originalSharing != null)
+                {
+                    // Only the actual opened-name constructor may wait beyond the
+                    // original short budget. Retire prepared directory DATA; the
+                    // next attempt revalidates the same path and active lease.
+                    observation?.Fault(originalSharing.SourceException);
+                    pathPhase?.Dispose();
+                    batch?.Dispose();
+                    waitedForOriginalSharing=true;
+                    if(lease?.OriginalCommandSharingWait is { } notify)await notify();
+                    await contention.WaitAsync(cancellationToken,lease?.OriginalCommandSharingWait);
+                    continue;
+                }
+                if(waitedForOriginalSharing)lease?.ValidateOriginalCommandWait?.Invoke();
                 if (stream == null)
                 {
 #if DEBUG
@@ -246,14 +425,14 @@ public partial class FileSystemManager
                 try
                 {
                     using var t326AsyncRead = MeasureOperation("OrdinaryRead.Async.ReadOpenedSnapshotAsync");
-                    var snapshot = await ReadOpenedOrdinarySnapshotAsync(stream, scope, relativePath, expectedPath, cancellationToken, batch);
-                    observation?.Snapshot(snapshot.Content);
+                    var projection = await project(this, stream, scope, relativePath, expectedPath, cancellationToken, batch);
+                    if (observeBytes != null) observation?.Snapshot(observeBytes(projection.Value));
                     if (lease != null) EnsureValidCanonicalWriteLease(lease, batch);
                     t326AsyncRead?.Dispose();
 #if DEBUG
-                    diagnosticOutcome = "present"; diagnosticBytes = snapshot.Content.Length;
+                    diagnosticOutcome = "present"; diagnosticBytes = projection.Bytes;
 #endif
-                    return snapshot;
+                    return projection.Value;
                 }
                 finally
                 {
@@ -271,6 +450,297 @@ public partial class FileSystemManager
         catch { diagnosticOutcome = "fault"; throw; }
         finally { BrowserDiagnosticContent(relativePath, "ordinary-async", "physical-result", diagnosticOutcome, diagnosticBytes); }
 #endif
+    }
+
+    /// <summary>
+    /// Returns the fresh exact-byte SHA-256 of an ordinary file, or null
+    /// for absence. The caller supplies an already selected canonical path.
+    /// Existing scoped DATA and protected leases use their original byte reader.
+    /// A suppressed read with an explicit lease is already an independent fresh
+    /// observation, so it does not enter or settle the surrounding DATA scope.
+    /// With no declared lease, retain public recovery and the same follow-up rule.
+    /// </summary>
+    internal async Task<string?> ReadExactOrdinarySha256Async(CanonicalWriteLease? lease, string relativePath, Func<int,Task>? digestProgress = null)
+    {
+        if (lease != null) EnsureValidCanonicalWriteLease(lease);
+        if (((lease == null || ValidationReuseSuppression.Value == 0) &&
+             (_validationReadSet.Value != null || _sourceDataOperation.Value != null)) ||
+            (lease != null && (lease.BrowserLocalAccess != null || !UsesTrustedLocalWriter(lease, relativePath))))
+        {
+            var bytes = lease == null
+                ? await ReadFileBytesAsync(relativePath)
+                : await ReadFileBytesAsync(lease, relativePath);
+            return bytes == null ? null : Convert.ToHexString(SHA256.HashData(bytes));
+        }
+
+        var token = CancellationToken.None;
+        if (lease != null)
+            return await ReadFreshOrdinarySha256Async(lease, relativePath, token, digestProgress);
+
+        return await ReadPublicOrdinaryProjectionAsync(relativePath, token,
+            () => ReadFreshOrdinarySha256Async(null, relativePath, token, digestProgress));
+    }
+
+    /// <summary>
+    /// Hashes the original BOM-aware decoded text as UTF-8, or returns null for
+    /// an absent file. Preserve the existing reader for scoped or protected data.
+    /// </summary>
+    internal async Task<string?> ReadDecodedTextSha256Async(CanonicalWriteLease lease, string relativePath)
+    {
+        if (CanProjectOrdinaryTrackedComparison && lease.BrowserLocalAccess is null)
+        {
+            EnsureValidCanonicalWriteLease(lease);
+            if (UsesTrustedLocalWriter(lease, relativePath))
+                return await ReadOrdinaryDecodedTextSha256Async(lease, relativePath);
+        }
+
+        var content = await ReadFileAsync(lease, relativePath);
+        return content is null ? null : PendingTurnSnapshotAuthority.ComputeSha256(content);
+    }
+
+    private sealed record BrowserHistoryInspection(bool Matches);
+
+    /// <summary>Checks one accepted-history witness through its original leased reader family.</summary>
+    internal async Task<bool?> InspectAcceptedBrowserHistoryAsync(CanonicalWriteLease lease, string relativePath,
+        Func<Stream, long, bool> verify)
+    {
+        EnsureValidCanonicalWriteLease(lease);
+        // Immediate native/browser finalization still owns its original scope.
+        // Only its already published accepted cleanup may project the existing
+        // ordinary reader; preparing, processing and other scoped DATA cannot.
+        var original = CurrentBrowserOriginalScope();
+        var acceptedCleanup = original is { Cleanup: true, ExpectedState.Phase: "accepted" };
+        if (acceptedCleanup) original!.ValidateOwner(lease.MainAdmission);
+        var canProject = CanProjectOrdinaryTrackedComparison ||
+            acceptedCleanup && _validationReadSet.Value is null && _sourceDataOperation.Value is null &&
+            _gameStateDataReadLease.Value is null;
+        if (!canProject || lease.BrowserLocalAccess is not null || !UsesTrustedLocalWriter(lease, relativePath))
+        {
+            var bytes = await ReadFileBytesAsync(lease, relativePath);
+            if (bytes is null) return null;
+            using var input = new MemoryStream(bytes, writable: false);
+            return verify(input, bytes.LongLength);
+        }
+
+        var projection = await ReadOrdinaryFileProjectionUncachedAsync(relativePath, CancellationToken.None, lease,
+            batch: null, observation: null, (owner, stream, scope, path, expectedPath, _, batch) =>
+            {
+                var length = stream.Length;
+                var matches = verify(stream, length);
+                if (stream.Length != length)
+                    throw new InvalidDataException("Accepted browser history changed length during verification.");
+                owner.CompleteOrdinaryRead(scope, path, expectedPath, batch);
+                return Task.FromResult((new BrowserHistoryInspection(matches), stream.Position));
+            });
+        if (acceptedCleanup) original!.ValidateOwner(lease.MainAdmission);
+        return projection?.Matches;
+    }
+
+    private const int ClientOwnedHistoryReadBufferSize = 64 * 1024;
+
+    private Task<string?> ReadOrdinaryDecodedTextSha256Async(CanonicalWriteLease? lease, string relativePath,
+        int bufferSize = 1024) =>
+        ReadOrdinaryFileProjectionUncachedAsync(
+            relativePath, CancellationToken.None, lease, batch: null, observation: null,
+            async (owner, stream, scope, path, expectedPath, token, batch) =>
+            {
+                var length = stream.Length;
+                var digest = await HashDecodedTextAsync(stream, token, bufferSize);
+                if (stream.Position != length || stream.Length != length)
+                    throw new InvalidDataException("Ordinary file extent changed during text hashing.");
+                owner.CompleteOrdinaryRead(scope, path, expectedPath, batch);
+                return (digest, length);
+            });
+
+    private static async Task<string> HashDecodedTextAsync(Stream stream, CancellationToken token, int bufferSize = 1024)
+    {
+        using var reader = new StreamReader(stream, Encoding.UTF8,
+            detectEncodingFromByteOrderMarks: true, bufferSize: bufferSize, leaveOpen: true);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var encoder = Encoding.UTF8.GetEncoder();
+        var chars = new char[8192];
+        var bytes = new byte[Encoding.UTF8.GetMaxByteCount(chars.Length)];
+        int count;
+        while ((count = await reader.ReadAsync(chars.AsMemory(), token)) != 0)
+            hash.AppendData(bytes, 0, encoder.GetBytes(chars.AsSpan(0, count), bytes, flush: false));
+
+        // A surrogate pair may straddle char buffers; flush only at EOF.
+        hash.AppendData(bytes, 0, encoder.GetBytes(ReadOnlySpan<char>.Empty, bytes, flush: true));
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    // The validation verdict uses decoded text; the original phase's fresh
+    // source fence still witnesses the full byte image and timestamp.
+    internal sealed record OrdinaryHistoryFingerprint(string RawHash, DateTime LastWriteTimeUtc, long Length, string? DecodedHash);
+
+    private Task<OrdinaryHistoryFingerprint?> ReadOrdinaryHistoryFingerprintAsync(string relativePath,
+        CancellationToken token, SourceValidationBatch? batch, bool decode) =>
+        ReadOrdinaryFileProjectionUncachedAsync(
+            relativePath, token, lease: null, batch, observation: null,
+            async (owner, stream, scope, path, expectedPath, cancellationToken, readBatch) =>
+            {
+                var timestamp = File.GetLastWriteTimeUtc(stream.SafeFileHandle);
+                var length = stream.Length;
+                string raw;
+                string? decoded = null;
+                if (decode)
+                {
+                    // Hash the exact opened bytes before BOM detection/decoding, without a second open.
+                    using var hash = SHA256.Create();
+                    using var hashingStream = new CryptoStream(stream, hash, CryptoStreamMode.Read, leaveOpen: true);
+                    // The signed history may be large; amortize asynchronous stream work.
+                    decoded = await HashDecodedTextAsync(hashingStream, cancellationToken, ClientOwnedHistoryReadBufferSize);
+                    raw = Convert.ToHexString(hash.Hash!);
+                }
+                else
+                    raw = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken));
+
+                if (stream.Position != length || stream.Length != length)
+                    throw new InvalidDataException("Ordinary file extent changed during history hashing.");
+                owner.CompleteOrdinaryRead(scope, path, expectedPath, readBatch);
+                return (new OrdinaryHistoryFingerprint(raw, timestamp, length, decoded), length);
+            });
+
+    /// <summary>
+    /// Reads a signed history digest through the active ordinary control phase
+    /// or through an original fresh public read with no byte-data dependency.
+    /// Unsupported scopes and explicit observation retain the text reader.
+    /// </summary>
+    internal async Task<string?> ReadClientOwnedHistoryDigestAsync(string relativePath)
+    {
+        if (ValidationReuseSuppression.Value == 0 && _validationReadSet.Value == null &&
+            !HasBrowserOriginalOperation && _gameStateDataReadLease.Value != null &&
+            _sourceDataOperation.Value is { IsSuspended: false } operation)
+        {
+            return (await ReadPublicOrdinaryProjectionAsync(relativePath, CancellationToken.None,
+                () => operation.ReadHistoryFingerprintAsync(relativePath, CancellationToken.None)))?.DecodedHash;
+        }
+
+        // Original console validation also runs outside the optional DATA scope,
+        // both unleased and inside its existing post-materialization proof. Keep
+        // the original public recovery/follow-up in either case; do not acquire
+        // another lease or substitute a digest for a retained full-byte witness.
+        if (ValidationReuseSuppression.Value == 0 && CanProjectOrdinaryTrackedComparison &&
+            !HasCanonicalReadObservation)
+        {
+            return await ReadPublicOrdinaryProjectionAsync(relativePath, CancellationToken.None,
+                () => ReadOrdinaryDecodedTextSha256Async(null, relativePath, ClientOwnedHistoryReadBufferSize));
+        }
+
+        var text = await ReadFileAsync(relativePath);
+        return text is null ? null : PendingTurnSnapshotAuthority.ComputeSha256(text);
+    }
+
+    private async Task<T?> ReadPublicOrdinaryProjectionAsync<T>(
+        string relativePath, CancellationToken token, Func<Task<T?>> read) where T : class
+    {
+        await RecoverPendingFilePublicationsBeforeCanonicalReadAsync(token);
+        var result = await read();
+        await InvokeAfterCanonicalReadAttemptAsync(relativePath);
+        if (!HasAmbientCanonicalLease() && (result == null || HasPendingFilePublications()))
+        {
+            await using var recovery = await AcquirePublicationReadQuiescenceLeaseAsync(token);
+            result = await read();
+        }
+        return result;
+    }
+
+    // A projection must not replace an existing scoped DATA snapshot or browser read.
+    internal bool CanProjectOrdinaryTrackedComparison =>
+        !HasBrowserOriginalOperation && _validationReadSet.Value == null &&
+        _sourceDataOperation.Value == null && _gameStateDataReadLease.Value == null;
+
+    internal sealed record OrdinarySnapshotTextWitness(string Hash, bool NonblankPrefix);
+
+    internal Task<OrdinarySnapshotTextWitness?> ReadOrdinarySnapshotTextWitnessAsync(string relativePath)
+    {
+        if (!CanProjectOrdinaryTrackedComparison)
+            throw new InvalidOperationException("Tracked ordinary projection cannot substitute a scoped read.");
+
+        var token = CancellationToken.None;
+        return ReadPublicOrdinaryProjectionAsync(relativePath, token, () =>
+            ReadOrdinaryFileProjectionUncachedAsync(
+                relativePath, token, lease: null, batch: null, observation: null,
+                async (owner, stream, scope, path, expectedPath, cancellationToken, batch) =>
+                {
+                    const int PrefixBytes = 4096;
+                    const int WitnessCharacters = 256;
+                    var length = stream.Length;
+                    var prefix = new byte[(int)Math.Min(length, PrefixBytes)];
+                    await stream.ReadExactlyAsync(prefix, cancellationToken);
+                    using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                    hash.AppendData(prefix);
+
+                    // Only a positive witness is used. A full prefix has enough lookahead
+                    // for every supported BOM and 256 decoded chars, even at four bytes per
+                    // character. The witness bytes are included in this exact same digest.
+                    using var reader = new StreamReader(new MemoryStream(prefix, writable: false),
+                        System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                    var nonblank = false;
+                    for (var i = 0; i < WitnessCharacters; i++)
+                    {
+                        var ch = reader.Read();
+                        if (ch < 0) break;
+                        if (char.IsWhiteSpace((char)ch)) continue;
+                        nonblank = true;
+                        break;
+                    }
+
+                    var buffer = ArrayPool<byte>.Shared.Rent(128 * 1024);
+                    try
+                    {
+                        while (true)
+                        {
+                            var count = await stream.ReadAsync(buffer.AsMemory(0, 128 * 1024), cancellationToken);
+                            if (count == 0) break;
+                            hash.AppendData(buffer, 0, count);
+                        }
+                    }
+                    finally { ArrayPool<byte>.Shared.Return(buffer); }
+                    if (stream.Position != length || stream.Length != length)
+                        throw new InvalidDataException("Ordinary file extent changed during hashing.");
+                    owner.CompleteOrdinaryRead(scope, path, expectedPath, batch);
+                    return (new OrdinarySnapshotTextWitness(Convert.ToHexString(hash.GetHashAndReset()), nonblank), length);
+                }));
+    }
+
+    /// <summary>
+    /// Hashes an opened ordinary image without retaining its content; checks the
+    /// complete extent and performs the regular canonical completion fence.
+    /// </summary>
+    private Task<string?> ReadFreshOrdinarySha256Async(CanonicalWriteLease? lease, string relativePath, CancellationToken token, Func<int,Task>? digestProgress) =>
+        ReadOrdinaryFileProjectionUncachedAsync(
+            relativePath, token, lease, batch: null, observation: null,
+            async (owner, stream, scope, path, expectedPath, cancellationToken, batch) =>
+            {
+                var length = stream.Length;
+                var digest = digestProgress == null
+                    ? await SHA256.HashDataAsync(stream, cancellationToken)
+                    : await HashOrdinaryWithProgressAsync(stream, digestProgress, cancellationToken);
+                if (stream.Position != length || stream.Length != length)
+                    throw new InvalidDataException("Ordinary file extent changed during hashing.");
+                owner.CompleteOrdinaryRead(scope, path, expectedPath, batch);
+                return (Convert.ToHexString(digest), length);
+            });
+
+    // Report bytes once, only after feeding them into the original digest.
+    // An observer exception aborts this read under the original extent/lease owner.
+    internal static async Task<byte[]> HashOrdinaryWithProgressAsync(Stream stream, Func<int,Task> progress, CancellationToken token)
+    {
+        const int BlockBytes = 256 * 1024;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = ArrayPool<byte>.Shared.Rent(BlockBytes);
+        try
+        {
+            while (true)
+            {
+                var count = await stream.ReadAsync(buffer.AsMemory(0,BlockBytes), token);
+                if (count == 0) return hash.GetHashAndReset();
+                hash.AppendData(buffer,0,count);
+                await progress(count);
+            }
+        }
+        finally { ArrayPool<byte>.Shared.Return(buffer,clearArray:true); }
     }
 
     /// <summary>
@@ -413,6 +883,7 @@ public partial class FileSystemManager
             scope = TrustedLocalFileScope.CreateForOrdinaryRead(GameSessionPath, observations);
         scopeTiming?.Dispose();
         t326Sync1?.Dispose();
+        var contention=new OrdinaryContentionWait();
         for (var attempt = 0; ; attempt++)
         {
 #if DEBUG
@@ -449,7 +920,20 @@ public partial class FileSystemManager
                 pathPhase?.Dispose();
                 using var t326SyncOpen = MeasureOperation("OrdinaryRead.Sync.ValidateAndOpen");
                 using var stream = OpenValidatedOrdinaryFile(scope, expectedPath, asynchronous: false,
-                    out dataFailure, nullableDataFailure, attempt >= TransientFileAccessRetryCount, batch);
+                    out dataFailure, nullableDataFailure, attempt >= TransientFileAccessRetryCount, batch,
+                    deferDiagnosticSharing: true);
+                if (stream == null && dataFailure?.SourceException is IOException constructorSharing &&
+                    IsSupportedConstructorSharingFailure(constructorSharing))
+                {
+                    // Ordinary contention is not an absent file or a nullable
+                    // data failure. No read/copy/completion effect occurred.
+                    observation?.Fault(constructorSharing);
+                    dataFailure = null;
+                    pathPhase?.Dispose();
+                    batch?.Dispose();
+                    contention.Wait();
+                    continue;
+                }
                 if (stream == null)
                 {
                     // Open failures still prove neither data nor absence. Recheck
@@ -591,7 +1075,8 @@ public partial class FileSystemManager
     /// </returns>
     private FileStream? OpenValidatedOrdinaryFile(TrustedLocalFileScope scope,
         string expectedPath, bool asynchronous, out ExceptionDispatchInfo? dataFailure,
-        bool nullableDataFailure, bool retriesExhausted, SourceValidationBatch? batch = null)
+        bool nullableDataFailure, bool retriesExhausted, SourceValidationBatch? batch = null,
+        bool deferDiagnosticSharing = false,FileShare share=FileShare.Read|FileShare.Delete)
     {
         dataFailure = null;
         string path;
@@ -602,7 +1087,7 @@ public partial class FileSystemManager
         try
         {
             using var streamTiming = MeasureOperation("OrdinaryRead.Open.FileStream");
-            return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
+            return new FileStream(path, FileMode.Open, FileAccess.Read, share,
                 bufferSize: 4096, FileOptions.SequentialScan | (asynchronous ? FileOptions.Asynchronous : FileOptions.None));
         }
         catch (FileNotFoundException)
@@ -619,6 +1104,12 @@ public partial class FileSystemManager
             using (MeasureOperation("OrdinaryRead.Open.RevalidateMissing"))
             using (EnterOperationTimingContext())
                 scope.ValidateFile(path);
+            return null;
+        }
+        catch (IOException failure) when (deferDiagnosticSharing && IsSupportedConstructorSharingFailure(failure))
+        {
+            // Exact FileStream open only: path admission, read and close never defer.
+            dataFailure = ExceptionDispatchInfo.Capture(failure);
             return null;
         }
         catch (Exception error) when (nullableDataFailure &&

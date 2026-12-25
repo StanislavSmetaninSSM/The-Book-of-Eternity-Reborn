@@ -43,34 +43,42 @@ elif mode == 'lock-holder':
         assert sys.stdin.readline() == 'release\n'
 elif mode == 'close-attempt':
     import relay_contract as c
-    try:
-        c.request_close(own / 'queue')
-    except c.RelayGateUnavailable:
-        sys.exit(23)
+    print('WAITING', flush=True)
+    c.request_close(own / 'queue')
 elif mode == 'gate':
     queue = own / 'queue'
     queue.mkdir()
     holder = subprocess.Popen(command('lock-holder'), stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    waiter = None
     try:
         # communicate with a separate actual process, not a mocked/thread lock.
         lines = []
         ready = threading.Thread(target=lambda: lines.append(holder.stdout.readline()), daemon=True)
         ready.start(); ready.join(3)
         assert not ready.is_alive() and lines == [b'LOCKED\r\n'], (lines, holder.poll())
-        before = time.monotonic()
-        attempt = run('close-attempt')
-        assert attempt.returncode == 23, (attempt.returncode, attempt.stderr)
-        assert .8 <= time.monotonic() - before < 4
+        waiter = subprocess.Popen(command('close-attempt'), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        lines = []
+        ready = threading.Thread(target=lambda: lines.append(waiter.stdout.readline()), daemon=True)
+        ready.start(); ready.join(3)
+        assert not ready.is_alive() and lines == [b'WAITING\r\n']
+        time.sleep(1.25)
+        assert waiter.poll() is None
         assert not (queue / 'close-request.json').exists()
         assert not (queue / 'closed.json').exists()
         holder.communicate(b'release\n', timeout=3)
         assert holder.returncode == 0
-        assert run('close-attempt').returncode == 0
+        _, error = waiter.communicate(timeout=3)
+        assert waiter.returncode == 0, error
         assert (queue / 'close-request.json').exists()
         assert not (queue / 'closed.json').exists()
         assert (queue / '.execution.lock').exists()
     finally:
+        if waiter is not None:
+            if waiter.poll() is None:
+                waiter.kill()
+                waiter.wait(timeout=3)
+            waiter.stdout.close(); waiter.stderr.close()
         if holder.poll() is None:
             holder.kill(); holder.wait(timeout=3)
         holder.stdin.close(); holder.stdout.close(); holder.stderr.close()

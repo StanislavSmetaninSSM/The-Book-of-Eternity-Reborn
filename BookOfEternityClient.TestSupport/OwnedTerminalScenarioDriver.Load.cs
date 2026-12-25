@@ -69,7 +69,7 @@ internal static partial class OwnedTerminalScenarioDriver
                         evidence["ActualFreshTerminal"]=terminal.Identity;evidence["InjectedReceiptIdentity"]=supplied;
                         // First reply on the retained original connection is altered;
                         // canonical metadata/actual owner are never fabricated.
-                        MainOperationReader.WriteAsync(stream,new GmLoadSessionReply(true,operationId,GmLoadMainState.StartedNotReady,supplied,suppliedTerminal),CancellationToken.None)
+                        MainOperationReader.WriteAsync(stream,new GmLoadSessionReply(true,operationId,GmLoadMainState.StartedNotReady,supplied,suppliedTerminal,ReceiptPhase:"finish"),CancellationToken.None)
                             .WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
                     }));
             }

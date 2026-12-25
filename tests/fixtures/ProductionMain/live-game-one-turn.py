@@ -345,6 +345,22 @@ def strict_settings(raw):
 def put_setting(settings,key,value):
     return phase_evidence.put_setting(settings,key,value)
 
+def story_suffix_candidates(path,prior_size):
+    # Cheap observation only; the final original acceptance still verifies
+    # the full existing prefix/row independently. Do not rescan long history
+    # while the actual file has not grown.
+    try:
+        if path.stat().st_size<=prior_size:return []
+        with path.open('rb') as stream:
+            stream.seek(prior_size);tail=stream.read()
+    except FileNotFoundError:
+        # Observation raced a rename; the original acceptance proof still
+        # requires the exact final file before it can succeed.
+        return []
+    if not tail.endswith(b'\n'):return []
+    try:return [json.loads(row) for row in tail.decode('utf-8-sig').splitlines() if row.strip()]
+    except (ValueError,UnicodeError):return []
+
 def checked_relay_story_append(before,after,request):
     if not after.startswith(before):raise ValueError('Prior story bytes changed')
     rows=[json.loads(row) for row in after[len(before):].decode('utf-8-sig').splitlines() if row.strip()]
@@ -814,8 +830,9 @@ try:
         # Own fixed fixture emits only a denial, never an accepted GM response.
         (session/'.inert-provider-denial-trigger').write_text('one controlled denial\n')
     story=session/'stories/chaos_sea.jsonl';provider_deadline=min(start+work_seconds,time.monotonic()+provider_seconds)
+    next_status_at=0.0
     while time.monotonic()<provider_deadline:
-        pump()
+        pump(.2)
         # Capture transient client rejection evidence before a later rollback can
         # delete it; each artifact is copied once, at first observation.
         for artifact_name in ['error_log.txt','output/validation_repair_request.json',
@@ -836,7 +853,11 @@ try:
         for peer in [client,bridge,daemon]:
             if peer is not None and peer.process.poll() is not None:
                 raise RuntimeError(peer.name+' exited during current provider wait')
+        # Status observation is not a game command; avoid flooding the
+        # original IPC owner's execution while retaining prompt/fault checks.
+        if time.monotonic()<next_status_at:continue
         current=rpc({'command':'status'})['status'];result['LastBridgeStatus']=current
+        next_status_at=time.monotonic()+1.0
         if current['terminalUncertain'] or not current['terminalOwnerRetained']:raise RuntimeError('Original owner uncertainty; acceptance remains blocked')
         refused=current.get('promptDelivery')
         retain_turn_delivery(result,refused,result['OriginalRunningStatus']['status']['inputBindingId'])
@@ -854,7 +875,7 @@ try:
             result['OriginalPromptDelivery']=refused
             raise RuntimeError('Actual original automatic input refused; no manual reconstruction or replay')
         if story.exists():
-            entries=[json.loads(line) for line in story.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+            entries=story_suffix_candidates(story,len(story_before))
             accepted=[e for e in entries if e.get('turn')==expected_turn and e.get('player')==action and e.get('narrative','').strip()]
             if accepted:
                 fresh_player(client,offset,10)

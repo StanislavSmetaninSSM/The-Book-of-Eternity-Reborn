@@ -14,7 +14,8 @@ internal static partial class OwnedTerminalScenarioDriver
         BridgeHost? host = null;
         Task<int>? running = null;
         var exit = 1;
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var coordinated=mode=="production-main-daemon-coordinated-stop";
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(coordinated?200:60));
         var session = Path.Combine(folder,"root/game_session");
         var statusPath = Path.Combine(session,"game_state/control/gm_bridge_status.json");
         try
@@ -23,7 +24,7 @@ internal static partial class OwnedTerminalScenarioDriver
             running = host.RunAsync();
             using (var startup = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token))
             {
-                startup.CancelAfter(TimeSpan.FromSeconds(5));
+                startup.CancelAfter(TimeSpan.FromSeconds(coordinated?15:5));
                 while (true)
                 {
                     startup.Token.ThrowIfCancellationRequested();
@@ -52,8 +53,7 @@ internal static partial class OwnedTerminalScenarioDriver
                 using var parsed = JsonDocument.Parse(reply);
                 return parsed.RootElement.Clone();
             }
-            await RunIdleDaemonStopAsync(folder,host,host.GetType(),Rpc,evidence,
-                mode=="production-main-daemon-coordinated-stop");
+            await RunIdleDaemonStopAsync(folder,host,host.GetType(),Rpc,evidence,coordinated);
             var hostExit = await running.WaitAsync(deadline.Token);
             evidence["ActualHostExit"] = hostExit;
             if(hostExit!=0)throw new IOException("Actual bridge returned a failed lifecycle outcome.");
@@ -84,10 +84,11 @@ internal static partial class OwnedTerminalScenarioDriver
                     .GetProperty("Reply",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(pin)!).ToArray();
             }
         }
-        using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(55));
+        using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(coordinated?185:55));
         var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/python3") { UseShellExecute=false,
             RedirectStandardOutput=true, RedirectStandardError=true };
         start.ArgumentList.Add(Path.Combine(folder,"ship/idle-daemon-stop.py")); start.ArgumentList.Add(folder);
+        if(coordinated)start.ArgumentList.Add("coordinated");
         using var child = System.Diagnostics.Process.Start(start)!;
         var output = child.StandardOutput.ReadToEndAsync(); var error = child.StandardError.ReadToEndAsync();
         while(!File.Exists(Path.Combine(folder,"daemon-waiting.json")))
@@ -104,7 +105,8 @@ internal static partial class OwnedTerminalScenarioDriver
         {
             // Do not interrupt the participating caller's admission transport.
             // The original owner first closes admission and observes actual closes.
-            var receipt = await rpc(new { command="shutdown", rootKey=main.Identity.RootKey, expectedMainIdentity=main.Identity });
+            var receipt = await rpc(new { command="shutdown", rootKey=main.Identity.RootKey, expectedMainIdentity=main.Identity,
+                operationId=Guid.NewGuid().ToString("N"),waitForContention=true });
             evidence["OriginalShutdownReceipt"] = receipt;
             evidence["PinsAfterOriginalShutdown"] = Snapshot();
             if (!receipt.GetProperty("ok").GetBoolean())

@@ -633,7 +633,10 @@ public sealed partial class PendingSnapshotValidationScopeTests(ITestOutputHelpe
             try
             {
                 var method = typeof(ValidationService).GetMethod(asyncRead ? "LoadValidatedPendingTurnSnapshotLookupAsync" : "LoadValidatedPendingTurnSnapshotLookupSync", BindingFlags.Instance | BindingFlags.NonPublic)!;
-                var result = method.Invoke(validator ?? _validator, asyncRead ? new object?[] { writeLease } : null)!;
+                // Reflection must pass the optional defaults as well as the lease;
+                // this control exercises the normal lookup, not a fresh proof request.
+                var result = method.Invoke(validator ?? _validator,
+                    asyncRead ? new object?[] { writeLease, null, "output/narrative_response.json", false } : null)!;
                 if (result is not Task task) return result;
                 await task; return task.GetType().GetProperty("Result")!.GetValue(task)!;
             }

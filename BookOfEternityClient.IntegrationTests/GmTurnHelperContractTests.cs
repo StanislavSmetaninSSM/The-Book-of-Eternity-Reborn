@@ -2654,7 +2654,7 @@ public sealed class GmTurnHelperContractTests
     public void DaemonTurnPrompt_InlinesCompactExperienceLessons()
     {
         var daemon = ReadRepoFile("BookOfEternityClient/game_master_daemon.ps1");
-        var turnBlock = ExtractFunctionBlock(daemon, "function Process-Turn");
+        var turnBlock = ExtractFunctionBlock(daemon, "function Process-TurnCore {");
 
         Assert.Contains("function Get-GmExperiencePromptDigest", daemon, StringComparison.Ordinal);
         Assert.Contains("$experiencePrompt = Get-GmExperiencePromptDigest", turnBlock, StringComparison.Ordinal);
@@ -2677,7 +2677,7 @@ public sealed class GmTurnHelperContractTests
     public void DaemonTurnPrompt_AddsFirstMortalBootstrapOutputChecklist()
     {
         var daemon = ReadRepoFile("BookOfEternityClient/game_master_daemon.ps1");
-        var turnBlock = ExtractFunctionBlock(daemon, "function Process-Turn");
+        var turnBlock = ExtractFunctionBlock(daemon, "function Process-TurnCore {");
 
         Assert.Contains("function Get-FirstMortalBootstrapPrompt", daemon, StringComparison.Ordinal);
         Assert.Contains("$firstMortalBootstrapPrompt = Get-FirstMortalBootstrapPrompt -TurnRequest $turnRequest", turnBlock, StringComparison.Ordinal);
@@ -2694,7 +2694,7 @@ public sealed class GmTurnHelperContractTests
     public void DaemonTurnPrompt_UsesCompactFirstMortalBootstrapDispatchPacket()
     {
         var daemon = ReadRepoFile("BookOfEternityClient/game_master_daemon.ps1");
-        var turnBlock = ExtractFunctionBlock(daemon, "function Process-Turn");
+        var turnBlock = ExtractFunctionBlock(daemon, "function Process-TurnCore {");
         var compactBuilder = ExtractFunctionBlock(daemon, "function Build-FirstMortalBootstrapDispatchMessage");
 
         Assert.Contains("Build-FirstMortalBootstrapDispatchMessage", daemon, StringComparison.Ordinal);
@@ -2729,9 +2729,9 @@ public sealed class GmTurnHelperContractTests
     public void DaemonAutomaticDispatch_UsesCorrelatedRetriesWithoutLegacyBootstrapRequest()
     {
         var daemon = ReadRepoFile("BookOfEternityClient/game_master_daemon.ps1");
-        var turnBlock = ExtractFunctionBlock(daemon, "function Process-Turn");
-        var repairBlock = ExtractFunctionBlock(daemon, "function Process-RepairRequest");
-        var terminalFailureBlock = ExtractFunctionBlock(daemon, "function Process-TerminalProtocolFailureRequest");
+        var turnBlock = ExtractFunctionBlock(daemon, "function Process-TurnCore {");
+        var repairBlock = ExtractFunctionBlock(daemon, "function Process-RepairRequestCore {");
+        var terminalFailureBlock = ExtractFunctionBlock(daemon, "function Process-TerminalProtocolFailureRequestCore {");
 
         Assert.DoesNotContain("$script:BootstrapSent", daemon, StringComparison.Ordinal);
         Assert.DoesNotContain("function Ensure-CliBootstrapSent", daemon, StringComparison.Ordinal);
@@ -5270,9 +5270,9 @@ public sealed class GmTurnHelperContractTests
     public void DaemonTurnAndRepairPrompts_PreferCompactTemplatesOverLargeExamples()
     {
         var daemon = ReadRepoFile("BookOfEternityClient/game_master_daemon.ps1");
-        var turnBlock = ExtractFunctionBlock(daemon, "function Process-Turn");
-        var repairBlock = ExtractFunctionBlock(daemon, "function Process-RepairRequest");
-        var terminalFailureBlock = ExtractFunctionBlock(daemon, "function Process-TerminalProtocolFailureRequest");
+        var turnBlock = ExtractFunctionBlock(daemon, "function Process-TurnCore {");
+        var repairBlock = ExtractFunctionBlock(daemon, "function Process-RepairRequestCore {");
+        var terminalFailureBlock = ExtractFunctionBlock(daemon, "function Process-TerminalProtocolFailureRequestCore {");
 
         Assert.Contains("$($script:GmCompactTemplateDirective)", turnBlock, StringComparison.Ordinal);
         Assert.Contains("$($script:GmCompactTemplateDirective)", repairBlock, StringComparison.Ordinal);
@@ -5394,33 +5394,36 @@ public sealed class GmTurnHelperContractTests
     {
         var daemon = ReadRepoFile("BookOfEternityClient/game_master_daemon.ps1");
 
-        var functionBlock = ExtractFunctionBlock(daemon, "function Process-RepairRequest");
+        var functionBlock = ExtractFunctionBlock(daemon, "function Process-RepairRequestCore {");
 
         Assert.Contains("Dispatch-WithRetry -Message $message", functionBlock, StringComparison.Ordinal);
         Assert.DoesNotContain("Send-ToCliWindow -Message $message | Out-Null", functionBlock, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void DaemonRepairDispatch_TimesOutAndPublishesStallReportWhenBridgeNeverAcceptsPrompt()
+    public void DaemonRepairDispatch_ProvenBusyDefersWithoutTerminalStallReport()
     {
         var daemon = ReadRepoFile("BookOfEternityClient/game_master_daemon.ps1");
+        var wrapper = ExtractFunctionBlock(daemon, "function Process-RepairRequest {");
+        var core = ExtractFunctionBlock(daemon, "function Process-RepairRequestCore {");
 
-        var functionBlock = ExtractFunctionBlock(daemon, "function Process-RepairRequest");
+        Assert.Contains("Process-RepairRequestCore -RepairPath $RepairPath", wrapper, StringComparison.Ordinal);
+        Assert.Contains("$ownsConsumer -and $deferred -is [hashtable]", wrapper, StringComparison.Ordinal);
+        Assert.Contains("$deferred.DeferredInputOperation.DeferredInputClosePending = $false", wrapper, StringComparison.Ordinal);
+        Assert.Contains("$repairDispatchMaxWaitSeconds", core, StringComparison.Ordinal);
+        Assert.Contains("Dispatch-WithRetry -Message $message -PendingPath $RepairPath -ExpectedSourceHash $pendingSnapshot.Hash -OperationKind repair -OperationRevision ([string]$attempt) -Operation $frozen -ReturnDetails -MaxWaitSeconds $repairDispatchMaxWaitSeconds", core, StringComparison.Ordinal);
 
-        Assert.Contains("$repairDispatchMaxWaitSeconds", functionBlock, StringComparison.Ordinal);
-        Assert.Contains("Dispatch-WithRetry -Message $message -PendingPath $RepairPath -ExpectedSourceHash $pendingSnapshot.Hash -OperationKind repair -OperationRevision ([string]$attempt) -ReturnDetails -MaxWaitSeconds $repairDispatchMaxWaitSeconds", functionBlock, StringComparison.Ordinal);
-        Assert.Contains("$dispatchDiagnostics.Status -eq \"bridge-dispatch-timeout\"", functionBlock, StringComparison.Ordinal);
-        Assert.Contains("gm_validation_repair_dispatch_unavailable", functionBlock, StringComparison.Ordinal);
-        Assert.Contains("Write-DaemonJsonFileBestEffort -Path $ValidationRepairArtifactStallReportFile", functionBlock, StringComparison.Ordinal);
-        Assert.Contains("-RepairStatus \"dispatch-timeout\"", functionBlock, StringComparison.Ordinal);
-
-        var dispatchIndex = functionBlock.IndexOf("$dispatchDiagnostics = Dispatch-WithRetry", StringComparison.Ordinal);
-        var timeoutBranchIndex = functionBlock.IndexOf("$dispatchDiagnostics.Status -eq \"bridge-dispatch-timeout\"", dispatchIndex, StringComparison.Ordinal);
-        var watchIndex = functionBlock.IndexOf("New-GmValidationRepairArtifactWatchState", dispatchIndex, StringComparison.Ordinal);
-
-        Assert.True(dispatchIndex >= 0, "Expected validation repair dispatch call.");
-        Assert.True(timeoutBranchIndex > dispatchIndex, "Expected validation repair dispatch timeout handling after dispatch returns.");
-        Assert.True(watchIndex > timeoutBranchIndex, "Expected timeout handling before daemon starts a repair artifact watch.");
+        var dispatch = core.IndexOf("$dispatchDiagnostics = Dispatch-WithRetry", StringComparison.Ordinal);
+        Assert.True(dispatch >= 0, "Expected validation repair dispatch call.");
+        var deferral = core.IndexOf("$dispatchDiagnostics.Status -ceq 'bridge-dispatch-timeout' -and $dispatchDiagnostics.FrozenOperation", dispatch, StringComparison.Ordinal);
+        var watch = core.IndexOf("New-GmValidationRepairArtifactWatchState", dispatch, StringComparison.Ordinal);
+        Assert.True(deferral > dispatch && watch > deferral, "A proved zero-write refusal must defer before starting the artifact watch.");
+        var deferredBlock = core[deferral..watch];
+        Assert.Contains("DeferredInputClosePending = $true", deferredBlock, StringComparison.Ordinal);
+        Assert.Contains("$script:LastRepairRequestDeferredInput = $dispatchDiagnostics.FrozenOperation", deferredBlock, StringComparison.Ordinal);
+        Assert.Contains("return @{ DeferredInputOperation = $dispatchDiagnostics.FrozenOperation }", deferredBlock, StringComparison.Ordinal);
+        Assert.DoesNotContain("Write-DaemonJsonFileBestEffort -Path $ValidationRepairArtifactStallReportFile", deferredBlock, StringComparison.Ordinal);
+        Assert.DoesNotContain("gm_validation_repair_dispatch_unavailable", core, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -5428,7 +5431,7 @@ public sealed class GmTurnHelperContractTests
     {
         var daemon = ReadRepoFile("BookOfEternityClient/game_master_daemon.ps1");
 
-        var functionBlock = ExtractFunctionBlock(daemon, "function Process-RepairRequest");
+        var functionBlock = ExtractFunctionBlock(daemon, "function Process-RepairRequestCore {");
 
         Assert.Contains("metadataDiagnosticOnly", functionBlock, StringComparison.Ordinal);
         var guardIndex = functionBlock.IndexOf("$hasDiagnosticOnlyMetadata", StringComparison.Ordinal);
@@ -5448,7 +5451,7 @@ public sealed class GmTurnHelperContractTests
     {
         var daemon = ReadRepoFile("BookOfEternityClient/game_master_daemon.ps1");
 
-        var functionBlock = ExtractFunctionBlock(daemon, "function Process-TerminalProtocolFailureRequest");
+        var functionBlock = ExtractFunctionBlock(daemon, "function Process-TerminalProtocolFailureRequestCore {");
 
         Assert.Contains("Dispatch-WithRetry -Message $message", functionBlock, StringComparison.Ordinal);
         Assert.DoesNotContain("Send-ToCliWindow -Message $message | Out-Null", functionBlock, StringComparison.Ordinal);
@@ -5698,12 +5701,14 @@ public sealed class GmTurnHelperContractTests
         var waitLoopIndex = daemon.IndexOf("while ($null -eq $terminalSignal", StringComparison.Ordinal);
         var timeoutBranchIndex = daemon.IndexOf("if ($TurnTimeout -gt 0 -and $elapsed -ge $TurnTimeout -and $null -eq $terminalSignal)", waitLoopIndex, StringComparison.Ordinal);
         var cleanupIndex = daemon.IndexOf("$timeoutBridgeCleanup = Stop-GmBridgeAfterTurnTimeout", timeoutBranchIndex, StringComparison.Ordinal);
-        var setErrorIndex = daemon.IndexOf("Set-Content -Path $errorPath", timeoutBranchIndex, StringComparison.Ordinal);
+        var sourceFenceIndex = daemon.IndexOf("Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash", cleanupIndex, StringComparison.Ordinal);
+        var setErrorIndex = daemon.IndexOf("Write-GmCanonicalText -SessionPath $GameSessionPath -Path $errorPath -Value ($timeoutSignal", timeoutBranchIndex, StringComparison.Ordinal);
 
         Assert.True(waitLoopIndex >= 0, "Expected a terminal wait loop.");
         Assert.True(timeoutBranchIndex > waitLoopIndex, "Expected full turn timeout branch after the wait loop.");
         Assert.True(cleanupIndex > timeoutBranchIndex, "Expected timeout branch to isolate the GM bridge.");
-        Assert.True(setErrorIndex > cleanupIndex, "Daemon must stop/quarantine the stale bridge before publishing turn_error.json.");
+        Assert.True(sourceFenceIndex > cleanupIndex && setErrorIndex > sourceFenceIndex,
+            "Daemon must isolate the stale bridge and recheck the same original source before publishing turn_error.json.");
     }
 
     [Fact]
@@ -5717,7 +5722,7 @@ public sealed class GmTurnHelperContractTests
     }
 
     [Fact]
-    public void DaemonTurnDispatch_EmitsTerminalErrorWhenBridgePipeNeverAcceptsDispatch()
+    public void DaemonTurnDispatch_OnlyNonDeferredTimeoutPublishesTerminalError()
     {
         var daemon = ReadRepoFile("BookOfEternityClient/game_master_daemon.ps1");
 
@@ -5740,7 +5745,13 @@ public sealed class GmTurnHelperContractTests
         Assert.True(waitLoopIndex > timeoutBranchIndex, "Expected bridge-dispatch timeout handling before terminal wait loop.");
 
         var timeoutBranch = daemon[timeoutBranchIndex..waitLoopIndex];
-        Assert.Contains("Add-ObservedTerminalRequestKey -Key $turnRequestKey", timeoutBranch, StringComparison.Ordinal);
+        var deferredIndex = timeoutBranch.IndexOf("return @{ OrdinaryDeferredOperation = $dispatchDiagnostics.FrozenOperation }", StringComparison.Ordinal);
+        var terminalIndex = timeoutBranch.IndexOf("Write-GmCanonicalText -SessionPath $GameSessionPath -Path $errorPath", StringComparison.Ordinal);
+        Assert.True(deferredIndex >= 0 && terminalIndex > deferredIndex,
+            "A proved zero-write busy/not-ready dispatch defers before the genuine terminal-error branch.");
+        Assert.Contains("$delivery.disposition -ceq 'not-written' -and $delivery.reason -cin @('busy','not-ready')", timeoutBranch[..deferredIndex], StringComparison.Ordinal);
+        Assert.DoesNotContain("Add-ObservedTerminalRequestKey", timeoutBranch[..deferredIndex], StringComparison.Ordinal);
+        Assert.Contains("Add-ObservedTerminalRequestKey -Key $turnRequestKey", timeoutBranch[terminalIndex..], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -5762,10 +5773,12 @@ public sealed class GmTurnHelperContractTests
     {
         var daemon = ReadRepoFile("BookOfEternityClient/game_master_daemon.ps1");
         var heartbeatBlock = ExtractFunctionBlock(daemon, "function Update-DaemonHeartbeat");
-        var turnBlock = ExtractFunctionBlock(daemon, "function Process-Turn");
+        var turnBlock = ExtractFunctionBlock(daemon, "function Process-TurnCore {");
 
-        Assert.Contains("Test-Path $DaemonStatusFile", heartbeatBlock, StringComparison.Ordinal);
-        Assert.Contains("Write-DaemonStatus -Status \"running\" -Reason \"status_file_missing\"", heartbeatBlock, StringComparison.Ordinal);
+        Assert.Contains("Test-GmDaemonPath $DaemonStatusFile", heartbeatBlock, StringComparison.Ordinal);
+        Assert.Contains("$reason = if (!$statusExists) { 'status_file_missing' }", heartbeatBlock, StringComparison.Ordinal);
+        Assert.Contains("Write-DaemonStatus -Status 'running' -Reason $reason -IdleGeneration $IdleObservation.generation", heartbeatBlock, StringComparison.Ordinal);
+        Assert.Contains("Write-DaemonStatus -Status 'running' -Reason $reason", heartbeatBlock, StringComparison.Ordinal);
 
         var finallyIndex = turnBlock.IndexOf("finally {", StringComparison.Ordinal);
         var statusIndex = turnBlock.IndexOf("Write-DaemonStatus -Status \"running\" -Reason \"turn_processing_finished\"", StringComparison.Ordinal);

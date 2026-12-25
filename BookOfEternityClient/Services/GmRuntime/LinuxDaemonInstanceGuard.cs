@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BookOfEternityClient.Core;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Win32.SafeHandles;
 
 namespace BookOfEternityClient.Services.GmRuntime;
@@ -101,6 +102,139 @@ public sealed partial class LinuxDaemonInstanceGuard : IDisposable
         identityBytes=bytes;
         Validate();settled=true;
     }
+
+    // Only the optional running status may decline here. The held singleton does
+    // not grant the canonical lock or replace the original Main receipt.
+    public bool TryRefreshRunningStatus(string json, string expectedGeneration) =>
+        TryRefreshRunningStatus(json,expectedGeneration,
+            new FileSystemManager(rootPath,NullLogger<FileSystemManager>.Instance));
+
+    // The same original heartbeat with an explicit same-root manager supports
+    // deterministic observation of the physical constructor boundary in tests.
+    internal bool TryRefreshRunningStatus(string json,string expectedGeneration,FileSystemManager files)
+    {
+        if(files.BasePath!=rootPath || files.GameSessionPath!=SessionPath)
+            throw new IOException("Daemon heartbeat manager does not own the guarded root.");
+        Validate();
+        var status = Parse(json);
+        var identity = ReadActiveIdentity(status, SessionPath);
+        if (settled || identity.ProcessId != Environment.ProcessId || identity.OwnerId != OwnerId ||
+            Text(status, "status") != "running" ||
+            !Guid.TryParseExact(expectedGeneration, "N", out var id) || id.ToString("N") != expectedGeneration)
+            throw new IOException("Exact running daemon and observed generation required.");
+        var bytes = new UTF8Encoding(false, true).GetBytes(json + Environment.NewLine);
+        var result = RefreshRunningStatusAsync(files,expectedGeneration, identity, bytes).GetAwaiter().GetResult();
+        Validate();
+        return result;
+    }
+
+    private async Task<bool> RefreshRunningStatusAsync(FileSystemManager files,string expectedGeneration, ActiveStatusIdentity identity, byte[] bytes)
+    {
+        const string path = FileSystemManager.DaemonStatusRelativePath;
+        await using var main = files.BeginParticipatingMainAdmission();
+        try { await main.AcquireAsync(deferBrowserIntentSharing: true); }
+        catch (Exception e) when (!main.Acquired && !main.OwnsRemote &&
+            (e is TrustedLocalFilePublication.BrowserIntentProbeBusyException or GmSessionRunPersistence.MetadataPublicationBusy or
+                GmSessionRunPersistence.MainRecordOpenBusy or GmMainOperationClient.PreSendStatusBusy ||
+             files.IsPreEffectBrowserPhaseRefusal(e, initialOnly: true, expectedGeneration: expectedGeneration)))
+        {
+            return false;
+        }
+        if (!main.OwnsRemote)
+            throw new IOException("The idle daemon requires an original Main.");
+        if (main.ActiveGeneration != expectedGeneration)
+        {
+            await main.CompleteAsync(MainOperationOutcome.Failed, closingFailed: false);
+            throw new IOException("Daemon heartbeat generation changed.");
+        }
+
+        var outcome = MainOperationOutcome.Failed;
+        try
+        {
+            FileSystemManager.CanonicalWriteLease? lease;
+            try { lease = await files.AcquireIdleDaemonBootstrapLeaseAsync(); }
+            catch (IdleDaemonBootstrapBusyException) { lease = null; }
+            catch (Exception e) when (files.IsPreEffectBrowserPhaseRefusal(e, expectedGeneration: expectedGeneration)) { lease = null; }
+            if (lease != null)
+            {
+                await using (lease)
+                {
+                    Validate();
+                    if (files.ReadExistingSessionGeneration(lease) != expectedGeneration)
+                        throw new IOException("Daemon heartbeat generation changed.");
+                    var publication = await PublishActiveDiagnosticAsync(files, lease, bytes, identity);
+                    if (publication == null)
+                    {
+                        outcome = MainOperationOutcome.Cancelled;
+                    }
+                    else
+                    {
+                        outcome = publication.Disposition switch
+                        {
+                            TrustedLocalPublicationDisposition.Committed => MainOperationOutcome.Committed,
+                            TrustedLocalPublicationDisposition.RolledBack => MainOperationOutcome.RolledBack,
+                            _ => MainOperationOutcome.Uncertain
+                        };
+                        files.RequireCommittedLocalPublication(publication);
+                        if (publication.Failure != null)
+                            throw new IOException("Committed daemon heartbeat requires journal cleanup.", publication.Failure);
+                        var scope = new GmHelperCanonicalScope(files, lease, canWrite: false);
+                        if (!(await scope.ReadAsync(path)).AsSpan().SequenceEqual(bytes))
+                            throw new IOException("Guarded daemon status publication readback is not exact.");
+                        files.VerifyCurrentSessionOperation(lease);
+                        Validate();
+                    }
+                }
+                if (outcome == MainOperationOutcome.Committed) outcome = MainOperationOutcome.Completed;
+            }
+            else outcome = MainOperationOutcome.Cancelled;
+        }
+        catch (Exception failure)
+        {
+            try
+            {
+                await main.CompleteAsync(failure is CoordinatedStatePublicationUncertainException
+                    ? MainOperationOutcome.Uncertain : outcome, closingFailed: false);
+            }
+            catch (Exception close) { failure.Data["MainOperationCloseFailure"] = close; }
+            throw;
+        }
+        var expectedClose = main.DescribeClose(outcome, closingFailed: false);
+        await main.CompleteAsync(outcome, closingFailed: false);
+        if (expectedClose == null || !main.CloseObserved || main.TerminalClose != expectedClose)
+            throw new IOException("Original daemon heartbeat close is unconfirmed.");
+        return outcome == MainOperationOutcome.Completed;
+    }
+
+    private sealed record ActiveStatusIdentity(int ProcessId, string OwnerId);
+
+    private static ActiveStatusIdentity ReadActiveIdentity(JsonObject status, string session)
+    {
+        var pid = Number(status, "pid");
+        var owner = Text(status, "daemonGuardOwnerId");
+        if (pid <= 0 || !Guid.TryParseExact(owner, "N", out var id) || id.ToString("N") != owner ||
+            Number(status, "daemonGuardVersion") != 1 || Text(status, "sessionPath") != session ||
+            Text(status, "status") is not ("running" or "processing") ||
+            status["terminalSettled"] is not JsonValue terminal || !terminal.TryGetValue<bool>(out var ended) || ended)
+            throw new IOException("Exact active daemon diagnostic status required.");
+        return new(pid, owner);
+    }
+
+    internal static Task<TrustedLocalPublicationOutcome?> PublishActiveDiagnosticAsync(
+        FileSystemManager files, FileSystemManager.CanonicalWriteLease lease, byte[] bytes) =>
+        PublishActiveDiagnosticAsync(files, lease, bytes, ReadActiveIdentity(Parse(DecodeStatus(bytes)), files.GameSessionPath));
+
+    private static Task<TrustedLocalPublicationOutcome?> PublishActiveDiagnosticAsync(
+        FileSystemManager files, FileSystemManager.CanonicalWriteLease lease, byte[] bytes, ActiveStatusIdentity expected) =>
+        files.TryPublishActiveDaemonStatusAsync(lease, bytes, before =>
+        {
+            // Same guarded daemon, whether its last successful heartbeat was
+            // idle or processing. Never adopt a different owner or a stop.
+            if (before != null && ReadActiveIdentity(Parse(DecodeStatus(before)), files.GameSessionPath) != expected)
+                throw new IOException("Prior active daemon status no longer belongs to this owner.");
+        });
+
+    private static string DecodeStatus(byte[] bytes) => new UTF8Encoding(false, true).GetString(bytes);
 
     private static bool ExactStopped(JsonObject status,string session,string owner) =>
         Number(status,"daemonGuardVersion")==1 && Text(status,"sessionPath")==session &&

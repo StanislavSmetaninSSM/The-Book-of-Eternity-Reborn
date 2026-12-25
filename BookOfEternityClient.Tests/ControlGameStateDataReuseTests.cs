@@ -221,6 +221,218 @@ public sealed class ControlGameStateDataReuseTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// Measures the actual signed ordinary control phase, including its fresh
+    /// fence, for a history whose contents the verdict never needs to retain.
+    /// </summary>
+    [Fact]
+    public async Task SignedStoryDigestDoesNotAllocateTheHistory()
+    {
+        const string path = "stories/chaos_sea.jsonl";
+        var row = Encoding.UTF8.GetBytes("{\"text\":\"" + new string('я', 8187) + "😀\"}\n");
+        using var small = new Fixture(output);
+        using var large = new Fixture(output);
+        var smallExtent = await PrepareHistoryFixtureAsync(small, path, row, 16);
+        var largeExtent = await PrepareHistoryFixtureAsync(large, path, row, 1024);
+
+        // Warm the actual phase before comparing separate fixture cohorts.
+        await CheckAsync(small);
+        var smallAllocated = await CheckAsync(small);
+        var largeAllocated = await CheckAsync(large);
+        output.WriteLine($"History bytes small/large: {smallExtent}/{largeExtent}; " +
+            $"phase allocated bytes: {smallAllocated}/{largeAllocated}");
+        Assert.True(largeAllocated < largeExtent,
+            $"Large control phase allocated {largeAllocated} for {largeExtent} history bytes.");
+        Assert.True(largeAllocated - smallAllocated < (largeExtent - smallExtent) / 4,
+            $"Large history added {largeAllocated - smallAllocated} managed bytes to the control phase.");
+
+        async Task<long> CheckAsync(Fixture fixture)
+        {
+            var phase = fixture.TimingBegins("GameStateData.Phase");
+            var fence = fixture.TimingBegins("GameStateData.ValidateSources");
+            var opens = fixture.Reads(path);
+            var before = GC.GetTotalAllocatedBytes(precise: true);
+            var issues = await ValidateControlAsync(fixture, GameStateValidationPhase.ClientOwnedControlFiles);
+            var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
+            Assert.Equal(phase + 1, fixture.TimingBegins("GameStateData.Phase"));
+            Assert.Equal(fence + 1, fixture.TimingBegins("GameStateData.ValidateSources"));
+            Assert.Equal(opens + 2, fixture.Reads(path));
+            Assert.DoesNotContain(issues, issue => issue.Code is "client_owned_history_surface_modified" or
+                "client_owned_pending_snapshot_manifest_modified");
+            return allocated;
+        }
+    }
+
+    private static async Task<long> PrepareHistoryFixtureAsync(Fixture fixture, string path, byte[] row, int rows)
+    {
+        await fixture.InitializeGenerationAsync();
+        var file = fixture.RawPath(path);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(
+            System.Security.Cryptography.HashAlgorithmName.SHA256);
+        using (var stream = File.Create(file))
+        {
+            stream.Write(Encoding.UTF8.GetPreamble());
+            for (var index = 0; index < rows; index++)
+            {
+                hash.AppendData(row);
+                stream.Write(row);
+            }
+        }
+        await PrepareControlSnapshotAsync(fixture,
+            new JsonObject { [path] = Convert.ToHexString(hash.GetHashAndReset()) });
+        fixture.Recording = true;
+        return new FileInfo(file).Length;
+    }
+
+    /// <summary>
+    /// Proves bounded history growth both without a phase lease and under
+    /// the distinct original post-materialization pending-snapshot proof.
+    /// </summary>
+    [Fact]
+    public async Task SignedHistoryDigestIsBoundedAcrossOriginalValidationRoutes()
+    {
+        const string path = "stories/chaos_sea.jsonl";
+        var row = Encoding.UTF8.GetBytes("{\"text\":\"" + new string('я', 8187) + "😀\"}\n");
+        var growth = new List<(bool Post, long Small, long Large, long FileDelta)>();
+        foreach (var post in new[] { false, true })
+        {
+            using var small = new Fixture(output, captureOperationTiming: false);
+            using var large = new Fixture(output, captureOperationTiming: false);
+            var smallExtent = await PrepareHistoryFixtureAsync(small, path, row, 16);
+            var largeExtent = await PrepareHistoryFixtureAsync(large, path, row, 1024);
+            if (!post)
+            {
+                small.Files.ControlGameStateDataReuseEnabled = false;
+                large.Files.ControlGameStateDataReuseEnabled = false;
+            }
+            await MeasureAsync(small, post);
+            var a = await MeasureAsync(small, post);
+            var b = await MeasureAsync(large, post);
+            output.WriteLine($"Post-materialized={post}; story bytes={smallExtent}/{largeExtent}; allocations={a}/{b}.");
+            growth.Add((post, a, b, largeExtent - smallExtent));
+        }
+        Assert.All(growth, observed => Assert.True(observed.Large - observed.Small < observed.FileDelta / 2,
+            $"Post-materialized={observed.Post}; history allocations grew by {observed.Large - observed.Small} " +
+            $"for {observed.FileDelta} new file bytes."));
+
+        static async Task<long> MeasureAsync(Fixture fixture, bool post)
+        {
+            var openings = fixture.Reads(path);
+            var control = fixture.Files.CaptureControlGameStateStatistics().ClientOwnedControlFiles;
+            var before = GC.GetTotalAllocatedBytes(precise: true);
+            var issues = await SessionOperationContext.RunParticipatingCurrentSessionAsync(fixture.Files, () =>
+            {
+                var validator = new ValidationService(fixture.Files, NullLogger<ValidationService>.Instance);
+                return post ? validator.ValidatePostMaterializedGameStateAsync() :
+                    validator.ValidateGameStateAsync(GameStateValidationPhase.ClientOwnedControlFiles);
+            });
+            var allocation = GC.GetTotalAllocatedBytes(precise: true) - before;
+            var final = fixture.Files.CaptureControlGameStateStatistics().ClientOwnedControlFiles;
+            Assert.Equal(control.Calls + 1, final.Calls);
+            Assert.Equal(control.FastSourceHits, final.FastSourceHits);
+            Assert.InRange(fixture.Reads(path) - openings, 1, 2);
+            Assert.DoesNotContain(issues, issue => issue.Code is "client_owned_history_surface_modified" or
+                "client_owned_pending_snapshot_manifest_modified");
+            return allocation;
+        }
+    }
+
+    /// <summary>
+    /// The signed checksum describes decoded text, but the existing phase
+    /// fence must still catch a different exact image with identical text.
+    /// </summary>
+    [Fact]
+    public async Task SignedHistorySameTimeByteDriftWithSameDecodedTextIsRefused()
+    {
+        const string path = "stories/chaos_sea.jsonl";
+        using var fixture = new Fixture(output);
+        await fixture.InitializeGenerationAsync();
+        fixture.WriteRaw(path, "");
+        var file = fixture.RawPath(path);
+        byte[] original = [0xA0, 0x0A];
+        byte[] rewritten = [0xA1, 0x0A];
+        Assert.Equal(Encoding.UTF8.GetString(original), Encoding.UTF8.GetString(rewritten));
+        await File.WriteAllBytesAsync(file, original);
+        await PrepareControlSnapshotAsync(fixture, new JsonObject
+        {
+            [path] = PendingTurnSnapshotAuthority.ComputeSha256(Encoding.UTF8.GetString(original))
+        });
+        var timestamp = File.GetLastWriteTimeUtc(file);
+        var changed = false;
+        fixture.OnTiming = (name, boundary) =>
+        {
+            if (changed || name != "GameStateData.ValidateSources" || boundary != "begin") return;
+            File.WriteAllBytes(file, rewritten);
+            File.SetLastWriteTimeUtc(file, timestamp);
+            changed = true;
+        };
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            ValidateControlAsync(fixture, GameStateValidationPhase.ClientOwnedControlFiles));
+        Assert.True(changed);
+        Assert.Equal("Operation source changed: " + path, error.Message);
+        Assert.Equal(timestamp, File.GetLastWriteTimeUtc(file));
+    }
+
+    /// <summary>Retains the original public follow-up after a missing initial history is published.</summary>
+    [Fact]
+    public async Task OriginalHistoryDigestFollowsMissingInitialObservation()
+    {
+        const string path = "stories/chaos_sea.jsonl";
+        const string text = "{\"text\":\"сохранено 🦉\"}\n";
+        Fixture? current = null;
+        var attempts = 0;
+        using var fixture = new Fixture(output, afterCanonicalReadAttempt: observed =>
+        {
+            if (observed != path) return Task.CompletedTask;
+            Assert.Equal(1, ++attempts);
+            Assert.False(File.Exists(current!.RawPath(path)));
+            current.WriteRaw(path, text);
+            return Task.CompletedTask;
+        });
+        current = fixture;
+        await fixture.InitializeGenerationAsync();
+        await PrepareControlSnapshotAsync(fixture, new JsonObject
+        {
+            [path] = PendingTurnSnapshotAuthority.ComputeSha256(text)
+        });
+        fixture.Recording = true;
+        var issues = await ValidateControlAsync(fixture, GameStateValidationPhase.ClientOwnedControlFiles);
+        Assert.Equal(0, fixture.TimingBegins("GameStateData.Phase"));
+        Assert.Equal(1, attempts);
+        Assert.Equal(1, fixture.Reads(path));
+        Assert.DoesNotContain(issues, issue => issue.Code is "client_owned_history_surface_modified" or
+            "client_owned_pending_snapshot_manifest_modified");
+    }
+
+    /// <summary>Distinguishes absence from a present empty history under the actual signed phase.</summary>
+    [Fact]
+    public async Task SignedEmptyHistoryHasDigestButMissingHistoryDoesNot()
+    {
+        const string path = "stories/chaos_sea.jsonl";
+        using var fixture = new Fixture(output);
+        await fixture.InitializeGenerationAsync();
+        fixture.WriteRaw(path, "");
+        await PrepareControlSnapshotAsync(fixture, new JsonObject
+        {
+            [path] = PendingTurnSnapshotAuthority.ComputeSha256("")
+        });
+        var phase = GameStateValidationPhase.ClientOwnedControlFiles;
+        Assert.DoesNotContain(await ValidateControlAsync(fixture, phase), IsHistoryIssue);
+
+        fixture.WriteRaw(path, "я");
+        var drift = Assert.Single(await ValidateControlAsync(fixture, phase), IsHistoryIssue);
+        Assert.Equal(PendingTurnSnapshotAuthority.ComputeSha256("я"), drift.Actual);
+
+        File.Delete(fixture.RawPath(path));
+        var missing = Assert.Single(await ValidateControlAsync(fixture, phase), IsHistoryIssue);
+        Assert.Equal("", missing.Actual);
+        Assert.Equal(3, fixture.TimingBegins("GameStateData.Phase"));
+
+        static bool IsHistoryIssue(ValidationIssue issue) =>
+            issue.Code == "client_owned_history_surface_modified" && issue.FilePath == path;
+    }
+
+    /// <summary>
     /// Executes the ordinary participating phase without constructing a game or granting a verdict.
     /// </summary>
     /// <param name="fixture">
@@ -245,7 +457,8 @@ public sealed class ControlGameStateDataReuseTests(ITestOutputHelper output)
     /// <returns>
     /// Completion after constructing the real authority envelope and admitting the finalized fixture cohort.
     /// </returns>
-    private static async Task PrepareControlSnapshotAsync(Fixture fixture)
+    /// <param name="historyHashes">Original signed decoded-history digests, when needed.</param>
+    private static async Task PrepareControlSnapshotAsync(Fixture fixture, JsonObject? historyHashes = null)
     {
         var files = new JsonObject();
         var hashes = new JsonObject();
@@ -281,7 +494,7 @@ public sealed class ControlGameStateDataReuseTests(ITestOutputHelper output)
             ["sessionId"] = "session", ["requestId"] = "request", ["turnNumber"] = 42,
             ["requestTimestamp"] = "time", ["playerAction"] = "action",
             ["files"] = files, ["snapshotFileHashes"] = hashes,
-            ["clientOwnedValidationHashes"] = new JsonObject(), ["rollbackBackups"] = backups,
+            ["clientOwnedValidationHashes"] = historyHashes ?? new JsonObject(), ["rollbackBackups"] = backups,
             ["rollbackBaselineFiles"] = baseline, ["sourceLabel"] = "control source fixture", ["manifestPayloadHash"] = ""
         };
         manifest["manifestPayloadHash"] = PendingTurnSnapshotTestAuthority.ComputeManifestPayloadHash(manifest);

@@ -50,7 +50,9 @@ internal static partial class OwnedTerminalScenarioDriver
             var failure=mode=="production-main-relay-consumer-error";
             await File.WriteAllTextAsync(packet,JsonSerializer.Serialize(new{Completion=failure?"repair":"turn",Writes=new[]{new{Path="output/response.json",ExpectedSHA256="missing",Data=new{message="controlled reusable packet Ж🙂"}}},FilesModified=new[]{"output/response.json"}}));
             await Worker("answer",request!,packet,"--adapter","inert-no-provider");
-            var execution=Path.Combine(request!,"execution.json");for(var i=0;i<600 && !File.Exists(execution);i++)await Task.Delay(10);
+            var execution=Path.Combine(request!,"execution.json");
+            var executionBudget=Stopwatch.StartNew();
+            while(!File.Exists(execution)&&executionBudget.Elapsed<TimeSpan.FromSeconds(25))await Task.Delay(50);
             using(var observed=JsonDocument.Parse(await File.ReadAllBytesAsync(execution))){
                 Require(observed.RootElement.GetProperty("Executed").GetBoolean(),"Real fixed consumer not invoked.");
                 Require((observed.RootElement.GetProperty("ExitCode").GetInt32()==0)==!failure,"Real consumer outcome mismatched.");result["Execution"]=observed.RootElement.Clone();

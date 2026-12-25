@@ -87,6 +87,58 @@ public sealed partial class MortalWoundTreatmentResolverTests
     }
 
     [Fact]
+    public async Task ColdClaimRecovery_OccupiedPendingSourceWaitsForOriginalValidation()
+    {
+        if(!OperatingSystem.IsLinux()&&!OperatingSystem.IsWindows())return;
+        var scenario=CreateScenario(
+            "procedure_player_natural_one_reserves_oldest_fate_shield","procedure");
+        scenario.AcceptedState["acceptedDice"]=new JsonArray(1,1,17);
+        scenario.AcceptedState["sterileThreadCount"]=1;
+        using var fixture=AcceptedStateFixture.Create(scenario);
+        fixture.ReplacePlayerProcedureSkillScopedRollEffectsAndFate(
+            "cold_occupied_source",new ProcedureSkillScopedRollEffectSeed("advantage","all",null));
+        var flow=ResolveCurrentTreatment(fixture,"procedure",
+            scenario.OperationKey+"_cold_occupied_source",scenario.RouteId);
+        var command=ComposeTreatmentCommand(flow,"A detached mismatched source must be rejected after actual contention.");
+        var pending=ComposeTreatmentRepairPendingRoot(command,CreateTreatmentRepairPackets(command.Binding,scenario.Before));
+        var request=FindSerializedTreatmentRequest(pending);
+        MutateJointRollSourceAndResult(request);
+        UpdateSubmittedRequestFingerprint(pending,request);
+        using var coldFixture=CreateColdRootCopy(fixture);
+        var accepted=Assert.IsType<MortalWoundTreatmentAcceptedStateAuthority>(coldFixture.GetAcceptedState());
+        ResetProcedureClaimRecoveryOnly(coldFixture);
+        var full=coldFixture.FileSystem.ResolvePath(WoundAcceptedTurnSnapshotContract.PendingResolutionPath);
+        File.WriteAllText(full,pending.ToJsonString());
+        var original=File.ReadAllBytes(full);
+        var history=coldFixture.ReadCurrentHistory();
+        using var holder=new FileStream(full,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+        var sharing=Assert.ThrowsAny<IOException>(()=>{
+            using var other=new FileStream(full,FileMode.Open,FileAccess.Read,FileShare.Read);
+        });
+        Assert.True(BookOfEternityClient.Core.FileSystemManager.IsSupportedConstructorSharingFailure(sharing));
+        var stopwatch=System.Diagnostics.Stopwatch.StartNew();
+        var releaser=Task.Run(async ()=>{
+            await Task.Delay(TimeSpan.FromSeconds(3.6));
+            try{
+                holder.Position=0;var same=new byte[original.Length];holder.ReadExactly(same);
+                Assert.Equal(original,same);Assert.Equal(-1,holder.ReadByte());
+            }
+            finally{holder.Dispose();}
+        });
+        // Keep the actual original accepted-state invocation on its owning
+        // execution flow. An independent holder releases without registry access.
+        var recovery=accepted.RestorePersistedTreatmentRequests(history);
+        var elapsed=stopwatch.Elapsed;
+        await releaser;
+        Assert.True(elapsed>=TimeSpan.FromSeconds(3.5),"Original wound recovery returned before the actual held source became available.");
+        Assert.False(recovery.IsValid);
+        var mismatch=Assert.Single(recovery.Issues,issue=>issue.Code=="mortal_wound_treatment_procedure_claim_recovery_fresh_mismatch");
+        Assert.Equal("procedure_authority",mismatch.Actual);
+        Assert.Empty(recovery.Requests);Assert.Empty(recovery.HeldRequests);Assert.Empty(recovery.FinalizedRequests);
+        Assert.Equal(original,File.ReadAllBytes(full));
+    }
+
+    [Fact]
     public void ColdClaimRecovery_FinalizedTombstoneCannotReenterHeldCapacity()
     {
         var scenario = CreateScenario(

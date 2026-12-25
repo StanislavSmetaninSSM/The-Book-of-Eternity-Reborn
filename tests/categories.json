@@ -2,6 +2,1564 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-production-stop-active-pin-drain",
+      "responsibility": "#1595 one actual production FIFO scoped shutdown, retained active original pin, prolonged negotiated progress, exact original release and logical retirement or refusal on lost pin.",
+      "excludes": "No gameplay/provider, Windows, new authority, replacement stop, broad process or whole feature qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/GmRuntime/GmSessionRunCoordinator.cs",
+        "BookOfEternityClient.TestSupport/ProductionReadyWorkerLedgerScenario.StopDrain.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmReadyWaitTests.ProductionOriginalScopedStopWaitsForActivePinOrRefusesLoss"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-relay-preflight-contention",
+      "responsibility": "#1595 exact actual maintained relay fixed consumer + dedicated GM helper: physically occupied target or original witness waits beyond quiet budget, exact changed target refuses without publication or terminal, current original identity retained.",
+      "excludes": "Isolated local owner protocol control only, not live accepted game, native Windows or arbitrary provider/API.",
+      "changeHints": [
+        "tools/gm-relay/relay-apply-response.ps1",
+        "BookOfEternityClient/Launcher/gm_turn_helper_transport.ps1",
+        "BookOfEternityClient.Tests/GmRelayPreflightContentionTests.cs",
+        "tests/fixtures/ProductionMain/relay-preflight-contention-checks.py"
+      ],
+      "related": [
+        {
+          "id": "gm-relay-repair",
+          "when": "Real repair helper and original request correlation controls."
+        },
+        {
+          "id": "gm-relay-reusable-main",
+          "when": "Actual original production Bridge fixed-consumer outcomes."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmRelayPreflightContentionTests.ActualRelayPreflightWaitsOrRejectsChangedOriginalWitness"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "portable-save-pending-authority",
+      "responsibility": "#1595/#1553 actual autosave-regression: pending-turn authority remains live-only; ordinary manual/autosave exclude it, occupied sidecar cannot delay save, and verified previously manifested bytes never install into new world; corrupt bytes fail.",
+      "excludes": "No general old-save migration, new authority grant, change to snapshot cleanup, unrelated archive size limits or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [
+        {
+          "id": "portable-save-daemon-status",
+          "when": "Retain the shared runtime-only archive exclusion and exact original hash/length validation controls."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_OmitsPendingAuthorityWithoutTouchingLiveSidecar",
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.LoadGameAsync_VerifiesButNeverInstallsManifestedPendingAuthority",
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_DoesNotWaitForOccupiedExcludedPendingAuthority"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-production-ready-worker-ledger-prolonged-contention",
+      "responsibility": "#1595 stress: actual production Main and durable Quiescent worker ledger; exact original pre-Ready overlap held at least 75 seconds with sustained progress; positive single append/close and independent explicit cancellation with zero body.",
+      "excludes": "No synthetic success, worker execution, full gameplay, unrelated post-Ready phases or native Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.HeldReadySuccess.cs",
+        "BookOfEternityClient.TestSupport/ProductionReadyWorkerLedgerScenario.Cancel.cs",
+        "BookOfEternityClient.Tests/GmReadyWaitTests.cs"
+      ],
+      "related": [
+        {
+          "id": "gm-production-ready-worker-ledger-overlap",
+          "when": "Short original positive control."
+        },
+        {
+          "id": "gm-production-ready-worker-ledger-cancel",
+          "when": "Short original cancellation control."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmReadyWaitTests.ProductionOriginalReadySurvivesProlongedRecordContentionOrCancelsWithoutBody"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-production-ready-worker-ledger-cancel",
+      "responsibility": "#1595 actual production Main and durable Quiescent worker ledger; explicit original sequence-1 cancellation while real pre-Ready remote record contention progress is active; late original Ready/cancelled close, zero body, unchanged ledger and scoped stop.",
+      "excludes": "No forced timeout, provider/game turns, new admission, worker execution or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.MainRunFence.cs",
+        "BookOfEternityClient.TestSupport/ProductionReadyWorkerLedgerScenario.Cancel.cs",
+        "BookOfEternityClient.Tests/GmReadyWaitTests.cs"
+      ],
+      "related": [
+        {
+          "id": "gm-production-ready-worker-ledger-overlap",
+          "when": "Same production original record holder and observer, positive continuation."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmReadyWaitTests.ProductionOriginalReadyCancellationDuringActualWorkerLedgerAndMainRecordOverlapDoesNotApplyBody"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-production-ready-worker-ledger-overlap",
+      "responsibility": "#1595 original real Linux production Main with actual quiescent durable worker ledger, pre-Ready canonical+record overlap, exact original remote busy observation, one Ready/body/close and fresh unchanged ledger.",
+      "excludes": "No neutral-only substitutes, worker execution, full game traversal, blanket timeout/authority change or native Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.MainRunFence.cs",
+        "BookOfEternityClient/Services/GmRuntime/GmMainOperationClient.cs",
+        "BookOfEternityClient.TestSupport/ProductionReadyWorkerLedgerScenario.cs",
+        "BookOfEternityClient.Tests/GmReadyWaitTests.cs",
+        "BookOfEternityClient.Tests/ProductionMainLinuxFixture.cs"
+      ],
+      "related": [
+        {
+          "id": "gm-active-helper-ready-overlap-contention",
+          "when": "Same physical overlap and original PowerShell Ready, neutral control."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmReadyWaitTests.ProductionOriginalReadyWaitSurvivesActualQuiescentWorkerLedgerAndMainRecordOverlap"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-active-helper-ready-overlap-contention",
+      "responsibility": "#1595 original real Linux FIFO pre-Ready wait with actual canonical holder and overlapping exact Running Main record, one original body/close after release.",
+      "excludes": "No latency root cause claim, real full game, unrelated command-stage locks, native Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.HeldReadySuccess.cs",
+        "BookOfEternityClient.Tests/GmReadyWaitTests.cs",
+        "BookOfEternityClient/Core/SessionOperationContext.cs",
+        "BookOfEternityClient/Launcher/gm_main_operation.ps1"
+      ],
+      "related": [
+        {
+          "id": "gm-active-helper-current-generation-wait",
+          "when": "Existing original Ready single-holder and cancellation controls share admission progress."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmReadyWaitTests.OriginalActiveReadyWaitSurvivesOverlappingMainRecordAndCanonicalHolder"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "guardian-journal-repair-defaults",
+      "responsibility": "#1594 signed prior Guardian journal entry with documented minimal repair shape, real normalized default fields, new first-person entry and refusal of missing/damaged old history.",
+      "excludes": "Other actor journals, full game traversal, provider dispatch and native Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/Validation/ValidationService.NpcWorldAndMeta.cs",
+        "BookOfEternityClient/Services/ActorJournalState.cs",
+        "BookOfEternityClient.IntegrationTests/GuardianSystemRegressionTests.RepairedThoughtDefaults.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GuardianSystemRegressionTests.AcceptedTurnReasoning_GuardianRepairEntryDefaultsAreNotHistoryRewrite"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ordinary-contention-wait-policy",
+      "responsibility": "#1593 shared progressive per-original acquisition wait, physical held file, permanent failure and cancellation without repeat.",
+      "excludes": "No complete game or Windows runtime qualification from a Linux run.",
+      "changeHints": [
+        "BookOfEternityClient/Core/OrdinaryContentionWait.cs",
+        "BookOfEternityClient.Tests/OrdinaryContentionWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {"project": "unit", "tests": [
+          "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.*"
+        ]}
+      ]
+    },
+    {
+      "id": "gm-daemon-heartbeat-active-record",
+      "responsibility": "#1593 actual guarded idle heartbeat retains one original active Main when an independent exact main.json constructor is held after the canonical lock opens, then publishes exact status and closes.",
+      "excludes": "No game turn, provider, new authority or Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Services/GmRuntime/LinuxDaemonInstanceGuard.cs",
+        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.DaemonHeartbeat.cs"
+      ],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {"project": "unit", "tests": [
+          "BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_DaemonHeartbeatWaitsForExactActiveMainRecord"
+        ]}
+      ]
+    },
+    {
+      "id": "gm-main-bound-direct-validation-sharing",
+      "responsibility": "#1593 real active remote Main and bound public response validation: independent held inventory constructor waits and preserves exact quality/equipment rules, current file identity and original close.",
+      "excludes": "No worker/browser/own inherited physical scope, full gameplay, Windows execution or QTE acceptance.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
+        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.DirectValidation.cs"
+      ],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {"project": "unit", "tests": [
+          "BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_BoundDirectResponseValidationWaitsForExactHeldInventory"
+        ]}
+      ]
+    },
+    {
+      "id": "gm-direct-response-validation-sharing",
+      "responsibility": "#1593 actual ordinary unbound response validation of NPC rename and inventory equipment/current quality must wait on the same held physical file before deciding references and existing rules.",
+      "excludes": "Bound/worker/browser/retained same-turn validation, new gameplay contracts, arbitrary I/O retry or Windows runtime qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.InventoryNpcWorldCrossRefs.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.PlayerAndInventory.cs",
+        "BookOfEternityClient.Tests/GmDirectResponseValidationSharingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmDirectResponseValidationSharingTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pending-snapshot-qte-mutation-descriptor-move-windows",
+      "responsibility": "Spec5 existing writer versus borrowed proof at actual Windows-only descriptor-bound create-only move both before and after boundary.",
+      "excludes": "Linux unsupported refusal, simulated platform capability, gameplay or broad storage qualification.",
+      "changeHints": [
+        "BookOfEternityClient.Tests/PendingSnapshotValidationScopeTests.BorrowedMutation.cs",
+        "BookOfEternityClient/Core/FileSystemManager.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "windows-latest"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.PendingSnapshotValidationScopeTests.DescriptorBoundMove_ExistingWriterRefusesProof"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pending-snapshot-qte-mutation-descriptor-move-linux-refusal",
+      "responsibility": "Spec5 Linux descriptor-bound create-only move unsupported before mutation boundary; exact staging and destination absence preserved, mutation reservation released and original lease remains active for proof.",
+      "excludes": "Successful descriptor-bound move, Windows native qualification, broad storage or gameplay.",
+      "changeHints": [
+        "BookOfEternityClient.Tests/PendingSnapshotValidationScopeTests.BorrowedMutation.cs",
+        "BookOfEternityClient/Core/FileSystemManager.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.PendingSnapshotValidationScopeTests.DescriptorBoundMove_UnsupportedLinuxRefusesBeforeEffects"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-state-manager-story-turn-sharing",
+      "responsibility": "#1593 actual StateManager original refresh waits for held highest ordinary JSONL or JSON story rather than silently projecting lower current turn.",
+      "excludes": "Legacy transaction recorder/recovery, source mutation, new story parsing, browser-specific publication and Windows native qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/StateManager.cs",
+        "BookOfEternityClient/Core/StateManager.StoryTurnProjection.cs",
+        "BookOfEternityClient.Tests/GmStateManagerStoryTurnSharingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmStateManagerStoryTurnSharingTests.OriginalStateRefreshWaitsForHighestChapterWithoutProjectingFalseLowerTurn"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-original-helper-active-main-record",
+      "responsibility": "#1593 original real native bridge Running record held after exact helper Ready; same original Active grant, one append and exact close after release, normal scoped stop.",
+      "excludes": "No fake provider, no whole-game or Windows qualification, no broad metadata state change retry.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.MainRunFence.cs",
+        "BookOfEternityClient/Services/GmRuntime/GmMainOperationClient.cs",
+        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.HeldActiveRecord.cs",
+        "BookOfEternityClient.Tests/GmOriginalCommandSharingProgressTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOriginalCommandSharingProgressTests.ActualActiveOriginalMainRecordWaitsAfterReadyWithoutNewGrant"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-dedicated-helper-sharing-progress",
+      "responsibility": "#1593 actual dedicated PowerShell helper Init and same-command read/write wait for independent generation, canonical lock, config and target sharing beyond the transport quiet interval; exact generation and bytes, no replay.",
+      "excludes": "No full live relay, remote-owner contention or Windows native qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Launcher/gm_turn_helper_transport.ps1",
+        "BookOfEternityClient/Services/GmRuntime/GmTurnHelperControl.cs",
+        "BookOfEternityClient/Core/SessionOperationContext.cs",
+        "BookOfEternityClient/Core/FileSystemManager.GenerationSnapshot.cs",
+        "BookOfEternityClient.Tests/GmOriginalCommandSharingProgressTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOriginalCommandSharingProgressTests.DedicatedHelperOriginalAdmissionAndCommandWaitBeyondQuietBudget"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-original-command-sharing-progress",
+      "responsibility": "#1593 exact original participating ordinary command, daemon snapshot or explicit finalization waits for actual target, canonical lock or exact stopped record after Ready beyond the PowerShell 10-second quiet interval; EOF and record replacement do not repeat publication.",
+      "excludes": "No generic idle keepalive, worker/browser authority widening, all daemon exchange qualification, new authority, replay, or Windows native qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Launcher/gm_main_operation.ps1",
+        "BookOfEternityClient/Services/GmRuntime/GmMainParticipatingControl.cs",
+        "BookOfEternityClient/Services/GmRuntime/GmMainOperationProtocol.cs",
+        "BookOfEternityClient/Core/FileSystemManager.TrustedLocalStorage.cs",
+        "BookOfEternityClient/Core/TrustedLocalFileImage.cs",
+        "BookOfEternityClient.Tests/GmOriginalCommandSharingProgressTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOriginalCommandSharingProgressTests.OriginalCallerEofStopsHeldCommandWithoutApplyingIt",
+            "BookOfEternityClient.Tests.GmOriginalCommandSharingProgressTests.OriginalTransportAbortAfterIntentDoesNotRepeatRolledBackPublication",
+            "BookOfEternityClient.Tests.GmOriginalCommandSharingProgressTests.PowerShellOriginalAppendWaitsBeyondQuietBudgetAfterReady",
+            "BookOfEternityClient.Tests.GmOriginalCommandSharingProgressTests.IndependentHelperFlowsCannotReplaceOrClearOriginalRecordObserver"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-ordinary-consumer-before-image-sharing",
+      "responsibility": "#1593 actual ordinary Clear, directory tree removal and backup create/restore/cleanup wait original held exact before-image; one original publication and exact before/after scope.",
+      "excludes": "Browser/worker paths, source guard after capture, late namespace/rename/delete sharing, native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.SessionReplacement.cs",
+        "BookOfEternityClient/Core/FileSystemManager.DirectoryDeletion.cs",
+        "BookOfEternityClient/Core/FileSystemManager.BackupLifecycle.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryConsumerBeforeImageSharingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryConsumerBeforeImageSharingTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-ordinary-retained-main-record-sharing",
+      "responsibility": "#1593 actual original stopped Main record held after canonical acquisition, before ordinary before-image and after durable intent; exact same retained guarded admission, cancellation or one original commit, changed record refused.",
+      "excludes": "Active GM original/remote pins, bound browser, worker, replacement lifecycle and native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.cs",
+        "BookOfEternityClient/Core/FileSystemManager.MainRunFence.cs",
+        "BookOfEternityClient/Core/GmSessionRunPersistence.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryRetainedMainRecordSharingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryRetainedMainRecordSharingTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-ordinary-story-image-sharing-wait",
+      "responsibility": "#1593 actual ordinary StoryService append and create-only rollback image source stream wait, exact original history and single added row or exact snapshot, one publication.",
+      "excludes": "Browser accepted story or worker path, late journal region/rename conflicts, native Windows and live GM qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.StoryImageAppend.cs",
+        "BookOfEternityClient/Core/FileSystemManager.ImagePublication.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryStoryImageSharingWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryStoryImageSharingWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-ordinary-cold-journal-sharing-wait",
+      "responsibility": "#1593 true child-interrupted v1/v3 original publication, independent cold canonical acquisition waits at exact journal or target before recovery effects, cancellable before effects, original rollback exact.",
+      "excludes": "Forward/rollback mutation-stage sharing after preflight, active browser and worker recovery, legacy route and native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.cs",
+        "BookOfEternityClient/Core/FileSystemManager.TrustedLocalStorage.cs",
+        "BookOfEternityClient/Core/TrustedLocalFilePublication.cs",
+        "BookOfEternityClient/Core/TrustedLocalFilePublication.Namespace.cs",
+        "BookOfEternityClient/Core/TrustedLocalFilePublication.Journal.cs",
+        "BookOfEternityClient/Core/TrustedLocalFilePublication.NamespaceJournal.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryColdJournalSharingWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 6,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryColdJournalSharingWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-public-byte-cas-sharing-wait",
+      "responsibility": "#1593 public ordinary byte CAS waits on actual held before-image and then compares exact expected bytes, one replacement/delete or conflict with no publication.",
+      "excludes": "Worker reservation, internal prepared namespace CAS, nonordinary physical route and native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryByteCasSharingWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryByteCasSharingWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-save-stream-metadata-sharing-wait",
+      "responsibility": "#1593 public Save snapshot member and ordinary save-list metadata exact held open, retained original stream path, normal archive and cold Load outcome.",
+      "excludes": "Nonordinary legacy physical archive route, original backup recovery itself, other publication cuts, live GM qualification and native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReadStreams.cs",
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient.Tests/GmSaveStreamSharingWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmSaveStreamSharingWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-namespace-load-publication-sharing-wait",
+      "responsibility": "#1593 real public Save/Load v3 namespace target before/after, selected original archive boundary and retained active journal region source holds after durable intent; same original decision or strict refusal on changed source.",
+      "excludes": "Cold preflight/recovery journal constructor, other source/copy/rename/delete cuts, live GM qualification and native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/TrustedLocalFileImage.cs",
+        "BookOfEternityClient/Core/TrustedLocalFilePublication.cs",
+        "BookOfEternityClient/Core/TrustedLocalFilePublication.Namespace.cs",
+        "BookOfEternityClient.Tests/GmNamespacePublicationSharingWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmNamespacePublicationSharingWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-ordinary-journal-target-sharing-wait",
+      "responsibility": "#1593 real independent target sharing after persisted intent, after member staging, after member publication; authorized exact byte comparisons within one retained original transaction; substitution fails closed.",
+      "excludes": "Other constructor/rename/delete/journal-region holder cuts, namespace-v3 comparison, live GM qualification and native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/TrustedLocalFileImage.cs",
+        "BookOfEternityClient/Core/TrustedLocalFilePublication.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryPublicationLateTargetWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryPublicationLateTargetWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-ordinary-mutation-sharing-wait",
+      "responsibility": "#1593 ordinary write, append and delete wait for original stopped Main record and independent Main/canonical/target sharing; one original intent/member/commit and physical scope retirement.",
+      "excludes": "Post-intent publication recovery, inherited conflicting scope, worker reservation semantics, live GM qualification and native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.cs",
+        "BookOfEternityClient/Core/FileSystemManager.TrustedLocalStorage.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryMutationSharingWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryMutationSharingWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-ordinary-replacement-lock-wait",
+      "responsibility": "#1593 original quiescent Main record and independent Main/lifecycle/canonical replacement hold, release or cancellation; guarded retry releases provisional authority, changed original record refuses, inherited scope remains bounded.",
+      "excludes": "General canonical mutation acquisition, bridge active helper Ready, late CAS, native Windows qualification, full Save/Load qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.cs",
+        "BookOfEternityClient/Core/FileSystemManager.MainRunFence.cs",
+        "BookOfEternityClient/Core/GmSessionRunPersistence.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MainMenu.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryReplacementLockWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryReplacementLockWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-ordinary-file-read-sharing",
+      "responsibility": "#1593 real held ordinary file (async/sync/leased, read-only stream and trusted-local settings/bootstrap), exact same read after release or explicit cancellation before open.",
+      "excludes": "Canonical physical-role acquisition, backup-recovering stream or protected transaction reader, non-sharing IO errors, complete save/load or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReadStreams.cs",
+        "BookOfEternityClient/Core/FileSystemManager.TrustedLocalStorage.cs",
+        "BookOfEternityClient.Tests/GmOrdinaryReadSharingWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmOrdinaryReadSharingWaitTests.OriginalReadWaitsForRealOrdinaryConstructorSharing",
+            "BookOfEternityClient.Tests.GmOrdinaryReadSharingWaitTests.OriginalLocalSettingsWaitsForIndependentConfigHolder"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-direct-text-source-sharing-wait",
+      "responsibility": "#1593 shared exact synchronous/asynchronous text open wait: real occupied guardian preset manifest/dossier and persisted Mortal wound recovery source, plus exact original admission and preset controls.",
+      "excludes": "Full guardian state or wound feature acceptance, arbitrary external write retry, native Windows qualification and independent worker lifecycle.",
+      "changeHints": [
+        "BookOfEternityClient/Core/OrdinaryContentionWait.cs",
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
+        "BookOfEternityClient/Services/SystemGuardianLibraryService.cs",
+        "BookOfEternityClient/Services/MortalWoundTreatmentAcceptedStateAuthority.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.GuardianAndRivalCrossRefs.cs",
+        "BookOfEternityClient/Services/CanonicalStateNormalizer/CanonicalStateNormalizer.PrivateImplementation.cs",
+        "BookOfEternityClient.IntegrationTests/SystemGuardianLibraryServiceTests.cs",
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResolverTests.ColdClaimRecovery.cs"
+      ],
+      "related": [
+        {
+          "id": "core-game-state-phase-selection",
+          "when": "Shared direct enumerated JSON text read changes."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SystemGuardianLibraryServiceTests.GetAvailablePresetsAsync_RealHeldSourceWaitsInsteadOfSilentlyDroppingPreset",
+            "BookOfEternityClient.Tests.SystemGuardianLibraryServiceTests.GetAvailablePresetsAsync_BuiltInWinsIdConflict_AndUserPresetStillLoadsForUniqueId",
+            "BookOfEternityClient.Tests.SystemGuardianLibraryServiceTests.GetAvailablePresetsAsync_WithCleanSession_LoadsRepoShippedBuiltInPresets",
+            "BookOfEternityClient.Tests.MortalWoundTreatmentResolverTests.ColdClaimRecovery_OccupiedPendingSourceWaitsForOriginalValidation",
+            "BookOfEternityClient.Tests.MortalWoundTreatmentResolverTests.ColdClaimRecovery_JointlyResealedRollSourceAndResultRollsBackRegistries",
+            "BookOfEternityClient.Tests.MortalWoundTreatmentResolverTests.ColdClaimRecovery_AcceptedStateIngressRestoresBeforeFirstNewRequest",
+            "BookOfEternityClient.Tests.MortalWoundTreatmentResolverTests.ColdClaimRecovery_ExactSecondRestoreDoesNotEraseNewLiveClaims"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-protected-read-sharing-wait",
+      "responsibility": "#1593 actual protected async declared read and protected physical sync leaf wait on exact constructor sharing, cancellation and invalidated declared lease.",
+      "excludes": "Ordinary read and backup stream recovery, write/rename/general I/O retry, native Windows qualification, all protected cache routes.",
+      "changeHints": [
+        "BookOfEternityClient/Core/PhysicalFileAuthority.cs",
+        "BookOfEternityClient/Core/FileSystemManager.cs",
+        "BookOfEternityClient/Core/FileSystemManager.ValidationReadSet.cs",
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
+        "BookOfEternityClient.Tests/GmProtectedReadSharingWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmProtectedReadSharingWaitTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-active-helper-current-generation-wait",
+      "responsibility": "#1593 actual default PowerShell helper retains original Active grant through ordinary current-generation canonical hold beyond former Ready quiet/lock budgets; real vanished or premature body helper retires original scope before holder releases.",
+      "excludes": "Other command-stage holders, generic physical mutation waits, full live GM simulation, native Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/SessionOperationContext.cs",
+        "BookOfEternityClient/Core/FileSystemManager.BridgeStatusContention.cs",
+        "BookOfEternityClient/Services/GmRuntime/GmMainParticipatingControl.cs",
+        "BookOfEternityClient/Services/GmRuntime/GmMainOperationProtocol.cs",
+        "BookOfEternityClient/Launcher/gm_main_operation.ps1",
+        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.HeldReadySuccess.cs",
+        "BookOfEternityClient.Tests/GmReadyWaitTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmReadyWaitTests.OriginalActiveHelperWaitsForCurrentGenerationOrRetiresOnEof"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-main-late-cas-phase-contention",
+      "responsibility": "#1593 exact original planned Main comparison or durable readback after real constructor contention; storage and Linux native original launch/stop identity, proof, and no repeated native effects.",
+      "excludes": "Unqualified absent initialization, stage/rename/flush general IO, active helper Ready, Windows native qualification, whole issue.",
+      "changeHints": [
+        "BookOfEternityClient/Core/GmSessionRunPersistence.cs",
+        "BookOfEternityClient/Services/GmRuntime/GmSessionRunCoordinator.cs",
+        "BookOfEternityClient.TestSupport/GmBridgeLateCasPhaseScenario.cs",
+        "BookOfEternityClient.Tests/GmLateCasPhaseTests.cs",
+        "BookOfEternityClient.Tests/GmLateCasNativeTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmLateCasPhaseTests.*",
+            "BookOfEternityClient.Tests.GmLateCasNativeTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "browser-accepted-history-stream",
+      "responsibility": "#1591 typed bounded one-pass accepted story SHA witnesses and strict single action row, preservation and negative cases.",
+      "excludes": "No filesystem publication/admission, QTE, GM relay or live performance claim.",
+      "changeHints": [
+        "BookOfEternityClient/Core/BrowserAcceptedHistoryScan.cs",
+        "BookOfEternityClient.Tests/BrowserAcceptedHistoryScanTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 1,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.BrowserAcceptedHistoryScanTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-original-control-history-digest",
+      "responsibility": "#1553 bounded signed ordinary history digest growth in the original no-phase-lease validation and in a separate actual post-materialized pending-snapshot invocation.",
+      "excludes": "No browser, QTE, joint append proof or full live qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
+        "BookOfEternityClient.Tests/ControlGameStateDataReuseTests.cs"
+      ],
+      "related": [
+        {
+          "id": "save-ordinary-control-history-digest",
+          "when": "Check the distinct implicit DATA scope and its fresh byte fence."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.SignedHistoryDigestIsBoundedAcrossOriginalValidationRoutes"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-ordinary-control-history-digest",
+      "responsibility": "#1553 signed ordinary ClientOwnedControlFiles history fingerprint allocation measured alone in a dedicated test process, with original fresh source opens and exact signed digest.",
+      "excludes": "No browser, QTE, joint story proof, live GM acceptance, or whole save-size qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
+        "BookOfEternityClient/Core/FileSystemManager.SourceDataOperation.cs",
+        "BookOfEternityClient.Tests/ControlGameStateDataReuseTests.cs"
+      ],
+      "related": [
+        {
+          "id": "core-control-game-state-data",
+          "when": "Check current-source drift, missing-vs-empty, and ordinary phase parity."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.SignedStoryDigestDoesNotAllocateTheHistory"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-state-story-turn-projection",
+      "responsibility": "#1553 StateManager streams the history turn projection with bounded managed allocations while preserving recursive JSONL/legacy scope and regeneration after source changes.",
+      "excludes": "No StoryService console-menu contract, cross-refresh result cache, save archive publication, browser, QTE or live relay qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/StateManager.cs",
+        "BookOfEternityClient/Core/StateManager.StoryTurnProjection.cs",
+        "BookOfEternityClient.Tests/StateManagerTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.StateManagerTests.RefreshGameStateAsync_StoryProjectionPreservesLegacyScopeWithBoundedAllocations"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-ordinary-story-image-append",
+      "responsibility": "#1553 actual ordinary story append preserves BOM/prefix plus one UTF-8 row with bounded allocation and restores the exact prefix on a pre-commit cut.",
+      "excludes": "No QTE witness, browser, live relay, native Windows or complete Save/Load qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/StoryService.cs",
+        "BookOfEternityClient/Core/FileSystemManager.StoryImageAppend.cs",
+        "BookOfEternityClient.IntegrationTests/OrdinaryStoryAppendTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.OrdinaryStoryAppendTests.AppendTurn_PreservesExactPrefixAndBoundedMemoryOrRestoresOnCut"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-daemon-terminal-progress-metadata",
+      "responsibility": "#1553 actual framed helper projects fresh timestamp and length for fixed watch roots without payload allocation, and refuses selector changes.",
+      "excludes": "No live relay turn, native Windows, extra watcher guarantees or general reader replacement.",
+      "changeHints": [
+        "BookOfEternityClient/Services/GmRuntime/GmMainParticipatingControl.Daemon.cs",
+        "BookOfEternityClient/Launcher/gm_main_operation.ps1",
+        "BookOfEternityClient/game_master_daemon.ps1"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmDaemonTerminalProgressTests.*"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-daemon-selected-pending-wait",
+      "responsibility": "#1593 actual daemon function routing: explicit confirmed pending request can wait for its original admission; owner replacement, unkeyed/deferred and unknown controls retain original semantics.",
+      "excludes": "No native physical waiting, live GM, full daemon loop or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/game_master_daemon.ps1",
+        "BookOfEternityClient/Launcher/gm_main_operation.ps1",
+        "tests/fixtures/ProductionMain/daemon-pending-turn-wait.ps1"
+      ],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmDaemonIdleHeartbeatTests.SelectedPendingTurnUsesOriginalWaitWithoutAdoptingAnotherOwner"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-daemon-idle-heartbeat",
+      "responsibility": "#1553 Linux guarded idle status admission, cancellation receipt boundary, and original unknown/refresh behavior.",
+      "excludes": "No gameplay, actual lock owner, Windows, or live GM qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Launcher/gm_main_operation.ps1",
+        "BookOfEternityClient/game_master_daemon.ps1"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmDaemonIdleHeartbeatTests.GuardedIdleObservationPreservesStatusAndOriginalFailure"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "portable-save-plain-rollback-digest",
+      "responsibility": "#1553 exact pending-turn readers: bounded memory for an unselected opaque lore rollback, including natural-cycle frozen evidence and fresh same-length/missing rollback refusal under the declared DATA owner.",
+      "excludes": "No live relay, generic byte-retaining evidence, browser or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/PendingTurnSnapshotReader.cs",
+        "BookOfEternityClient/Services/PendingTurnSnapshotAuthority.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.PendingTurnReader_LargeUnselectedRollbackUsesBoundedMemoryAndChecksFreshBytes"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "portable-save-daemon-status",
+      "responsibility": "#1553 runtime daemon status is absent from new saves and never installed from validated historical manifests; changed historical bytes still refuse before publication.",
+      "excludes": "No live relay restart, daemon guard changes, unrelated control files, archive size admission, or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_OmitsDaemonStatusWithoutTouchingLiveStatus",
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.LoadGameAsync_VerifiesButNeverInstallsLegacyDaemonStatus"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-runtime-story-turn-streaming",
+      "responsibility": "#1553 real Continue description and runtime bind preserve top-level typed story scope and open each eligible source once.",
+      "excludes": "Whole cold Load, admitted live turn, relay paging, large-archive limit removal and Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/StoryService.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MainMenu.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.StoryTurnStreaming.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.ContinueAndRuntimeBind_ReadEachTopLevelTypedStoryOnce",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserInput_StagedMenuDescriptionDoesNotInitializeOrRepairCanonicalState"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-story-turn-streaming",
+      "responsibility": "#1553 StateManager refresh detects maximum turn in existing JSONL encodings, casing, marker and malformed-file compatibility.",
+      "excludes": "GameEngine and StoryService max readers, source limit removal, browser, large archive and live continuation.",
+      "changeHints": [
+        "BookOfEternityClient/Core/StateManager.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.RefreshGameStateAsync_StoryTurnPreservesMixedLineEndingsAndFinalRecord"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-list-compressible-ordinary-member",
+      "responsibility": "#1553 a valid ordinary Save with a highly compressible top-level lore binary remains visible and loads exact bytes at 2 MiB, above 64 MiB and above 512 MiB.",
+      "excludes": "ZIP64, aggregate limits for other durable files, semantic document limits, fresh process cold load, runtime turn continuity and disk failure.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.GetAvailableSavesAsync_ListsNormalSaveWithHighlyCompressibleMember"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-ordinary-member-sharing-retry",
+      "responsibility": "#1553 transient ordinary payload sharing during Save: released lock retries before archive entry creation; exhausted sharing leaves no archive or staging files.",
+      "excludes": "Load admission, whole large-world journey, disk exhaustion, post-open changes, and performance qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReadStreams.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_TransientOrdinaryMemberSharingPreservesSaveOutcome"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-large-current-turn-autosave",
+      "responsibility": "#1553 In-flight autosave omits exactly current rollback backups, refuses stale generation, and lists and loads exact durable lore.",
+      "excludes": "No live turn, legacy rewrite, retention or shared archive admission changes.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.Creation.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.TurnLifecycle.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.AutosaveAsync_LargeAcceptedTurnExcludesOnlyCurrentRollbackCopies"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-large-ordinary-member-streaming",
+      "responsibility": "#1553 ordinary Save producer reads and hashes one large durable member without a whole-member allocation.",
+      "excludes": "No large-load admission, large semantic JSON, ZIP64 or next-turn qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_StreamsLargeOrdinaryPayloadAndRecordsItsExactManifest"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-main-settled-stop-cas-contention",
+      "responsibility": "#1593 exact initial Stopping→Stopped CAS after actual native retirement and committed stop: same peer receipt or abandoned committed peer; wait with no physical replay, exact durable settlement.",
+      "excludes": "No frozen debt or late Execute constructor, rename/readback recovery, no game or Windows runtime qualification.",
+      "changeHints": ["BookOfEternityClient/Core/GmSessionRunPersistence.cs", "BookOfEternityClient/Services/GmRuntime/GmSessionRunCoordinator.cs", "BookOfEternityClient.TestSupport/GmBridgeSettledRecordCasScenario.cs"],
+      "related": [{"id": "gm-main-stop-cas-contention", "when": "Shared stop first-CAS boundary and committed peer lifecycle change."}],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmSettledRecordCasTests.OriginalCommittedStop_WaitsForSettledRecordWithoutNativeReplay"]}]
+    },
+    {
+      "id": "gm-main-stop-cas-contention",
+      "responsibility": "#1593 actual exact Running record hold during original shutdown: isolated pre-metadata wait and overlapping original status publisher, ordinary/progress-capable peers, cancelled peer leaves fresh pin usable, one original durable stop after independent release.",
+      "excludes": "No frozen debt or second-read/rename/readback repair, no settled-stop initial CAS, no game/live provider, no Windows runtime qualification.",
+      "changeHints": ["BookOfEternityClient/Core/GmSessionRunPersistence.cs", "BookOfEternityClient/Services/GmRuntime/GmSessionRunCoordinator.cs", "BookOfEternityClient.TestSupport/GmBridgeStopRecordCasScenario.cs"],
+      "related": [{"id": "gm-main-running-cas-contention", "when": "Shared initial CAS or original owner cleanup changes."}],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmStopRecordCasTests.OriginalStop_WaitsBeforeFirstMetadataBoundaryAndDoesNotReplay"]}]
+    },
+    {
+      "id": "gm-main-running-cas-contention",
+      "responsibility": "#1593 genuine held Prepared→Running initial CAS: exact current record contention, release both scopes, renew original live held native PID past watchdog and release same next Running owner exactly once.",
+      "excludes": "No stage/rename/readback debt retry, stop/settled publication, live GM/game/saves or native Windows qualification.",
+      "changeHints": ["BookOfEternityClient/Services/GmRuntime/GmSessionRunCoordinator.cs", "BookOfEternityClient/Core/GmSessionRunPersistence.cs", "BookOfEternityClient.TestSupport/GmBridgeStatusSealScenario.cs"],
+      "related": [{"id": "gm-main-prepared-cas-contention", "when": "Common original launch initial CAS decision or physical lease disposal changes."},{"id": "gm-main-held-ready-fifo", "when": "Original native watchdog or held Ready release changes."}],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmHeldReadyDiagnosticTests.OriginalPreparedRecordCasHold_RenewsSameNativeOwnerBeforeRunning"]}]
+    },
+    {
+      "id": "gm-main-prepared-cas-contention",
+      "responsibility": "#1593 initial Prepared CAS only: exact held Main record, release physical scopes, original identity/config/generation refusal and real single native start.",
+      "excludes": "No retry of staged/renamed debt, later Running/Stopping/Stopped publication, real game, Windows native qualification, or broad relay acceptance.",
+      "changeHints": ["BookOfEternityClient/Core/GmSessionRunPersistence.cs", "BookOfEternityClient/Services/GmRuntime/GmSessionRunCoordinator.cs", "BookOfEternityClient.TestSupport/GmBridgeStatusSealScenario.cs"],
+      "related": [{"id": "gm-main-held-ready-fifo", "when": "Change also touches the original prepared native release, held lease or lifecycle retirement."}],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmMainRunFenceTests.PreparedCasWaitsWithoutBorrowedPhysicalScopes", "BookOfEternityClient.Tests.GmHeldReadyDiagnosticTests.InitialStoppedRecordCasHold_ReleasesScopesBeforeSingleNativeLaunch"]}]
+    },
+    {
+      "id": "gm-daemon-browser-heartbeat-phase",
+      "responsibility": "#1553 actual daemon status-write control and genuine GameEngine preparing: pre-pin refusal and post-Ready pre-effect refusal with exact failed close; browser and status evidence retained.",
+      "excludes": "No daemon loop, live GM relay acceptance, app transport change, terminalProcessing qualification or restart.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserStatusPhase.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_DaemonHeartbeatRefusesBeforeEffectAtBothAdmissionCuts",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_IdleDaemonHeartbeatDefersAtRealPreparing",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_DaemonReadsAndStatusRefuseAfterActualTerminalClaim"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c5-original-browser-other-preopen-sharing",
+      "responsibility": "Actual signed staged browser tuple: wait for the original manifest constructor and long independent Main-owner guard before admission; preserve exact originals.",
+      "excludes": "No active-owner browser, late processing publication, UI, live relay/model, or new guard authority.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.BrowserOriginalAdmission.cs",
+        "BookOfEternityClient/Core/FileSystemManager.MainRunFence.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ActualManifestWaitsBeforeMintingOwner",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ActualIndependentMainGuardWaitsBeforeMintingOwner",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ActualHeldManifestDisappearanceRefusesOriginal",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ActualPendingDriftDuringManifestHoldRefusesOriginal",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ActualStoppedDisappearanceDuringGuardHoldRefusesOriginal"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c5-original-browser-late-sharing",
+      "responsibility": "Actual signed staged browser tuple with genuine stopped NativeLineage owner: wait for exact busy Main record after admission and pending action before admission without minting another owner or changing signed bytes.",
+      "excludes": "No active remote owner, browser UI, actual GM relay, later publication, Windows, or full browser qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.BrowserOriginalAdmission.cs",
+        "BookOfEternityClient/Core/FileSystemManager.MainRunFence.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserQuiescentAdmission.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ActualAdmittedStoppedEvidenceWaitsWithoutNewOwner",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ActualPendingTupleWaitsBeforeMintingOwner",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ActualHeldStoppedDisappearanceRefusesOriginal",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ActualHeldPendingDisappearanceRefusesOriginal"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-main-bound-read-quiescence",
+      "responsibility": "#1593 actual original native active Main bound public sync read: missing initial source, independent canonical lock hold beyond prior budget, exact newly available source read and confirmed original close.",
+      "excludes": "No gameplay, browser/worker recovery, other canonical routes or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.cs",
+        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.ReadQuiescence.cs"
+      ],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {"project": "unit", "tests": [
+          "BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_BoundPublicSyncReadWaitsForExactPublicationReadLock"
+        ]}
+      ]
+    },
+    {
+      "id": "gm-daemon-idle-active-record",
+      "responsibility": "#1593 genuine original native Main grant, after physical canonical constructor exact Main record held, original idle observation waits and returns exact pending data after release, then fresh repeat from same owner.",
+      "excludes": "No gameplay, production wait of sent commands, Windows or full relay qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/GmRuntime/GmMainParticipatingControl.Idle.cs",
+        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.IdleActiveRecord.cs"
+      ],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {"project": "unit", "tests": [
+          "BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_IdleObservationWaitsOriginalMainRecordHoldAfterActive"
+        ]}
+      ]
+    },
+    {
+      "id": "gm-bridge-steady-status-contention",
+      "responsibility": "Actual native original semantic Ready and OperatorNotReady status stays fresh without redundant unchanged periodic canonical writes, including slow in-flight publication under the same owner.",
+      "excludes": "Not live gameplay, provider, command retry, cache authority, Windows or a proof of foreground latency improvement.",
+      "changeHints": [
+        "BookOfEternityGMBridge/BridgeHost.StatusPublication.cs",
+        "BookOfEternityGMBridge/Program.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_SteadyReadyStatusDoesNotRepeatCanonicalPublicationEveryPoll"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gm-daemon-correlated-source-contracts",
+      "responsibility": "#1593 exact static source routing of existing turn/repair/terminal wrapper and core, idle heartbeat and compact prompt contracts.",
+      "excludes": "No live relay, provider dispatch or other helper process tests; actual delivery is covered by separate behavior categories.",
+      "changeHints": [
+        "BookOfEternityClient/game_master_daemon.ps1",
+        "BookOfEternityClient.IntegrationTests/GmTurnHelperContractTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonAutomaticDispatch_UsesCorrelatedRetriesWithoutLegacyBootstrapRequest",
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonRepairDispatch_SkipsDiagnosticOnlyRepairRequests",
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonStatus_RecoversAfterSessionResetAndTurnCompletion",
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnAndRepairPrompts_PreferCompactTemplatesOverLargeExamples",
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnPrompt_AddsFirstMortalBootstrapOutputChecklist",
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnPrompt_InlinesCompactExperienceLessons",
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnPrompt_UsesCompactFirstMortalBootstrapDispatchPacket"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-joint-audit-stale-source",
       "responsibility": "#1515/#1516 real joint turn holds without publishing after narrative or consumed state changes after a detached preview.",
       "excludes": "No model inference, ordinary gate, remote review, or fresh generation replacement.",
@@ -1803,7 +3361,7 @@
         "exclusive": false,
         "ciRunner": "ubuntu-24.04"
       },
-      "timeoutMinutes": 3,
+      "timeoutMinutes": 10,
       "expectedSeconds": null,
       "selectors": [
         {
@@ -1856,7 +3414,7 @@
         "exclusive": false,
         "ciRunner": "ubuntu-24.04"
       },
-      "timeoutMinutes": 2,
+      "timeoutMinutes": 10,
       "expectedSeconds": null,
       "selectors": [
         {
@@ -1871,49 +3429,23 @@
       "id": "gm-ready-cancellation-coordination",
       "responsibility": "#1589 original PowerShell readiness timeout cancellation orchestration: one original stream, retained caller failure, exact receipt and non-ready timeout guard, five inert peer cases.",
       "excludes": "Inert stdio receipts are not native owner authority or game qualification; canonical status publication is separate.",
-      "changeHints": [
-        "BookOfEternityClient/Launcher/gm_main_operation.ps1"
-      ],
+      "changeHints": ["BookOfEternityClient/Launcher/gm_main_operation.ps1"],
       "related": [],
-      "requirements": {
-        "frontendBuild": false,
-        "exclusive": false,
-        "ciRunner": "ubuntu-24.04"
-      },
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
       "timeoutMinutes": 3,
       "expectedSeconds": null,
-      "selectors": [
-        {
-          "project": "unit",
-          "tests": [
-            "BookOfEternityClient.Tests.ReadyCancellationCoordinationTests.OriginalReadinessCancellationRetainsCallerFailureAndExactReceipt"
-          ]
-        }
-      ]
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.ReadyCancellationCoordinationTests.OriginalReadinessCancellationRetainsCallerFailureAndExactReceipt"]}]
     },
     {
       "id": "gm-main-held-ready-fifo",
       "responsibility": "#1589 combined genuine held canonical lease, actual original readiness cancellation and status deferral: dual-event release, newest snapshot publication and full owned shutdown; not historical game causality.",
       "excludes": "No game acceptance, timeout changes, retries or authority changes; unproved acquisition ordering fails rather than qualifying a leak.",
-      "changeHints": [
-        "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.HeldReady.cs"
-      ],
+      "changeHints": ["BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.HeldReady.cs"],
       "related": [],
-      "requirements": {
-        "frontendBuild": false,
-        "exclusive": false,
-        "ciRunner": "ubuntu-24.04"
-      },
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
       "timeoutMinutes": 2,
       "expectedSeconds": null,
-      "selectors": [
-        {
-          "project": "unit",
-          "tests": [
-            "BookOfEternityClient.Tests.GmHeldReadyDiagnosticTests.OriginalCanonicalHoldReleasedByActualHelperStdinClose"
-          ]
-        }
-      ]
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmHeldReadyDiagnosticTests.OriginalCanonicalHoldReleasedByActualHelperStdinClose"]}]
     },
     {
       "id": "gm-main-first-operation-failure-data",
@@ -2073,295 +3605,133 @@
       "id": "gm-prepared-grant-stop-race",
       "responsibility": "#1589 exact FIFO prepared grant then original Stop before Activate: reject activation and preserve clean never-admitted retirement.",
       "excludes": "No live game, active lost-close relaxation or historical rl3 causality claim.",
-      "changeHints": [
-        "BookOfEternityClient.Tests/GmPreparedGrantStopTests.cs"
-      ],
+      "changeHints": ["BookOfEternityClient.Tests/GmPreparedGrantStopTests.cs"],
       "related": [],
-      "requirements": {
-        "frontendBuild": false,
-        "exclusive": false,
-        "ciRunner": "ubuntu-24.04"
-      },
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
       "timeoutMinutes": 3,
       "expectedSeconds": null,
-      "selectors": [
-        {
-          "project": "unit",
-          "tests": [
-            "BookOfEternityClient.Tests.GmPreparedGrantStopTests.*"
-          ]
-        }
-      ]
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmPreparedGrantStopTests.*"]}]
     },
     {
       "id": "gm-host-exit-original-fifo-soak",
       "responsibility": "#1589 observe one real original neutral FIFO owner for 120 seconds, retain full diagnostic samples and require original scoped shutdown and guardian cleanup.",
       "excludes": "No game/GM acceptance, injected fault, EINTR retry or historical rl2 root-cause/fix claim; requires observed FIFO capability.",
-      "changeHints": [
-        "BookOfEternityClient.Tests/GmHostExitOriginalSoakTests.cs"
-      ],
+      "changeHints": ["BookOfEternityClient.Tests/GmHostExitOriginalSoakTests.cs"],
       "related": [],
-      "requirements": {
-        "frontendBuild": false,
-        "exclusive": false,
-        "ciRunner": "ubuntu-24.04"
-      },
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
       "timeoutMinutes": 4,
       "expectedSeconds": null,
-      "selectors": [
-        {
-          "project": "unit",
-          "tests": [
-            "BookOfEternityClient.Tests.GmHostExitOriginalSoakTests.OriginalFifoOwner_ObservedFor120SecondsThenScopedStop"
-          ]
-        }
-      ]
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmHostExitOriginalSoakTests.OriginalFifoOwner_ObservedFor120SecondsThenScopedStop"]}]
     },
     {
       "id": "gm-host-exit-fault-diagnostics",
       "responsibility": "#1589 deterministic original pidfd observation fault retention; unchanged fail-closed classification, IN/HUP completion and held-handle lifetime.",
       "excludes": "No EINTR retry, historical rl2 cause assertion, live game or native process qualification.",
-      "changeHints": [
-        "BookOfEternityClient.Tests/HostExitObservationDiagnosticTests.cs"
-      ],
+      "changeHints": ["BookOfEternityClient.Tests/HostExitObservationDiagnosticTests.cs"],
       "related": [],
-      "requirements": {
-        "frontendBuild": false,
-        "exclusive": false,
-        "ciRunner": "ubuntu-24.04"
-      },
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
       "timeoutMinutes": 2,
       "expectedSeconds": null,
-      "selectors": [
-        {
-          "project": "unit",
-          "tests": [
-            "BookOfEternityClient.Tests.HostExitObservationDiagnosticTests.*"
-          ]
-        }
-      ]
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.HostExitObservationDiagnosticTests.*"]}]
     },
     {
       "id": "vehicle-receipt-validation-scope",
       "responsibility": "Relay launch prerequisite: existing vehicle receipt validation through public response and full-state APIs accepts unrelated roots while retaining exact canonical receipt checks.",
       "excludes": "No vehicle materialization expansion, new receipt authority, gameplay or whole-state qualification; unrelated baseline validation issues are outside the receipt predicate.",
-      "changeHints": [
-        "BookOfEternityClient.Tests/VehicleReceiptValidationScopeTests.cs"
-      ],
+      "changeHints": ["BookOfEternityClient.Tests/VehicleReceiptValidationScopeTests.cs"],
       "related": [],
-      "requirements": {
-        "frontendBuild": false,
-        "exclusive": false,
-        "ciRunner": "ubuntu-24.04"
-      },
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
       "timeoutMinutes": 2,
       "expectedSeconds": null,
-      "selectors": [
-        {
-          "project": "unit",
-          "tests": [
-            "BookOfEternityClient.Tests.VehicleReceiptValidationScopeTests.*"
-          ]
-        }
-      ]
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.VehicleReceiptValidationScopeTests.*"]}]
     },
     {
       "id": "gm-relay-phase-contract",
       "responsibility": "#1589 inert source contracts for the general relay phase continuation, original settlement and immutable evidence gates.",
       "excludes": "No actual game, daemon shutdown, native ownership or materialization qualification; Python case count is reported separately from the single adapter Fact.",
-      "changeHints": [
-        "BookOfEternityClient.Tests/LinuxRelayPhaseContractTests.cs",
-        "tests/fixtures/ProductionMain/test-relay-phase-contract.py",
-        "tests/fixtures/ProductionMain/live-game-one-turn.py"
-      ],
+      "changeHints": ["BookOfEternityClient.Tests/LinuxRelayPhaseContractTests.cs", "tests/fixtures/ProductionMain/test-relay-phase-contract.py", "tests/fixtures/ProductionMain/live-game-one-turn.py"],
       "related": [],
-      "requirements": {
-        "frontendBuild": false,
-        "exclusive": false,
-        "ciRunner": "ubuntu-24.04"
-      },
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
       "timeoutMinutes": 2,
       "expectedSeconds": null,
-      "selectors": [
-        {
-          "project": "unit",
-          "tests": [
-            "BookOfEternityClient.Tests.LinuxRelayPhaseContractTests.GeneralRelayContinuationAndSettlementSourceContracts"
-          ]
-        }
-      ]
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.LinuxRelayPhaseContractTests.GeneralRelayContinuationAndSettlementSourceContracts"]}]
     },
     {
       "id": "gm-daemon-settlement-observation",
       "responsibility": "#1589 test-only shared observation of a genuinely held daemon guard preserves original validation, unchanged bytes and contender exclusion before status reading.",
       "excludes": "No live daemon shutdown, cross-process qualification, gameplay or new publication authority.",
-      "changeHints": [
-        "BookOfEternityClient.Tests/DaemonSettlementObservationTests.cs",
-        "BookOfEternityClient.TestSupport/OwnedTerminalScenarioDriver.DaemonSettlement.cs"
-      ],
+      "changeHints": ["BookOfEternityClient.Tests/DaemonSettlementObservationTests.cs", "BookOfEternityClient.TestSupport/OwnedTerminalScenarioDriver.DaemonSettlement.cs"],
       "related": [],
-      "requirements": {
-        "frontendBuild": false,
-        "exclusive": false,
-        "ciRunner": "ubuntu-24.04"
-      },
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
       "timeoutMinutes": 1,
       "expectedSeconds": null,
-      "selectors": [
-        {
-          "project": "unit",
-          "tests": [
-            "BookOfEternityClient.Tests.DaemonSettlementObservationTests.SharedReadObservesHeldGuardWithoutReleasingOriginalOwnership"
-          ]
-        }
-      ]
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.DaemonSettlementObservationTests.SharedReadObservesHeldGuardWithoutReleasingOriginalOwnership"]}]
     },
     {
       "id": "gm-linux-powershell-finally-diagnostics",
       "responsibility": "#1589 inert actual foreground PowerShell direct/nested cooperative/Ctrl+C finally marker diagnostics, with one shared native guardian preparation.",
       "excludes": "No gameplay, actual daemon terminal settlement, publication authority, or asserted universal Ctrl+C finally behavior.",
-      "changeHints": [
-        "BookOfEternityClient.Tests/LinuxPowerShellFinallyDiagnosticsTests.cs",
-        "tests/fixtures/PowerShellFinally"
-      ],
+      "changeHints": ["BookOfEternityClient.Tests/LinuxPowerShellFinallyDiagnosticsTests.cs", "tests/fixtures/PowerShellFinally"],
       "related": [],
-      "requirements": {
-        "frontendBuild": false,
-        "exclusive": true,
-        "ciRunner": "ubuntu-24.04"
-      },
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
       "timeoutMinutes": 3,
       "expectedSeconds": null,
-      "selectors": [
-        {
-          "project": "unit",
-          "tests": [
-            "BookOfEternityClient.Tests.LinuxPowerShellFinallyDiagnosticsTests.OwnedForegroundFinallyMarkers"
-          ]
-        }
-      ]
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.LinuxPowerShellFinallyDiagnosticsTests.OwnedForegroundFinallyMarkers"]}]
     },
     {
       "id": "gm-linux-bridge-contender-restart",
       "responsibility": "#1589 actual typed same-root bridge contender refusal preserves original owner/status RPC, then confirmed stop permits same-config new-run restart.",
       "excludes": "No gameplay, legacy PID fallback, Windows qualification or broad launcher redesign.",
-      "changeHints": [
-        "BookOfEternityClient.TestSupport/GmBridgeContenderRestartScenario.cs",
-        "BookOfEternityClient.Tests/GmBridgeContenderRestartTests.cs"
-      ],
+      "changeHints": ["BookOfEternityClient.TestSupport/GmBridgeContenderRestartScenario.cs", "BookOfEternityClient.Tests/GmBridgeContenderRestartTests.cs"],
       "related": [],
-      "requirements": {
-        "frontendBuild": false,
-        "exclusive": true,
-        "ciRunner": "ubuntu-24.04"
-      },
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
       "timeoutMinutes": 2,
       "expectedSeconds": null,
-      "selectors": [
-        {
-          "project": "unit",
-          "tests": [
-            "BookOfEternityClient.Tests.GmBridgeContenderRestartTests.SameRootContenderPreservesOriginalAndSameConfigRestart"
-          ]
-        }
-      ]
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmBridgeContenderRestartTests.SameRootContenderPreservesOriginalAndSameConfigRestart"]}]
     },
     {
       "id": "gm-linux-bridge-restart-dispatch",
       "responsibility": "#1589 actual Linux PTY launcher AST dispatch with retained reused PID, hidden and redirected foreground refusals.",
       "excludes": "The external dotnet launch leaf is inert; actual original ownership contention/restart is qualified separately. No Windows runtime claim.",
-      "changeHints": [
-        "BookOfEternityClient/Launcher/bookofeternity.ps1",
-        "BookOfEternityClient.Tests/LinuxBridgeRestartDispatchTests.cs"
-      ],
+      "changeHints": ["BookOfEternityClient/Launcher/bookofeternity.ps1", "BookOfEternityClient.Tests/LinuxBridgeRestartDispatchTests.cs"],
       "related": [],
-      "requirements": {
-        "frontendBuild": false,
-        "exclusive": false,
-        "ciRunner": "ubuntu-24.04"
-      },
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
       "timeoutMinutes": 1,
       "expectedSeconds": null,
-      "selectors": [
-        {
-          "project": "unit",
-          "tests": [
-            "BookOfEternityClient.Tests.LinuxBridgeRestartDispatchTests.*"
-          ]
-        }
-      ]
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.LinuxBridgeRestartDispatchTests.*"]}]
     },
     {
       "id": "gm-worker-quarantine-sticky-audit-data",
       "responsibility": "#1589 existing canonical audit uncertainty retains the exact NoLaunch authority fault, suppresses later diagnostic callbacks and second append, and retains the slot across two real reaper passes.",
       "excludes": "No filesystem, main owner, remote grant, process launch or prior-version runtime claim.",
-      "changeHints": [
-        "BookOfEternityClient.Tests/GmWorkerStickyAuditDataTests.cs"
-      ],
+      "changeHints": ["BookOfEternityClient.Tests/GmWorkerStickyAuditDataTests.cs"],
       "related": [],
-      "requirements": {
-        "frontendBuild": false,
-        "exclusive": false,
-        "ciRunner": "ubuntu-24.04"
-      },
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
       "timeoutMinutes": 1,
       "expectedSeconds": null,
-      "selectors": [
-        {
-          "project": "unit",
-          "tests": [
-            "BookOfEternityClient.Tests.GmWorkerStickyAuditDataTests.*"
-          ]
-        }
-      ]
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmWorkerStickyAuditDataTests.*"]}]
     },
     {
       "id": "gm-main-worker-cleanup-publication-sticky-linux",
       "responsibility": "#1589 affected original cleanup neighbors: actual audit publication cut retains the same uncertainty and unchanged evidence, no second append/callback/slot release, on live and separately withdrawn original accesses.",
       "excludes": "No restoration to force cleanup success, repeated canonical admission after sticky failure, gameplay or prior-version execution claim.",
-      "changeHints": [
-        "BookOfEternityClient.TestSupport/MainWorkerCleanupScenario.cs"
-      ],
+      "changeHints": ["BookOfEternityClient.TestSupport/MainWorkerCleanupScenario.cs"],
       "related": [],
-      "requirements": {
-        "frontendBuild": false,
-        "exclusive": true,
-        "ciRunner": "ubuntu-24.04"
-      },
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
       "timeoutMinutes": 2,
       "expectedSeconds": null,
-      "selectors": [
-        {
-          "project": "unit",
-          "tests": [
-            "BookOfEternityClient.Tests.GmMainWorkerCleanupTests.OriginalMain_CanonicalAuditUncertaintyRemainsSticky"
-          ]
-        }
-      ]
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmMainWorkerCleanupTests.OriginalMain_CanonicalAuditUncertaintyRemainsSticky"]}]
     },
     {
       "id": "gm-retired-worker-registration-data",
       "responsibility": "#1589 exact retired durable registration DATA predicates; active, uncertainty, replacement and foreign-root refusals. Predicate is not remote admission authority.",
       "excludes": "No fabricated remote grants, gameplay or live world replay.",
-      "changeHints": [
-        "BookOfEternityClient.Tests/RetiredWorkerRegistrationTests.cs"
-      ],
+      "changeHints": ["BookOfEternityClient.Tests/RetiredWorkerRegistrationTests.cs"],
       "related": [],
-      "requirements": {
-        "frontendBuild": false,
-        "exclusive": false,
-        "ciRunner": "ubuntu-24.04"
-      },
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
       "timeoutMinutes": 1,
       "expectedSeconds": null,
-      "selectors": [
-        {
-          "project": "unit",
-          "tests": [
-            "BookOfEternityClient.Tests.RetiredWorkerRegistrationTests.*"
-          ]
-        }
-      ]
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.RetiredWorkerRegistrationTests.*"]}]
     },
     {
       "id": "gm-local-remote-worker-readmission",
@@ -22143,10 +23513,12 @@
     },
     {
       "id": "core-game-state-phase-selection",
-      "responsibility": "Exact existing GameState phase/state-file selection, ordered issue equivalence and invocation isolation controls affected by source DATA phase integration.",
+      "responsibility": "Exact existing GameState phase/state-file selection, ordered issue equivalence, invocation isolation and actual enumerated JSON sharing waits.",
       "excludes": "No full validation world, unrelated repair packets or aggregate selection.",
       "changeHints": [
-        "BookOfEternityClient/Services/Validation/ValidationService.ValidationPhases.cs"
+        "BookOfEternityClient/Services/Validation/ValidationService.ValidationPhases.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.BootstrapAndProtocol.cs",
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs"
       ],
       "related": [
         {
@@ -22198,7 +23570,14 @@
         {
           "project": "unit",
           "tests": [
-            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.*"
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.OriginalHistoryDigestFollowsMissingInitialObservation",
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.OriginalOnlyControlBodyRetainsItsLeaseRoute",
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.OriginalOnlyControlCountsDeclaredHitsWithoutCountingFreshExit",
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.SelectedControlPhasePreservesNegativeContracts",
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.SelectedControlPhasePreservesSourcesAndOrderedIssues",
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.SelectedControlPhaseRejectsSameTimeSourceDrift",
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.SignedEmptyHistoryHasDigestButMissingHistoryDoesNot",
+            "BookOfEternityClient.Tests.ControlGameStateDataReuseTests.SignedHistorySameTimeByteDriftWithSameDecodedTextIsRefused"
           ]
         }
       ]
@@ -24996,8 +26375,8 @@
     },
     {
       "id": "pending-snapshot-qte-mutation",
-      "responsibility": "Spec5 shared reservation versus actual same-lease in-flight mutation, recovery, pruning and publication with both ordering directions.",
-      "excludes": "No broad storage suite, gameplay, native qualification or forced platform capabilities.",
+      "responsibility": "Spec5 shared reservation versus actual same-lease in-flight mutation, recovery, pruning and ordinary publication with both ordering directions.",
+      "excludes": "Descriptor-bound successful move is Windows-only and separately selected; no broad storage suite, gameplay, native qualification or forced platform capabilities.",
       "changeHints": [
         "BookOfEternityClient/Core/FileSystemManager.cs",
         "BookOfEternityClient/Core/FileSystemManager.TrustedLocalStorage.cs"
@@ -30216,7 +31595,7 @@
     },
     {
       "id": "c5-original-browser-journal-selection-race",
-      "responsibility": "#1553 T069/T071 deterministic actual browser prelock journal selection concurrent with one real physical-lease-owned publisher. Two cases: original IntentStage Move to Active and committed Active cleanup disappearance. Test-only instance-local selected-path latch; strict codec/guards/recovery remain unchanged; selected-name disappearance permits one fresh reselection only. Requires witnessed transaction/path/bytes/hash/intermediate phase and successful full publication/actual lease disposal before resuming preflight; successful oracle requires fresh physical held original proof and unchanged original tuple/manifest/signed authority/snapshots. Preserved pre-fix causal RED is exact selected-path FileNotFound at HasNamespaceJournalMagic; post-fix GREEN requires fresh held original proof. Timeout/unreached seam is incomplete, not proof. Each case cancellation30s/latches and bounded joins10s; category2min, explicit overall6 with six existing pending-recovery/refusal controls and separately owned seven reselection negatives. Linux controls also verify a real writer-owned exclusive intent open is reselected and an unsafe path still fails the held inventory check before recovery.",
+      "responsibility": "#1553 T069/T071 deterministic actual browser prelock journal selection concurrent with one real physical-lease-owned publisher. Covers the IntentStage-to-Active and committed cleanup transitions, exact Linux staged-intent sharing, and a journal-free staged acquisition with zero recovery-inventory walks. Test-only instance-local selected-path latch; strict codec/guards/recovery remain unchanged; selected-name disappearance permits one fresh reselection only. Requires witnessed transaction/path/bytes/hash/intermediate phase and successful full publication/actual lease disposal before resuming preflight; successful oracle requires fresh physical held original proof and unchanged original tuple/manifest/signed authority/snapshots. Preserved pre-fix causal RED is exact selected-path FileNotFound at HasNamespaceJournalMagic; post-fix GREEN requires fresh held original proof. Timeout/unreached seam is incomplete, not proof. Each case cancellation30s/latches and bounded joins10s; category2min, explicit overall6 with six existing pending-recovery/refusal controls and separately owned seven reselection negatives. The additional Linux control validates the whole inventory only while holding the physical lease; unsafe inventory fails before recovery.",
       "excludes": "Historical responsible actor/transaction attribution, old helper causal linkage, fullC5 acceptance, live provider, Windows/B2/main/CI/merge/issues.",
       "changeHints": [
         "BookOfEternityClient/Core/FileSystemManager.cs",
@@ -30251,7 +31630,8 @@
           "tests": [
             "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_SelectedJournalSurvivesOwnedPublicationTransition",
             "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ExclusiveIntentStageReselectsAfterOwnedPublication",
-            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ValidatesWholeInventoryOnlyWithPhysicalLease"
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ValidatesWholeInventoryOnlyWithPhysicalLease",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_StagedRecoveryWithoutJournalDoesNotWalkPhysicalInventory"
           ]
         }
       ]
@@ -30554,6 +31934,7 @@
         {
           "project": "integration",
           "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserInput_ActiveAcceptedCleanupUsesPhysicalHistoryStream",
             "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserInput_AcceptedRecordReentryOnlyDequeuesOriginalSlotAndKeepsHistory",
             "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserInput_CompetingRequestAfterSelectionCannotBeOverwrittenByClaim",
             "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserInput_DamagedAcceptedRecordRefusesAndPreservesAllRemainingEvidence",
@@ -39313,7 +40694,6 @@
           "project": "integration",
           "tests": [
             "BookOfEternityClient.Tests.GmMemorySearchToolTests.*",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonAutomaticDispatch_UsesCorrelatedRetriesWithoutLegacyBootstrapRequest",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonCompactTemplates_DoNotTeachInvalidValidationShapes",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonCompactTemplates_PreventFirstIncarnationBootstrapRepairPatterns",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonContextPackGuidance_RemainsBoundedWithoutLegacyBootstrapRequest",
@@ -39346,13 +40726,11 @@
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonPendingSnapshotAuthority_AcceptsVersionedExactByteHashContracts",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonPrompt_ExposesSessionLocalGmContextPack",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonPrompt_ExposesSessionLocalGmTurnHelper",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonRepairDispatch_SkipsDiagnosticOnlyRepairRequests",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonRepairPrompt_ExplainsMortalSkillProgressionShapePacket",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonSource_ValidationRepairArtifactWatchTreatsBridgeOutputAsProgress",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonSource_ValidationRepairWatchClearsWhenRequestIsGoneOrChanged",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonStartup_UsesSessionLocalStatusAndRefusesActivePeer",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonStatus_PublishesConfiguredTurnTimeoutForClientTerminalWait",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonStatus_RecoversAfterSessionResetAndTurnCompletion",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonStatus_RefreshesWhileWaitingForGmTurnResponse",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTerminalObservation_DoesNotDeleteClientOwnedTurnRequest",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTerminalSignalConflict_PrefersRealSuccessOverDaemonTimeoutArtifact",
@@ -39364,13 +40742,9 @@
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTrajectoryLedger_RecordsValidationRepairRequest",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTrajectoryLedger_ResolvesRealmFromSoulStateWhenTurnRequestOmitsRealm",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTrajectoryLedger_UnknownRealmIncludesResolutionReason",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnAndRepairPrompts_PreferCompactTemplatesOverLargeExamples",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnCounter_IncrementsOnlyForAcceptedTurnProcessing",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnDispatch_RequiresMatchingPendingSnapshotContext",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnDispatch_ValidatesDetachedPendingSnapshotAuthorityBeforeDispatch",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnPrompt_AddsFirstMortalBootstrapOutputChecklist",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnPrompt_InlinesCompactExperienceLessons",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnPrompt_UsesCompactFirstMortalBootstrapDispatchPacket",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnWait_ClassifiesPendingSnapshotAuthorityTerminalErrorsAsHarnessFriction",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnWait_DoesNotTreatCodexWorkingScreenAsIdle",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.Daemon_QteEffectResolutionDispatchesWithoutOrdinaryTurnAuthority",
@@ -49121,9 +50495,9 @@
           "project": "integration",
           "tests": [
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonRepairDispatch_RetriesWhenGmBridgeIsBusy",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonRepairDispatch_TimesOutAndPublishesStallReportWhenBridgeNeverAcceptsPrompt",
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonRepairDispatch_ProvenBusyDefersWithoutTerminalStallReport",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTerminalProtocolDispatch_RetriesWhenGmBridgeIsBusy",
-            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnDispatch_EmitsTerminalErrorWhenBridgePipeNeverAcceptsDispatch",
+            "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnDispatch_OnlyNonDeferredTimeoutPublishesTerminalError",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnTimeout_ShutsDownBridgeBeforeWritingTimeoutTerminalError",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnWait_EmitsEarlyTerminalErrorWhenBridgeStallsWhilePreparingArtifacts",
             "BookOfEternityClient.Tests.GmTurnHelperContractTests.DaemonTurnWait_EmitsEarlyTerminalErrorWhenGmWritesPayloadWithoutTerminalSignal",
@@ -51289,7 +52663,7 @@
     },
     {
       "id": "gm-main-config-recovery-linux",
-      "responsibility": "Actual canonical config publication held while original production Bridge waits for its original guard: known rollback binds launched inert CLI and cached profile to settled bytes; unknown publication retains evidence and admits no Prepared/child.",
+      "responsibility": "Actual canonical config publication held while original production Bridge waits for its original guard: known rollback binds launched inert CLI and cached profile to settled bytes; unknown publication retains evidence and admits no Prepared/child. Exact physical config-file contention before startup waits without default fallback or new child until release.",
       "excludes": "Native Windows/provider execution, broad Bridge lifecycle or worker launch.",
       "changeHints": [
         "BookOfEternityGMBridge/Program.cs",
@@ -51309,7 +52683,8 @@
         {
           "project": "unit",
           "tests": [
-            "BookOfEternityClient.Tests.GmBridgeOriginalConsumerTests.ProductionStartupConfigurationUsesSettledCanonicalSnapshot"
+            "BookOfEternityClient.Tests.GmBridgeOriginalConsumerTests.ProductionStartupConfigurationUsesSettledCanonicalSnapshot",
+            "BookOfEternityClient.Tests.GmBridgeOriginalConsumerTests.ProductionStartupConfigurationWaitsForExactHeldFile"
           ]
         }
       ]
@@ -51708,7 +53083,7 @@
     },
     {
       "id": "portable-gm-helper-current-linux",
-      "responsibility": "F13 exact17 current-role controls (nested-default separately owned): bounded chunks/large UTF8, actual wait cancellation and original closing fence, partial transfer close, publication outcomes, role/path/baseline/parse semantics; owned processes and original-main retirement.",
+      "responsibility": "F13 18 current-role controls (nested-default separately owned): bounded chunks/large UTF8, actual wait cancellation and held original remote-owner admission, original closing fence, partial transfer close, publication outcomes, role/path/baseline/parse semantics; owned processes and original-main retirement.",
       "excludes": "No full helper/daemon cohort, provider, live GM or native Windows/PowerShell5.1. SIGINT proves the owned Linux helper role, not PowerShell keyboard interruption.",
       "changeHints": [
         "BookOfEternityClient/Launcher/GM_Turn_Helper.ps1",

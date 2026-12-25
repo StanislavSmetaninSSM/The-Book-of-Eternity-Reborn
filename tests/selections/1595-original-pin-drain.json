@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-production-stop-active-pin-drain",
+      "reason": "One actual scoped stop with same active pin release75s or intentional lost peer after13s.",
+      "contracts": [
+        "Original progress/receipt, no new stop, exact scope."
+      ]
+    },
+    {
+      "category": "gm-main-stop-cas-contention",
+      "reason": "Existing original stop before metadata and peer cancellation boundaries.",
+      "contracts": [
+        "Exact held record and no replay."
+      ]
+    },
+    {
+      "category": "gm-main-settled-stop-cas-contention",
+      "reason": "Existing committed terminal retirement and settled record publication.",
+      "contracts": [
+        "One original result, no native replay."
+      ]
+    },
+    {
+      "category": "gm-daemon-coordinated-stop",
+      "reason": "Actual foreground daemon and original stop ordering.",
+      "contracts": [
+        "Original durable retirement before foreground interrupt."
+      ]
+    },
+    {
+      "category": "gm-main-stop-diagnostic-fifo-neighbors",
+      "reason": "Legacy active pin timeout/diagnostic provenance and request cancellation controls.",
+      "contracts": [
+        "Unnegotiated prior semantics remain unchanged."
+      ]
+    }
+  ]
+}

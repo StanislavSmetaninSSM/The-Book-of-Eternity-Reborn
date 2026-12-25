@@ -4,7 +4,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace BookOfEternityClient.Core;
 
-internal enum MainRunIoStage { NamespaceCreated, BeforeNamespaceParentFlush, Staged, FileFlushed, Renamed, DirectoryFlushed, Readback, WindowsFileAcknowledged }
+internal enum MainRunIoStage { NamespaceCreated, BeforeNamespaceParentFlush, Staged, FileFlushed, Renamed, DirectoryFlushed, Readback, WindowsFileAcknowledged, BeforePreparedCas, BeforeOriginalPlannedCompare }
 
 // One bounded schema1 metadata CAS, below canonical recovery. The original guard
 // lives outside the initialization namespace and is never released on metadata debt.
@@ -13,9 +13,15 @@ internal sealed class GmSessionRunPersistence
     private readonly GmMainOwnerGuard _guard;
     private readonly Action<MainRunIoStage>? _observe;
     private Pending? _pending;
+    private enum OriginalOpenWait { None, Compare, DurableReadback }
+    private OriginalOpenWait _originalOpenWait;
     private bool _created;
     private sealed record Pending(byte[]? Before, byte[] After, string Stage);
     internal bool HasDebt => _pending != null;
+    internal bool HasOriginalPublicationWait => _pending!=null && _originalOpenWait!=OriginalOpenWait.None;
+    internal bool IsOriginalPublicationWait(byte[]? before,GmSessionRunRecord after) =>
+        HasOriginalPublicationWait && Equal(_pending!.Before,before) &&
+        Equal(_pending.After,GmSessionRunRecordCodec.Encode(after));
     internal string DirectoryPath => Path.Combine(_guard.Root,".boe_runtime","gm-runs");
     internal string RecordPath => Path.Combine(DirectoryPath,"main.json");
     internal GmSessionRunPersistence(GmMainOwnerGuard guard,Action<MainRunIoStage>? observe=null)
@@ -41,19 +47,130 @@ internal sealed class GmSessionRunPersistence
     /// The complete bounded record bytes, or <see langword="null"/> when the admitted run namespace is absent.
     /// Invalid namespace contents and metadata read failures propagate.
     /// </returns>
-    internal static byte[]? Read(string root,string? ownStage=null,AdmissionDirectoryObservations? observations=null)
+    internal static byte[]? Read(string root,string? ownStage=null,AdmissionDirectoryObservations? observations=null) =>
+        ReadCore(root,ownStage,observations,allowReselection:true);
+
+    private static byte[]? ReadCore(string root,string? ownStage,AdmissionDirectoryObservations? observations,bool allowReselection,
+        bool retryableFinalRecordOpen=false)
     {
         // Join tolerates null so construction retains the original invalid-root refusal before target admission.
         var dir=Path.Join(root,".boe_runtime","gm-runs");
         Func<string,TrustedLocalFileScope.EntryKind>? observeEntry=observations==null?null:observations.Observe;
         var scope=TrustedLocalFileScope.CreateAndObserveNamespace(root,dir,out var observed,observeEntry);
         if(observed.BlockingFileAncestor!=null)throw Invalid();
-        if(observed.Kind==TrustedLocalNamespaceKind.Missing)return null;
+        if(observed.Kind==TrustedLocalNamespaceKind.Missing)return allowReselection?null:throw Invalid();
         dir=observeEntry==null?scope.ValidateDirectory(dir,false):scope.ValidateDirectory(dir,false,observeEntry);
         if(ownStage!=null)ownStage=observeEntry==null?scope.ValidateFile(ownStage):scope.ValidateFile(ownStage,true,observeEntry);
+        var main=Path.Combine(dir,"main.json");
+        string? foreign=null;
         foreach(var p in Directory.EnumerateFileSystemEntries(dir))
-            if(p!=Path.Combine(dir,"main.json") && p!=ownStage)throw Invalid();
-        return ReadBounded(scope,Path.Combine(dir,"main.json"),observations);
+        {
+            if(p==main || p==ownStage)continue;
+            if(ownStage!=null || foreign!=null || !IsExactStageName(Path.GetFileName(p)))throw Invalid();
+            foreign=p;
+        }
+        if(foreign!=null)
+        {
+            // A staging name is not evidence of authority. Only an exact
+            // exclusive-open conflict, with the original root guard also held,
+            // can be offered as a short read-only wait to pre-admission callers.
+            var open=ProbeExclusiveOpen(scope,foreign);
+            if(open==ExclusiveOpen.Busy &&
+                ProbeExclusiveOpen(scope,Path.Combine(root,".boe_runtime","locks","gm-main-owner.lock"))==ExclusiveOpen.Busy)
+                throw new MetadataPublicationBusy(foreign);
+            if(open==ExclusiveOpen.Missing && allowReselection)
+                return ReadCore(root,null,null,allowReselection:false,retryableFinalRecordOpen:retryableFinalRecordOpen);
+            throw Invalid();
+        }
+        return ReadBounded(scope,main,observations,retryableFinalRecordOpen);
+    }
+
+    private static bool IsExactStageName(string name) =>
+        name.Length==41 && name.StartsWith("main-",StringComparison.Ordinal) &&
+        name.EndsWith(".tmp",StringComparison.Ordinal) &&
+        name.AsSpan(5,32).IndexOfAnyExcept("0123456789abcdef")<0;
+
+    private enum ExclusiveOpen { Available, Missing, Busy }
+
+    private static ExclusiveOpen ProbeExclusiveOpen(TrustedLocalFileScope scope,string path)
+    {
+        var admitted=scope.ValidateFile(path);
+        FileStream stream;
+        try { stream=new FileStream(admitted,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,1); }
+        catch(FileNotFoundException) { return ExclusiveOpen.Missing; }
+        catch(DirectoryNotFoundException) { return ExclusiveOpen.Missing; }
+        catch(IOException failure) when(FileSystemManager.IsSupportedConstructorSharingFailure(failure))
+        { return ExclusiveOpen.Busy; }
+        stream.Dispose();
+        return ExclusiveOpen.Available;
+    }
+
+    internal sealed class MetadataPublicationBusy : IOException
+    {
+        internal readonly string Stage;
+        internal MetadataPublicationBusy(string stage) : base("Original Main metadata publication is busy.")
+        { Stage=stage; Data[RefusalMarker]=true; }
+    }
+
+    // The caller must not hold a physical lease, borrowed Main access, or
+    // still owe the bridge a command frame. This tests only availability.
+    internal static async Task WaitForMetadataPublicationAsync(string root,MetadataPublicationBusy busy,CancellationToken cancellation,Func<Task>? onPreSendWait=null)
+    {
+        var scope=new TrustedLocalFileScope([root]);
+        var guard=Path.Combine(root,".boe_runtime","locks","gm-main-owner.lock");
+        var contention=new OrdinaryContentionWait();
+        while(true)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if(ProbeExclusiveOpen(scope,busy.Stage)!=ExclusiveOpen.Busy)break;
+            if(ProbeExclusiveOpen(scope,guard)!=ExclusiveOpen.Busy)throw Invalid();
+            if(onPreSendWait!=null)await onPreSendWait();
+            await contention.WaitAsync(cancellation,onPreSendWait);
+        }
+        // The real writer closes the stage handle before renaming. Give that
+        // narrowly observed transition one opportunity to settle, then return
+        // to full strict admission. An unlocked leftover is never accepted.
+        await Task.Delay(50,cancellation);
+    }
+
+    internal sealed class MainRecordOpenBusy(IOException inner)
+        : IOException("Original Main record is busy before it can be read.",inner);
+
+    internal static byte[]? ReadWithTaggedFinalRecordOpen(string root,AdmissionDirectoryObservations? observations=null) =>
+        ReadCore(root,null,observations,allowReselection:true,retryableFinalRecordOpen:true);
+
+    internal static Task<byte[]?> ReadBeforeSendAsync(string root,CancellationToken cancellation,Func<Task>? onPreSendWait=null)
+        => ReadWithPublicationWaitAsync(root,cancellation,onPreSendWait);
+
+    // A completed, bound receipt is already retained. Waiting on this
+    // consistency check cannot send, retry, or authorize any command.
+    internal static Task<byte[]?> ReadForReceiptVerificationAsync(string root)
+        => ReadWithPublicationWaitAsync(root,CancellationToken.None,null);
+
+    private static async Task<byte[]?> ReadWithPublicationWaitAsync(string root,CancellationToken cancellation,Func<Task>? onWait)
+    {
+        var witnessedExistingRecordOrStage=false;
+        var contention=new OrdinaryContentionWait();
+        while(true)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            try
+            {
+                var result=ReadCore(root,null,null,allowReselection:true,retryableFinalRecordOpen:true);
+                return witnessedExistingRecordOrStage && result==null?throw Invalid():result;
+            }
+            catch(MetadataPublicationBusy busy)
+            {
+                witnessedExistingRecordOrStage=true;
+                await WaitForMetadataPublicationAsync(root,busy,cancellation,onWait);
+            }
+            catch(MainRecordOpenBusy)
+            {
+                witnessedExistingRecordOrStage=true;
+                if(onWait!=null)await onWait();
+                await contention.WaitAsync(cancellation,onWait);
+            }
+        }
     }
     /// <summary>
     /// Reads and decodes the original bounded file after ordinary file admission.
@@ -70,38 +187,139 @@ internal sealed class GmSessionRunPersistence
     /// <returns>
     /// Fresh complete bytes after length, exact EOF and schema validation.
     /// </returns>
-    internal static byte[] ReadBounded(TrustedLocalFileScope scope,string path,AdmissionDirectoryObservations? observations=null)
+    internal static byte[] ReadBounded(TrustedLocalFileScope scope,string path,AdmissionDirectoryObservations? observations=null,
+        bool retryableFinalRecordOpen=false)
     {
         var admitted=observations==null?scope.ValidateFile(path,false):scope.ValidateFile(path,false,observations.Observe);
-        using var f=new FileStream(admitted,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+        FileStream stream;
+        try { stream=new FileStream(admitted,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete); }
+        catch(IOException failure) when(retryableFinalRecordOpen && FileSystemManager.IsSupportedConstructorSharingFailure(failure))
+        { throw new MainRecordOpenBusy(failure); }
+        using var f=stream;
         var length=f.Length;if(length is <1 or >GmSessionRunRecordCodec.MaximumBytes)throw Invalid();
         var bytes=new byte[(int)length];f.ReadExactly(bytes);if(f.ReadByte()!=-1)throw Invalid();
         _=GmSessionRunRecordCodec.Decode(bytes);return bytes;
     }
     internal void Publish(byte[]? before,GmSessionRunRecord after)
     {
-        if(_pending!=null)throw Invalid();_guard.Validate();
-        var bytes=GmSessionRunRecordCodec.Encode(after);
-        var actual=Read(_guard.Root);if(!Equal(actual,before))throw Invalid();
-        _pending=new(before?.ToArray(),bytes,Path.Combine(DirectoryPath,"main-"+Guid.NewGuid().ToString("N")+".tmp"));
-        Execute();
+        _pending=PlanPublication(before,after,tagInitialRead:false);
+        _=Execute(allowOriginalOpenWait:false);
     }
-    internal void Retry(){if(_pending==null)throw Invalid();Execute();}
-    private void Execute()
+
+    // Only these original launch transitions can report a zero-effect
+    // busy observation, before their initial exact record comparison.
+    // No stage/_pending/_planned exists until that comparison succeeds.
+    internal bool TryPublishOriginalLaunchTransition(byte[]? before,GmSessionRunRecord after,Action admitPlan)
     {
-        var p=_pending??throw Invalid();_guard.Validate();var scope=new TrustedLocalFileScope([_guard.Root]);
-        if(!Directory.Exists(DirectoryPath))
+        if(before==null || after.Disposition is not (GmSessionRunDisposition.Prepared or GmSessionRunDisposition.Running))
+            throw Invalid();
+        var prior=GmSessionRunRecordCodec.Decode(before);
+        if(after.Disposition==GmSessionRunDisposition.Prepared)
         {
-            // Only this live plan that observed the whole namespace absent can initialize.
-            if(p.Before!=null || _created)throw Invalid();
-            CreateMetadataDirectory(scope.ValidateDirectory(DirectoryPath));
-            _created=true;_observe?.Invoke(MainRunIoStage.NamespaceCreated);
+            if(prior.Disposition!=GmSessionRunDisposition.Stopped)throw Invalid();
+            _observe?.Invoke(MainRunIoStage.BeforePreparedCas);
         }
-        if(_created && !OperatingSystem.IsWindows()) {
-            Sync(DirectoryPath);_observe?.Invoke(MainRunIoStage.BeforeNamespaceParentFlush);
-            Sync(Path.GetDirectoryName(DirectoryPath)!);Sync(_guard.Root);
+        else if(prior.Disposition!=GmSessionRunDisposition.Prepared ||
+                !GmSessionRunValidation.IdentityMatches(prior.Identity,after.Identity))throw Invalid();
+        Pending plan;
+        try { plan=PlanPublication(before,after,tagInitialRead:true); }
+        catch(MainRecordOpenBusy) { return false; }
+        _pending=plan;
+        admitPlan();
+        return Execute(allowOriginalOpenWait:true);
+    }
+    // Before-effects stop admission is distinct from a started publication.
+    // In particular, the original scoped peer may cancel at beginStop, and
+    // that must leave both persistence and coordinator plans unassigned.
+    internal bool TryPublishOriginalStopTransition(byte[] before,Func<GmSessionRunRecord> beginStop,
+        Action<GmSessionRunRecord> admitPlan)
+    {
+        var prior=GmSessionRunRecordCodec.Decode(before);
+        if(prior.Disposition is not (GmSessionRunDisposition.Prepared or GmSessionRunDisposition.Running))
+            throw Invalid();
+        RequirePublicationAvailable();
+        try { RequirePublicationBeforeImage(before,tagInitialRead:true); }
+        catch(MainRecordOpenBusy) {return false;}
+        var after=beginStop();
+        if(after.Disposition is not (GmSessionRunDisposition.Stopping or GmSessionRunDisposition.Uncertain) ||
+            !GmSessionRunValidation.IdentityMatches(prior.Identity,after.Identity))throw Invalid();
+        _pending=MakePending(before,GmSessionRunRecordCodec.Encode(after));
+        admitPlan(after);
+        return Execute(allowOriginalOpenWait:true);
+    }
+    // Physical retirement already completed. Wait only on the initial
+    // exact known Stopping CAS, never on debt or a late write/readback error.
+    internal bool TryPublishOriginalSettledStopTransition(byte[] before,GmSessionRunRecord after,Action admitPlan)
+    {
+        var prior=GmSessionRunRecordCodec.Decode(before);
+        if(prior.Disposition!=GmSessionRunDisposition.Stopping || after.Disposition!=GmSessionRunDisposition.Stopped ||
+            !GmSessionRunValidation.IdentityMatches(prior.Identity,after.Identity))throw Invalid();
+        Pending plan;
+        try {plan=PlanPublication(before,after,tagInitialRead:true);}
+        catch(MainRecordOpenBusy){return false;}
+        _pending=plan;admitPlan();return Execute(allowOriginalOpenWait:true);
+    }
+    private void RequirePublicationAvailable()
+    {
+        if(_pending!=null)throw Invalid();_guard.Validate();
+    }
+    private void RequirePublicationBeforeImage(byte[]? before,bool tagInitialRead)
+    {
+        var actual=tagInitialRead?ReadWithTaggedFinalRecordOpen(_guard.Root):Read(_guard.Root);
+        if(!Equal(actual,before))throw Invalid();
+    }
+    private Pending MakePending(byte[]? before,byte[] bytes) =>
+        new(before?.ToArray(),bytes,Path.Combine(DirectoryPath,"main-"+Guid.NewGuid().ToString("N")+".tmp"));
+    private Pending PlanPublication(byte[]? before,GmSessionRunRecord after,bool tagInitialRead)
+    {
+        RequirePublicationAvailable();
+        var bytes=GmSessionRunRecordCodec.Encode(after);
+        RequirePublicationBeforeImage(before,tagInitialRead);
+        return MakePending(before,bytes);
+    }
+    // Only an exact original pending plan interrupted at one of the two
+    // positively observed constructor boundaries can resume this wait.
+    // No observer/plan callback, native action or generic debt is replayed.
+    internal bool TryResumeOriginalPublication(byte[]? before,GmSessionRunRecord after)
+    {
+        if(!IsOriginalPublicationWait(before,after))throw Invalid();
+        return Execute(allowOriginalOpenWait:true,resume:_originalOpenWait);
+    }
+
+    internal void Retry()
+    {
+        if(_pending==null)throw Invalid();
+        // Preserve explicit strict metadata-debt recovery. A recorded durable
+        // readback wait already crossed its original durability fences.
+        _=Execute(allowOriginalOpenWait:false,resume:_originalOpenWait);
+    }
+    private bool Execute(bool allowOriginalOpenWait,OriginalOpenWait resume=OriginalOpenWait.None)
+    {
+        var p=_pending??throw Invalid();_guard.Validate();
+        if(resume!=_originalOpenWait || (resume!=OriginalOpenWait.None && p.Before==null))throw Invalid();
+        // Keep the positively observed wait phase until its exact image
+        // check succeeds. A strict refusal cannot fall through to a generic
+        // debt retry which might accept a foreign after-image or restage.
+        if(resume==OriginalOpenWait.DurableReadback)
+            return CompleteOriginalReadback(p,allowOriginalOpenWait,trackOriginalWait:true);
+        var exactBeforeOnly=p.Before!=null && (allowOriginalOpenWait || resume==OriginalOpenWait.Compare);
+        var scope=new TrustedLocalFileScope([_guard.Root]);
+        if(resume==OriginalOpenWait.None)
+        {
+            if(!Directory.Exists(DirectoryPath))
+            {
+                // Only this live plan that observed the whole namespace absent can initialize.
+                if(p.Before!=null || _created)throw Invalid();
+                CreateMetadataDirectory(scope.ValidateDirectory(DirectoryPath));
+                _created=true;_observe?.Invoke(MainRunIoStage.NamespaceCreated);
+            }
+            if(_created && !OperatingSystem.IsWindows()) {
+                Sync(DirectoryPath);_observe?.Invoke(MainRunIoStage.BeforeNamespaceParentFlush);
+                Sync(Path.GetDirectoryName(DirectoryPath)!);Sync(_guard.Root);
+            }
         }
         scope.ValidateDirectory(DirectoryPath,false);
+        if(exactBeforeOnly && resume==OriginalOpenWait.None)_observe?.Invoke(MainRunIoStage.BeforeOriginalPlannedCompare);
         byte[]? actual;
         if(!File.Exists(RecordPath))
         {
@@ -109,8 +327,24 @@ internal sealed class GmSessionRunPersistence
             foreach(var file in Directory.EnumerateFileSystemEntries(DirectoryPath))if(file!=p.Stage)throw Invalid();
             actual=null;
         }
-        else actual=Read(_guard.Root,p.Stage);
+        else
+        {
+            try {actual=exactBeforeOnly
+                ? ReadCore(_guard.Root,p.Stage,null,allowReselection:true,retryableFinalRecordOpen:true)
+                : Read(_guard.Root,p.Stage);}
+            catch(MainRecordOpenBusy) when(exactBeforeOnly)
+            {
+                _originalOpenWait=OriginalOpenWait.Compare;
+                if(!allowOriginalOpenWait)throw;
+                return false;
+            }
+        }
+        // No stage/rename has been performed for this original live plan.
+        // A raw foreign substitution of the desired after-image or even an
+        // apparently matching stage is not our completed publication.
+        if(exactBeforeOnly && (!Equal(actual,p.Before) || File.Exists(p.Stage)))throw Invalid();
         if(!Equal(actual,p.Before) && !Equal(actual,p.After))throw Invalid();
+        if(resume==OriginalOpenWait.Compare)_originalOpenWait=OriginalOpenWait.None;
         if(!Equal(actual,p.After))
         {
             var stage=scope.ValidateFile(p.Stage);var exists=File.Exists(stage);
@@ -134,8 +368,21 @@ internal sealed class GmSessionRunPersistence
             _observe?.Invoke(MainRunIoStage.WindowsFileAcknowledged);
         }
         else { Sync(DirectoryPath);_observe?.Invoke(MainRunIoStage.DirectoryFlushed); }
-        _guard.Validate();if(!Read(_guard.Root)!.AsSpan().SequenceEqual(p.After))throw Invalid();
+        return CompleteOriginalReadback(p,allowOriginalOpenWait,trackOriginalWait:exactBeforeOnly);
+    }
+    private bool CompleteOriginalReadback(Pending p,bool allowOriginalOpenWait,bool trackOriginalWait)
+    {
+        _guard.Validate();byte[]? actual;
+        try {actual=trackOriginalWait ? ReadWithTaggedFinalRecordOpen(_guard.Root):Read(_guard.Root);}
+        catch(MainRecordOpenBusy) when(trackOriginalWait)
+        {
+            _originalOpenWait=OriginalOpenWait.DurableReadback;
+            if(!allowOriginalOpenWait)throw;
+            return false;
+        }
+        if(!Equal(actual,p.After))throw Invalid();
         _observe?.Invoke(MainRunIoStage.Readback);_guard.Validate();_pending=null;
+        _originalOpenWait=OriginalOpenWait.None;return true;
     }
     private static bool Equal(byte[]? a,byte[]? b)=>a==null?b==null:b!=null && a.AsSpan().SequenceEqual(b);
     private static void CreateMetadataDirectory(string path)
@@ -200,22 +447,33 @@ internal sealed class GmMainOwnerGuard : IDisposable
     /// </param>
     internal GmMainOwnerGuard(string root,string path,FileStream stream){Root=root;_path=path;_stream=stream;}
     internal static async Task<GmMainOwnerGuard> AcquireAsync(string root,CancellationToken token=default,
-        Func<Task>? contended=null,int attempts=40,TimeSpan? retryDelay=null)
+        Func<Task>? contended=null,int attempts=40,TimeSpan? retryDelay=null,bool waitForOriginalSharing=false,Func<Task>? keepAlive=null)
     {
         var scope=new TrustedLocalFileScope([root]);root=scope.ValidateDirectory(root,false);
         var dir=scope.EnsureDirectory(Path.Combine(root,".boe_runtime","locks"));
         var path=scope.ValidateFile(Path.Combine(dir,"gm-main-owner.lock"));
+        FileStream Open()=>new(path,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,1,FileOptions.Asynchronous);
+        GmMainOwnerGuard ValidateOpened(FileStream stream)
+        {
+            var guard=new GmMainOwnerGuard(root,path,stream);
+            try{guard.Validate();return guard;}catch{guard.Dispose();throw;}
+        }
+        if(waitForOriginalSharing)
+        {
+            var contention=new OrdinaryContentionWait();
+            var stream=await contention.OpenFileAsync(Open,contended,()=>scope.ValidateFile(path),token,keepAlive);
+            return ValidateOpened(stream);
+        }
         for(var i=0;;i++)
         {
             token.ThrowIfCancellationRequested();
             FileStream stream;
-            try{stream=new FileStream(path,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,1,FileOptions.Asynchronous);}
+            try{stream=Open();}
             catch(IOException) when(i<attempts-1){
                 if(contended!=null)await contended();
                 await Task.Delay(retryDelay??TimeSpan.FromMilliseconds(25),token);continue;
             }
-            var guard=new GmMainOwnerGuard(root,path,stream);
-            try{guard.Validate();return guard;}catch{guard.Dispose();throw;}
+            return ValidateOpened(stream);
         }
     }
     /// <summary>

@@ -34,7 +34,9 @@ with tempfile.TemporaryDirectory(prefix='own-relay-acceptance-') as folder:
  result=dict(AcceptedGameTurns=0,OriginalTurnDelivery=delivery,OriginalRunningStatus=dict(status=dict(inputBindingId=original)))
  def fresh_player(peer,offset,seconds):
   if 'Ваш ход' not in peer.text(offset) or '🌊 > ' not in peer.text(offset):raise TimeoutError('Actual fresh player prompt missing')
- exits=[];ns=dict(json=json,story=story,session=session,action=action,client=client,offset=current_cut,result=result,client_wait=True,client_prompt=False,fresh_player=fresh_player)
+ exits=[];ns=dict(json=json,story=story,story_before=b'',expected_turn=data['turn'],relay_mode=False,session=session,action=action,client=client,offset=current_cut,result=result,client_wait=True,client_prompt=False,fresh_player=fresh_player)
+ suffix=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='story_suffix_candidates')
+ exec(compile(ast.Module(body=[copy.deepcopy(suffix)],type_ignores=[]),str(source),'exec'),ns)
  try:compile_function([accept],'actual_acceptance',ns)()
  except (TimeoutError,AssertionError):
   if mode not in ['missing-prompt','pending']:raise

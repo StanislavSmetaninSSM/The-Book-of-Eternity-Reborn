@@ -33,10 +33,12 @@ internal sealed record BrowserOriginalMainCondition(string Kind, string RootKey,
         }
     }
 
-    internal void RequireCurrent(FileSystemManager files)
+    internal void RequireCurrent(FileSystemManager files,bool tagFinalRecordOpenBeforeAdmission=false)
     {
         Validate(files.BasePath, files.ObserveExistingHelperGeneration());
-        var bytes = GmSessionRunPersistence.Read(files.BasePath);
+        var bytes = tagFinalRecordOpenBeforeAdmission
+            ? GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(files.BasePath)
+            : GmSessionRunPersistence.Read(files.BasePath);
         var current = bytes == null ? null : GmSessionRunRecordCodec.Decode(bytes);
         if(Kind == "active")
         {

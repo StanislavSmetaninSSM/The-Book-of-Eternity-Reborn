@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-relay-preflight-contention",
+      "reason": "Actual S2 relay direct raw hashing fails on occupied target; repeat exact maintained consumer for target/witness and stale target.",
+      "contracts": [
+        "Physical exact busy file, original negotiated helper progress, one packet; changed source no body or terminal."
+      ]
+    },
+    {
+      "category": "gm-relay-repair",
+      "reason": "Neighbor real repair and stale request/direct helper controls.",
+      "contracts": [
+        "Original repair identity and terminal shape; stale witness refusal."
+      ]
+    },
+    {
+      "category": "gm-relay-reusable-main",
+      "reason": "Neighbor production bridge relocated worker fixed consumer.",
+      "contracts": [
+        "Real original Bridge/relay worker consumer, success and controlled invalid packet, original completion and stop."
+      ]
+    }
+  ]
+}

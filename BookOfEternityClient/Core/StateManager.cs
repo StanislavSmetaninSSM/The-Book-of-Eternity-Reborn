@@ -137,7 +137,8 @@ public partial class StateManager
         CoordinatedStatePublicationUncertainException? uncertainty = null;
         try
         {
-            await RefreshWithBestEffortProfileRepairAsync(writeLease);
+            await RefreshWithBestEffortProfileRepairAsync(writeLease,
+                waitForOrdinaryStorySharing:writeLease.WorkerPurpose==null&&writeLease.BrowserLocalAccess==null&&!_fs.HasBrowserOriginalOperation);
         }
         catch (CoordinatedStatePublicationUncertainException failure)
         {
@@ -152,7 +153,7 @@ public partial class StateManager
 
     // Browser presentation captures the pending marker and the view under
     // this same lease without changing the ordinary refresh failure policy.
-    internal async Task RefreshWithBestEffortProfileRepairAsync(FileSystemManager.CanonicalWriteLease writeLease)
+    internal async Task RefreshWithBestEffortProfileRepairAsync(FileSystemManager.CanonicalWriteLease writeLease,bool waitForOrdinaryStorySharing=false)
     {
         try
         {
@@ -162,7 +163,7 @@ public partial class StateManager
         {
             _logger.LogDebug(ex, "Не удалось синхронизировать клиентские зеркала профилей перед refresh.");
         }
-        await RefreshGameStateCoreAsync(writeLease);
+        await RefreshGameStateCoreAsync(writeLease,waitForOrdinaryStorySharing);
     }
 
     /// <summary>
@@ -194,7 +195,7 @@ public partial class StateManager
     }
 
     private async Task RefreshGameStateCoreAsync(
-        FileSystemManager.CanonicalWriteLease writeLease)
+        FileSystemManager.CanonicalWriteLease writeLease,bool waitForOrdinaryStorySharing=false)
     {
         var state = new AggregatedGameState();
 
@@ -389,13 +390,14 @@ public partial class StateManager
 
         var birthStoryPath = birthClaims.Length != 0 && RealmSemantics.IsMortalRealm(state.CurrentRealm)
             ? _fs.ResolvePath(StoryService.GetStoryPath(state.CurrentRealm, state.Incarnation)) : null;
-        var storyView = await DetectCurrentSessionTurnNumberAsync(birthStoryPath);
+        var storyView = await DetectCurrentSessionTurnNumberAsync(writeLease,waitForOrdinaryStorySharing,birthStoryPath);
         state.TurnNumber = storyView.Turn;
         if (storyView.LatestMortalTurn is { } accepted)
             state.AcceptedMortalBirthNarrative = MortalBirthConfirmation.ReadCaptionedAcceptedStory(
                 state.Narrative, birthClaims, state.CurrentRealm, state.TurnNumber, accepted);
 
         state.LastUpdated = DateTime.UtcNow;
+        if(waitForOrdinaryStorySharing)_fs.VerifyCurrentSessionOperation(writeLease);
         CurrentState = state;
     }
 
@@ -419,7 +421,7 @@ public partial class StateManager
         }
     }
 
-    private async Task<(int Turn, JsonObject? LatestMortalTurn)> DetectCurrentSessionTurnNumberAsync(string? birthStoryPath)
+    private async Task<(int Turn, JsonObject? LatestMortalTurn)> DetectCurrentSessionTurnNumberAsync(FileSystemManager.CanonicalWriteLease writeLease,bool waitForOrdinaryStorySharing,string? birthStoryPath)
     {
         var storiesPath = _fs.ResolvePath("stories");
         if (!Directory.Exists(storiesPath))
@@ -438,17 +440,44 @@ public partial class StateManager
 
             try
             {
-                if (string.Equals(extension, ".jsonl", StringComparison.OrdinalIgnoreCase))
+                var relativePath=Path.GetRelativePath(_fs.GameSessionPath,file).Replace('\\','/');
+                var jsonLines=string.Equals(extension,".jsonl",StringComparison.OrdinalIgnoreCase);
+                var captureMortal=jsonLines&&string.Equals(file,birthStoryPath,StringComparison.Ordinal);
+                if(captureMortal)new TrustedLocalFileScope([_fs.GameSessionPath]).ValidateFile(file);
+                using var capture=captureMortal?new LatestMortalStoryCapture():null;
+                if(waitForOrdinaryStorySharing&&_fs.UsesTrustedLocalWriter(writeLease,relativePath))
                 {
-                    var captureMortal = string.Equals(file, birthStoryPath, StringComparison.Ordinal);
-                    if (captureMortal)
-                        new TrustedLocalFileScope([_fs.GameSessionPath]).ValidateFile(file);
-                    var rows = await ReadMaxTurnFromJsonLinesStoryAsync(file, captureMortal);
-                    maxTurn = Math.Max(maxTurn, rows.Turn);
-                    if (captureMortal) latestMortalTurn = rows.Latest;
+                    // Existing original refresh lease, one read-only ordinary
+                    // stream; actual constructor sharing waits rather than
+                    // turning the highest chapter into a false missing turn.
+                    await using var opened=await _fs.OpenReadOnlyOrdinaryFileAsync(writeLease,relativePath);
+                    if(opened==null)continue;
+                    try
+                    {
+                        using var reader=new StreamReader(opened.Stream,Encoding.UTF8,
+                            detectEncodingFromByteOrderMarks:true,bufferSize:1024,leaveOpen:true);
+                        var fileTurn=jsonLines?await ReadMaxTurnFromJsonLinesStoryAsync(reader,capture)
+                            :await ReadMaxTurnFromJsonStoryAsync(reader);
+                        opened.Complete();
+                        maxTurn=Math.Max(maxTurn,fileTurn);
+                        if(capture!=null)latestMortalTurn=capture.ReadLatest();
+                    }
+                    catch
+                    {
+                        opened.Abandon();
+                        throw;
+                    }
                 }
                 else
-                    maxTurn = Math.Max(maxTurn, await ReadMaxTurnFromJsonStoryAsync(file));
+                {
+                    // Original caller-retained browser/worker/read-only or
+                    // legacy recovery routes retain their existing reader;
+                    // only the public owned ordinary refresh opted in.
+                    using var reader=new StreamReader(file,Encoding.UTF8,detectEncodingFromByteOrderMarks:true);
+                    maxTurn=Math.Max(maxTurn,jsonLines?await ReadMaxTurnFromJsonLinesStoryAsync(reader,capture)
+                        :await ReadMaxTurnFromJsonStoryAsync(reader));
+                    if(capture!=null)latestMortalTurn=capture.ReadLatest();
+                }
             }
             catch (JsonException ex)
             {
@@ -463,9 +492,9 @@ public partial class StateManager
         return (maxTurn, latestMortalTurn);
     }
 
-    private static async Task<int> ReadMaxTurnFromJsonStoryAsync(string file)
+    private static async Task<int> ReadMaxTurnFromJsonStoryAsync(StreamReader reader)
     {
-        var json = await File.ReadAllTextAsync(file);
+        var json = await reader.ReadToEndAsync();
         var root = JsonNode.Parse(json);
         var maxTurn = 0;
         if (root is JsonArray array)
@@ -479,30 +508,6 @@ public partial class StateManager
         }
 
         return maxTurn;
-    }
-
-    private static async Task<(int Turn, JsonObject? Latest)> ReadMaxTurnFromJsonLinesStoryAsync(string file, bool captureLatest)
-    {
-        var maxTurn = 0;
-        JsonObject? latest = null;
-        foreach (var line in await File.ReadAllLinesAsync(file))
-        {
-            if (string.IsNullOrWhiteSpace(line))
-                continue;
-
-            if (JsonNode.Parse(line) is not JsonObject obj)
-                continue;
-            var turn = GetJsonObjectInt(obj, "turn", "turnNumber") ?? 0;
-            if (turn > maxTurn)
-            {
-                maxTurn = turn;
-                if (captureLatest) latest = obj;
-            }
-            else if (captureLatest && turn == maxTurn)
-                latest = null; // Do not reinterpret an ambiguous current story row.
-        }
-
-        return (maxTurn, latest);
     }
 
     private static int? GetJsonObjectInt(JsonObject root, params string[] names)

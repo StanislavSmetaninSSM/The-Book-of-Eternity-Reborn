@@ -69,7 +69,7 @@ internal static class OwnedTerminalSessionFactory
         var session=new SystemdOwnedTerminalSession(prepared.Session,scope);
         try {
             await scope.AttachAsync(token);
-            return new(session,scope.ReleaseAsync);
+            return new(session,scope.ReleaseAsync,prepared.OriginalNative);
         } catch(Exception ex) { scope.MarkUncertain("systemd-attachment-unconfirmed");throw new OwnedTerminalStartException(session,ex); }
     }
 }

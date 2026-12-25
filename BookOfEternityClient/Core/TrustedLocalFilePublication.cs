@@ -314,10 +314,11 @@ internal sealed partial class TrustedLocalFilePublication
     {
         using var totalTiming = _files.MeasureOperation("TrustedPublication.Members");
         Journal journal;
+        var waitForOriginalTargetSharing=lease.Purpose==CanonicalWritePurpose.SessionMutation&&lease.WorkerPurpose==null;
         using (_files.MeasureOperation("TrustedPublication.Members.Apply"))
-            journal = ApplyMembers(lease, generation, members, format, observer, attempt);
+            journal = ApplyMembers(lease,generation,members,format,observer,attempt,waitForOriginalTargetSharing);
         using (_files.MeasureOperation("TrustedPublication.Members.Commit"))
-            return CommitMembers(lease, journal, observer, attempt);
+            return CommitMembers(lease,journal,observer,attempt,waitForOriginalTargetSharing);
     }
 
     /// <summary>
@@ -346,7 +347,7 @@ internal sealed partial class TrustedLocalFilePublication
     /// </returns>
     private Journal ApplyMembers(FileSystemManager.CanonicalWriteLease lease,
         TrustedLocalGeneration generation, Member[] members, int format,
-        Action<TrustedLocalPublicationPhase, int>? observer, PublicationAttempt? attempt)
+        Action<TrustedLocalPublicationPhase, int>? observer, PublicationAttempt? attempt,bool waitForOriginalTargetSharing=false)
     {
         using var totalTiming = _files.MeasureOperation("TrustedPublication.Apply");
         using var validationTiming = _files.MeasureOperation("TrustedPublication.Apply.ValidateJournalAndBefore");
@@ -401,7 +402,7 @@ internal sealed partial class TrustedLocalFilePublication
             // Detect accidental changes before replacing a name. The canonical
             // lease serializes participating writers; hostile races are excluded.
             using (_files.MeasureOperation("TrustedPublication.Member.CompareBefore"))
-                if (!Matches(member.Path, member.Before))
+                if (!(waitForOriginalTargetSharing?Matches(lease,member.Path,member.Before):Matches(member.Path,member.Before)))
                     throw Conflict("A member changed before its publication.");
             using var publicationTiming = _files.MeasureOperation("TrustedPublication.Member.Publish");
             if (member.After.Exists)
@@ -433,11 +434,11 @@ internal sealed partial class TrustedLocalFilePublication
     /// The original result recorded before the committed callback and cleanup.
     /// </returns>
     private TrustedLocalPublicationResult CommitMembers(FileSystemManager.CanonicalWriteLease lease,
-        Journal journal, Action<TrustedLocalPublicationPhase, int>? observer, PublicationAttempt? attempt)
+        Journal journal, Action<TrustedLocalPublicationPhase, int>? observer, PublicationAttempt? attempt,bool waitForOriginalTargetSharing=false)
     {
         using var totalTiming = _files.MeasureOperation("TrustedPublication.Commit");
         using (_files.MeasureOperation("TrustedPublication.Commit.Preflight"))
-            Preflight(lease, journal, requireAfter: true);
+            Preflight(lease,journal,requireAfter:true,waitForOriginalTargetSharing:waitForOriginalTargetSharing);
         journal = journal with { Committed = true };
         using (_files.MeasureOperation("TrustedPublication.Commit.WriteJournal"))
             journal = WriteJournal(CommitStage, journal);
@@ -474,14 +475,38 @@ internal sealed partial class TrustedLocalFilePublication
 
     // A read-only refusal projection through the original trusted codec. Visible
     // after-images never substitute for this publisher's committed decision.
+    // Availability observation only. It cannot approve a journal, reuse an
+    // original staged tuple, or acquire publication/recovery authority.
+    internal async Task WaitForOriginalBrowserIntentAsync(Action<string>? selectedObserver, CancellationToken cancellationToken)
+    {
+        var contention=new OrdinaryContentionWait();
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!File.Exists(_journalScope.ValidateFile(IntentStage))) return;
+            selectedObserver?.Invoke(IntentStage);
+            try
+            {
+                _ = HasNamespaceJournalMagic(IntentStage, classifyBrowserIntentProbeSharing: true);
+                return;
+            }
+            catch (FileNotFoundException failure) when (MemberComparer.Equals(failure.FileName, IntentStage))
+            {
+                return; // The next original preflight selects current evidence afresh.
+            }
+            catch (BrowserIntentProbeBusyException)
+            {
+                await contention.WaitAsync(cancellationToken);
+            }
+        }
+    }
+
     internal void RequireBrowserRecoveryPreservesOriginal(string generation, IEnumerable<string> originalPaths,
         Func<string,bool>? protectsReceiptNamespace = null, Action<string>? selectedObserver = null,
-        bool waitForPreLockIntentWriter = false)
+        bool reselectSharedIntent = false)
     {
         if (!Directory.Exists(_journalRoot)) return;
         var retrySelectedDisappearance = true;
-        var intentSharingReselections = 0;
-        const int maxIntentSharingReselections = 20;
         while (true)
         {
             _journalScope.ValidateDirectory(_journalRoot, allowMissing: false);
@@ -499,18 +524,7 @@ internal sealed partial class TrustedLocalFilePublication
             try
             {
                 // Namespace recovery may replace the original session and its tuple.
-                var namespaceJournal = ReadNamespaceJournalMagic(path, waitForPreLockIntentWriter &&
-                    intentSharingReselections < maxIntentSharingReselections && MemberComparer.Equals(path, IntentStage));
-                if (namespaceJournal == null)
-                {
-                    // The exclusive writer still owns this unfinished stage.
-                    // Wait briefly, then revalidate the complete namespace and
-                    // reselect; never use that read as absence or bypass a check.
-                    intentSharingReselections++;
-                    Thread.Sleep(50);
-                    continue;
-                }
-                if (namespaceJournal.Value)
+                if (HasNamespaceJournalMagic(path, reselectSharedIntent && path == IntentStage))
                     throw Conflict("Original browser session has pending namespace publication.");
                 journal = ReadJournal(path);
             }
@@ -562,15 +576,15 @@ internal sealed partial class TrustedLocalFilePublication
     }
 
     internal void Recover(FileSystemManager.CanonicalWriteLease lease,
-        Action<TrustedLocalPublicationPhase, int>? observer = null)
+        Action<TrustedLocalPublicationPhase, int>? observer = null,CancellationToken? coldBeforeMutationWait=null)
     {
         _files.EnsureWorkerRecoveryAdmission(lease,"publication-recovery-body");
         lease.EnsureNoPendingLocalDecision();
-        RecoverCore(lease, observer);
+        RecoverCore(lease,observer,coldBeforeMutationWait);
     }
 
     private void RecoverCore(FileSystemManager.CanonicalWriteLease lease,
-        Action<TrustedLocalPublicationPhase, int>? observer = null)
+        Action<TrustedLocalPublicationPhase, int>? observer = null,CancellationToken? coldBeforeMutationWait=null)
     {
         _files.EnsureCanonicalWriteLeaseActive(lease);
         _journalScope.EnsureDirectory(_journalRoot);
@@ -585,13 +599,23 @@ internal sealed partial class TrustedLocalFilePublication
             return;
         }
 
-        if (HasNamespaceJournalMagic(Active))
+        // Only independent ordinary cold admission is eligible. The exact
+        // existing intent remains selected under the original canonical lease;
+        // cancellation is observed before the first recovery effect.
+        Action? validateColdWait=coldBeforeMutationWait.HasValue?()=>
         {
-            RecoverNamespace(lease, ReadNamespaceJournal(Active), observer);
+            coldBeforeMutationWait.Value.ThrowIfCancellationRequested();
+            _files.EnsureCanonicalWriteLeaseActive(lease);
+        }:null;
+        validateColdWait?.Invoke();
+        if (HasNamespaceJournalMagic(Active,validateColdWait:validateColdWait))
+        {
+            RecoverNamespace(lease,ReadNamespaceJournal(Active,validateColdWait),observer,validateColdWait);
             return;
         }
-        var journal = ReadJournal(Active);
-        Preflight(lease, journal, requireAfter: journal.Committed);
+        var journal=ReadJournal(Active,validateColdWait);
+        Preflight(lease,journal,requireAfter:journal.Committed,validateColdTargetWait:validateColdWait);
+        validateColdWait?.Invoke();
         if (!journal.Committed)
         {
             var scratch = ScratchScope(journal);
@@ -617,7 +641,8 @@ internal sealed partial class TrustedLocalFilePublication
         Cleanup(lease, journal, observer);
     }
 
-    private void Preflight(FileSystemManager.CanonicalWriteLease lease, Journal journal, bool requireAfter)
+    private void Preflight(FileSystemManager.CanonicalWriteLease lease,Journal journal,bool requireAfter,bool waitForOriginalTargetSharing=false,
+        Action? validateColdTargetWait=null)
     {
         _files.EnsureCanonicalWriteLeaseActive(lease);
         ValidateJournalDirectory();
@@ -626,8 +651,11 @@ internal sealed partial class TrustedLocalFilePublication
             throw Conflict("The journal belongs to a different session generation.");
         // All canonical members and scratch path types are checked before the
         // first rollback or cleanup. No earlier member is restored on conflict.
+        bool Match(string path,TrustedLocalFileImage image)=>validateColdTargetWait!=null
+            ? image.MatchesFile(_scope,path,validateColdTargetWait)
+            : waitForOriginalTargetSharing?Matches(lease,path,image):Matches(path,image);
         foreach (var member in journal.Members)
-            if (!Matches(member.Path, member.After) && (requireAfter || !Matches(member.Path, member.Before)))
+            if (!Match(member.Path,member.After) && (requireAfter||!Match(member.Path,member.Before)))
                 throw Conflict("A publication member contains unknown bytes; evidence retained.");
         var scratch = ScratchScope(journal);
         foreach (var path in ScratchPaths(journal)) scratch.ValidateFile(path);
@@ -741,7 +769,16 @@ internal sealed partial class TrustedLocalFilePublication
         if (image == null) throw Conflict("A publication image is null; evidence retained.");
         image.Validate();
     }
-    private bool Matches(string path, TrustedLocalFileImage image) => image.MatchesFile(_scope, path);
+    // A deferred plan has a separate authority lifecycle. Keep its exact
+    // existing one-shot comparison until that route is independently qualified.
+    private bool Matches(string path,TrustedLocalFileImage image)=>image.MatchesFile(_scope,path);
+    private bool Matches(FileSystemManager.CanonicalWriteLease lease,string path,TrustedLocalFileImage image) =>
+        image.MatchesFile(_scope,path,()=>{
+            _files.EnsureCanonicalWriteLeaseActive(lease);
+            lease.ValidateOriginalCommandWait?.Invoke();
+        },
+            lease.OriginalCommandSharingWait is { } observe
+                ? ()=>observe().GetAwaiter().GetResult() : null);
     private static string ScratchPath(Journal journal, int index, bool rollback) => Path.Combine(
         Path.GetDirectoryName(journal.Members[index].Path)!, $".boe-local-{journal.TransactionId}-{index}.{(rollback ? "undo" : "stage")}");
     private static IEnumerable<string> ScratchPaths(Journal journal) => Enumerable.Range(0, journal.Members.Length)
@@ -766,7 +803,7 @@ internal sealed partial class TrustedLocalFilePublication
         IDisposable? disposalTiming = null;
         try
         {
-            using var stream = new FileStream(scope.ValidateFile(path), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            using var stream = OrdinaryContentionWait.OpenPublicationFile(scope.ValidateFile(path), FileMode.CreateNew, FileAccess.Write, FileShare.None);
             try
             {
                 openTiming?.Dispose();
@@ -797,19 +834,19 @@ internal sealed partial class TrustedLocalFilePublication
     /// <param name="image">
     /// The actual retained image copied by its existing copy operation.
     /// </param>
-    private static void WriteNew(TrustedLocalFileScope scope, string path, TrustedLocalFileImage image)
+    private static void WriteNew(TrustedLocalFileScope scope, string path, TrustedLocalFileImage image,Action? validateOriginalSourceWait=null)
     {
         using var totalTiming = FileSystemManager.MeasureCurrentOperation("TrustedWriteNew.Image.Total");
         using var openTiming = FileSystemManager.MeasureCurrentOperation("TrustedWriteNew.Image.Open");
         IDisposable? disposalTiming = null;
         try
         {
-            using var stream = new FileStream(scope.ValidateFile(path), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            using var stream = OrdinaryContentionWait.OpenPublicationFile(scope.ValidateFile(path), FileMode.CreateNew, FileAccess.Write, FileShare.None);
             try
             {
                 openTiming?.Dispose();
                 using (FileSystemManager.MeasureCurrentOperation("TrustedWriteNew.Image.Copy"))
-                    image.CopyTo(stream);
+                    image.CopyTo(stream,validateOriginalSourceWait);
                 using (FileSystemManager.MeasureCurrentOperation("TrustedWriteNew.Image.FlushToDisk"))
                     stream.Flush(flushToDisk: true);
             }

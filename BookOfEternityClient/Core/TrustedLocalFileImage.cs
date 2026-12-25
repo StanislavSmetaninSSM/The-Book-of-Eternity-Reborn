@@ -47,17 +47,50 @@ internal sealed record TrustedLocalFileImage
         CopyTo(Stream.Null);
     }
 
-    internal bool MatchesFile(TrustedLocalFileScope scope, string path)
+    internal bool MatchesFile(TrustedLocalFileScope scope,string path,Action? validateOriginalWaitScope=null,Action? onOriginalSharingWait=null) =>
+        MatchesExactFile(scope,path,Exists,Length,Sha256,validateOriginalWaitScope,onOriginalSharingWait);
+
+    internal static bool MatchesExactFile(TrustedLocalFileScope scope,string path,bool expectedExists,long expectedLength,
+        string? expectedSha256,Action? validateOriginalWaitScope=null,Action? onOriginalSharingWait=null)
     {
-        var normalized = scope.ValidateFile(path);
-        var exists = File.Exists(normalized);
-        if (exists != Exists) return false;
-        if (!exists) return true;
-        using var stream = OpenFile(scope, normalized);
-        if (stream.Length != Length) return false;
-        var hash = Convert.ToHexString(SHA256.HashData(stream));
-        scope.ValidateFile(normalized, allowMissing: false);
-        return stream.Position == Length && stream.Length == Length && hash == Sha256;
+        // This optional wait is owned by the exact current journal operation.
+        // Only the final FileStream constructor can defer; no hash, image
+        // source, namespace, stage, publication or recovery phase is repeated.
+        var waited=false;
+        var contention=new OrdinaryContentionWait();
+        while(true)
+        {
+            if(waited)validateOriginalWaitScope!();
+            var normalized = scope.ValidateFile(path);
+            var exists = File.Exists(normalized);
+            if (exists != expectedExists) return false;
+            if (!exists) return true;
+            var admitted=scope.ValidateFile(normalized,allowMissing:false);
+            FileStream stream;
+            try
+            {
+                stream=OrdinaryContentionWait.OpenPublicationFile(admitted,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete,
+                    CopyBufferSize,FileOptions.SequentialScan);
+            }
+            catch(IOException failure) when(validateOriginalWaitScope!=null &&
+                OrdinaryContentionWait.IsPublicationConstructorSharing(failure))
+            {
+                waited=true;
+                validateOriginalWaitScope();
+                onOriginalSharingWait?.Invoke();
+                contention.Wait(keepAlive:onOriginalSharingWait);
+                continue;
+            }
+            using(stream)
+            {
+                if(waited)validateOriginalWaitScope!();
+                if (stream.Length != expectedLength) return false;
+                var hash = Convert.ToHexString(SHA256.HashData(stream));
+                scope.ValidateFile(normalized, allowMissing: false);
+                if(waited)validateOriginalWaitScope!();
+                return stream.Position == expectedLength && stream.Length == expectedLength && hash == expectedSha256;
+            }
+        }
     }
 
     internal static TrustedLocalFileImage FromBytes(byte[]? bytes)
@@ -87,11 +120,20 @@ internal sealed record TrustedLocalFileImage
         };
     }
 
-    internal void CopyTo(Stream destination)
+    // A closed, lease-observed source is not assumed immutable. Every later
+    // image read still checks complete length and digest before publication.
+    internal static TrustedLocalFileImage FromObservedFile(TrustedLocalFileScope scope, string path,
+        long length, string sha256) => new()
+    {
+        Exists = true, Bytes = null, Sha256 = sha256,
+        FileScope = scope, FilePath = scope.ValidateFile(path, allowMissing: false), FileLength = length
+    };
+
+    internal void CopyTo(Stream destination,Action? validateOriginalSourceWait=null)
     {
         ArgumentNullException.ThrowIfNull(destination);
         if (!Exists) throw new InvalidOperationException("An absent image has no stream.");
-        using var source = OpenRead();
+        using var source = OpenRead(validateOriginalSourceWait);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = ArrayPool<byte>.Shared.Rent(CopyBufferSize);
         try
@@ -112,12 +154,12 @@ internal sealed record TrustedLocalFileImage
         finally { ArrayPool<byte>.Shared.Return(buffer, clearArray: true); }
     }
 
-    internal Stream OpenRead()
+    internal Stream OpenRead(Action? validateOriginalSourceWait=null)
     {
         if (!Exists) throw new InvalidOperationException("An absent image has no stream.");
         if (!IsFileBacked)
             return new MemoryStream(Bytes ?? throw new InvalidDataException("The present image has no bytes."), writable: false);
-        var stream = OpenFile(FileScope!, FilePath!);
+        var stream = OpenFile(FileScope!, FilePath!,validateOriginalSourceWait);
         if (stream.Length != (IsRegion ? ContainerLength : FileLength))
         {
             stream.Dispose();
@@ -128,9 +170,26 @@ internal sealed record TrustedLocalFileImage
         return new RegionReadStream(stream, FileLength);
     }
 
-    private static FileStream OpenFile(TrustedLocalFileScope scope, string path) => new(
-        scope.ValidateFile(path, allowMissing: false), FileMode.Open, FileAccess.Read,
-        FileShare.Read | FileShare.Delete, CopyBufferSize, FileOptions.SequentialScan);
+    private static FileStream OpenFile(TrustedLocalFileScope scope, string path,Action? validateOriginalSourceWait=null)
+    {
+        var waited=false;
+        var contention=new OrdinaryContentionWait();
+        while(true)
+        {
+            if(waited)validateOriginalSourceWait!();
+            var exact=scope.ValidateFile(path,allowMissing:false);
+            FileStream source;
+            try{source=OrdinaryContentionWait.OpenPublicationFile(exact,FileMode.Open,FileAccess.Read,
+                FileShare.Read|FileShare.Delete,CopyBufferSize,FileOptions.SequentialScan);}
+            catch(IOException failure) when(validateOriginalSourceWait!=null &&
+                OrdinaryContentionWait.IsPublicationConstructorSharing(failure))
+            {
+                waited=true;validateOriginalSourceWait();contention.Wait();continue;
+            }
+            try{if(waited)validateOriginalSourceWait!();return source;}
+            catch{source.Dispose();throw;}
+        }
+    }
 
     private sealed class RegionReadStream(Stream source, long length) : Stream
     {

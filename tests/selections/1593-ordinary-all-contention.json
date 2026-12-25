@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-ordinary-file-read-sharing",
+      "reason": "Real ordinary file constructor sharing held beyond the old short budget, observed in exact public/sync/leased readers.",
+      "contracts": [
+        "No missing/error/read/copy decision while actual name held, fresh exact bytes after release, active lease preserved; explicit cancellation for async bytes and read-only stream."
+      ]
+    },
+    {
+      "category": "gm-direct-text-source-sharing-wait",
+      "reason": "Actual direct-text consumers previously interpreted occupied library and Mortal wound recovery sources as missing or invalid.",
+      "contracts": [
+        "Common exact constructor wait, original content and owner retained, no retry of the decode or domain decision; exact recovery mismatch remains the same after release."
+      ]
+    },
+    {
+      "category": "gm-protected-read-sharing-wait",
+      "reason": "Linux immediate protected stable-handle read failure while actual file exclusively held.",
+      "contracts": [
+        "Exact constructor-only wait, fresh original declared authority, exact bytes after release, real cancellation and disposed lease refusal."
+      ]
+    },
+    {
+      "category": "gm-ordinary-replacement-lock-wait",
+      "reason": "Six actual held independent scope release/cancel controls, changed original quiescent record, three bounded same-flow controls.",
+      "contracts": [
+        "Wait on actual constructor sharing without an early state change; same original action succeeds after release or explicitly cancels; changed original and own nested scopes never become a new owner."
+      ]
+    },
+    {
+      "category": "portable-load-public-consumers",
+      "reason": "Actual Save/Load and original stale generation guard controls including fixture corrected from verified baseline.",
+      "contracts": [
+        "Real Load cannot cross an existing owner; once released, original generation rotates and exact saved bytes are restored; no stale write."
+      ]
+    },
+    {
+      "category": "portable-session-replacement-consumers",
+      "reason": "Original Clear, generation and file authority controls including active pre-existing source guard fixture.",
+      "contracts": [
+        "Preserve real generation and stale writer boundaries; independent holders and inherited short waits remain correct."
+      ]
+    },
+    {
+      "category": "gm-ordinary-mutation-sharing-wait",
+      "reason": "Nine actual public write, append, delete constructor contention cuts plus three real cancellation cuts, no fake sharing.",
+      "contracts": [
+        "Original bytes unmodified while independent holder remains, no publication beforehand; after holder release exactly one intent/member/commit and exact final bytes; cancellation leaves data unchanged and fresh independent guard available."
+      ]
+    },
+    {
+      "category": "gm-ordinary-journal-target-sharing-wait",
+      "reason": "Actual late ordinary target constructor failures before original member replacement and before commit.",
+      "contracts": [
+        "Same exact durable intent retained while real holder blocks compare; one original commit after unchanged release; changed image refuses and journal retained without replay."
+      ]
+    },
+    {
+      "category": "gm-namespace-load-publication-sharing-wait",
+      "reason": "Real original public Load v3 journal compares and copy-region constructor held at original durable phase.",
+      "contracts": [
+        "Actual same intent and source remain unchanged while held, single commit and original selected save after release; changed source is not adopted, no commit."
+      ]
+    },
+    {
+      "category": "gm-active-helper-current-generation-wait",
+      "reason": "Default PS active helper real ordinary holder extends past historic quiet/physical waits; original EOF or premature body before Ready.",
+      "contracts": [
+        "Same original Active grant, exactly one body/append and close after release; EOF/premature frame retire without Ready, mutation or replay."
+      ]
+    },
+    {
+      "category": "gm-main-held-ready-fifo",
+      "reason": "Existing genuine legacy no-Ready-progress quiet timeout and actual original cancellation oracle; existing cold Prepared control.",
+      "contracts": [
+        "Explicit legacy protocol waits on original physical holder until original queued close, genuine quiet timeout and cancellation cleanup/observed receipt remain exact."
+      ]
+    },
+    {
+      "category": "c5-original-browser-quiescent-opening",
+      "reason": "Independent final recheck of original browser quiescent or original bridge status path after cumulative contention changes.",
+      "contracts": [
+        "Preserve original exact admission and status owner identity, ordinary sharing never creates a duplicate or fabricated absence."
+      ]
+    },
+    {
+      "category": "gm-bridge-status-initial-and-seal-fifo",
+      "reason": "Independent final recheck of original browser quiescent or original bridge status path after cumulative contention changes.",
+      "contracts": [
+        "Preserve original exact admission and status owner identity, ordinary sharing never creates a duplicate or fabricated absence."
+      ]
+    },
+    {
+      "category": "gm-save-stream-metadata-sharing-wait",
+      "reason": "Two actual public Save and ordinary valid archive listing constructor holds reached before physical stream open.",
+      "contracts": [
+        "Original selected source and archive bytes unchanged during exact sharing; successful Save and cold Load, or existing archive remains visible once holder releases."
+      ]
+    }
+  ]
+}

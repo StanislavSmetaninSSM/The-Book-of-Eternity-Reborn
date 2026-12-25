@@ -49,16 +49,33 @@ public sealed class SessionOperationContextTests : IDisposable
         try
         {
             await operationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            // Original bound work retains the main quiescent guard. A legitimate
-            // replacement cannot cross it, so the old fixture's Clear premise
-            // no longer describes the accepted lifecycle.
-            await Assert.ThrowsAsync<IOException>(() => _fs.ClearGameStateAsync());
+            // The independently admitted replacement must wait for the
+            // original owner. Cancellation, not lock expiry, ends this
+            // deliberately blocked acquisition; no mutation was attempted.
+            using var cancellation=new CancellationTokenSource();
+            var entered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var contender=new FileSystemManager(_rootPath,NullLogger<FileSystemManager>.Instance,
+                PhysicalLoadTransactionOperations.Instance,new FileSystemManagerHooks {
+                    MainOwnerLockContendedAsync=()=>{entered.TrySetResult();return Task.CompletedTask;}
+                });
+            var waiting=Task.Run(async()=>{await using var lifecycle=await contender.AcquireReplacementLifecycleLeaseAsync(cancellation.Token);});
+            try
+            {
+                if(await Task.WhenAny(waiting,entered.Task).WaitAsync(TimeSpan.FromSeconds(5))==waiting)await waiting;
+                Assert.True(entered.Task.IsCompletedSuccessfully);Assert.False(waiting.IsCompleted);
+                cancellation.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>waiting.WaitAsync(TimeSpan.FromSeconds(5)));
+            }
+            finally
+            {
+                cancellation.Cancel();
+                if(!waiting.IsCompleted)await Record.ExceptionAsync(()=>waiting.WaitAsync(TimeSpan.FromSeconds(5)));
+            }
             Assert.Equal(originalGeneration, File.ReadAllBytes(_fs.SessionGenerationPath));
             Assert.Equal(originalSentinel, File.ReadAllBytes(_fs.ResolvePath(sentinelPath)));
             // Explicit fault injection in this owned fixture only, not an admitted
             // replacement API or protection from the player.
-            File.WriteAllText(_fs.SessionGenerationPath,
-                System.Text.Json.JsonSerializer.Serialize(new { schemaVersion = 1, generationId = Guid.NewGuid().ToString("N") }));
+            InjectExternalGenerationChange();
             File.WriteAllText(_fs.ResolvePath(sentinelPath), "{\"owner\":\"replacement\"}");
         }
         finally
@@ -110,12 +127,14 @@ public sealed class SessionOperationContextTests : IDisposable
                 await secondFs.WriteFileAtomicAsync(sentinelPath, "{\"owner\":\"old\"}");
             }));
 
-        await operationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await _fs.ClearGameStateAsync();
-        await _fs.WriteFileAtomicAsync(sentinelPath, "{\"owner\":\"replacement\"}");
-        releaseOldOperation.TrySetResult();
-
-        await Assert.ThrowsAsync<SessionReplacedException>(() => oldOperation);
+        try
+        {
+            await operationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            InjectExternalGenerationChange();
+            File.WriteAllText(_fs.ResolvePath(sentinelPath), "{\"owner\":\"replacement\"}");
+        }
+        finally{releaseOldOperation.TrySetResult();}
+        await Assert.ThrowsAsync<SessionReplacedException>(()=>oldOperation.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Equal(
             "{\"owner\":\"replacement\"}",
             await _fs.ReadFileAsync(sentinelPath));
@@ -149,11 +168,15 @@ public sealed class SessionOperationContextTests : IDisposable
                 }
             }));
 
-        await operationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await _fs.ClearGameStateAsync();
-        releaseOldOperation.TrySetResult();
-
-        await Assert.ThrowsAsync<SessionReplacedException>(() => oldOperation);
+        try
+        {
+            await operationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            // Real API replacement cannot run across the held Main owner.
+            // Inject only the unadmitted process-side generation fault.
+            InjectExternalGenerationChange();
+        }
+        finally{releaseOldOperation.TrySetResult();}
+        await Assert.ThrowsAsync<SessionReplacedException>(()=>oldOperation.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.False(_fs.FileExists("game_state/world/swallowed.json"));
     }
 
@@ -175,11 +198,15 @@ public sealed class SessionOperationContextTests : IDisposable
                 await releaseOldOperation.Task;
             }));
 
-        await operationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await _fs.ClearGameStateAsync();
-        releaseOldOperation.TrySetResult();
-
-        await Assert.ThrowsAsync<SessionReplacedException>(() => oldOperation);
+        try
+        {
+            await operationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            // Real API replacement cannot run across the held Main owner.
+            // Inject only the unadmitted process-side generation fault.
+            InjectExternalGenerationChange();
+        }
+        finally{releaseOldOperation.TrySetResult();}
+        await Assert.ThrowsAsync<SessionReplacedException>(()=>oldOperation.WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
     [Fact]
@@ -207,26 +234,57 @@ public sealed class SessionOperationContextTests : IDisposable
         await _fs.WriteFileAtomicAsync(targetPath, "{\"owner\":\"old-live\"}");
 
         var generation = await GetOrCreateSessionGenerationAsync(_fs);
-        var operationStarted = new TaskCompletionSource(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseOldOperation = new TaskCompletionSource(
-            TaskCreationOptions.RunContinuationsAsynchronously);
+        var originalGeneration=File.ReadAllBytes(_fs.SessionGenerationPath);
+        var operationStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseOldOperation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseEscapedWriter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loadContended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loadingFiles=new FileSystemManager(_rootPath,NullLogger<FileSystemManager>.Instance,
+            PhysicalLoadTransactionOperations.Instance,new FileSystemManagerHooks {
+                MainOwnerLockContendedAsync=()=>{loadContended.TrySetResult();return Task.CompletedTask;}
+            });
+        var loadingState=new StateManager(loadingFiles,new GameSettings(),NullLogger<StateManager>.Instance);
+        var loadingService=new SaveLoadService(loadingFiles,loadingState,NullLogger<SaveLoadService>.Instance);
+        Task? escapedWriter=null;
+        Task<bool>? replacement=null;
         var oldOperation = Task.Run(() => SessionOperationContext.RunBoundAsync(
-            _fs,
-            generation,
-            async () =>
+            _fs,generation,async () =>
             {
+                escapedWriter=Task.Run(async()=>{
+                    await releaseEscapedWriter.Task;
+                    await _fs.WriteFileAtomicAsync(targetPath,"{\"owner\":\"stale\"}");
+                });
                 operationStarted.TrySetResult();
                 await releaseOldOperation.Task;
-                await _fs.WriteFileAtomicAsync(targetPath, "{\"owner\":\"stale\"}");
+                await _fs.WriteFileAtomicAsync(targetPath,"{\"owner\":\"old-completed\"}");
             }));
-
-        await operationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.True(await saveLoad.LoadGameAsync(savePath));
-        releaseOldOperation.TrySetResult();
-
-        await Assert.ThrowsAsync<SessionReplacedException>(() => oldOperation);
-        Assert.Equal("{\"owner\":\"saved\"}", await _fs.ReadFileAsync(targetPath));
+        try
+        {
+            await operationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            replacement=loadingService.LoadGameAsync(savePath);
+            if(await Task.WhenAny(replacement,loadContended.Task).WaitAsync(TimeSpan.FromSeconds(10))==replacement)
+                Assert.Fail("Load did not reach physical contention before replacement.");
+            Assert.True(loadContended.Task.IsCompletedSuccessfully);
+            Assert.False(replacement.IsCompleted);
+            Assert.Equal(originalGeneration,File.ReadAllBytes(_fs.SessionGenerationPath));
+            Assert.Equal("{\"owner\":\"old-live\"}",File.ReadAllText(_fs.ResolvePath(targetPath)));
+            releaseOldOperation.TrySetResult();
+            await oldOperation.WaitAsync(TimeSpan.FromSeconds(8));
+            Assert.True(await replacement.WaitAsync(TimeSpan.FromSeconds(12)));
+            Assert.Equal("{\"owner\":\"saved\"}",await _fs.ReadFileAsync(targetPath));
+            Assert.NotEqual(generation,await GetOrCreateSessionGenerationAsync(_fs));
+            releaseEscapedWriter.TrySetResult();
+            Assert.NotNull(escapedWriter);
+            await Assert.ThrowsAsync<SessionReplacedException>(()=>escapedWriter!.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal("{\"owner\":\"saved\"}",await _fs.ReadFileAsync(targetPath));
+        }
+        finally
+        {
+            releaseOldOperation.TrySetResult();releaseEscapedWriter.TrySetResult();
+            await Record.ExceptionAsync(()=>oldOperation.WaitAsync(TimeSpan.FromSeconds(8)));
+            if(replacement!=null)await Record.ExceptionAsync(()=>replacement.WaitAsync(TimeSpan.FromSeconds(12)));
+            if(escapedWriter!=null)await Record.ExceptionAsync(()=>escapedWriter.WaitAsync(TimeSpan.FromSeconds(5)));
+        }
     }
 
     [Fact]
@@ -347,6 +405,12 @@ public sealed class SessionOperationContextTests : IDisposable
             CanonicalResourceOwnerAuthorityComposer.AuthorityPath,
             authority.CanonicalAuthorityJson!);
     }
+
+    // Explicit out-of-band change in an owned fixture only; this does not
+    // authorize mutation of a running game's data in production.
+    private void InjectExternalGenerationChange() =>
+        File.WriteAllText(_fs.SessionGenerationPath,
+            System.Text.Json.JsonSerializer.Serialize(new { schemaVersion=1,generationId=Guid.NewGuid().ToString("N") }));
 
     public void Dispose()
     {

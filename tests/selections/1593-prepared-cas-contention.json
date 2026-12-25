@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-main-prepared-cas-contention",
+      "reason": "New exact initial CAS hold and pre-effect cancellation plus generation/config changes; real host release.",
+      "contracts": [
+        "No pending/planned or native effect before exact original compare succeeds; both physical scopes released while waiting; one original next owner after release."
+      ]
+    },
+    {
+      "category": "gm-main-held-ready-fifo",
+      "reason": "Original lifetime and held native Prepared→Running remain intact with the stored successful lifecycle scope.",
+      "contracts": [
+        "Original native owner, release and terminal settlement remain exact; no additional preparation."
+      ]
+    },
+    {
+      "category": "gm-main-run-fence",
+      "reason": "Original quiescent owner, metadata stages and storage/terminal fences surrounding launch.",
+      "contracts": [
+        "Initial refusal or cancellation retires quiescent ownership; invalid evidence remains strict."
+      ]
+    }
+  ]
+}

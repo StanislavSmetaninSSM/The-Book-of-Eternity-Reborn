@@ -22,26 +22,59 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
     internal MainOperationClose? TerminalClose {get;private set;}
     internal bool CloseObserved=>_closedReply.Task.IsCompletedSuccessfully;
     private GmMainOperationClient(Stream pipe,MainOperationReader reader,MainOperationReply grant,string? nonce){_pipe=pipe;_reader=reader;_grant=grant;_diagnosticNonce=nonce;}
-    internal static async Task<GmMainOperationClient> OpenAsync(FileSystemManager files,CancellationToken token,GmSessionRunIdentity? originalExpectation=null)
+    internal static async Task<GmMainOperationClient> OpenAsync(FileSystemManager files,CancellationToken token,GmSessionRunIdentity? originalExpectation=null,bool allowPreSendWait=true,Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default)
     {
+        using var early=earlyCancellation.CanBeCanceled?CancellationTokenSource.CreateLinkedTokenSource(token,earlyCancellation):null;
+        var preSendToken=early?.Token??token;
+        preSendToken.ThrowIfCancellationRequested();
         var diagnosticNonce=MainOperationFailureDiagnostic.ReadNonce();
         var handshake="read-record";MainOperationReply? observedGrant=null;
         GmSessionRunRecord expected;
         try {
-            var bytes=GmSessionRunPersistence.Read(files.BasePath)??throw GmSessionRunPersistence.Invalid();
+            var bytes=(allowPreSendWait
+                ? await GmSessionRunPersistence.ReadBeforeSendAsync(files.BasePath,preSendToken,onPreSendWait)
+                : GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(files.BasePath))??throw GmSessionRunPersistence.Invalid();
             expected=GmSessionRunRecordCodec.Decode(bytes);
             if(originalExpectation!=null && !GmSessionRunValidation.IdentityMatches(originalExpectation,expected.Identity))throw GmSessionRunPersistence.Invalid();
             if(expected.Disposition!=GmSessionRunDisposition.Running)throw GmSessionRunPersistence.Invalid();
         } catch(Exception failure){failure.Data["ParticipatingAdmissionPhase"]="read-record";MainOperationFailureDiagnostic.Report(diagnosticNonce,"read-record",null,failure,owner:originalExpectation);throw;}
         string status;
-        try {status=await files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json")??throw GmSessionRunPersistence.Invalid();}
+        try {
+            if(!allowPreSendWait)
+            {
+                var snapshot=await files.PollDiagnosticStatusAsync("game_state/control/gm_bridge_status.json",preSendToken);
+                if(snapshot.Busy)throw new PreSendStatusBusy();
+                status=snapshot.Content??throw GmSessionRunPersistence.Invalid();
+            }
+            else
+            {
+                var waited=false;
+                status=await files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json", preSendToken, () =>
+                {
+                    waited=true;
+                    return onPreSendWait?.Invoke()??Task.CompletedTask;
+                })??throw GmSessionRunPersistence.Invalid();
+                if(waited)
+                {
+                    var current=await GmSessionRunPersistence.ReadBeforeSendAsync(files.BasePath,preSendToken,onPreSendWait);
+                    if(current==null || GmSessionRunRecordCodec.Decode(current)!=expected)throw GmSessionRunPersistence.Invalid();
+                }
+            }
+        }
         catch(Exception failure){failure.Data["ParticipatingAdmissionPhase"]="read-endpoint";MainOperationFailureDiagnostic.Report(diagnosticNonce,"read-endpoint",null,failure,owner:expected.Identity);throw;}
         using var doc=JsonDocument.Parse(status);
         var endpoint=BridgeTransportConnector.DecodeStatus(doc.RootElement);
+        preSendToken.ThrowIfCancellationRequested(); // early cancellation stops at pre-IPC admission
         Stream? pipe=null;
         try {
+            // A wait before opening the IPC connection must not consume its reply budget.
             using var bounded=CancellationTokenSource.CreateLinkedTokenSource(token);bounded.CancelAfter(TimeSpan.FromSeconds(3));
-            handshake="connect";pipe=await BridgeTransportConnector.ConnectAsync(endpoint,bounded.Token);var reader=new MainOperationReader(pipe);var operation=Guid.NewGuid().ToString("N");
+            handshake="connect";
+            using (var connect=CancellationTokenSource.CreateLinkedTokenSource(bounded.Token,preSendToken))
+                pipe=await BridgeTransportConnector.ConnectAsync(endpoint,connect.Token);
+            var reader=new MainOperationReader(pipe);var operation=Guid.NewGuid().ToString("N");
+            preSendToken.ThrowIfCancellationRequested();
+            bounded.Token.ThrowIfCancellationRequested();
             handshake="begin-write";await MainOperationReader.WriteAsync(pipe,new{command="beginMainOperation",rootKey=files.BasePath,operationId=operation,expectedMainIdentity=originalExpectation??expected.Identity},bounded.Token);
             handshake="grant-read";var grant=await reader.ReadAsync<MainOperationReply>(bounded.Token)??throw GmSessionRunPersistence.Invalid();
             observedGrant=grant;
@@ -60,6 +93,8 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
             throw;
         }
     }
+    internal sealed class PreSendStatusBusy() : IOException("Original Main status is busy before IPC.");
+
     private async Task ReadRepliesAsync()
     {
         try {
@@ -73,15 +108,49 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
     }
     internal void Abort(){Interlocked.Exchange(ref _lost,1);_pipe.Dispose();}
     internal void BeginClosing(){Interlocked.Exchange(ref _closing,1);}
-    internal void Validate(string root,bool finalization)
+    internal void Validate(string root,bool finalization,FileSystemManager.ParticipatingRecordWait? originalWait=null)
     {
         var backend=OperatingSystem.IsWindows()?GmSessionRunBackend.WindowsJob:GmSessionRunBackend.LinuxSupervisor;
-        if(Volatile.Read(ref _lost)!=0 || Volatile.Read(ref _locallyClosed)!=0 || Identity.Backend!=backend ||
-            !GmSessionRunValidation.AdmissionRootMatches(root,Identity.RootKey,backend) || (Closing && !finalization))throw GmSessionRunPersistence.Invalid();
-        var r=GmSessionRunRecordCodec.Decode(GmSessionRunPersistence.Read(root)??throw GmSessionRunPersistence.Invalid());
+        void VerifyOriginal()
+        {
+            if(Volatile.Read(ref _lost)!=0 || Volatile.Read(ref _locallyClosed)!=0 || Identity.Backend!=backend ||
+                !GmSessionRunValidation.AdmissionRootMatches(root,Identity.RootKey,backend) || (Closing && !finalization))throw GmSessionRunPersistence.Invalid();
+        }
+        var waited=false;
+        var contention=new OrdinaryContentionWait();
+        byte[]? bytes;
+        while(true)
+        {
+            VerifyOriginal();
+            // The retained remote client cannot own the bridge's durable Main
+            // metadata writer. A busy exact final-record constructor is an
+            // independent wait for every original remote validator, not only
+            // for individual consumers with negotiated progress callbacks.
+            try {bytes=GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(root);}
+            catch(GmSessionRunPersistence.MainRecordOpenBusy)
+            {
+                if(!waited)
+                    MainOperationFailureDiagnostic.Mark(_diagnosticNonce,Identity.RootKey,
+                        originalWait==null?"main-record-busy-observer-absent":"main-record-busy-observer-present",_grant);
+                waited=true;
+                originalWait?.ObserveSharing();
+                contention.Wait(keepAlive:()=>{
+                    VerifyOriginal();
+                    originalWait?.ObserveSharing();
+                    originalWait?.ValidateAfterSharing();
+                });
+                VerifyOriginal();
+                originalWait?.ValidateAfterSharing();
+                continue;
+            }
+            break;
+        }
+        var r=GmSessionRunRecordCodec.Decode(bytes??throw GmSessionRunPersistence.Invalid());
+        VerifyOriginal();
         if(!GmSessionRunValidation.IdentityMatches(r.Identity,Identity) ||
             !(finalization && Closing ? r.Disposition is GmSessionRunDisposition.Running or GmSessionRunDisposition.Stopping or GmSessionRunDisposition.Uncertain : r.Disposition==GmSessionRunDisposition.Running))
             throw GmSessionRunPersistence.Invalid();
+        if(waited)originalWait?.ValidateAfterSharing();
     }
     internal MainOperationClose DescribeClose(MainOperationOutcome outcome,bool closingFailed)=>new(_grant.PinId!,_grant.CloseId!,_grant.OperationId!,Identity,outcome,closingFailed);
     internal async Task CompleteAsync(MainOperationOutcome outcome,bool closingFailed)

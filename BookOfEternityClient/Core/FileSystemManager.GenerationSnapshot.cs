@@ -27,13 +27,55 @@ public partial class FileSystemManager
         ObserveLocalGenerationSnapshot().Binding.Id
         ?? throw new InvalidDataException("An existing initialized session generation is required.");
 
-    private LocalSessionGenerationSnapshot ObserveLocalGenerationSnapshot()
+    private sealed class ColdLoadGenerationOpenBusy(IOException inner) : IOException("Original generation record is busy.",inner);
+
+    // An unadmitted cold Load or dedicated Init seed. No scope/IPC/admission
+    // is retained while observing it; later validation still checks the exact
+    // generation under the original acquired lease.
+    internal async Task<(string? Generation,bool Waited)> ReadColdLoadGenerationExpectationAsync(CancellationToken token,
+        Func<Task>? onOriginalSharing=null)
+    {
+        var waited=false;
+        var contention=new OrdinaryContentionWait();
+        while(true)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                // A new cold root may not yet have a runtime directory. Preserve
+                // the original absence semantics, but not after a witnessed hold.
+                var generation=File.Exists(SessionGenerationPath)
+                    ? ObserveLocalGenerationSnapshot(tagColdLoadSharing:true).Binding.Id:null;
+                if(waited && generation==null)
+                    throw new InvalidDataException("Original generation disappeared while Load waited.");
+                return (generation,waited);
+            }
+            catch(ColdLoadGenerationOpenBusy)
+            {
+                waited=true;
+                if(onOriginalSharing!=null)await onOriginalSharing();
+                await contention.WaitAsync(token,onOriginalSharing);
+            }
+        }
+    }
+
+    private LocalSessionGenerationSnapshot ObserveLocalGenerationSnapshot(bool tagColdLoadSharing=false)
     {
         var scope = new TrustedLocalFileScope([RuntimeRootPath]);
         var path = scope.ValidateFile(SessionGenerationPath);
         if (!File.Exists(path)) return new(TrustedLocalGeneration.Absent, null);
 
-        using var authority=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+        FileStream streamHandle;
+        try
+        {
+            streamHandle=new FileStream(path,FileMode.Open,FileAccess.Read,
+                tagColdLoadSharing?FileShare.Read:FileShare.ReadWrite|FileShare.Delete);
+        }
+        catch(IOException failure) when(tagColdLoadSharing && IsSupportedConstructorSharingFailure(failure))
+        {
+            throw new ColdLoadGenerationOpenBusy(failure);
+        }
+        using var authority=streamHandle;
         var length=authority.Length;
         if(length is <1 or >65536)throw new InvalidDataException("Session generation authority exceeds its bounded record.");
         var bytes=new byte[(int)length];authority.ReadExactly(bytes);

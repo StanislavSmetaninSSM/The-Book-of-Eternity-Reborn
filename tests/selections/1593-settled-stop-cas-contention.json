@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-main-settled-stop-cas-contention",
+      "reason": "Committed stop, actual physical root exit and held Stopping record before final CAS; retained or lost original peer.",
+      "contracts": [
+        "Release physical scopes only after actual proof; exact original Stopped and one native retirement; no second stop."
+      ]
+    },
+    {
+      "category": "gm-main-stop-cas-contention",
+      "reason": "Independent premetadata stop release and cancellation boundary.",
+      "contracts": [
+        "Cancellation before first stop effect remains no-effect; original active owner still usable."
+      ]
+    },
+    {
+      "category": "gm-main-running-cas-contention",
+      "reason": "Prior genuine next native release followed by scoped stop.",
+      "contracts": [
+        "Original native identity and lifecycle join remain exact."
+      ]
+    }
+  ]
+}

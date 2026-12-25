@@ -1,4 +1,4 @@
-using System.IO.Pipes;
+using BookOfEternityClient.Services.GmRuntime;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -321,7 +321,7 @@ public sealed class GmBridgePromptOperationTests
         internal readonly object Binding;
         internal readonly List<IDisposable> Owned = [];
         private readonly List<Task> _clients = [];
-        private readonly List<NamedPipeClientStream> _pipes = [];
+        private readonly List<Stream> _pipes = [];
         private readonly Task _server;
         internal string Screen = "CONTROLLED CLI\n› ";
         internal string BindingId => (string?)Binding.GetType().GetProperty("Id")?.GetValue(Binding) ?? "baseline-binding";
@@ -358,12 +358,17 @@ public sealed class GmBridgePromptOperationTests
             try { return Method(name)!.Invoke(Host, arguments); }
             catch (TargetInvocationException e) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerException!).Throw(); throw; }
         }
-        internal async Task<NamedPipeClientStream> Connect()
+        internal async Task<Stream> Connect()
         {
-            var pipe = new NamedPipeClientStream(".", Pipe, PipeDirection.InOut, PipeOptions.Asynchronous);
-            lock (_pipes) _pipes.Add(pipe);
-            await pipe.ConnectAsync(2000);
-            return pipe;
+            // The listener, not the fixture, selects the supported transport.
+            // Keep the same actual request/response and cleanup assertions on it.
+            var status = Invoke("SnapshotStatus")!;
+            var endpoint = status.GetType().GetProperty("TransportEndpoint")!.GetValue(status)
+                as BridgeTransportEndpoint ?? throw new IOException("Actual fixture listener endpoint absent.");
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            var stream = await BridgeTransportConnector.ConnectAsync(endpoint, deadline.Token);
+            lock (_pipes) _pipes.Add(stream);
+            return stream;
         }
         internal Task<JsonElement> Rpc(object request)
         {

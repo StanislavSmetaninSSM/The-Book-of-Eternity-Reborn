@@ -611,13 +611,13 @@ public sealed class GmWorkerBridgeDocumentationTests
         Assert.Contains("Guid.NewGuid():N", repairDelegator, StringComparison.Ordinal);
         AssertOrdered(saveCreation,
             "lease = await _fs.AcquireCanonicalWriteLeaseAsync();",
-            "result = await CreateSaveAsync(lease, saveName, description, saveDir, turnNumber);",
-            "candidate = await PrepareSaveArchiveAsync(lease, saveName, description, saveDir, turnNumber);",
+            "result = await CreateSaveAsync(lease, saveName, description, saveDir, turnNumber, rollbackScope);",
+            "candidate = await PrepareSaveArchiveAsync(lease, saveName, description, saveDir, turnNumber, rollbackScope);",
             "result = await PublishPreparedSaveAsync(lease, candidate);");
         Assert.Contains("(await LoadGameWithOutcomeAsync(saveFilePath)).Disposition == LoadReplacementDisposition.Committed", saveLoadService, StringComparison.Ordinal);
         Assert.DoesNotContain("BeginLoadTransaction", saveLoadService, StringComparison.Ordinal);
         AssertOrdered(loadOperation,
-            "lifecycleLease = await _fs.AcquireSessionLifecycleLeaseAsync();",
+            "lifecycleLease = await _fs.AcquireReplacementLifecycleLeaseAsync(cancellationToken);",
             "writeLease = await _fs.AcquireSessionReplacementWriteLeaseAsync(lifecycleLease, cancellationToken);",
             "_fs.ResolveBackupPublicationRecovery(writeLease);",
             "_fs.CaptureLoadReplacementNamespace(writeLease, candidate.SourcePath)",
@@ -735,10 +735,13 @@ public sealed class GmWorkerBridgeDocumentationTests
         var clearWrapperOffset = fileSystemManager.IndexOf(
             "public async Task ClearGameStateAsync()",
             StringComparison.Ordinal);
+        Assert.True(clearWrapperOffset>=0,"Missing public clear wrapper.");
         var lifecycleLeaseOffset = fileSystemManager.IndexOf(
-            "AcquireSessionLifecycleLeaseAsync",
+            "AcquireReplacementLifecycleLeaseAsync",
             clearWrapperOffset,
             StringComparison.Ordinal);
+        Assert.True(clearWrapperOffset>=0 && lifecycleLeaseOffset>clearWrapperOffset,
+            "The public clear wrapper must use the original replacement lifecycle acquisition.");
         var clearOverloadOffset = fileSystemManager.IndexOf(
             "internal async Task<string> ClearGameStateAsync(SessionLifecycleLease lifecycleLease)",
             lifecycleLeaseOffset,

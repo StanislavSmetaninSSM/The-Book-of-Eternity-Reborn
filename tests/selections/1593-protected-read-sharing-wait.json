@@ -1,0 +1,4 @@
+{
+  "schemaVersion":1,
+  "selections":[{"category":"gm-protected-read-sharing-wait","reason":"Linux immediate protected stable-handle read failure while actual file exclusively held.","contracts":["Exact constructor-only wait, fresh original declared authority, exact bytes after release, real cancellation and disposed lease refusal."]}]
+}

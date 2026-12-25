@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "save-ordinary-story-image-append",
+      "reason": "Measure actual ordinary append, verify exact installed bytes and generation, and reach rollback after publishing the member but before commit.",
+      "contracts": ["#1553 ordinary active story image publication"]
+    }
+  ]
+}

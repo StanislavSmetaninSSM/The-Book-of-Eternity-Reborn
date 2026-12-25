@@ -16,6 +16,12 @@ internal static partial class OwnedTerminalScenarioDriver
         if(mode is "production-main-daemon-stop" or "production-main-daemon-coordinated-stop")return await RunTypedIdleDaemonStopAsync(mode,output);
         if(mode=="production-main-local-remote-consumer")return await GmLocalRemoteConsumerScenario.RunScenarioAsync(output);
         if(mode=="production-main-contender-restart")return await GmBridgeContenderRestartScenario.RunAsync(output);
+        if(mode is "production-main-ready-worker-ledger-overlap" or "production-main-ready-worker-ledger-cancel" or
+            "production-main-ready-worker-ledger-stress-overlap" or "production-main-ready-worker-ledger-stress-cancel")
+            return await ProductionReadyWorkerLedgerScenario.RunAsync(output,cancelBeforeReady:mode.EndsWith("-cancel",StringComparison.Ordinal),
+                stress:mode.Contains("-stress-",StringComparison.Ordinal));
+        if(mode is "production-main-stop-pin-drain-wait" or "production-main-stop-pin-drain-loss")
+            return await ProductionReadyWorkerLedgerScenario.RunAsync(output,stress:true,stopDrainMode:mode.EndsWith("-loss",StringComparison.Ordinal)?"loss":"release");
         if(mode.StartsWith("production-main-",StringComparison.Ordinal))return await RunBridgeAsync(mode,package,output);
         if (mode is "terminal-fence" or "terminal-bridge" or "terminal-uncertain" or "terminal-authority-loss" or "terminal-partial-start" or "terminal-root-exit-admission") return await RunBridgeAsync(mode, package, output);
         var result = new Dictionary<string, object?>();
@@ -126,6 +132,7 @@ internal static partial class OwnedTerminalScenarioDriver
         var type = Assembly.LoadFrom(bridgeAssembly)
             .GetType("BookOfEternityGMBridge.BridgeHost", true)!;
         var pipe = "neutral-" + Guid.NewGuid().ToString("N");
+        var usePublishedRelayTransport=mode is "production-main-relay-reusable" or "production-main-relay-consumer-error" or "production-main-relay-multiline";
         object? Invoke(string name, params object?[] args) => type.GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.Invoke(host, args);
         IOwnedTerminalSession? declaredOriginal=null;
         DeclaredBridgeFixtureAdmission? declaredAdmission=null;
@@ -164,6 +171,21 @@ internal static partial class OwnedTerminalScenarioDriver
                 ((List<object>)rows!).Add(new {Command=command,Response=responseDocument.RootElement.Clone()});
                 return responseDocument.RootElement.Clone();
             }
+            if(usePublishedRelayTransport)
+            {
+                var files=(BookOfEternityClient.Core.FileSystemManager)type.GetField("_neutralFiles",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(host)!;
+                var status=await files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json",deadline.Token)
+                    ??throw new IOException("Original relay transport status is absent.");
+                var endpoint=BridgeTransportConnector.DecodeStatus(status);
+                var main=(GmSessionRunCoordinator)type.GetField("_mainRun",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(host)!;
+                using var observed=JsonDocument.Parse(status);
+                if(observed.RootElement.GetProperty("terminalRunId").GetString()!=main.Identity.RunId)
+                    throw new IOException("Relay transport status does not describe the original owner.");
+                result["ActualTransportEndpoint"]=endpoint;
+                var relayResponse=await BridgeTransportConnector.RequestAsync(status,JsonSerializer.Serialize(request),18000,deadline.Token);
+                using var decoded=JsonDocument.Parse(relayResponse);
+                return decoded.RootElement.Clone();
+            }
             using var peer = new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.Asynchronous);
             using (journal?.Measure(timingName + ".Connect")) await peer.ConnectAsync(deadline.Token);
             using (journal?.Measure(timingName + ".Write"))
@@ -193,7 +215,10 @@ internal static partial class OwnedTerminalScenarioDriver
                 if(systemd==null)Invoke("ConfigureNeutral",launch);else Invoke("ConfigureSystemdControlled",launch,systemd);
             }
             if(mode.StartsWith("production-main-config-recovery-",StringComparison.Ordinal)) {
-                await RunStartupConfigRecoveryAsync(mode.EndsWith("unknown",StringComparison.Ordinal),folder,host!,type,result);
+                if(mode.EndsWith("-held",StringComparison.Ordinal))
+                    await RunStartupConfigHeldAsync(folder,host!,type,result);
+                else
+                    await RunStartupConfigRecoveryAsync(mode.EndsWith("unknown",StringComparison.Ordinal),folder,host!,type,result);
                 result["Success"]=true;return 0;
             }
             if(mode=="terminal-partial-start")File.SetUnixFileMode(Path.Combine(package,"neutral-cli"),UnixFileMode.UserRead|UnixFileMode.UserWrite);

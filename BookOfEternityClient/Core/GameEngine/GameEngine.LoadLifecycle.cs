@@ -28,6 +28,9 @@ public partial class GameEngine
             _consoleLoadMainState=await original.FinishAsync(result.Disposition==LoadReplacementDisposition.Committed,refreshed,result.EstablishedGeneration);
             if(original.HadSession && _consoleLoadMainState is not (GmLoadMainState.Running or GmLoadMainState.StartedNotReady))
                 result=result.WithFollowUp(new InvalidOperationException("Исходный ГМ завершён; запуск нового ГМа не подтверждён."),true);
+        } catch (Exception failure) when (original?.State == GmLoadMainState.Refused) {
+            _consoleLoadMainState = GmLoadMainState.Refused;
+            result = result with { Failure = failure };
         } catch(Exception failure) {
             _consoleLoadMainState=original?.State??GmLoadMainState.Refused;
             result=result.WithFollowUp(failure,true);

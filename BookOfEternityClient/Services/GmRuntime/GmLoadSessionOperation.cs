@@ -53,16 +53,41 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
             return root.Active=new(files,root,id,source,generation,connect);
         }
     }
-    internal async Task StopAsync(CancellationToken token=default)
+    internal async Task StopAsync(CancellationToken token = default, CancellationToken beforeSendCancellation = default)
     {
         _files.RequireLoadIpcOutsideFileScopes();
+        var mayHaveSent = false;
         try {
-            var bytes=GmSessionRunPersistence.Read(_files.BasePath);
+            using var preSend=CancellationTokenSource.CreateLinkedTokenSource(token,beforeSendCancellation);
+            var bytes=await GmSessionRunPersistence.ReadBeforeSendAsync(_files.BasePath,preSend.Token);
             var expected=bytes==null?null:GmSessionRunRecordCodec.Decode(bytes);
             if(expected!=null && expected.Disposition is not (GmSessionRunDisposition.Running or GmSessionRunDisposition.Stopped))
                 throw new InvalidOperationException("Original main is not stoppable from this Load.");
-            ExpectedGeneration??=expected?.Disposition==GmSessionRunDisposition.Running?expected.Identity.GenerationId:ReadGenerationExpectation();
-            var status=await _files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json");
+            if(ExpectedGeneration==null)
+            {
+                if(expected?.Disposition==GmSessionRunDisposition.Running)ExpectedGeneration=expected.Identity.GenerationId;
+                else
+                {
+                    var observed=await _files.ReadColdLoadGenerationExpectationAsync(preSend.Token);
+                    if(observed.Waited)
+                    {
+                        var current=await GmSessionRunPersistence.ReadBeforeSendAsync(_files.BasePath,preSend.Token);
+                        if((current==null?null:GmSessionRunRecordCodec.Decode(current))!=expected)
+                            throw new InvalidDataException("Original Main changed while Load waited for its generation.");
+                    }
+                    ExpectedGeneration=observed.Generation;
+                }
+            }
+            var waited=false;
+            var status=await _files.ReadDiagnosticStatusAsync("game_state/control/gm_bridge_status.json",preSend.Token,() =>
+            { waited=true; return Task.CompletedTask; });
+            if(waited)
+            {
+                var current=await GmSessionRunPersistence.ReadBeforeSendAsync(_files.BasePath,preSend.Token);
+                if((current==null?null:GmSessionRunRecordCodec.Decode(current))!=expected || string.IsNullOrWhiteSpace(status))
+                    throw new InvalidDataException("Original Main changed while Load waited for status.");
+            }
+            preSend.Token.ThrowIfCancellationRequested();
             if(string.IsNullOrWhiteSpace(status)) {
                 if(expected?.Disposition==GmSessionRunDisposition.Running)throw new IOException("Original running bridge endpoint is absent.");
                 State=GmLoadMainState.NoActiveSession;_stop=new(true,Id,State);return;
@@ -70,12 +95,28 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
             using var doc=JsonDocument.Parse(status);
             var endpoint=BridgeTransportConnector.DecodeStatus(doc.RootElement);
             var terminal=doc.RootElement.TryGetProperty("terminalRunId",out var run)?run.GetString():null;
+            // Give the original stop its normal full reply budget after waiting for status.
             using var bounded=CancellationTokenSource.CreateLinkedTokenSource(token);bounded.CancelAfter(TimeSpan.FromSeconds(15));
-            _pipe=await _connect(endpoint,bounded.Token);_reader=new(_pipe);
+            using (var connect = CancellationTokenSource.CreateLinkedTokenSource(bounded.Token, beforeSendCancellation))
+                _pipe=await _connect(endpoint,connect.Token);
+            _reader=new(_pipe);
+            bounded.Token.ThrowIfCancellationRequested();
+            beforeSendCancellation.ThrowIfCancellationRequested();
+            // From here the original frame may commit. Explicit UI cancellation no
+            // longer cancels its receipt; caller/transport uncertainty still applies.
+            mayHaveSent = true;
             await MainOperationReader.WriteAsync(_pipe,new {command="beginLoadSession",operationId=Id,rootKey=_files.BasePath,
                 loadSourceKey=SourceKey,expectedGeneration=ExpectedGeneration,expectedTerminalRunId=terminal,
-                expectedMainIdentity=expected?.Disposition==GmSessionRunDisposition.Running?expected.Identity:null},bounded.Token);
-            _stop=await _reader.ReadAsync<GmLoadSessionReply>(bounded.Token)??throw new IOException("Original stop receipt lost.");
+                expectedMainIdentity=expected?.Disposition==GmSessionRunDisposition.Running?expected.Identity:null,
+                waitForContention=true},bounded.Token);
+            _stop=await ReadOriginalReceiptAsync(token,"stop");
+            if(!_stop.Ok && _stop.OperationId==Id && _stop.State==GmLoadMainState.Refused)
+            {
+                // A bound stop-phase refusal establishes no first stop transition.
+                _stop=null;
+                mayHaveSent=false;
+                throw new IOException("Original stop was refused before execution.");
+            }
             if(!_stop.Ok || _stop.OperationId!=Id || _stop.State is not (GmLoadMainState.Stopped or GmLoadMainState.NoActiveSession))
                 throw new IOException("Original stop/disposal receipt is unconfirmed.");
             if(expected?.Disposition==GmSessionRunDisposition.Running &&
@@ -84,13 +125,23 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
             if(_stop.State==GmLoadMainState.Stopped && (_stop.TerminalIdentity==null || _stop.TerminalIdentity.RunId!=terminal))
                 throw new InvalidDataException("Stop receipt belongs to another original terminal.");
             State=_stop.State;
-        } catch {State=GmLoadMainState.Uncertain;throw;}
+        }
+        catch (Exception) when (!mayHaveSent)
+        {
+            // Even a non-cancellation failure here never acquired stop/publication authority.
+            State = GmLoadMainState.Refused;
+            throw;
+        }
+        catch {State=GmLoadMainState.Uncertain;throw;}
     }
-    private string? ReadGenerationExpectation()
+    private async Task<GmLoadSessionReply> ReadOriginalReceiptAsync(CancellationToken token,string phase)
     {
-        if(!File.Exists(_files.SessionGenerationPath))return null;
-        // Share the actual writer/reader schema; this expectation cannot grant authority.
-        return FileSystemManager.ParseSessionGenerationText(File.ReadAllText(_files.SessionGenerationPath));
+        var reply=await _reader!.ReadOriginalWithWaitAsync(Id,TimeSpan.FromSeconds(15),token,phase:phase)
+            ??throw new IOException("Original Load receipt lost.");
+        var receipt=reply.Deserialize<GmLoadSessionReply>(MainOperationReader.Json);
+        if(receipt==null || receipt.ReceiptPhase!=phase)
+            throw new InvalidDataException("Original Load receipt is from another phase.");
+        return receipt;
     }
     internal async Task ValidateLoadGenerationAsync()
     {
@@ -107,12 +158,16 @@ internal sealed class GmLoadSessionOperation : IAsyncDisposable
         try {
             using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(15));
             await MainOperationReader.WriteAsync(_pipe,new GmLoadSessionFrame("finishLoadSession",Id,committed,refreshConfirmed,generation),deadline.Token);
-            var reply=await _reader!.ReadAsync<GmLoadSessionReply>(deadline.Token)??throw new IOException("Original restart receipt lost.");
-            if(!reply.Ok || reply.OperationId!=Id || !Enum.IsDefined(reply.State))throw new IOException("Original Load completion is unconfirmed.");
+            var reply=await ReadOriginalReceiptAsync(CancellationToken.None,"finish");
+            var expectsRestart=committed && refreshConfirmed && HadSession;
+            var acceptedState=reply.State==GmLoadMainState.Cancelled ||
+                (expectsRestart ? reply.State is GmLoadMainState.Running or GmLoadMainState.StartedNotReady :
+                 reply.State==(HadSession?GmLoadMainState.Stopped:GmLoadMainState.NoActiveSession));
+            if(!reply.Ok || reply.OperationId!=Id || !acceptedState)throw new IOException("Original Load completion is unconfirmed.");
             if(reply.State is GmLoadMainState.Running or GmLoadMainState.StartedNotReady) {
                 GmSessionRunValidation.ValidateIdentity(reply.MainIdentity);
                 var trustedBackend=OperatingSystem.IsWindows()?GmSessionRunBackend.WindowsJob:GmSessionRunBackend.LinuxSupervisor;
-                var currentBytes=GmSessionRunPersistence.Read(_files.BasePath);
+                var currentBytes=await GmSessionRunPersistence.ReadForReceiptVerificationAsync(_files.BasePath);
                 var current=currentBytes==null?null:GmSessionRunRecordCodec.Decode(currentBytes);
                 // Current metadata is a refusal/consistency check paired with this
                 // retained original connection, never authority to adopt a run.

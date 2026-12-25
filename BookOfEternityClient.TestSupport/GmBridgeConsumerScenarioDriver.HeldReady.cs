@@ -16,6 +16,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
     {
         result["HeldReadyInitialStatusSHA256"]=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(status))).ToLowerInvariant();
         var statusEntered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var newerStatusQueued=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var oldStatusObserver=host.BeforeStatusPublication;
         var gate=new object();var statusEntries=0;DateTimeOffset? firstStatusEntryAt=null,secondStatusEntryAt=null;
         var held=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -40,7 +41,13 @@ internal static partial class GmBridgeConsumerScenarioDriver
             host.BeforeStatusPublication=()=>{
                 lock(gate){
                     statusEntries++;
-                    if(statusEntries==1){firstStatusEntryAt=DateTimeOffset.UtcNow;statusEntered.TrySetResult();}
+                    if(statusEntries==1){
+                        // First immutable snapshot is already dequeued. Do not
+                        // let this controlled iteration decide before the real
+                        // second queue RPC has returned newer DATA.
+                        firstStatusEntryAt=DateTimeOffset.UtcNow;statusEntered.TrySetResult();
+                        return newerStatusQueued.Task.WaitAsync(token);
+                    }
                     if(statusEntries==2){secondStatusEntryAt=DateTimeOffset.UtcNow;ReleaseIfBothObserved();}
                 }
                 return Task.CompletedTask;
@@ -62,6 +69,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
                 result["HeldReadyNewerStatusUpdatedAt"]=newer.RootElement.GetProperty("status").GetProperty("updatedAtUtc").GetString();
                 if(Equals(result["HeldReadyQueuedStatusUpdatedAt"],result["HeldReadyNewerStatusUpdatedAt"]))throw new IOException("Two distinct queue snapshots not established.");
             }
+            newerStatusQueued.TrySetResult();
             var start=new ProcessStartInfo("pwsh"){UseShellExecute=false,RedirectStandardInput=true,
                 RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=repo};
             foreach(var arg in new[]{"-NoProfile","-File",Path.Combine(repo,"tests/fixtures/ProductionMain/held-ready.ps1"),
@@ -79,6 +87,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
         finally
         {
             // Even malformed marker, early process exit or timeout releases OUR lease.
+            newerStatusQueued.TrySetResult();
             release.TrySetResult();
             host.BeforeStatusPublication=oldStatusObserver;
             using var cleanup=new CancellationTokenSource(TimeSpan.FromSeconds(8));

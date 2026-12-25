@@ -391,7 +391,8 @@ internal static class PendingTurnSnapshotAuthority
         Func<TManifest, string?> getSourceLabel,
         Func<TManifest, IDictionary<string, string>?>? getRollbackBackups = null,
         Func<string, byte[]?>? readRelativeFileBytes = null,
-        bool hashSnapshotBytesExactly = true)
+        bool hashSnapshotBytesExactly = true,
+        Func<string, string?>? exactRollbackHash = null)
         where TManifest : class
     {
         var rawFiles = getFiles(manifest);
@@ -420,7 +421,8 @@ internal static class PendingTurnSnapshotAuthority
             getRollbackBackups,
             readRelativeFileBytes,
             hashRollbackBytesExactly: true,
-            hashSnapshotBytesExactly);
+            hashSnapshotBytesExactly,
+            exactRollbackHash);
 
         var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload, AuthorityJsonOpts));
         var envelope = new PendingTurnSnapshotAuthorityEnvelope
@@ -496,7 +498,8 @@ internal static class PendingTurnSnapshotAuthority
         Func<TManifest, IDictionary<string, string>?> getRollbackBackups,
         Func<string, byte[]?> readRelativeFileBytes,
         out PendingTurnSnapshotAuthorityPayload? payload,
-        out string failureCode)
+        out string failureCode,
+        Func<string, string?>? exactRollbackHash = null)
         where TManifest : class
     {
         return TryValidateManifestAgainstAuthority(
@@ -517,7 +520,8 @@ internal static class PendingTurnSnapshotAuthority
             readRelativeFileBytes,
             out payload,
             out failureCode,
-            requireRollbackArtifactPaths: false);
+            requireRollbackArtifactPaths: false,
+            exactRollbackHash: exactRollbackHash);
     }
 
     internal static bool TryValidateManifestAgainstAuthority<TManifest>(
@@ -803,6 +807,17 @@ internal static class PendingTurnSnapshotAuthority
                 ? null
                 : getSourceLabel(manifest)!.Trim()
         };
+    }
+
+    internal static bool IsOpaqueLoreRollbackSibling(string logicalPath, string backingPath)
+    {
+        const string infix = ".rollback.";
+        var prefixLength = logicalPath.Length + infix.Length;
+        return SaveLoadService.IsOpaqueLoreBinary(logicalPath) &&
+               IsSafeRelativePath(backingPath) &&
+               backingPath.Length > prefixLength &&
+               backingPath.StartsWith(logicalPath + infix, StringComparison.Ordinal) &&
+               !backingPath.AsSpan(prefixLength).Contains('/');
     }
 
     // Data only: the observed reader confines the existing checker's rollback callback

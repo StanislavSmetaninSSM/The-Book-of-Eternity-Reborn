@@ -23,6 +23,7 @@ public sealed class GmTurnHelperCurrentTests
     [InlineData("committed-debt")]
     [InlineData("case-baselines")]
     [InlineData("running-owner")]
+    [InlineData("running-owner-held")]
     [InlineData("ancestor-file")]
     [InlineData("directory-leaf")]
     [InlineData("parse-fallback")]
@@ -38,8 +39,13 @@ public sealed class GmTurnHelperCurrentTests
                 Assert.False(value.TryGetProperty("CleanupFailure",out var cleanup),cleanup.ToString());
                 Assert.False(value.TryGetProperty("DisposeFailure",out var disposal),disposal.ToString());
                 Assert.False(value.TryGetProperty("ForcedPowerShellTermination",out _));Assert.False(value.TryGetProperty("ForcedHelperTermination",out _));
-                if(mode is "running-owner" or "admission-cancel")Assert.True(value.GetProperty("OriginalHelperOwnerRetired").GetBoolean());
+                if(mode is "running-owner" or "running-owner-held" or "admission-cancel")Assert.True(value.GetProperty("OriginalHelperOwnerRetired").GetBoolean());
                 else Assert.True(value.GetProperty("FixtureCanonicalOwnershipReleased").GetBoolean());
+                if(mode=="running-owner-held")
+                {
+                    Assert.True(value.GetProperty("ActualCanonicalContention").GetBoolean());
+                    Assert.True(value.GetProperty("HeldOriginalCanonicalSeconds").GetDouble()>=13);
+                }
                 if(mode=="admission-cancel")Assert.True(value.GetProperty("OriginalHelperExited").GetBoolean());
                 else Assert.True(value.GetProperty("PowerShellExited").GetBoolean());
             }

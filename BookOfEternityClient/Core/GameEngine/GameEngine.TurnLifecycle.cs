@@ -522,12 +522,16 @@ public partial class GameEngine
                         }
                     }
 
+                    // A busy hint is not a missing hint; reconsider it on a later tick.
+                    // Ready remains authoritative and is checked before either status poll.
+                    terminalTimeoutSeconds ??= await ResolveTerminalSignalTimeoutSecondsAsync();
+                    var effectiveTimeoutSeconds = terminalTimeoutSeconds ?? ConfiguredTerminalSignalTimeoutSeconds();
                     var now = DateTime.UtcNow;
                     var elapsedSeconds = (int)(now - startTime).TotalSeconds;
-                    if (elapsedSeconds >= terminalTimeoutSeconds)
+                    if (elapsedSeconds >= effectiveTimeoutSeconds)
                     {
                         var errorMessage =
-                            $"Мастер не ответил за {terminalTimeoutSeconds} секунд. Действие будет отменено; проверьте GM daemon/bridge и повторите ход.";
+                            $"Мастер не ответил за {effectiveTimeoutSeconds} секунд. Действие будет отменено; проверьте GM daemon/bridge и повторите ход.";
                         if (await TryWriteHarnessTerminalErrorAsync(GmTerminalWaitTimeoutHarnessSource, errorMessage))
                             return TerminalSignalWaitOutcome.Completed;
 
@@ -674,10 +678,15 @@ public partial class GameEngine
             await _fs.ReadFileAsync(signalInspectionLease, "ready/turn_error.json"));
     }
 
-    private async Task<int> ResolveTerminalSignalTimeoutSecondsAsync()
+    private int ConfiguredTerminalSignalTimeoutSeconds() =>
+        Math.Max(15, _stateManager.Settings.GmTimeoutSeconds);
+
+    internal async Task<int?> ResolveTerminalSignalTimeoutSecondsAsync()
     {
-        var configuredTimeoutSeconds = Math.Max(15, _stateManager.Settings.GmTimeoutSeconds);
-        var daemonTimeoutSeconds = await TryReadActiveDaemonTurnTimeoutSecondsAsync();
+        var status = await _fs.PollDiagnosticStatusAsync(GmDaemonStatusPath);
+        if (status.Busy) return null;
+        var configuredTimeoutSeconds = ConfiguredTerminalSignalTimeoutSeconds();
+        var daemonTimeoutSeconds = TryReadActiveDaemonTurnTimeoutSeconds(status.Content);
 
         if (daemonTimeoutSeconds is int activeDaemonTimeoutSeconds && activeDaemonTimeoutSeconds > 0)
             return Math.Max(configuredTimeoutSeconds, activeDaemonTimeoutSeconds + GmDaemonTerminalTimeoutGraceSeconds);
@@ -688,9 +697,8 @@ public partial class GameEngine
         return configuredTimeoutSeconds;
     }
 
-    private async Task<int?> TryReadActiveDaemonTurnTimeoutSecondsAsync()
+    private static int? TryReadActiveDaemonTurnTimeoutSeconds(string? statusJson)
     {
-        var statusJson = await _fs.ReadDiagnosticStatusAsync(GmDaemonStatusPath);
         if (string.IsNullOrWhiteSpace(statusJson))
             return null;
 
@@ -749,7 +757,8 @@ public partial class GameEngine
         string pidPropertyName,
         string displayName)
     {
-        var statusJson = await _fs.ReadDiagnosticStatusAsync(statusPath);
+        var status = await _fs.PollDiagnosticStatusAsync(statusPath);
+        var statusJson = status.Content;
         if (statusJson == null) return null;
         if (string.IsNullOrWhiteSpace(statusJson))
             return $"{displayName} status file is empty ({statusPath}).";
@@ -1175,7 +1184,7 @@ public partial class GameEngine
                     if (_stateManager.Settings.AutosaveIntervalTurns > 0 &&
                         _gameLoop.TurnNumber % _stateManager.Settings.AutosaveIntervalTurns == 0)
                     {
-                        await _saveLoad.AutosaveAsync(_gameLoop.TurnNumber);
+                        await AutosaveAcceptedTurnAsync(sessionGeneration, rollbackSnapshot);
                     }
 
                     acceptedLateResponse = true;
@@ -2029,6 +2038,14 @@ public partial class GameEngine
         return new PlayerTurnPreparation(sessionGeneration, backedUpFiles, request, activeSnapshotContext, browserStaged, hotOrigin, finalRequestJson);
     }
 
+    private async Task AutosaveAcceptedTurnAsync(string generation, RollbackSnapshot? rollback)
+    {
+        var scope = rollback is { BackupFiles.Count: > 0 }
+            ? new TurnAutosaveRollbackScope(generation, rollback.BackupFiles.Values.ToArray())
+            : null;
+        (await _saveLoad.CreateAutosaveAsync(_gameLoop.TurnNumber, scope)).ToBoolean();
+    }
+
     private async Task FinalizePlayerTurnAsync(
         PlayerTurnPreparation preparation, string action, bool playerFacingTurn, TerminalSignalWaitOutcome waitOutcome)
     {
@@ -2245,7 +2262,7 @@ public partial class GameEngine
             if (_stateManager.Settings.AutosaveIntervalTurns > 0 &&
                 _gameLoop.TurnNumber % _stateManager.Settings.AutosaveIntervalTurns == 0)
             {
-                await _saveLoad.AutosaveAsync(_gameLoop.TurnNumber);
+                await AutosaveAcceptedTurnAsync(preparation.Generation, backedUpFiles);
             }
 
             var browserIncarnationHandoff = browserStaged != null && _fs.FileExists("game_state/control/incarnation_trigger.json");

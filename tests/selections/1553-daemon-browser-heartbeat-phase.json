@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-daemon-browser-heartbeat-phase",
+      "reason": "The two Firefox failures did not distinguish a pre-pin refusal from a rejected write on an admitted pin.",
+      "contracts": [
+        "At a real preparing cut, distinguish pre-pin refusal from the same original admitted pin's typed pre-effect write refusal and observed failed close.",
+        "Committed status and preparing browser evidence remain exact; no current turn request appears."
+      ]
+    },
+    {
+      "category": "c5-original-status-phase",
+      "reason": "The existing bridge-publisher neighbor already has a scoped no-effect diagnostic deferral.",
+      "contracts": [
+        "Keep same-original later status publication, Stop and owned cleanup unchanged."
+      ]
+    }
+  ]
+}

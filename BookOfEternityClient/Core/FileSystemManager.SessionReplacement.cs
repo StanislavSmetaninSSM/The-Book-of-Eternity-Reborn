@@ -85,7 +85,8 @@ public partial class FileSystemManager
         foreach (var path in selected.OrderBy(path => path, StringComparer.Ordinal))
         {
             var relative = GetLocalRelativePath(GameSessionPath, path, OperatingSystem.IsWindows());
-            var bytes = await ReadLocalFileBytesAsync(lease, relative)
+            var bytes = await ReadLocalFileBytesAsync(lease, relative,
+                waitForOrdinaryMutationSharing:clearGameState&&lease.WorkerPurpose==null&&lease.BrowserLocalAccess==null&&!HasBrowserOriginalOperation)
                 ?? throw new InvalidDataException("A selected session file disappeared during replacement preparation.");
             // Keep the manager's root spelling at its existing mutation/lease boundaries.
             changes.Add(new(ResolvePath(relative), bytes, null));

@@ -522,14 +522,24 @@ public partial class GameEngine
     private Task ValidateAcceptedBrowserRecordAsync(FileSystemManager.CanonicalWriteLease lease,
         PendingPlayerActionService.State state,PendingTurnSnapshotManifest manifest) =>
         ValidateAcceptedBrowserRecordCoreAsync(state,manifest,path=>_fs.ReadFileBytesAsync(lease,path),
-            path=>_fs.FileExists(lease,path),_fs.EnumerateFiles(lease,"*").ToArray());
+            path=>_fs.FileExists(lease,path),_fs.EnumerateFiles(lease,"*").ToArray(),
+            (path, verify) => _fs.InspectAcceptedBrowserHistoryAsync(lease, path, verify));
+
+    private static bool? InspectBufferedBrowserHistory(byte[]? bytes, Func<Stream,long,bool> verify)
+    {
+        if (bytes is null) return null;
+        using var input = new MemoryStream(bytes, writable: false);
+        return verify(input, bytes.LongLength);
+    }
+
+    private static BrowserAcceptedHistoryScan.Prefix ReadAcceptedBrowserHistoryPrefix(JsonNode witness) =>
+        new(witness["bytes"]!.GetValue<int>(), witness["hash"]?.GetValue<string>() ?? "");
 
     private static async Task ValidateAcceptedBrowserRecordCoreAsync(PendingPlayerActionService.State state,
-        PendingTurnSnapshotManifest manifest,Func<string,Task<byte[]?>> read,Func<string,bool> exists,string[] physicalInventory)
-{
+        PendingTurnSnapshotManifest manifest,Func<string,Task<byte[]?>> read,Func<string,bool> exists,string[] physicalInventory,
+        Func<string,Func<Stream,long,bool>,Task<bool?>> inspectHistory)
+    {
         var staged = PendingPlayerActionService.ReadStaged(state);
-        await ValidateBrowserHistoryCoreAsync(staged.HistoryJson,false,read,physicalInventory);
-        await RequireAcceptedSpiritualResultAsync(staged, manifest, read);
         var proof = JsonNode.Parse(state.ProofJson!)!.AsObject();
         if (proof["terminalDisposition"]?.GetValue<string>() != "ordinaryAcceptedAndCleanupComplete")
             throw new InvalidDataException(BrowserRecoveryMessage);
@@ -544,20 +554,37 @@ public partial class GameEngine
         if (!story.Path.StartsWith("stories/", StringComparison.Ordinal) || story.Path.Contains("..") ||
             story.Path.Contains('\\') || !story.Path.EndsWith(".jsonl", StringComparison.Ordinal) || story.PrefixBytes <= 0)
             throw new InvalidDataException(BrowserRecoveryMessage);
-        var bytes = await read(story.Path);
-        if (bytes == null || bytes.Length < story.PrefixBytes ||
-            PendingPlayerActionService.Hash(bytes[..story.PrefixBytes]) != story.PrefixHash)
+
+        var expected = StrictJsonAuthority.Deserialize<JsonObject>(staged.HistoryJson, JsonOpts, "original browser history")
+            ?? throw new InvalidDataException(BrowserRecoveryMessage);
+        var currentPaths = SelectOriginalStoryContinuityFiles(physicalInventory).Append("game_state/history/chat_log.json");
+        PendingTurnSnapshotAuthority.RequireExactSignedPaths(currentPaths.Concat(expected.Select(pair => pair.Key)).Append(story.Path));
+
+        BrowserAcceptedHistoryScan.Prefix? original = null;
+        foreach (var (path, witness) in expected)
+        {
+            if (path == "game_state/history/chat_log.json") continue; // Existing accepted-mode exclusion.
+            if (!path.StartsWith("stories/", StringComparison.Ordinal) || !path.EndsWith(".jsonl", StringComparison.Ordinal))
+                throw new InvalidDataException(BrowserRecoveryMessage);
+            if (path == story.Path)
+            {
+                // An explicit original absence cannot also witness a present
+                // accepted chapter. The ordinary capture omits new paths.
+                original = ReadAcceptedBrowserHistoryPrefix(witness ?? throw new InvalidDataException(BrowserRecoveryMessage));
+                continue;
+            }
+            var matches = await inspectHistory(path, (stream, length) => witness is not null &&
+                BrowserAcceptedHistoryScan.VerifyPrefix(stream, length, ReadAcceptedBrowserHistoryPrefix(witness)));
+            if (witness is null ? matches.HasValue : matches != true)
+                throw new InvalidDataException(BrowserRecoveryMessage);
+        }
+
+        var accepted = new BrowserAcceptedHistoryScan.Prefix(story.PrefixBytes, story.PrefixHash);
+        if (await inspectHistory(story.Path, (stream, length) => BrowserAcceptedHistoryScan.VerifyStory(stream, length,
+            original, accepted, story.RowJson, state.Binding.ActionId, state.Binding.Generation,
+            state.Binding.Action, manifest.TurnNumber)) != true)
             throw new InvalidDataException(BrowserRecoveryMessage);
-        var row = StrictJsonAuthority.Deserialize<StoryEntry>(story.RowJson, JsonOpts, "accepted browser row")!;
-        var prefixLines = Encoding.UTF8.GetString(bytes[..story.PrefixBytes]).TrimStart('\uFEFF')
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        var lines = Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF').Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        if (row.RequestId != state.Binding.ActionId || row.SessionGeneration != state.Binding.Generation ||
-            row.Player != state.Binding.Action || row.Turn != manifest.TurnNumber ||
-            prefixLines.LastOrDefault() != story.RowJson ||
-            lines.Count(line => line == story.RowJson) != 1 ||
-            lines.Select(line => StrictJsonAuthority.Deserialize<StoryEntry>(line, JsonOpts, "browser story history")!)
-                .Count(entry => entry.RequestId == row.RequestId && entry.SessionGeneration == row.SessionGeneration) != 1)
-            throw new InvalidDataException(BrowserRecoveryMessage);
+
+        await RequireAcceptedSpiritualResultAsync(staged, manifest, read);
     }
 }

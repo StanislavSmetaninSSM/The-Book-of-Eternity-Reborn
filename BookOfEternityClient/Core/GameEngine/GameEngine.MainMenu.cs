@@ -520,24 +520,8 @@ public partial class GameEngine
         return $"{primaryName} • {realm} • {_loc.T("turn")} {turnNumber}";
     }
 
-    private async Task<int> DetectCurrentSessionTurnNumberAsync()
-    {
-        return await SessionOperationContext.RunParticipatingCurrentSessionAsync(_fs, async () =>
-        {
-        var maxTurn = 0;
-        foreach (var story in _storyService.GetAvailableStories())
-        {
-            var entries = await _storyService.ReadStoryAsync(story.RelativePath);
-            foreach (var entry in entries)
-            {
-                if (entry.Turn > maxTurn)
-                    maxTurn = entry.Turn;
-            }
-        }
-
-        return Math.Max(0, maxTurn);
-        });
-    }
+    private Task<int> DetectCurrentSessionTurnNumberAsync() =>
+        SessionOperationContext.RunParticipatingCurrentSessionAsync(_fs, _storyService.ReadLatestTurnAsync);
 
     /// <summary>
     /// Adopts the refreshed state's session and the maximum turn read from the current session's stories.
@@ -1066,7 +1050,7 @@ public partial class GameEngine
             "будущий Хранитель";
         var bootstrapAbodeName = selectedSystemGuardianPreset?.AbodeName ?? "первая Обитель Хранителя";
         string sessionGeneration;
-        await using (var lifecycleLease = await _fs.AcquireSessionLifecycleLeaseAsync())
+        await using (var lifecycleLease = await _fs.AcquireReplacementLifecycleLeaseAsync())
             sessionGeneration = await _fs.ClearGameStateAsync(lifecycleLease);
 
         await SessionOperationContext.RunBoundAsync(_fs, sessionGeneration, async () =>

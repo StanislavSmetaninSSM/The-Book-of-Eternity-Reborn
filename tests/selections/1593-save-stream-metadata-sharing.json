@@ -1,0 +1,4 @@
+{
+ "schemaVersion":1,
+ "selections":[{"category":"gm-save-stream-metadata-sharing-wait","reason":"Two actual public Save and ordinary valid archive listing constructor holds reached before physical stream open.","contracts":["Original selected source and archive bytes unchanged during exact sharing; successful Save and cold Load, or existing archive remains visible once holder releases."]}]
+}

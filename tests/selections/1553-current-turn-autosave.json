@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "save-large-current-turn-autosave",
+      "reason": "Exact live rollback ownership at archive creation, stale generation refusal, durable same-looking lore and actual Save/List/Load on the resulting archive.",
+      "contracts": ["#1553 accepted-turn autosave write-only rollback exclusions"]
+    },
+    {
+      "category": "portable-worker-docs",
+      "reason": "The existing canonical save source guard still checks one lease across archive preparation and publication.",
+      "contracts": ["#1553 save lease and publication boundary"]
+    }
+  ]
+}

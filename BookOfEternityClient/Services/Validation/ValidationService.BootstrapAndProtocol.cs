@@ -32,7 +32,7 @@ public partial class ValidationService
 
                 try
                 {
-                    var content = await File.ReadAllTextAsync(file);
+                    var content = await _fs.ReadEnumeratedOrdinaryTextAsync(relativePath, RequireWorldCacheAccess);
                     if (string.IsNullOrWhiteSpace(content))
                         continue;
 
@@ -642,12 +642,26 @@ public partial class ValidationService
             if (!validatedManifest.SnapshotFileHashes.TryGetValue(originalPath, out var expectedHash) || string.IsNullOrWhiteSpace(expectedHash))
                 continue;
 
-            var currentSnapshotContent = await _fs.ReadFileBytesAsync(snapshotPath);
-            var actualHash = currentSnapshotContent == null
-                ? string.Empty
-                : PendingTurnSnapshotAuthority.ComputeSnapshotFileHash(
-                    authorityPayload,
-                    currentSnapshotContent);
+            string actualHash;
+            if (authorityPayload.SnapshotHashMode == PendingTurnSnapshotAuthority.ExactSnapshotHashMode &&
+                validatedManifest.BrowserActionId is null && validatedManifest.BrowserSessionGeneration is null &&
+                validatedManifest.BrowserOriginalMainCondition is null &&
+                SaveLoadService.IsOpaqueLoreBinary(originalPath) &&
+                string.Equals(snapshotPath, "game_state/control/pending_turn_snapshot/" + originalPath, StringComparison.Ordinal))
+            {
+                // The exact byte digest is the only result used by this check.
+                // Preserve the ordinary public read's fresh recovery and refusal boundary.
+                actualHash = await _fs.ReadExactOrdinarySha256Async(null, snapshotPath) ?? string.Empty;
+            }
+            else
+            {
+                var currentSnapshotContent = await _fs.ReadFileBytesAsync(snapshotPath);
+                actualHash = currentSnapshotContent == null
+                    ? string.Empty
+                    : PendingTurnSnapshotAuthority.ComputeSnapshotFileHash(
+                        authorityPayload,
+                        currentSnapshotContent);
+            }
             if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
             {
                 issues.Add(new ValidationIssue(
@@ -683,8 +697,18 @@ public partial class ValidationService
             if (!IsClientOwnedHistoryValidationPath(baselinePath) || baselinePath == acceptedStoryAppend?.StoryPath || baselinePath == jointStoryProof?.StoryPath)
                 continue;
 
-            var currentContent = await _fs.ReadFileAsync(baselinePath);
-            var actualHash = currentContent == null ? string.Empty : ComputeSha256(currentContent);
+            string actualHash;
+            if (acceptedStoryAppend is null && jointStoryProof is null &&
+                validatedManifest.BrowserActionId is null && validatedManifest.BrowserSessionGeneration is null &&
+                validatedManifest.BrowserOriginalMainCondition is null)
+            {
+                actualHash = await _fs.ReadClientOwnedHistoryDigestAsync(baselinePath) ?? string.Empty;
+            }
+            else
+            {
+                var currentContent = await _fs.ReadFileAsync(baselinePath);
+                actualHash = currentContent == null ? string.Empty : ComputeSha256(currentContent);
+            }
             if (string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
                 continue;
 

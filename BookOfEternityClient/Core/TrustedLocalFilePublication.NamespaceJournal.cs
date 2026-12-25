@@ -17,22 +17,41 @@ internal sealed partial class TrustedLocalFilePublication
     /// <returns>
     /// <see langword="true"/> for exact v3 magic; otherwise <see langword="false"/>.
     /// </returns>
-    private bool HasNamespaceJournalMagic(string path) => ReadNamespaceJournalMagic(path, false) == true;
+    internal sealed class BrowserIntentProbeBusyException(IOException original) : IOException(original.Message, original);
 
-    // Null is an observation of the exact intent-stage open collision, not a
-    // claim that the file is absent or a permission to act on partial bytes.
-    private bool? ReadNamespaceJournalMagic(string path, bool observeBrowserIntentSharing)
+    private FileStream OpenColdExistingJournal(string path,Action validateColdWait,int bufferSize,FileOptions options)
     {
-        var safePath = _journalScope.ValidateFile(path, allowMissing: false);
+        var waited=false;
+        var contention=new OrdinaryContentionWait();
+        while(true)
+        {
+            if(waited)validateColdWait();
+            var exact=_journalScope.ValidateFile(path,allowMissing:false);
+            FileStream stream;
+            try{stream=OrdinaryContentionWait.OpenPublicationFile(exact,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete,bufferSize,options);}
+            catch(IOException failure)when(OrdinaryContentionWait.IsPublicationConstructorSharing(failure))
+            {
+                waited=true;validateColdWait();contention.Wait();continue;
+            }
+            try{if(waited)validateColdWait();return stream;}
+            catch{stream.Dispose();throw;}
+        }
+    }
+
+    private bool HasNamespaceJournalMagic(string path,bool classifyBrowserIntentProbeSharing=false,Action? validateColdWait=null)
+    {
+        var exactPath = _journalScope.ValidateFile(path, allowMissing: false);
         FileStream input;
         try
         {
-            input = new FileStream(safePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            input=validateColdWait==null
+                ? OrdinaryContentionWait.OpenPublicationFile(exactPath,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete)
+                : OpenColdExistingJournal(exactPath,validateColdWait,4096,FileOptions.None);
         }
-        catch (IOException failure) when (observeBrowserIntentSharing && OperatingSystem.IsLinux() && failure.HResult == 11)
+        catch (IOException failure) when (classifyBrowserIntentProbeSharing &&
+            OrdinaryContentionWait.IsPublicationConstructorSharing(failure))
         {
-            // Linux FileStream's actual nonblocking share-lock refusal.
-            return null;
+            throw new BrowserIntentProbeBusyException(failure);
         }
         using (input)
         {
@@ -58,7 +77,7 @@ internal sealed partial class TrustedLocalFilePublication
     {
         long payloadStart;
         long fileLength;
-        using (var output = new FileStream(_journalScope.ValidateFile(path), FileMode.CreateNew,
+        using (var output = OrdinaryContentionWait.OpenPublicationFile(_journalScope.ValidateFile(path), FileMode.CreateNew,
                    FileAccess.ReadWrite, FileShare.None, TrustedLocalFileImage.CopyBufferSize, FileOptions.SequentialScan))
         {
             output.Write(NamespaceFrameMagic);
@@ -102,11 +121,12 @@ internal sealed partial class TrustedLocalFilePublication
     /// <returns>
     /// Fully validated v3 evidence referencing only its self-contained owned frame.
     /// </returns>
-    private NamespaceJournal ReadNamespaceJournal(string path)
+    private NamespaceJournal ReadNamespaceJournal(string path,Action? validateColdWait=null)
     {
-        using var input = new FileStream(_journalScope.ValidateFile(path, allowMissing: false),
-            FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
-            TrustedLocalFileImage.CopyBufferSize, FileOptions.SequentialScan);
+        using var input=validateColdWait==null
+            ? OrdinaryContentionWait.OpenPublicationFile(_journalScope.ValidateFile(path,allowMissing:false),FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete,
+                TrustedLocalFileImage.CopyBufferSize,FileOptions.SequentialScan)
+            : OpenColdExistingJournal(path,validateColdWait,TrustedLocalFileImage.CopyBufferSize,FileOptions.SequentialScan);
         try
         {
             Span<byte> prefix = stackalloc byte[16];

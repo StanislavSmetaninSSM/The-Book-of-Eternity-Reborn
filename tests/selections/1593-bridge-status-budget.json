@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-bridge-status-initial-and-seal-fifo",
+      "reason": "Actual third descriptor exhausted the old three-minute protective limit after eight successful owned native phases; now qualify all twelve without changing production or test bodies.",
+      "contracts": [
+        "All original exact status/stop/Load owners and no replay; complete twelve-case TRX and owned cleanup under ten-minute protective category budget."
+      ]
+    }
+  ]
+}

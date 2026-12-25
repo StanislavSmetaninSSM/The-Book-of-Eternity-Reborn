@@ -22,6 +22,7 @@ internal static class GmTurnHelperControl
         public string? Hash { get; set; }
         public string? Bytes { get; set; }
         public MainOperationOutcome? Outcome { get; set; }
+        public bool ContentionProgress { get; set; }
     }
     private sealed class Request
     {
@@ -73,27 +74,76 @@ internal static class GmTurnHelperControl
         var opening=await reader.ReadAsync<Frame>(CancellationToken.None)??throw new IOException("Helper opening is absent.");
         if(opening.Sequence!=0 || opening.Action!="open" || opening.Mode is not ("read" or "write" or "initialize") ||
             (expectedGeneration==null)!=(opening.Mode=="initialize")) throw new InvalidDataException("Invalid helper admission role.");
-        var generation=expectedGeneration??files.ObserveExistingHelperGeneration();
+        string? generation=expectedGeneration;
         var write=opening.Mode=="write";
         var explicitClose=false; var uncertain=false; var closeReplyAttempted=false; var becameActive=false;
         var remote=false; var observed=false; var localCompleted=false;
         long sequence=0;
         var outcome=MainOperationOutcome.Completed;
         MainOperationClose? terminalClose=null;
+        using var inputLifetime=new CancellationTokenSource();
+        Task<Frame?>? pendingInput=null;
+        var invalidPendingInput=false;
+        Func<Task>? originalCloseWait=null;
+        using var recordWait=opening.ContentionProgress?files.BeginParticipatingRecordWaitScope():null;
+
+        void ValidateWaitingInput()
+        {
+            if(pendingInput?.IsCompleted!=true)return;
+            invalidPendingInput=true;
+            throw new InvalidDataException("Original dedicated helper caller ended or pipelined before settlement.");
+        }
+        Func<Task> ObserveOriginalWait(Func<Task> pulse) => async()=>{
+            // One original reader survives progress frames and the next
+            // command. An early second command/EOF is never repeatable IO.
+            pendingInput??=reader.ReadAsync<Frame>(inputLifetime.Token);
+            ValidateWaitingInput();
+            try{await pulse();}
+            catch(Exception failure) when(failure is IOException or OperationCanceledException or ObjectDisposedException)
+            {
+                invalidPendingInput=true;
+                throw new InvalidDataException("Original dedicated helper progress transport failed.",failure);
+            }
+            ValidateWaitingInput();
+        };
+        void SetRecordWait(Func<Task>? observe)
+        {
+            if(recordWait!=null)recordWait.Current=observe==null?null:
+                new FileSystemManager.ParticipatingRecordWait(()=>observe().GetAwaiter().GetResult(),ValidateWaitingInput);
+        }
         async Task CloseReply(bool failed)
         {
             closeReplyAttempted=true;
+            if(invalidPendingInput)throw new InvalidDataException("Original dedicated helper close transport was lost.");
             await MainOperationReader.WriteAsync(output,new {ok=observed||localCompleted,state=observed||localCompleted?"closed-observed":"close-unconfirmed",
                 sequence,completionKind=remote?"original-main":"local",localScopeCompleted=localCompleted,effectiveOutcome=outcome,
                 terminalClose,closeObserved=observed,continuationFailed=failed},CancellationToken.None);
         }
+        // CLI startup only: its caller can recognize the busy pulse. Inert
+        // test/control consumers keep ordinary result framing.
+        var publishPreSendWait=opening.ContentionProgress
+            ? ObserveOriginalWait(MainOperationReader.CreatePreAdmissionWaitPulse(output))
+            : beginActive==null?null:MainOperationReader.CreatePreAdmissionWaitPulse(output);
+        var publishCurrentWait=opening.ContentionProgress
+            ? ObserveOriginalWait(MainOperationReader.CreateCurrentGenerationWaitPulse(output)):null;
+        Action? validateAdmission=opening.ContentionProgress?()=>{
+            admissionCancellation.ThrowIfCancellationRequested();
+            ValidateWaitingInput();
+        }:null;
         try
         {
+            if(generation==null)
+                generation=(await files.ReadColdLoadGenerationExpectationAsync(admissionCancellation,
+                    opening.ContentionProgress?publishPreSendWait:null)).Generation
+                    ??throw new InvalidDataException("An existing initialized session generation is required.");
+            SetRecordWait(publishCurrentWait);
             await SessionOperationContext.RunParticipatingExpectedSessionAsync(files,generation,async()=>
             {
                 // Lease disposal happens before binding finalization reacquires its
                 // read-only closing lease; there is never a nested lock acquisition.
-                await using var lease=await files.AcquireCanonicalWriteLeaseAsync(write?CanonicalWritePurpose.SessionMutation:CanonicalWritePurpose.PublicationReadQuiescence,admissionCancellation);
+                await using var lease=await files.AcquireCanonicalWriteLeaseAsync(
+                    write?CanonicalWritePurpose.SessionMutation:CanonicalWritePurpose.PublicationReadQuiescence,admissionCancellation,
+                    onOriginalCommandSharing:publishCurrentWait,validateOriginalCommandWait:validateAdmission);
                 var config=await files.ReadFileBytesAsync(lease,"config.json")??throw new InvalidDataException("Initialized configuration is absent.");
                 _=StateManager.PrepareLocalLoadSettings(config);
                 var scope=new GmHelperCanonicalScope(files,lease,write);
@@ -103,12 +153,14 @@ internal static class GmTurnHelperControl
                 var receiving=false;
                 try
                 {
-                admissionCancellation.ThrowIfCancellationRequested();beginActive?.Invoke();becameActive=true;
+                admissionCancellation.ThrowIfCancellationRequested();ValidateWaitingInput();beginActive?.Invoke();becameActive=true;
                 await MainOperationReader.WriteAsync(output,new {ok=true,state="active",sequence,generation,
                     originalClose=files.DescribeMainOperationClose(MainOperationOutcome.Completed,false)},CancellationToken.None);
+                lease.OriginalCommandSharingWait=null;lease.ValidateOriginalCommandWait=null;SetRecordWait(null);
                     while(true)
                     {
-                        var frame=await reader.ReadAsync<Frame>(CancellationToken.None)??throw new IOException("Original helper input was lost.");
+                        var frame=await (pendingInput??reader.ReadAsync<Frame>(CancellationToken.None))??throw new IOException("Original helper input was lost.");
+                        pendingInput=null;
                         if(frame.Sequence!=checked(sequence+1)) throw new InvalidDataException("Invalid helper sequence.");
                         sequence=frame.Sequence;
                         if(frame.Action=="close")
@@ -117,7 +169,13 @@ internal static class GmTurnHelperControl
                             // An incomplete transfer cannot publish. Explicit close
                             // drops only this original process's uncommitted buffer.
                             outcome=uncertain?MainOperationOutcome.Uncertain:frame.Outcome.Value;
-                            explicitClose=true;return 0;
+                            explicitClose=true;
+                            if(opening.ContentionProgress&&frame.ContentionProgress)
+                            {
+                                originalCloseWait=ObserveOriginalWait(MainOperationReader.CreateCommandSharingWaitPulse(output,sequence,"close"));
+                                SetRecordWait(originalCloseWait);
+                            }
+                            return 0;
                         }
                         if(uncertain)
                         {
@@ -128,6 +186,7 @@ internal static class GmTurnHelperControl
                         var replyAttempted=false;
                         async Task Reply<T>(T value)
                         {
+                            ValidateWaitingInput();
                             replyAttempted=true;
                             await MainOperationReader.WriteAsync(output,value,CancellationToken.None);
                         }
@@ -151,6 +210,12 @@ internal static class GmTurnHelperControl
                             }
                             else if(frame.Action=="request-end")
                             {
+                                if(opening.ContentionProgress&&frame.ContentionProgress)
+                                {
+                                    var observe=ObserveOriginalWait(MainOperationReader.CreateCommandSharingWaitPulse(output,sequence,"request-end"));
+                                    lease.OriginalCommandSharingWait=observe;lease.ValidateOriginalCommandWait=ValidateWaitingInput;
+                                    SetRecordWait(observe);
+                                }
                                 if(!receiving || frame.Transfer!=transfer || incoming.Length!=expectedLength) throw new InvalidDataException("Incomplete helper transfer.");
                                 var bytes=incoming.ToArray();
                                 if(GmHelperCanonicalScope.Hash(bytes)!=expectedHash) throw new InvalidDataException("Helper transfer hash mismatch.");
@@ -188,7 +253,7 @@ internal static class GmTurnHelperControl
                             }
                             else throw new InvalidDataException("Unknown helper transfer command.");
                         }
-                        catch(Exception failure) when(!replyAttempted)
+                        catch(Exception failure) when(!replyAttempted&&!invalidPendingInput)
                         {
                             // Drop malformed/incomplete data; never retain a buffer that
                             // another command could finalize after a rejected chunk.
@@ -199,10 +264,15 @@ internal static class GmTurnHelperControl
                                 publicationDisposition=publication?.Disposition.ToString(),
                                 publicationUncertain=uncertain,cleanupPending=publication?.Disposition==TrustedLocalPublicationDisposition.Committed&&publication.Failure!=null});
                         }
+                        finally
+                        {
+                            lease.OriginalCommandSharingWait=null;lease.ValidateOriginalCommandWait=null;
+                            SetRecordWait(null);
+                        }
                     }
                 }
                 finally {if(becameActive&&!explicitClose)files.MarkMainOperationUnresolved();}
-            },()=>outcome,(close,ack,wasRemote)=>{terminalClose=close;observed=ack;remote=wasRemote;},admissionCancellation);
+            },()=>outcome,(close,ack,wasRemote)=>{terminalClose=close;observed=ack;remote=wasRemote;},admissionCancellation,publishPreSendWait,getOriginalFinalizationWait:()=>originalCloseWait);
             localCompleted=!remote;await CloseReply(false);return 0;
         }
         catch(OperationCanceledException) when(!becameActive && admissionCancellation.IsCancellationRequested)
@@ -231,6 +301,16 @@ internal static class GmTurnHelperControl
             if(becameActive&&!explicitClose)files.MarkMainOperationUnresolved();
             else if(terminalClose!=null&&!closeReplyAttempted){try{await CloseReply(true);}catch{/* preserve original continuation failure */}}
             throw;
+        }
+        finally
+        {
+            SetRecordWait(null);
+            if(pendingInput!=null)
+            {
+                inputLifetime.Cancel();
+                try{await pendingInput.WaitAsync(TimeSpan.FromSeconds(2));}
+                catch(Exception failure) when(failure is IOException or OperationCanceledException or TimeoutException or InvalidDataException or ObjectDisposedException or JsonException){}
+            }
         }
     }
 

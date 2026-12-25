@@ -8,6 +8,9 @@ namespace BookOfEternityClient.Services;
 /// </summary>
 internal enum SaveCreationDisposition { NotCreated, Committed, RolledBack, Uncertain }
 
+/// <summary>Exact in-flight rollback members to omit from this accepted turn's new archive only.</summary>
+internal sealed record TurnAutosaveRollbackScope(string Generation, IReadOnlyCollection<string> BackupPaths);
+
 /// <summary>
 /// Retains an established save decision through private cleanup, logging and other follow-up failures.
 /// </summary>
@@ -242,18 +245,20 @@ public partial class SaveLoadService
     /// <param name="turnNumber">
     /// A positive explicit turn number, or zero to use the current aggregated state.
     /// </param>
+    /// <param name="rollbackScope">The accepted turn's exact session-bound backup exclusions, if any.</param>
     /// <returns>
     /// The exact publication decision and any remaining follow-up.
     /// </returns>
     internal async Task<SaveCreationResult> CreateSaveAsync(string saveName, string description,
-        string saveDir = "saves/manual_saves", int turnNumber = 0)
+        string saveDir = "saves/manual_saves", int turnNumber = 0,
+        TurnAutosaveRollbackScope? rollbackScope = null)
     {
         FileSystemManager.CanonicalWriteLease? lease = null;
         SaveCreationResult? result = null;
         try
         {
             lease = await _fs.AcquireCanonicalWriteLeaseAsync();
-            result = await CreateSaveAsync(lease, saveName, description, saveDir, turnNumber);
+            result = await CreateSaveAsync(lease, saveName, description, saveDir, turnNumber, rollbackScope);
         }
         catch (Exception failure)
         {
@@ -293,17 +298,19 @@ public partial class SaveLoadService
     /// <param name="turnNumber">
     /// A positive explicit turn, or zero to use the current state.
     /// </param>
+    /// <param name="rollbackScope">The accepted turn's exact session-bound backup exclusions, if any.</param>
     /// <returns>
     /// The exact archive decision with private cleanup and logging follow-up retained.
     /// </returns>
     internal async Task<SaveCreationResult> CreateSaveAsync(FileSystemManager.CanonicalWriteLease lease,
-        string saveName, string description, string saveDir = "saves/manual_saves", int turnNumber = 0)
+        string saveName, string description, string saveDir = "saves/manual_saves", int turnNumber = 0,
+        TurnAutosaveRollbackScope? rollbackScope = null)
     {
         PreparedSaveArchive? candidate = null;
         SaveCreationResult result;
         try
         {
-            candidate = await PrepareSaveArchiveAsync(lease, saveName, description, saveDir, turnNumber);
+            candidate = await PrepareSaveArchiveAsync(lease, saveName, description, saveDir, turnNumber, rollbackScope);
             result = await PublishPreparedSaveAsync(lease, candidate);
         }
         catch (Exception failure)
@@ -378,13 +385,15 @@ public partial class SaveLoadService
     /// <param name="turnNumber">
     /// The accepted turn number used in the archive name and metadata.
     /// </param>
+    /// <param name="rollbackScope">The accepted turn's exact session-bound backup exclusions, if any.</param>
     /// <returns>
     /// The save decision with any retention follow-up and continuation block.
     /// </returns>
-    internal async Task<SaveCreationResult> CreateAutosaveAsync(int turnNumber)
+    internal async Task<SaveCreationResult> CreateAutosaveAsync(int turnNumber,
+        TurnAutosaveRollbackScope? rollbackScope = null)
     {
         const string directory = "saves/autosaves";
-        var result = await CreateSaveAsync($"autosave_turn{turnNumber}", $"Автосохранение - ход {turnNumber}", directory, turnNumber);
+        var result = await CreateSaveAsync($"autosave_turn{turnNumber}", $"Автосохранение - ход {turnNumber}", directory, turnNumber, rollbackScope);
         if (!result.Committed || result.ContinuationBlocked) return result;
         try
         {

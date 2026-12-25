@@ -1,4 +1,7 @@
+using System.Diagnostics;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BookOfEternityClient.Configuration;
@@ -52,7 +55,22 @@ public sealed partial class GameEngineTurnLifecycleTests
     }
 
     [Fact]
-    public async Task BrowserOriginalAdmission_StatusPreparingRefusalDefersWithoutLosingOriginalOwner()
+    public Task BrowserOriginalAdmission_StatusPreparingRefusalDefersWithoutLosingOriginalOwner() =>
+        CheckBrowserStatusPhaseAsync(mode: 0);
+
+    [Fact]
+    public Task BrowserOriginalAdmission_DaemonHeartbeatRefusesBeforeEffectAtBothAdmissionCuts() =>
+        CheckBrowserStatusPhaseAsync(mode: 1);
+
+    [Fact]
+    public Task BrowserOriginalAdmission_IdleDaemonHeartbeatDefersAtRealPreparing() =>
+        CheckBrowserStatusPhaseAsync(mode: 2);
+
+    [Fact]
+    public Task BrowserOriginalAdmission_DaemonReadsAndStatusRefuseAfterActualTerminalClaim() =>
+        CheckBrowserStatusPhaseAsync(mode: 3);
+
+    private async Task CheckBrowserStatusPhaseAsync(int mode)
     {
         var own = Path.Combine("/tmp", "gc-" + Guid.NewGuid().ToString("N")[..12]);
         Directory.CreateDirectory(own);
@@ -62,9 +80,10 @@ public sealed partial class GameEngineTurnLifecycleTests
             Path.Combine(TestRepoPaths.RepoRoot, "scripts/build-linux-supervisor.ps1"), "-OutputDirectory", package,
             "-IncludeHostGuardian", "-IncludeTerminalFixture"], Path.Combine(own, "native.log"), 25);
         var support = Path.Combine(Path.GetDirectoryName(typeof(GameEngineTurnLifecycleTests).Assembly.Location)!, "BookOfEternityClient.TestSupport.dll");
-        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), "25000",
+        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode != 0 ? "50000" : "25000",
             Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!, "dotnet"), support, "engine-browser-status-phase",
-            typeof(GameEngineTurnLifecycleTests).Assembly.Location, package, Path.Combine(own, "result.json"), "0", own], Path.Combine(own, "probe.log"), 30);
+            typeof(GameEngineTurnLifecycleTests).Assembly.Location, package, Path.Combine(own, "result.json"), mode.ToString(System.Globalization.CultureInfo.InvariantCulture), own],
+            Path.Combine(own, "probe.log"), mode != 0 ? 55 : 30);
         var guardian = JsonNode.Parse(File.ReadAllText(Path.Combine(own, "guardian.json")))!;
         Assert.True(guardian["echild"]!.GetValue<bool>());
         Assert.Equal(0, guardian["driverExitCode"]!.GetValue<int>());
@@ -72,6 +91,13 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.Equal(0, guardian["emergencySignals"]!.GetValue<int>());
         Assert.False(guardian["deadline"]!.GetValue<bool>());
         var result = JsonNode.Parse(File.ReadAllText(Path.Combine(own, "result.json")))!;
+        if (mode == 1) Assert.True(result["DaemonBothCuts"]!.GetValue<bool>(), result.ToJsonString());
+        if (mode == 3) Assert.True(result["TerminalHandoffCharacterized"]!.GetValue<bool>(), result.ToJsonString());
+        if (mode == 2)
+        {
+            Assert.True(result["OptionalDaemonDeferred"]!.GetValue<bool>(), result.ToJsonString());
+            Assert.True(result["OriginalStagedObserved"]!.GetValue<bool>(), result.ToJsonString());
+        }
         Assert.True(result["Deferred"]!.GetValue<bool>(), result.ToJsonString());
         Assert.True(result["EvidenceRetained"]!.GetValue<bool>(), result.ToJsonString());
         Assert.True(result["RepublishedAfterStage"]!.GetValue<bool>(), result.ToJsonString());
@@ -86,8 +112,11 @@ public sealed partial class GameEngineTurnLifecycleTests
         var root = Directory.GetParent(launch.Scratch)!.FullName;
         var files = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance);
         files.EnsureDirectoryStructure();
-        await files.WriteFileAtomicAsync("game_state/meta/soul_state.json",
-            "{\"soulName\":\"Проверочная душа\",\"sessionId\":\"browser-recovery-session\",\"currentRealm\":\"Mortal World\",\"currentIncarnation\":1}");
+        var sessionId = mode == 2 ? Guid.NewGuid().ToString("D") : "browser-recovery-session";
+        await files.WriteFileAtomicAsync("game_state/meta/soul_state.json", JsonSerializer.Serialize(new
+        {
+            soulName = "Проверочная душа", sessionId, currentRealm = "Mortal World", currentIncarnation = 1
+        }));
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         var type = Assembly.LoadFrom(Path.Combine(TestRepoPaths.RepoRoot, "BookOfEternityGMBridge/bin", configuration, "net8.0/BookOfEternityGMBridge.dll"))
             .GetType("BookOfEternityGMBridge.BridgeHost", true)!;
@@ -109,6 +138,10 @@ public sealed partial class GameEngineTurnLifecycleTests
         Exception? operationFailure = null;
         Exception? cleanupFailure = null;
         GmSessionRunCoordinator? owner = null;
+        var daemonBothCuts = false;
+        var optionalDaemonDeferred = false;
+        var originalStagedObserved = false;
+        var terminalHandoffCharacterized = false;
         try
         {
             await Call("StartShellAsync");
@@ -116,13 +149,56 @@ public sealed partial class GameEngineTurnLifecycleTests
             owner = (GmSessionRunCoordinator)type.GetField("_mainRun", flags)!.GetValue(host)!;
             var binding = await factory.QueueBrowserInputAsync(files);
             var engine = factory.CreateGameEngine(new QueuedConsoleInputSource([]), fileSystem: files);
-            await SessionOperationContext.RunParticipatingExpectedSessionAsync(files, binding.Generation, async () =>
+            // A separate shipping helper avoids inheriting the engine's original
+            // operation scope. Ready must be obtained before the real phase claim.
+            using var heartbeat = mode == 1 ? StartBrowserHeartbeatHelper(root, configuration) : null;
+            using var helperBudget = new CancellationTokenSource(TimeSpan.FromSeconds(18));
+            var heartbeatErrors = heartbeat?.StandardError.ReadToEndAsync();
+            var ready = heartbeat == null ? null : await ReadHeartbeatReplyAsync(heartbeat, helperBudget.Token);
+            if (ready != null)
+            {
+                Assert.True(ready["ok"]!.GetValue<bool>() && ready["sequence"]!.GetValue<long>() == 0);
+                Assert.NotNull(ready["originalClose"]);
+                var committed = await WriteBrowserHeartbeatFrameAsync(heartbeat!, 1, PriorBrowserDaemonStatus, helperBudget.Token);
+                Assert.True(committed["ok"]!.GetValue<bool>());
+                Assert.Equal("Committed", committed["publicationDisposition"]!.GetValue<string>());
+                Assert.Equal(PriorBrowserDaemonStatus, await File.ReadAllBytesAsync(
+                    files.ResolvePath(BrowserDaemonStatusPath), helperBudget.Token));
+            }
+            using var daemon = mode == 2 ? StartIdleDaemonProbe(root, configuration, own) : null;
+            var daemonErrors = daemon?.StandardError.ReadToEndAsync();
+            byte[]? priorHeartbeat = null;
+            if (daemon != null)
+            {
+                var startup = await daemon.StandardOutput.ReadLineAsync(helperBudget.Token);
+                Assert.True(startup == "startup", $"No guarded startup marker: {startup}; {(startup == null ? await daemonErrors! : "")}");
+                priorHeartbeat = File.ReadAllBytes(files.ResolvePath(BrowserDaemonStatusPath));
+                Assert.Equal(17, JsonNode.Parse(priorHeartbeat)!["turnCount"]!.GetValue<int>());
+            }
+            async Task<bool> AtPreparingAsync()
             {
                 using var original = files.BeginBrowserOriginalOperation(binding);
                 await InvokePrivateTaskAsync(engine, "ClaimBrowserPreparationAsync", binding);
                 var pendingPath = files.ResolvePath(PendingPlayerActionService.PendingPath);
                 var pending = File.ReadAllBytes(pendingPath);
                 await File.WriteAllBytesAsync(Path.Combine(own, "actual-preparing.json"), pending);
+                if (heartbeat != null)
+                {
+                    await CheckDaemonBrowserPhaseCutsAsync(root, configuration, files, heartbeat, heartbeatErrors!,
+                        ready!["originalClose"]!, pending, helperBudget.Token);
+                    daemonBothCuts = true;
+                }
+                if (daemon != null)
+                {
+                    await daemon.StandardInput.WriteLineAsync("preparing");
+                    var outcome = await daemon.StandardOutput.ReadLineAsync(helperBudget.Token);
+                    Assert.True(outcome == "continued-after-deferral",
+                        $"Idle daemon cut result {outcome}; {(outcome == null ? await daemonErrors! : "")}");
+                    Assert.Equal(priorHeartbeat, File.ReadAllBytes(files.ResolvePath(BrowserDaemonStatusPath)));
+                    Assert.Equal(pending, File.ReadAllBytes(pendingPath));
+                    Assert.False(File.Exists(files.ResolvePath("input/turn_request.json")));
+                    optionalDaemonDeferred = true;
+                }
                 type.GetField("BeforeStatusPublication", flags)!.SetValue(host, (Func<Task>)(async () =>
                 {
                     Interlocked.Increment(ref attempts);
@@ -146,12 +222,12 @@ public sealed partial class GameEngineTurnLifecycleTests
                 if (!deferred) return false;
                 var request = new TurnRequest
                 {
-                    SessionId = "browser-recovery-session", RequestId = binding.ActionId, TurnNumber = 1,
+                    SessionId = sessionId, RequestId = binding.ActionId, TurnNumber = 1,
                     PlayerAction = binding.Action, Timestamp = DateTime.UtcNow.ToString("O"), PreGeneratedDices1d20 = [3, 17],
                     ProgressionControl = new ProgressionControl { CurrentRealm = "Mortal World" }
                 };
                 await InvokePrivateTaskAsync(engine, "CreateCanonicalBaselineSnapshotAsync", request, null, "обработки хода", binding);
-                await InvokePrivateAsync<PendingPlayerActionService.Staged>(engine, "PublishBrowserStagingAsync", binding,
+                var staged = await InvokePrivateAsync<PendingPlayerActionService.Staged>(engine, "PublishBrowserStagingAsync", binding,
                     JsonSerializer.Serialize(request, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
                 type.GetMethod("WriteStatusFile", flags)!.Invoke(host, null);
                 watch.Restart();
@@ -159,8 +235,37 @@ public sealed partial class GameEngineTurnLifecycleTests
                     await Task.Delay(10);
                 republished = !publisher.IsCompleted && !owner.IsUncertain && attempts >= 2 &&
                     !File.ReadAllBytes(files.ResolvePath("game_state/control/gm_bridge_status.json")).SequenceEqual(beforeStatus);
+                if (daemon != null)
+                {
+                    var exactStaged = File.ReadAllBytes(pendingPath);
+                    var exactRequest = File.ReadAllBytes(files.ResolvePath("input/turn_request.json"));
+                    await daemon.StandardInput.WriteLineAsync("staged");
+                    daemon.StandardInput.Close();
+                    var receiptLine = await daemon.StandardOutput.ReadLineAsync(helperBudget.Token);
+                    await daemon.WaitForExitAsync(helperBudget.Token);
+                    Assert.True(daemon.ExitCode == 0 && receiptLine != null,
+                        $"Staged observer exit {daemon.ExitCode}; {await daemonErrors!}");
+                    var receipt = JsonNode.Parse(receiptLine!)!;
+                    Assert.Equal(binding.Generation, receipt["generation"]!.GetValue<string>());
+                    Assert.Equal($"{sessionId}|{binding.ActionId}|1", receipt["turnKey"]!.GetValue<string>());
+                    Assert.Equal(priorHeartbeat, File.ReadAllBytes(files.ResolvePath(BrowserDaemonStatusPath)));
+                    Assert.Equal(exactStaged, File.ReadAllBytes(pendingPath));
+                    Assert.Equal(exactRequest, File.ReadAllBytes(files.ResolvePath("input/turn_request.json")));
+                    originalStagedObserved = true;
+                }
+                if (mode == 3)
+                {
+                    await CheckDaemonTerminalHandoffAsync(root, configuration, files, engine, request, staged, helperBudget.Token);
+                    terminalHandoffCharacterized = true;
+                }
                 return true;
-            });
+            }
+
+            try { await SessionOperationContext.RunParticipatingExpectedSessionAsync(files, binding.Generation, AtPreparingAsync); }
+            finally
+            {
+                if (daemon is { HasExited: false }) daemon.StandardInput.Close();
+            }
         }
         catch (Exception failure) { operationFailure = failure; }
         finally
@@ -190,10 +295,302 @@ public sealed partial class GameEngineTurnLifecycleTests
             await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new
             {
                 Deferred = deferred, EvidenceRetained = retained, RepublishedAfterStage = republished, OriginalStopped = stopped,
-                PhysicalCleanup = physical, OriginalUncertain = owner?.IsUncertain, PublisherFailure = publisherFailure?.ToString(),
+                PhysicalCleanup = physical, DaemonBothCuts = daemonBothCuts, OptionalDaemonDeferred = optionalDaemonDeferred, OriginalStagedObserved = originalStagedObserved, TerminalHandoffCharacterized = terminalHandoffCharacterized, OriginalUncertain = owner?.IsUncertain, PublisherFailure = publisherFailure?.ToString(),
                 OperationFailure = operationFailure?.ToString(), CleanupFailure = cleanupFailure?.ToString(), Attempts = attempts,
                 Scope = "Actual GameEngine preparing claim and original NativeLineage Bridge status publisher; controlled pause, no Program/relay/model"
             }));
+        }
+    }
+
+    private const string BrowserDaemonStatusPath = "game_state/control/gm_daemon_status.json";
+    private static byte[] PriorBrowserDaemonStatus => "{\"status\":\"running\",\"heartbeat\":1}\n"u8.ToArray();
+
+    private static Process StartIdleDaemonProbe(string root, string configuration, string own)
+    {
+        // Invoke the shipping PowerShell functions, including the singleton
+        // bootstrap. Feed the same prior idle result the daemon loop already
+        // received on queued, then signal only once preparing actually exists.
+        var script = Path.Combine(own, "idle-daemon-probe.ps1");
+        File.WriteAllText(script, """
+            param([string]$ClientRoot,[string]$AssemblyPath,[string]$Root)
+            $ErrorActionPreference = 'Stop'
+            . (Join-Path $ClientRoot 'Launcher/gm_main_operation.ps1')
+            . (Join-Path $ClientRoot 'Launcher/gm_daemon_instance.ps1')
+            function Get-GmParticipatingAssembly { return $AssemblyPath }
+            $GameSessionPath = Join-Path $Root 'game_session'
+            $ControlDir = Join-Path $GameSessionPath 'game_state/control'
+            $DaemonStatusFile = Join-Path $ControlDir 'gm_daemon_status.json'
+            $TurnTimeout = 60
+            $script:StartTime = [DateTime]::UtcNow
+            $script:DaemonLastHeartbeatUtc = [DateTime]::MinValue
+            $script:TurnCount = 0
+            $script:ErrorCount = 0
+            $script:LinuxDaemonGuard = $null
+            $path = Join-Path $ClientRoot 'game_master_daemon.ps1'
+            $tokens = $null; $parseErrors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$parseErrors)
+            if ($parseErrors.Count -ne 0) { throw 'Daemon source cannot be parsed.' }
+            foreach ($name in @('Write-DaemonStatus','Update-DaemonHeartbeat')) {
+                $definition = $ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}, $false)
+                if (!$definition) { throw "Missing daemon function: $name" }
+                . ([scriptblock]::Create($definition.Extent.Text))
+            }
+            try {
+                Start-LinuxGmDaemonInstance
+                $prior = Read-GmIdleObservation -SessionPath $GameSessionPath
+                if ($prior.deferred -or !$prior.statusExists -or $prior.hasPending) { throw 'Queued observation not reached.' }
+                $script:TurnCount = 17
+                Update-DaemonHeartbeat $prior
+                if ($script:DaemonLastHeartbeatUtc -eq [DateTime]::MinValue) { throw 'Queued heartbeat did not publish.' }
+                $script:DaemonLastHeartbeatUtc = [DateTime]::MinValue
+                [Console]::WriteLine('startup')
+                if ([Console]::ReadLine() -cne 'preparing') { throw 'Preparing signal unavailable.' }
+                $script:TurnCount = 18
+                Update-DaemonHeartbeat $prior
+                if ($script:DaemonLastHeartbeatUtc -ne [DateTime]::MinValue) { throw 'Deferred heartbeat marked as published.' }
+                $fresh = Read-GmIdleObservation -SessionPath $GameSessionPath
+                if (!$fresh.deferred -or @($fresh.PSObject.Properties).Count -ne 1) { throw 'Preparing poll did not defer before observation.' }
+                $stale = [pscustomobject]@{deferred=$false;statusExists=$true;generation=[guid]::NewGuid().ToString('N')}
+                $staleFailure = $null
+                try { Update-DaemonHeartbeat $stale } catch { $staleFailure = $_.Exception }
+                if (!$staleFailure -or $staleFailure.InnerException.GetType().Name -cne 'BrowserOriginalPhaseRefusal') {
+                    throw 'A stale observed generation was mistaken for an optional deferral.'
+                }
+                $script:LinuxDaemonGuard.Validate()
+                [Console]::WriteLine('continued-after-deferral')
+                if ([Console]::ReadLine() -cne 'staged') { throw 'Staged signal unavailable.' }
+                $staged = Read-GmIdleObservation -SessionPath $GameSessionPath
+                if ($staged.deferred -or !$staged.hasPending -or !$staged.statusExists) { throw 'Staged request observation unavailable.' }
+                Invoke-GmParticipatingConsumer $GameSessionPath {
+                    if (!(Test-GmDaemonPath (Join-Path $GameSessionPath 'input/turn_request.json'))) { throw 'Staged turn bootstrap did not reach an admitted request.' }
+                } -IdleHeartbeat
+                [Console]::WriteLine(($staged | ConvertTo-Json -Compress))
+            } finally {
+                if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Dispose() }
+            }
+            """);
+        var clientRoot = Path.Combine(TestRepoPaths.RepoRoot, "BookOfEternityClient");
+        var assembly = Path.Combine(clientRoot, "bin", configuration, "net8.0", "BookOfEternityClient.dll");
+        var start = new ProcessStartInfo("pwsh")
+        {
+            UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-File", script, clientRoot, assembly, root })
+            start.ArgumentList.Add(arg);
+        return Process.Start(start)!;
+    }
+
+    private static Process StartBrowserHeartbeatHelper(string root, string configuration)
+    {
+        var start = new ProcessStartInfo(Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!, "dotnet"))
+        {
+            UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        foreach (var arg in new[] { Path.Combine(TestRepoPaths.RepoRoot,
+                     "BookOfEternityClient/bin", configuration, "net8.0", "BookOfEternityClient.dll"),
+                     "--gm-main-operation", "--root", root })
+            start.ArgumentList.Add(arg);
+        // Diagnostics are test evidence, never a production classification.
+        start.Environment["BOE_MAIN_STOP_DIAGNOSTIC_NONCE"] = Guid.NewGuid().ToString("N");
+        return Process.Start(start)!;
+    }
+
+    private static async Task<JsonNode> ReadHeartbeatReplyAsync(Process process, CancellationToken token) =>
+        JsonNode.Parse(await process.StandardOutput.ReadLineAsync(token) ??
+            throw new IOException("Participating helper reached EOF before reply."))!;
+
+    private static async Task CheckDaemonBrowserPhaseCutsAsync(string root, string configuration, FileSystemManager files,
+        Process alreadyAdmitted, Task<string> errors, JsonNode original, byte[] pending, CancellationToken token)
+    {
+        var canonical = files.ResolvePath(BrowserDaemonStatusPath);
+        Assert.Equal(PriorBrowserDaemonStatus, await File.ReadAllBytesAsync(canonical, token));
+        Assert.Equal("preparing", JsonNode.Parse(Encoding.UTF8.GetString(pending).TrimStart('\uFEFF'))!["status"]!.GetValue<string>());
+        var refusal = await WriteBrowserHeartbeatFrameAsync(alreadyAdmitted, 2,
+            "{\"status\":\"running\",\"heartbeat\":2}\n"u8.ToArray(), token);
+        Assert.False(refusal["ok"]!.GetValue<bool>());
+        Assert.Null(refusal["publicationDisposition"]);
+        Assert.Equal(PriorBrowserDaemonStatus, await File.ReadAllBytesAsync(canonical, token));
+
+        await alreadyAdmitted.StandardInput.WriteLineAsync("""{"sequence":3,"action":"close","outcome":1}""");
+        await alreadyAdmitted.StandardInput.FlushAsync(token);
+        var reply = await ReadHeartbeatReplyAsync(alreadyAdmitted, token);
+        var close = reply["terminalClose"]!;
+        Assert.True(reply["closeObserved"]!.GetValue<bool>());
+        Assert.False(reply["continuationFailed"]!.GetValue<bool>());
+        Assert.Equal(1, close["outcome"]!.GetValue<int>());
+        Assert.False(close["closingFailed"]!.GetValue<bool>());
+        foreach (var field in new[] { "pinId", "closeId", "operationId", "identity" })
+            Assert.True(JsonNode.DeepEquals(original[field], close[field]), "Mismatched original close " + field);
+        alreadyAdmitted.StandardInput.Close();
+        await alreadyAdmitted.WaitForExitAsync(token);
+        Assert.Equal(0, alreadyAdmitted.ExitCode);
+        AssertTypedDaemonRefusal(await errors.WaitAsync(token), stage: "command", sequence: 2);
+
+        using var newHelper = StartBrowserHeartbeatHelper(root, configuration);
+        newHelper.StandardInput.Close();
+        var earlyError = newHelper.StandardError.ReadToEndAsync(token);
+        var earlyOutput = newHelper.StandardOutput.ReadToEndAsync(token);
+        await newHelper.WaitForExitAsync(token);
+        Assert.Equal(2, newHelper.ExitCode);
+        Assert.Equal("", await earlyOutput);
+        AssertTypedDaemonRefusal(await earlyError, stage: "participating-body-or-finalization", sequence: 0);
+
+        Assert.Equal(PriorBrowserDaemonStatus, await File.ReadAllBytesAsync(canonical, token));
+        Assert.Equal(pending, await File.ReadAllBytesAsync(files.ResolvePath(PendingPlayerActionService.PendingPath), token));
+        Assert.False(File.Exists(files.ResolvePath("input/turn_request.json")));
+    }
+
+    private static async Task CheckDaemonTerminalHandoffAsync(string root, string configuration, FileSystemManager files,
+        GameEngine engine, TurnRequest request, PendingPlayerActionService.Staged staged, CancellationToken token)
+    {
+        const string readyPath = "ready/turn_complete.json";
+        const string requestPath = "input/turn_request.json";
+        var signal = JsonSerializer.Serialize(new { request.SessionId, request.RequestId, request.TurnNumber, status = "success" },
+            SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed);
+        await files.WriteFileAtomicAsync(readyPath, signal);
+        var originalSignal = await File.ReadAllBytesAsync(files.ResolvePath(readyPath), token);
+        var originalRequest = await File.ReadAllBytesAsync(files.ResolvePath(requestPath), token);
+        var statusPath = files.ResolvePath(BrowserDaemonStatusPath);
+        var originalStatus = File.Exists(statusPath) ? await File.ReadAllBytesAsync(statusPath, token) : null;
+        using var daemon = StartBrowserHeartbeatHelper(root, configuration);
+        var errors = daemon.StandardError.ReadToEndAsync();
+        var readiness = await ReadHeartbeatReplyAsync(daemon, token);
+        Assert.True(readiness["ok"]!.GetValue<bool>());
+        var projection = readiness["originalClose"]!;
+        long sequence = 0;
+        async Task<JsonNode> FrameAsync(Dictionary<string, object?> frame)
+        {
+            frame.Add("sequence", ++sequence);
+            await daemon.StandardInput.WriteLineAsync(JsonSerializer.Serialize(frame));
+            await daemon.StandardInput.FlushAsync(token);
+            var reply = await ReadHeartbeatReplyAsync(daemon, token);
+            Assert.Equal(sequence, reply["sequence"]!.GetValue<long>());
+            return reply;
+        }
+        async Task<(JsonNode Reply, string Transfer)> SnapshotAsync(string relative, object? batch = null)
+        {
+            var transfer = Guid.NewGuid().ToString("N");
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(batch ?? new { action = "snapshot", paths = new[] { relative } });
+            var begin = await FrameAsync(new() { ["action"] = "daemon-request-begin", ["transfer"] = transfer,
+                ["length"] = bytes.Length, ["hash"] = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant() });
+            Assert.True(begin["ok"]!.GetValue<bool>(), begin.ToJsonString());
+            var chunk = await FrameAsync(new() { ["action"] = "daemon-request-chunk", ["transfer"] = transfer,
+                ["offset"] = 0, ["bytes"] = Convert.ToBase64String(bytes) });
+            Assert.True(chunk["ok"]!.GetValue<bool>(), chunk.ToJsonString());
+            return (await FrameAsync(new() { ["action"] = "daemon-request-end", ["transfer"] = transfer }), transfer);
+        }
+        var (header, transfer) = await SnapshotAsync(readyPath);
+        Assert.True(header["ok"]!.GetValue<bool>(), header.ToJsonString());
+        var chunkReply = await FrameAsync(new() { ["action"] = "daemon-response-chunk", ["transfer"] = transfer, ["offset"] = 0 });
+        Assert.True(chunkReply["ok"]!.GetValue<bool>() && chunkReply["complete"]!.GetValue<bool>());
+        var snapshot = JsonNode.Parse(Convert.FromBase64String(chunkReply["bytes"]!.GetValue<string>()))!;
+        Assert.Equal(originalSignal, Convert.FromBase64String(snapshot["files"]!.AsArray().Single()!["bytes"]!.GetValue<string>()));
+
+        var processing = await InvokePrivateAsync<PendingPlayerActionService.Staged>(engine, "ClaimBrowserTerminalAsync", staged);
+        Assert.Equal("terminalProcessing", JsonNode.Parse(processing.Json)!["status"]!.GetValue<string>());
+        var (refusal, _) = await SnapshotAsync(requestPath);
+        var readSequence = sequence;
+        Assert.False(refusal["ok"]!.GetValue<bool>());
+        Assert.True(refusal["daemonReadRefused"]!.GetValue<bool>());
+        var marker = refusal["terminalProcessingHandoff"]!;
+        Assert.Equal(staged.Binding.ActionId, marker["actionId"]!.GetValue<string>());
+        Assert.Equal(staged.Binding.Generation, marker["generation"]!.GetValue<string>());
+        Assert.Null(refusal["publicationDisposition"]);
+        Assert.Equal(requestPath, marker["memberPath"]!.GetValue<string>());
+        var (readyRefusal, _) = await SnapshotAsync(readyPath);
+        var readySequence = sequence;
+        Assert.False(readyRefusal["ok"]!.GetValue<bool>());
+        Assert.True(readyRefusal["daemonReadRefused"]!.GetValue<bool>());
+        Assert.Null(readyRefusal["publicationDisposition"]);
+        var readyMarker = readyRefusal["terminalProcessingHandoff"]!;
+        Assert.Equal(staged.Binding.ActionId, readyMarker["actionId"]!.GetValue<string>());
+        Assert.Equal(staged.Binding.Generation, readyMarker["generation"]!.GetValue<string>());
+        Assert.Equal(readyPath, readyMarker["memberPath"]!.GetValue<string>());
+
+        var digest = Convert.ToHexString(SHA256.HashData(originalRequest)).ToLowerInvariant();
+        var witnesses = new Dictionary<string, string> { [requestPath] = digest };
+        var batchSequences = new List<long>();
+        foreach (var (actionId, generation, scoped) in new (string?, string?, bool)[]
+        {
+            (null, null, false),
+            (Guid.Empty.ToString("N"), staged.Binding.Generation, false),
+            (staged.Binding.ActionId, Guid.Empty.ToString("N"), false),
+            (staged.Binding.ActionId, staged.Binding.Generation, true)
+        })
+        {
+            var (batchReply, _) = await SnapshotAsync(requestPath, new
+            {
+                action = "snapshot", paths = new[] { requestPath, readyPath },
+                digestPaths = new[] { PendingPlayerActionService.PendingPath },
+                expected = witnesses, generation = staged.Binding.Generation,
+                terminalWait = actionId == null ? null : new { actionId, generation }
+            });
+            batchSequences.Add(sequence);
+            Assert.False(batchReply["ok"]!.GetValue<bool>());
+            Assert.True(batchReply["daemonReadRefused"]!.GetValue<bool>());
+            Assert.Null(batchReply["publicationDisposition"]);
+            Assert.Null(batchReply["bytes"]);
+            Assert.Null(batchReply["length"]);
+            if (!scoped)
+                Assert.Null(batchReply["terminalProcessingHandoff"]);
+            else
+            {
+                var batchMarker = batchReply["terminalProcessingHandoff"]!;
+                Assert.Equal("post-dispatch-snapshot", batchMarker["scope"]!.GetValue<string>());
+                Assert.Equal(staged.Binding.ActionId, batchMarker["actionId"]!.GetValue<string>());
+                Assert.Equal(staged.Binding.Generation, batchMarker["generation"]!.GetValue<string>());
+            }
+        }
+
+        var write = await WriteBrowserHeartbeatFrameAsync(daemon, ++sequence, PriorBrowserDaemonStatus, token);
+        var writeSequence = sequence;
+        Assert.False(write["ok"]!.GetValue<bool>());
+        Assert.Null(write["terminalProcessingHandoff"]);
+        Assert.Null(write["publicationDisposition"]);
+        var closed = await FrameAsync(new() { ["action"] = "close", ["outcome"] = 1 });
+        Assert.True(closed["closeObserved"]!.GetValue<bool>());
+        Assert.False(closed["continuationFailed"]!.GetValue<bool>());
+        var close = closed["terminalClose"]!;
+        Assert.Equal(1, close["outcome"]!.GetValue<int>());
+        foreach (var field in new[] { "pinId", "closeId", "operationId", "identity" })
+            Assert.True(JsonNode.DeepEquals(projection[field], close[field]));
+        daemon.StandardInput.Close();
+        await daemon.WaitForExitAsync(token);
+        Assert.Equal(0, daemon.ExitCode);
+        var diagnostic = await errors.WaitAsync(token);
+        AssertTypedDaemonRefusal(diagnostic, "command", readSequence);
+        AssertTypedDaemonRefusal(diagnostic, "command", readySequence);
+        foreach (var batchSequence in batchSequences) AssertTypedDaemonRefusal(diagnostic, "command", batchSequence);
+        AssertTypedDaemonRefusal(diagnostic, "command", writeSequence);
+        Assert.Equal(originalSignal, await File.ReadAllBytesAsync(files.ResolvePath(readyPath), token));
+        Assert.Equal(originalRequest, await File.ReadAllBytesAsync(files.ResolvePath(requestPath), token));
+        Assert.Equal(processing.Json, await File.ReadAllTextAsync(files.ResolvePath(PendingPlayerActionService.PendingPath), token));
+        Assert.Equal(originalStatus, File.Exists(statusPath) ? await File.ReadAllBytesAsync(statusPath, token) : null);
+    }
+
+    private static async Task<JsonNode> WriteBrowserHeartbeatFrameAsync(Process process, long sequence, byte[] bytes, CancellationToken token)
+    {
+        await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new
+        {
+            sequence, action = "write", path = BrowserDaemonStatusPath, bytes = Convert.ToBase64String(bytes)
+        }));
+        await process.StandardInput.FlushAsync(token);
+        var reply = await ReadHeartbeatReplyAsync(process, token);
+        Assert.Equal(sequence, reply["sequence"]!.GetValue<long>());
+        return reply;
+    }
+
+    private static void AssertTypedDaemonRefusal(string errors, string stage, long sequence)
+    {
+        const string prefix = "BOE_MAIN_OPERATION_FAILURE ";
+        var proof = errors.Split('\n').Where(x => x.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(x => JsonNode.Parse(x[prefix.Length..])!)
+            .Single(x => x["Stage"]!.GetValue<string>() == stage && x["Sequence"]!.GetValue<long>() == sequence);
+        Assert.EndsWith("+BrowserOriginalPhaseRefusal", proof["ExceptionType"]!.GetValue<string>(), StringComparison.Ordinal);
+        if (sequence == 0)
+        {
+            Assert.Null(proof["OriginalCloseProjection"]);
+            Assert.Null(proof["TerminalClose"]);
         }
     }
 }

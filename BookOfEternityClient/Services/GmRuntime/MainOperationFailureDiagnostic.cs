@@ -201,7 +201,28 @@ internal static class MainOperationFailureDiagnostic
             var utc = DateTime.UtcNow;
             var monotonic = Stopwatch.GetTimestamp();
             if (nonce == null || nonce != ReadNonce() || !GmSessionRunValidation.IsRootKey(root) || stage is not
-                ("active-received" or "helper-before-ready" or "helper-ready-written" or "canonical-current-generation-lease-acquired")) return;
+                ("active-received" or "helper-before-ready" or "helper-ready-written" or "canonical-current-generation-lease-acquired" or
+                 "main-record-busy-observer-absent" or "main-record-busy-observer-present" or
+                 "ready-main-acquire-enter" or
+                 "ready-main-acquire-return" or
+                 "ready-generation-lease-enter" or
+                 "ready-generation-lease-return" or
+                 "ready-generation-read-enter" or
+                 "ready-generation-read-return" or
+                 "ready-generation-release-enter" or
+                 "ready-generation-release-return" or
+                 "ready-bound-core-enter" or
+                 "ready-original-body-enter" or
+                 "ready-canonical-physical-opened" or
+                 "ready-canonical-before-recovery-check-enter" or
+                 "ready-canonical-before-recovery-check-return" or
+                 "ready-canonical-local-recovery-enter" or
+                 "ready-canonical-local-recovery-return" or
+                 "ready-canonical-browser-recovery-enter" or
+                 "ready-canonical-browser-recovery-return" or
+                 "ready-canonical-after-recovery-check-enter" or
+                 "ready-canonical-after-recovery-check-return" or
+                 "ready-canonical-console-evidence-return")) return;
             var rawRoute = Environment.GetEnvironmentVariable(PhysicalRouteVariable);
             var directory = Environment.GetEnvironmentVariable(PhysicalDirectoryVariable);
             // Preserve the established nonce-only diagnostic contract only when both options are absent.

@@ -129,7 +129,7 @@ public partial class FileSystemManager
     /// <summary>
     /// Selects the original reader contract independently of path spelling and explicit lease mode.
     /// </summary>
-    internal enum ValidationSnapshotFamily { OrdinarySync, OrdinaryAsync, ProtectedSync, ProtectedAsync }
+    internal enum ValidationSnapshotFamily { OrdinarySync, OrdinaryAsync, ProtectedSync, ProtectedAsync, OrdinaryHistoryDigestAsync }
 
     /// <summary>
     /// Reports whether this operation may reuse already parsed current source DATA.
@@ -173,7 +173,7 @@ public partial class FileSystemManager
             ? phase.Read(relativePath, ValidationSnapshotFamily.ProtectedSync, lease)
             : _sourceDataOperation.Value is { } operation && ValidationReuseSuppression.Value == 0
                 ? operation.Read(relativePath, ValidationSnapshotFamily.ProtectedSync, lease)
-                : ReadFileSnapshotUncached(relativePath, observation);
+                : ReadFileSnapshotUncached(relativePath, observation,lease);
             if (reused) observation?.Snapshot(result?.Content, physical: false);
             return result;
         }
@@ -205,7 +205,7 @@ public partial class FileSystemManager
             ? phase.ReadAsync(relativePath, ValidationSnapshotFamily.ProtectedAsync, lease, cancellationToken)
             : _sourceDataOperation.Value is { } operation && ValidationReuseSuppression.Value == 0
                 ? operation.ReadAsync(relativePath, ValidationSnapshotFamily.ProtectedAsync, lease, cancellationToken)
-                : ReadFileSnapshotUncachedAsync(relativePath, cancellationToken);
+                : ReadFileSnapshotUncachedAsync(relativePath, cancellationToken,declaredLease:lease);
         return ReadObservedAsync();
 
         async Task<CanonicalFileReadSnapshot?> ReadObservedAsync()
@@ -218,7 +218,7 @@ public partial class FileSystemManager
             ? phase.ReadAsync(relativePath, ValidationSnapshotFamily.ProtectedAsync, lease, cancellationToken)
             : _sourceDataOperation.Value is { } operation && ValidationReuseSuppression.Value == 0
                 ? operation.ReadAsync(relativePath, ValidationSnapshotFamily.ProtectedAsync, lease, cancellationToken)
-                : ReadFileSnapshotUncachedAsync(relativePath, cancellationToken, observation));
+                : ReadFileSnapshotUncachedAsync(relativePath, cancellationToken, observation,lease));
                 if (reused) observation.Snapshot(result?.Content, physical: false);
                 return result;
             }
@@ -303,7 +303,7 @@ public partial class FileSystemManager
         family switch
         {
             ValidationSnapshotFamily.OrdinarySync => ReadOrdinaryFileSnapshotCore(path, lease, out _, nullableDataFailure: false, batch),
-            ValidationSnapshotFamily.ProtectedSync => ReadFileSnapshotUncached(path),
+            ValidationSnapshotFamily.ProtectedSync => ReadFileSnapshotUncached(path,declaredLease:lease),
             _ => throw new ArgumentOutOfRangeException(nameof(family))
         };
 
@@ -333,7 +333,7 @@ public partial class FileSystemManager
         family switch
         {
             ValidationSnapshotFamily.OrdinaryAsync => ReadOrdinaryFileSnapshotUncachedAsync(path, token, lease, batch),
-            ValidationSnapshotFamily.ProtectedAsync => ReadFileSnapshotUncachedAsync(path, token),
+            ValidationSnapshotFamily.ProtectedAsync => ReadFileSnapshotUncachedAsync(path, token,declaredLease:lease),
             _ => throw new ArgumentOutOfRangeException(nameof(family))
         };
 

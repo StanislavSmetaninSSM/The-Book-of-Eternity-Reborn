@@ -1,5 +1,7 @@
 using BookOfEternityClient.Services.GmRuntime;
+using System.Buffers;
 using System.Buffers.Binary;
+using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -38,9 +40,7 @@ public partial class SaveLoadService
         long MaxManifestExpandedBytes,
         long MaxSoulStateExpandedBytes,
         long MaxEntryExpandedBytes,
-        long MaxTotalExpandedBytes,
-        long CompressionRatioGraceExpandedBytes,
-        long MaxCompressionRatio);
+        long MaxTotalExpandedBytes);
 
     internal sealed record SaveArchiveEntryDescriptor(
         string Path,
@@ -55,15 +55,14 @@ public partial class SaveLoadService
             MaxManifestExpandedBytes: 4L * 1024 * 1024,
             MaxSoulStateExpandedBytes: 8L * 1024 * 1024,
             MaxEntryExpandedBytes: 64L * 1024 * 1024,
-            MaxTotalExpandedBytes: 512L * 1024 * 1024,
-            CompressionRatioGraceExpandedBytes: 1L * 1024 * 1024,
-            MaxCompressionRatio: 200);
+            MaxTotalExpandedBytes: 512L * 1024 * 1024);
 
     private const string GameStateDirectory = "game_state";
     private const string GameStateArchivePrefix = GameStateDirectory + "/";
     private const string SoulStateArchivePath =
         "game_state/meta/soul_state.json";
     private const string SaveManifestArchivePath = "save_manifest.json";
+    private const string GmDaemonRuntimeStatusArchivePath = "game_state/control/gm_daemon_status.json";
     private const int SaveManifestSchemaVersion = 1;
     private const string SaveManifestHashAlgorithm = "SHA-256";
 
@@ -154,6 +153,7 @@ public partial class SaveLoadService
     /// <param name="turnNumber">
     /// A positive explicit turn number, or zero to use the current aggregated state.
     /// </param>
+    /// <param name="rollbackScope">The accepted turn's exact session-bound backup exclusions, if any.</param>
     /// <returns>
     /// An owned closed candidate whose caller must dispose after publication or abandonment.
     /// </returns>
@@ -162,7 +162,8 @@ public partial class SaveLoadService
         string saveName,
         string description,
         string saveDir = "saves/manual_saves",
-        int turnNumber = 0)
+        int turnNumber = 0,
+        TurnAutosaveRollbackScope? rollbackScope = null)
     {
         string? stagingRoot = null;
         string? temporaryPath = null;
@@ -172,6 +173,14 @@ public partial class SaveLoadService
         {
             _fs.ResolveBackupPublicationRecovery(canonicalSnapshotLease);
             var generation = _fs.ReadLocalGenerationSnapshot(canonicalSnapshotLease).Binding;
+            // Rollback exclusions belong to this save producer, not to archive admission.
+            if (rollbackScope != null &&
+                !string.Equals(generation.Id, rollbackScope.Generation, StringComparison.Ordinal))
+                throw new SessionReplacedException(
+                    "Autosave rollback scope belongs to a replaced session.", rollbackScope.Generation, generation.Id);
+            var rollbackPaths = rollbackScope?.BackupPaths.ToHashSet(
+                OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
             if (!_fs.DirectoryExists(
                     canonicalSnapshotLease,
                     GameStateDirectory))
@@ -214,7 +223,7 @@ public partial class SaveLoadService
                     archive,
                     _fs.ResolvePath(GameStateDirectory),
                     GameStateDirectory,
-                    manifestEntries);
+                    manifestEntries, rollbackPaths);
                 if (gameStateEntryCount == 0)
                 {
                     throw new InvalidDataException(
@@ -238,7 +247,7 @@ public partial class SaveLoadService
                     archive,
                     _fs.ResolvePath("lore"),
                     "lore",
-                    manifestEntries);
+                    manifestEntries, rollbackPaths);
 
                 // Add player-authored source layers that affect rules/world setup
                 await AddDirectoryToArchive(
@@ -286,7 +295,7 @@ public partial class SaveLoadService
                     archive,
                     _fs.ResolvePath("output"),
                     "output",
-                    manifestEntries);
+                    manifestEntries, rollbackPaths);
 
                 // Add config
                 var configBytes = await _fs.ReadFileBytesAsync(
@@ -460,7 +469,7 @@ public partial class SaveLoadService
         FileSystemManager.OrdinaryReadFile? openedFile;
         for (var attempt = 1; ; attempt++)
         {
-            try { openedFile = await _fs.OpenOrdinaryReadFileAsync(lease, relativePath); break; }
+            try { openedFile = await _fs.OpenOrdinaryReadFileAsync(lease,relativePath,waitForExactSharing:true); break; }
             catch (Exception ex) when (IsTransientSaveMetadataOpenException(ex) && attempt < SaveMetadataReadAttempts)
             { await Task.Delay(SaveMetadataReadRetryDelay); }
         }
@@ -553,7 +562,8 @@ public partial class SaveLoadService
         ZipArchive archive,
         string sourceDir,
         string entryPrefix,
-        List<SaveIntegrityManifestEntry> manifestEntries)
+        List<SaveIntegrityManifestEntry> manifestEntries,
+        IReadOnlySet<string>? excludedRollbackPaths = null)
     {
         if (!Directory.Exists(sourceDir) || FileSystemManager.IsReparsePoint(sourceDir))
             return 0;
@@ -563,8 +573,8 @@ public partial class SaveLoadService
         {
             var relativePath = Path.GetRelativePath(sourceDir, file);
             var entryPath = NormalizeHostArchiveSeparators(Path.Combine(entryPrefix, relativePath));
-            if (IsEphemeralArchivePath(entryPath) || IsLiveTurnRecoverySaveSource(entryPrefix, entryPath) ||
-                LinuxDaemonInstanceGuard.IsLocalStatusPath(entryPath) ||
+            if (IsEphemeralArchivePath(entryPath) || IsRuntimeOnlyArchivePath(entryPath) ||
+                IsLiveTurnRecoverySaveSource(entryPrefix, entryPath) || LinuxDaemonInstanceGuard.IsLocalStatusPath(entryPath) ||
                 entryPath.Equals(
                     CanonicalResourceOwnerAuthorityComposer.AuthorityPath,
                     StringComparison.OrdinalIgnoreCase))
@@ -572,31 +582,77 @@ public partial class SaveLoadService
 
             var canonicalRelativePath = FileSystemManager.GetLocalRelativePath(
                 _fs.GameSessionPath, file, OperatingSystem.IsWindows());
-            var content = await _fs.ReadFileBytesAsync(
-                canonicalSnapshotLease,
-                canonicalRelativePath);
-            if (content == null)
+            if (excludedRollbackPaths?.Contains(canonicalRelativePath) == true) continue;
+            var isSoulState = entryPath.Equals(SoulStateArchivePath, StringComparison.OrdinalIgnoreCase);
+            if (!isSoulState && _fs.UsesTrustedLocalWriter(canonicalSnapshotLease, canonicalRelativePath))
             {
-                throw new FileNotFoundException(
-                    "Canonical save-snapshot file disappeared before verified read.",
-                    file);
+                await AddOrdinaryFileToArchiveAsync(
+                    canonicalSnapshotLease, archive, canonicalRelativePath, entryPath, manifestEntries);
             }
-            if (entryPath.Equals(
-                    SoulStateArchivePath,
-                    StringComparison.OrdinalIgnoreCase))
+            else
             {
-                ValidateSoulStateBytes(content);
+                // Soul validation consumes a whole JSON document. Any explicitly
+                // original physical route must retain its original owner/reader.
+                var content = await _fs.ReadFileBytesAsync(canonicalSnapshotLease, canonicalRelativePath);
+                if (content == null)
+                    throw new FileNotFoundException(
+                        "Canonical save-snapshot file disappeared before verified read.", file);
+                if (isSoulState)
+                    ValidateSoulStateBytes(content);
+                await AddManifestedBytesToArchiveAsync(archive, entryPath, content, manifestEntries);
             }
-
-            await AddManifestedBytesToArchiveAsync(
-                archive,
-                entryPath,
-                content,
-                manifestEntries);
             archivedFileCount++;
         }
 
         return archivedFileCount;
+    }
+
+    private async Task AddOrdinaryFileToArchiveAsync(
+        FileSystemManager.CanonicalWriteLease canonicalSnapshotLease,
+        ZipArchive archive,
+        string canonicalRelativePath,
+        string entryPath,
+        List<SaveIntegrityManifestEntry> manifestEntries)
+    {
+        var normalizedPath = RequireUnclaimedArchivePath(entryPath, manifestEntries);
+        await using var source = await _fs.OpenOrdinaryReadFileAsync(
+            canonicalSnapshotLease,canonicalRelativePath,retryTransientOpen:true,waitForExactSharing:true)
+            ?? throw new FileNotFoundException(
+                "Canonical save-snapshot file disappeared before verified read.", canonicalRelativePath);
+        try
+        {
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = ArrayPool<byte>.Shared.Rent(TrustedLocalFileImage.CopyBufferSize);
+            long count = 0;
+            try
+            {
+                var entry = archive.CreateEntry(normalizedPath);
+                await using var target = entry.Open();
+                int read;
+                while ((read = await source.Stream.ReadAsync(buffer.AsMemory(0, TrustedLocalFileImage.CopyBufferSize))) != 0)
+                {
+                    if (read > source.Length - count)
+                        throw new InvalidDataException($"Save payload '{normalizedPath}' exceeded its opened length.");
+                    await target.WriteAsync(buffer.AsMemory(0, read));
+                    hash.AppendData(buffer, 0, read);
+                    count += read;
+                }
+
+                if (count != source.Length)
+                    throw new InvalidDataException($"Save payload '{normalizedPath}' did not match its opened length.");
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
+            }
+            source.Complete();
+            manifestEntries.Add(new(normalizedPath, count, Convert.ToHexString(hash.GetHashAndReset())));
+        }
+        catch
+        {
+            source.Abandon();
+            throw;
+        }
     }
 
     private static async Task AddBytesToArchiveAsync(
@@ -615,6 +671,20 @@ public partial class SaveLoadService
         byte[] content,
         List<SaveIntegrityManifestEntry> manifestEntries)
     {
+        var normalizedPath = RequireUnclaimedArchivePath(entryPath, manifestEntries);
+        await AddBytesToArchiveAsync(
+            archive,
+            normalizedPath,
+            content);
+        manifestEntries.Add(
+            new SaveIntegrityManifestEntry(
+                normalizedPath,
+                content.LongLength,
+                Convert.ToHexString(SHA256.HashData(content))));
+    }
+
+    private static string RequireUnclaimedArchivePath(string entryPath, List<SaveIntegrityManifestEntry> manifestEntries)
+    {
         var normalizedPath = NormalizeHostArchiveSeparators(entryPath);
         // Arbitrary Linux payloads retain native identity, while fixed whole-file
         // authorities must remain unambiguous under the loader's declared mapping.
@@ -629,17 +699,12 @@ public partial class SaveLoadService
                 $"Save payload contains duplicate archive path '{normalizedPath}'.");
         }
 
-        await AddBytesToArchiveAsync(
-            archive,
-            normalizedPath,
-            content);
-        manifestEntries.Add(
-            new SaveIntegrityManifestEntry(
-                normalizedPath,
-                content.LongLength,
-                Convert.ToHexString(SHA256.HashData(content))));
+        return normalizedPath;
     }
 
+    // Compression ratio is not validity: an ordinary Save can legitimately
+    // compress beyond 200:1. Load still checks exact expanded lengths and
+    // manifest hashes before publication.
     internal static void ValidateTrustedArchiveBudget(
         IReadOnlyCollection<SaveArchiveEntryDescriptor> entries)
     {
@@ -688,7 +753,10 @@ public partial class SaveLoadService
             }
 
             var normalizedPath = NormalizeHostArchiveSeparators(entry.Path);
-            var expandedLimit = normalizedPath.Equals(
+            // Save and detached extraction stream both opaque lore and writer-named
+            // JSONL histories; Load profiles do not materialize either as a document.
+            // Keep the existing budget for other documents and unqualified paths.
+            long? expandedLimit = normalizedPath.Equals(
                     SaveManifestArchivePath,
                     StringComparison.OrdinalIgnoreCase)
                 ? budget.MaxManifestExpandedBytes
@@ -697,41 +765,59 @@ public partial class SaveLoadService
                     StringComparison.OrdinalIgnoreCase)
                     ? budget.MaxSoulStateExpandedBytes
                     : budget.MaxEntryExpandedBytes;
-            if (entry.Length > expandedLimit)
+            var streamedMember = IsOpaqueLoreBinary(normalizedPath) || IsCanonicalStoryArchiveMember(normalizedPath);
+            if (entry.Length > expandedLimit && !streamedMember)
             {
                 throw new InvalidDataException(
                     $"Save archive entry '{entry.Path}' exceeds its trusted expanded-size budget.");
             }
 
-            if (!normalizedPath.Equals(
+            // These payloads are streamed through Save, extraction and staged
+            // publication, and are not decoded by the Load profile. The total
+            // here protects only the remaining unqualified durable namespace.
+            if (!streamedMember && !normalizedPath.Equals(
                     SaveManifestArchivePath,
                     StringComparison.OrdinalIgnoreCase) &&
                 !IsEphemeralArchivePath(normalizedPath))
             {
-                totalExpandedBytes += entry.Length;
-                if (totalExpandedBytes >
-                    budget.MaxTotalExpandedBytes)
+                if (entry.Length > budget.MaxTotalExpandedBytes - totalExpandedBytes)
                 {
                     throw new InvalidDataException(
                         "Save archive exceeds the trusted aggregate durable expanded-size budget.");
                 }
-            }
-
-            if (entry.Length >
-                budget.CompressionRatioGraceExpandedBytes)
-            {
-                var minimumCompressedLength =
-                    entry.Length / budget.MaxCompressionRatio +
-                    (entry.Length % budget.MaxCompressionRatio == 0
-                        ? 0
-                        : 1);
-                if (entry.CompressedLength < minimumCompressedLength)
-                {
-                    throw new InvalidDataException(
-                        $"Save archive entry '{entry.Path}' exceeds the trusted compression ratio.");
-                }
+                totalExpandedBytes += entry.Length;
             }
         }
+    }
+
+    private static bool IsCanonicalStoryArchiveMember(string path)
+    {
+        if (path is "stories/chaos_sea.jsonl" or "stories/shining_abode.jsonl")
+            return true;
+
+        const string prefix = "stories/mortal_life_";
+        const string suffix = ".jsonl";
+        if (path.Length <= prefix.Length + suffix.Length ||
+            !path.StartsWith(prefix, StringComparison.Ordinal) ||
+            !path.EndsWith(suffix, StringComparison.Ordinal))
+            return false;
+
+        var digits = path.AsSpan(prefix.Length, path.Length - prefix.Length - suffix.Length);
+        foreach (var digit in digits)
+            if (digit is < '0' or > '9') return false;
+        return digits[0] != '0' &&
+            int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var incarnation) &&
+            incarnation > 0;
+    }
+
+    internal static bool IsOpaqueLoreBinary(string path)
+    {
+        const string prefix = "lore/";
+        const string suffix = ".bin";
+        return path.Length > prefix.Length + suffix.Length &&
+            path.StartsWith(prefix, StringComparison.Ordinal) &&
+            path.EndsWith(suffix, StringComparison.Ordinal) &&
+            path.AsSpan(prefix.Length).IndexOfAny('/', '\\') < 0;
     }
 
     internal static void ValidateTrustedArchiveBeforeMaterialization(
@@ -1549,10 +1635,17 @@ public partial class SaveLoadService
                 >= 'a' and <= 'f' or
                 >= 'A' and <= 'F');
 
+    // Runtime-only members may already be present in a manifested archive.
+    // Preserve their original hash/length admission; skip only new emission
+    // and installation. Pending authority belongs to one live request and
+    // cannot become authority for the loaded session.
+    private static bool IsRuntimeOnlyArchivePath(string entryPath) =>
+        entryPath.Equals(GmDaemonRuntimeStatusArchivePath, StringComparison.OrdinalIgnoreCase) ||
+        entryPath.Equals(PendingTurnSnapshotAuthority.AuthorityPath, StringComparison.OrdinalIgnoreCase);
+
     // Save may run before accepted-turn cleanup. Keep recovery evidence in the
     // live workspace, not in a player archive. Do not change archive reading.
     private static bool IsLiveTurnRecoverySaveSource(string entryPrefix, string entryPath) =>
-        entryPath.Equals(PendingTurnSnapshotAuthority.AuthorityPath, StringComparison.OrdinalIgnoreCase) ||
         (entryPrefix is GameStateDirectory or "output" or "lore" &&
          Path.GetFileName(entryPath).Contains(".rollback.", StringComparison.OrdinalIgnoreCase));
 

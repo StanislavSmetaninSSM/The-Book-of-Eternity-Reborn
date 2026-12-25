@@ -28,6 +28,11 @@ public partial class StoryService
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
+    private static readonly JsonSerializerOptions StoryReadJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
     public StoryService(FileSystemManager fs, ILogger<StoryService> logger)
     {
         _fs = fs;
@@ -55,7 +60,7 @@ public partial class StoryService
             };
 
             var line = JsonSerializer.Serialize(entry, JsonOpts);
-            await _fs.AppendFileAtomicAsync(path, line + "\n");
+            await _fs.AppendOrdinaryStoryFileAtomicAsync(path, line + "\n");
         }
         catch (SessionReplacedException)
         {
@@ -163,30 +168,27 @@ public partial class StoryService
     /// <summary>
     /// Lists all available story files with basic info.
     /// </summary>
-    public List<StoryFileInfo> GetAvailableStories() => GetAvailableStoriesAsync().GetAwaiter().GetResult();
+    public List<StoryFileInfo> GetAvailableStories() => GetAvailableStoriesAsync(includeEntryCounts: true).GetAwaiter().GetResult();
 
-    private async Task<List<StoryFileInfo>> GetAvailableStoriesAsync()
+    private async Task<List<StoryFileInfo>> GetAvailableStoriesAsync(bool includeEntryCounts)
     {
         await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync().ConfigureAwait(false);
         _fs.VerifyCurrentSessionOperation(lease);
         var result = new List<StoryFileInfo>();
-        var storiesDir = _fs.ResolvePath("stories");
-        var scope = new TrustedLocalFileScope([storiesDir]);
-        if (!Directory.Exists(storiesDir)) return result;
-
-        foreach (var file in Directory.GetFiles(storiesDir, "*.jsonl").OrderBy(f => f))
+        foreach (var relativePath in EnumerateTopLevelStoryPaths())
         {
-            scope.ValidateFile(file, allowMissing: false);
-            var relativePath = $"stories/{Path.GetFileName(file)}";
-            var name = Path.GetFileNameWithoutExtension(file);
+            var name = Path.GetFileNameWithoutExtension(relativePath);
             var lineCount = 0;
-            try
+            if (includeEntryCounts)
             {
-                lineCount = (await ReadStoryLinesAsync(lease, relativePath).ConfigureAwait(false)).Count;
-            }
-            catch (Exception ex) when (IsOrdinaryReadFailure(ex))
-            {
-                _logger.LogDebug(ex, "Не удалось подсчитать количество записей story file {StoryFile}.", file);
+                try
+                {
+                    lineCount = (await ReadStoryLinesAsync(lease, relativePath).ConfigureAwait(false)).Count;
+                }
+                catch (Exception ex) when (IsOrdinaryReadFailure(ex))
+                {
+                    _logger.LogDebug(ex, "Не удалось подсчитать количество записей story file {StoryFile}.", _fs.ResolvePath(relativePath));
+                }
             }
 
             var displayName = name switch
@@ -200,7 +202,7 @@ public partial class StoryService
 
             result.Add(new StoryFileInfo
             {
-                FileName = Path.GetFileName(file),
+                FileName = Path.GetFileName(relativePath),
                 RelativePath = relativePath,
                 DisplayName = displayName,
                 EntryCount = lineCount
@@ -209,6 +211,91 @@ public partial class StoryService
 
         _fs.VerifyCurrentSessionOperation(lease);
         return result;
+    }
+
+    private IEnumerable<string> EnumerateTopLevelStoryPaths()
+    {
+        var storiesDir = _fs.ResolvePath("stories");
+        if (!Directory.Exists(storiesDir)) yield break;
+
+        var scope = new TrustedLocalFileScope([storiesDir]);
+        foreach (var file in Directory.GetFiles(storiesDir, "*.jsonl").OrderBy(f => f))
+        {
+            scope.ValidateFile(file, allowMissing: false);
+            yield return $"stories/{Path.GetFileName(file)}";
+        }
+    }
+
+    /// <summary>
+    /// Finds the largest typed turn in the top-level stories under the caller's
+    /// current session, without counting lines for the story-list presentation.
+    /// </summary>
+    internal async Task<int> ReadLatestTurnAsync()
+    {
+        await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync().ConfigureAwait(false);
+        _fs.VerifyCurrentSessionOperation(lease);
+        var maxTurn = 0;
+        foreach (var relativePath in EnumerateTopLevelStoryPaths())
+        {
+            try
+            {
+                var fileTurn = await ReadFileLatestTurnAsync(lease, relativePath).ConfigureAwait(false);
+                maxTurn = Math.Max(maxTurn, fileTurn);
+            }
+            catch (Exception ex) when (IsOrdinaryReadFailure(ex))
+            {
+                _logger.LogWarning(ex, "Failed to read story: {Path}", relativePath);
+            }
+        }
+
+        _fs.VerifyCurrentSessionOperation(lease);
+        return maxTurn;
+    }
+
+    private async Task<int> ReadFileLatestTurnAsync(
+        FileSystemManager.CanonicalWriteLease lease, string relativePath)
+    {
+        _fs.VerifyCurrentSessionOperation(lease);
+        await using var file = await _fs.OpenReadOnlyOrdinaryFileAsync(
+            lease, relativePath).ConfigureAwait(false);
+        if (file == null) return 0;
+
+        try
+        {
+            using var reader = new StreamReader(file.Stream, Encoding.UTF8,
+                detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
+            var maxTurn = 0;
+            long lineIndex = 0;
+            while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
+            {
+                var entry = DecodeStoryEntry(line, relativePath, lineIndex++);
+                if (entry != null) maxTurn = Math.Max(maxTurn, entry.Turn);
+            }
+
+            file.Complete();
+            _fs.VerifyCurrentSessionOperation(lease);
+            return maxTurn;
+        }
+        catch
+        {
+            file.Abandon();
+            throw;
+        }
+    }
+
+    private StoryEntry? DecodeStoryEntry(string line, string relativePath, long lineIndex)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<StoryEntry>(line, StoryReadJsonOptions);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex,
+                "Пропускается повреждённая строка story file {StoryPath} at line {LineIndex}.", relativePath, lineIndex);
+            return null;
+        }
     }
 
     /// <summary>
@@ -234,19 +321,8 @@ public partial class StoryService
 
             for (var i = startIdx; i < lines.Count; i++)
             {
-                if (string.IsNullOrWhiteSpace(lines[i])) continue;
-                try
-                {
-                    var entry = JsonSerializer.Deserialize<StoryEntry>(lines[i], new JsonSerializerOptions
-                    {
-                        PropertyNameCaseInsensitive = true
-                    });
-                    if (entry != null) entries.Add(entry);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogDebug(ex, "Пропускается повреждённая строка story file {StoryPath} at line {LineIndex}.", relativePath, i);
-                }
+                var entry = DecodeStoryEntry(lines[i], relativePath, i);
+                if (entry != null) entries.Add(entry);
             }
         }
         catch (Exception ex) when (IsOrdinaryReadFailure(ex))
@@ -274,18 +350,18 @@ public partial class StoryService
         failure is not (InvalidDataException or CoordinatedStatePublicationUncertainException or SessionReplacedException);
 
     /// <summary>
-    /// Returns a summary of recent story for the GM system reminder.
-    /// Includes paths to all story files so GM knows they exist.
+    /// Lists story sources for the GM reminder without opening their contents.
+    /// The player-facing catalogue still shows exact physical line counts.
     /// </summary>
     public string BuildStoryContext()
     {
-        var stories = GetAvailableStories();
+        var stories = GetAvailableStoriesAsync(includeEntryCounts: false).GetAwaiter().GetResult();
         if (stories.Count == 0) return "";
 
         var sb = new StringBuilder();
         sb.AppendLine("STORY FILES (full conversation history, JSONL format — one JSON object per line):");
         foreach (var s in stories)
-            sb.AppendLine($"  {s.RelativePath} — {s.DisplayName} ({s.EntryCount} entries)");
+            sb.AppendLine($"  {s.RelativePath} — {s.DisplayName}");
         sb.AppendLine("Curated actor memory also lives in npc_journals, npc_interaction_journal, guardian_thought_journal, guardian_social_journal, and guardian_abode_residents thought/history/interaction logs.");
         sb.AppendLine("If exact details are needed, use Tools/Search-GmMemory.ps1 against the current game_session. The script supports -Source and -Json for narrower or machine-readable lookup.");
         sb.AppendLine("The search tool now covers stories, actor journals, guardian project/power journals, world events, faction chronicles, and character chronicle.");

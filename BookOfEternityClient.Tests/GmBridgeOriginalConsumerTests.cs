@@ -8,6 +8,10 @@ public sealed class GmBridgeOriginalConsumerTests
     public Task ProductionStartupConfigurationUsesSettledCanonicalSnapshot(string boundary) =>
         ProductionMainLinuxFixture.RunAsync("production-main-config-recovery-"+boundary);
 
+    [Fact]
+    public Task ProductionStartupConfigurationWaitsForExactHeldFile() =>
+        ProductionMainLinuxFixture.RunAsync("production-main-config-recovery-held");
+
     [Theory]
     [InlineData("slot")]
     [InlineData("lease")]

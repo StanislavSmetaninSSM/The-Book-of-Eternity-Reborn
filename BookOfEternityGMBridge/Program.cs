@@ -124,9 +124,11 @@ internal sealed partial class BridgeHost : IDisposable
     internal Func<FileSystemManager,GmWorkerAuditLog,GmWorkerBridgePool>? WorkerDispatchPoolFactory;
     internal FileSystemManagerHooks? WorkerDispatchFileHooks;
     internal Stream? NeutralOutput;
-    internal void ConfigureNeutral(NeutralTerminalLaunch launch) {
+    internal void ConfigureNeutral(NeutralTerminalLaunch launch) => ConfigureNeutralWithTestFileHooks(launch,null);
+    internal void ConfigureNeutralWithTestFileHooks(NeutralTerminalLaunch launch,FileSystemManagerHooks? testFileHooks) {
         if(_sessionPath!=launch.Scratch)throw new InvalidOperationException("Neutral host requires its fresh admitted scratch."); _neutralLaunch=launch;
-        _neutralFiles=new(_clientRoot,Microsoft.Extensions.Logging.Abstractions.NullLogger<BookOfEternityClient.Core.FileSystemManager>.Instance);
+        _neutralFiles=new(_clientRoot,Microsoft.Extensions.Logging.Abstractions.NullLogger<BookOfEternityClient.Core.FileSystemManager>.Instance,
+            PhysicalLoadTransactionOperations.Instance,testFileHooks);
         File.WriteAllText(_configPath, JsonSerializer.Serialize(new { GmCliInputProfile = new { IdleMarker="NEUTRAL READY", PromptPrefix="> ", WorkingMarker="NEUTRAL WORKING", ObservationTimeoutMilliseconds=1500 } }));
     }
     internal void ConfigureSystemdControlled(NeutralTerminalLaunch launch,SystemdControlledFixture fixture) {
@@ -245,6 +247,8 @@ internal sealed partial class BridgeHost : IDisposable
             try { await StartShellAsync(); }
             catch(StartupObservationUnavailableException ex) { ReportDiagnosticStartupException(ex); }
             catch(OwnedTerminalStartException ex) { ReportDiagnosticStartupException(ex); }
+            catch(InitialStatusOwnerRetiredException ex) { ReportDiagnosticStartupException(ex); }
+            catch(OperationCanceledException) when(_cts.IsCancellationRequested || Volatile.Read(ref _inputClosed)) { throw; }
             catch(Exception ex) when(_mainRun?.RetainsAuthority==true) { ReportDiagnosticStartupException(ex); MarkTerminalUncertain(); }
             // Queued transport peers cannot reach application dispatch before this startup boundary.
             serverTask = RunServerLoopAsync(_cts.Token);
@@ -268,7 +272,7 @@ internal sealed partial class BridgeHost : IDisposable
                 await Task.Delay(250, _cts.Token);
             }
         }
-        catch (OperationCanceledException) when (_cts.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested || Volatile.Read(ref _inputClosed)) { }
         catch(Exception ex){errors.Add(ex);}
         finally
         {
@@ -345,6 +349,16 @@ internal sealed partial class BridgeHost : IDisposable
                 {
                     var reader=new MainOperationReader(server);
                     var request = await reader.ReadAsync<BridgeRequest>(deadline.Token,int.MaxValue) ?? new BridgeRequest();
+                    var scopedCommand=request.Command?.Trim().ToLowerInvariant();
+                    if(scopedCommand is ("shutdown" or "restartshell" or "restartcli") && request.ExpectedMainIdentity!=null)
+                    {
+                        if(reader.LastFrameBytes>65536)throw new InvalidDataException("Scoped shutdown frame exceeds bound.");
+                        await shortCapacity.WaitAsync(deadline.Token);
+                        deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                        try {await ServeScopedTerminalControlAsync(server,reader,request,scopedCommand!="shutdown",peerToken);}
+                        finally {shortCapacity.Release();}
+                        return;
+                    }
                     if(string.Equals(request.Command,"beginMainOperation",StringComparison.OrdinalIgnoreCase)) {
                         if(reader.LastFrameBytes>65536)throw new InvalidDataException("Operation begin exceeds bound.");
                         await ServeMainOperationAsync(server,reader,request,peerToken);return;
@@ -459,15 +473,7 @@ internal sealed partial class BridgeHost : IDisposable
                 // Keep retained original peers alive through durable Stopping and
                 // actual local closing. Cancel transport only after stop settlement.
                 await StopExpectedMainAsync(request);
-                lock (_sync)
-                {
-                    _status.Ready = false;
-                    _status.State = "ShuttingDown";
-                    _status.LastError = null;
-                    WriteStatusFile();
-                }
-
-                return BridgeResponse.Shutdown(SnapshotStatus());
+                return FinishShutdownResponse();
 
             default:
                 return BridgeResponse.Failure($"Unknown bridge command '{request.Command}'.", SnapshotStatus());
@@ -487,57 +493,67 @@ internal sealed partial class BridgeHost : IDisposable
     }
 
     // Only the original retained Load connection may call this with a generation.
-    private async Task StartShellCoreAsync(string? expectedGeneration=null)
+    private async Task StartShellCoreAsync(string? expectedGeneration=null,Func<Task>? onFirstStatusSharing=null,bool oldTerminalSettled=false,
+        GmSessionRunIdentity? stoppedPredecessor=null)
     {
             lock (_sync)
                 ObjectDisposedException.ThrowIf(_inputClosed, this);
-            await StopShellCoreAsync();
+            if (!oldTerminalSettled) await StopShellCoreAsync();
+            // A cold start has no previous caller to notify. Its exact local
+            // sharing wait still owns the same native Prepared terminal and
+            // must use the same verified watchdog renewal as bound restart.
+            Func<Task> onLaunchSharing=onFirstStatusSharing??(static()=>Task.CompletedTask);
 
             if (_neutralLaunch != null) {
                 _systemdControlled?.RequireAvailable(); // before acquiring a new original guard/Prepared
                 _terminalLaunchSize=new(80,25); // Same fixed size consumed by the original neutral factory.
                 IOwnedTerminalSession neutralSession;
                 try {
-                    _mainRun=await GmSessionRunCoordinator.OpenNeutralAsync(_neutralFiles!,ObserveMainMetadata);
+                    _mainRun=await GmSessionRunCoordinator.OpenNeutralAsync(_neutralFiles!,ObserveMainMetadata,
+                        stoppedPredecessor,onLaunchSharing,_cts.Token);
                     neutralSession=_systemdControlled==null
-                        ? await _mainRun.LaunchNeutralAsync(_neutralLaunch,_cts.Token,ObserveMainHeldRoot)
-                        : await _mainRun.LaunchSystemdControlledAsync(_neutralLaunch,_systemdControlled,_cts.Token,ObserveMainHeldRoot);
+                        ? await _mainRun.LaunchNeutralAsync(_neutralLaunch,_cts.Token,ObserveMainHeldRoot,expectedGeneration,onLaunchSharing)
+                        : await _mainRun.LaunchSystemdControlledAsync(_neutralLaunch,_systemdControlled,_cts.Token,ObserveMainHeldRoot,expectedGeneration,onLaunchSharing);
                     _neutralLaunch=_neutralLaunch.NextEpoch();
                 }
                 catch(OwnedTerminalStartException ex) { AttachOwnedTerminalCore(ex.Owner,NeutralOutput??Console.OpenStandardOutput(),false); MarkTerminalUncertain(); throw; }
                 catch { if(_mainRun?.RetainsAuthority==true)MarkTerminalUncertain();else _mainRun=null;throw; }
-                OpenOriginalStatusPublication();
+                OpenOriginalStatusPublication(onFirstStatusSharing);
                 AttachOwnedTerminal(neutralSession, NeutralOutput??Console.OpenStandardOutput());
-                await _firstStatus.Task;
+                await FirstStatusPublication;
                 return;
             }
             if (!OperatingSystem.IsWindows()) {
-                var settings=LoadBridgeConfig();
+                var settings=await LoadBridgeStartupConfigAsync(onLaunchSharing,_cts.Token);
                 var (columns,rows)=GetConsoleSize();
                 var configuration=ProductionMainConfiguration.Resolve(settings,_sessionPath,new(columns,rows));
                 configuration=ConfigureDraftObservation(configuration,settings.GmCliInputProfile.Snapshot());
                 _terminalLaunchSize=configuration.Size;
                 _neutralFiles=new BookOfEternityClient.Core.FileSystemManager(_clientRoot,Microsoft.Extensions.Logging.Abstractions.NullLogger<BookOfEternityClient.Core.FileSystemManager>.Instance);
                 IOwnedTerminalSession session;
+                string? admittedConfigSource=null;
                 try {
-                    _mainRun=await GmSessionRunCoordinator.OpenProductionAsync(_neutralFiles,ObserveMainMetadata,ObserveMainGuardContention);
+                    _mainRun=await GmSessionRunCoordinator.OpenProductionAsync(_neutralFiles,ObserveMainMetadata,ObserveMainGuardContention,
+                        stoppedPredecessor,onLaunchSharing,_cts.Token);
                     session=await _mainRun.LaunchProductionAsync(async lease=> {
-                        settings=await ReadAdmittedBridgeConfigAsync(_neutralFiles,lease);
+                        var admitted=await ReadAdmittedBridgeConfigAsync(_neutralFiles,lease);
+                        settings=admitted.Settings;admittedConfigSource=admitted.Source;
                         configuration=ProductionMainConfiguration.Resolve(settings,_sessionPath,new(columns,rows));
                         configuration=ConfigureDraftObservation(configuration,settings.GmCliInputProfile.Snapshot());
                         _terminalLaunchSize=configuration.Size;
                         settings.GmCliInputProfile=settings.GmCliInputProfile.Snapshot();
                         _productionConfig=settings;
                         return configuration;
-                    },_cts.Token,ObserveMainHeldRoot,expectedGeneration);
+                    },_cts.Token,ObserveMainHeldRoot,expectedGeneration,onLaunchSharing,
+                        lease=>VerifyAdmittedBridgeConfigAsync(_neutralFiles,lease,admittedConfigSource));
                 }
                 catch(OwnedTerminalStartException ex) { AttachOwnedTerminalCore(ex.Owner,Console.OpenStandardOutput(),false);MarkTerminalUncertain();throw; }
                 catch { if(_mainRun?.RetainsAuthority==true)MarkTerminalUncertain();else {_mainRun=null;_productionConfig=null;}throw; }
                 lock(_sync) { _status.CliLaunchCommand=configuration.Command; _status.ShellWorkingDirectory=configuration.Cwd; _status.WorkerStatuses=GmWorkerBridgePool.BuildInitialStatuses(settings.GmWorkerBridgeProfiles).ToList(); }
-                OpenOriginalStatusPublication(); AttachOwnedTerminal(session,Console.OpenStandardOutput());
-                await _firstStatus.Task; return;
+                OpenOriginalStatusPublication(onFirstStatusSharing); AttachOwnedTerminal(session,Console.OpenStandardOutput());
+                await FirstStatusPublication; return;
             }
-            await StartWindowsShellAsync(expectedGeneration);
+            await StartWindowsShellAsync(expectedGeneration,onFirstStatusSharing,stoppedPredecessor,onLaunchSharing);
 
     }
 
@@ -582,10 +598,26 @@ internal sealed partial class BridgeHost : IDisposable
         RevokeInputLifetime(input);
     }
 
-    private async Task StopExpectedMainAsync(BridgeRequest request)
+    private BridgeResponse FinishShutdownResponse()
     {
-        await _shellLifecycleLock.WaitAsync();
+        lock (_sync)
+        {
+            _status.Ready = false;
+            _status.State = "ShuttingDown";
+            _status.LastError = null;
+            WriteStatusFile();
+        }
+        return BridgeResponse.Shutdown(SnapshotStatus());
+    }
+
+    private async Task StopExpectedMainAsync(BridgeRequest request, CancellationToken beforeMetadata=default,
+        Func<Task>? onSharingWait=null, Action? beginMetadata=null,bool restart=false)
+    {
+        if(onSharingWait==null)await _shellLifecycleLock.WaitAsync(beforeMetadata);
+        else while(!await _shellLifecycleLock.WaitAsync(TimeSpan.FromMilliseconds(100),beforeMetadata))await onSharingWait();
         try {
+            if(restart)
+                lock(_sync)if(_loadSession!=null)throw new InvalidOperationException("An original Load operation retains this terminal lifecycle.");
             // Validate after waiting for the lifecycle gate. Metadata is only an
             // expectation; this exact live original coordinator owns the stop.
             var original=_mainRun??_lastMainRun;
@@ -598,7 +630,9 @@ internal sealed partial class BridgeHost : IDisposable
                 else if(original.Record?.Disposition!=GmSessionRunDisposition.Stopped)
                     throw new InvalidDataException("Original main stop remains unconfirmed.");
             }
-            await StopShellCoreAsync();
+            await StopShellCoreAsync(onSharingWait,beforeMetadata,beginMetadata);
+            if(restart)await StartShellCoreAsync(expectedGeneration:original?.Identity.GenerationId,
+                onFirstStatusSharing:onSharingWait,oldTerminalSettled:true,stoppedPredecessor:original?.Identity);
         } finally {_shellLifecycleLock.Release();}
     }
 
@@ -609,8 +643,10 @@ internal sealed partial class BridgeHost : IDisposable
         finally { _shellLifecycleLock.Release(); }
     }
 
-    private async Task StopShellCoreAsync()
+    private async Task StopShellCoreAsync(Func<Task>? onSharingWait=null, CancellationToken beforeMetadata=default,
+        Action? beginMetadata=null)
     {
+        beforeMetadata.ThrowIfCancellationRequested();
         RequireStartupObservationSettled();
         InputLifetime? input;
         IOwnedTerminalSession? pty;
@@ -621,13 +657,40 @@ internal sealed partial class BridgeHost : IDisposable
             pty = _pty;
             stopOwner = _mainRun;
         }
-        var statusDrain = SealOriginalStatusPublicationAsync();
-        if (input != null)
-            RevokeInputLifetime(input);
+        Task? statusDrain=null;
+        void QuiesceInput()
+        {
+            statusDrain=SealOriginalStatusPublicationAsync();
+            if(input!=null)RevokeInputLifetime(input);
+        }
         Exception? metadataFailure=null;
-        if(_mainRun!=null)try { await _mainRun.BeginStopAsync(); } catch(Exception ex){RecordStopFailure(stopOwner,pty,ex,"begin_stop_metadata");metadataFailure=ex;}
-        try { await statusDrain.WaitAsync(InputDrainTimeout); }
+        if(stopOwner!=null)
+        {
+            try {await stopOwner.BeginStopAsync(QuiesceInput,onSharingWait,beforeMetadata,beginMetadata);}
+            catch(Exception failure)
+            {
+                if(failure is not OperationCanceledException || !beforeMetadata.IsCancellationRequested)
+                    RecordStopFailure(stopOwner,pty,failure,"begin_stop_metadata");
+                // No durable stop fence: do not let the native adapter stop a
+                // verified live terminal. The original owner is still retained.
+                if(statusDrain==null)throw;
+                metadataFailure=failure;
+            }
+            if(statusDrain==null)
+                throw new InvalidOperationException("Original stop metadata did not authorize terminal retirement.");
+        }
+        else
+        {
+            beforeMetadata.ThrowIfCancellationRequested();
+            beginMetadata?.Invoke();
+            QuiesceInput();
+        }
+        try { await statusDrain!.WaitAsync(InputDrainTimeout); }
         catch(Exception ex) { RecordStopFailure(stopOwner,pty,ex,"status_publication_drain");metadataFailure ??= ex; _mainRun?.NotifyUncertain(); }
+        // Quiescing input is not the final admission barrier. On genuine
+        // failure to drain the original pins, retain the terminal/owner and
+        // never start the native retirement before the lifecycle lease.
+        if(metadataFailure!=null)throw metadataFailure;
         if (pty != null)
         {
             try
@@ -658,9 +721,8 @@ internal sealed partial class BridgeHost : IDisposable
         }
         if (input == null)
         {
-            if(metadataFailure!=null)throw metadataFailure;
             if(_mainRun!=null && pty==null)throw new InvalidOperationException("Original main metadata owner remains unresolved without terminal retirement evidence.");
-            if(pty!=null) { await Task.WhenAll(_outputPumpTask??Task.CompletedTask,_resizePumpTask??Task.CompletedTask).WaitAsync(InputDrainTimeout); await RetireTerminalHandlesAsync(pty,stopOwner); }
+            if(pty!=null) { await Task.WhenAll(_outputPumpTask??Task.CompletedTask,_resizePumpTask??Task.CompletedTask).WaitAsync(InputDrainTimeout); await RetireTerminalHandlesAsync(pty,stopOwner,onSharingWait); }
             return;
         }
 
@@ -693,8 +755,7 @@ internal sealed partial class BridgeHost : IDisposable
             }
             throw; // Keep actual tasks, binding and CTS for the next stop attempt.
         }
-        if (pty != null) await RetireTerminalHandlesAsync(pty,stopOwner);
-        if(metadataFailure!=null)throw metadataFailure;
+        if (pty != null) await RetireTerminalHandlesAsync(pty,stopOwner,onSharingWait);
         lock (_sync)
         {
             if (ReferenceEquals(_inputLifetime, input))
@@ -729,7 +790,7 @@ internal sealed partial class BridgeHost : IDisposable
         }
     }
 
-    private async Task RetireTerminalHandlesAsync(IOwnedTerminalSession session,GmSessionRunCoordinator? stopOwner)
+    private async Task RetireTerminalHandlesAsync(IOwnedTerminalSession session,GmSessionRunCoordinator? stopOwner,Func<Task>? onSharingWait=null)
     {
         try
         {
@@ -745,7 +806,7 @@ internal sealed partial class BridgeHost : IDisposable
             throw refusal;
         }
         if(_mainRun!=null) {
-            try { await _mainRun.ConfirmSettledStopAsync(session,await _terminalStopTask!); }
+            try { await _mainRun.ConfirmSettledStopAsync(session,await _terminalStopTask!,onSharingWait); }
             catch(Exception failure) { RecordStopFailure(stopOwner,session,failure,"confirm_settled_stop",inputDrain:_inputLifetime?.DrainTask);if(_mainRun.IsUncertain)MarkTerminalUncertain();throw; }
             _lastMainRun=_mainRun;_mainRun=null;_productionConfig=null;_windowsProductionConfig=null;
         }
@@ -853,16 +914,20 @@ internal sealed partial class BridgeHost : IDisposable
         lock (_sync)
         {
             if (_startupObservationFailed) { _status.Ready=false; _status.State="StartupObservationUnavailable"; return Task.CompletedTask; }
-            if (_terminalUncertain) { ObserveAutomationStatus(false, "TerminalUncertain"); return Task.CompletedTask; }
+            if (_terminalUncertain) { _status.Ready=false; _status.State="TerminalUncertain"; TryWritePeriodicStatus(); return Task.CompletedTask; }
             var profile = LoadBridgeConfig().GmCliInputProfile.Snapshot();
             if (_inputLifetime != null && !_inputLifetime.Revoked && !_inputLifetime.ManualTakeover &&
                 !_automaticInputPaused && _admittedPrompts == 0 && IsEmptyIdleView(profile, _promptScreenReader()))
             {
-                ObserveAutomationStatus(true, "Ready");
+                _status.Ready = true;
+                _status.State = "Ready";
+                TryWritePeriodicStatus();
             }
             else if (_admittedPrompts == 0)
             {
-                ObserveAutomationStatus(false, _automaticInputPaused ? _status.State : "OperatorNotReady");
+                _status.Ready = false;
+                if (!_automaticInputPaused) _status.State = "OperatorNotReady";
+                TryWritePeriodicStatus();
             }
         }
         return Task.CompletedTask;
@@ -1131,6 +1196,12 @@ internal sealed partial class BridgeHost : IDisposable
     private void TryWriteInputStatus()
     {
         try { WriteStatusFile(); }
+        catch { /* In-memory status and the fixed exception still retain input uncertainty. */ }
+    }
+
+    private void TryWritePeriodicStatus()
+    {
+        try { WriteStatusFileCore(periodic:true); }
         catch { /* In-memory status and the fixed exception still retain input uncertainty. */ }
     }
 
@@ -1519,12 +1590,55 @@ internal sealed partial class BridgeHost : IDisposable
         catch { return new GameSettings(); }
     }
 
-    private static async Task<GameSettings> ReadAdmittedBridgeConfigAsync(FileSystemManager files,FileSystemManager.CanonicalWriteLease lease)
+    // Before an original owner is selected, the tentative configuration is
+    // not authority. A genuinely busy constructor must not be decoded as
+    // absent/default config or start a different backend; wait on that source
+    // before the existing admitted configuration read. Never replay a read,
+    // decode, or launch, and leave established-owner cached readers unchanged.
+    private async Task<GameSettings> LoadBridgeStartupConfigAsync(Func<Task> onSharingWait,CancellationToken token)
     {
-        // Storage/refusal failures propagate. Only the existing JSON/default
-        // configuration decoding policy is shared with tentative preflight.
+        if(_productionConfig!=null)return _productionConfig;
+        if(_windowsProductionConfig!=null)return _windowsProductionConfig;
+        var contention=new OrdinaryContentionWait();
+        while(true)
+        {
+            token.ThrowIfCancellationRequested();
+            FileStream stream;
+            try
+            {
+                if(!File.Exists(_configPath))return new GameSettings();
+                stream=new FileStream(_configPath,FileMode.Open,FileAccess.Read,FileShare.Read);
+            }
+            catch(IOException failure) when(FileSystemManager.IsSupportedConstructorSharingFailure(failure))
+            {
+                await onSharingWait();
+                await contention.WaitAsync(token,onSharingWait);
+                continue;
+            }
+            catch { return new GameSettings(); }
+            using(stream)
+            using(var reader=new StreamReader(stream,Encoding.UTF8,detectEncodingFromByteOrderMarks:true))
+            {
+                try { return DecodeBridgeConfig(await reader.ReadToEndAsync(token)); }
+                catch(OperationCanceledException) when(token.IsCancellationRequested) { throw; }
+                catch { return new GameSettings(); }
+            }
+        }
+    }
+
+    private static async Task<(GameSettings Settings,string? Source)> ReadAdmittedBridgeConfigAsync(
+        FileSystemManager files,FileSystemManager.CanonicalWriteLease lease)
+    {
+        // Capture exactly the original source used to decode settings (including
+        // absence). No duplicate read on the ordinary launch path.
         var json=await files.ReadFileAsync(lease,"config.json");
-        return DecodeBridgeConfig(json);
+        return (DecodeBridgeConfig(json),json);
+    }
+    private static async Task VerifyAdmittedBridgeConfigAsync(FileSystemManager files,
+        FileSystemManager.CanonicalWriteLease lease,string? originalSource)
+    {
+        if(!string.Equals(await files.ReadFileAsync(lease,"config.json"),originalSource,StringComparison.Ordinal))
+            throw new InvalidDataException("Original launch configuration changed while Prepared metadata waited.");
     }
 
     private static GameSettings DecodeBridgeConfig(string? json)
@@ -1774,9 +1888,11 @@ internal sealed partial class BridgeHost : IDisposable
         finally { _shellLifecycleLock.Release(); }
     }
 
-    private void WriteStatusFile()
+    private void WriteStatusFile() => WriteStatusFileCore(periodic:false);
+
+    private void WriteStatusFileCore(bool periodic)
     {
-        QueueOriginalStatusPublication();
+        QueueOriginalStatusPublication(periodic);
         UpdateConsoleTitle();
     }
 
@@ -1877,6 +1993,7 @@ internal sealed class BridgeRequest
     public string? Text { get; set; }
     public bool AppendEnter { get; set; } = true;
     public bool? Ready { get; set; }
+    public bool WaitForContention { get; set; }
     public string? OperationId { get; set; }
     public string? OperationKind { get; set; }
     public string? OperationRevision { get; set; }

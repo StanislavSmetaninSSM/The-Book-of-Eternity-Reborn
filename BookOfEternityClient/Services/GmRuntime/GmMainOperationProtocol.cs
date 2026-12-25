@@ -46,6 +46,88 @@ internal sealed class MainOperationReader(Stream stream)
         var text=new UTF8Encoding(false,true).GetString(bytes.ToArray());
         return JsonSerializer.Deserialize<T>(text,Json)??throw new InvalidDataException("Empty operation frame.");
     }
+    // Fixed informational frame, emitted only from a positively observed
+    // pre-send busy callback. It is not Ready and carries no authority or ID.
+    internal static Func<Task> CreatePreAdmissionWaitPulse(Stream output)
+    {
+        var lastWait=0L;
+        return () =>
+        {
+            var now=System.Diagnostics.Stopwatch.GetTimestamp();
+            if(lastWait!=0 && System.Diagnostics.Stopwatch.GetElapsedTime(lastWait,now)<TimeSpan.FromSeconds(1))
+                return Task.CompletedTask;
+            lastWait=now;
+            return WriteAsync(output,new { state="pre-admission-wait", sequence=0 },CancellationToken.None);
+        };
+    }
+
+    // Post-Active, before usable Ready; informational only. Negotiated
+    // separately so a legacy caller's original quiet-timeout still works.
+    internal static Func<Task> CreateCurrentGenerationWaitPulse(Stream output)
+    {
+        long last=0;
+        return async ()=>{
+            var now=System.Diagnostics.Stopwatch.GetTimestamp();
+            if(last!=0 && System.Diagnostics.Stopwatch.GetElapsedTime(last,now)<TimeSpan.FromSeconds(1))return;
+            last=now;
+            // A non-draining peer is not a busy game file. Bound just this
+            // progress transport write so it cannot strand the original pin.
+            using var transport=new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await WriteAsync(output,new { state="current-generation-wait",sequence=0 },transport.Token);
+        };
+    }
+
+    // A single negotiated helper command, not background keepalive: only an
+    // observed exact constructor-sharing wait can invoke this callback.
+    internal static Func<Task> CreateCommandSharingWaitPulse(Stream output,long sequence,string action)
+    {
+        long last=0;
+        return async ()=>{
+            var now=System.Diagnostics.Stopwatch.GetTimestamp();
+            if(last!=0 && System.Diagnostics.Stopwatch.GetElapsedTime(last,now)<TimeSpan.FromSeconds(1))return;
+            last=now;
+            using var transport=new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await WriteAsync(output,new {state="command-sharing-wait",sequence,action},transport.Token);
+        };
+    }
+
+    // A progress frame renews only the quiet interval for this original
+    // peer. It is neither a grant nor a publication/stop receipt.
+    internal static Func<Task> CreateBridgeWaitPulse(Stream output,string operationId,CancellationToken peerToken,string? phase=null)
+    {
+        long last=0;
+        return async () =>
+        {
+            var now=System.Diagnostics.Stopwatch.GetTimestamp();
+            if(last!=0 && System.Diagnostics.Stopwatch.GetElapsedTime(last,now)<TimeSpan.FromSeconds(1))return;
+            last=now;
+            using var write=CancellationTokenSource.CreateLinkedTokenSource(peerToken);
+            write.CancelAfter(TimeSpan.FromSeconds(3));
+            if(phase==null)await WriteAsync(output,new { state="bridge-contention-wait", operationId },write.Token);
+            else await WriteAsync(output,new { state="bridge-contention-wait", operationId, phase },write.Token);
+        };
+    }
+
+    internal async Task<JsonElement?> ReadOriginalWithWaitAsync(string operationId,TimeSpan quietBudget,CancellationToken token,int maximum=65536,string? phase=null)
+    {
+        while(true)
+        {
+            using var quiet=CancellationTokenSource.CreateLinkedTokenSource(token);
+            quiet.CancelAfter(quietBudget);
+            var reply=await ReadAsync<JsonElement?>(quiet.Token,maximum);
+            if(reply is not { ValueKind: JsonValueKind.Object } value ||
+                !value.TryGetProperty("state",out var state) ||
+                state.ValueKind!=JsonValueKind.String || state.GetString()!="bridge-contention-wait")
+                return reply;
+            if(value.EnumerateObject().Count()!=(phase==null?2:3) ||
+                !value.TryGetProperty("operationId",out var id) || id.ValueKind!=JsonValueKind.String ||
+                id.GetString()!=operationId ||
+                (phase!=null && (!value.TryGetProperty("phase",out var phaseField) ||
+                    phaseField.ValueKind!=JsonValueKind.String || phaseField.GetString()!=phase)))
+                throw new InvalidDataException("Original wait progress identity or phase is invalid.");
+        }
+    }
+
     internal static async Task WriteAsync<T>(Stream stream,T value,CancellationToken token,int maximum=65536)
     {
         var bytes=JsonSerializer.SerializeToUtf8Bytes(value,Json);

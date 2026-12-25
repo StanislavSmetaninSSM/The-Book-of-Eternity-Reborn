@@ -7671,7 +7671,7 @@ public sealed partial class GameEngineTurnLifecycleTests : IDisposable
             settings.GmBridgeBackend = "ConPTYBridge";
         });
 
-        var timeoutSeconds = await InvokePrivateAsync<int>(engine, "ResolveTerminalSignalTimeoutSecondsAsync");
+        var timeoutSeconds = await engine.ResolveTerminalSignalTimeoutSecondsAsync();
 
         Assert.True(timeoutSeconds >= 900);
     }

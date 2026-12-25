@@ -853,7 +853,7 @@ public partial class ValidationService
         {
             try
             {
-                using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(manifestPath));
+                using var doc = JsonDocument.Parse(await OrdinaryContentionWait.ReadTextAsync(manifestPath));
                 if (doc.RootElement.ValueKind != JsonValueKind.Object)
                     continue;
 

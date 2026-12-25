@@ -48,13 +48,18 @@ function Start-BoeHelperProcess {
     return [Diagnostics.Process]::Start($start)
 }
 function Read-BoeHelperFrame {
-    param($Context)
+    param($Context,[switch]$Admission)
     try {
-        $Context.pendingRead=$Context.process.StandardOutput.ReadLineAsync()
-        if(-not $Context.pendingRead.Wait(10000)){throw 'Original helper reply unavailable.'}
-        $line=$Context.pendingRead.GetAwaiter().GetResult()
-        if($null -eq $line -or [Text.Encoding]::UTF8.GetByteCount($line) -gt 65536){throw 'Original helper reply lost or oversized.'}
-        return ConvertFrom-Json -InputObject $line -ErrorAction Stop
+        while ($true) {
+            $Context.pendingRead=$Context.process.StandardOutput.ReadLineAsync()
+            if(-not $Context.pendingRead.Wait(10000)){throw 'Original helper reply unavailable.'}
+            $line=$Context.pendingRead.GetAwaiter().GetResult()
+            if($null -eq $line -or [Text.Encoding]::UTF8.GetByteCount($line) -gt 65536){throw 'Original helper reply lost or oversized.'}
+            $reply=ConvertFrom-Json -InputObject $line -ErrorAction Stop
+            if($Admission -and $Context.sequence -eq 0 -and
+                ((Test-GmPreAdmissionWaitProgress $reply) -or (Test-GmCurrentGenerationWaitProgress $reply))){continue}
+            return $reply
+        }
     } catch {$Context.lost=$true;throw (New-BoeStorageFailure 'Original helper transport unavailable; no replay.' $_.Exception)}
 }
 function Send-BoeHelperFrame {
@@ -62,12 +67,23 @@ function Send-BoeHelperFrame {
     if($Context.closed -or $Context.lost){throw (New-BoeStorageFailure 'Original helper is closed or lost.' $null)}
     if($Context.publicationUncertain -and $Command.action -cne 'close'){throw (New-BoeStorageFailure 'Original helper publication is uncertain; no later command.' $null)}
     $next=$Context.sequence+1L;$Command.sequence=$next
+    $allowSharingProgress=$Command.action -ceq 'request-end'
+    if($allowSharingProgress){$Command.contentionProgress=$true}
     $frame=ConvertTo-Json -InputObject $Command -Depth 8 -Compress
     if([Text.Encoding]::UTF8.GetByteCount($frame) -gt 65536){throw (New-BoeStorageFailure 'Dedicated helper frame exceeds its bound.' $null)}
     try {
         $Context.sequence=$next;$Context.process.StandardInput.WriteLine($frame);$Context.process.StandardInput.Flush()
-        $reply=Read-BoeHelperFrame $Context
-        if($reply.sequence -ne $next){throw 'Original helper sequence changed.'}
+        do {
+            $reply=Read-BoeHelperFrame $Context
+            if($reply.sequence -ne $next){throw 'Original helper sequence changed.'}
+            $progress=$reply.state -ceq 'command-sharing-wait'
+            if($progress -and (!$allowSharingProgress -or @($reply.PSObject.Properties).Count -ne 3 -or
+                ($reply.sequence -isnot [int] -and $reply.sequence -isnot [long]) -or
+                $reply.action -isnot [string] -or $reply.action -cne $Command.action)){
+                throw 'Invalid dedicated helper sharing progress.'
+            }
+            if($progress){Write-GmOperationDiagnostic 'dedicated-command-sharing-wait' $null $Context}
+        }while($progress)
     } catch {$Context.lost=$true;throw (New-BoeStorageFailure 'Original helper command reply unavailable; no replay.' $_.Exception)}
     $Context.lastCommandReply=$reply
     if($reply.publicationDisposition -ceq 'Uncertain' -or $reply.publicationUncertain -eq $true){
@@ -98,8 +114,8 @@ function Open-BoeHelperScope {
     $process=Start-BoeHelperProcess ([IO.Path]::GetDirectoryName($session)) $ExpectedGeneration
     $context=[pscustomobject]@{process=$process;errorRead=$process.StandardError.ReadToEndAsync();session=$session;sequence=0L;closed=$false;lost=$false;disposed=$false;pendingRead=$null;originalClose=$null;closeObserved=$false;closeOutcome=0;terminalClose=$null;lastCommandReply=$null;publicationUncertain=$false;uncertainCommandReply=$null;localScopeCompleted=$false;generation=$null;mode=$Mode}
     try {
-        $process.StandardInput.WriteLine((@{sequence=0L;action='open';mode=$Mode}|ConvertTo-Json -Compress));$process.StandardInput.Flush()
-        $reply=Read-BoeHelperFrame $context
+        $process.StandardInput.WriteLine((@{sequence=0L;action='open';mode=$Mode;contentionProgress=$true}|ConvertTo-Json -Compress));$process.StandardInput.Flush()
+        $reply=Read-BoeHelperFrame $context -Admission
         if($reply.state -ceq 'admission-cancelled' -and $reply.effectiveOutcome -eq 2){
             $context.closed=$true;$context.closeOutcome=2;$context.terminalClose=$reply.terminalClose;$context.closeObserved=$reply.closeObserved
             $cancelled=[OperationCanceledException]::new('Original helper admission was cancelled.')
@@ -111,7 +127,12 @@ function Open-BoeHelperScope {
         if(-not $reply.ok -or $reply.state -cne 'active' -or $reply.sequence -ne 0 -or $reply.generation -cnotmatch '^[0-9a-f]{32}$' -or ($ExpectedGeneration -and $reply.generation -cne $ExpectedGeneration)){$context.lost=$true;throw 'Helper admission identity is invalid.'}
         $context.originalClose=$reply.originalClose;$context.generation=$reply.generation
         return $context
-    } catch {Complete-BoeHelperTransport $context;throw (New-BoeStorageFailure 'Original initialized helper admission refused.' $_.Exception)}
+    } catch {
+        $failure=$_
+        Complete-BoeHelperTransport $context
+        Write-GmOperationDiagnostic 'dedicated-admission-failure' $failure $context
+        throw (New-BoeStorageFailure 'Original initialized helper admission refused.' $failure.Exception)
+    }
 }
 function Invoke-BoeHelperScope {
     param([string]$Mode='read',[scriptblock]$Body)

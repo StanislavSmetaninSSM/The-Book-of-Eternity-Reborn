@@ -196,7 +196,7 @@ public partial class SaveLoadService
             candidate.Revalidate();
             _fs.ObserveLoadOperation("PreparedRevalidationBeforeLeaseCompleted");
             _fs.ObserveLoadOperation("LeaseAcquisitionStarted");
-            lifecycleLease = await _fs.AcquireSessionLifecycleLeaseAsync();
+            lifecycleLease = await _fs.AcquireReplacementLifecycleLeaseAsync(cancellationToken);
             writeLease = await _fs.AcquireSessionReplacementWriteLeaseAsync(lifecycleLease, cancellationToken);
             _fs.ObserveLoadOperation("LeaseAcquisitionCompleted");
             _fs.ResolveBackupPublicationRecovery(writeLease);
@@ -354,7 +354,12 @@ public partial class SaveLoadService
                     if (relative.Equals("saves", StringComparison.OrdinalIgnoreCase) ||
                         relative.StartsWith("saves/", StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("A save archive cannot replace the live saves library.");
-                    if (relative.Equals(SaveManifestArchivePath, StringComparison.OrdinalIgnoreCase) || IsEphemeralArchivePath(relative)) continue;
+                    // ValidateArchiveStructureAsync above verifies even a historically
+                    // manifested runtime-only member. Neither daemon status nor an
+                    // original pending-turn authority belongs to the loaded session.
+                    if (relative.Equals(SaveManifestArchivePath, StringComparison.OrdinalIgnoreCase) ||
+                        IsEphemeralArchivePath(relative) || IsRuntimeOnlyArchivePath(relative))
+                        continue;
                     ValidateLoadSourceCollision(_fs.ResolvePath(relative), fullPath);
                     if (!entries.TryAdd(relative, entry))
                         throw new InvalidDataException($"Load payload '{relative}' collides with a canonical fixed-state path.");

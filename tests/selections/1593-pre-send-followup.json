@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-bridge-status-prewrite-contention-data",
+      "reason": "Original status and metadata holds, Load pre-frame decisions and cancellation.",
+      "contracts": [
+        "Two-process controls supplement the bounded ownership and no-frame checks."
+      ]
+    },
+    {
+      "category": "gm-daemon-idle-heartbeat",
+      "reason": "Guarded idle uses typed deferral, not successful authority.",
+      "contracts": [
+        "Do not treat contention or uncertainty as an observed ready state."
+      ]
+    },
+    {
+      "category": "gm-main-run-fence",
+      "reason": "Impacted original owner, persistence and Load fences.",
+      "contracts": [
+        "Preserve strict invalid evidence, scope and browser Load continuation."
+      ]
+    },
+    {
+      "category": "portable-gm-daemon-storage-delivery-neighbors",
+      "reason": "Proven busy, source change, retained route selection and original turn outcomes.",
+      "contracts": [
+        "Only a confirmed original close enables safe reuse of a known zero-write frozen input."
+      ]
+    },
+    {
+      "category": "gm-ready-cancellation-coordination",
+      "reason": "Recognized initial progress must preserve the original readiness cleanup receipt.",
+      "contracts": [
+        "No change to post-frame reply timeout or uncertain replay."
+      ]
+    },
+    {
+      "category": "c5-original-browser-journal-selection-race",
+      "reason": "Original stage waits coexist with C5 journal admission.",
+      "contracts": [
+        "Make a fresh authority decision before any permit."
+      ]
+    },
+    {
+      "category": "gm-daemon-browser-heartbeat-phase",
+      "reason": "Native browser admission and allowed heartbeat deferrals.",
+      "contracts": [
+        "No false heartbeat publication while original phase refuses."
+      ]
+    },
+    {
+      "category": "gm-bridge-status-initial-and-seal-fifo",
+      "reason": "Existing real Linux startup and same-owner terminal retirement.",
+      "contracts": [
+        "Original publication and shutdown are still joined."
+      ]
+    }
+  ]
+}
