@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-reviewer-original-link-launch",
+      "responsibility": "#1516 exact new original reviewer link scope and capability receipt, Linux.",
+      "excludes": "Native exchange, actual independent review, cursor, player settings and Windows.",
+      "changeHints": ["BookOfEternityGMBridge/ReviewerLinkLaunch.cs", "BookOfEternityClient.Tests/GmReviewerLinkLaunchTests.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmReviewerLinkLaunchTests.*"]}]
+    },
+    {
       "id": "gm-production-stop-active-pin-drain",
       "responsibility": "#1595 one actual production FIFO scoped shutdown, retained active original pin, prolonged negotiated progress, exact original release and logical retirement or refusal on lost pin.",
       "excludes": "No gameplay/provider, Windows, new authority, replacement stop, broad process or whole feature qualification.",

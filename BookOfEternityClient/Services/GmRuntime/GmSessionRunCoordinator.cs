@@ -255,11 +255,16 @@ internal sealed partial class GmSessionRunCoordinator
     internal Task<IOwnedTerminalSession> LaunchProductionAsync(
         Func<FileSystemManager.CanonicalWriteLease,Task<ProductionMainConfiguration>> admitConfiguration,
         CancellationToken token,Action<int>? held=null,string? expectedGeneration=null,Func<Task>? onBoundLaunchSharing=null,
-        Func<FileSystemManager.CanonicalWriteLease,Task>? revalidateAdmittedConfiguration=null)
+        Func<FileSystemManager.CanonicalWriteLease,Task>? revalidateAdmittedConfiguration=null,
+        Func<ProductionMainConfiguration,GmSessionRunIdentity,ProductionMainConfiguration>? bindPreparedConfiguration=null)
     {
         ProductionMainConfiguration? admitted=null;
-        return LaunchAsync(id=>OwnedTerminalSessionFactory.PrepareProductionAsync(
-            new(this,admitted??throw GmSessionRunPersistence.Invalid()),id,token,held),token,expectedGeneration,
+        return LaunchAsync(id=>{
+            ValidateProductionPrepared();
+            var configuration=admitted??throw GmSessionRunPersistence.Invalid();
+            if(bindPreparedConfiguration!=null)configuration=bindPreparedConfiguration(configuration,Identity);
+            return OwnedTerminalSessionFactory.PrepareProductionAsync(new(this,configuration),id,token,held);
+        },token,expectedGeneration,
             async lease=>{admitted=await admitConfiguration(lease);},onBoundLaunchSharing,revalidateAdmittedConfiguration);
     }
     private void RequireProductionWorkerConjunction()

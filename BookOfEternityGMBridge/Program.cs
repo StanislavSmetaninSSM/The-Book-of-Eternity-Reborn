@@ -113,6 +113,7 @@ internal sealed partial class BridgeHost : IDisposable
     private GmSessionRunCoordinator? _mainRun;
     private GmSessionRunCoordinator? _lastMainRun;
     private GameSettings? _productionConfig;
+    private ReviewerLinkLaunch? _reviewerLink;
     private GameSettings? _windowsProductionConfig;
     internal Func<MainOperationClose,Task>? BeforeMainCloseReply;
     private BookOfEternityClient.Core.FileSystemManager? _neutralFiles;
@@ -545,10 +546,15 @@ internal sealed partial class BridgeHost : IDisposable
                         _productionConfig=settings;
                         return configuration;
                     },_cts.Token,ObserveMainHeldRoot,expectedGeneration,onLaunchSharing,
-                        lease=>VerifyAdmittedBridgeConfigAsync(_neutralFiles,lease,admittedConfigSource));
+                        lease=>VerifyAdmittedBridgeConfigAsync(_neutralFiles,lease,admittedConfigSource),
+                        (admitted,identity)=>{
+                            if(_reviewerLink!=null)throw new InvalidOperationException("Original reviewer link remains retained.");
+                            _reviewerLink=ReviewerLinkLaunch.Create(identity);
+                            return _reviewerLink.Bind(admitted);
+                        });
                 }
                 catch(OwnedTerminalStartException ex) { AttachOwnedTerminalCore(ex.Owner,Console.OpenStandardOutput(),false);MarkTerminalUncertain();throw; }
-                catch { if(_mainRun?.RetainsAuthority==true)MarkTerminalUncertain();else {_mainRun=null;_productionConfig=null;}throw; }
+                catch { if(_mainRun?.RetainsAuthority==true)MarkTerminalUncertain();else {_mainRun=null;_productionConfig=null;RetireReviewerLink();}throw; }
                 lock(_sync) { _status.CliLaunchCommand=configuration.Command; _status.ShellWorkingDirectory=configuration.Cwd; _status.WorkerStatuses=GmWorkerBridgePool.BuildInitialStatuses(settings.GmWorkerBridgeProfiles).ToList(); }
                 OpenOriginalStatusPublication(onFirstStatusSharing); AttachOwnedTerminal(session,Console.OpenStandardOutput());
                 await FirstStatusPublication; return;
@@ -809,6 +815,7 @@ internal sealed partial class BridgeHost : IDisposable
             try { await _mainRun.ConfirmSettledStopAsync(session,await _terminalStopTask!,onSharingWait); }
             catch(Exception failure) { RecordStopFailure(stopOwner,session,failure,"confirm_settled_stop",inputDrain:_inputLifetime?.DrainTask);if(_mainRun.IsUncertain)MarkTerminalUncertain();throw; }
             _lastMainRun=_mainRun;_mainRun=null;_productionConfig=null;_windowsProductionConfig=null;
+            RetireReviewerLink();
         }
         lock (_sync)
         {
@@ -820,6 +827,14 @@ internal sealed partial class BridgeHost : IDisposable
             _terminalDisposeTask = null;
             _terminalScreen = null;
         }
+    }
+
+    private void RetireReviewerLink()
+    {
+        var original=_reviewerLink;_reviewerLink=null;
+        try {original?.Dispose();}
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException)
+        { ReportStopFailure(error); } // Never reuse this path or revive an already retired Main.
     }
 
     private static async Task ObserveManagedDrainAsync(params Task[] tasks)

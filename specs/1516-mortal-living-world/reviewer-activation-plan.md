@@ -760,3 +760,21 @@ versioned endpoint, engine concrete `IMortalAuditRelayChannel` and setting.
 Use the existing owner/session lifetime rather than adding active ownership
 through arbitrary environment or a second GM admission. Test reached native
 cancellation, close and exact receipt/body settlement from actual bridge.
+
+### T024d C# original Prepared launch capability (next bounded block)
+
+Create a fresh private role-link directory only after the actual production
+Main record is Prepared, before native child preparation. Configuration
+admission occurs earlier: it must not read a predecessor run's identity or
+create role resources. The admitted configuration's existing child environment
+is preserved. The launcher binds the exact new run/generation to a random
+nonce; the external role cannot choose a destination. A receipt must match
+all four fields and the original directory. No receipt or stale/modified
+receipt conveys no capability. Retire only the original link after the actual
+terminal has settled; no retry of uncertain dispatch or new GM mutations.
+A positive native role exchange, cancellation, client channel, menu and
+cursor remain separate gates.
+
+Performance: one private directory per actual launched original, one
+immutable environment map and nonce; no repeated game-state inventory or
+packet parse. Read capability evidence fresh (no cache of owner or authority).
