@@ -103,3 +103,30 @@ new mutation authority. A fresh unadmitted helper seed is not an original
 leased read. The witness is invocation-local and discarded on success,
 refusal or cancellation. A missing, redirected or different named file
 after an actual original hold fails closed, including same-byte replacement.
+
+### Leased materialized read impact and legacy deletion causal RED
+
+Fresh integration build succeeded. The first combined selection stopped at
+18 failures in AdmissionDirectoryObservationTests, all at the existing
+constructor's explicit Windows-only assertion on Linux; no native behavior
+was exercised. Keep those failures distinct, without weakening the fixture.
+The separate supported selection passed all 83 planned cases (25 ordinary
+read path DATA, 24 source-validation batch, 18 timing, 16 portable readers),
+no skips/duplicates/timeout, cleanup complete, wall 44.5548976 s, run
+`20261225-160634-623-154-87819388654a479fae38848edf1942a8-categories`.
+Four actual ten-source disabled/enabled query comparisons preserved the same
+Main, lease validation, and 20 read counts; first/exit queries fell with DATA
+reuse (source sync 337/227 and 281/135; source async 407/267 and 351/175;
+reserved sync 440/330 and 289/143; reserved async 510/370 and 359/183).
+This confirms the existing optimization remains effective; it is not a new
+wall-clock speedup claim or native Windows qualification.
+
+The independent actual legacy deletion boundary test has reproduced 21
+invocations rather than one on both sides of initial mutation validation
+when a different real file is held. The original sharing exception was
+genuine, but was not an acquisition of the actual deletion target.
+Baseline source 94e33c7e, test-only change; 19 other policy cases pass,
+two causal RED, complete selection/cleanup, no timeout, build 178.13 s
+89 warnings/0 errors, runner 109.4037824 s, run
+`20261225-161057-217-443-c4f9d5f4567644598767a1b13268e433-categories`.
+No production correction or native deletion contention qualification yet.

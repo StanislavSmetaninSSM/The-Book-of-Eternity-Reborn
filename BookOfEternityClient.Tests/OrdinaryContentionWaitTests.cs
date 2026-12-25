@@ -357,4 +357,51 @@ public sealed class OrdinaryContentionWaitTests
         finally { folder.Delete(true); }
     }
 
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LegacyDeletionDoesNotReplayAnUnrelatedSharingFailure(bool afterValidation)
+    {
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows()) return;
+        var folder = Directory.CreateTempSubdirectory("boe-legacy-delete-provenance-");
+        try
+        {
+            const string relative = "game_state/world/retained.txt";
+            const string source = "исходные данные";
+            var seed = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance);
+            seed.EnsureDirectoryStructure();
+            await seed.WriteFileAtomicAsync(relative, source);
+            var unrelated = Path.Combine(folder.FullName, "unrelated.bin");
+            await File.WriteAllBytesAsync(unrelated, [1, 2, 3]);
+            using var holder = File.Open(unrelated, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var invocations = 0;
+            Task ReadUnrelated(string path)
+            {
+                if (path != relative) return Task.CompletedTask;
+                Interlocked.Increment(ref invocations);
+                using var other = File.Open(unrelated, FileMode.Open, FileAccess.Read, FileShare.Read);
+                return Task.CompletedTask;
+            }
+            var fs = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance,
+                PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+                {
+                    BeforeCanonicalMutationBoundaryAsync = afterValidation ? null : ReadUnrelated,
+                    AfterCanonicalMutationBoundaryValidatedAsync = afterValidation ? ReadUnrelated : null
+                });
+            await using var lease = await fs.AcquireCanonicalWriteLeaseAsync();
+            Assert.Null(lease.MutationIntentRecorder);
+            var error = await Assert.ThrowsAnyAsync<IOException>(() => fs.RunLegacyStorageRecoveryAsync(lease, () =>
+            {
+                Assert.False(fs.UsesTrustedLocalWriter(lease, relative));
+                fs.DeleteFile(lease, relative);
+                return Task.CompletedTask;
+            }));
+            Assert.True(OrdinaryContentionWait.IsSharingFailure(error));
+            Assert.Equal(1, Volatile.Read(ref invocations));
+            Assert.Equal(source, await File.ReadAllTextAsync(seed.ResolvePath(relative)));
+        }
+        finally { folder.Delete(true); }
+    }
+
 }
