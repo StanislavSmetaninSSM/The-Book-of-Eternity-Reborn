@@ -27,7 +27,11 @@ public partial class FileSystemManager
         ObserveLocalGenerationSnapshotWithWait(null).Binding.Id
         ?? throw new InvalidDataException("An existing initialized session generation is required.");
 
-    private sealed class GenerationRecordOpenBusy(IOException inner) : IOException("Original generation record is busy.",inner);
+    private sealed class GenerationRecordOpenBusy(IOException inner,
+        TrustedLocalFileScope.OriginalReadIdentity? identity) : IOException("Original generation record is busy.",inner)
+    {
+        internal TrustedLocalFileScope.OriginalReadIdentity? Identity { get; } = identity;
+    }
 
     // Generation is itself used to validate Main/worker authority. Never
     // re-enter the full owner fence here. The original physical lease (if
@@ -38,11 +42,17 @@ public partial class FileSystemManager
     {
         // The common case is still one ordinary observation, with no new
         // progress closures, wait state or extra file/owner reads.
-        try { return ObserveLocalGenerationSnapshot(tagOrdinarySharing: true); }
-        catch (GenerationRecordOpenBusy) { return WaitForOriginalGenerationRecord(lease); }
+        try { return ObserveLocalGenerationSnapshot(tagOrdinarySharing: true, captureOriginal: lease != null); }
+        catch (GenerationRecordOpenBusy busy)
+        {
+            var originalRead = lease == null ? null : new OrdinaryContentionWait.OriginalRead();
+            originalRead?.MarkBusy(busy.Identity);
+            return WaitForOriginalGenerationRecord(lease, originalRead);
+        }
     }
 
-    private LocalSessionGenerationSnapshot WaitForOriginalGenerationRecord(CanonicalWriteLease? lease)
+    private LocalSessionGenerationSnapshot WaitForOriginalGenerationRecord(CanonicalWriteLease? lease,
+        OrdinaryContentionWait.OriginalRead? originalRead)
     {
         var contention = new OrdinaryContentionWait();
         var originalScope = OriginalParticipatingRecordWaitScope;
@@ -77,7 +87,7 @@ public partial class FileSystemManager
             contention.Wait(keepAlive: pulse == null ? null : () => { pulse(); ValidateOriginal(); });
             ValidateOriginal();
             LocalSessionGenerationSnapshot snapshot;
-            try { snapshot = ObserveLocalGenerationSnapshot(tagOrdinarySharing: true); }
+            try { snapshot = ObserveLocalGenerationSnapshot(tagOrdinarySharing: true, originalRead: originalRead); }
             catch (GenerationRecordOpenBusy) { continue; }
             ValidateOriginal();
             if (!snapshot.Binding.Exists)
@@ -116,10 +126,15 @@ public partial class FileSystemManager
         }
     }
 
-    private LocalSessionGenerationSnapshot ObserveLocalGenerationSnapshot(bool tagColdLoadSharing=false,bool tagOrdinarySharing=false)
+    private LocalSessionGenerationSnapshot ObserveLocalGenerationSnapshot(bool tagColdLoadSharing=false,
+        bool tagOrdinarySharing=false, bool captureOriginal=false,
+        OrdinaryContentionWait.OriginalRead? originalRead=null)
     {
         var scope = new TrustedLocalFileScope([RuntimeRootPath]);
-        var path = scope.ValidateFile(SessionGenerationPath);
+        TrustedLocalFileScope.OriginalReadIdentity? observed = null;
+        var path = originalRead != null ? originalRead.Observe(scope, SessionGenerationPath, out observed)
+            : captureOriginal ? scope.ValidateFileWithIdentity(SessionGenerationPath, out observed)
+            : scope.ValidateFile(SessionGenerationPath);
         if (!File.Exists(path)) return new(TrustedLocalGeneration.Absent, null);
 
         FileStream streamHandle;
@@ -130,14 +145,17 @@ public partial class FileSystemManager
         }
         catch(IOException failure) when((tagColdLoadSharing || tagOrdinarySharing) && IsSupportedConstructorSharingFailure(failure))
         {
-            throw new GenerationRecordOpenBusy(failure);
+            originalRead?.MarkBusy(observed);
+            throw new GenerationRecordOpenBusy(failure, observed);
         }
         using var authority=streamHandle;
+        originalRead?.VerifyOpened(scope, path, authority);
         var length=authority.Length;
         if(length is <1 or >65536)throw new InvalidDataException("Session generation authority exceeds its bounded record.");
         var bytes=new byte[(int)length];authority.ReadExactly(bytes);
         if(authority.ReadByte()!=-1)throw new InvalidDataException("Session generation authority changed while reading.");
         scope.ValidateFile(path, allowMissing: false);
+        originalRead?.VerifyOpened(scope, path, authority);
         using var stream = new MemoryStream(bytes, writable: false);
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         var generation = ParseSessionGenerationText(reader.ReadToEnd());

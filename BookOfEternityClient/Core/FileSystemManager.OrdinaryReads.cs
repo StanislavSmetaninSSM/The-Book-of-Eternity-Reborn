@@ -1076,13 +1076,16 @@ public partial class FileSystemManager
     private FileStream? OpenValidatedOrdinaryFile(TrustedLocalFileScope scope,
         string expectedPath, bool asynchronous, out ExceptionDispatchInfo? dataFailure,
         bool nullableDataFailure, bool retriesExhausted, SourceValidationBatch? batch = null,
-        bool deferDiagnosticSharing = false,FileShare share=FileShare.Read|FileShare.Delete)
+        bool deferDiagnosticSharing = false,FileShare share=FileShare.Read|FileShare.Delete,
+        OrdinaryContentionWait.OriginalRead? originalRead = null)
     {
         dataFailure = null;
+        TrustedLocalFileScope.OriginalReadIdentity? observed = null;
         string path;
         using (MeasureOperation("OrdinaryRead.Open.ValidateFile"))
         using (EnterOperationTimingContext())
-            path = batch?.Active is { } data
+            path = originalRead != null ? originalRead.Observe(scope, expectedPath, out observed)
+                : batch?.Active is { } data
                 ? scope.ValidateFile(expectedPath, allowMissing: true, data.ObserveTrusted) : scope.ValidateFile(expectedPath);
         try
         {
@@ -1109,6 +1112,7 @@ public partial class FileSystemManager
         catch (IOException failure) when (deferDiagnosticSharing && IsSupportedConstructorSharingFailure(failure))
         {
             // Exact FileStream open only: path admission, read and close never defer.
+            originalRead?.MarkBusy(observed);
             dataFailure = ExceptionDispatchInfo.Capture(failure);
             return null;
         }

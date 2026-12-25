@@ -885,6 +885,26 @@ internal static partial class PhysicalFileAuthority
         }
     }
 
+    // A metadata-only, non-following handle shares all ordinary access. It
+    // grants no read/write authority and is closed before the data open.
+    internal static FileIdentity? ObserveOrdinaryReadIdentity(string path)
+    {
+        var normalized = Path.GetFullPath(path);
+        using var handle = CreateFile(ToWindowsExtendedPath(normalized), 0,
+            FileShareRead | FileShareWrite | FileShareDelete, IntPtr.Zero, OpenExisting,
+            FileFlagOpenReparsePoint | FileFlagBackupSemantics, IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            var error = Marshal.GetLastWin32Error();
+            if (error is ErrorFileNotFound or ErrorPathNotFound) return null;
+            throw CreateIoException("Could not inspect the original ordinary read identity.", error);
+        }
+        var attributes = GetAttributeTag(handle, "original ordinary read");
+        if ((attributes.FileAttributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
+            throw new InvalidDataException("The named original is not a regular file.");
+        return CaptureFileIdentity(handle, "original ordinary read");
+    }
+
     internal static FileIdentity CaptureFileIdentity(
         SafeFileHandle handle,
         string authorityName)

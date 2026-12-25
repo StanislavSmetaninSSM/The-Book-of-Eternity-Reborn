@@ -12,6 +12,44 @@ internal sealed class OrdinaryContentionWait
     private const int MaximumMilliseconds=60000;
     private int nextMilliseconds=InitialMilliseconds;
 
+    // Original identity is retained only after the real data constructor
+    // reports sharing. Mere observation of a name does not bind a fresh seed.
+    internal sealed class OriginalRead
+    {
+        private TrustedLocalFileScope.OriginalReadIdentity? occupiedIdentity;
+        private bool occupied;
+
+        internal string Observe(TrustedLocalFileScope scope, string path,
+            out TrustedLocalFileScope.OriginalReadIdentity? observed)
+        {
+            var admitted = scope.ValidateFileWithIdentity(path, out observed);
+            RequireOriginal(observed);
+            return admitted;
+        }
+
+        internal void MarkBusy(TrustedLocalFileScope.OriginalReadIdentity? observed)
+        {
+            if (occupied) { RequireOriginal(observed); return; }
+            if (observed == null && (OperatingSystem.IsLinux() || OperatingSystem.IsWindows()))
+                throw new InvalidDataException("The occupied original has no observed file identity.");
+            occupiedIdentity = observed;
+            occupied = true;
+        }
+
+        private void RequireOriginal(TrustedLocalFileScope.OriginalReadIdentity? observed)
+        {
+            if (occupied && occupiedIdentity != observed)
+                throw new InvalidDataException("The occupied original file identity changed while waiting.");
+        }
+
+        internal void VerifyOpened(TrustedLocalFileScope scope, string path, FileStream stream)
+        {
+            if (!occupied || occupiedIdentity == null) return;
+            RequireOriginal(TrustedLocalFileScope.ReadOpenedIdentity(stream.SafeFileHandle));
+            _ = Observe(scope, path, out _);
+        }
+    }
+
     /// <summary>
     /// Classifies only an IOException from an exact supported FileStream
     /// constructor. Never use this to retry a read/write/body or permission

@@ -64,6 +64,7 @@ public partial class FileSystemManager
         var scope = new TrustedLocalFileScope([relativeEvidencePath == null ? BasePath : GameSessionPath]);
         var path = relativeEvidencePath == null ? RegisteredDarenProfilePath : ResolvePath(relativeEvidencePath);
         var contention = new OrdinaryContentionWait();
+        var originalRead = new OrdinaryContentionWait.OriginalRead();
         var waited = false;
         var progress = lease.OriginalCommandSharingWait;
         while (true)
@@ -78,7 +79,7 @@ public partial class FileSystemManager
 
             using var stream = OpenValidatedOrdinaryFile(scope, path, asynchronous, out var sharing,
                 nullableDataFailure: false, retriesExhausted: false,
-                deferDiagnosticSharing: true, share: FileShare.Read);
+                deferDiagnosticSharing: true, share: FileShare.Read, originalRead: originalRead);
             if (sharing != null)
             {
                 waited = true;
@@ -105,6 +106,7 @@ public partial class FileSystemManager
                 return null;
             }
 
+            originalRead.VerifyOpened(scope, path, stream);
             // These existing APIs return a byte array; allocate it once from
             // the admitted handle, not an additional full-sized intermediate.
             var length = stream.Length;
@@ -117,6 +119,7 @@ public partial class FileSystemManager
             if (relativeEvidencePath != null) _hooks?.AfterSnapshotEvidenceRead?.Invoke(relativeEvidencePath);
 #endif
             scope.ValidateFile(path, allowMissing: false);
+            originalRead.VerifyOpened(scope, path, stream);
             VerifyCurrentSessionOperation(lease);
             return bytes;
         }

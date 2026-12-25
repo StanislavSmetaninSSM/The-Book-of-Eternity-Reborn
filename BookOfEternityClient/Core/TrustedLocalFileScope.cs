@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace BookOfEternityClient.Core;
 
@@ -21,6 +22,7 @@ internal readonly record struct TrustedLocalNamespaceObservation(
 /// </summary>
 internal sealed class TrustedLocalFileScope
 {
+    internal readonly record struct OriginalReadIdentity(ulong Device, ulong Low, ulong High);
     // Exact spelling avoids broadening grants on case-sensitive Windows folders.
     private static readonly StringComparer PathComparer = StringComparer.Ordinal;
     private readonly string[] _roots;
@@ -276,6 +278,38 @@ internal sealed class TrustedLocalFileScope
         return normalized;
     }
 
+    // Fresh leaf identity is DATA for one original acquisition, never a grant.
+    internal string ValidateFileWithIdentity(string path, out OriginalReadIdentity? identity)
+    {
+        using var operationTiming = FileSystemManager.MeasureCurrentOperation("TrustedScope.ValidateFile");
+        var normalized = Normalize(path);
+        EnsureAllowed(normalized, file: true);
+        ValidateDirectories(Path.GetDirectoryName(normalized)!, allowMissing: true, Probe);
+        var kind = ProbeCore(normalized, captureIdentity: true, out identity);
+        ValidateFileLeafKind(normalized, allowMissing: true, kind);
+        return normalized;
+    }
+
+    internal static OriginalReadIdentity? ReadOpenedIdentity(SafeFileHandle handle)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var identity = PhysicalFileAuthority.CaptureFileIdentity(handle, "original ordinary read");
+            if (identity.IsDirectory) throw new InvalidDataException("The opened original is not a regular file.");
+            return new(identity.VolumeSerialNumber, identity.FileIdLow, identity.FileIdHigh);
+        }
+        if (!OperatingSystem.IsLinux()) return null;
+        const int atEmptyPath = 0x1000;
+        if (Statx(handle.DangerousGetHandle().ToInt32(), "", atEmptyPath, 0x101, out var status) != 0)
+            throw new IOException("Could not inspect the opened original identity.", new Win32Exception(Marshal.GetLastPInvokeError()));
+        if ((status.Mask & 0x101) != 0x101 || (status.Mode & 0xF000) != 0x8000)
+            throw new InvalidDataException("The opened original does not have an ordinary file identity.");
+        return IdentityOf(status);
+    }
+
+    private static OriginalReadIdentity IdentityOf(LinuxFileStatus status) =>
+        new(((ulong)status.DeviceMajor << 32) | status.DeviceMinor, status.Inode, 0);
+
     /// <summary>
     /// Admits a complete read-only file request with fresh parent checks shared only within this call.
     /// </summary>
@@ -327,7 +361,11 @@ internal sealed class TrustedLocalFileScope
     /// </param>
     private static void ValidateFileLeaf(string normalized, bool allowMissing, Func<string, EntryKind> observeEntry)
     {
-        var kind = observeEntry(normalized);
+        ValidateFileLeafKind(normalized, allowMissing, observeEntry(normalized));
+    }
+
+    private static void ValidateFileLeafKind(string normalized, bool allowMissing, EntryKind kind)
+    {
         if (kind == EntryKind.Missing && !allowMissing)
             throw new FileNotFoundException("The required local file is absent.", normalized);
         if (kind is not (EntryKind.RegularFile or EntryKind.Missing))
@@ -597,8 +635,11 @@ internal sealed class TrustedLocalFileScope
     /// <returns>
     /// The observed entry kind, including missing for the original missing-file exceptions; other failures retain their original propagation.
     /// </returns>
-    internal static EntryKind Probe(string path)
+    internal static EntryKind Probe(string path) => ProbeCore(path, false, out _);
+
+    private static EntryKind ProbeCore(string path, bool captureIdentity, out OriginalReadIdentity? identity)
     {
+        identity = null;
         FileAttributes attributes;
         try
         {
@@ -614,7 +655,15 @@ internal sealed class TrustedLocalFileScope
         if ((attributes & FileAttributes.Device) != 0)
             return EntryKind.Other;
         if (!OperatingSystem.IsLinux())
+        {
+            if (captureIdentity && OperatingSystem.IsWindows())
+            {
+                var metadata = PhysicalFileAuthority.ObserveOrdinaryReadIdentity(path);
+                if (metadata == null) return EntryKind.Missing;
+                identity = new(metadata.VolumeSerialNumber, metadata.FileIdLow, metadata.FileIdHigh);
+            }
             return EntryKind.RegularFile;
+        }
 
         // .NET 8 Unix FileAttributes maps FIFOs/sockets/devices to Normal. Query
         // only the stable Linux file-type ABI, without opening a potentially
@@ -623,14 +672,17 @@ internal sealed class TrustedLocalFileScope
         const int noFollow = 0x100;
         const int noAutomount = 0x800;
         const uint typeMask = 1;
-        if (Statx(atCurrentDirectory, path, noFollow | noAutomount, typeMask, out var status) != 0)
+        var mask = captureIdentity ? typeMask | 0x100u : typeMask;
+        if (Statx(atCurrentDirectory, path, noFollow | noAutomount, mask, out var status) != 0)
         {
             var error = Marshal.GetLastPInvokeError();
             if (error == 2) return EntryKind.Missing;
             throw new IOException("Could not inspect the local file type: " + path, new Win32Exception(error));
         }
-        if ((status.Mask & typeMask) == 0)
-            throw new IOException("The filesystem did not report a local file type.");
+        if ((status.Mask & mask) != mask)
+            throw new IOException("The filesystem did not report the requested local file metadata.");
+        if (captureIdentity && (status.Mode & 0xF000) == 0x8000)
+            identity = IdentityOf(status);
         return (status.Mode & 0xF000) switch
         {
             0x8000 => EntryKind.RegularFile,
@@ -640,12 +692,15 @@ internal sealed class TrustedLocalFileScope
         };
     }
 
-    // Linux statx has a fixed 256-byte ABI. Only requested type fields are read.
+    // Linux statx has a fixed 256-byte ABI. Identity fields are used only on explicit original-read admission.
     [StructLayout(LayoutKind.Explicit, Size = 256)]
     private struct LinuxFileStatus
     {
         [FieldOffset(0)] internal uint Mask;
         [FieldOffset(28)] internal ushort Mode;
+        [FieldOffset(32)] internal ulong Inode;
+        [FieldOffset(136)] internal uint DeviceMajor;
+        [FieldOffset(140)] internal uint DeviceMinor;
     }
 
     [DllImport("libc", EntryPoint = "statx", SetLastError = true, CharSet = CharSet.Ansi)]

@@ -89,3 +89,17 @@ F. Repeat targeted source and runtime audit, update remaining gaps honestly,
 
 Current state: discovery/source audit only. No production code change or
 new test execution in #1596 yet.
+
+### Original busy name continuity (WIP, 2026-12-26)
+
+The three independent same-name replacement controls at 981c4fd6 are RED.
+The new shared acquisition witness is the physical identity of the leaf
+observed before the first busy constructor; fresh name and opened-descriptor
+checks are required after the observed hold, not cached authorization.
+Linux reuses the existing leaf statx type probe with STATX_INO; Windows uses
+the existing native metadata handle/file-id vocabulary (native execution still
+required). Neither creates a second byte read, parse, persistent cache or a
+new mutation authority. A fresh unadmitted helper seed is not an original
+leased read. The witness is invocation-local and discarded on success,
+refusal or cancellation. A missing, redirected or different named file
+after an actual original hold fails closed, including same-byte replacement.
