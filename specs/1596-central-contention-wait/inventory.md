@@ -112,3 +112,18 @@ Evidence (Linux PowerShell 7.7; tests with separate physical flock holder):
   no full feature acceptance or main merge. T001 continues, T002 has
   reproduced physical pre-open failures in launcher only; actual logical
   browser owner baseline and broader stress remain outstanding.
+
+### Launcher permanent refusal companion
+
+After the shared-acquisition block at 3987eed1, the outer startup config
+catch still covered acquisition and stream read, so a permanent physical
+refusal could become default configuration and a new endpoint. RED on
+an actual directory at config.json: Start-Bridge reached the guarded
+pre-launch Get-RepoRoot cut using fallback config. No host launched.
+Move open/read/dispose outside the config decoding fallback; keep genuine
+missing and malformed-data defaults. GREEN on Linux: physical refusal
+propagates as I/O/permission error, no sleep or pre-launch cut; all four
+guide controls pass, and the real held-then-released config still returns
+its configured value. No other launcher behavior changed; same existing
+common acquire policy and one read/parse. No cache or new lock. Native
+Windows and independent review remain pending; not a logical-handoff fix.

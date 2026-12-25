@@ -248,17 +248,19 @@ function Read-GameConfig {
         GmWorkerBridgeProfiles = New-DefaultGmWorkerBridgeProfiles
     }
 
+    # Startup has not dispatched a command. A busy source is not absent
+    # config and a permanent acquisition/read failure must not choose a
+    # different backend or endpoint. Preserve missing and malformed defaults.
+    $stream = Open-GmOrdinaryReadFile $configPath ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+    if ($null -eq $stream) { return [pscustomobject]$defaults }
     try {
-        # Startup has not dispatched a command. A busy source is not absent
-        # config and must not select another backend or endpoint.
-        $stream = Open-GmOrdinaryReadFile $configPath ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
-        if ($null -eq $stream) { return [pscustomobject]$defaults }
-        try {
-            $reader = [IO.StreamReader]::new($stream,[Text.Encoding]::UTF8,$true,4096,$true)
-            try { $loaded = $reader.ReadToEnd() | ConvertFrom-Json }
-            finally { $reader.Dispose() }
-        }
-        finally { $stream.Dispose() }
+        $reader = [IO.StreamReader]::new($stream,[Text.Encoding]::UTF8,$true,4096,$true)
+        try { $raw = $reader.ReadToEnd() }
+        finally { $reader.Dispose() }
+    }
+    finally { $stream.Dispose() }
+    try {
+        $loaded = $raw | ConvertFrom-Json
         foreach ($key in @($defaults.Keys)) {
             if ($null -eq $loaded.$key) {
                 $loaded | Add-Member -NotePropertyName $key -NotePropertyValue $defaults[$key] -Force
