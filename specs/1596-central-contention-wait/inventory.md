@@ -340,3 +340,24 @@ All four generation cases now wait for the independent holder, emit and
 validate original progress while waiting, and return exact original bytes
 or reject witnessed disappearance. Impact suites still pending; this is
 bounded WIP, not whole-project or native Windows acceptance.
+
+Generation impact verification on 414005056: fresh integration build
+215.20 s, 168 warnings, 0 errors. Official four-group selection yielded
+5 descriptors/40 cases, 39 PASS/1 FAIL, no skips/duplicates, cleanup
+complete, 70.382 s. Active helper/current generation/EOF 3/3, original
+participating close 2/2, generation snapshot 24/24, integration generation
+consumers 7/7. One of four additional unit consumers failed solely because
+`Phase42AuthorityBoundaries_KeepStrictClassificationAndBookkeeping` looked
+for a private parser and direct parse in the leased wrapper. Exact parent
+f8ce2df already used the internal parser and delegated physical reader.
+No source guard expectation about strict parsing, physical authority or
+ambient bookkeeping was removed; corrected method extraction targets the
+actual parser/observer and checks delegation plus the below-fence check.
+Original failed run `20261225-133140-932-2-c1fedab0f6fe400eabad6675bb47d0d7-categories`.
+After test-only correction, unit build 54.47 s, 45 warnings, 0 errors;
+exact `portable-session-generation-consumers` 11/11 PASS, 24.150 s,
+no skips/duplicates, cleanup complete, run
+`20261225-133432-956-2-bfd6e5ed788e42eb80edfa37b3bf954c-categories`.
+Thus the 40 distinct impact cases are passing across the two runs with
+the same production source and the corrected source oracle. Historical
+failure retained, conditional Windows branches not native qualification.

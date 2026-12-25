@@ -577,8 +577,12 @@ public sealed class BrowserGenerationFencingSourceTests
             "BookOfEternityClient", "Core", "FileSystemManager.GenerationSnapshot.cs"));
         var readGenerationSnapshot = ExtractMethod(
             generationSource, "ReadLocalGenerationSnapshot", "internal LocalSessionGenerationSnapshot");
+        var belowWorkerFence = ExtractMethod(
+            generationSource, "ReadLocalGenerationSnapshotBelowWorkerFence", "internal LocalSessionGenerationSnapshot");
+        var observeGenerationSnapshot = ExtractMethod(
+            generationSource, "ObserveLocalGenerationSnapshot", "private LocalSessionGenerationSnapshot");
         var parseGeneration = ExtractMethod(
-            generationSource, "ParseSessionGenerationText", "private static string");
+            generationSource, "ParseSessionGenerationText", "internal static string");
         var releaseAmbientLease = ExtractMethod(
             fileSystemSource,
             "ReleaseAmbientCanonicalLease",
@@ -619,8 +623,16 @@ public sealed class BrowserGenerationFencingSourceTests
             readSessionGeneration,
             StringComparison.Ordinal);
         Assert.Contains(
-            "ParseSessionGenerationText(reader.ReadToEnd())",
+            "ReadLocalGenerationSnapshotBelowWorkerFence(lease)",
             readGenerationSnapshot,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "EnsurePhysicalCanonicalWriteLease(lease)",
+            belowWorkerFence,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "ParseSessionGenerationText(reader.ReadToEnd())",
+            observeGenerationSnapshot,
             StringComparison.Ordinal);
         Assert.Contains(
             "StrictJsonAuthority.Deserialize<SessionGenerationDocument>",
