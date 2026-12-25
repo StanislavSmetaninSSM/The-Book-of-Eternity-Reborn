@@ -1,0 +1,91 @@
+# #1596 Architecture and discovery plan (WIP)
+
+Issue: https://github.com/StanislavSmetaninSSM/The-Book-of-Eternity-Reborn/issues/1596
+Base: main b54e1ab8155f73fb338f084087458e4c9c769402
+tree 6263d1aa32177187589282cedc1ae75bd58b3327. Branch
+1596-central-contention-wait published at that base, exact clean recovery
+verified. Use #1516 branch 75f47d8ce77cb376cb71cedca19f4a2f3b45387b as an
+independent live consumer after preserving the common changes; it already
+contains main plus unrelated WIP. Do not merge either branch without owner.
+
+## Observed failure and distinction
+
+The live Firefox+console+Linux FIFO sequence on #1516 exposed a correlated
+GM terminal Ready followed by a client terminalProcessing interval. The
+daemon tried an optional diagnostic snapshot and failed with Original
+admitted daemon read refused, exiting. The bounded #1516 typed handoff
+fixed that exact fatal route; another same-pending read on reentry was
+then refused and recovered by main loop. Both are concrete ownership
+contention, not proof of an OS sharing violation. Do not widen an OS
+exception filter to hide them. #1595's native regular contention controls
+are retained; earlier #1516 terminal handoff and uncertainty evidence is
+preserved. Separate missing reviewer current-location coverage remains
+#1516 and is not the priority here.
+
+## Approach
+
+Existing OrdinaryContentionWait in Core is the existing schedule/classifier
+for exact acquisition sharing, confirmed rollback and cancellable opens.
+First audit the complete owner/command paths and consolidate at existing
+common boundaries, not a retry decorator around an arbitrary effectful
+operation.
+
+- Physical: use exact before-effect constructor/acquisition evidence,
+  original path/namespace/handle identity and a cancellable schedule.
+  Open/acquire atomically; do not turn File.Exists into proof of access.
+  Distinguish generic exceptions from sharing. Migrate legacy short loops
+  only after proving their real provenance and lock/ownership dependency.
+- Logical: a valid, temporarily occupied browser/main/daemon owner is a
+  separate typed outcome. At the common admission/transport boundary
+  preserve the exact original generation, operation, request and sequence;
+  release own scopes before yielding where an independent owner must
+  finish. A positively closed, before-effect deferral may await/recheck
+  that original; a stale/replaced or uncertain outcome cannot enter this
+  wait. Do not invent read DATA or acceptance on a defer.
+- Protocol: keep the current shared progress/reply paths for an in-flight
+  command; a wait is not a new write, dispatch or new owner. Audit daemon
+  optional observations separately from mandatory command admission.
+  In-process and cross-process concerns need the same semantics, not a
+  duplicated retry policy per route. Exact disposition/close and effect
+  proofs survive any wait.
+
+## Discovery inventory (initial, not a completeness claim)
+
+Main has OrdinaryContentionWait and shared open/read/wait helpers plus
+legacy retry constants and fallback loops in FileSystemManager,
+OrdinaryReads, OrdinaryReadStreams and TrustedLocalStorage. The earlier
+logical refusal path spans BrowserOriginalAdmission, MainAdmission,
+GmMainParticipatingControl.Daemon, gm_main_operation.ps1 and daemon selected
+pending/terminal watchers. Bridge status publisher and FIFO relay queue also
+need analysis. Enumerate direct FileStream/File/Directory and command
+transport calls, segment by authority (canonical vs auxiliary vs isolated
+fixture); existing lock/owner hierarchy defines eligibility. For each
+boundary record source and caller, exact phase, effect cutoff, owned
+resources, release owner, backoff behavior, negative controls and applicable
+test categories. No blind global replacement or claim of unbounded safety.
+
+No new cache is planned. Schedule state is invocation-only timing DATA.
+Every actual reacquisition must preserve and revalidate original identity;
+reusing authority observations would defeat the fix. Measure actual retries,
+wait duration, progress and duplicate effects in targeted stress, avoiding
+expensive full-world loads where a real isolated competing process suffices.
+
+## Verification gates
+
+A. Inventory and causal baseline: direct held files and actual typed
+   owner handoff. Reproduce failures before implementation.
+B. Common physical acquisition and logical owner/command contract, with
+   typed before-effect evidence. Cover negative and cancellation controls.
+C. Migrate production routes according to inventory. No duplicate policies;
+   audit remaining explicit limits/deferrals and justify.
+D. Heavy multi-process stress, original owner release and same command
+   exactly once. Include invalid data, permanent failure, generation change,
+   uncertain write and post-publication failure.
+E. Apply the common change to actual #1516 consumer and perform consecutive
+   real console/browser turns, reviewer enabled/disabled with independent
+   actor roles, actual story/receipt/autosave and normal shutdown.
+F. Repeat targeted source and runtime audit, update remaining gaps honestly,
+   independent review and remote WIP recovery per development workflow.
+
+Current state: discovery/source audit only. No production code change or
+new test execution in #1596 yet.
