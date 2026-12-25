@@ -2465,41 +2465,43 @@ public partial class FileSystemManager
         string relativePath,
         CancellationToken cancellationToken, FileReadObservation? observation = null,CanonicalWriteLease? declaredLease=null)
     {
-        StableReadFile? openedFile = null;
-        var waitedForOriginalSharing=false;
-        var contention=new OrdinaryContentionWait();
-        for (var attempt = 0; ; attempt++)
+        StableReadFile? openedFile;
+        var waitedForOriginalSharing = false;
+        var contention = new OrdinaryContentionWait();
+        var original = declaredLease == null ? null : new OrdinaryContentionWait.OriginalRead();
+        var scope = original == null ? null : new TrustedLocalFileScope([GameSessionPath]);
+        var (validateOriginal, pulse) = CaptureOriginalPhysicalReadWait(declaredLease);
+        void ValidateDeferred()
+        {
+            validateOriginal();
+            if (declaredLease != null) EnsureValidCanonicalWriteLease(declaredLease);
+        }
+        while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
-            try
+            if (waitedForOriginalSharing) ValidateDeferred();
+            var attempt = await TryOpenCanonicalReadStreamAsync(relativePath, asynchronous: true,
+                cancellationToken, observation, original, scope,
+                waitedForOriginalSharing ? ValidateDeferred : null);
+            if (attempt.Busy == null)
             {
-                openedFile = await OpenCanonicalReadStreamAsync(
-                    relativePath,
-                    cancellationToken, observation);
+                openedFile = attempt.File;
                 break;
             }
-            catch(PhysicalFileAuthority.OriginalProtectedReadSharing busy)
+            waitedForOriginalSharing = true;
+            observation?.Fault(attempt.Busy);
+            ValidateDeferred();
+            if (pulse != null) await pulse();
+            await contention.WaitAsync(cancellationToken, keepAlive: pulse == null ? null : async () =>
             {
-                waitedForOriginalSharing=true;
-                observation?.Fault(busy.Original);
-                // Parent/stream scope has unwound in the exact open caller.
-                // Preserve the same declared lease, no completed read replay.
-                await contention.WaitAsync(cancellationToken);
-                attempt=-1;
-            }
-            catch (Exception ex) when (
-                IsTransientReadOpenException(ex) &&
-                attempt < TransientFileAccessRetryCount)
-            {
-                observation?.Fault(ex);
-                await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
-            }
+                await pulse();
+                validateOriginal();
+            });
         }
 
         if (openedFile == null)
         {
-            if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
+            if (waitedForOriginalSharing) ValidateDeferred();
             observation?.Snapshot(null);
             return null;
         }
@@ -2508,7 +2510,7 @@ public partial class FileSystemManager
         {
             try
             {
-                if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
+                if (waitedForOriginalSharing) ValidateDeferred();
                 var stream = openedFile.Stream;
                 var lastWriteTimeUtc = File.GetLastWriteTimeUtc(
                     stream.SafeFileHandle);
@@ -2518,7 +2520,7 @@ public partial class FileSystemManager
                 await stream.CopyToAsync(buffer, cancellationToken);
                 var snapshot = new CanonicalFileReadSnapshot(buffer.ToArray(), lastWriteTimeUtc);
                 if(!waitedForOriginalSharing)observation?.Snapshot(snapshot.Content);
-                if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
+                if (waitedForOriginalSharing) ValidateDeferred();
                 openedFile.Complete();
                 if(waitedForOriginalSharing)observation?.Snapshot(snapshot.Content);
                 return snapshot;
@@ -2883,77 +2885,69 @@ public partial class FileSystemManager
     private CanonicalFileReadSnapshot? ReadFileSnapshotUncachedT607Original(
         string relativePath, FileReadObservation? observation = null,CanonicalWriteLease? declaredLease=null)
     {
-        var waitedForOriginalSharing=false;
-        var contention=new OrdinaryContentionWait();
-        for (var attempt = 0; ; attempt++)
+        var waitedForOriginalSharing = false;
+        var contention = new OrdinaryContentionWait();
+        var original = declaredLease == null ? null : new OrdinaryContentionWait.OriginalRead();
+        var scope = original == null ? null : new TrustedLocalFileScope([GameSessionPath]);
+        var (validateOriginal, pulse) = CaptureOriginalPhysicalReadWait(declaredLease);
+        void ValidateDeferred()
         {
-            if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
-            var initialValidationComplete = false;
-            try
-            {
-                var expectedFullPath = ResolvePath(relativePath);
-                if (!FileExistsCore(relativePath))
-                {
-                    if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
-                    observation?.Snapshot(null);
-                    return null;
-                }
-
-                using var parentAuthority = EnsureStableCanonicalParent(
-                    relativePath,
-                    expectedFullPath);
-                EnsureCanonicalPathStillSafe(relativePath, expectedFullPath);
-                using var stream = PhysicalFileAuthority.OpenReadFile(
-                    parentAuthority,
-                    expectedFullPath,
-                    "Canonical synchronous game-session read",
-                    asynchronous: false,tagOriginalSharing:true);
-                if (stream == null)
-                {
-                    if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
-                    observation?.Snapshot(null);
-                    return null;
-                }
-
-                initialValidationComplete = true;
-                if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
-                _hooks?.AfterCanonicalReadInitialValidationAsync
-                    ?.Invoke(relativePath)
-                    .GetAwaiter()
-                    .GetResult();
-                ObserveCanonicalRead(relativePath, observation);
-                var lastWriteTimeUtc = File.GetLastWriteTimeUtc(
-                    stream.SafeFileHandle);
-                using var buffer = stream.Length is > 0 and <= int.MaxValue
-                    ? new MemoryStream((int)stream.Length)
-                    : new MemoryStream();
-                stream.CopyTo(buffer);
-                var snapshot = new CanonicalFileReadSnapshot(buffer.ToArray(), lastWriteTimeUtc);
-                if(!waitedForOriginalSharing)observation?.Snapshot(snapshot.Content);
-                if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
-                PhysicalFileAuthority.EnsureRegularFileHandleMatchesExpectedPath(
-                    stream.SafeFileHandle,
-                    expectedFullPath,
-                    "Canonical synchronous game-session read completion");
-                if(waitedForOriginalSharing)observation?.Snapshot(snapshot.Content);
-                return snapshot;
-            }
-            catch(PhysicalFileAuthority.OriginalProtectedReadSharing busy)
-            {
-                waitedForOriginalSharing=true;
-                observation?.Fault(busy.Original);
-                contention.Wait();
-                attempt=-1;
-            }
-            catch (Exception ex) when (
-                !initialValidationComplete &&
-                IsTransientReadOpenException(ex) &&
-                attempt < TransientFileAccessRetryCount)
-            {
-                observation?.Fault(ex);
-                Thread.Sleep(TransientFileAccessRetryDelay);
-            }
+            validateOriginal();
+            if (declaredLease != null) EnsureValidCanonicalWriteLease(declaredLease);
         }
+        Action? syncPulse = pulse == null ? null : () => pulse().GetAwaiter().GetResult();
+
+        StableReadFile? openedFile;
+        while (true)
+        {
+            if (waitedForOriginalSharing) ValidateDeferred();
+            var attempt = TryOpenCanonicalReadStreamAsync(relativePath, asynchronous: false,
+                CancellationToken.None, observation, original, scope,
+                waitedForOriginalSharing ? ValidateDeferred : null).GetAwaiter().GetResult();
+            if (attempt.Busy == null)
+            {
+                openedFile = attempt.File;
+                break;
+            }
+            waitedForOriginalSharing = true;
+            observation?.Fault(attempt.Busy);
+            ValidateDeferred();
+            syncPulse?.Invoke();
+            contention.Wait(keepAlive: syncPulse == null ? null : () =>
+            {
+                syncPulse();
+                validateOriginal();
+            });
+        }
+
+        if (openedFile == null)
+        {
+            if (waitedForOriginalSharing) ValidateDeferred();
+            observation?.Snapshot(null);
+            return null;
+        }
+
+        try
+        {
+            if (waitedForOriginalSharing) ValidateDeferred();
+            var stream = openedFile.Stream;
+            var lastWriteTimeUtc = File.GetLastWriteTimeUtc(stream.SafeFileHandle);
+            using var buffer = stream.Length is > 0 and <= int.MaxValue
+                ? new MemoryStream((int)stream.Length) : new MemoryStream();
+            stream.CopyTo(buffer);
+            var snapshot = new CanonicalFileReadSnapshot(buffer.ToArray(), lastWriteTimeUtc);
+            if (!waitedForOriginalSharing) observation?.Snapshot(snapshot.Content);
+            if (waitedForOriginalSharing) ValidateDeferred();
+            openedFile.Complete();
+            if (waitedForOriginalSharing) observation?.Snapshot(snapshot.Content);
+            return snapshot;
+        }
+        catch
+        {
+            openedFile.Abandon();
+            throw;
+        }
+        finally { openedFile.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
     }
 
     internal sealed record CanonicalFileReadSnapshot(
@@ -7026,48 +7020,71 @@ public partial class FileSystemManager
         }
     }
 
-    private async Task<StableReadFile?> OpenCanonicalReadStreamAsync(
-        string relativePath,
-        CancellationToken cancellationToken = default, FileReadObservation? observation = null)
+    // The two protected materialized readers share this exact physical
+    // attempt. Only the data constructor can return a Busy result. A hook,
+    // post-open validation, copy or completion failure is never retried here.
+    private async Task<(StableReadFile? File, IOException? Busy)> TryOpenCanonicalReadStreamAsync(
+        string relativePath, bool asynchronous, CancellationToken cancellationToken,
+        FileReadObservation? observation, OrdinaryContentionWait.OriginalRead? original,
+        TrustedLocalFileScope? scope, Action? validateDeferred)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var expectedFullPath = ResolvePath(relativePath);
-        if (!FileExistsCore(relativePath))
-            return null;
+        if (validateDeferred != null && original != null)
+            _ = original.Observe(scope!, expectedFullPath, out _);
+        else if (!FileExistsCore(relativePath))
+            return (null, null);
 
-        await InvokeBeforeCanonicalReadOpenAsync(relativePath);
+        // The original synchronous family never invokes this before-open
+        // hook. For async it is an attempt boundary, including real retries.
+        if (asynchronous) await InvokeBeforeCanonicalReadOpenAsync(relativePath);
         cancellationToken.ThrowIfCancellationRequested();
+        validateDeferred?.Invoke();
 
         PhysicalFileAuthority.StableDirectory? parentAuthority = null;
         FileStream? stream = null;
         try
         {
-            parentAuthority = EnsureStableCanonicalParent(
-                relativePath,
-                expectedFullPath);
+            parentAuthority = EnsureStableCanonicalParent(relativePath, expectedFullPath);
             EnsureCanonicalPathStillSafe(relativePath, expectedFullPath);
-            stream = PhysicalFileAuthority.OpenReadFile(
-                parentAuthority,
-                expectedFullPath,
-                "Canonical game-session read",
-                asynchronous: true,tagOriginalSharing:true);
+            TrustedLocalFileScope.OriginalReadIdentity? observed = null;
+            if (original != null) _ = original.Observe(scope!, expectedFullPath, out observed);
+            var authorityName = asynchronous ? "Canonical game-session read" : "Canonical synchronous game-session read";
+            try
+            {
+                stream = PhysicalFileAuthority.OpenReadFile(parentAuthority, expectedFullPath,
+                    authorityName, asynchronous, tagOriginalSharing: true);
+            }
+            catch (PhysicalFileAuthority.OriginalProtectedReadSharing busy)
+            {
+                original?.MarkBusy(observed);
+                parentAuthority.Dispose();
+                return (null, busy.Original);
+            }
+
             if (stream == null)
             {
                 parentAuthority.Dispose();
-                return null;
+                if (validateDeferred != null && original != null)
+                    throw new InvalidDataException("The occupied protected snapshot disappeared.");
+                return (null, null);
             }
 
+            validateDeferred?.Invoke();
+            original?.VerifyOpened(scope!, expectedFullPath, stream);
             if (_hooks?.AfterCanonicalReadInitialValidationAsync != null)
             {
-                await _hooks.AfterCanonicalReadInitialValidationAsync(
-                    relativePath);
+                if (asynchronous) await _hooks.AfterCanonicalReadInitialValidationAsync(relativePath);
+                else _hooks.AfterCanonicalReadInitialValidationAsync(relativePath).GetAwaiter().GetResult();
             }
             ObserveCanonicalRead(relativePath, observation);
-            return new StableReadFile(
-                stream,
-                parentAuthority,
-                expectedFullPath,
-                "Canonical game-session read");
+            original?.VerifyOpened(scope!, expectedFullPath, stream);
+            Action<FileStream>? complete = validateDeferred == null || original == null ? null : admitted =>
+            {
+                validateDeferred();
+                original.VerifyOpened(scope!, expectedFullPath, admitted);
+            };
+            return (new StableReadFile(stream, parentAuthority, expectedFullPath, authorityName, complete), null);
         }
         catch
         {

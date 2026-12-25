@@ -169,3 +169,30 @@ five complete descriptors and owned-tree cleanup. Build 160.00 s, 89 warnings,
 `20261225-162943-790-419-23bf9c8f50174b58a705c3b2f58c3209-categories`.
 The raw test data stays outside Git. No prolonged 75-second deletion hold,
 native Windows kernel qualification, full game or entire issue claim.
+
+### Protected materialized snapshot original-name wait
+
+Exact test-only legacy scope on `e087580e` reached the actual original
+constructor fault and then the old synchronous/asynchronous protected
+reader returned normally in all four missing/same-byte-replacement cases
+while the old descriptor remained held. Four causal failures, 14 controls
+PASS, no timeout, complete cleanup, build 165.92 s, runner 59.1543165 s,
+run `20261225-163619-062-456-7cc18f35a5af4b658ea0bd8661659c04-categories`.
+The two physical materializers now share one attempt returning an explicit
+Busy only from the actual tagged constructor, common original-file witness,
+owner and command progress, with fresh admission before and after a wait.
+No physical absence or data is returned after a changed occupied name; no
+pre/post-open callback, read or completion is retried as a constructor
+failure. Existing unbound fresh-read semantics, synchronous attempt hook
+contract and asynchronous actual-retry boundary retained.
+An initial candidate compile failed seven references from other partial
+classes to the old finite constants/classifier; those declarations were
+restored for unchanged consumers. The corrected fresh build 171.60 s,
+89 warnings/0 errors and official tests passed all 23/23 (18 exact original
+read; 5 existing protected wait, cancellation and disposed-lease controls),
+no skips/duplicates/timeout, cleanup complete, runner 76.5614565 s, run
+`20261225-164234-954-433-4774d9718c544210a5f384f75fd8eb4d-categories`.
+Updated existing browser source guard to audit both dispatchers and their
+shared actual physical probe/open/identity leaf, retaining the prohibition
+on raw File.Exists fallbacks. Its impacted selection is still to be run.
+No new cache, native Windows, performance speedup or live game claim.

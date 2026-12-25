@@ -372,8 +372,12 @@ public sealed class BrowserGenerationFencingSourceTests
             "private CanonicalFileReadSnapshot?");
         var asynchronousReadSource = ExtractMethod(
             fileSystemSource,
-            "OpenCanonicalReadStreamAsync",
-            "private async Task<StableReadFile?>");
+            "ReadFileSnapshotUncachedAsyncT607Original",
+            "private async Task<CanonicalFileReadSnapshot?>");
+        var physicalReadSource = ExtractMethod(
+            fileSystemSource,
+            "TryOpenCanonicalReadStreamAsync",
+            "private async Task<(StableReadFile? File, IOException? Busy)>");
         var loadJournalSource = ExtractMethod(
             fileSystemSource,
             "ReadLoadTransactionJournal",
@@ -447,10 +451,15 @@ public sealed class BrowserGenerationFencingSourceTests
         Assert.Contains("ReadFileSnapshotUncachedT607Original(relativePath",synchronousWrapper,StringComparison.Ordinal);
         Assert.DoesNotContain("File.Exists(",synchronousDispatch,StringComparison.Ordinal);
         Assert.DoesNotContain("File.Exists(",synchronousWrapper,StringComparison.Ordinal);
-        Assert.Contains("FileExistsCore(relativePath)",synchronousReadSource,StringComparison.Ordinal);
-        Assert.Contains("PhysicalFileAuthority.OpenReadFile(",synchronousReadSource,StringComparison.Ordinal);
-        Assert.Contains("FileExistsCore(relativePath)",asynchronousReadSource,StringComparison.Ordinal);
-        Assert.Contains("PhysicalFileAuthority.OpenReadFile(",asynchronousReadSource,StringComparison.Ordinal);
+        // Both original materializers now delegate to the same physical
+        // attempt. Continue auditing the actual leaf as well as both callers.
+        Assert.Contains("TryOpenCanonicalReadStreamAsync(relativePath, asynchronous: false",synchronousReadSource,StringComparison.Ordinal);
+        Assert.Contains("TryOpenCanonicalReadStreamAsync(relativePath, asynchronous: true",asynchronousReadSource,StringComparison.Ordinal);
+        Assert.Contains("FileExistsCore(relativePath)",physicalReadSource,StringComparison.Ordinal);
+        Assert.Contains("PhysicalFileAuthority.OpenReadFile(",physicalReadSource,StringComparison.Ordinal);
+        Assert.Contains("original.Observe(scope!, expectedFullPath",physicalReadSource,StringComparison.Ordinal);
+        Assert.Contains("original?.VerifyOpened(scope!, expectedFullPath, stream)",physicalReadSource,StringComparison.Ordinal);
+        Assert.DoesNotContain("File.Exists(",physicalReadSource,StringComparison.Ordinal);
         Assert.DoesNotContain(
             "File.Exists(",
             synchronousReadSource,

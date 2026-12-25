@@ -393,10 +393,21 @@ public sealed class ExactPhysicalReadContentionTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public async Task LeasedMaterializedSnapshotRefusesOriginalNameLossAfterActualConstructorFault(bool synchronous, bool replace)
+    public Task LeasedMaterializedSnapshotRefusesOriginalNameLossAfterActualConstructorFault(bool synchronous, bool replace) =>
+        MaterializedSnapshotRefusesOriginalNameLoss(synchronous, replace, legacy: false);
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public Task LegacyProtectedMaterializedSnapshotRefusesOriginalNameLossAfterActualConstructorFault(bool synchronous, bool replace) =>
+        MaterializedSnapshotRefusesOriginalNameLoss(synchronous, replace, legacy: true);
+
+    private async Task MaterializedSnapshotRefusesOriginalNameLoss(bool synchronous, bool replace, bool legacy)
     {
         if (!OperatingSystem.IsLinux()) return;
-        var root = Directory.CreateTempSubdirectory("boe-ordinary-snapshot-identity-");
+        var root = Directory.CreateTempSubdirectory("boe-materialized-snapshot-identity-");
         try
         {
             const string relative = "game_state/world/original_snapshot.bin";
@@ -433,8 +444,21 @@ public sealed class ExactPhysicalReadContentionTests
                     using var original = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
                 });
                 Assert.True(OrdinaryContentionWait.IsSharingFailure(busy));
-                pending = Task.Run(async () => synchronous
-                    ? fs.ReadFileBytesSync(lease, relative) : await fs.ReadFileBytesAsync(lease, relative));
+                pending = Task.Run(async () =>
+                {
+                    if (!legacy)
+                    {
+                        Assert.True(fs.UsesTrustedLocalWriter(lease, relative));
+                        return synchronous ? fs.ReadFileBytesSync(lease, relative) : await fs.ReadFileBytesAsync(lease, relative);
+                    }
+                    byte[]? content = null;
+                    await fs.RunLegacyStorageRecoveryAsync(lease, async () =>
+                    {
+                        Assert.False(fs.UsesTrustedLocalWriter(lease, relative));
+                        content = synchronous ? fs.ReadFileBytesSync(lease, relative) : await fs.ReadFileBytesAsync(lease, relative);
+                    });
+                    return content;
+                });
                 // Use existing passive per-source fault evidence, not a new
                 // game hook or an assumption based only on the holder's age.
                 var deadline = Stopwatch.StartNew();
