@@ -196,3 +196,34 @@ Updated existing browser source guard to audit both dispatchers and their
 shared actual physical probe/open/identity leaf, retaining the prohibition
 on raw File.Exists fallbacks. Its impacted selection is still to be run.
 No new cache, native Windows, performance speedup or live game claim.
+
+The updated structural guard and actual Linux source DATA/consumer controls
+passed 14/14, including both planned descriptors, no skips/duplicates/timeout
+and complete cleanup, runner 23.7529225 s, run
+`20261225-164848-158-444-5a7432b94a404ebea10522bc1cfe5e9f-categories`.
+
+### Before-image and original runtime reader causal RED
+
+Two actual public ordinary atomic writes on `8210e90e` reached the second
+attempt after an independent process held the real before-image. The held
+original was displaced; the current name was either absent or a same-byte
+regular replacement. Both operations returned without the required original
+identity refusal. 18 existing cases PASS/2 causal FAIL, no timeout or
+duplicates, complete cleanup, unit build172.96 s/89 warnings/0 errors,
+runner61.8807611 s, run
+`20261225-164924-563-915-bcaf7de06f6d4a64a8827a4e3263fc22-categories`.
+Do not treat absence or byte equality with a newly named object as permission
+to commit the previously occupied original operation.
+
+Two actual original legacy Load commit cases with independently held
+generation and journal files replaced by identical bytes also reproduced the
+same-name defect. Both reached the later existing Linux backend refusal
+("Runtime authority overwrite requires a reversible opened-handle replacement
+backend") instead of refusing the changed original at read admission; no
+claim of real legacy Linux publication. Other 13 cases PASS, 2 causal FAIL,
+15/15 planned and executed, no duplicates/timeout, cleanup complete,
+integration build110.25 s/124 warnings/0 errors, runner52.6135996 s, run
+`20261225-165254-237-257-be623f6b455c453a9702ab153dc10931-categories`.
+Both are test-only additions and the original shared witness integration is
+pending. Existing native Windows-only early-return controls are not native
+qualification; no whole-issue acceptance or game claim.

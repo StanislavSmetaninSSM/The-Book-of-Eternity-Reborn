@@ -14,6 +14,8 @@ public sealed class PortableLegacyGenerationTests : IDisposable
     [InlineData("fault")]
     [InlineData("held-generation")]
     [InlineData("held-journal")]
+    [InlineData("held-generation-replaced")]
+    [InlineData("held-journal-replaced")]
     public async Task CommitLoadTransaction_UsesOriginalGenerationReadBoundaryBeforeCommittingJournal(string mode)
     {
         if(mode!="fault" && !OperatingSystem.IsLinux())return;
@@ -75,9 +77,13 @@ public sealed class PortableLegacyGenerationTests : IDisposable
             return;
         }
 
-        heldPath=mode=="held-generation"?generationPath:files.ActiveLoadTransactionJournalPath;
+        var holdsGeneration = mode.StartsWith("held-generation", StringComparison.Ordinal);
+        var replace = mode.EndsWith("-replaced", StringComparison.Ordinal);
+        heldPath = holdsGeneration ? generationPath : files.ActiveLoadTransactionJournalPath;
+        var heldBytes = holdsGeneration ? generationBytes : journalBytes;
+        var originalHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(heldBytes)).ToLowerInvariant();
         var start=new ProcessStartInfo("python3"){UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};
-        foreach(var arg in new[]{"-c","import fcntl,sys; f=open(sys.argv[1],'rb'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); sys.stdin.readline()",heldPath})
+        foreach(var arg in new[]{"-c","import fcntl,sys,hashlib; f=open(sys.argv[1],'rb'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); sys.stdin.readline(); print(hashlib.sha256(f.read()).hexdigest(),flush=True)",heldPath})
             start.ArgumentList.Add(arg);
         using var holder=Process.Start(start)!;
         var errors=holder.StandardError.ReadToEndAsync();
@@ -96,11 +102,27 @@ public sealed class PortableLegacyGenerationTests : IDisposable
                 Assert.Fail($"Legacy commit returned before the actual original file was released: {failure}");
             }
             Assert.Equal(0,Volatile.Read(ref heldReadCompletions));
-            if(mode=="held-generation")Assert.Equal(journalBytes,File.ReadAllBytes(files.ActiveLoadTransactionJournalPath));
+            if(holdsGeneration)Assert.Equal(journalBytes,File.ReadAllBytes(files.ActiveLoadTransactionJournalPath));
             else Assert.Equal(generationBytes,File.ReadAllBytes(generationPath));
+            if (replace)
+            {
+                var staged = Path.Combine(_root, "identical-runtime-replacement.json");
+                await File.WriteAllBytesAsync(staged, heldBytes);
+                File.Move(staged, heldPath, overwrite: true);
+                // A separate process still holds the displaced original;
+                // the replacement has the same bytes and no sharing conflict.
+                var refusal = await Assert.ThrowsAsync<InvalidDataException>(() => commit.WaitAsync(TimeSpan.FromSeconds(8)));
+                Assert.Contains("original", refusal.Message, StringComparison.OrdinalIgnoreCase);
+                Assert.False(holder.HasExited);
+                Assert.Equal(0, Volatile.Read(ref heldReadCompletions));
+                Assert.Equal(journalBytes, File.ReadAllBytes(files.ActiveLoadTransactionJournalPath));
+                Assert.Equal(generationBytes, File.ReadAllBytes(generationPath));
+            }
             await holder.StandardInput.WriteLineAsync("release");
+            Assert.Equal(originalHash, await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
             await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
             Assert.True(holder.ExitCode==0,await errors);
+            if (replace) return;
             // This fixture intentionally exercises the unmigrated Linux
             // legacy read boundary, not Windows-only reversible publication.
             // After release the original read must finish once and reach the

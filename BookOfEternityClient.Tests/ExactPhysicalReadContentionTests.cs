@@ -508,4 +508,96 @@ public sealed class ExactPhysicalReadContentionTests
         finally { root.Delete(true); }
     }
 
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OrdinaryMutationCannotUseAbsentOrReplacedHeldBeforeImage(bool replace)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var root = Directory.CreateTempSubdirectory("boe-before-image-original-hold-");
+        try
+        {
+            const string relative = "game_state/world/original_mutation.txt";
+            var seed = new FileSystemManager(root.FullName, NullLogger<FileSystemManager>.Instance);
+            seed.EnsureDirectoryStructure();
+            await seed.WriteFileAtomicAsync(relative, "исходные данные");
+            var target = seed.ResolvePath(relative);
+            var before = await File.ReadAllBytesAsync(target);
+            var displaced = Path.Combine(root.FullName, "displaced-original.txt");
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var proceed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            int reads = 0, intents = 0, effects = 0;
+            var fs = new FileSystemManager(root.FullName, NullLogger<FileSystemManager>.Instance,
+                PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+                {
+                    BeforeCanonicalReadOpenAsync = path =>
+                    {
+                        if (path == relative && Interlocked.Increment(ref reads) == 2)
+                        {
+                            entered.TrySetResult();
+                            return proceed.Task;
+                        }
+                        return Task.CompletedTask;
+                    },
+                    LocalPublicationObserver = (phase, _) =>
+                    {
+                        if (phase == TrustedLocalPublicationPhase.IntentPublished) Interlocked.Increment(ref intents);
+                        if (phase is TrustedLocalPublicationPhase.MemberPublished or TrustedLocalPublicationPhase.Committed)
+                            Interlocked.Increment(ref effects);
+                    }
+                });
+            var start = new ProcessStartInfo("python3")
+                { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var arg in new[] { "-c",
+                "import fcntl,sys; f=open(sys.argv[1],'rb'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); sys.stdin.readline()", target })
+                start.ArgumentList.Add(arg);
+            using var holder = Process.Start(start)!;
+            Task? mutation = null;
+            try
+            {
+                Assert.Equal("held", await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+                var busy = Assert.ThrowsAny<IOException>(() =>
+                {
+                    using var other = File.Open(target, FileMode.Open, FileAccess.Read, FileShare.Read);
+                });
+                Assert.True(OrdinaryContentionWait.IsSharingFailure(busy));
+                mutation = Task.Run(() => fs.WriteFileAtomicAsync(relative, "новые данные"));
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(8));
+                Assert.False(mutation.IsCompleted);
+                Assert.Equal(0, Volatile.Read(ref intents));
+                Assert.Equal(0, Volatile.Read(ref effects));
+                File.Move(target, displaced);
+                if (replace) await File.WriteAllBytesAsync(target, before);
+                var displacedBusy = Assert.ThrowsAny<IOException>(() =>
+                {
+                    using var other = File.Open(displaced, FileMode.Open, FileAccess.Read, FileShare.Read);
+                });
+                Assert.True(OrdinaryContentionWait.IsSharingFailure(displacedBusy));
+                proceed.TrySetResult();
+                await Assert.ThrowsAsync<InvalidDataException>(() => mutation.WaitAsync(TimeSpan.FromSeconds(8)));
+                Assert.False(holder.HasExited);
+                Assert.Equal(0, Volatile.Read(ref intents));
+                Assert.Equal(0, Volatile.Read(ref effects));
+                if (replace) Assert.Equal(before, await File.ReadAllBytesAsync(target));
+                else Assert.False(File.Exists(target));
+                await holder.StandardInput.WriteLineAsync("release");
+                await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.Equal(0, holder.ExitCode);
+                Assert.Equal(before, await File.ReadAllBytesAsync(displaced));
+            }
+            finally
+            {
+                proceed.TrySetResult();
+                if (!holder.HasExited)
+                {
+                    holder.StandardInput.Close();
+                    await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                }
+                if (mutation != null) await Record.ExceptionAsync(() => mutation.WaitAsync(TimeSpan.FromSeconds(8)));
+            }
+        }
+        finally { root.Delete(true); }
+    }
+
 }
