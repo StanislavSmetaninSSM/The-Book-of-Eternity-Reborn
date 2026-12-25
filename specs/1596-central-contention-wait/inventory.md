@@ -1,0 +1,70 @@
+# Common contention inventory (T001, in progress)
+
+Inspected source: 82b69786190ff2f6756fd0d47a58a9365881f519.
+This is a boundary audit, not a runtime failure count. All listed gaps
+are source observations unless otherwise stated. No native Windows
+execution or new Linux tests are claimed here.
+
+## Rules for disposition
+
+* **Acquire**: a verified busy result from the actual atomic acquisition,
+  before any irreversible effects. Wait on the same original resource with
+  1/2/4/8/16/32/60 seconds, then 60 seconds, cancellation and fresh validation.
+* **Yield**: the original must first release any scope needed by its blocker.
+  Only a positively closed pre-effect operation may be resumed; distinguish
+  this from a new command and a post-effect observation.
+* **Resume observation**: original action already has an established effect
+  or an unresolved publication record; only the original outcome/readback
+  may continue, never the mutating body. A true unknown stays unknown.
+* **Defer**: a diagnostic-only poll may return a typed busy observation, not
+  absent bytes, successful read or a changed game state.
+* **Refuse**: permanent failures, invalid/replaced identity, an unsupported
+  namespace, malformed data and lost/unconfirmed operations do not enter an
+  unbounded wait. An equal HRESULT/string in a callback or read body does
+  not establish an acquisition conflict.
+
+## Physical boundary rows
+
+| Actual boundary | Current behavior and scope | Decision / required evidence |
+|---|---|---|
+| Core/OrdinaryContentionWait.cs, OpenFile[Async], OpenPublicationFile | Common schedule, exact .NET constructor sharing, callback/revalidation outside catch. | Reuse one policy; test actual open before effect, cancellation, nonsharing and body exception. No authority cache. |
+| Core/PhysicalFileAuthority.cs, OpenReadFile | Tagged OriginalProtectedReadSharing only at supported stream acquisition; handle/namespace validation outside. | Preserve protected scope and validate original after waiting. |
+| Core/FileSystemManager.cs, ReadFileSnapshotUncachedAsyncT607Original and synchronous snapshot | Exact tagged busy uses common wait after open scope unwinds; additional 50ms fallback by HRESULT, sync only before initial validation. | Trace native parent handle failures and callback provenance; eliminate duplicate broad classifier only with equivalent verified operation result. |
+| Core/FileSystemManager.OrdinaryReads.cs, OpenValidatedOrdinaryFile and ordinary bytes sync/async | Exact tagged busy available; legacy finite retry in outer read preparations; DATA/cache paths and writer lease retained. | Audit every caller's lease/root and releaser dependency. Test real held file, cancellation and same original source; no repeated body. |
+| Core/FileSystemManager.OrdinaryReadStreams.cs, OpenOrdinaryReadFileCoreAsync | Exact wait is opt-in; image ordinary branch excludes worker, BrowserLocalAccess, original browser; Save/Story callers opt in and hold canonical lease. Read-only image path opts in. Legacy finite path remains. | Do not make all held-lease cases wait blindly. Show blocker can release without this lease; otherwise yield at caller's enclosing original owner. No reread of completed stream. |
+| Services/SaveLoadService.cs, ReadOrdinarySaveMetadataWithRetryAsync | Additional short retry around shared stream opening; exact policy already requested. | Classify what remains eligible including former finite errors; use distinct busy from invalid ZIP/unavailable archive, never treat busy as missing/evictable. |
+| Core/FileSystemManager.cs, AcquireCanonicalWriteLeaseCoreAsync | Shared wait if explicit bound original callback; otherwise broad IOException 50ms loop before exact final CanonicalLockContention. tryPhysicalLockOnce exists. | Admission boundary decides whether hold/release is safe; preserve try-once/outer owner coordination, narrow actual constructor error. |
+| Core/FileSystemManager.cs, AcquireSessionLifecycleLeaseCoreAsync | Exact wait when opted-in; otherwise broad finite constructor loop. Main may already be acquired. | Same hierarchy requirement; no waiting in scope needed by releaser. |
+| Core/FileSystemManager.MainRunFence.cs / GmSessionRunPersistence.cs | Staged Main metadata + final record typed busy; readback after rename has separate continuation; existing exact owner progress protocol. | Do not repeat a publication after rename. Keep separate pre-plan compare vs durable readback and original PID/epoch/owner fencing. |
+| Core/FileSystemManager.{ImagePublication,LoadReplacement,LoadNamespace,TrustedLocalStorage}.cs | Only confirmed RolledBack outcomes delegate to CanRetryConfirmedRollback; broad legacy finite errors still possible after proved rollback; exact constructor sharing can wait. | Retain rolled-back proof and inspect each failure source. Permanent error is not temporary merely because rollback completed. No committed/unknown replay. |
+| Core/FileSystemManager.cs, DeleteFileIfCurrentAuthorityAsync / DeleteFileCore | Broad IOException or UnauthorizedAccessException loop surrounds full operation (before/after hooks, namespace probes, handle open/identity/hash, actual delete). Identity-bound recovery callers supply canonical lease and exact identity+hash. Legacy CompareExchange and standalone Delete record intent outside loop. | Split actual acquisition and effect boundary. Do not simply increase 50ms loop. Test actual pre-effect open busy (Windows), permanent denial one attempt, callback with identical numeric error not busy, replacement identity refusal after release, no mutation-body reentry after failure/unknown. Unchanged successful native delete proof. |
+| Core/PhysicalFileAuthority.cs, OpenForRename / TryDeleteFile / MarkOpenedObjectForDeletion | Native Win32 CreateFile error wrapped by CreateIoException into plain IOException with inner Win32Exception; generic HResult does not expose ERROR_SHARING_VIOLATION 32 / ERROR_LOCK_VIOLATION 33. OpenForRename is Windows-only. TryDeleteFile Windows combines acquisition and SetFileInformationByHandle; on Linux File.Delete unlinks an open inode and does not imply sharing refusal. | Tag native errors at the acquisition boundary using actual captured Win32 code, not generic exception/HResult on whole body. Distinguish deletion disposition from acquisition. No Linux claim that native Windows delete was tested. |
+| Core/FileSystemManager.BrowserLocalStorage.cs, ReadBrowserStorageEvidence / ReadLocalDarenProfileAsync | Raw ReadAllBytes[Async] under existing canonical lease, namespace and operation validated before/after. Actual users are console rollback, browser manifest/marker/recovery, Daren profile publication and refresh. | Required evidence must not be fabricated absent; classify exact acquisition under owner dependency. Test held evidence/profile while owner and namespace remain current and replacement/postread error controls. |
+| Core/FileSystemManager.GenerationSnapshot.cs, ObserveLocalGenerationSnapshot | Exact tag only for cold Load/Init seed without a scope; other callers read below generation fence and cannot recursively invoke that fence. | Central wait must stay below fence or yield caller; no recursive verification. Distinct genuine unheld/held scope tests. |
+| Core/FileSystemManager.OrdinaryReads.cs, ReadDirectCurrentValidationTextSync | Three raw fallback text reads deliberately exclude ambiguous inherited/worker/browser admission, while independent current exact owner uses common wait. | These are real validation callers (items/crossrefs). Not safe to put an unlimited wait into exclusion branch; need exact scope or positively closed deferral. |
+| Core/FileSystemManager.BrowserOriginalAdmission.cs | Initial pending/manifest tagged constructors only; raw opens for original bytes, receipt history, rollback hash and snapshot hash. Entry point occurs under different admission cuts. | Inventory caller dependency before extending. Pre-admission wait is not permission to retry after recovery, after publication or under an owner required to release. |
+| Core/TrustedLocalFilePublication*, WorkerRunLedgerPersistence, GmSessionRunPersistence, ReversibleFilePublication | Raw stages, durable journals, flush, rename, cleanup, readback; many are post-effect. | Classify by exact cut, not syntax. Reopen original readback with immutable plan when proved safe; never replay arbitrary outer publication. |
+| BookOfEternityGMBridge/Program.cs, LoadBridgeStartupConfigAsync | Common schedule for exact startup constructor busy; tentative LoadBridgeConfig has broad fallback to default, no authority. | Check actual startup paths; a busy config must not choose different backend, while native launch/transport uncertainty never triggers dispatch retry. |
+| tools/gm-relay/relay_contract.py | Python mirror schedule; execution_gate uses native flock/locking on stable, never-unlinked inode; cancellation before publication; read_bounded raw open/read; atomic_write_once writes private stage, fsync, links, unlinks stage. | Preserve exact gate and identity. Python regular open on Linux does not honor .NET advisory locks by itself; must use intended cooperative protocol for shared data. Do not retry entire atomic_write_once after link or cleanup failure. |
+
+## Logical owner and command rows
+
+| Boundary | Evidence and state | Decision |
+|---|---|---|
+| FileSystemManager.BrowserOriginalAdmission, BrowserOriginalPhaseRefusal | Issuer, generation, actionId, phase, cut fixed; only initial admission/before recovery are tagged pre-effect; Other is excluded. | Deferral only after validating actual original tuple and closing original without uncertainty. No fabricated bytes or durable state. |
+| GmMainParticipatingControl.Daemon / gm_main_operation.ps1 Invoke-GmParticipatingConsumer | Existing transport freezes close/outcome; nested use cannot reconnect. Failure path preserves closure receipt and publicationUnknown. | Common command driver must preserve original identity, close, effect and no-replay; never blindly rerun a scriptblock after an exception. |
+| game_master_daemon.ps1 optional diagnostics / pending selection | Real #1516 failure: terminalProcessing from an active browser original, after terminal signal. Optional diagnostic killed daemon; narrow prior fix handled first handoff, but repeated same pending read was refused on later loop. | Reproduce on real source; yield optional calls as typed unchanged/temporarily busy and required coordination at original admission, do not assume read success or mark accepted. Prevent same original dispatch twice. |
+
+## Remaining enumeration
+
+The direct source search identified 40+ C# files with raw File/Stream,
+including isolated E2E fixture/observation, Load private staging,
+image destination, package identity, /proc and systemd/bridge handle
+reads. They must be classified by ownership and phase, not blindly
+wrapped. Continue through PowerShell native file calls, Python queue
+consumers and helper command interfaces. No claim that T001 is complete.
+
+For performance, retain invocation-only backoff state, no extra full
+history read/hash per poll, no cache of authority, no diagnostic polling
+that restarts work. Record attempts, elapsed wait and actual effect count
+from real stress, not merely total suite duration.
