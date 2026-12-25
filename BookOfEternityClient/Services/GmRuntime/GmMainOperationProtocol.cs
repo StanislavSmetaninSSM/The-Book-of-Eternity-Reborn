@@ -46,6 +46,23 @@ internal sealed class MainOperationReader(Stream stream)
         var text=new UTF8Encoding(false,true).GetString(bytes.ToArray());
         return JsonSerializer.Deserialize<T>(text,Json)??throw new InvalidDataException("Empty operation frame.");
     }
+    // A bounded raw payload immediately follows the preceding JSON envelope.
+    // Keep already buffered bytes; a new reader would silently lose them.
+    internal async Task<byte[]> ReadPayloadAsync(int count,int maximum,CancellationToken token)
+    {
+        if(count<=0||count>maximum)throw new InvalidDataException("Raw operation payload exceeds bound.");
+        var result=new byte[count];
+        var copied=Math.Min(count,_length-_position);
+        if(copied!=0){_buffer.AsSpan(_position,copied).CopyTo(result);_position+=copied;}
+        while(copied<count)
+        {
+            var read=await stream.ReadAsync(result.AsMemory(copied),token);
+            if(read==0)throw new IOException("Incomplete raw operation payload.");
+            copied+=read;
+        }
+        token.ThrowIfCancellationRequested();return result;
+    }
+
     // Fixed informational frame, emitted only from a positively observed
     // pre-send busy callback. It is not Ready and carries no authority or ID.
     internal static Func<Task> CreatePreAdmissionWaitPulse(Stream output)

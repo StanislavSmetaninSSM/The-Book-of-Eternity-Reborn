@@ -38,6 +38,9 @@ public sealed class GmRelayReusableTests
         Assert.True(process.ExitCode==0,log);
     }
 
+    [Fact]
+    public Task ProductionBridge_DetachedReviewerVerdictAndPeerCancel()=>ProductionMainLinuxFixture.RunAsync("production-main-relay-reviewer");
+
     [Theory]
     [InlineData("production-main-relay-reusable")]
     [InlineData("production-main-relay-consumer-error")]

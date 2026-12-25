@@ -360,6 +360,10 @@ internal sealed partial class BridgeHost : IDisposable
                         finally {shortCapacity.Release();}
                         return;
                     }
+                    if(string.Equals(request.Command,"reviewerExchange",StringComparison.OrdinalIgnoreCase)) {
+                        if(reader.LastFrameBytes>65536)throw new InvalidDataException("Reviewer begin exceeds bound.");
+                        await ServeReviewerExchangeAsync(server,reader,request,peerToken);return;
+                    }
                     if(string.Equals(request.Command,"beginMainOperation",StringComparison.OrdinalIgnoreCase)) {
                         if(reader.LastFrameBytes>65536)throw new InvalidDataException("Operation begin exceeds bound.");
                         await ServeMainOperationAsync(server,reader,request,peerToken);return;
@@ -2002,6 +2006,7 @@ internal sealed class BridgeRequest
     public string? RootKey {get;set;}
     public MainOperationClose? MainOperationClose {get;set;}
     public GmSessionRunIdentity? ExpectedMainIdentity {get;set;}
+    public ReviewerBridgeBegin? ReviewerExchange {get;set;}
     public string? ExpectedGeneration {get;set;}
     public string? ExpectedTerminalRunId {get;set;}
     public string? LoadSourceKey {get;set;}

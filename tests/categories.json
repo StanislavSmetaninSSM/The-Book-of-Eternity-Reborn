@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-reviewer-native-exchange",
+      "responsibility": "#1516 relocated production C# NativeLineage/FIFO bridge, maintained separate reviewer worker, exact detached raw verdict and actual peer cancellation/late refusal; original scoped stop.",
+      "excludes": "Real independent semantic model, game acceptance, settings, production cursor and Windows.",
+      "changeHints": ["BookOfEternityGMBridge/BridgeHost.Reviewer.cs", "BookOfEternityClient/Services/MortalAuditBridgeChannel.cs", "BookOfEternityClient.TestSupport/OwnedTerminalScenarioDriver.Reviewer.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmRelayReusableTests.ProductionBridge_DetachedReviewerVerdictAndPeerCancel"]}]
+    },
+    {
       "id": "gm-reviewer-link-exchange",
       "responsibility": "#1516 original reviewer link header-last detached exchange, exact raw reply, no replay and unresolved cancellation fence.",
       "excludes": "Native C# peer exchange, engine acceptance, live independent model, cursor or Windows.",

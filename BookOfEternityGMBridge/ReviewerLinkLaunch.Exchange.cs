@@ -9,8 +9,8 @@ namespace BookOfEternityGMBridge;
 internal sealed partial class ReviewerLinkLaunch
 {
     // Transitional detached inline transport budgets, not save-file limits.
-    internal const int RequestBudget=256*1024*1024;
-    internal const int VerdictBudget=4*1024*1024;
+    internal const int RequestBudget=ReviewerBridgeWire.RequestBudget;
+    internal const int VerdictBudget=ReviewerBridgeWire.VerdictBudget;
     private const int ReceiptBudget=4096;
     private static readonly UTF8Encoding StrictUtf8=new(false,true);
     private readonly SemaphoreSlim _exchangeGate=new(1,1);

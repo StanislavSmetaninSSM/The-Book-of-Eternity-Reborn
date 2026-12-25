@@ -821,3 +821,16 @@ authority, or generic worker dispatch. No added cache: packet and instructions
 are frozen once per exchange, pending polls inspect only tiny markers, raw
 verdict and owner are checked at settlement. Native peer cancellation/EOF and
 engine acceptance remain separate checks.
+
+Exact a6b85626: RED six missing ExchangeAsync compile errors; GREEN unit
+build 162.63 s (0 errors, 99 warnings) and 5/5 two selected categories
+(2 launch, 3 exchange; 22.533 s runner, no skip/duplicates, owned cleanup).
+This is a typed file-link protocol slice, not an actual bridge client exchange.
+Next native fixture extends the existing relocated production Main/relay
+setup: actual FIFO peer, actual detached worker inspection/answer, one
+byte-exact raw verdict, an additional peer cancellation followed by refused
+late worker answer; no ordinary GM request or output, original terminal stop.
+Small start/grant and receipt frames bound the original owner and exchange.
+Raw packet/verdict payloads follow with exact length using the same reader
+and buffer; no double JSON string escaping or arbitrary inline frame limits
+on save files. No provider, no game acceptance claims.
