@@ -592,3 +592,20 @@ cancellation controls require verified sharing progress before cancel,
 zero opened callback or corrupt-save warning, continued holder,
 new canonical lease before release and exact normal listing after
 release. No Windows or full live qualification from this result.
+
+Exact candidate `37b0b025` GREEN: fresh unit build154.61 s/89
+warnings/0 errors, integration build219.58 s/168 warnings/0 errors.
+Official browser-save-list-cancellation (one real loopback HTTP)
+and physical-original-read-contention (eight) passed 9/9, no skip
+or duplicate, timeout false and complete cleanup, runner 54.5355424 s,
+run `20261225-150959-633-736-4e3a9660fcae47aba852e9c94fb620eb-categories`.
+The successor HTTP health request completed before the independent
+holder released; the original menu cancellation did not retain state
+admission. Both ordinary/legacy actual archive listing cancellation
+controls observed real sharing progress, cancelled with one retained
+original and zero opened callbacks/logged corruption, reclaimed the
+canonical lease while still held, and subsequently listed the intact
+archive normally. Existing no-replay and held-release controls remain
+GREEN. This is not native Windows, a committed Load cancellation change,
+a complete menu or live-game qualification, nor evidence for every
+shared wait consumer. Direct affected browser Load/Save controls follow.
