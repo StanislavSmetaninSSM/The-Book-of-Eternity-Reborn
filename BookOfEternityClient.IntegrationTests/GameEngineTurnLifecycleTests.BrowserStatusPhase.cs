@@ -542,6 +542,32 @@ public sealed partial class GameEngineTurnLifecycleTests
             }
         }
 
+        // Exact diagnostic read observed during live terminalProcessing. Absent DATA
+        // is not an absence result, and only the already dispatched scope may yield it.
+        const string rollbackReport = "game_state/control/validation_auto_rollback_report.json";
+        foreach (var scoped in new[] { false, true })
+        {
+            var (diagnosticReply, _) = await SnapshotAsync(rollbackReport, new
+            {
+                action = "snapshot", paths = new[] { rollbackReport },
+                generation = staged.Binding.Generation,
+                terminalWait = scoped ? new { actionId = staged.Binding.ActionId, generation = staged.Binding.Generation } : null
+            });
+            batchSequences.Add(sequence);
+            Assert.False(diagnosticReply["ok"]!.GetValue<bool>());
+            Assert.True(diagnosticReply["daemonReadRefused"]!.GetValue<bool>());
+            Assert.Null(diagnosticReply["publicationDisposition"]);
+            Assert.Null(diagnosticReply["bytes"]);
+            Assert.Null(diagnosticReply["length"]);
+            if (!scoped) Assert.Null(diagnosticReply["terminalProcessingHandoff"]);
+            else
+            {
+                var handoff = diagnosticReply["terminalProcessingHandoff"]!;
+                Assert.Equal("post-dispatch-snapshot", handoff["scope"]!.GetValue<string>());
+                Assert.Equal(staged.Binding.ActionId, handoff["actionId"]!.GetValue<string>());
+                Assert.Equal(staged.Binding.Generation, handoff["generation"]!.GetValue<string>());
+            }
+        }
         var write = await WriteBrowserHeartbeatFrameAsync(daemon, ++sequence, PriorBrowserDaemonStatus, token);
         var writeSequence = sequence;
         Assert.False(write["ok"]!.GetValue<bool>());

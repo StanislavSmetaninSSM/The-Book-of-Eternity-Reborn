@@ -1235,3 +1235,53 @@ Official GREEN 2/2, 23 s tests, 37.551 s runner, build 204.23 s (0 errors,
 complete. No production or save migration change. Other neighboring
 categories were not reached by the earlier stop-on-failure runner and
 remain separate from this bounded result.
+
+### Browser accepted-story checkpoint and daemon read handoff (WIP)
+
+After the preparing-state correction, the remaining focused regression run
+passed 63/63 (33 integration, 30 unit; runner 270.989 s). Together with
+5 new preparing tests and 2 corrected lifecycle tests this is 70 distinct
+component/control passes. No hosted CI was run.
+
+Actual Firefox on/off proof is still incomplete. A fresh real browser
+session reached the actual GM/FIFO relay, separate independent reviewer
+(16 detached documents, PASS, exact packet digest, reply received), but
+the fixture's 300 s observation expired before client acceptance. A second
+fresh original, with 600 s per-turn observation and unchanged native
+guardian 750 s maximum, independently repeated the roles and accepted
+one turn42 story record and autosave. The browser ON setting was durable.
+The console did not return fresh player control. The daemon had already
+exited with a reproduced typed read refusal: after the correlated Ready,
+the optional repair marker observation was deferred, then the trajectory
+producer attempted validation_auto_rollback_report.json while the client
+owned terminalProcessing. No second action/turn is qualified; these
+failed-probe shutdowns are not normal settlement.
+
+New daemon regression: actual PowerShell Process-Turn and the actual
+trajectory writer, controlled exact helper refusal at the prepublication
+rollback-report read, matched case RED with fatal original-read refusal
+and one subsequent status attempt. Candidate passes the same retained
+dispatch-bound identity only to successful terminal trajectory's
+prepublication diagnostic reads, clears it before directory creation and
+ledger append, and retains the existing exact original/positive-close
+handoff proof. Generic, wrong-generation, uncertain/failed-close and
+post-publication refusal remain failures; no mutation/replay is granted.
+Four direct trajectory cases and complete actual PS aggregate pass.
+
+Three stale old fixture assumptions reproduced on the previously published
+parent: deferred optional marker should open once (never three), absence
+grace is an elapsed interval (not an exact timer-dependent poll count),
+and actual admitted absent request is one read returning null (not a path
+hint with zero reads). Corrected only those controls, preserving lost-read
+and original status-failure checks. Official two daemon categories 25/25,
+38.304 s, zero skips/duplicates and complete owned cleanup.
+
+A separate actual framed helper test extends existing terminalProcessing
+case with the live rollback-report path: unscoped and bound reads refuse
+without DATA or publication; only exact bound read carries typed handoff.
+Its terminalHandoffCharacterized flag was true (including those checks).
+However, the full older gm-daemon-browser-heartbeat-phase category returned
+0/3 due to other existing status/observer assertions (including
+RepublishedAfterStage false). Parent comparison is still required before
+attributing those failures. This WIP is not feature acceptance, native
+Windows qualification, successful normal browser closure or cursor paging.

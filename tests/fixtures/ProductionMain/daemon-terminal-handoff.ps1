@@ -1,4 +1,4 @@
-param([string]$RepoRoot,[ValidateSet('matched','wrong-action','wrong-generation','changed-owner','unconfirmed','ready-matched','ready-wrong-action','cohort-matched','cohort-wrong-generation','cohort-before-dispatch','cohort-source','cohort-post-signal','cohort-ready-error','cohort-close-failed')][string]$Scenario,[Management.Automation.Language.ScriptBlockAst]$DaemonAst)
+param([string]$RepoRoot,[ValidateSet('matched','wrong-action','wrong-generation','changed-owner','unconfirmed','ready-matched','ready-wrong-action','cohort-matched','cohort-wrong-generation','cohort-before-dispatch','cohort-source','cohort-post-signal','cohort-ready-error','cohort-close-failed','trajectory-matched','trajectory-wrong-generation','trajectory-close-failed','trajectory-after-write')][string]$Scenario,[Management.Automation.Language.ScriptBlockAst]$DaemonAst)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $RepoRoot 'BookOfEternityClient/Launcher/gm_main_operation.ps1')
 $ast=$DaemonAst
@@ -22,6 +22,8 @@ $script:attempts=0
 $script:terminalPolls=0
 $script:ReadyRace=$Scenario.StartsWith('ready-')
 $script:CohortRace=$Scenario.StartsWith('cohort-')
+$script:TrajectoryRace=$Scenario.StartsWith('trajectory-')
+$script:trajectoryWrites=0
 $script:cohortObservations=0
 $TurnTimeout=300
 $script:Identity=[pscustomobject]@{
@@ -73,16 +75,21 @@ function Throw-EligibleHandoff([string]$MemberPath) {
     $failure=New-GmDaemonReadFailure 'Original admitted daemon read refused.' $null
     $failure.Data['GmTerminalProcessingHandoff']=[pscustomobject]@{
         actionId=$(if($Scenario -in @('wrong-action','ready-wrong-action')){$wrong}else{$action})
-        generation=$(if($Scenario -cin @('wrong-generation','cohort-wrong-generation')){$wrong}else{$generation})
+        generation=$(if($Scenario -cin @('wrong-generation','cohort-wrong-generation','trajectory-wrong-generation')){$wrong}else{$generation})
         memberPath=$MemberPath
     }
-    if($script:CohortRace){
+    if($script:CohortRace -or $script:TrajectoryRace){
         $failure.Data['GmTerminalProcessingHandoff'].PSObject.Properties.Remove('memberPath')
         $failure.Data['GmTerminalProcessingHandoff'] | Add-Member -NotePropertyName scope -NotePropertyValue 'post-dispatch-snapshot'
     }
     throw $failure
 }
 function Get-CorrelatedTerminalSignal {
+    if($script:TrajectoryRace){
+        $script:terminalPolls++
+        if($script:terminalPolls -eq 1){return $null}
+        return [pscustomobject]@{Kind='success';Signal=[pscustomobject]@{status='success';requestId=$action;sessionId='world';turnNumber=2}}
+    }
     if($script:ReadyRace -or $script:CohortRace){
         $script:terminalPolls++
         if($script:terminalPolls -eq 1){return $null}
@@ -102,11 +109,43 @@ function Test-GmPromptSourceCurrent {
         if (!$gmTerminalWaitIdentity) {throw 'Missing dispatch-bound scope.'}
         Throw-EligibleHandoff 'input/turn_request.json'
     }
-    if($script:ReadyRace -or $script:CohortRace){return $true}
+    if($script:ReadyRace -or $script:CohortRace -or $script:TrajectoryRace){return $true}
     Throw-EligibleHandoff 'input/turn_request.json'
 }
 function Write-DaemonStatus { $script:statusWrites++ }
 function Write-GmTrajectoryRecord { throw 'No accepted trajectory may be manufactured.' }
+if($script:TrajectoryRace){
+    # Use the actual trajectory producer. The only injected behavior is the
+    # boundary's read refusal after an actual sent request and correlated Ready.
+    $node=$ast.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Write-GmTrajectoryRecord'},$true)
+    . ([scriptblock]::Create($node.Extent.Text))
+}
+$OutputDir="$GameSessionPath/output"
+$script:GmTrajectoryLedgerPath="$GameSessionPath/game_state/control/gm_trajectory_ledger.jsonl"
+function Wait-CorrelatedValidationRepairRequest { param($TurnRequest,$GraceMilliseconds,$Deferred) $Deferred.Value=$true; return $null }
+function Get-GmTrajectoryRollbackEvents {
+    if($Scenario -ceq 'trajectory-after-write'){return @()}
+    if(!$gmTerminalWaitIdentity -or $gmTerminalWaitIdentity.actionId -cne $action -or $gmTerminalWaitIdentity.generation -cne $generation){
+        $script:attempts++
+        throw (New-GmDaemonReadFailure 'Original admitted daemon read refused.' $null)
+    }
+    Throw-EligibleHandoff 'game_state/control/validation_auto_rollback_report.json'
+}
+function Get-GmTrajectoryWorkerEvents { @() }
+function Get-GmTrajectoryRealmResolution { @{realm='Mortal World'} }
+function ConvertTo-GmTrajectoryActionSummary { 'wait' }
+function Get-GmTrajectoryOutputFiles { @() }
+function Ensure-GmCanonicalDirectory { throw 'Unexpected ledger creation.' }
+function Write-GmCanonicalText {
+    if($gmTerminalWaitIdentity){throw 'Read handoff identity escaped into a mutation.'}
+    $script:trajectoryWrites++
+}
+function Update-GmLiveTestNoteRecordLinks {
+    if($gmTerminalWaitIdentity){throw 'Prepublication read handoff identity survived ledger write.'}
+    $script:attempts++
+    throw (New-GmDaemonReadFailure 'After-publication diagnostic read refused.' $null)
+}
+
 function Add-ObservedTerminalRequestKey { throw 'No request may be marked accepted or replayed.' }
 function Invoke-GmParticipatingConsumer {
     param($SessionPath,$Body,[switch]$IdleHeartbeat)
@@ -125,7 +164,7 @@ function Invoke-GmParticipatingConsumer {
         $_.Exception.Data['OriginalOperationCloseObserved']=($Scenario -cne 'unconfirmed')
         $_.Exception.Data['OriginalOperationTransportLost']=$false
         $_.Exception.Data['EstablishedOperationOutcome']=1
-        if($Scenario -ceq 'cohort-close-failed'){$_.Exception.Data['MainOperationCloseFailure']=[IO.IOException]::new('Original continuation refused.')}
+        if($Scenario -cin @('cohort-close-failed','trajectory-close-failed')){$_.Exception.Data['MainOperationCloseFailure']=[IO.IOException]::new('Original continuation refused.')}
         throw
     } finally { $global:BoeMainOperationContext=$null }
 }
@@ -133,8 +172,15 @@ $failure=$null
 try { Process-Turn -RequestPath "$GameSessionPath/input/turn_request.json" }
 catch { $failure=$_ }
 if($script:attempts -ne 1 -or $script:IsProcessing){throw "Controlled handoff was not reached exactly once: $failure"}
-if($Scenario -in @('matched','ready-matched','cohort-matched','cohort-source','cohort-post-signal','cohort-ready-error')) {
+if($Scenario -in @('matched','ready-matched','cohort-matched','cohort-source','cohort-post-signal','cohort-ready-error','trajectory-matched')) {
     if($failure -or $script:statusWrites -ne 0){throw "Same-action positively closed handoff did not yield: $failure; status writes $script:statusWrites"}
 } elseif(!$failure -or !(Test-GmDaemonReadFailure $failure)) {
     throw "Wrong or unconfirmed ownership was consumed as a known handoff: $Scenario"
+}
+
+if($Scenario -ceq 'trajectory-after-write' -and ($script:trajectoryWrites -ne 1 -or $failure.Exception.Message -cne 'After-publication diagnostic read refused.')){
+    throw 'An actual ledger append must retire the optional prepublication read handoff identity.'
+}
+if($script:TrajectoryRace -and $Scenario -cne 'trajectory-after-write' -and $script:trajectoryWrites -ne 0){
+    throw 'A prepublication refusal must not write a trajectory.'
 }

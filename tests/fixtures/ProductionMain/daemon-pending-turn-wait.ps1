@@ -14,8 +14,10 @@ if($Scenario -cin @('source-drift','source-absent')){
     $expected='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|42'
     function Test-GmDaemonPath {param($Path) return $Scenario -ceq 'source-drift'}
     function Read-GmPromptPending {
-        param($Path)
+        param($Path,[switch]$AllowMissing)
+        if (!$AllowMissing) { throw 'Pending absence must be sampled through the admitted read.' }
         $script:reads++
+        if ($Scenario -ceq 'source-absent') { return $null }
         return [pscustomobject]@{Hash='unused';Request=[pscustomobject]@{sessionId='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';requestId='cccccccccccccccccccccccccccccccc';turnNumber=42}}
     }
     function New-GmPromptOperation {
@@ -28,7 +30,7 @@ if($Scenario -cin @('source-drift','source-absent')){
     function Write-Log {param($Message,$Level,$Color)}
     Process-TurnCore -RequestPath $request -ExpectedIdleTurnKey $expected
     if($script:IsProcessing -or $script:ErrorCount -ne 0 -or $script:TurnCount -ne 0 -or $script:frozen -ne 0 -or
-       $script:reads -ne $(if($Scenario -ceq 'source-drift'){1}else{0})){
+       $script:reads -ne 1){
         throw "Original pending identity/absence refusal failed: reads=$script:reads, frozen=$script:frozen, errors=$script:ErrorCount"
     }
     exit 0

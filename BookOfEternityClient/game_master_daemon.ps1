@@ -4851,10 +4851,15 @@ function Write-GmTrajectoryRecord {
         [object]$TerminalSignal = $null,
         [datetime]$StartedAtUtc = [datetime]::MinValue,
         [nullable[double]]$DurationSeconds = $null,
-        [string]$MissingHarnessTool = $null
+        [string]$MissingHarnessTool = $null,
+        $PrePublicationTerminalWait = $null
     )
 
     try {
+        # Optional diagnostics may race the browser's exact terminal consumer.
+        # Annotate a before-effect read refusal with the already dispatched identity,
+        # never a mutation or a read following trajectory publication.
+        $gmTerminalWaitIdentity = $PrePublicationTerminalWait
         $dispatchStatus = if ($Dispatch -and $Dispatch.Status) { [string]$Dispatch.Status } else { "not_dispatched" }
         $dispatchAttempts = if ($Dispatch -and $null -ne $Dispatch.Attempts) { [int]$Dispatch.Attempts } else { 0 }
         $dispatchBusyRetries = if ($Dispatch -and $null -ne $Dispatch.BusyRetries) { [int]$Dispatch.BusyRetries } else { 0 }
@@ -4941,7 +4946,9 @@ function Write-GmTrajectoryRecord {
         }
 
         $ledgerDir = Split-Path $script:GmTrajectoryLedgerPath -Parent
-        if (!(Test-GmDaemonPath $ledgerDir)) {
+        $ledgerExists = Test-GmDaemonPath $ledgerDir
+        $gmTerminalWaitIdentity = $null
+        if (!$ledgerExists) {
             Ensure-GmCanonicalDirectory -SessionPath $GameSessionPath -Path $ledgerDir
         }
 
@@ -6261,6 +6268,7 @@ function Process-TurnCore {
     $gmTerminalWaitIdentity = $null
     $sentWaitIdentity = $null
     $checkingPostTerminalSource = $false
+    $checkingPostTerminalTrajectory = $false
     $pollingTerminalAfterDispatch = $false
     $clientOwnsTerminalHandoff = $false
 
@@ -6593,6 +6601,10 @@ function Process-TurnCore {
             $repairGraceMs = if ($dispatchDiagnostics.Status -eq "preexisting-terminal") { 0 } else { $script:CorrelatedRepairGraceMilliseconds }
             $repairObservationDeferred = $false
             $correlatedRepair = Wait-CorrelatedValidationRepairRequest -TurnRequest $turnRequest -GraceMilliseconds $repairGraceMs -Deferred ([ref]$repairObservationDeferred)
+            # The terminal signal is correlated, but the client may already own
+            # terminalProcessing. Carry the original dispatched identity only into
+            # the trajectory producer's optional before-publication observations.
+            $checkingPostTerminalTrajectory = $null -ne $sentWaitIdentity
             if ($null -ne $correlatedRepair) {
                 Write-Log "  Done, but correlated validation repair is pending ($([math]::Round($duration, 1))s)" -Level "TURN" -Color Yellow
                 Write-GmTrajectoryRecord `
@@ -6609,7 +6621,8 @@ function Process-TurnCore {
                     -RepairStatus "requested" `
                     -TerminalSignal $terminalSignal `
                     -StartedAtUtc $turnStart.ToUniversalTime() `
-                    -DurationSeconds $duration
+                    -DurationSeconds $duration `
+                    -PrePublicationTerminalWait $sentWaitIdentity
             }
             elseif ($repairObservationDeferred) {
                 Write-Log "  Terminal success observed; client repair status still unknown." -Level "TURN" -Color Yellow
@@ -6621,7 +6634,8 @@ function Process-TurnCore {
                     -ValidationStatus "not_run" `
                     -TerminalSignal $terminalSignal `
                     -StartedAtUtc $turnStart.ToUniversalTime() `
-                    -DurationSeconds $duration
+                    -DurationSeconds $duration `
+                    -PrePublicationTerminalWait $sentWaitIdentity
             }
             else {
                 Write-Log "  Done ($([math]::Round($duration, 1))s)" -Level "TURN" -Color Green
@@ -6633,8 +6647,10 @@ function Process-TurnCore {
                     -ValidationStatus "accepted" `
                     -TerminalSignal $terminalSignal `
                     -StartedAtUtc $turnStart.ToUniversalTime() `
-                    -DurationSeconds $duration
+                    -DurationSeconds $duration `
+                    -PrePublicationTerminalWait $sentWaitIdentity
             }
+            $checkingPostTerminalTrajectory = $false
         }
         elseif ($null -ne $terminalSignal -and $terminalSignal.Kind -eq "error") {
             $duration = ((Get-Date) - $turnStart).TotalSeconds
@@ -6669,8 +6685,9 @@ function Process-TurnCore {
     catch {
         if (Test-GmDaemonReadFailure $_) {
             $primaryDaemonReadFailure = $_
-            if ($gmTerminalWaitIdentity -or $checkingPostTerminalSource -or $pollingTerminalAfterDispatch) {
-                $clientOwnsTerminalHandoff = Test-GmTerminalProcessingHandoff $_ $pendingSnapshot $terminalSignal $pollingTerminalAfterDispatch $gmTerminalWaitIdentity
+            if ($gmTerminalWaitIdentity -or $checkingPostTerminalSource -or $pollingTerminalAfterDispatch -or $checkingPostTerminalTrajectory) {
+                $handoffIdentity = if ($checkingPostTerminalTrajectory) { $sentWaitIdentity } else { $gmTerminalWaitIdentity }
+                $clientOwnsTerminalHandoff = Test-GmTerminalProcessingHandoff $_ $pendingSnapshot $terminalSignal $pollingTerminalAfterDispatch $handoffIdentity
             }
         }
         Assert-GmNotDaemonReadFailure $_

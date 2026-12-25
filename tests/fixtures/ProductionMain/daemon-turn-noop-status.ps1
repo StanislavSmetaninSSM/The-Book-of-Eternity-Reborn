@@ -8,7 +8,8 @@ $n=$DaemonAst.Find({param($x) $x -is [Management.Automation.Language.FunctionDef
 . ([scriptblock]::Create($n.Extent.Text))
 function Start-Sleep {param($Milliseconds)}
 function Test-GmDaemonPath { param($Path) $Mode -cne 'absent' }
-function Read-GmPromptPending { param($Path) @{Request=@{turnNumber=2;requestId='fixture';playerAction='wait'};Hash='exact'} }
+# The actual daemon now selects from the admitted pending read, not a namespace hint.
+function Read-GmPromptPending { param($Path,[switch]$AllowMissing) if($Mode -ceq 'absent'){return $null}; @{Request=@{turnNumber=2;requestId='fixture';playerAction='wait'};Hash='exact'} }
 function New-GmPromptOperation {
     param($PendingPath,$ExpectedSourceHash,[switch]$LookupFrozen)
     if(!$LookupFrozen -or !$PendingPath -or $ExpectedSourceHash -cne 'exact'){throw 'Unexpected frozen operation lookup.'}

@@ -9,9 +9,15 @@ $script:LinuxDaemonGuard=$true
 $global:BoeMainOperationContext=@{active=$true}
 $script:CorrelatedRepairPollMilliseconds=1
 $script:probes=0
+$script:probeClock=[Diagnostics.Stopwatch]::StartNew()
+$script:firstProbeAt=$null
+$script:lastProbeAt=$null
+$graceMs=20
 $RepairRequestFile='/fixture/game_state/control/validation_repair_request.json'
 function Get-GmDaemonRepairMarkerProbe {
     $script:probes++
+    $script:lastProbeAt=$script:probeClock.ElapsedMilliseconds
+    if($null -eq $script:firstProbeAt){$script:firstProbeAt=$script:lastProbeAt}
     if($Mode -ceq 'lost'){throw 'Original response unconfirmed.'}
     if($Mode -ceq 'deferred'){return [pscustomobject]@{matches=$false;deferred=$true}}
     return [pscustomobject]@{matches=$true;files=@()}
@@ -23,12 +29,16 @@ function Test-GmRequestCorrelation {param($ExpectedRequest,$CandidateRequest) $E
 function Assert-GmNotDaemonReadFailure {param($ErrorRecord) throw $ErrorRecord}
 $d=$false
 try {
-    $record=Wait-CorrelatedValidationRepairRequest -TurnRequest @{requestId='expected'} -GraceMilliseconds 2 -Deferred ([ref]$d)
+    $record=Wait-CorrelatedValidationRepairRequest -TurnRequest @{requestId='expected'} -GraceMilliseconds $graceMs -Deferred ([ref]$d)
 } catch {
     if ($Mode -ceq 'lost' -and $_.Exception.Message -ceq 'Original response unconfirmed.' -and $script:probes -eq 1) { return }
     throw
 }
 if ($Mode -ceq 'lost') { throw 'An unconfirmed original read was suppressed or retried.' }
-if($Mode -ceq 'deferred' -and (!$d -or $null -ne $record -or $script:probes -ne 3)){throw 'An unobserved repair was treated as absence or retried.'}
+if($Mode -ceq 'deferred' -and (!$d -or $null -ne $record -or $script:probes -ne 1)){throw 'An unobserved repair was treated as absence or retried.'}
 if($Mode -ceq 'present' -and ($d -or $record.requestId -cne 'expected' -or $script:probes -ne 1)){throw 'A current correlated repair was lost.'}
-if($Mode -ceq 'absent' -and ($d -or $null -ne $record -or $script:probes -ne 3)){throw 'Ordinary bounded grace was changed.'}
+# The production grace is elapsed time, not an exact number of polls. Scheduler
+# granularity can change the count; require a second admitted observation after
+# the full interval (one millisecond allowance for separate stopwatch rounding).
+if($Mode -ceq 'absent' -and ($d -or $null -ne $record -or $script:probes -lt 2 -or
+    ($script:lastProbeAt-$script:firstProbeAt) -lt ($graceMs-1))){throw 'Ordinary bounded grace was changed.'}
