@@ -1061,3 +1061,59 @@ PascalCase inverses (UTF-8 BOM and UTF-16LE) with exact token-only changes.
 The next fresh live continuation must demonstrate a profile surviving
 a shut down/restart, followed by an explicitly disabled reviewer and
 exactly zero reviewer invocations on the next eligible turn.
+
+### Corrected profile: live opt-in then opt-out on retained world
+
+On exact published 7a75c6da4d8ef1a418a23c61d921d24b4a150ea5 the first
+fresh turn42 reached actual accepted gameplay with preserved Linux profile
+and an independently generated PASS, but the default bridge-first fixture
+shutdown overlapped a subsequent daemon poll. The daemon received
+Original admitted daemon read refused while Main retired; errorCount1
+and DaemonSettlementFailure were retained despite accepted row, normal
+terminal EOF/exit and exact Stopped owner. It is not a continuation token.
+This is a retirement/admission ordering failure, not proof of sharing
+contention; no broad retry or error suppression was added. The existing
+authenticated cooperative daemon-first fixture route was then explicitly
+selected for BOTH fresh phases (BOE_FIXTURE_COOPERATIVE_DAEMON_STOP=1),
+requiring exact original daemon PIDFD identity, consumer return and
+cooperative settlement before sole original Main shutdown. Independent
+bridge-first retirement robustness remains a distinct open concern.
+
+Fresh same-world session seeded_live_mortal_aecd1839290647c0bfd4f21688a41ad6.
+P01 ordinary actual menu disabled→enabled; actual wait, one relay GM
+execution and one independent no-history semantic reviewer pass, 16
+documents/clock480→485. Digest-bound received reviewer packet
+f34f6a7603f08c14e1e74ba6c5f6bad51b4257dabb5dd6bd583fd4b42d78a80e,
+verdict 0af99a2bcee77c11822858a911eb90e287aadf096e4367bd1f9dcea5f14a59f1.
+Exactly one accepted turn42 and story row, valid NotRequired cycle
+receipt, no repair. Current config and actual auto-save42 retained
+OwnedTerminal/NativeLineage, audio disabled, reviewer enabled.
+P01 result digest 4bdcfc812e910727eb62e2ef546ad31088ded426def8413b29d5880822c13fb8,
+164.177 s, daemon1 turn/errors0, cooperative settlement, original Main
+Stopped, normal terminal closure and guardian ECHILD/exit0/emergency0/
+failure0/no deadline.
+
+P02 accepted predecessor-gated same-world restart with new owner, actual
+menu enabled→disabled then one player action and exact original GM
+execution for fresh request abf783653d5a4c3694d2c206561a66bb, turn43.
+Queue contains one GM execution and ZERO review requests; no synthetic
+verdict, no role worker invocation. Accepted one new row, clock485→490,
+both phases' valid NotRequired (no due cycle), row turns41 setup,42,43.
+Exact story SHA joins p01 after and p02 before
+4d7d82078f03b0e5d662eb0048870e1a103317cb4eef4b3082ae511d98f14804;
+p02 after b4b0c9c9845bfc434db93015b661473c8db8f529188575b1714f63a4bb84082e.
+Actual autosaves SHA42 790948fdb25bfb0e920a6935d9c90ded3dcc0e37c5d5499a55617ee4ed73b4c9,
+SHA43 d55ed4c841b83211b9a9768cc83ceb3adf45c9817ba0b2a7c4744191265ebab9;
+both retain exact intended owner backend, reviewer choices true/false,
+and final local profile remains disabled and audio off. P02 result
+afe12d719e3d1fac703f02e6d20b1167da2240a59290796296b39cd02f176c14,
+122.599 s, daemon1 turn/errors0, original cooperative settlement and
+Main Stopped, all normal EOF/exit, guardian ECHILD/exit0/emergency0/
+failure0/no deadline. No provider/API or hosted CI, no raw files committed.
+
+This qualifies the ordinary console on/off and next eligible turn using
+the existing game relay on Linux with coordinated shutdown. It does not
+qualify native Windows, browser visual/actual turn opt-out, large-evidence
+pagination or an automatic independent adapter for arbitrary CLI backends.
+The existing negative→correction same-turn qualification is separately
+recorded on f57fedc3. No task closure.
