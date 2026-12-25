@@ -526,3 +526,25 @@ signal to carry through, separately from committed browser Load refresh.
 Remaining ordinary stream identity, general hot read provenance,
 physical mutation/native Windows and actual multi-turn qualification
 are not accepted by this result. Integration impact checks pending.
+
+Affected save/worker/runtime consumer pass on `d268120c` runtime:
+fresh integration build 239.62 s, 168 warnings/0 errors; official
+55 planned cases stopped after 27 results (26 PASS, 1 FAIL).
+`portable-save-consumer-contracts` 22/22 runner PASS (nine existing
+Windows-only method bodies are not native Linux evidence).
+`portable-save-filesystem-callers` 4/5; old expired-link fixture
+expected the deletion hook to execute once. It never executed.
+The original main `b54e1ab` and current runtime have identical
+EnumerateCanonicalLocalDirectoryFiles and CleanupOldSaves path: the
+linked leaf is rejected during canonical enumeration, before that hook.
+This block's production changes did not touch enumeration/retention.
+The test-only candidate now establishes the same expired-candidate
+order in the existing pre-enumeration retention hook, requires one
+retention/zero deletion, and asserts the precise expired path in the
+typed InvalidDataException, committed save/unchanged outside bytes
+and existing recovery invariants. This is an oracle correction
+candidate, not a production fix. First run
+`20261225-145121-369-409-9f19ba7fe8714e36ba017c5377d6d781-categories`
+32.6458203 s, cleanup complete, no duplicate/skip; remaining worker
+and generation descriptors did not execute. Rerun exact corrected
+caller category and previously unrun descriptors; retain this failure.
