@@ -330,6 +330,42 @@ public partial class GameEngine
             return staged with { Json = processingJson };
         });
 
+    private async Task<string?> BeginBrowserRepairWaitAsync(string generation)
+    {
+        if (!_fs.HasBrowserOriginalOperation) return null;
+        return await WithPendingActionLeaseAsync(async lease =>
+        {
+            var state = await PendingPlayerActionService.ReadAsync(_fs, lease);
+            if (state?.Phase != "terminalProcessing" || state.Binding.Generation != generation ||
+                _fs.FileExists(lease, PendingPlayerActionService.RepairReadyPath)) return null;
+            var bytes = await _fs.ReadFileBytesAsync(lease, PendingPlayerActionService.RepairRequestPath);
+            if (bytes == null) return null;
+            if (PendingPlayerActionService.ReadRepairWait(state) != null)
+                throw new InvalidDataException("An original browser repair wait is already active.");
+            var proof = PendingPlayerActionService.StagingProof(PendingPlayerActionService.ReadStaged(state));
+            proof["repairWait"] = PendingPlayerActionService.BindRepairWait(state, bytes);
+            var waiting = PendingPlayerActionService.CreatePhase(state, state.Phase, proof);
+            _fs.AuthorizeBrowserRepairTransition(waiting);
+            try { await PendingPlayerActionService.PublishAsync(_fs, lease, state.Json, waiting); }
+            finally { _fs.ClearBrowserRepairTransition(); }
+            return waiting;
+        });
+    }
+
+    private Task EndBrowserRepairWaitAsync(string generation, string waiting) =>
+        WithPendingActionLeaseAsync(async lease =>
+        {
+            var state = await PendingPlayerActionService.ReadAsync(_fs, lease);
+            if (state == null || state.Binding.Generation != generation || state.Json != waiting)
+                throw new InvalidDataException("Original browser repair wait was replaced.");
+            var processing = PendingPlayerActionService.CreatePhase(state, state.Phase,
+                PendingPlayerActionService.StagingProof(PendingPlayerActionService.ReadStaged(state)));
+            _fs.AuthorizeBrowserRepairTransition(processing);
+            try { await PendingPlayerActionService.PublishAsync(_fs, lease, waiting, processing); }
+            finally { _fs.ClearBrowserRepairTransition(); }
+            return true;
+        });
+
     private Task<PendingPlayerActionService.StoryProof> AppendBrowserStoryAsync(
         PendingPlayerActionService.Staged staged, GameResponse? response, string? location,
         IReadOnlyCollection<StoryEntityRef>? refs) => WithPendingActionLeaseAsync(lease =>

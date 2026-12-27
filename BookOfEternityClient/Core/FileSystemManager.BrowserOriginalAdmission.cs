@@ -109,6 +109,21 @@ public partial class FileSystemManager
         internal PendingPlayerActionService.Staged? ExpectedStaged { get; private set; }
         private readonly string _submittedAtUtc;
         private Dictionary<string,string>? _cleanupInventory;
+        private string? _authorizedRepairTransition;
+        internal void AuthorizeRepairTransition(string next)
+        {
+            ValidateOwner(MainAdmissions.Value);
+            var before = ExpectedState ?? throw BrowserOriginalMainCondition.Invalid();
+            var after = PendingPlayerActionService.Parse(next, Binding.Generation);
+            if (!Processing || Cleanup || before.Phase != "terminalProcessing" || after.Phase != before.Phase ||
+                (PendingPlayerActionService.ReadRepairWait(before) is null) ==
+                (PendingPlayerActionService.ReadRepairWait(after) is null))
+                throw BrowserOriginalMainCondition.Invalid();
+            RequireInvariantBinding(after);
+            RequireOriginalTuple(PendingPlayerActionService.ReadStaged(after), Staged!);
+            _authorizedRepairTransition = next;
+        }
+        internal void ClearRepairTransition() => _authorizedRepairTransition = null;
         private (string Session, string Request, int Turn, string Token)? _validatedOriginalFrame;
 
         /// <summary>
@@ -278,7 +293,10 @@ public partial class FileSystemManager
                 "accepted" or "settled"=>Cleanup && after==null,
                 _=>false
             };
-            if(!allowed)throw BrowserOriginalMainCondition.Invalid();
+            if (!allowed && !(before.Phase == "terminalProcessing" && after?.Phase == before.Phase &&
+                next != null && _authorizedRepairTransition == next))
+                throw BrowserOriginalMainCondition.Invalid();
+            _authorizedRepairTransition = null;
             if(after!=null)RequireInvariantBinding(after);
             var afterStaged=after==null?null:ReadExpectedStaged(after);
             if(Staged!=null && afterStaged!=null)RequireOriginalTuple(afterStaged,Staged);
@@ -373,6 +391,16 @@ public partial class FileSystemManager
         (CurrentBrowserOriginalScope()??throw BrowserOriginalMainCondition.Invalid()).Seal(staged);
     internal void BeginBrowserOriginalProcessing(PendingPlayerActionService.Staged staged) =>
         (CurrentBrowserOriginalScope()??throw BrowserOriginalMainCondition.Invalid()).BeginProcessing(staged);
+    internal void AuthorizeBrowserRepairTransition(string next) =>
+        (CurrentBrowserOriginalScope() ?? throw BrowserOriginalMainCondition.Invalid()).AuthorizeRepairTransition(next);
+    internal void ClearBrowserRepairTransition() => CurrentBrowserOriginalScope()?.ClearRepairTransition();
+
+    // Dedicated GM executables only. An ordinary web or daemon participation
+    // never uses this route, and a selected original cannot be replaced.
+    private bool _browserRepairParticipant;
+    private string? _browserRepairParticipantPending;
+    internal void EnableBrowserRepairParticipation() => _browserRepairParticipant = true;
+
     internal void AllowBrowserOriginalCleanup() => CurrentBrowserOriginalScope()?.BeginCleanup();
     internal void ObserveBrowserOriginalPhasePublication(string previous,string? next) =>
         CurrentBrowserOriginalScope()?.ObservePublishedPhase(previous,next);
@@ -637,14 +665,30 @@ public partial class FileSystemManager
             else scope.ValidateCleanupInventory();
             return scope.Condition;
         }
+        if (_browserRepairParticipantPending != null && pendingJson != _browserRepairParticipantPending)
+            throw BrowserOriginalMainCondition.Invalid();
         if(state.Phase=="queued")
         {
             if(marked)throw BrowserOriginalMainCondition.Invalid();
             return null;
         }
-        if(state.Phase is "preparing" or "terminalProcessing")throw new BrowserOriginalPhaseRefusal(this, cut, state.Binding.Generation, state.Phase, state.Binding.ActionId);
+        var repairWait = _browserRepairParticipant && state.Phase == "terminalProcessing"
+            ? PendingPlayerActionService.ReadRepairWait(state) : null;
+        if (state.Phase == "preparing" || state.Phase == "terminalProcessing" && repairWait == null)
+            throw new BrowserOriginalPhaseRefusal(this, cut, state.Binding.Generation, state.Phase, state.Binding.ActionId);
+        if (repairWait != null)
+        {
+            // Initial unheld selection is not permission to execute commands.
+            // The same pinned request is checked again in physical preflight.
+            var repair = physicalLease == null
+                ? ReadOriginalBrowserBytes(PendingPlayerActionService.RepairRequestPath)
+                : ReadExactBytesFromStablePath(ResolvePath(PendingPlayerActionService.RepairRequestPath), physicalLease);
+            if (repair == null || !JsonNode.DeepEquals(repairWait, PendingPlayerActionService.BindRepairWait(state, repair)))
+                throw BrowserOriginalMainCondition.Invalid();
+            _browserRepairParticipantPending = pendingJson;
+        }
         var staged=PendingPlayerActionService.ReadStaged(state);
-        var original=ValidateOriginalBrowserAdmission(staged,verifyPhysical:state.Phase=="staged",physicalLease);
+        var original=ValidateOriginalBrowserAdmission(staged,verifyPhysical:state.Phase=="staged" || repairWait != null,physicalLease);
         // Completed receipts retain their existing cleanup-only contract. Their
         // old run need not remain live; the original receipt validator still runs.
         if(state.Phase is "accepted" or "settled")

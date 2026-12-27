@@ -6756,7 +6756,7 @@ function Process-RepairRequest {
     param([string]$RepairPath)
     if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Validate() }
     $ownsConsumer = $null -eq $global:BoeMainOperationContext
-    $deferred = Invoke-GmParticipatingConsumer $GameSessionPath { Process-RepairRequestCore -RepairPath $RepairPath }
+    $deferred = Invoke-GmParticipatingConsumer $GameSessionPath { Process-RepairRequestCore -RepairPath $RepairPath } -RepairWait
     if ($ownsConsumer -and $deferred -is [hashtable] -and $deferred.DeferredInputOperation) {
         $deferred.DeferredInputOperation.DeferredInputClosePending = $false
     }
@@ -7388,6 +7388,9 @@ Write-Log "Watching: $InputDir" -Color DarkGray
             # Coalesce hints without reducing the existing polling delay.
             # Event delivery is not a latency guarantee; polling also sees missed hints.
             [void]$daemonWorkSignal.WaitOne(0)
+            if (Test-Path $RepairRequestFile) {
+                Process-RepairRequest -RepairPath $RepairRequestFile
+            }
             $idleObservation = $null
             if ($script:LinuxDaemonGuard) { $idleObservation = Read-GmIdleObservation -SessionPath $GameSessionPath }
             Update-DaemonHeartbeat -IdleObservation $idleObservation
@@ -7397,9 +7400,6 @@ Write-Log "Watching: $InputDir" -Color DarkGray
             }
             if (!$script:IsProcessing -and ($null -ne $idleObservation -or (Test-Path $TurnRequestFile))) {
                 Process-Turn -RequestPath $TurnRequestFile -IdleObservation $idleObservation
-            }
-            if (Test-Path $RepairRequestFile) {
-                Process-RepairRequest -RepairPath $RepairRequestFile
             }
             if (Test-Path $TerminalProtocolFailureRequestFile) {
                 Process-TerminalProtocolFailureRequest -FailurePath $TerminalProtocolFailureRequestFile

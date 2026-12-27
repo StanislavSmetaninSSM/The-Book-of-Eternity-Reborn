@@ -70,6 +70,14 @@ internal static class PendingPlayerActionService
                     throw new InvalidDataException("Original wound bytes are not canonical base64.");
             }
         }
+        if (proofJson is not null && JsonNode.Parse(proofJson)!["repairWait"] is { } repairWait)
+        {
+            if (phase != "terminalProcessing" || repairWait is not JsonObject repair ||
+                repair.Count != 2 || repair["attempt"]?.GetValue<int>() is not > 0 ||
+                repair["requestHash"]?.GetValue<string>() is not { Length: 64 } hash ||
+                hash.Any(c => !(c is >= '0' and <= '9' or >= 'A' and <= 'F')))
+                throw new InvalidDataException("Invalid original repair wait binding.");
+        }
         if (root.Any(pair => !allowed.Contains(pair.Key)))
             throw new InvalidDataException("Unexpected pending action field.");
         return new(new(id!, generation, action!, source!, json, selection), phase!, json, proofJson);
@@ -114,6 +122,27 @@ internal static class PendingPlayerActionService
         if (staged.SpiritualWoundRequestBytesBase64 is not null)
             proof["spiritualWoundRequestBytesBase64"] = staged.SpiritualWoundRequestBytesBase64;
         return proof;
+    }
+
+    internal const string RepairRequestPath = "game_state/control/validation_repair_request.json";
+    internal const string RepairReadyPath = "game_state/control/validation_repair_ready.json";
+
+    internal static JsonObject? ReadRepairWait(State state) =>
+        state.ProofJson is null ? null : JsonNode.Parse(state.ProofJson)!["repairWait"] as JsonObject;
+
+    internal static JsonObject BindRepairWait(State state, byte[] bytes)
+    {
+        var original = GameEngine.ValidateDetachedBrowserBinding(ReadStaged(state));
+        var request = StrictJsonAuthority.Deserialize<JsonObject>(CanonicalJsonUtf8.DecodeOneOptionalBom(bytes),
+            new JsonSerializerOptions(), "original validation repair request")!;
+        if (state.Phase != "terminalProcessing" || request["metadataDiagnosticOnly"]?.GetValue<bool>() != false ||
+            request["sessionId"]?.GetValue<string>() != original.SessionId ||
+            request["requestId"]?.GetValue<string>() != original.RequestId ||
+            request["turnNumber"]?.GetValue<int>() != original.TurnNumber ||
+            request["revalidationAttempt"]?.GetValue<int>() is not > 0)
+            throw new InvalidDataException("Repair is not bound to the current original turn.");
+        return new JsonObject { ["attempt"] = request["revalidationAttempt"]!.GetValue<int>(),
+            ["requestHash"] = Hash(bytes) };
     }
 
     internal static async Task<State?> ReadAsync(FileSystemManager fs, FileSystemManager.CanonicalWriteLease lease)

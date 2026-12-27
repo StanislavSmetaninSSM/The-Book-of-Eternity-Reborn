@@ -76,3 +76,28 @@ authority, not reusable DATA: freshly check the exact owner, repair
 source bytes and phase at each real admission; existing immutable staged
 tuple reuse and ordinary contention waits remain separate. A cache or
 silent retry must not hide an unresolved operation.
+
+## 2026-12-27 local checkpoint (not acceptance)
+
+Completed-location offscreen browser validation: final official 8/8 PASS
+(two original offscreen NPC cases, one birth, five preparing/no-change).
+The actual scoped fixture's current movement and activity are compared against
+the original; contradictory resulting state still refuses. Runner 99.198s.
+The independent browser repair-wait fixture then reproduced the exact causal
+failure: the client actually published its ordinary non-diagnostic repair and
+waited; the separate real native daemon helper returned browser-phase-deferred
+before executing a command. 0/1, runner 21.877s, original cancellation via Escape
+and original cleanup confirmed. This is not a synthetic Ready or a second action.
+
+Candidate implementation: client publishes a repairWait substate in its
+terminalProcessing proof under its existing original owner, with exact
+request hash and attempt linked to the signed original session/request/turn.
+The foreground retires that substate as its wait exits. The daemon explicitly
+opts into repair participation only for the repair consumer; dedicated GM turn
+helper can select the same bound handoff, ordinary helper remains refused.
+Physical preflight verifies the original staged tuple and repair source.
+The daemon evaluates a pending repair before optional ordinary observations.
+The candidate requires focused regression execution, then an actual live
+repair exchange, separate reviewer and ordinary-turn regression. No claim of
+whole issue acceptance or cross-platform qualification. Raw outputs remain
+local; hosted CI is not dispatched.

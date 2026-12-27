@@ -1556,6 +1556,32 @@
       "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmMainRunFenceTests.PreparedCasWaitsWithoutBorrowedPhysicalScopes", "BookOfEternityClient.Tests.GmHeldReadyDiagnosticTests.InitialStoppedRecordCasHold_ReleasesScopesBeforeSingleNativeLaunch"]}]
     },
     {
+      "id": "mortal-browser-repair-wait-admission",
+      "responsibility": "#1516 actual original native browser terminal processing, genuine client validation repair dispatch/wait, independent participating daemon read of exact current repair and original close.",
+      "excludes": "No synthetic live GM acceptance, external API, reviewer or complete browser repair publication; separate controls required for stale and unrelated admission.",
+      "changeHints": [
+        "BookOfEternityClient/Core/GameEngine/GameEngine.ValidationAndRepair.Part06.cs",
+        "BookOfEternityClient/Core/FileSystemManager.BrowserOriginalAdmission.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserStatusPhase.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_CurrentValidationRepairWaitAdmitsExactDaemonObservation"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-daemon-browser-heartbeat-phase",
       "responsibility": "#1553 actual daemon status-write control and genuine GameEngine preparing: pre-pin refusal and post-Ready pre-effect refusal with exact failed close; browser and status evidence retained.",
       "excludes": "No daemon loop, live GM relay acceptance, app transport change, terminalProcessing qualification or restart.",

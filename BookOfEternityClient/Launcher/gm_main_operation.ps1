@@ -266,7 +266,7 @@ function Read-GmIdleObservation {
 }
 
 function Open-GmParticipatingOperation {
-    param([string]$SessionPath,[switch]$IdleHeartbeat,[switch]$LegacyReadiness)
+    param([string]$SessionPath,[switch]$IdleHeartbeat,[switch]$LegacyReadiness,[switch]$RepairWait)
     $session = [IO.Path]::GetFullPath($SessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar)
     if ([IO.Path]::GetFileName($session) -cne 'game_session') { throw 'An explicit game_session root is required.' }
     $root = [IO.Path]::GetDirectoryName($session)
@@ -277,6 +277,7 @@ function Open-GmParticipatingOperation {
     $start.RedirectStandardInput = $true; $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true
     foreach ($arg in @($assembly,'--gm-main-operation','--root',$root)) { [void]$start.ArgumentList.Add($arg) }
     if($IdleHeartbeat){[void]$start.ArgumentList.Add('--idle-heartbeat')}
+    elseif($RepairWait){[void]$start.ArgumentList.Add('--repair-wait')}
     elseif(!$LegacyReadiness){[void]$start.ArgumentList.Add('--ready-wait')}
     $process = [Diagnostics.Process]::Start($start)
     $context = [pscustomobject]@{ process=$process; errorRead=$process.StandardError.ReadToEndAsync(); session=$session; sequence=0L; lastAction='helper-ready'; browserPhaseDeferredFrame=$false; closed=$false; lost=$false; disposed=$false; pendingRead=$null; originalClose=$null; closeObserved=$false; closeOutcome=0; terminalClose=$null; lastCommandReply=$null; publicationUncertain=$false; uncertainCommandReply=$null; localScopeCompleted=$false }
@@ -599,14 +600,14 @@ function Dispose-GmOperationTransport {
 }
 
 function Invoke-GmParticipatingConsumer {
-    param([string]$SessionPath,[scriptblock]$Body,[switch]$IdleHeartbeat,[switch]$LegacyReadiness,[ref]$Observation)
+    param([string]$SessionPath,[scriptblock]$Body,[switch]$IdleHeartbeat,[switch]$LegacyReadiness,[ref]$Observation,[switch]$RepairWait)
     if($null -ne $Observation){$Observation.Value=$null}
     $session = [IO.Path]::GetFullPath($SessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar)
     if ($global:BoeMainOperationContext) {
         if ($global:BoeMainOperationContext.session -cne $session -or $global:BoeMainOperationContext.closed -or $global:BoeMainOperationContext.lost) { throw 'Enclosing original operation is unavailable; no reconnect.' }
         return (& $Body)
     }
-    $context = if($IdleHeartbeat){Open-GmParticipatingOperation $session -IdleHeartbeat}else{Open-GmParticipatingOperation $session -LegacyReadiness:$LegacyReadiness}
+    $context = if($IdleHeartbeat){Open-GmParticipatingOperation $session -IdleHeartbeat}else{Open-GmParticipatingOperation $session -LegacyReadiness:$LegacyReadiness -RepairWait:$RepairWait}
     $global:BoeMainOperationContext = $context
     $failure = $null; $result = $null
     try { $result = & $Body }

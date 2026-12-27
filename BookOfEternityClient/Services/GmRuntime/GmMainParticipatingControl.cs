@@ -32,7 +32,8 @@ internal static partial class GmMainParticipatingControl
         {
             var idleHeartbeat = OperatingSystem.IsLinux() && args.Length == 4 && args[3] == "--idle-heartbeat";
             var idleObserve = OperatingSystem.IsLinux() && args.Length == 4 && args[3] == "--idle-observe";
-            var readyWait=args.Length==4 && args[3]=="--ready-wait";
+            var repairWait=args.Length==4 && args[3]=="--repair-wait";
+            var readyWait=args.Length==4 && (args[3]=="--ready-wait" || repairWait);
             var stopExpectation=args.Length==4 && args[3]=="--stop-expectation";
             if ((!idleHeartbeat && !idleObserve && !readyWait && !stopExpectation && args.Length != 3) || args[0] != "--gm-main-operation" || args[1] != "--root" || !Directory.Exists(args[2]))
                 throw new InvalidDataException("Participating control requires an existing explicit root.");
@@ -60,6 +61,7 @@ internal static partial class GmMainParticipatingControl
                 return 0;
             }
             var files = new FileSystemManager(args[2], NullLogger<FileSystemManager>.Instance);
+            if (repairWait) files.EnableBrowserRepairParticipation();
             if (idleObserve)
                 return await RunIdleObservationAsync(files, output, publishPreSendWait,earlyCancellation.Token);
             Func<Task>? generationWait=idleHeartbeat?null:readyWait

@@ -74,6 +74,7 @@ internal static class GmTurnHelperControl
         var opening=await reader.ReadAsync<Frame>(CancellationToken.None)??throw new IOException("Helper opening is absent.");
         if(opening.Sequence!=0 || opening.Action!="open" || opening.Mode is not ("read" or "write" or "initialize") ||
             (expectedGeneration==null)!=(opening.Mode=="initialize")) throw new InvalidDataException("Invalid helper admission role.");
+        files.EnableBrowserRepairParticipation();
         string? generation=expectedGeneration;
         var write=opening.Mode=="write";
         var explicitClose=false; var uncertain=false; var closeReplyAttempted=false; var becameActive=false;

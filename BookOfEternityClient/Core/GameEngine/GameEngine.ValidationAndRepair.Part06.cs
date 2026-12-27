@@ -220,6 +220,10 @@ public partial class GameEngine
             var startTime = DateTime.UtcNow;
             var harnessTerminalErrorPublished = false;
 
+            var browserRepairWait = await BeginBrowserRepairWaitAsync(repairSessionGeneration);
+            bool result;
+            try
+            {
             var waitTask = Task.Run(async () =>
             {
                 while (!cts.Token.IsCancellationRequested)
@@ -245,7 +249,7 @@ public partial class GameEngine
                 return false;
             }, cts.Token);
 
-            var result = await AnsiConsole.Status()
+            result = await AnsiConsole.Status()
                 .Spinner(Spinner.Known.Dots12)
                 .SpinnerStyle(Style.Parse("yellow"))
                 .StartAsync(rollbackAvailable
@@ -275,6 +279,12 @@ public partial class GameEngine
                     try { return await waitTask; }
                     catch (OperationCanceledException) { return false; }
                 });
+            }
+            finally
+            {
+                if (browserRepairWait != null)
+                    await EndBrowserRepairWaitAsync(repairSessionGeneration, browserRepairWait);
+            }
 
             if (cts.IsCancellationRequested)
             {
