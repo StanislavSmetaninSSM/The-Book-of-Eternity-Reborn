@@ -299,6 +299,14 @@ def close_relay_execution(queue,seconds):
         pump(.02)
     return False
 
+def original_terminal_settlement_budget(deadline,now):
+    # A new story row is an intermediate observable, not a completed player
+    # turn. Allow its original cleanup/receipt to finish within the already
+    # admitted overall work deadline; never start a second turn or extend it.
+    remaining=deadline-now
+    if remaining<=0:raise TimeoutError('Original terminal settlement work bound exhausted')
+    return remaining
+
 if len(sys.argv)==2 and sys.argv[1]=='--check-phase-wait':
     # Inert driver checks; no package, processes, clipboard, CLI or game data.
     w=PhaseWait(0,210);w.observe(0,'preparing');w.observe(44,'snapshot');w.observe(88,'request')
@@ -313,7 +321,12 @@ if len(sys.argv)==2 and sys.argv[1]=='--check-phase-wait':
     w=PhaseWait(0,210);w.observe(0,'preparing');w.observe(9,'snapshot');w.observe(20,'request')
     assert current_client_failure('❌ Ошибка: Main run metadata or original owner admission is unavailable.'), 'Current main-menu error must stop preparation before a timeout'
     assert current_client_failure('╭ Ход не принят ╮'), 'Pre-request rejection must fail promptly'
-    print(json.dumps({'InertDriverChecks':5,'Passed':5,'ProcessesStarted':0,'RuntimeTestsExecuted':0}));sys.exit(0)
+    assert original_terminal_settlement_budget(600,310)==290 # No artificial 10-second post-story cap.
+    assert original_terminal_settlement_budget(600,599)==1
+    try:original_terminal_settlement_budget(600,600)
+    except TimeoutError:pass
+    else:raise AssertionError('Terminal observation extended the original total bound')
+    print(json.dumps({'InertDriverChecks':8,'Passed':8,'ProcessesStarted':0,'RuntimeTestsExecuted':0}));sys.exit(0)
 def daemon_pair_capture(session, evidence, prefix):
     paths={'Status':Path(session)/'game_state/control/gm_daemon_status.json',
            'Guard':Path(session).parent/'.boe_runtime/locks/gm-daemon-instance.lock'}
@@ -1841,7 +1854,8 @@ try:
                 entries=[json.loads(line) for line in story.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
                 accepted=[e for e in entries if e.get('turn')==expected_turn and e.get('realm')=='Mortal World' and e.get('player')==action and e.get('narrative','').strip()]
                 if accepted:
-                    fresh_player(client,offset,10)
+                    fresh_player(client,offset,original_terminal_settlement_budget(provider_deadline,time.monotonic()))
+                    assert not (session/'input/pending_player_action.json').exists()
                     assert not (session/'input/turn_request.json').exists()
                     assert not (session/'game_state/control/pending_turn_snapshot.json').exists()
                     assert not (session/'game_state/control/pending_turn_snapshot.authority.json').exists()

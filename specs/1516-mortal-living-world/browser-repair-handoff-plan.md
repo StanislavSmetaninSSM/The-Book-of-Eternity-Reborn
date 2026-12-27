@@ -118,3 +118,33 @@ during readiness needed the existing negotiated readiness observer, not a new
 transport or short timeout. The next test retains the exact source for 26
 seconds and verifies progress against the same ten-second daemon deadline.
 This longer test and the genuine game/reviewer exchange remain pending.
+
+### Actual browser relay/reviewer and incomplete terminal settlement
+
+At published checkpoint 58f3aa3d the long actual native helper test
+passed 13/13 including exclusive 26-second repair source hold, at least
+three original readiness progress frames and every gap below ten seconds,
+same source bytes, original close and normal owned cleanup. Runner 100.132s.
+A fresh ordinary Firefox action turned the reviewer setting false to true,
+submitted once and delivered 13 actual GM writes. Consumer exit 0.
+Actual detached review digest
+db558a9cfa5cb5ea6e764d9db8377bca4472e4b6e0ba430076e8fe6e47576eb0:
+an independently tasked reviewer examined 20/20 documents and returned PASS;
+the original bridge recorded exact received verdict SHA256
+108fc4e39974442897b301a6ea7b6a88d31051dd78a1dab4eff28d18e641eb41.
+Authenticated original versus canonical candidate shows captain investigation
+0→240 minutes, courier town→forest, forest infection stage 0→1 and threat
+intensity 1→2, guild agenda changed and project 0→240 / step 0→1 with owner
+label retained. Four private events in canonical history. Current clock
+1921→1926 and both actual progression cursors advanced to 1920.
+The story row 42 was actually emitted once, but this is NOT fully accepted
+game-turn qualification: the maintained live driver reached its ten-second
+fresh-player timeout after the story write, before original browser cleanup
+finished. It aborted the client; pending remains terminalProcessing, original
+request/manifest/Ready remain, no fresh player prompt/save/closure proved.
+The native guardian observed ECHILD without emergency or deadline, logical
+owner cleanup remained unknown. Do not replay that original. The next
+fixture revision waits within the existing whole-turn work bound rather than
+imposing another ten-second deadline after a story write, and still requires
+actual fresh player prompt and all original control cleanup. This is a
+harness correction, not a claim that game cleanup is already validated.
