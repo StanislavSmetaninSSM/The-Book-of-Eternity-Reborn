@@ -422,3 +422,22 @@ FileStream constructor only for exact already-admitted remote Main, verify
 opened name/descriptor on completion, refuse absence after a held original.
 No new cache, no authority reuse, no extra payload read. Current unbound and
 ineligible inherited routes unchanged. GREEN and affected controls UNRUN.
+
+GREEN on candidate `43023bf8`: corrected fresh unit build269.73 s, 89
+warnings/0 errors. Initial shell argument joining two categories was refused
+as an unknown literal before any workload; corrected to an explicit PS array.
+PlanOnly 2 descriptors/5 cases,20.427 s. Official selection
+`gm-main-bound-direct-validation-sharing` and unchanged
+`gm-direct-response-validation-sharing`: **5/5 PASS**, zero skip/duplicate/
+timeout, owned-tree cleanup complete, 72.060 s; run
+`20261227-131527-632-104-a34c04c25dbf4776ad95127b75de4b43-categories`.
+Both negative real remote host scenarios reached the same second attempt and
+actual replacement/disappearance with held original bytes and exact Main;
+now identity refusal before payload consumption, exact original close and
+independent owned cleanup. The unchanged bound public two-rule validator,
+unbound NPC and inventory controls remain green. No new storage cache or
+unnecessary duplicate full read; existing witness carries only fresh physical
+identity within an original read, not DATA or command authority. No native
+Windows, whole-feature assertion or post-candidate live rerun. Independent
+review remains open. Next assess standalone launcher Main-stop identity and
+actual relay capture/pre-reservation physical read boundaries with causal tests.
