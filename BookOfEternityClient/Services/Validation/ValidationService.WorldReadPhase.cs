@@ -114,6 +114,10 @@ public partial class ValidationService
                 // owner and after-image; the detached IDs grant no mutation.
                 await RequireBrowserCompletedLocationAsync(completedLocation);
                 invocation.LocationIds = completedLocation.CopyIds();
+                // The same fresh published comparison owns any exact settled
+                // off-screen actor carriers. Lend only this detached DATA to
+                // this invocation, as the console pending reader does.
+                invocation.OffscreenNpcRows = completedLocation.OffscreenNpcRows;
                 var issues = await ValidateGameStateCoreAsync(selection, metaControlShapesOnly, acceptedStoryAppend, jointStoryProof);
                 await RequireBrowserCompletedLocationAsync(completedLocation);
                 return issues;
@@ -138,6 +142,7 @@ public partial class ValidationService
         finally
         {
             invocation.LocationIds = null;
+            invocation.OffscreenNpcRows = null;
             ReleaseWorldValidation(invocation);
         }
     }

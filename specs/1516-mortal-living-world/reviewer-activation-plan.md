@@ -1489,3 +1489,16 @@ test verifies genuine claim, unchanged signed original, exact complete
 canonical carriers, and rejects changed-after-publication substitution.
 Final GREEN build and existing location-birth/no-change controls running.
 No extra data cache, state mutation grant or speedup claim.
+
+Follow-up partial GREEN reached a genuine comparison and birth control
+passed, but both off-screen validations still reported the targeted
+resend errors. Diagnostic repeat directly proved the raw projection,
+complete settled NPC root, activity after-image and actual completed
+comparison's non-null OffscreenNpcRows, then reproduced the two final
+validation failures (TRX 20261227-162446-813-248-d234e261ab48408bbc3fb5b541849a0f-categories).
+Second cause: browser RunAdmittedGameStateAsync lent only LocationIds
+to its fresh checked invocation, unlike the ordinary pending reader
+which also lends OffscreenNpcRows. Candidate now lends exactly those
+already-bound rows after the genuine opening proof and clears them
+on every exit; closing proof remains mandatory. No new authority/cache.
+Final GREEN and neighboring controls in progress; record both REDs.

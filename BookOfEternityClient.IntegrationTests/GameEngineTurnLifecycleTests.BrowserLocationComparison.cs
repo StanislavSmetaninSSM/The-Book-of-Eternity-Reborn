@@ -165,6 +165,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             // Only the genuine publication may issue the comparison. This
             // is the same browser-owned frame and signed before-image.
             var comparison = Assert.IsType<ValidationService.CompletedLocationComparison>(result.LocationComparison);
+            Assert.NotNull(comparison.OffscreenNpcRows);
             using var bound = validator.UsePrevalidatedPendingTurnSnapshotScope(manifest);
             var selection = new GameStateValidationSelection(GameStateValidationPhase.AcceptedTurnActorMaterializationCompleteness |
                 GameStateValidationPhase.NpcStateFiles);
