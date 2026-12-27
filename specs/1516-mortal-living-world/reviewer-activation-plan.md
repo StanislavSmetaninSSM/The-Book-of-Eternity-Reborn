@@ -1354,3 +1354,72 @@ Fresh ordinary offscreen-dual-due runtime/seed preparation from exact
 runtime rows, package c16ce1eeba5558954e07b228026eecfe3a329d232179eb16ce23edc2218f4ed7.
 The fixture-only correction does not change that production runtime.
 Actual browser session still unrun. No broad acceptance or closure.
+
+### Actual merged Firefox turn42 blocked at repair admission (causal WIP)
+
+Exact merged production 844261ee, unchanged by test-only 89460b57.
+Fresh offscreen dual-due runtime, seed minute1921, world/faction markers
+1680/480. Real native client, bridge/FIFO/daemon and shipped local web
+host; real Firefox browser UI opened current chapter, persisted reviewer
+false→true, submitted exactly one five-minute wait from the chambers.
+Original authenticated action/request 5022815c8dfc481d87330dad1a05785c,
+turn42. Actual GM response authored after the live delivered request,
+13 writes, four private autonomous events; local relay consumer exit0,
+child exited and I/O drained. Normalization reached actual captain
+240min/step1, courier location forest, spore and forest condition,
+guild/road progress and private history. These are unaccepted candidate
+effects, NOT an accepted turn or independent-review proof.
+
+Actual validation repair (attempt1, in-place) reported both existing
+NPC carrier resend/historical-envelope/inventory diagnostics although
+the reduced canonical UpdateNPCs retained both exact existing envelopes,
+captain and courier results, NPCsInScene empty. Also exact invalid
+faction_projects.activeProjects[0].factionName (null). The submitted
+valid-target partial project command omitted optional outer factionName;
+the existing reducer constructs an explicit null and merges it into
+the existing project, losing the old name. Existing partial-update test
+only exercises the named command. Extend the same test with omitted
+name for unchanged and explicit project names, retained same-ID other
+owner/siblings/history; establish RED before production correction.
+Distinguish correlated NPC error as its own follow-up; don't falsely
+move off-screen actors into the player scene to silence it.
+
+Repair delivery itself did not reach the original relay. Client posted
+the current actual repair while its browser original remained in
+terminalProcessing. Repeated helper open responses correctly reported
+before-effect browser-phase-deferred (sequence0); idle observations
+deferred, Process-RepairRequest cannot enter its body. This is a
+logical wait cycle, not permission to unconditionally repeat or bypass
+the phase fence. No repair or independent review packet was created.
+Original run timed out at 669.125s, 1 real action, 0 accepted; logical
+cleanup unconfirmed, no normal stop claim. Outer guardian ECHILD
+driver1, 19 reaped, zero emergency signals/failures/deadline. Preserve
+original evidence; no replay or raw logs in Git.
+
+Next bounded work:
+1. Correct project partial-update omission with actual RED/GREEN and
+   unrelated owner/explicit name controls.
+2. Qualify the normalized historical offscreen NPC carrier under real
+   terminal validation and any same-request repair.
+3. Establish exact repair-wait original capability and proof: only the
+   authenticated current action/generation/session/request/turn/attempt,
+   current positively published repair and owner awaiting it; permit
+   its bounded repair observation/dispatch through normal relay flow,
+   retire on readiness/replacement/cleanup, retain all ordinary
+   preparing/terminalProcessing refusal and unknown-outcome controls.
+   No broad phase relaxation, blind retry, or external model API.
+4. Fresh real Firefox dual-due action and separate detached reviewer,
+   actual acceptance, browser fresh player control, canonical consequences
+   and normal lifecycle. Explicit ON and OFF and retained-world continuation.
+   Detached reviewer cannot infer player current-location transition
+   without authenticated original and fenced candidate location evidence.
+
+Two earlier harness preflight refusals happened before any game child
+or action (missing pinned trace launch profile, trailing newline in
+action); corrected launch inputs only, no replay. Terminal package
+extension verified official Node24.22.3 binary a7ec1b37e..., 9 maintained
+sources and all 17 xterm dependency members. Base manifest c16ce1ee...
+extended 7345f1feb312a868fb0ab3207baf5b2bb223886a374159f3ee7dbbb69b439aa7;
+production runtime unchanged. Derived browser UI harness and raw
+diagnostics remain local, not claimed to be unmodified maintained
+console fixture. Fresh build/actual review qualification still open.

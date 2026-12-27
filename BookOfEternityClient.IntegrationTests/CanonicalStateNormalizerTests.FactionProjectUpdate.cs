@@ -7,9 +7,11 @@ namespace BookOfEternityClient.Tests;
 public sealed partial class CanonicalStateNormalizerTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task NormalizeAccumulatedStateAsync_FactionProjectPartialUpdatePreservesOmittedFields(bool explicitRename)
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public async Task NormalizeAccumulatedStateAsync_FactionProjectPartialUpdatePreservesOmittedFields(bool explicitRename, bool includeFactionName)
     {
         var target = CreateFactionProjectCompletionActiveProject("project_completion_bridge", "Repair the crossing");
         target["timeSpentMinutes"] = 0;
@@ -30,8 +32,8 @@ public sealed partial class CanonicalStateNormalizerTests
         };
         var patch = new JsonObject { ["projectId"] = "project_completion_bridge", ["timeSpentMinutes"] = 240, ["currentStep"] = 1 };
         if (explicitRename) patch["projectName"] = "Repair the northern crossing";
-        var command = new JsonObject { ["factionId"] = "faction_completion_council",
-            ["factionName"] = "Crossing Council", ["projectUpdate"] = patch };
+        var command = new JsonObject { ["factionId"] = "faction_completion_council", ["projectUpdate"] = patch };
+        if (includeFactionName) command["factionName"] = "Crossing Council";
         var submitted = original.DeepClone().AsObject();
         submitted["factionProjectUpdates"] = new JsonArray(command);
         var backups = new Dictionary<string, string>(StringComparer.Ordinal);
