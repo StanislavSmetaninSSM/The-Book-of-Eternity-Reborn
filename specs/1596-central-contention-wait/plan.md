@@ -623,3 +623,20 @@ current resources and matching shipped/session paths and bytes. Native
 guardian budget 70 s applies only to the named ordinary modes. Existing
 production code and default selection unchanged. New fixture execution
 is pending; earlier adverse results remain recorded above.
+
+Official fresh launcher build at 6a7ca653 (251.80 s, 89 warnings, zero
+errors); PlanOnly 13, executed 13, 12 PASS / 1 FAIL, no skips or duplicates,
+runner 135.344 s, complete owned cleanup. Run
+20261227-141502-581-102-d101552d7c58490ebec1474b64b5fe9c-categories.
+Former failing ordinary launcher passed in 11.110 s; daemon launcher and
+direct daemon passed in 27.652 and 28.777 s respectively, exact 18 shipped
+context resources; all three guardians ECHILD/no emergency/failures/deadline.
+The fourth reached genuine FIFO, actual console health and three closed
+original pins, then hit the old 8 s daemon-consumer child deadline. Its
+original retired; guardian ECHILD, no emergency/failures/deadline. This
+is still a failed test, not a passed daemon-consumer contract. The fixture
+executes five helper connections plus dispatch/retained/unknown controls;
+extend only its child deadline to 50 s, original neutral fixture lifetime and
+guardian to 90 s, and retain child stdout/stderr plus measured elapsed on
+timeout. No production behavior or user-game timeout changes. Fresh
+execution is required, not a retry of any original command.

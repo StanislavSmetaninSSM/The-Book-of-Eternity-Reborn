@@ -340,9 +340,17 @@ internal static partial class OwnedTerminalScenarioDriver
                     foreach(var arg in args)start.ArgumentList.Add(arg);
                     using var child=System.Diagnostics.Process.Start(start)!;child.StandardInput.Close();
                     var stdout=child.StandardOutput.ReadToEndAsync();var stderr=child.StandardError.ReadToEndAsync();
-                    try {await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8));}
-                    catch {child.Kill();await child.WaitForExitAsync();throw;}
+                    var elapsed=System.Diagnostics.Stopwatch.StartNew();
+                    try {await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(name=="actual-daemon-consumers"?50:8));}
+                    catch (TimeoutException) {
+                        if(!child.HasExited)child.Kill();
+                        await child.WaitForExitAsync();
+                        await File.WriteAllTextAsync(Path.Combine(folder,name+".log"),(await stdout)+"\n"+(await stderr));
+                        result[name+"ElapsedSeconds"]=elapsed.Elapsed.TotalSeconds;
+                        throw;
+                    }
                     var output=await stdout;var error=await stderr;
+                    result[name+"ElapsedSeconds"]=elapsed.Elapsed.TotalSeconds;
                     await File.WriteAllTextAsync(Path.Combine(folder,name+".log"),output+"\n"+error);
                     Require(child.ExitCode==0,"Real "+name+" failed: "+output+error);
                     Require(!((IOwnedTerminalSession)originalSession).RootExited.IsCompleted,"Consumer ended original configured CLI.");

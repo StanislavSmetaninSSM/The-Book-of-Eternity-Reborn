@@ -14,6 +14,7 @@ internal static class ProductionMainLinuxFixture
     {
         Assert.True(OperatingSystem.IsLinux(),"M1 requires actual Linux execution.");
         var repo=TestRepoPaths.RepoRoot;var folder=Path.Combine(repo,"TestResults/production-main",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
+        var ordinaryConsumer=mode=="production-main-consumers";
         var ordinaryControl=mode is "bridge" or "launcher" or "daemon" or "daemon-launcher" or "production-main-consumers";
         var daemonStopControl=mode is "production-main-daemon-stop" or "production-main-daemon-coordinated-stop";
         var daemonCoordinatedStop=mode=="production-main-daemon-coordinated-stop";
@@ -44,7 +45,7 @@ internal static class ProductionMainLinuxFixture
         var compiler=(Environment.GetEnvironmentVariable("PATH")??"").Split(Path.PathSeparator).Select(d=>Path.Combine(d,"cc")).First(File.Exists);
         await Prepare(compiler,["--version"],"fixture-compiler-version");
         var fixtureCompileArgs=new[]{"-std=c11","-O2","-g","-Wall","-Wextra","-Werror"}
-            .Concat(workerReadyStress?new[]{"-DBOE_NEUTRAL_LIFETIME_SECONDS=270"}:workerReadyControl?new[]{"-DBOE_NEUTRAL_LIFETIME_SECONDS=90"}:daemonCoordinatedStop?new[]{"-DBOE_NEUTRAL_LIFETIME_SECONDS=230"}:daemonStopControl?new[]{"-DBOE_NEUTRAL_LIFETIME_SECONDS=65"}:Array.Empty<string>())
+            .Concat(workerReadyStress?new[]{"-DBOE_NEUTRAL_LIFETIME_SECONDS=270"}:workerReadyControl?new[]{"-DBOE_NEUTRAL_LIFETIME_SECONDS=90"}:daemonCoordinatedStop?new[]{"-DBOE_NEUTRAL_LIFETIME_SECONDS=230"}:daemonStopControl?new[]{"-DBOE_NEUTRAL_LIFETIME_SECONDS=65"}:ordinaryConsumer?new[]{"-DBOE_NEUTRAL_LIFETIME_SECONDS=90"}:Array.Empty<string>())
             .Concat(new[]{source,"-o",fixture}).ToArray();
         await Prepare(compiler,fixtureCompileArgs,"fixture-build");
         foreach(var name in new[]{"BookOfEternityClient","BookOfEternityGMBridge"}.Concat(mode.StartsWith("production-main-",StringComparison.Ordinal)?new[]{"BookOfEternityClient.TestSupport"}:Array.Empty<string>()))
@@ -165,8 +166,8 @@ internal static class ProductionMainLinuxFixture
         // --live-turn selects only the native guardian budget range here. These
         // controls execute zero game turns and provide no GM qualification.
         if(daemonStopControl||workerReadyControl||relayConsumerControl||ordinaryControl)start.ArgumentList.Add("--live-turn");
-        foreach(var a in new[]{Path.Combine(folder,"guardian.json"),workerReadyStress?"270000":workerReadyControl?"100000":daemonCoordinatedStop?"220000":daemonStopControl||relayConsumerControl||ordinaryControl?"70000":"30000"}.Concat(scenarioArgs))start.ArgumentList.Add(a);
-        using var guardian=Process.Start(start)!;await LinuxFallbackSupervisorTests.NativeRun.ObserveBuild(guardian,TimeSpan.FromSeconds(workerReadyStress?275:workerReadyControl?105:daemonCoordinatedStop?225:daemonStopControl||relayConsumerControl||ordinaryControl?75:35),Path.Combine(folder,"guardian.log"));
+        foreach(var a in new[]{Path.Combine(folder,"guardian.json"),workerReadyStress?"270000":workerReadyControl?"100000":daemonCoordinatedStop?"220000":ordinaryConsumer?"90000":daemonStopControl||relayConsumerControl||ordinaryControl?"70000":"30000"}.Concat(scenarioArgs))start.ArgumentList.Add(a);
+        using var guardian=Process.Start(start)!;await LinuxFallbackSupervisorTests.NativeRun.ObserveBuild(guardian,TimeSpan.FromSeconds(workerReadyStress?275:workerReadyControl?105:daemonCoordinatedStop?225:ordinaryConsumer?95:daemonStopControl||relayConsumerControl||ordinaryControl?75:35),Path.Combine(folder,"guardian.log"));
         using var report=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder,"guardian.json")));
         Assert.True(report.RootElement.GetProperty("echild").GetBoolean());Assert.Equal(0,report.RootElement.GetProperty("emergencySignals").GetInt32());Assert.Equal(0,report.RootElement.GetProperty("failures").GetInt32());Assert.False(report.RootElement.GetProperty("deadline").GetBoolean());
         using var result=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder,"scenario.json")));
