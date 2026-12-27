@@ -622,15 +622,7 @@ function Get-OriginalMainStopExpectation {
     $record=Join-Path $root '.boe_runtime/gm-runs/main.json'
     $retained=$global:BoeMainOperationContext.originalClose
     if(-not (Test-Path -LiteralPath $record) -and -not $retained){return $null}
-    $identity=if($retained){$retained.identity}else{
-        $raw=Read-BridgeStatusText $record -MaximumBytes 65536
-        if($null -eq $raw){throw 'Original main record unavailable.'}
-        $decoded=$raw | ConvertFrom-Json -ErrorAction Stop
-        if($decoded.SchemaVersion -ne 1 -or -not $decoded.Identity){throw 'Original main record unavailable.'}
-        $id=$decoded.Identity
-        $backend=switch -CaseSensitive ($id.Backend){'WindowsJob'{1};'LinuxSupervisor'{2};default{throw 'Original main backend unavailable.'}}
-        [pscustomobject]@{rootKey=$id.RootKey;runId=$id.RunId;generationId=$id.GenerationId;epoch=$id.Epoch;backend=$backend;hostInstanceId=$id.HostInstanceId;bootId=$id.BootId}
-    }
+    $identity=if($retained){$retained.identity}else{Read-GmOriginalMainStopIdentity $root}
     $comparison=if(([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT)){[StringComparison]::OrdinalIgnoreCase}else{[StringComparison]::Ordinal}
     if(-not [string]::Equals($identity.rootKey,$root,$comparison)){throw 'Original main root expectation does not match requested session.'}
     return [pscustomobject]@{root=$root;identity=$identity}

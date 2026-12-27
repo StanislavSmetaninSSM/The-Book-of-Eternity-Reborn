@@ -521,3 +521,19 @@ Do not touch existing retained browser/daemon participant identity, dispatch,
 physical stop, or PID fallback semantics. Fresh binding after a held
 original is forbidden. No new cache or duplicate full read/parse; retain
 current root comparison and actual IPC admission as distinct steps.
+
+Repeatable direct actual launcher fixture: release, missing and retained
+controls PASS on test-only `8136dad8`; distinct-run replacement and same-byte
+replacement RED selected a stop expectation while the original held handle
+remained open. Original bytes verified; no IPC or PID stop. The new candidate
+keeps the retained identity path unchanged. For standalone observed record,
+local `--gm-main-operation --root <root> --stop-expectation` reads only the
+bounded Main metadata using the existing C# OriginalRead witness and actual
+common ReadBounded core, one codec parse and fresh opened-name/descriptor
+checks. Actual sharing only invokes the common schedule and typed original
+wait progress. Native PowerShell pipeline consumes progress and a single
+result before the unchanged root check; no new owning operation, mutation,
+PID or IPC from the helper. Explicit record refusal cannot fall into a
+legacy stop. No extra cache; shared existing ReadBounded callers retain
+previous behavior. Candidate GREEN/impacted Linux launcher controls UNRUN;
+native Windows runtime still unqualified.

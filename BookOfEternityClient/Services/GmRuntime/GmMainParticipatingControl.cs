@@ -33,7 +33,8 @@ internal static partial class GmMainParticipatingControl
             var idleHeartbeat = OperatingSystem.IsLinux() && args.Length == 4 && args[3] == "--idle-heartbeat";
             var idleObserve = OperatingSystem.IsLinux() && args.Length == 4 && args[3] == "--idle-observe";
             var readyWait=args.Length==4 && args[3]=="--ready-wait";
-            if ((!idleHeartbeat && !idleObserve && !readyWait && args.Length != 3) || args[0] != "--gm-main-operation" || args[1] != "--root" || !Directory.Exists(args[2]))
+            var stopExpectation=args.Length==4 && args[3]=="--stop-expectation";
+            if ((!idleHeartbeat && !idleObserve && !readyWait && !stopExpectation && args.Length != 3) || args[0] != "--gm-main-operation" || args[1] != "--root" || !Directory.Exists(args[2]))
                 throw new InvalidDataException("Participating control requires an existing explicit root.");
             // The foreground PowerShell caller owns Ctrl+C and sends the actual
             // immutable close. Keep this retained connection alive for that close;
@@ -48,9 +49,17 @@ internal static partial class GmMainParticipatingControl
                     earlyCancellation.Cancel();
                 })
                 : null;
-            var files = new FileSystemManager(args[2], NullLogger<FileSystemManager>.Instance);
             var output = Console.OpenStandardOutput();
             var publishPreSendWait = MainOperationReader.CreatePreAdmissionWaitPulse(output);
+            if(stopExpectation)
+            {
+                // Read-only standalone binding: no FileSystemManager setup,
+                // participating connection, command or owner publication.
+                var identity=await GmSessionRunPersistence.ReadOriginalStopExpectationAsync(args[2],earlyCancellation.Token,publishPreSendWait);
+                await MainOperationReader.WriteAsync(output,new {ok=true,state="original-stop-expectation",sequence=0,identity},earlyCancellation.Token);
+                return 0;
+            }
+            var files = new FileSystemManager(args[2], NullLogger<FileSystemManager>.Instance);
             if (idleObserve)
                 return await RunIdleObservationAsync(files, output, publishPreSendWait,earlyCancellation.Token);
             Func<Task>? generationWait=idleHeartbeat?null:readyWait

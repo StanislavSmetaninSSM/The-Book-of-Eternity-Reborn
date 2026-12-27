@@ -183,6 +183,25 @@ function Get-GmParticipatingAssembly {
     return $assembly
 }
 
+function Read-GmOriginalMainStopIdentity {
+    param([string]$Root)
+    # A local read-only helper, not an IPC command. The existing compiled
+    # identity witness observes the actual original sharing and preserves it.
+    # Stream only typed progress and one final frame; native invocation also
+    # works from Windows PowerShell without ProcessStartInfo.ArgumentList.
+    $frames=@(& dotnet (Get-GmParticipatingAssembly) '--gm-main-operation' '--root' $Root '--stop-expectation' | ForEach-Object {
+        $value=$_ | ConvertFrom-Json -ErrorAction Stop
+        if(Test-GmPreAdmissionWaitProgress $value){
+            Write-GmOperationDiagnostic 'stop-expectation-original-wait' $null $null
+        }else{$value}
+    })
+    if($LASTEXITCODE -ne 0 -or $frames.Count -ne 1 -or $frames[0].ok -ne $true -or
+        $frames[0].state -cne 'original-stop-expectation' -or $frames[0].sequence -ne 0 -or !$frames[0].identity){
+        throw 'Original main record unavailable.'
+    }
+    return $frames[0].identity
+}
+
 function Read-GmIdleObservation {
     param([string]$SessionPath)
     if ($global:BoeMainOperationContext) { throw 'Idle observation requires its own original scope.' }
