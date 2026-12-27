@@ -254,3 +254,38 @@ SHA and current generation/journal unchanged. The two original release
 controls still reached the intended later Linux legacy backend refusal,
 not a false success; no Windows publication qualification. Next actual
 multi-turn relay stress and cold Load on this exact production source.
+
+### Live stress recovery checkpoint (WIP, 2026-12-28 local)
+
+On exact production source `1588c1b4220c8c9f07f1a8c9040df9164a283f34`,
+previous independent Linux FIFO live game completed four consecutive original
+turn checks. Each had a distinct original request, one accepted reply, one
+new story and first-person journal entry, an exact per-turn autosave; no
+repair in that four-turn run. Baseline relay execution was 13.711 s. The
+second turn held Main physically for 75 s, third held canonical write for
+40 s, fourth held Main and canonical write independently for 55 and 75 s
+then the actual guardian thought journal for 75 s, with original inode and
+bytes preserved. Fourth request `34ac462179364700b8daffa643820884` was
+published at 22:23:39.015 UTC on December 25, execution began at
+22:23:39.038, the journal holder physically released at 22:24:45.547, and
+the zero-exit execution receipt was observed at 22:27:52.553: 187.005 s
+post-release. That delay requires causal timing investigation; total game
+turn/polling duration is not a substitute for helper execution timing.
+
+Fifth independent request was delivered once, but original execution,
+acceptance, normal shutdown and cold Load are unknown after the environment
+reset. The old raw roots are absent. Do not replay that original or claim
+five passed turns. A separate earlier run required a genuine GM repair and
+was not a complete success. Raw diagnostics are not repository content.
+
+Recovery: fresh clone of `1596-central-contention-wait` matched remote
+`1588c1b4220c8c9f07f1a8c9040df9164a283f34`, tree
+`3dd1499e6960465b92d2fd8c7708ebfb43c9c5ff`; .NET SDK 8.0.428/10.0.404,
+PowerShell 7.7.0 and the owner-provided 71-package feed each matched the
+Library SHA and both test projects restored. Fresh unit build underway;
+next exact existing `gm-relay-preflight-contention` runner selection before
+additional independent live stress. Measure actual wait-frame and release
+boundaries and common helper phases before interpreting the fourth delay.
+No new cache or relaxed identity/effect fence; actual ownership must remain
+fresh and is not safely cacheable. No code change, native Windows, full
+qualification, merge, or issue closure. Independent review still pending.
