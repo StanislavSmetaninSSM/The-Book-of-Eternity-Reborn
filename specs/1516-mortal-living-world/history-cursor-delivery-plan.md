@@ -1,0 +1,113 @@
+# T024b: role-scoped history cursor implementation plan
+
+> For implementation: use test-driven, independently verifiable blocks and
+> the repository's official category runner. See reviewer-activation-plan.md
+> (T024b) and spec.md. Do not qualify the whole task from a single block.
+
+**Goal:** an actual independent reviewer and GM can select late history
+records through the existing local relay, without passing the complete
+history to the model or introducing a total save-size limit.
+
+**Architecture:** capture exact authenticated canonical receipt DATA at the
+existing owner boundary, distinguish original and candidate sources, then
+stream one frozen bounded-record representation into the original private
+role exchange. A role-owned index serves explicit open/next requests from
+that frozen source. Each read is read-only; final acceptance checks current
+canonical evidence and exact original request/attempt separately.
+
+## Block A: exact current source and streaming detached representation
+
+- [ ] Source/RED: use actual revision-2 canonical
+  `game_state/world/mortal_living_world_history.json` (optional BOM,
+  entries array), exact original/readback slice and current receipt. Verify
+  detached record bytes, canonical physical digest and count; assert one
+  exact current record with stable ordinal and distinct original/candidate
+  source IDs even if identical bytes. Absent and unknown remain distinct.
+- [ ] Implement a small detached source descriptor in
+  `MortalOrdinaryLivingWorldAuditPacket.cs` /
+  `MortalTurnAuditContract.cs`. Stream records from existing authenticated
+  bytes, with the source owner and exact frozen identity. Do not create
+  another full-history JSON string, whole-file byte-array copy, or global
+  index. Reuse prior validated receipt DATA if and only if exact source
+  identity is established. A temporary per-attempt detached stream/index
+  may own DATA only; it is not session authority.
+- [ ] Prove whole source digest and emitted record mapping, late anchor,
+  UTF-8/Russian, duplicate/ambiguous anchor refusal and changed byte
+  refusal. Record preparation memory/bytes/time separately from fresh
+  mandatory integrity checks. A large individual record that cannot fit
+  the page must report an explicit bounded subrecord request; no truncation.
+
+## Block B: real reviewer role channel
+
+- [ ] First RED in maintained actual reviewer link exchange, not a pure
+  stand-alone pager: compact packet catalog, separate streamed source
+  representation, exact reader command through original role exchange,
+  late page plus next, old/foreign cursor refusal, close and cancel.
+- [ ] Wire `MortalAuditBridgeChannel.cs`,
+  `MortalTurnAuditRelayTransport.cs`, `BridgeHost.Reviewer.cs`,
+  `ReviewerLinkLaunch.Exchange.cs` to stream the detached source with
+  declared SHA and lengths into that original private link. Compact packet
+  remains bounded; stream checks apply to message/record chunks, not the
+  total canonical save. Never expose a model-chosen filesystem path; no
+  new provider or second model connection. Distinguish partial transfer
+  from a usable exchange.
+- [ ] Use the current maintained `tools/gm-relay/relay_evidence.py` pager
+  or a shared single streaming index for the actual canonical representation.
+  Bind it in `relay_review_link.py` for the lifetime of the actual active
+  owner/generation/session/request/attempt and section. Production generation
+  is an exact string identity, not an invented integer. Expose a closed
+  read-only command in `relay_worker.py`: section and ordinal or exact
+  turn/session/request open, then an opaque cursor next. A command may
+  only read the frozen source of that actual role, returns bounded exact
+  data, never reaches the GM applier. Retire on verdict, cancel, repair or
+  owner loss, even if bytes remain identical.
+- [ ] Update the reviewer instruction and validator. Compact catalog
+  alone or copying its digest is not evidence of examination. Required
+  current source records must actually be read/represented and exact
+  cited pointers validated against native record values and original
+  source/attempt. Optional history can be selectively opened; never
+  require a model to read gigabytes unnecessarily. A verdict cannot
+  claim coverage of unavailable or unexamined mandatory evidence.
+- [ ] Native local bridge and actual independent reviewer role read a late
+  record and next. Demonstrate repair invalidates the previous binding,
+  and review commands cannot cause GM writes. Measure actual stream and
+  page bytes, allocation/time and integrity checks. No full-history
+  inline fallback counts as a passed capacity gate.
+
+## Block C: distinct GM read route
+
+- [ ] GM reads the exact signed original history slice through its existing
+  authorized GM helper/context pack, not through the reviewer handle or
+  a raw arbitrary path. Bind a separate role-scoped pager via
+  `relay_cli.py` / `relay_worker.py` and existing participating original
+  helper. Do not hold canonical authority while model deliberates.
+- [ ] Exercise actual GM read late exact anchor/continuation, wrong
+  generation/role/attempt/section, cancellation, closed prior turn,
+  same bytes on a repair do not preserve cursor. Ordinary mutable GM
+  reply remains separate and original one-shot publication unchanged.
+- [ ] Deliver synchronized daemon prompt, Rules, Examples and usage
+  documentation specifying selection instead of full-file reading.
+
+## Block D: joint qualification
+
+- [ ] Real multi-turn mortal game with the default-off console/browser
+  menu toggles, GM and distinct reviewer both using actual cursor route.
+- [ ] Long Russian history including late anchors and repeated reads;
+  test size representative of 1 GiB or larger source without interpreting
+  message budget as a save limit. Attribute time/memory separately to
+  canonical capture, index bind, physical integrity reads and per-page
+  lookup; do not count a previous full parse as free.
+- [ ] Verify current references, NPC goals/movement, threats affecting
+  locations, faction projects, no fabricated consequence or public
+  discovery, exact final receipt and original normal lifecycle. Reconcile
+  scope with earlier accepted gameplay/repair results and remote
+  checkpoint. Task/main closure only when user explicitly directs it.
+
+## Cross-cutting boundaries
+
+No external API or providers. No raw diagnostics in Git/Spaces, no hosted
+CI. No global file-size limit and no implicit whole-history model context.
+No cache of live authority or blind replay of unknown mutations; waits for
+actual file/command contention use existing common backoff. Keep
+generation, original/candidate source, role/attempt and final output hashes
+distinct; every stage must independently prove its exact claimed scope.

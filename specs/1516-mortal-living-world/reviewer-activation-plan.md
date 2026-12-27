@@ -1675,3 +1675,15 @@ GREEN official four focused categories 35/35, no skip/duplicate/
 timeout, complete cleanup, 70.497 seconds. Unit build 120.13 seconds,
 99 warnings/0 errors. The real new same-save two-turn gate remains
 to repeat on this source; production cursor still open.
+
+Exact ce3d9344 fresh post-key-fix phase 42 fully accepted the dual-due
+turn and genuine controlled one-field validation repair. Independent
+22/22 documents and nine canonical effects matched; the original and
+repair executions exited 0 with I/O drained. Actual browser returned
+fresh controls, original client settled, daemon cooperative stop
+confirmed, one original Main shutdown, daemon Turns 1 / Errors 0,
+guardian driver 0, ECHILD with no emergency/deadline; elapsed 606.135
+seconds including complete cleanup. No claim of faster wall time.
+The actual same-save second phase has started; it is not yet qualified.
+The next T024b delivery blocks and explicit role boundaries are in
+[history-cursor-delivery-plan.md](history-cursor-delivery-plan.md).
