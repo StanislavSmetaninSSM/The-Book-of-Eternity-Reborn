@@ -12,6 +12,53 @@ internal sealed class OrdinaryContentionWait
     private const int MaximumMilliseconds=60000;
     private int nextMilliseconds=InitialMilliseconds;
 
+    // Original identity is retained only after the real data constructor
+    // reports sharing. Mere observation of a name does not bind a fresh seed.
+    internal sealed class OriginalRead
+    {
+        private TrustedLocalFileScope.OriginalReadIdentity? occupiedIdentity;
+        private bool occupied;
+
+        internal string Observe(TrustedLocalFileScope scope, string path,
+            out TrustedLocalFileScope.OriginalReadIdentity? observed,
+            Func<string, TrustedLocalFileScope.EntryKind>? observeParent = null,
+            Func<string, (TrustedLocalFileScope.EntryKind Kind, TrustedLocalFileScope.OriginalReadIdentity? Identity)>? observeLeaf = null)
+        {
+            var admitted = scope.ValidateFileWithIdentity(path, out observed, observeParent, observeLeaf);
+            RequireOriginal(observed);
+            return admitted;
+        }
+
+        internal void MarkBusy(TrustedLocalFileScope.OriginalReadIdentity? observed)
+        {
+            if (occupied) { RequireOriginal(observed); return; }
+            if (observed == null && (OperatingSystem.IsLinux() || OperatingSystem.IsWindows()))
+                throw new InvalidDataException("The occupied original has no observed file identity.");
+            occupiedIdentity = observed;
+            occupied = true;
+        }
+
+        private void RequireOriginal(TrustedLocalFileScope.OriginalReadIdentity? observed)
+        {
+            if (occupied && occupiedIdentity != observed)
+                throw new InvalidDataException("The occupied original file identity changed while waiting.");
+        }
+
+        internal void VerifyOpened(TrustedLocalFileScope scope, string path, FileStream stream) =>
+            VerifyOpened(scope, path, stream.SafeFileHandle);
+
+        internal void VerifyOpened(TrustedLocalFileScope scope, string path,
+            Microsoft.Win32.SafeHandles.SafeFileHandle handle, bool requireCurrentMatch = false)
+        {
+            if ((!occupied || occupiedIdentity == null) && !requireCurrentMatch) return;
+            var opened = TrustedLocalFileScope.ReadOpenedIdentity(handle);
+            RequireOriginal(opened);
+            _ = Observe(scope, path, out var named);
+            if (requireCurrentMatch && (opened == null || opened != named))
+                throw new InvalidDataException("The opened original does not match the current file name.");
+        }
+    }
+
     /// <summary>
     /// Classifies only an IOException from an exact supported FileStream
     /// constructor. Never use this to retry a read/write/body or permission
@@ -40,6 +87,13 @@ internal sealed class OrdinaryContentionWait
 
     internal static bool IsPublicationConstructorSharing(Exception? failure) =>
         failure is PublicationConstructorSharing;
+
+    // The actual native CreateFile call knows its Win32 error independently
+    // of the managed wrapper's generic IOException HResult. Only that call
+    // may carry this provenance forward; later disposition failures must not.
+    internal static Exception TagNativePublicationOpenFailure(Exception failure, int nativeError) =>
+        failure is IOException io && nativeError is 32 or 33
+            ? new PublicationConstructorSharing(io) : failure;
 
     /// <summary>
     /// A transaction may be attempted again only after its publisher has

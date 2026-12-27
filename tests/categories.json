@@ -2,6 +2,86 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "browser-player-item-bond-contention",
+      "responsibility": "#1596 actual browser original PlayerStateFiles validation retains the same-turn Common item bond rejection while its inventory file is held; direct original read waits or refuses replaced/missing occupied leaf and waits on Main held during generation observation.",
+      "excludes": "No whole-world/browser gameplay qualification, unrelated owner paths, or native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.PlayerAndInventory.cs",
+        "BookOfEternityClient.IntegrationTests/BrowserGameStateReadReservationTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.PlayerItemBondValidation_WaitsForOriginalSameTurnInventoryRead",
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.BrowserDirectValidationRead_RetainsOccupiedOriginalLeaf",
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.BrowserDirectValidationRead_WaitsForMainOccupiedDuringGenerationObservation"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "browser-save-list-cancellation",
+      "responsibility": "#1596 real request-aborted main menu held archive and successor state-handler admission before independent release.",
+      "excludes": "No committed Load cancellation, console UI gesture, provider dispatch or native Windows runtime from Linux.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/LocalWebUiSaveListCancellationTests.cs",
+        "BookOfEternityClient/WebUi/LocalWebUiMainMenuService.cs",
+        "BookOfEternityClient/WebUi/LocalWebUiHost.cs",
+        "BookOfEternityClient/Services/SaveLoadService.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.LocalWebUiSaveListCancellationTests.AbortedMainMenuListingReleasesOriginalRequestWhileArchiveRemainsHeld"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "physical-original-read-contention",
+      "responsibility": "#1596 exact original protected physical read: separate-process holding/release and replacement; no replay of post-open failure.",
+      "excludes": "No archive Load/Save, recovery publication or Windows from Linux runtime qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.cs",
+        "BookOfEternityClient.Tests/ExactPhysicalReadContentionTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.ExactPhysicalReadContentionTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-browser-offscreen-preparation",
       "responsibility": "#1516 actual browser original pre-send with settled offscreen actors, one GM response and independent-review contract acceptance; queued, foreign, repair and orphan preparing-state refusal controls.",
       "excludes": "Real Firefox, external reviewer, physical contention, Windows and long history.",
@@ -590,8 +670,8 @@
     },
     {
       "id": "gm-ordinary-consumer-before-image-sharing",
-      "responsibility": "#1593 actual ordinary Clear, directory tree removal and backup create/restore/cleanup wait original held exact before-image; one original publication and exact before/after scope.",
-      "excludes": "Browser/worker paths, source guard after capture, late namespace/rename/delete sharing, native Windows execution.",
+      "responsibility": "#1593/#1596 actual ordinary Clear, directory tree removal and backup create/restore/cleanup wait original held exact before-image or prepared backup guard; one original publication and exact before/after scope.",
+      "excludes": "Browser/worker paths, late namespace/rename/delete sharing, native Windows execution.",
       "changeHints": [
         "BookOfEternityClient/Core/FileSystemManager.SessionReplacement.cs",
         "BookOfEternityClient/Core/FileSystemManager.DirectoryDeletion.cs",

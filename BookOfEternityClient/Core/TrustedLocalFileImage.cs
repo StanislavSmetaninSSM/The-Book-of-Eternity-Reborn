@@ -51,17 +51,23 @@ internal sealed record TrustedLocalFileImage
         MatchesExactFile(scope,path,Exists,Length,Sha256,validateOriginalWaitScope,onOriginalSharingWait);
 
     internal static bool MatchesExactFile(TrustedLocalFileScope scope,string path,bool expectedExists,long expectedLength,
-        string? expectedSha256,Action? validateOriginalWaitScope=null,Action? onOriginalSharingWait=null)
+        string? expectedSha256,Action? validateOriginalWaitScope=null,Action? onOriginalSharingWait=null,
+        bool retainOccupiedIdentity=false)
     {
+        if(retainOccupiedIdentity&&validateOriginalWaitScope==null)
+            throw new InvalidOperationException("An occupied-file witness requires its original wait scope.");
         // This optional wait is owned by the exact current journal operation.
         // Only the final FileStream constructor can defer; no hash, image
         // source, namespace, stage, publication or recovery phase is repeated.
         var waited=false;
         var contention=new OrdinaryContentionWait();
+        var occupiedRead=retainOccupiedIdentity?new OrdinaryContentionWait.OriginalRead():null;
         while(true)
         {
             if(waited)validateOriginalWaitScope!();
-            var normalized = scope.ValidateFile(path);
+            TrustedLocalFileScope.OriginalReadIdentity? observed=null;
+            var normalized = occupiedRead!=null
+                ? occupiedRead.Observe(scope,path,out observed):scope.ValidateFile(path);
             var exists = File.Exists(normalized);
             if (exists != expectedExists) return false;
             if (!exists) return true;
@@ -69,12 +75,14 @@ internal sealed record TrustedLocalFileImage
             FileStream stream;
             try
             {
-                stream=OrdinaryContentionWait.OpenPublicationFile(admitted,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete,
+                stream=OrdinaryContentionWait.OpenPublicationFile(admitted,FileMode.Open,FileAccess.Read,
+                    retainOccupiedIdentity?FileShare.Read:FileShare.Read|FileShare.Delete,
                     CopyBufferSize,FileOptions.SequentialScan);
             }
             catch(IOException failure) when(validateOriginalWaitScope!=null &&
                 OrdinaryContentionWait.IsPublicationConstructorSharing(failure))
             {
+                occupiedRead?.MarkBusy(observed);
                 waited=true;
                 validateOriginalWaitScope();
                 onOriginalSharingWait?.Invoke();
@@ -84,9 +92,11 @@ internal sealed record TrustedLocalFileImage
             using(stream)
             {
                 if(waited)validateOriginalWaitScope!();
+                occupiedRead?.VerifyOpened(scope,admitted,stream.SafeFileHandle,requireCurrentMatch:true);
                 if (stream.Length != expectedLength) return false;
                 var hash = Convert.ToHexString(SHA256.HashData(stream));
                 scope.ValidateFile(normalized, allowMissing: false);
+                occupiedRead?.VerifyOpened(scope,admitted,stream.SafeFileHandle,requireCurrentMatch:true);
                 if(waited)validateOriginalWaitScope!();
                 return stream.Position == expectedLength && stream.Length == expectedLength && hash == expectedSha256;
             }

@@ -1,4 +1,4 @@
-param([string]$RepoRoot,[ValidateSet('matched','wrong-action','wrong-generation','changed-owner','unconfirmed','ready-matched','ready-wrong-action','cohort-matched','cohort-wrong-generation','cohort-before-dispatch','cohort-source','cohort-post-signal','cohort-ready-error','cohort-close-failed','trajectory-matched','trajectory-wrong-generation','trajectory-close-failed','trajectory-after-write')][string]$Scenario,[Management.Automation.Language.ScriptBlockAst]$DaemonAst)
+param([string]$RepoRoot,[ValidateSet('matched','wrong-action','wrong-generation','changed-owner','unconfirmed','ready-matched','ready-wrong-action','cohort-matched','cohort-wrong-generation','cohort-before-dispatch','cohort-source','cohort-post-signal','cohort-ready-error','cohort-close-failed','trajectory-matched','trajectory-wrong-generation','trajectory-close-failed','trajectory-after-write','selected-reentry')][string]$Scenario,[Management.Automation.Language.ScriptBlockAst]$DaemonAst)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $RepoRoot 'BookOfEternityClient/Launcher/gm_main_operation.ps1')
 $ast=$DaemonAst
@@ -19,6 +19,10 @@ $wrong='9884b9a1a95948c1ad050adaa82bdd729'
 $script:TurnCount=0
 $script:statusWrites=0
 $script:attempts=0
+$script:ObservedTerminalRequestKeys=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+$script:ObservedTerminalGeneration=$generation
+$script:consumerCalls=0
+$script:reentry=$false
 $script:terminalPolls=0
 $script:ReadyRace=$Scenario.StartsWith('ready-')
 $script:CohortRace=$Scenario.StartsWith('cohort-')
@@ -39,6 +43,9 @@ function Start-Sleep {}
 function Write-Log {}
 function Test-GmDaemonPath { return $true }
 function Read-GmPromptPending {
+    param($Path,[switch]$AllowMissing)
+    if(!$AllowMissing){throw 'Expected single admitted read with AllowMissing.'}
+    if($script:reentry){throw 'Already handed-off request was re-entered'}
     return [pscustomobject]@{
         Request=[pscustomobject]@{requestId=$action;sessionId='world';turnNumber=2;playerAction='test the handoff'}
         Observation=[pscustomobject]@{generation=$generation};Hash='current'
@@ -148,7 +155,9 @@ function Update-GmLiveTestNoteRecordLinks {
 
 function Add-ObservedTerminalRequestKey { throw 'No request may be marked accepted or replayed.' }
 function Invoke-GmParticipatingConsumer {
-    param($SessionPath,$Body,[switch]$IdleHeartbeat)
+    param($SessionPath,$Body,[switch]$IdleHeartbeat,$Observation)
+    $script:consumerCalls++
+    if($script:reentry){throw 'Already handed-off request opened another participant'}
     if(!$IdleHeartbeat){throw 'The original operation was not used.'}
     $global:BoeMainOperationContext=[pscustomobject]@{lost=$false;publicationUncertain=$false;originalClose=$script:Projection}
     try { & $Body }
@@ -172,7 +181,7 @@ $failure=$null
 try { Process-Turn -RequestPath "$GameSessionPath/input/turn_request.json" }
 catch { $failure=$_ }
 if($script:attempts -ne 1 -or $script:IsProcessing){throw "Controlled handoff was not reached exactly once: $failure"}
-if($Scenario -in @('matched','ready-matched','cohort-matched','cohort-source','cohort-post-signal','cohort-ready-error','trajectory-matched')) {
+if($Scenario -in @('matched','ready-matched','cohort-matched','cohort-source','cohort-post-signal','cohort-ready-error','trajectory-matched','selected-reentry')) {
     if($failure -or $script:statusWrites -ne 0){throw "Same-action positively closed handoff did not yield: $failure; status writes $script:statusWrites"}
 } elseif(!$failure -or !(Test-GmDaemonReadFailure $failure)) {
     throw "Wrong or unconfirmed ownership was consumed as a known handoff: $Scenario"
@@ -184,3 +193,19 @@ if($Scenario -ceq 'trajectory-after-write' -and ($script:trajectoryWrites -ne 1 
 if($script:TrajectoryRace -and $Scenario -cne 'trajectory-after-write' -and $script:trajectoryWrites -ne 0){
     throw 'A prepublication refusal must not write a trajectory.'
 }
+if($Scenario -ceq 'selected-reentry'){
+    # A later idle poll can still see the same request, while the client
+    # has terminalProcessing custody. It must not retry the already sent
+    # GM operation or acquire another competing read.
+    $script:reentry=$true
+    $idle=[pscustomobject]@{deferred=$false;hasPending=$true;turnKey='world|action|2';generation=$generation;ownerIdentity=$script:Identity}
+    Process-Turn -RequestPath "$GameSessionPath/input/turn_request.json" -IdleObservation $idle
+    if($script:consumerCalls -ne 1 -or $script:attempts -ne 1){throw 'Same original was processed twice.'}
+    $newIdentity=$script:Identity.PSObject.Copy();$newIdentity.generationId=$wrong
+    $idle.generation=$wrong;$idle.ownerIdentity=$newIdentity
+    $notSuppressed=$false
+    try {Process-Turn -RequestPath "$GameSessionPath/input/turn_request.json" -IdleObservation $idle}
+    catch { $notSuppressed=$_.Exception.Message -ceq 'Already handed-off request opened another participant' }
+    if(!$notSuppressed -or $script:consumerCalls -ne 2){throw 'Replacement generation inherited an old handoff key.'}
+}
+if($Scenario -in @('wrong-action','wrong-generation','changed-owner','unconfirmed','ready-wrong-action','cohort-wrong-generation','cohort-before-dispatch','cohort-close-failed','trajectory-wrong-generation','trajectory-close-failed','trajectory-after-write') -and $script:ObservedTerminalRequestKeys.Count -ne 0){throw 'Unconfirmed handoff registered a volatile observed key.'}

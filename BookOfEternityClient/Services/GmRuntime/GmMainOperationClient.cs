@@ -108,7 +108,8 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
     }
     internal void Abort(){Interlocked.Exchange(ref _lost,1);_pipe.Dispose();}
     internal void BeginClosing(){Interlocked.Exchange(ref _closing,1);}
-    internal void Validate(string root,bool finalization,FileSystemManager.ParticipatingRecordWait? originalWait=null)
+    internal void Validate(string root,bool finalization,FileSystemManager.ParticipatingRecordWait? originalWait=null,
+        bool deferIndependentMainRecord=false)
     {
         var backend=OperatingSystem.IsWindows()?GmSessionRunBackend.WindowsJob:GmSessionRunBackend.LinuxSupervisor;
         void VerifyOriginal()
@@ -126,8 +127,10 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
             // metadata writer. A busy exact final-record constructor is an
             // independent wait for every original remote validator, not only
             // for individual consumers with negotiated progress callbacks.
+            // An authenticated independent browser frame may own that same
+            // retry boundary so it refreshes its generation before each open.
             try {bytes=GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(root);}
-            catch(GmSessionRunPersistence.MainRecordOpenBusy)
+            catch(GmSessionRunPersistence.MainRecordOpenBusy) when(!deferIndependentMainRecord)
             {
                 if(!waited)
                     MainOperationFailureDiagnostic.Mark(_diagnosticNonce,Identity.RootKey,

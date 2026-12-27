@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using BookOfEternityClient.Services;
 using Microsoft.Extensions.Logging;
 
@@ -116,13 +117,53 @@ public partial class FileSystemManager
     {
         var scope = new TrustedLocalFileScope([GameSessionPath]);
         var guards = sourceGuard == null ? members.ToArray() : members.Append(sourceGuard).ToArray();
-        void Revalidate()
+        var ordinaryWait=lease.WorkerPurpose==null&&lease.BrowserLocalAccess==null&&
+            !HasBrowserOriginalOperation&&CanonicalRootAuthorityIdentity.WorkerContext==null;
+        // The exact prepared before-images are immutable operation-local
+        // DATA. Hash once, then compare every fresh physical source with the
+        // existing streamed image reader instead of copying it twice.
+        var expected=ordinaryWait?guards.Select(guard=>(guard.Path,Exists:guard.Before!=null,
+            Length:guard.Before?.LongLength??0,Hash:guard.Before==null?null:Convert.ToHexString(SHA256.HashData(guard.Before)))).ToArray():null;
+        var originalPulse=lease.OriginalCommandSharingWait;
+        var originalValidate=lease.ValidateOriginalCommandWait;
+        void RequireGuardFence()
         {
             VerifyCurrentSessionOperation(lease);
-            if (ReadLocalGenerationSnapshot(lease).Binding != generation.Binding)
+            if(ReadLocalGenerationSnapshot(lease).Binding!=generation.Binding)
                 throw new InvalidDataException("The session generation changed during backup preparation.");
+        }
+        void CheckWaitBinding()
+        {
+            if(!ReferenceEquals(originalPulse,lease.OriginalCommandSharingWait)||
+                !ReferenceEquals(originalValidate,lease.ValidateOriginalCommandWait))
+                throw new InvalidDataException("The prepared backup guard lost its original command owner.");
+        }
+        void ValidateGuardWait()
+        {
+            RequireGuardFence();
+            CheckWaitBinding();
+            originalValidate?.Invoke();
+        }
+        void Revalidate()
+        {
+            RequireGuardFence();
             // Validate every path/type and exact capture after all boundary hooks,
             // before B1 can publish an intent. This includes source-only guards.
+            if(expected!=null)
+            {
+                foreach(var guard in expected)
+                {
+                    if(!TrustedLocalFileImage.MatchesExactFile(scope,guard.Path,guard.Exists,guard.Length,guard.Hash,
+                        ValidateGuardWait,originalPulse==null?null:()=>{
+                            CheckWaitBinding();
+                            originalPulse().GetAwaiter().GetResult();
+                        },retainOccupiedIdentity:true))
+                        throw new InvalidDataException("A backup member changed before publication.");
+                }
+                return;
+            }
+            // Browser/worker/other restricted original contexts retain their
+            // previously defined immediate fence and are not silently widened.
             foreach (var guard in guards)
             {
                 var path = scope.ValidateFile(guard.Path);

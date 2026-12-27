@@ -2,6 +2,58 @@
 # no canonical file handles. The original C# operation is the sole writer.
 $global:BoeMainOperationCodeRoot = Split-Path $PSScriptRoot -Parent
 
+# Shared read-only acquisition for PowerShell callers. Match the C#/Python
+# OrdinaryContentionWait policy; the old desktop shell cannot load .NET 8.
+# Only the actual constructor may classify sharing. No read body, command,
+# owner admission, or publication is replayed here. Missing remains distinct.
+function Get-GmNextContentionDelayMilliseconds {
+    param([long]$Previous)
+    if ($Previous -lt 1000) { return 1000L }
+    return [Math]::Min(60000L,$Previous*2)
+}
+function Get-GmContentionClockMilliseconds {
+    return [long]([Diagnostics.Stopwatch]::GetTimestamp()*1000.0/[Diagnostics.Stopwatch]::Frequency)
+}
+# A wait is advisory and scoped only to the exact original idle hint.
+# Neither the hint nor this record authorizes the next participant.
+function Test-GmSameContentionOwner {
+    param($Wait,$Idle)
+    if (!$Wait -or !$Idle -or $Wait.turnKey -cne $Idle.turnKey -or $Wait.generation -cne $Idle.generation) { return $false }
+    foreach($key in @('rootKey','runId','epoch','hostInstanceId','backend','bootId','generationId')){
+        if($Wait.ownerIdentity.$key -cne $Idle.ownerIdentity.$key){return $false}
+    }
+    return $true
+}
+function Open-GmOrdinaryReadFile {
+    param([string]$Path,[IO.FileShare]$Sharing,[switch]$DeferSharing)
+    $delay=1000
+    while ($true) {
+        try {
+            return [IO.File]::Open($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,$Sharing)
+        }
+        catch {
+            $failure=$_.Exception
+            if ($failure -is [Management.Automation.MethodInvocationException]) { $failure=$failure.InnerException }
+            if ($failure -is [IO.FileNotFoundException] -or $failure -is [IO.DirectoryNotFoundException]) { return $null }
+            $busy=$false
+            if ($failure -is [IO.IOException]) {
+                if ($PSVersionTable.PSEdition -eq 'Core' -and $IsLinux) { $busy=$failure.HResult -eq 11 }
+                elseif ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { $busy=($failure.HResult -band 0xffff) -in @(32,33) }
+            }
+            if (-not $busy) { throw }
+            if ($DeferSharing) {
+                $deferred=[IO.IOException]::new('Original ordinary read is busy before opening a file.', $failure)
+                $deferred.Data['BoeOrdinaryReadSharingBeforeOpen']=$true
+                throw $deferred
+            }
+        }
+        # Do not charge the later IPC response budget. Start-Sleep is
+        # interruptible; each invocation owns one independent schedule.
+        Start-Sleep -Milliseconds $delay
+        $delay=Get-GmNextContentionDelayMilliseconds $delay
+    }
+}
+
 # Diagnostics are stderr-only observations, not authority or a reconnect mechanism.
 $script:BoeOperationDiagnosticNonce=$env:BOE_MAIN_STOP_DIAGNOSTIC_NONCE
 function Write-GmOperationDiagnostic {
@@ -108,11 +160,50 @@ function Test-GmIdleOriginalClose {
     return $true
 }
 
+# A typed temporary owner refusal may be deferred only after the exact
+# original participant has positively closed. Never use this for an
+# uncertain/committed publication or to replay a command body.
+function Test-GmClosedOriginalDeferral {
+    param($FailureData,$Original,[string]$SessionPath,[int]$Outcome=1)
+    $close=$FailureData['OriginalOperationClose']
+    $root=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($SessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar))
+    if (!$Original -or !$close -or
+        $FailureData['OriginalOperationCloseObserved'] -ne $true -or
+        $FailureData['OriginalOperationTransportLost'] -ne $false -or
+        $null -ne $FailureData['MainOperationCloseFailure'] -or
+        $FailureData['EstablishedOperationOutcome'] -ne $Outcome -or
+        !(Test-GmIdleOriginalClose -Close $close -Root $root -Outcome $Outcome) -or
+        $close.pinId -cne $Original.pinId -or $close.operationId -cne $Original.operationId -or $close.closeId -cne $Original.closeId) {return $false}
+    foreach($key in @('rootKey','runId','epoch','hostInstanceId','backend','bootId','generationId')){
+        if($close.identity.$key -cne $Original.identity.$key){return $false}
+    }
+    return $true
+}
+
 function Get-GmParticipatingAssembly {
     $candidates = @(Join-Path $global:BoeMainOperationCodeRoot 'BookOfEternityClient.dll') + @(@('Debug','Release') | ForEach-Object { Join-Path $global:BoeMainOperationCodeRoot "bin/$_/net8.0/BookOfEternityClient.dll" })
     $assembly = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     if (-not $assembly) { throw 'Built participating client is unavailable.' }
     return $assembly
+}
+
+function Read-GmOriginalMainStopIdentity {
+    param([string]$Root)
+    # A local read-only helper, not an IPC command. The existing compiled
+    # identity witness observes the actual original sharing and preserves it.
+    # Stream only typed progress and one final frame; native invocation also
+    # works from Windows PowerShell without ProcessStartInfo.ArgumentList.
+    $frames=@(& dotnet (Get-GmParticipatingAssembly) '--gm-main-operation' '--root' $Root '--stop-expectation' | ForEach-Object {
+        $value=$_ | ConvertFrom-Json -ErrorAction Stop
+        if(Test-GmPreAdmissionWaitProgress $value){
+            Write-GmOperationDiagnostic 'stop-expectation-original-wait' $null $null
+        }else{$value}
+    })
+    if($LASTEXITCODE -ne 0 -or $frames.Count -ne 1 -or $frames[0].ok -ne $true -or
+        $frames[0].state -cne 'original-stop-expectation' -or $frames[0].sequence -ne 0 -or !$frames[0].identity){
+        throw 'Original main record unavailable.'
+    }
+    return $frames[0].identity
 }
 
 function Read-GmIdleObservation {
@@ -298,6 +389,18 @@ function Send-GmOperationCommand {
     if (-not $reply.ok) {
         if($reply.daemonReadRefused -eq $true){
             $failure=New-GmDaemonReadFailure 'Original admitted daemon read refused.' $null
+            $owner=$reply.initialOwnerContention
+            if($Command.action -ceq 'daemon-request-end' -and !$ExpectedTerminalWait -and !$Context.publicationUncertain -and
+                $null -eq $reply.publicationDisposition -and $reply.blockedByPriorUncertainty -is [bool] -and
+                !$reply.blockedByPriorUncertainty -and $null -ne $Context.originalClose -and
+                $owner -is [pscustomobject] -and @($owner.PSObject.Properties).Count -eq 4 -and
+                $owner.memberPath -is [string] -and $owner.memberPath -ceq 'input/turn_request.json' -and
+                $owner.phase -is [string] -and $owner.phase -cin @('preparing','terminalProcessing') -and
+                $owner.actionId -is [string] -and $owner.actionId -cmatch '^[0-9a-f]{32}$' -and
+                $owner.generation -is [string] -and $owner.generation -cmatch '^[0-9a-f]{32}$' -and
+                $owner.generation -ceq $Context.originalClose.identity.generationId) {
+                $failure.Data['GmInitialOwnerContention']=$owner
+            }
             $handoff=$reply.terminalProcessingHandoff
             if($Command.action -ceq 'daemon-request-end' -and !$Context.publicationUncertain -and
                 $null -eq $reply.publicationDisposition -and $reply.blockedByPriorUncertainty -is [bool] -and

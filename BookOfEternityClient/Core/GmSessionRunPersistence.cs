@@ -188,17 +188,47 @@ internal sealed class GmSessionRunPersistence
     /// Fresh complete bytes after length, exact EOF and schema validation.
     /// </returns>
     internal static byte[] ReadBounded(TrustedLocalFileScope scope,string path,AdmissionDirectoryObservations? observations=null,
-        bool retryableFinalRecordOpen=false)
+        bool retryableFinalRecordOpen=false) => ReadBoundedCore(scope,path,observations,retryableFinalRecordOpen).Bytes;
+
+    // Standalone launcher has already observed a Main name and must obtain
+    // exactly that occupied source before any IPC stop/restart. It owns no
+    // Main/canonical lease and neither recovers a stage nor grants authority.
+    internal static async Task<GmSessionRunIdentity> ReadOriginalStopExpectationAsync(string root,
+        CancellationToken cancellation,Func<Task>? onWait=null)
     {
-        var admitted=observations==null?scope.ValidateFile(path,false):scope.ValidateFile(path,false,observations.Observe);
+        var scope=new TrustedLocalFileScope([root]);
+        var path=Path.Combine(root,".boe_runtime","gm-runs","main.json");
+        var originalRead=new OrdinaryContentionWait.OriginalRead();
+        var contention=new OrdinaryContentionWait();
+        while(true)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            try{return ReadBoundedCore(scope,path,null,true,originalRead).Record.Identity;}
+            catch(MainRecordOpenBusy)
+            {
+                if(onWait!=null)await onWait();
+                await contention.WaitAsync(cancellation,onWait);
+            }
+        }
+    }
+
+    private static (byte[] Bytes,GmSessionRunRecord Record) ReadBoundedCore(TrustedLocalFileScope scope,string path,
+        AdmissionDirectoryObservations? observations,bool retryableFinalRecordOpen,OrdinaryContentionWait.OriginalRead? originalRead=null)
+    {
+        TrustedLocalFileScope.OriginalReadIdentity? observed=null;
+        var admitted=originalRead!=null?originalRead.Observe(scope,path,out observed)
+            :observations==null?scope.ValidateFile(path,false):scope.ValidateFile(path,false,observations.Observe);
         FileStream stream;
         try { stream=new FileStream(admitted,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete); }
         catch(IOException failure) when(retryableFinalRecordOpen && FileSystemManager.IsSupportedConstructorSharingFailure(failure))
-        { throw new MainRecordOpenBusy(failure); }
+        { originalRead?.MarkBusy(observed);throw new MainRecordOpenBusy(failure); }
         using var f=stream;
+        originalRead?.VerifyOpened(scope,path,f.SafeFileHandle,requireCurrentMatch:true);
         var length=f.Length;if(length is <1 or >GmSessionRunRecordCodec.MaximumBytes)throw Invalid();
         var bytes=new byte[(int)length];f.ReadExactly(bytes);if(f.ReadByte()!=-1)throw Invalid();
-        _=GmSessionRunRecordCodec.Decode(bytes);return bytes;
+        var record=GmSessionRunRecordCodec.Decode(bytes);
+        originalRead?.VerifyOpened(scope,path,f.SafeFileHandle,requireCurrentMatch:true);
+        return (bytes,record);
     }
     internal void Publish(byte[]? before,GmSessionRunRecord after)
     {

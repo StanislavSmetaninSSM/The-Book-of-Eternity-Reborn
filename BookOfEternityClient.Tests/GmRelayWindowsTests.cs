@@ -53,6 +53,49 @@ public sealed class GmRelayWindowsTests
         await Python(own, Fixture, mode, own);
     }
 
+    [Fact]
+    public async Task NativeWitnessRead_WaitsForWriterThatAllowsSharedReaders()
+    {
+        var own=Own();var path=Path.Combine(own,"witness.json");
+        var old=Encoding.UTF8.GetBytes("unfinished");var final=Encoding.UTF8.GetBytes("finished original writer");
+        File.WriteAllBytes(path,old);
+        using var holder=new FileStream(path,FileMode.Open,FileAccess.ReadWrite,FileShare.Read);
+        var start=new ProcessStartInfo("python"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+        foreach(var a in new[]{"-B","-c","""
+            import sys,json
+            from pathlib import Path
+            sys.path.insert(0,sys.argv[1])
+            from relay_contract import read_original_witness_bounded
+            seen=False
+            def busy():
+                global seen
+                if not seen: print('actual-sharing',flush=True);seen=True
+            data=read_original_witness_bounded(Path(sys.argv[2]),on_busy=busy)
+            print(json.dumps({'hex':data.hex()}),flush=True)
+            """,Tools,path})start.ArgumentList.Add(a);
+        using var process=Process.Start(start)!;
+        var stderr=process.StandardError.ReadToEndAsync();
+        try
+        {
+            // The previous native SHARE_ALL data open returns stale bytes
+            // while this actual GENERIC_WRITE/FileShare.Read holder is alive.
+            Assert.Equal("actual-sharing",await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.False(process.HasExited);
+            var probe=process.StandardOutput.ReadLineAsync();
+            await Task.Delay(1250);Assert.False(probe.IsCompleted);
+            holder.Position=0;holder.SetLength(0);holder.Write(final);holder.Flush(true);holder.Dispose();
+            var remaining=await probe.WaitAsync(TimeSpan.FromSeconds(10));
+            using var decoded=JsonDocument.Parse(remaining!);
+            Assert.Equal(Convert.ToHexString(final).ToLowerInvariant(),decoded.RootElement.GetProperty("hex").GetString());
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));Assert.True(process.ExitCode==0,await stderr);
+        }
+        finally
+        {
+            holder.Dispose();
+            if(!process.HasExited){process.Kill();await process.WaitForExitAsync();}
+        }
+    }
+
     [Theory]
     [InlineData("success")]
     [InlineData("consumer-error")]

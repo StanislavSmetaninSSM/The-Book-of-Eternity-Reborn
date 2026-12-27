@@ -1285,3 +1285,38 @@ However, the full older gm-daemon-browser-heartbeat-phase category returned
 RepublishedAfterStage false). Parent comparison is still required before
 attributing those failures. This WIP is not feature acceptance, native
 Windows qualification, successful normal browser closure or cursor paging.
+
+## #1596 infrastructure integration WIP (2026-12-28)
+
+Remote #1516 checkpoint 75f47d8ce77cb376cb71cedca19f4a2f3b45387b;
+remote #1596 final live and cold-load evidence
+b83b164735d6a280d5d844d69db7a4964110b587. Merge in isolated feature
+checkout only; eight textual conflicts resolved conservatively:
+union original scenario admission/dispatch modes and fixture routes,
+published transport deadlines and exact console declared admission;
+preserve post-confirmed-close diagnostic receipt, selected original
+owner wait retirement after successful admitted consumer return, single
+AllowMissing pending read (retire initial read scope after admission),
+typed initial-owner deferral and postterminal trajectory handoff scope.
+The catalog keeps all 1969 #1516 entries in original order with the
+three #1596 additions, exact object text for unchanged entries and
+one independent modified category (1972 total).
+
+The actual PowerShell terminal-progress valid fixture (19 handoff modes,
+8 initial-owner cases and retained subordinate controls) exited 0.
+All seven separate pending selection/absence fixture invocations exited 0.
+No managed build, full native fixture qualification or merged live
+browser qualification yet. Automatic merges still require review:
+original Main lifecycle, browser read/backup ownership, relay gate and
+separate reviewer link, and exact source/contract provenance.
+Don't claim old standalone #1596 runtime pins for merged code.
+
+Next: validate source/merged worker and actual daemon, build real
+client/bridge and frontend locally, focused bounded regression on both
+original feature paths then ordinary Mortal live offscreen NPC/threat/
+faction and independent reviewer with ON/OFF checks, player return,
+complete object consequences and readback. No external API, hosted CI,
+raw logs, main merge or issue closure. The merge itself adds no new cache;
+original operation-local data reuse and fresh authority checks remain
+required, no speedup claimed. This is a WIP recovery checkpoint, not
+acceptance.

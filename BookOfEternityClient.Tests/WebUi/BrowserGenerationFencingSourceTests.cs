@@ -372,8 +372,12 @@ public sealed class BrowserGenerationFencingSourceTests
             "private CanonicalFileReadSnapshot?");
         var asynchronousReadSource = ExtractMethod(
             fileSystemSource,
-            "OpenCanonicalReadStreamAsync",
-            "private async Task<StableReadFile?>");
+            "ReadFileSnapshotUncachedAsyncT607Original",
+            "private async Task<CanonicalFileReadSnapshot?>");
+        var physicalReadSource = ExtractMethod(
+            fileSystemSource,
+            "TryOpenCanonicalReadStreamAsync",
+            "private async Task<(StableReadFile? File, IOException? Busy)>");
         var loadJournalSource = ExtractMethod(
             fileSystemSource,
             "ReadLoadTransactionJournal",
@@ -447,10 +451,15 @@ public sealed class BrowserGenerationFencingSourceTests
         Assert.Contains("ReadFileSnapshotUncachedT607Original(relativePath",synchronousWrapper,StringComparison.Ordinal);
         Assert.DoesNotContain("File.Exists(",synchronousDispatch,StringComparison.Ordinal);
         Assert.DoesNotContain("File.Exists(",synchronousWrapper,StringComparison.Ordinal);
-        Assert.Contains("FileExistsCore(relativePath)",synchronousReadSource,StringComparison.Ordinal);
-        Assert.Contains("PhysicalFileAuthority.OpenReadFile(",synchronousReadSource,StringComparison.Ordinal);
-        Assert.Contains("FileExistsCore(relativePath)",asynchronousReadSource,StringComparison.Ordinal);
-        Assert.Contains("PhysicalFileAuthority.OpenReadFile(",asynchronousReadSource,StringComparison.Ordinal);
+        // Both original materializers now delegate to the same physical
+        // attempt. Continue auditing the actual leaf as well as both callers.
+        Assert.Contains("TryOpenCanonicalReadStreamAsync(relativePath, asynchronous: false",synchronousReadSource,StringComparison.Ordinal);
+        Assert.Contains("TryOpenCanonicalReadStreamAsync(relativePath, asynchronous: true",asynchronousReadSource,StringComparison.Ordinal);
+        Assert.Contains("FileExistsCore(relativePath)",physicalReadSource,StringComparison.Ordinal);
+        Assert.Contains("PhysicalFileAuthority.OpenReadFile(",physicalReadSource,StringComparison.Ordinal);
+        Assert.Contains("original.Observe(scope!, expectedFullPath",physicalReadSource,StringComparison.Ordinal);
+        Assert.Contains("original?.VerifyOpened(scope!, expectedFullPath, stream)",physicalReadSource,StringComparison.Ordinal);
+        Assert.DoesNotContain("File.Exists(",physicalReadSource,StringComparison.Ordinal);
         Assert.DoesNotContain(
             "File.Exists(",
             synchronousReadSource,
@@ -568,7 +577,7 @@ public sealed class BrowserGenerationFencingSourceTests
         // This wrapper is expression-bodied. Do not let the brace-only helper
         // consume the following write method as its body.
         var readSessionStart = fileSystemSource.IndexOf(
-            "private string ReadSessionGeneration()", StringComparison.Ordinal);
+            "private string ReadSessionGeneration(CanonicalWriteLease writeLease)", StringComparison.Ordinal);
         Assert.True(readSessionStart >= 0);
         var readSessionEnd = fileSystemSource.IndexOf(';', readSessionStart);
         Assert.True(readSessionEnd > readSessionStart);
@@ -577,8 +586,12 @@ public sealed class BrowserGenerationFencingSourceTests
             "BookOfEternityClient", "Core", "FileSystemManager.GenerationSnapshot.cs"));
         var readGenerationSnapshot = ExtractMethod(
             generationSource, "ReadLocalGenerationSnapshot", "internal LocalSessionGenerationSnapshot");
+        var belowWorkerFence = ExtractMethod(
+            generationSource, "ReadLocalGenerationSnapshotBelowWorkerFence", "internal LocalSessionGenerationSnapshot");
+        var observeGenerationSnapshot = ExtractMethod(
+            generationSource, "ObserveLocalGenerationSnapshot", "private LocalSessionGenerationSnapshot");
         var parseGeneration = ExtractMethod(
-            generationSource, "ParseSessionGenerationText", "private static string");
+            generationSource, "ParseSessionGenerationText", "internal static string");
         var releaseAmbientLease = ExtractMethod(
             fileSystemSource,
             "ReleaseAmbientCanonicalLease",
@@ -615,12 +628,20 @@ public sealed class BrowserGenerationFencingSourceTests
         Assert.DoesNotContain("Directory.Exists(", fileExistsCore, StringComparison.Ordinal);
 
         Assert.Contains(
-            "ParseSessionGenerationText(ReadRuntimeText(SessionGenerationPath))",
+            "ParseSessionGenerationText(ReadRuntimeText(SessionGenerationPath, writeLease))",
             readSessionGeneration,
             StringComparison.Ordinal);
         Assert.Contains(
-            "ParseSessionGenerationText(reader.ReadToEnd())",
+            "ReadLocalGenerationSnapshotBelowWorkerFence(lease)",
             readGenerationSnapshot,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "EnsurePhysicalCanonicalWriteLease(lease)",
+            belowWorkerFence,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "ParseSessionGenerationText(reader.ReadToEnd())",
+            observeGenerationSnapshot,
             StringComparison.Ordinal);
         Assert.Contains(
             "StrictJsonAuthority.Deserialize<SessionGenerationDocument>",

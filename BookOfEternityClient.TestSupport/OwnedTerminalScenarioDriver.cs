@@ -132,7 +132,7 @@ internal static partial class OwnedTerminalScenarioDriver
         var type = Assembly.LoadFrom(bridgeAssembly)
             .GetType("BookOfEternityGMBridge.BridgeHost", true)!;
         var pipe = "neutral-" + Guid.NewGuid().ToString("N");
-        var usePublishedRelayTransport=mode is "production-main-relay-reusable" or "production-main-relay-consumer-error" or "production-main-relay-multiline" or "production-main-relay-reviewer" or "production-main-relay-reviewer-reply-loss" or "production-main-relay-reviewer-settings";
+        var usePublishedRelayTransport=mode is "production-main-consumers" or "production-main-relay-reusable" or "production-main-relay-consumer-error" or "production-main-relay-multiline" or "production-main-relay-reviewer" or "production-main-relay-reviewer-reply-loss" or "production-main-relay-reviewer-settings";
         object? Invoke(string name, params object?[] args) => type.GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.Invoke(host, args);
         IOwnedTerminalSession? declaredOriginal=null;
         DeclaredBridgeFixtureAdmission? declaredAdmission=null;
@@ -154,7 +154,7 @@ internal static partial class OwnedTerminalScenarioDriver
             }
             var timingName = "NativeTerminalFixture.Rpc." + command;
             using var total = journal?.Measure(timingName);
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(mode.StartsWith("production-main-relay-",StringComparison.Ordinal)?18:mode=="production-main-driver-held-pin"?12:3));
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(usePublishedRelayTransport?18:mode=="production-main-driver-held-pin"?12:3));
             if(mode=="production-main-console-continue-pty")
             {
                 var original=declaredOriginal ?? throw new InvalidOperationException("Original owner was not captured.");
@@ -372,9 +372,17 @@ internal static partial class OwnedTerminalScenarioDriver
                     foreach(var arg in args)start.ArgumentList.Add(arg);
                     using var child=System.Diagnostics.Process.Start(start)!;child.StandardInput.Close();
                     var stdout=child.StandardOutput.ReadToEndAsync();var stderr=child.StandardError.ReadToEndAsync();
-                    try {await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8));}
-                    catch {child.Kill();await child.WaitForExitAsync();throw;}
+                    var elapsed=System.Diagnostics.Stopwatch.StartNew();
+                    try {await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(name=="actual-daemon-consumers"?50:8));}
+                    catch (TimeoutException) {
+                        if(!child.HasExited)child.Kill();
+                        await child.WaitForExitAsync();
+                        await File.WriteAllTextAsync(Path.Combine(folder,name+".log"),(await stdout)+"\n"+(await stderr));
+                        result[name+"ElapsedSeconds"]=elapsed.Elapsed.TotalSeconds;
+                        throw;
+                    }
                     var output=await stdout;var error=await stderr;
+                    result[name+"ElapsedSeconds"]=elapsed.Elapsed.TotalSeconds;
                     await File.WriteAllTextAsync(Path.Combine(folder,name+".log"),output+"\n"+error);
                     Require(child.ExitCode==0,"Real "+name+" failed: "+output+error);
                     Require(!((IOwnedTerminalSession)originalSession).RootExited.IsCompleted,"Consumer ended original configured CLI.");
@@ -388,9 +396,20 @@ internal static partial class OwnedTerminalScenarioDriver
                 result["RealConsoleBootstrapAndHealthClosedObserved"]=pins.Count;
                 await Execute("pwsh",["-NoProfile","-File",Path.Combine(folder,"ship/BookOfEternityClient/m1-consumers.ps1"),"-SessionPath",Path.Combine(root,"game_session"),"-EvidencePath",Path.Combine(folder,"consumer-boundaries.json")],"actual-daemon-consumers");
                 using var observations=JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(folder,"consumer-boundaries.json")));
-                foreach(var item in observations.RootElement.GetProperty("connections").EnumerateArray()) {
+                var initialConnections=observations.RootElement.GetProperty("connections");
+                var dispatchConnections=observations.RootElement.GetProperty("dispatchConnections");
+                Require(initialConnections.GetArrayLength()==5 && dispatchConnections.GetArrayLength()==4,"Unexpected actual fixture operation count.");
+                var pinIds=new HashSet<string>(StringComparer.Ordinal);
+                var closeIds=new HashSet<string>(StringComparer.Ordinal);
+                var operationIds=new HashSet<string>(StringComparer.Ordinal);
+                result["RetainedOriginalPinCount"]=pins.Count;
+                foreach(var item in initialConnections.EnumerateArray().Concat(dispatchConnections.EnumerateArray())) {
                     var close=JsonSerializer.Deserialize<MainOperationClose>(item.GetProperty("close"),MainOperationReader.Json)!;
-                    Require(GmSessionRunValidation.IdentityMatches(close.Identity,consumerMain.Identity) && consumerMain.QueryRemoteOperation(close).State==MainOperationState.ClosedObserved,"Consumer receipt belongs to another original main or is not ClosedObserved.");
+                    var receipt=consumerMain.QueryRemoteOperation(close);
+                    Require(GmSessionRunValidation.IdentityMatches(close.Identity,consumerMain.Identity) && receipt.Ok &&
+                        receipt.State==MainOperationState.ClosedObserved && close.Outcome==MainOperationOutcome.Completed && !close.ClosingFailed &&
+                        pinIds.Add(close.PinId) && closeIds.Add(close.CloseId) && operationIds.Add(close.OperationId),
+                        "Consumer receipt failed identity/completion/uniqueness or retained close: "+receipt.State+" "+receipt.Error);
                 }
                 await Idle();
                 var loadedConfig=JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(root,"game_session/config.json")));
@@ -401,6 +420,7 @@ internal static partial class OwnedTerminalScenarioDriver
                 result["InstalledConsumerWorkingDirectory"]=Path.Combine(folder,"ship");
                 result["ConfiguredCommandModelArgumentsCwdPreservedAfterConsumers"]=true;
                 result["ActualDaemonTurnQteRepairBootstrapStatusPins"]=5;
+                result["ActualDaemonDispatchPins"]=4;
                 Require(ReferenceEquals(originalSession,type.GetField("_pty",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(host)),"Real consumers switched original terminal.");
                 var stop=await Rpc(new {command="shutdown",rootKey=consumerMain.Identity.RootKey,expectedMainIdentity=consumerMain.Identity});
                 Require(stop.GetProperty("ok").GetBoolean(),"Consumer original scoped stop unconfirmed.");

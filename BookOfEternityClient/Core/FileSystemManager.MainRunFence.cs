@@ -404,6 +404,7 @@ public partial class FileSystemManager
 
         internal bool Acquired=>_access!=null && !_closed;
         internal bool SharesAccess(MainAdmission other)=>_access!=null && ReferenceEquals(_access,other._access);
+        internal bool IsIssuedBy(FileSystemManager manager)=>ReferenceEquals(_files,manager);
         /// <summary>
         /// Tests whether this exact ordinary entry can start a selected DATA read lifetime.
         /// The caller retains the root worker-context gate; this predicate grants no access.
@@ -598,6 +599,73 @@ public partial class FileSystemManager
             }
             condition.RequireCurrent(_files);return condition;
         }
+        // An already authenticated independent browser direct reader needs
+        // one fresh generation and one fresh exact Main observation. Do not
+        // call RequireCurrent's second raw Main open after validating the owner.
+        internal void ValidateIndependentBrowserCondition(BrowserOriginalMainCondition condition,
+            Action requireOriginalScope)
+        {
+            var contention=new OrdinaryContentionWait();
+            var originalWait=OriginalParticipatingRecordWait;
+            void RequireWaitBinding()
+            {
+                requireOriginalScope();
+                if(!ReferenceEquals(OriginalParticipatingRecordWait,originalWait))
+                    throw BrowserOriginalMainCondition.Invalid();
+            }
+            while(true)
+            {
+                RequireWaitBinding();
+                if(Closed||Closing||BoundClosing||MetadataOnly||PhysicalScope||!Acquired||
+                    _files.HasAmbientCanonicalLease())
+                    throw BrowserOriginalMainCondition.Invalid();
+                condition.Validate(_files.BasePath,_files.ObserveExistingHelperGenerationForIndependentRead(RequireWaitBinding));
+                RequireWaitBinding();
+                try
+                {
+                    var active=_access?.Remote?.Identity ??
+                        (_access?.Original?.Pin!=null?_access.Original.Owner.Identity:null);
+                    if(active!=null)
+                    {
+                        if(condition.ActiveIdentity==null||condition.Kind!="active"||
+                            !GmSessionRunValidation.IdentityMatches(condition.ActiveIdentity,active))
+                            throw BrowserOriginalMainCondition.Invalid();
+                        // Remote.Validate and the local original pin check
+                        // already read/compare the exact current Running record.
+                        // Tag only the local final record constructor here.
+                        Validate(null,deferBusyDiagnosticMainRecord:true,deferIndependentMainRecord:true);
+                    }
+                    else
+                    {
+                        if(condition.Kind=="active"||_access?.Guard==null)
+                            throw BrowserOriginalMainCondition.Invalid();
+                        var observed=false;
+                        byte[]? bytes=null;
+                        Validate(null,deferBusyGuardedMainRecord:true,
+                            observeValidatedGuardedRecord:value=>{bytes=value;observed=true;});
+                        if(!observed)throw BrowserOriginalMainCondition.Invalid();
+                        condition.RequireObservedRecord(bytes);
+                    }
+                    RequireWaitBinding();
+                    return;
+                }
+                catch(GmSessionRunPersistence.MainRecordOpenBusy)
+                {
+                    // The exact final-record constructor, before any source
+                    // data/effect. Retain this owner; no new recovery, pin or
+                    // operation is admitted by the wait.
+                    RequireWaitBinding();
+                    originalWait?.ObserveSharing();
+                    contention.Wait(keepAlive:()=>{
+                        RequireWaitBinding();
+                        originalWait?.ObserveSharing();
+                        originalWait?.ValidateAfterSharing();
+                    });
+                    RequireWaitBinding();
+                    originalWait?.ValidateAfterSharing();
+                }
+            }
+        }
         private BrowserOriginalMainCondition CaptureRetainedQuiescentBrowserCondition(string generation,
             BrowserOriginalMainCondition retained)
         {
@@ -669,12 +737,13 @@ public partial class FileSystemManager
 
         internal void Validate(CanonicalWriteLease? lease, IReadPathObservations? readPathPhase = null,
             bool deferBusyDiagnosticMainRecord = false,bool deferBusyGuardedMainRecord=false,
-            Action<byte[]?>? observeValidatedGuardedRecord=null,bool finalizationWait=false)
+            Action<byte[]?>? observeValidatedGuardedRecord=null,bool finalizationWait=false,
+            bool deferIndependentMainRecord=false)
         {
             var originalWait=_retainParticipatingGuardedRecord?OriginalParticipatingRecordWait:null;
             if(!_retainOrdinaryGuardedRecord&&originalWait==null)
             {
-                ValidateCore(lease,readPathPhase,deferBusyDiagnosticMainRecord,deferBusyGuardedMainRecord,observeValidatedGuardedRecord,finalizationWait);
+                ValidateCore(lease,readPathPhase,deferBusyDiagnosticMainRecord,deferBusyGuardedMainRecord,observeValidatedGuardedRecord,finalizationWait,deferIndependentMainRecord);
                 return;
             }
             // This exact original local guard was admitted by the independent
@@ -683,7 +752,7 @@ public partial class FileSystemManager
             // original typed constructor observation, not an implicit wait.
             if(deferBusyGuardedMainRecord||deferBusyDiagnosticMainRecord)
             {
-                ValidateCore(lease,readPathPhase,deferBusyDiagnosticMainRecord,true,observeValidatedGuardedRecord,finalizationWait);
+                ValidateCore(lease,readPathPhase,deferBusyDiagnosticMainRecord,true,observeValidatedGuardedRecord,finalizationWait,deferIndependentMainRecord);
                 return;
             }
             var waited=false;
@@ -692,7 +761,7 @@ public partial class FileSystemManager
             {
                 try
                 {
-                    ValidateCore(lease,readPathPhase,false,true,observeValidatedGuardedRecord,finalizationWait);
+                    ValidateCore(lease,readPathPhase,false,true,observeValidatedGuardedRecord,finalizationWait,deferIndependentMainRecord);
                     if(waited)originalWait?.ValidateAfterSharing();
                     return;
                 }
@@ -725,7 +794,7 @@ public partial class FileSystemManager
 
         private void ValidateCore(CanonicalWriteLease? lease,IReadPathObservations? readPathPhase,
             bool deferBusyDiagnosticMainRecord,bool deferBusyGuardedMainRecord,Action<byte[]?>? observeValidatedGuardedRecord,
-            bool finalizationWait=false)
+            bool finalizationWait=false,bool deferIndependentMainRecord=false)
         {
             if(_closed || _access==null)throw GmSessionRunPersistence.Invalid();
             lease?.RetiredWorkerAdmission?.RequireLocalPair(_files, lease);
@@ -737,7 +806,7 @@ public partial class FileSystemManager
                 using var remoteTiming = _files.MeasureOperation("MainAdmission.Validate.Remote");
                 if(lease?.Purpose==CanonicalWritePurpose.SessionReplacement)throw GmSessionRunPersistence.Invalid();
                 using (_files.MeasureOperation("MainAdmission.Validate.RemoteCheck"))
-                    remote.Validate(_files.BasePath,finalization,OriginalParticipatingRecordWait);
+                    remote.Validate(_files.BasePath,finalization,OriginalParticipatingRecordWait,deferIndependentMainRecord);
                 if(OperatingSystem.IsWindows() && !(Closing && finalization))
                     using (_files.MeasureOperation("MainAdmission.Validate.WorkerInventory"))
                         _files.RequireAbsentMainWorkerInventory();

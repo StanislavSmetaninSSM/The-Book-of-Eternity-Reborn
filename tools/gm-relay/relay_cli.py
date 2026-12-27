@@ -5,14 +5,15 @@ This process and its fixed helper child are owned by the original M1 terminal.
 """
 import argparse,hashlib,json,os,signal,subprocess,sys,time,uuid
 from pathlib import Path
-from relay_contract import RelayLimits, atomic_write_once, execution_gate, RelayGateCancelled, RelayGateUnavailable, read_bounded as read_contract_bounded
+from relay_contract import RelayLimits, atomic_write_once, execution_gate, RelayGateCancelled, RelayGateUnavailable, read_bounded as read_contract_bounded, read_original_witness_bounded
 from relay_platform import Terminal, poll_child_output
 from relay_review_link import ReviewerLink
 def sha(data):return hashlib.sha256(data).hexdigest()
 def write_once(path,data):
     atomic_write_once(path,data)
 def save(path,value):write_once(path,(json.dumps(value,ensure_ascii=False,indent=2)+'\n').encode())
-def read_bounded(path,limit):
+def read_bounded(path,limit,*,original=False,cancelled=None,on_busy=None):
+    if original:return read_original_witness_bounded(path,limit=limit,cancelled=cancelled,on_busy=on_busy)
     return read_contract_bounded(path,limit=limit)
 def main():
     defaults=RelayLimits()
@@ -42,23 +43,41 @@ def main():
     def record_execution(value):
         nonlocal active
         save(active/'execution.json',value);active=None
+    def closing_requested():
+        return stop or (queue/'close-request.json').exists() or (queue/'closed.json').exists()
     def capture_request():
         nonlocal ordinal,active,draft
         if not draft or closing or active is not None or child is not None:return
         text=bytes(draft).decode('utf8');kind='repair' if text.startswith('REPAIR MODE for rejected turn #') else 'turn'
         source='game_state/control/validation_repair_request.json' if kind=='repair' else 'input/turn_request.json'
         paths=[source,'input/turn_request.json','game_state/control/pending_turn_snapshot.json','game_state/control/pending_turn_snapshot.authority.json']
-        witnesses={p:sha(read_bounded(session/p,limits.PacketBytes)) for p in dict.fromkeys(paths)}
-        turn=json.loads(read_bounded(session/'input/turn_request.json',limits.PacketBytes));pending=json.loads(read_bounded(session/'game_state/control/pending_turn_snapshot.json',limits.PacketBytes))
+        # Enter has consumed this exact draft even if its source is busy;
+        # keep the original submission visible without publishing a queue
+        # or treating a wait as a second Enter/accepted response.
+        # Enter consumption is observed independently of either source
+        # acquisition OR the queue gate. The bridge's original submit frame
+        # must not remain ambiguous merely because publication waits.
+        render('NEUTRAL WORKING')
+        witnesses={};turn=pending=None;game_request=None
+        for path in dict.fromkeys(paths):
+            data=read_bounded(session/path,limits.PacketBytes,original=True,cancelled=closing_requested)
+            witnesses[path]=sha(data)
+            if path==source:game_request=data
+            if path=='input/turn_request.json':turn=json.loads(data)
+            elif path=='game_state/control/pending_turn_snapshot.json':pending=json.loads(data)
         identity={k:turn[k] for k in ['sessionId','requestId','turnNumber']}
         if any(pending.get(k)!=v for k,v in identity.items()):raise ValueError('Current pending identity mismatch')
-        ordinal+=1
-        active=queue/('request-'+str(ordinal)+'-'+uuid.uuid4().hex);active.mkdir()
-        save(active/'request.json',dict(QueueId=active.name,Kind=kind,Model=args.model,SessionPath=str(session),RequestPath=source,
-            PromptSHA256=sha(bytes(draft)),RequestSHA256=witnesses[source],TurnRequestSHA256=witnesses['input/turn_request.json'],
-            TurnIdentity=identity,Witnesses=witnesses,Limits=limits.to_json(),OriginalRelayPid=os.getpid(),SubmittedMonotonic=time.monotonic()))
-        write_once(active/'prompt.txt',bytes(draft));write_once(active/'game-request.json',read_bounded(session/source,limits.PacketBytes))
-        draft.clear();render('NEUTRAL WORKING')
+        # No actual game-source wait may hold the stable queue gate. Once
+        # all snapshots are read, serialize this one publication with close.
+        with execution_gate(queue,cancelled=lambda: stop):
+            if closing_requested():raise RelayGateCancelled('Original capture cancelled before publication')
+            ordinal+=1
+            active=queue/('request-'+str(ordinal)+'-'+uuid.uuid4().hex);active.mkdir()
+            save(active/'request.json',dict(QueueId=active.name,Kind=kind,Model=args.model,SessionPath=str(session),RequestPath=source,
+                PromptSHA256=sha(bytes(draft)),RequestSHA256=witnesses[source],TurnRequestSHA256=witnesses['input/turn_request.json'],
+                TurnIdentity=identity,Witnesses=witnesses,Limits=limits.to_json(),OriginalRelayPid=os.getpid(),SubmittedMonotonic=time.monotonic()))
+            write_once(active/'prompt.txt',bytes(draft));write_once(active/'game-request.json',game_request)
+        draft.clear()
     try:
         render()
         while not stop:
@@ -90,7 +109,7 @@ def main():
                     if reply.get('Model')!=args.model or not reply.get('AgentTask'):raise ValueError('Response model/task mismatch')
                     if reply.get('ResponseSHA256')!=sha(packet):raise ValueError('Response bytes mismatch')
                     for path,witness in req['Witnesses'].items():
-                        if not (session/path).is_file() or sha(read_bounded(session/path,limits.PacketBytes))!=witness:raise ValueError('Original request/pending changed')
+                        if sha(read_bounded(session/path,limits.PacketBytes,original=True,cancelled=closing_requested))!=witness:raise ValueError('Original request/pending changed')
                     # Shared API close and this reservation serialize on the same stable inode.
                     # Release after snapshot: an already-authorized original child may settle.
                     with execution_gate(queue, cancelled=lambda: stop):
@@ -103,7 +122,8 @@ def main():
                         cwd=session,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
                     save(active/'started.json',dict(ChildPid=child.pid,ResponseSHA256=sha(packet),AgentTask=reply['AgentTask'],Model=reply['Model']))
                 except RelayGateCancelled:
-                    break # Original stop was observed before a reservation.
+                    if stop:break # Original termination before reservation.
+                    closing=True;continue # Prior close cancels this original read.
                 except RelayGateUnavailable:
                     raise # Serialization uncertainty cannot mint execution or a close ACK.
                 except Exception as ex:
@@ -138,7 +158,11 @@ def main():
                     if escape==b'\x1b[200~':escape.clear();paste=bytearray()
                     elif not b'\x1b[200~'.startswith(escape):raise ValueError('Unknown terminal input sequence')
                 elif b==27:escape.append(b)
-                elif b==13:capture_request()
+                elif b==13:
+                    try:capture_request()
+                    except RelayGateCancelled:
+                        if stop:break
+                        closing=True
                 elif b in [3,4]:stop=True
                 else:raise ValueError('Only neutral bracketed-paste/submit gestures admitted')
     except Exception as ex:

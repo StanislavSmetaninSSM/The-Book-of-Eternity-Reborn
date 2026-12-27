@@ -115,7 +115,8 @@ public static class LocalWebUiHost
         var stateApi = app.MapGroup(string.Empty)
             .AddEndpointFilter(app.Services.GetRequiredService<BrowserRequestAdmission>());
         app.MapGet("/", () => ServeFrontendIndex(frontendAssets));
-        stateApi.MapGet("/api/main-menu", async (LocalWebUiMainMenuService menu) => await menu.BuildAsync());
+        stateApi.MapGet("/api/main-menu", async (LocalWebUiMainMenuService menu, HttpContext context) =>
+            await menu.BuildAsync(context.RequestAborted));
         stateApi.MapPost("/api/saves/create", async (BrowserCreateSaveRequest request, LocalWebUiMainMenuService menu) =>
         {
             var result = await menu.CreateManualSaveAsync(request);

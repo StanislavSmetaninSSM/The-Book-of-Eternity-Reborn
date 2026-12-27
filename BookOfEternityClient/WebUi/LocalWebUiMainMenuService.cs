@@ -30,12 +30,19 @@ public sealed partial class LocalWebUiMainMenuService
         _writeCoordinator = writeCoordinator;
     }
 
-    public Task<BrowserMainMenuDto> BuildAsync()=>SessionOperationContext.RunParticipatingCurrentSessionAsync(_fs,BuildCoreAsync);
-    private async Task<BrowserMainMenuDto> BuildCoreAsync()
+    public Task<BrowserMainMenuDto> BuildAsync() => BuildAsync(CancellationToken.None);
+
+    public Task<BrowserMainMenuDto> BuildAsync(CancellationToken cancellationToken) =>
+        SessionOperationContext.RunParticipatingCurrentSessionAsync(_fs,
+            () => BuildCoreAsync(cancellationToken), earlyCancellation: cancellationToken);
+
+    private async Task<BrowserMainMenuDto> BuildCoreAsync(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var dashboard = await _lifecycle.BuildDashboardAsync();
         var terminalSoulDissipationMessage = await TryReadTerminalSoulDissipationMessageAsync();
-        var saves = await BuildSaveSlotsAsync();
+        var saves = await BuildSaveSlotsAsync(cancellationToken: cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         var session = await BuildSessionSummaryAsync(dashboard, terminalSoulDissipationMessage);
         var actions = BuildActions(session, saves, dashboard);
 
@@ -521,9 +528,9 @@ public sealed partial class LocalWebUiMainMenuService
     /// The available save slots in display order.
     /// </returns>
     private async Task<IReadOnlyList<BrowserSaveSlotDto>> BuildSaveSlotsAsync(
-        FileSystemManager.CanonicalWriteLease? writeLease = null)
+        FileSystemManager.CanonicalWriteLease? writeLease = null, CancellationToken cancellationToken = default)
     {
-        var slots = await BuildSaveSlotsWithPathsAsync(writeLease);
+        var slots = await BuildSaveSlotsWithPathsAsync(writeLease, cancellationToken);
         return slots.Select(slot => slot.Dto).ToArray();
     }
 
@@ -537,11 +544,11 @@ public sealed partial class LocalWebUiMainMenuService
     /// The available slots and physical paths in display order.
     /// </returns>
     private async Task<IReadOnlyList<BrowserSaveSlotWithPath>> BuildSaveSlotsWithPathsAsync(
-        FileSystemManager.CanonicalWriteLease? writeLease = null)
+        FileSystemManager.CanonicalWriteLease? writeLease = null, CancellationToken cancellationToken = default)
     {
         var result = new List<BrowserSaveSlotWithPath>();
-        await AddSaveSlotsAsync(result, "manual", "Ручное сохранение", "saves/manual_saves", writeLease);
-        await AddSaveSlotsAsync(result, "autosave", "Автосохранение", "saves/autosaves", writeLease);
+        await AddSaveSlotsAsync(result, "manual", "Ручное сохранение", "saves/manual_saves", writeLease, cancellationToken);
+        await AddSaveSlotsAsync(result, "autosave", "Автосохранение", "saves/autosaves", writeLease, cancellationToken);
         return result
             .OrderByDescending(slot => slot.Dto.TimestampUtc ?? DateTime.MinValue)
             .ThenBy(slot => slot.Dto.DisplayName, StringComparer.OrdinalIgnoreCase)
@@ -571,13 +578,14 @@ public sealed partial class LocalWebUiMainMenuService
         string scope,
         string scopeLabel,
         string saveDir,
-        FileSystemManager.CanonicalWriteLease? writeLease = null)
+        FileSystemManager.CanonicalWriteLease? writeLease = null, CancellationToken cancellationToken = default)
     {
         var saves = writeLease == null
-            ? await _saveLoad.GetAvailableSavesAsync(saveDir)
-            : await _saveLoad.GetAvailableSavesAsync(writeLease, saveDir);
+            ? await _saveLoad.GetAvailableSavesAsync(saveDir, cancellationToken)
+            : await _saveLoad.GetAvailableSavesAsync(writeLease, saveDir, cancellationToken);
         foreach (var save in saves)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var fileName = Path.GetFileName(save.FileName);
             if (string.IsNullOrWhiteSpace(fileName))
                 continue;

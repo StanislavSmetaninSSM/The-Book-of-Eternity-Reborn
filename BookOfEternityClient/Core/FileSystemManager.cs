@@ -1459,7 +1459,7 @@ public partial class FileSystemManager
         {
             publication = DeleteFileCore(
                 relativePath,
-                capturePublication: writeLease.MutationIntentRecorder != null);
+                capturePublication: writeLease.MutationIntentRecorder != null, declaredLease: writeLease);
             if (publication == null)
             {
                 await RecordCanonicalMutationNonPublicationAsync(
@@ -2471,41 +2471,43 @@ public partial class FileSystemManager
         string relativePath,
         CancellationToken cancellationToken, FileReadObservation? observation = null,CanonicalWriteLease? declaredLease=null)
     {
-        StableReadFile? openedFile = null;
-        var waitedForOriginalSharing=false;
-        var contention=new OrdinaryContentionWait();
-        for (var attempt = 0; ; attempt++)
+        StableReadFile? openedFile;
+        var waitedForOriginalSharing = false;
+        var contention = new OrdinaryContentionWait();
+        var original = declaredLease == null ? null : new OrdinaryContentionWait.OriginalRead();
+        var scope = original == null ? null : new TrustedLocalFileScope([GameSessionPath]);
+        var (validateOriginal, pulse) = CaptureOriginalPhysicalReadWait(declaredLease);
+        void ValidateDeferred()
+        {
+            validateOriginal();
+            if (declaredLease != null) EnsureValidCanonicalWriteLease(declaredLease);
+        }
+        while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
-            try
+            if (waitedForOriginalSharing) ValidateDeferred();
+            var attempt = await TryOpenCanonicalReadStreamAsync(relativePath, asynchronous: true,
+                cancellationToken, observation, original, scope,
+                waitedForOriginalSharing ? ValidateDeferred : null);
+            if (attempt.Busy == null)
             {
-                openedFile = await OpenCanonicalReadStreamAsync(
-                    relativePath,
-                    cancellationToken, observation);
+                openedFile = attempt.File;
                 break;
             }
-            catch(PhysicalFileAuthority.OriginalProtectedReadSharing busy)
+            waitedForOriginalSharing = true;
+            observation?.Fault(attempt.Busy);
+            ValidateDeferred();
+            if (pulse != null) await pulse();
+            await contention.WaitAsync(cancellationToken, keepAlive: pulse == null ? null : async () =>
             {
-                waitedForOriginalSharing=true;
-                observation?.Fault(busy.Original);
-                // Parent/stream scope has unwound in the exact open caller.
-                // Preserve the same declared lease, no completed read replay.
-                await contention.WaitAsync(cancellationToken);
-                attempt=-1;
-            }
-            catch (Exception ex) when (
-                IsTransientReadOpenException(ex) &&
-                attempt < TransientFileAccessRetryCount)
-            {
-                observation?.Fault(ex);
-                await Task.Delay(TransientFileAccessRetryDelay, cancellationToken);
-            }
+                await pulse();
+                validateOriginal();
+            });
         }
 
         if (openedFile == null)
         {
-            if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
+            if (waitedForOriginalSharing) ValidateDeferred();
             observation?.Snapshot(null);
             return null;
         }
@@ -2514,7 +2516,7 @@ public partial class FileSystemManager
         {
             try
             {
-                if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
+                if (waitedForOriginalSharing) ValidateDeferred();
                 var stream = openedFile.Stream;
                 var lastWriteTimeUtc = File.GetLastWriteTimeUtc(
                     stream.SafeFileHandle);
@@ -2524,7 +2526,7 @@ public partial class FileSystemManager
                 await stream.CopyToAsync(buffer, cancellationToken);
                 var snapshot = new CanonicalFileReadSnapshot(buffer.ToArray(), lastWriteTimeUtc);
                 if(!waitedForOriginalSharing)observation?.Snapshot(snapshot.Content);
-                if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
+                if (waitedForOriginalSharing) ValidateDeferred();
                 openedFile.Complete();
                 if(waitedForOriginalSharing)observation?.Snapshot(snapshot.Content);
                 return snapshot;
@@ -2541,8 +2543,6 @@ public partial class FileSystemManager
         ex is IOException &&
         (ex.HResult & 0xFFFF) is 32 or 33;
 
-    private static bool IsTransientFileAccessException(Exception ex) =>
-        ex is IOException or UnauthorizedAccessException;
 
     /// <summary>
     /// Observes ordinary canonical file presence after the existing publication recovery and follow-up probes.
@@ -2891,77 +2891,69 @@ public partial class FileSystemManager
     private CanonicalFileReadSnapshot? ReadFileSnapshotUncachedT607Original(
         string relativePath, FileReadObservation? observation = null,CanonicalWriteLease? declaredLease=null)
     {
-        var waitedForOriginalSharing=false;
-        var contention=new OrdinaryContentionWait();
-        for (var attempt = 0; ; attempt++)
+        var waitedForOriginalSharing = false;
+        var contention = new OrdinaryContentionWait();
+        var original = declaredLease == null ? null : new OrdinaryContentionWait.OriginalRead();
+        var scope = original == null ? null : new TrustedLocalFileScope([GameSessionPath]);
+        var (validateOriginal, pulse) = CaptureOriginalPhysicalReadWait(declaredLease);
+        void ValidateDeferred()
         {
-            if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
-            var initialValidationComplete = false;
-            try
-            {
-                var expectedFullPath = ResolvePath(relativePath);
-                if (!FileExistsCore(relativePath))
-                {
-                    if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
-                    observation?.Snapshot(null);
-                    return null;
-                }
-
-                using var parentAuthority = EnsureStableCanonicalParent(
-                    relativePath,
-                    expectedFullPath);
-                EnsureCanonicalPathStillSafe(relativePath, expectedFullPath);
-                using var stream = PhysicalFileAuthority.OpenReadFile(
-                    parentAuthority,
-                    expectedFullPath,
-                    "Canonical synchronous game-session read",
-                    asynchronous: false,tagOriginalSharing:true);
-                if (stream == null)
-                {
-                    if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
-                    observation?.Snapshot(null);
-                    return null;
-                }
-
-                initialValidationComplete = true;
-                if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
-                _hooks?.AfterCanonicalReadInitialValidationAsync
-                    ?.Invoke(relativePath)
-                    .GetAwaiter()
-                    .GetResult();
-                ObserveCanonicalRead(relativePath, observation);
-                var lastWriteTimeUtc = File.GetLastWriteTimeUtc(
-                    stream.SafeFileHandle);
-                using var buffer = stream.Length is > 0 and <= int.MaxValue
-                    ? new MemoryStream((int)stream.Length)
-                    : new MemoryStream();
-                stream.CopyTo(buffer);
-                var snapshot = new CanonicalFileReadSnapshot(buffer.ToArray(), lastWriteTimeUtc);
-                if(!waitedForOriginalSharing)observation?.Snapshot(snapshot.Content);
-                if(waitedForOriginalSharing && declaredLease!=null)EnsureValidCanonicalWriteLease(declaredLease);
-                PhysicalFileAuthority.EnsureRegularFileHandleMatchesExpectedPath(
-                    stream.SafeFileHandle,
-                    expectedFullPath,
-                    "Canonical synchronous game-session read completion");
-                if(waitedForOriginalSharing)observation?.Snapshot(snapshot.Content);
-                return snapshot;
-            }
-            catch(PhysicalFileAuthority.OriginalProtectedReadSharing busy)
-            {
-                waitedForOriginalSharing=true;
-                observation?.Fault(busy.Original);
-                contention.Wait();
-                attempt=-1;
-            }
-            catch (Exception ex) when (
-                !initialValidationComplete &&
-                IsTransientReadOpenException(ex) &&
-                attempt < TransientFileAccessRetryCount)
-            {
-                observation?.Fault(ex);
-                Thread.Sleep(TransientFileAccessRetryDelay);
-            }
+            validateOriginal();
+            if (declaredLease != null) EnsureValidCanonicalWriteLease(declaredLease);
         }
+        Action? syncPulse = pulse == null ? null : () => pulse().GetAwaiter().GetResult();
+
+        StableReadFile? openedFile;
+        while (true)
+        {
+            if (waitedForOriginalSharing) ValidateDeferred();
+            var attempt = TryOpenCanonicalReadStreamAsync(relativePath, asynchronous: false,
+                CancellationToken.None, observation, original, scope,
+                waitedForOriginalSharing ? ValidateDeferred : null).GetAwaiter().GetResult();
+            if (attempt.Busy == null)
+            {
+                openedFile = attempt.File;
+                break;
+            }
+            waitedForOriginalSharing = true;
+            observation?.Fault(attempt.Busy);
+            ValidateDeferred();
+            syncPulse?.Invoke();
+            contention.Wait(keepAlive: syncPulse == null ? null : () =>
+            {
+                syncPulse();
+                validateOriginal();
+            });
+        }
+
+        if (openedFile == null)
+        {
+            if (waitedForOriginalSharing) ValidateDeferred();
+            observation?.Snapshot(null);
+            return null;
+        }
+
+        try
+        {
+            if (waitedForOriginalSharing) ValidateDeferred();
+            var stream = openedFile.Stream;
+            var lastWriteTimeUtc = File.GetLastWriteTimeUtc(stream.SafeFileHandle);
+            using var buffer = stream.Length is > 0 and <= int.MaxValue
+                ? new MemoryStream((int)stream.Length) : new MemoryStream();
+            stream.CopyTo(buffer);
+            var snapshot = new CanonicalFileReadSnapshot(buffer.ToArray(), lastWriteTimeUtc);
+            if (!waitedForOriginalSharing) observation?.Snapshot(snapshot.Content);
+            if (waitedForOriginalSharing) ValidateDeferred();
+            openedFile.Complete();
+            if (waitedForOriginalSharing) observation?.Snapshot(snapshot.Content);
+            return snapshot;
+        }
+        catch
+        {
+            openedFile.Abandon();
+            throw;
+        }
+        finally { openedFile.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
     }
 
     internal sealed record CanonicalFileReadSnapshot(
@@ -2974,18 +2966,21 @@ public partial class FileSystemManager
         private PhysicalFileAuthority.StableDirectory? _parentAuthority;
         private readonly string _expectedPath;
         private readonly string _authorityName;
+        private readonly Action<FileStream>? _completeOriginal;
         private bool _completionResolved;
 
         internal StableReadFile(
             FileStream stream,
             PhysicalFileAuthority.StableDirectory parentAuthority,
             string expectedPath,
-            string authorityName)
+            string authorityName,
+            Action<FileStream>? completeOriginal = null)
         {
             _stream = stream;
             _parentAuthority = parentAuthority;
             _expectedPath = Path.GetFullPath(expectedPath);
             _authorityName = authorityName;
+            _completeOriginal = completeOriginal;
         }
 
         internal FileStream Stream => _stream ??
@@ -2997,6 +2992,7 @@ public partial class FileSystemManager
                 Stream.SafeFileHandle,
                 _expectedPath,
                 $"{_authorityName} completion");
+            _completeOriginal?.Invoke(Stream);
             _completionResolved = true;
         }
 
@@ -3335,7 +3331,7 @@ public partial class FileSystemManager
             .GetResult();
         var publication = DeleteFileCore(
             relativePath,
-            capturePublication: writeLease.MutationIntentRecorder != null);
+            capturePublication: writeLease.MutationIntentRecorder != null, declaredLease: writeLease);
         if (publication != null)
         {
             RecordCanonicalMutationPublicationAsync(
@@ -4508,60 +4504,8 @@ public partial class FileSystemManager
         var fullPath = ResolvePath(relativePath);
         using var mutationRegistration =
             new InProcessMutationRegistration(fullPath);
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                await InvokeBeforeCanonicalMutationBoundaryAsync(
-                    relativePath);
-                using var parentAuthority = EnsureStableCanonicalParent(
-                    relativePath,
-                    fullPath);
-                EnsureCanonicalMutationBoundary(relativePath, fullPath);
-                var entry = PhysicalFileAuthority.ProbeNamespaceEntry(
-                    parentAuthority,
-                    fullPath,
-                    "Identity-bound canonical deletion");
-                if (entry !=
-                    PhysicalFileAuthority.NamespaceEntryKind.RegularFile)
-                {
-                    throw new InvalidDataException(
-                        "Identity-bound canonical deletion target is not the expected physical regular file.");
-                }
-
-                using var targetHandle =
-                    PhysicalFileAuthority.OpenForRename(
-                        parentAuthority,
-                        fullPath,
-                        isDirectory: false,
-                        "Identity-bound canonical deletion",
-                        denyConcurrentWrites: true);
-                PhysicalFileAuthority.EnsureExactOpenedFileAuthority(
-                    targetHandle,
-                    fullPath,
-                    expectedCurrentIdentity,
-                    expectedHash,
-                    "Identity-bound canonical deletion target");
-                await InvokeAfterCanonicalMutationBoundaryValidatedAsync(
-                    relativePath);
-                PhysicalFileAuthority.EnsureExactOpenedFileAuthority(
-                    targetHandle,
-                    fullPath,
-                    expectedCurrentIdentity,
-                    expectedHash,
-                    "Identity-bound canonical deletion final authority");
-                PhysicalFileAuthority.DeleteOpenedFile(
-                    targetHandle,
-                    "Identity-bound canonical deletion target");
-                return;
-            }
-            catch (Exception ex) when (
-                IsTransientFileAccessException(ex) &&
-                attempt < TransientFileAccessRetryCount)
-            {
-                await Task.Delay(TransientFileAccessRetryDelay);
-            }
-        }
+        await DeleteCanonicalOriginalAsync(relativePath, fullPath, writeLease,
+            capturePublication: false, expectedIdentity: expectedCurrentIdentity, expectedSha256: expectedHash);
     }
 
     private async Task DeleteFileWithLockAsync(string relativePath)
@@ -4656,88 +4600,12 @@ public partial class FileSystemManager
     /// </returns>
     private CanonicalMutationPublication? DeleteFileCore(
         string relativePath,
-        bool capturePublication = false)
+        bool capturePublication = false,
+        CanonicalWriteLease? declaredLease = null)
     {
         using var validationMutation = BeginValidationMutation();
-        var fullPath = ResolvePath(relativePath);
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                InvokeBeforeCanonicalMutationBoundaryAsync(relativePath)
-                    .GetAwaiter()
-                    .GetResult();
-                using var parentAuthority = EnsureStableCanonicalParent(
-                    relativePath,
-                    fullPath);
-                EnsureCanonicalMutationBoundary(relativePath, fullPath);
-                if (!capturePublication)
-                {
-                    InvokeAfterCanonicalMutationBoundaryValidatedAsync(
-                            relativePath)
-                        .GetAwaiter()
-                        .GetResult();
-                    PhysicalFileAuthority.TryDeleteFile(
-                        parentAuthority,
-                        fullPath,
-                        "Canonical file deletion");
-                    return null;
-                }
-
-                var entry = PhysicalFileAuthority.ProbeNamespaceEntry(
-                    parentAuthority,
-                    fullPath,
-                    "Canonical file deletion receipt");
-                if (entry ==
-                    PhysicalFileAuthority.NamespaceEntryKind.Missing)
-                {
-                    InvokeAfterCanonicalMutationBoundaryValidatedAsync(
-                            relativePath)
-                        .GetAwaiter()
-                        .GetResult();
-                    return null;
-                }
-                if (entry !=
-                    PhysicalFileAuthority.NamespaceEntryKind.RegularFile)
-                {
-                    throw new InvalidDataException(
-                        "Canonical deletion receipt requires one physical regular file.");
-                }
-
-                using var targetHandle =
-                    PhysicalFileAuthority.OpenForRename(
-                        parentAuthority,
-                        fullPath,
-                        isDirectory: false,
-                        "Canonical file deletion receipt",
-                        denyConcurrentWrites: true);
-                var deletedAuthority =
-                    PhysicalFileAuthority.CaptureOpenedFileAuthority(
-                        targetHandle,
-                        fullPath,
-                        "Canonical file deletion receipt");
-                InvokeAfterCanonicalMutationBoundaryValidatedAsync(relativePath)
-                    .GetAwaiter()
-                    .GetResult();
-                PhysicalFileAuthority.EnsureExactOpenedFileAuthority(
-                    targetHandle,
-                    fullPath,
-                    deletedAuthority.Identity,
-                    deletedAuthority.Sha256,
-                    "Canonical file deletion final authority");
-                PhysicalFileAuthority.DeleteOpenedFile(
-                    targetHandle,
-                    "Canonical file deletion receipt");
-                return new CanonicalMutationPublication(
-                    CanonicalMutationOperation.Delete,
-                    deletedAuthority.Identity,
-                    deletedAuthority.Sha256);
-            }
-            catch (Exception ex) when (IsTransientFileAccessException(ex) && attempt < TransientFileAccessRetryCount)
-            {
-                Thread.Sleep(TransientFileAccessRetryDelay);
-            }
-        }
+        return DeleteCanonicalOriginalAsync(relativePath, ResolvePath(relativePath), declaredLease,
+            capturePublication).GetAwaiter().GetResult();
     }
 
     internal Task<CanonicalWriteLease> AcquireCanonicalWriteLeaseAsync(
@@ -5700,7 +5568,7 @@ public partial class FileSystemManager
         EnsureValidSessionReplacementLease(writeLease);
         RecoverInterruptedLoadTransaction(writeLease);
         var previousGenerationId = RuntimeFileExists(SessionGenerationPath)
-            ? ReadSessionGeneration()
+            ? ReadSessionGeneration(writeLease)
             : null;
         var replacementGenerationId = Guid.NewGuid().ToString("N");
         WriteLoadTransactionJournal(
@@ -5718,7 +5586,7 @@ public partial class FileSystemManager
         string transactionId)
     {
         EnsureValidSessionReplacementLease(writeLease);
-        var journal = ReadLoadTransactionJournal();
+        var journal = ReadLoadTransactionJournal(writeLease);
         if (!string.Equals(journal.TransactionId, transactionId, StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(journal.ReplacementGenerationId))
         {
@@ -5732,13 +5600,13 @@ public partial class FileSystemManager
     internal void CommitLoadTransaction(CanonicalWriteLease writeLease, string transactionId)
     {
         EnsureValidSessionReplacementLease(writeLease);
-        var journal = ReadLoadTransactionJournal();
+        var journal = ReadLoadTransactionJournal(writeLease);
         // This unmigrated load journal retains its original physical generation
         // read; ordinary logical readers must not alter its commit admission.
         if (!string.Equals(journal.TransactionId, transactionId, StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(journal.ReplacementGenerationId) ||
             !RuntimeFileExists(SessionGenerationPath) ||
-            !string.Equals(ReadSessionGeneration(), journal.ReplacementGenerationId, StringComparison.Ordinal))
+            !string.Equals(ReadSessionGeneration(writeLease), journal.ReplacementGenerationId, StringComparison.Ordinal))
         {
             throw new InvalidDataException("Active load transaction generation was not activated.");
         }
@@ -5770,7 +5638,7 @@ public partial class FileSystemManager
         if (!RuntimeFileExists(ActiveLoadTransactionJournalPath))
             return;
 
-        var journal = ReadLoadTransactionJournal();
+        var journal = ReadLoadTransactionJournal(writeLease);
         var paths = GetLoadTransactionPaths(journal.TransactionId);
 
         if (!journal.Committed || !LoadDirectoryExists(GameSessionPath))
@@ -6174,12 +6042,12 @@ public partial class FileSystemManager
         WriteSessionGeneration(previousGenerationId);
     }
 
-    private LoadTransactionJournal ReadLoadTransactionJournal()
+    private LoadTransactionJournal ReadLoadTransactionJournal(CanonicalWriteLease? writeLease = null)
     {
         try
         {
             var journal = StrictJsonAuthority.Deserialize<LoadTransactionJournal>(
-                ReadRuntimeText(ActiveLoadTransactionJournalPath),
+                ReadRuntimeText(ActiveLoadTransactionJournalPath, writeLease),
                 RecoveryJsonOptions,
                 "Active load transaction journal");
             if (journal is null ||
@@ -6338,7 +6206,7 @@ public partial class FileSystemManager
             return;
         }
         writeLease.EnsureNoPendingLocalDecision();
-        EnsureActiveWorkerApplyTransaction(transaction.TransactionId);
+        EnsureActiveWorkerApplyTransaction(writeLease, transaction.TransactionId);
         WriteWorkerApplyJournal(transaction.TransactionId, committed: true, rolledBack: false);
         try
         {
@@ -6380,7 +6248,7 @@ public partial class FileSystemManager
                 return [];
             }
             writeLease.EnsureNoPendingLocalDecision();
-            EnsureActiveWorkerApplyTransaction(transaction.TransactionId);
+            EnsureActiveWorkerApplyTransaction(writeLease, transaction.TransactionId);
             await RecoverInterruptedWorkerApplyTransactionAsync(writeLease);
             return [];
         }
@@ -6406,7 +6274,7 @@ public partial class FileSystemManager
         if (!RuntimeFileExists(ActiveWorkerApplyTransactionJournalPath))
             return;
 
-        var journal = ReadWorkerApplyJournal();
+        var journal = ReadWorkerApplyJournal(writeLease);
         var transactionRoot = GetWorkerApplyTransactionRoot(journal.TransactionId);
         if (journal.Committed || journal.RolledBack)
         {
@@ -6419,7 +6287,7 @@ public partial class FileSystemManager
         try
         {
             manifest = StrictJsonAuthority.Deserialize<WorkerApplyTransactionManifest>(
-                           ReadRuntimeText(manifestPath),
+                           ReadRuntimeText(manifestPath, writeLease),
                            RecoveryJsonOptions,
                            "Worker apply transaction manifest") ??
                        throw new InvalidDataException("Worker apply transaction manifest is missing.");
@@ -6445,7 +6313,7 @@ public partial class FileSystemManager
             try
             {
                 EnsureSafeCanonicalRelativePath(entry.Path);
-                var baseline = ReadWorkerApplyBeforeImage(transactionRoot, entry);
+                var baseline = ReadWorkerApplyBeforeImage(writeLease, transactionRoot, entry);
                 var fullPath = ResolvePath(entry.Path);
                 using var parentAuthority =
                     EnsureStableCanonicalParent(
@@ -6580,6 +6448,7 @@ public partial class FileSystemManager
     }
 
     private byte[]? ReadWorkerApplyBeforeImage(
+        CanonicalWriteLease writeLease,
         string transactionRoot,
         WorkerApplyTransactionEntry entry)
     {
@@ -6611,26 +6480,26 @@ public partial class FileSystemManager
         if (!File.Exists(beforePath))
             throw new InvalidDataException("Worker apply before-image is missing or escapes its transaction.");
 
-        var bytes = ReadExactBytesFromStablePath(beforePath);
+        var bytes = ReadExactBytesFromStablePath(beforePath, writeLease);
         EnsureRuntimePathIsSafe(beforePath);
         if (!string.Equals(ComputeSha256OrMissing(bytes), entry.BeforeSha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Worker apply before-image hash is invalid.");
         return bytes;
     }
 
-    private void EnsureActiveWorkerApplyTransaction(string expectedTransactionId)
+    private void EnsureActiveWorkerApplyTransaction(CanonicalWriteLease writeLease, string expectedTransactionId)
     {
-        var journal = ReadWorkerApplyJournal();
+        var journal = ReadWorkerApplyJournal(writeLease);
         if (!string.Equals(journal.TransactionId, expectedTransactionId, StringComparison.Ordinal))
             throw new InvalidOperationException("Active worker apply transaction identity changed.");
     }
 
-    private WorkerApplyTransactionJournal ReadWorkerApplyJournal()
+    private WorkerApplyTransactionJournal ReadWorkerApplyJournal(CanonicalWriteLease writeLease)
     {
         try
         {
             var journal = StrictJsonAuthority.Deserialize<WorkerApplyTransactionJournal>(
-                ReadRuntimeText(ActiveWorkerApplyTransactionJournalPath),
+                ReadRuntimeText(ActiveWorkerApplyTransactionJournalPath, writeLease),
                 RecoveryJsonOptions,
                 "Active worker apply transaction journal");
             if (journal is null || journal.SchemaVersion != 1 ||
@@ -6913,9 +6782,73 @@ public partial class FileSystemManager
             authorityName);
     }
 
-    private string ReadRuntimeText(string path)
+    // The same physical authority reader is shared by legacy load/worker
+    // journals, their manifests and the original legacy generation check.
+    // A merely optional inventory observation has no declared owner and
+    // retains the conservative immediate failure path (never false absence).
+    private string ReadRuntimeText(string path, CanonicalWriteLease? writeLease = null)
     {
+        if (writeLease != null) EnsurePhysicalCanonicalWriteLease(writeLease);
+        var original = writeLease == null ? null : new OrdinaryContentionWait.OriginalRead();
+        var scope = original == null ? null : new TrustedLocalFileScope([RuntimeRootPath]);
+        var owner = CaptureOriginalPhysicalReadWait(writeLease);
+        var content = TryReadRuntimeText(path, writeLease != null, out var busy, original, scope);
+        if (!busy) return content!;
+        return WaitForOriginalRuntimeText(path, original!, scope!, owner);
+    }
+
+    private string WaitForOriginalRuntimeText(string path,
+        OrdinaryContentionWait.OriginalRead original, TrustedLocalFileScope scope,
+        (Action Validate, Func<Task>? Pulse) owner)
+    {
+        var wait = new OrdinaryContentionWait();
+        var (validateOriginal, originalPulse) = owner;
+        Action? pulse = originalPulse == null ? null : () => originalPulse().GetAwaiter().GetResult();
+        while (true)
+        {
+            validateOriginal();
+            pulse?.Invoke();
+            wait.Wait(keepAlive: pulse == null ? null : () => { pulse(); validateOriginal(); });
+            validateOriginal();
+            var content = TryReadRuntimeText(path, waitForSharing: true, out var busy,
+                original, scope, resumed: true);
+            if (busy) continue;
+            validateOriginal();
+            return content!;
+        }
+    }
+
+    // The physical read layer uses the same original owner/progress proof
+    // for legacy runtime records and exact protected stream acquisition.
+    // It never recursively enters the full generation-dependent lease fence.
+    private (Action Validate, Func<Task>? Pulse) CaptureOriginalPhysicalReadWait(CanonicalWriteLease? writeLease)
+    {
+        if (writeLease == null) return (static () => { }, null);
+        var originalMain = writeLease.MainAdmission;
+        var originalPulse = writeLease.OriginalCommandSharingWait;
+        var originalValidate = writeLease.ValidateOriginalCommandWait;
+        void ValidateOriginal()
+        {
+            EnsurePhysicalCanonicalWriteLease(writeLease);
+            if (!ReferenceEquals(originalMain, writeLease.MainAdmission) ||
+                !ReferenceEquals(originalPulse, writeLease.OriginalCommandSharingWait) ||
+                !ReferenceEquals(originalValidate, writeLease.ValidateOriginalCommandWait))
+                throw new InvalidDataException("Original runtime reader lost its operation owner.");
+            // Verify the already retained Main access without re-reading the
+            // physical generation through the full lease fence here.
+            originalMain?.Validate(null);
+            originalValidate?.Invoke();
+        }
+        return (ValidateOriginal, originalPulse);
+    }
+
+    private string? TryReadRuntimeText(string path, bool waitForSharing, out bool busy,
+        OrdinaryContentionWait.OriginalRead? original = null, TrustedLocalFileScope? scope = null,
+        bool resumed = false)
+    {
+        busy = false;
         EnsureRuntimePathIsSafe(path);
+        if (resumed) _ = original!.Observe(scope!, path, out _);
         _hooks?.BeforeRuntimeFileReadOpenAsync?.Invoke(path)
             .GetAwaiter()
             .GetResult();
@@ -6923,18 +6856,32 @@ public partial class FileSystemManager
             Path.GetDirectoryName(path)
             ?? throw new InvalidDataException(
                 "Runtime authority file has no parent."));
-        using var stream = PhysicalFileAuthority.OpenReadFile(
-            parentAuthority,
-            path,
-            "Runtime authority read",
-            asynchronous: false,
-            afterOpenedBeforeValidation: () =>
-                _hooks?.AfterRuntimeFileReadOpenedAsync?.Invoke(path)
-                    .GetAwaiter()
-                    .GetResult())
-            ?? throw new FileNotFoundException(
-                "Runtime authority file does not exist.",
-                path);
+        FileStream? opened;
+        var openedCallbackStarted = false;
+        try
+        {
+            opened = PhysicalFileAuthority.OpenReadFile(
+                parentAuthority,
+                path,
+                "Runtime authority read",
+                asynchronous: false,
+                afterOpenedBeforeValidation: () =>
+                {
+                    openedCallbackStarted = true;
+                    _hooks?.AfterRuntimeFileReadOpenedAsync?.Invoke(path).GetAwaiter().GetResult();
+                },
+                tagOriginalSharing: waitForSharing, originalRead: original, originalScope: scope);
+        }
+        catch (PhysicalFileAuthority.OriginalProtectedReadSharing) when (waitForSharing && !openedCallbackStarted)
+        {
+            // The exact failed constructor precedes any hook or read. The
+            // retained parent is disposed on return before the caller waits.
+            busy = true;
+            return null;
+        }
+        using var stream = opened ?? throw new FileNotFoundException(
+            "Runtime authority file does not exist.", path);
+        original?.VerifyOpened(scope!, path, stream);
         _hooks?.AfterRuntimeFileReadInitialValidationAsync?.Invoke(path)
             .GetAwaiter()
             .GetResult();
@@ -6947,6 +6894,7 @@ public partial class FileSystemManager
             stream.SafeFileHandle,
             path,
             "Runtime authority read completion");
+        original?.VerifyOpened(scope!, path, stream);
         return content;
     }
 
@@ -7002,93 +6950,165 @@ public partial class FileSystemManager
     }
 
     internal StableReadFile? OpenExactPhysicalReadFile(
-        string fullPath,
-        string authorityName)
+        string fullPath, string authorityName, CanonicalWriteLease? writeLease = null) =>
+        OpenExactPhysicalReadFileCoreAsync(fullPath, authorityName, writeLease, asynchronousWait: false, CancellationToken.None)
+            .GetAwaiter().GetResult();
+
+    internal Task<StableReadFile?> OpenExactPhysicalReadFileAsync(
+        string fullPath, string authorityName, CanonicalWriteLease writeLease, CancellationToken cancellationToken = default) =>
+        OpenExactPhysicalReadFileCoreAsync(fullPath, authorityName, writeLease, asynchronousWait: true, cancellationToken);
+
+    private async Task<StableReadFile?> OpenExactPhysicalReadFileCoreAsync(
+        string fullPath, string authorityName, CanonicalWriteLease? writeLease, bool asynchronousWait,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(authorityName);
+        if (writeLease != null) EnsurePhysicalCanonicalWriteLease(writeLease);
         var expectedPath = Path.GetFullPath(fullPath);
         var parentPath = Path.GetDirectoryName(expectedPath)
-            ?? throw new InvalidDataException(
-                $"{authorityName} file has no parent directory.");
-        var parentAuthority = PhysicalFileAuthority.OpenStableDirectory(
-            parentPath,
-            authorityName);
-        FileStream? stream = null;
-        try
+            ?? throw new InvalidDataException($"{authorityName} file has no parent directory.");
+        var scope = new TrustedLocalFileScope([parentPath]);
+        var original = new OrdinaryContentionWait.OriginalRead();
+        var wait = new OrdinaryContentionWait();
+        (Action Validate, Func<Task>? Pulse)? owner = null;
+        while (true)
         {
-            stream = PhysicalFileAuthority.OpenReadFile(
-                parentAuthority,
-                expectedPath,
-                authorityName,
-                asynchronous: true);
-            if (stream == null)
+            cancellationToken.ThrowIfCancellationRequested();
+            owner?.Validate();
+            original.Observe(scope, expectedPath, out var observed);
+            var parentAuthority = PhysicalFileAuthority.OpenStableDirectory(parentPath, authorityName);
+            FileStream? stream = null;
+            try
             {
-                parentAuthority.Dispose();
-                return null;
-            }
+                try
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    stream = PhysicalFileAuthority.OpenReadFile(parentAuthority, expectedPath,
+                        authorityName, asynchronous: true, tagOriginalSharing: true);
+                }
+                catch (PhysicalFileAuthority.OriginalProtectedReadSharing)
+                {
+                    // No stream or callback exists yet. Release the original
+                    // parent before sleeping so the releaser is not blocked.
+                    original.MarkBusy(observed);
+                    parentAuthority.Dispose();
+                    owner ??= CaptureOriginalPhysicalReadWait(writeLease);
+                    var (validate, pulse) = owner.Value;
+                    validate();
+                    if (asynchronousWait)
+                    {
+                        if (pulse != null) await pulse().ConfigureAwait(false);
+                        await wait.WaitAsync(cancellationToken, keepAlive: pulse == null ? null : async () =>
+                        {
+                            await pulse().ConfigureAwait(false);
+                            validate();
+                        }).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        Action? syncPulse = pulse == null ? null : () => pulse().GetAwaiter().GetResult();
+                        syncPulse?.Invoke();
+                        wait.Wait(cancellationToken, keepAlive: syncPulse == null ? null : () => { syncPulse(); validate(); });
+                    }
+                    continue;
+                }
 
-            _hooks?.AfterExactPhysicalReadInitialValidationAsync
-                ?.Invoke(expectedPath)
-                .GetAwaiter()
-                .GetResult();
-            ObserveExactPhysicalRead(expectedPath);
-            return new StableReadFile(
-                stream,
-                parentAuthority,
-                expectedPath,
-                authorityName);
-        }
-        catch
-        {
-            stream?.Dispose();
-            parentAuthority.Dispose();
-            throw;
+                if (stream == null)
+                {
+                    parentAuthority.Dispose();
+                    if (owner != null) throw new InvalidDataException("Original occupied protected file disappeared.");
+                    return null;
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+                owner?.Validate();
+                original.VerifyOpened(scope, expectedPath, stream);
+                _hooks?.AfterExactPhysicalReadInitialValidationAsync
+                    ?.Invoke(expectedPath).GetAwaiter().GetResult();
+                ObserveExactPhysicalRead(expectedPath);
+                original.VerifyOpened(scope, expectedPath, stream);
+                Action<FileStream>? complete = owner == null ? null : admitted =>
+                {
+                    owner.Value.Validate();
+                    original.VerifyOpened(scope, expectedPath, admitted);
+                };
+                return new StableReadFile(stream, parentAuthority, expectedPath, authorityName, complete);
+            }
+            catch
+            {
+                stream?.Dispose();
+                parentAuthority.Dispose();
+                throw;
+            }
         }
     }
 
-    private async Task<StableReadFile?> OpenCanonicalReadStreamAsync(
-        string relativePath,
-        CancellationToken cancellationToken = default, FileReadObservation? observation = null)
+    // The two protected materialized readers share this exact physical
+    // attempt. Only the data constructor can return a Busy result. A hook,
+    // post-open validation, copy or completion failure is never retried here.
+    private async Task<(StableReadFile? File, IOException? Busy)> TryOpenCanonicalReadStreamAsync(
+        string relativePath, bool asynchronous, CancellationToken cancellationToken,
+        FileReadObservation? observation, OrdinaryContentionWait.OriginalRead? original,
+        TrustedLocalFileScope? scope, Action? validateDeferred)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var expectedFullPath = ResolvePath(relativePath);
-        if (!FileExistsCore(relativePath))
-            return null;
+        if (validateDeferred != null && original != null)
+            _ = original.Observe(scope!, expectedFullPath, out _);
+        else if (!FileExistsCore(relativePath))
+            return (null, null);
 
-        await InvokeBeforeCanonicalReadOpenAsync(relativePath);
+        // The original synchronous family never invokes this before-open
+        // hook. For async it is an attempt boundary, including real retries.
+        if (asynchronous) await InvokeBeforeCanonicalReadOpenAsync(relativePath);
         cancellationToken.ThrowIfCancellationRequested();
+        validateDeferred?.Invoke();
 
         PhysicalFileAuthority.StableDirectory? parentAuthority = null;
         FileStream? stream = null;
         try
         {
-            parentAuthority = EnsureStableCanonicalParent(
-                relativePath,
-                expectedFullPath);
+            parentAuthority = EnsureStableCanonicalParent(relativePath, expectedFullPath);
             EnsureCanonicalPathStillSafe(relativePath, expectedFullPath);
-            stream = PhysicalFileAuthority.OpenReadFile(
-                parentAuthority,
-                expectedFullPath,
-                "Canonical game-session read",
-                asynchronous: true,tagOriginalSharing:true);
+            TrustedLocalFileScope.OriginalReadIdentity? observed = null;
+            if (original != null) _ = original.Observe(scope!, expectedFullPath, out observed);
+            var authorityName = asynchronous ? "Canonical game-session read" : "Canonical synchronous game-session read";
+            try
+            {
+                stream = PhysicalFileAuthority.OpenReadFile(parentAuthority, expectedFullPath,
+                    authorityName, asynchronous, tagOriginalSharing: true);
+            }
+            catch (PhysicalFileAuthority.OriginalProtectedReadSharing busy)
+            {
+                original?.MarkBusy(observed);
+                parentAuthority.Dispose();
+                return (null, busy.Original);
+            }
+
             if (stream == null)
             {
                 parentAuthority.Dispose();
-                return null;
+                if (validateDeferred != null && original != null)
+                    throw new InvalidDataException("The occupied protected snapshot disappeared.");
+                return (null, null);
             }
 
+            validateDeferred?.Invoke();
+            original?.VerifyOpened(scope!, expectedFullPath, stream);
             if (_hooks?.AfterCanonicalReadInitialValidationAsync != null)
             {
-                await _hooks.AfterCanonicalReadInitialValidationAsync(
-                    relativePath);
+                if (asynchronous) await _hooks.AfterCanonicalReadInitialValidationAsync(relativePath);
+                else _hooks.AfterCanonicalReadInitialValidationAsync(relativePath).GetAwaiter().GetResult();
             }
             ObserveCanonicalRead(relativePath, observation);
-            return new StableReadFile(
-                stream,
-                parentAuthority,
-                expectedFullPath,
-                "Canonical game-session read");
+            original?.VerifyOpened(scope!, expectedFullPath, stream);
+            Action<FileStream>? complete = validateDeferred == null || original == null ? null : admitted =>
+            {
+                validateDeferred();
+                original.VerifyOpened(scope!, expectedFullPath, admitted);
+            };
+            return (new StableReadFile(stream, parentAuthority, expectedFullPath, authorityName, complete), null);
         }
         catch
         {
@@ -7324,8 +7344,8 @@ public partial class FileSystemManager
 
     // Original load-transaction generation read; keep its physical open contract
     // separate until the load journal itself is migrated.
-    private string ReadSessionGeneration() =>
-        ParseSessionGenerationText(ReadRuntimeText(SessionGenerationPath));
+    private string ReadSessionGeneration(CanonicalWriteLease writeLease) =>
+        ParseSessionGenerationText(ReadRuntimeText(SessionGenerationPath, writeLease));
 
     private void WriteSessionGeneration(string generationId)
     {
@@ -7657,12 +7677,12 @@ public partial class FileSystemManager
     internal static bool IsReparsePoint(string path) =>
         (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
 
-    private byte[] ReadExactBytesFromStablePath(string expectedFullPath)
+    private byte[] ReadExactBytesFromStablePath(string expectedFullPath, CanonicalWriteLease writeLease)
     {
         var normalizedExpectedPath = Path.GetFullPath(expectedFullPath);
         var openedFile = OpenExactPhysicalReadFile(
             normalizedExpectedPath,
-            "Recovery evidence")
+            "Recovery evidence", writeLease)
             ?? throw new FileNotFoundException(
                 "Recovery evidence file does not exist.",
                 normalizedExpectedPath);

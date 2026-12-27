@@ -167,6 +167,22 @@ public partial class FileSystemManager
             }
         }
 
+        // A file identity is never admitted into the directory DATA cache.
+        // Preserve the real query accounting while sharing the earlier, valid
+        // directory classifications for this original pre-open request.
+        internal (TrustedLocalFileScope.EntryKind Kind, TrustedLocalFileScope.OriginalReadIdentity? Identity)
+            ObserveFreshOriginalLeaf(string path)
+        {
+            lock (_gate)
+            {
+                if (!CanReuse()) return TrustedLocalFileScope.ProbeWithIdentity(path);
+                Enter(); _requests++; _queries++;
+                try { return TrustedLocalFileScope.ProbeWithIdentity(path); }
+                catch { Dispose(); throw; }
+                finally { _observing = false; }
+            }
+        }
+
         /// <inheritdoc />
         public PathMetadataObservation ObserveDirectory(string path, PathMetadataRole role)
         {

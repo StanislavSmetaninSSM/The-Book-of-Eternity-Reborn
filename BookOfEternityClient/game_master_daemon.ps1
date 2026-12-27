@@ -6166,6 +6166,10 @@ function Test-GmTerminalProcessingHandoff {
         $TerminalSignal.Signal.sessionId -cne $request.sessionId -or
         $TerminalSignal.Signal.turnNumber -ne $request.turnNumber) { return $false }
     $Failure.Exception.Data['GmTerminalHandoffOriginalProjection']=$context.originalClose
+    # Record only an observation of the exact already-dispatched request.
+    # The enclosing consumer must prove its original close before retaining
+    # this key; it is not an acceptance or a canonical write authorization.
+    $Failure.Exception.Data['GmTerminalHandoffObservedKey']=Get-TurnRequestKey -TurnRequest $request
     return $true
 }
 
@@ -6196,6 +6200,11 @@ function Process-Turn {
     $selectedPending=$ownsConsumer -and $useIdleHeartbeat -and $null -ne $IdleObservation -and
         $IdleObservation.hasPending -and $IdleObservation.turnKey -and $IdleObservation.ownerIdentity -and
         $IdleObservation.generation -ceq $IdleObservation.ownerIdentity.generationId
+    if ($selectedPending) {
+        if (!(Test-GmSameContentionOwner $script:GmInitialOwnerWait $IdleObservation)) {
+            $script:GmInitialOwnerWait=$null
+        } elseif ((Get-GmContentionClockMilliseconds) -lt $script:GmInitialOwnerWait.due) { return }
+    }
     $consumerOptions = if ($useIdleHeartbeat -and !$selectedPending) { @{ IdleHeartbeat = $true } } else { @{} }
     try {
         $deferred = Invoke-GmParticipatingConsumer $GameSessionPath {
@@ -6212,6 +6221,7 @@ function Process-Turn {
                 Process-TurnCore -RequestPath $RequestPath -TurnObservation $capture
             }
         } @consumerOptions -Observation ([ref]$joined)
+        if ($selectedPending) { $script:GmInitialOwnerWait=$null }
     try {
         if($capture.requestAdmitted -eq $true -and $null -ne $joined -and $null -ne $script:LinuxDaemonGuard){
             foreach($name in @('requestSHA256','turnIdentity','requestAdmitted')){$joined|Add-Member -NotePropertyName $name -NotePropertyValue $capture.$name -Force}
@@ -6238,18 +6248,30 @@ function Process-Turn {
         if (!$useIdleHeartbeat) { throw }
         if (!$selectedPending -and !$admission.BodyStarted -and $_.Exception.Data['GmIdleHeartbeatDeferred'] -eq $true) { return }
         $data=$_.Exception.Data
+        if ($selectedPending -and $admission.BodyStarted -and
+            $data['GmInitialOwnerContentionOriginal'] -and
+            (Test-GmClosedOriginalDeferral -FailureData $data -Original $data['GmInitialOwnerContentionOriginal'] -SessionPath $GameSessionPath -Outcome 1)) {
+            $previous=if(Test-GmSameContentionOwner $script:GmInitialOwnerWait $IdleObservation){$script:GmInitialOwnerWait.delay}else{0L}
+            $delay=Get-GmNextContentionDelayMilliseconds $previous
+            $script:GmInitialOwnerWait=[pscustomobject]@{turnKey=$IdleObservation.turnKey;generation=$IdleObservation.generation;ownerIdentity=$IdleObservation.ownerIdentity;
+                delay=$delay;due=((Get-GmContentionClockMilliseconds)+$delay)}
+            return
+        }
         $original=$data['GmTerminalHandoffOriginalProjection']
         $close=$data['OriginalOperationClose']
-        if ($admission.BodyStarted -and $original -and $close -and
-            $data['OriginalOperationCloseObserved'] -eq $true -and
-            $data['OriginalOperationTransportLost'] -eq $false -and
-            $null -eq $data['MainOperationCloseFailure'] -and
-            $data['EstablishedOperationOutcome'] -eq 1 -and
-            (Test-GmIdleOriginalClose -Close $close -Root ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($GameSessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar))) -Outcome 1) -and
-            $close.pinId -ceq $original.pinId -and $close.operationId -ceq $original.operationId -and $close.closeId -ceq $original.closeId) {
-            foreach($key in @('rootKey','runId','epoch','hostInstanceId','backend','bootId','generationId')){
-                if($close.identity.$key -cne $original.identity.$key) { throw }
+        if ($admission.BodyStarted -and (Test-GmClosedOriginalDeferral -FailureData $data -Original $original -SessionPath $GameSessionPath -Outcome 1)) {
+            $observedKey=$data['GmTerminalHandoffObservedKey']
+            if ($observedKey -isnot [string] -or [string]::IsNullOrWhiteSpace($observedKey)) { throw }
+            # The client already owns terminalProcessing. Do not read or
+            # write the observed-key file while that owner is settling. The
+            # normal idle loop checks this existing generation-bound volatile
+            # set before opening another participant. A later fresh generation
+            # clears it through Load-ObservedTerminalRequestKeys.
+            if ($script:ObservedTerminalGeneration -cne $close.identity.generationId) {
+                $script:ObservedTerminalRequestKeys.Clear()
+                $script:ObservedTerminalGeneration=$close.identity.generationId
             }
+            [void]$script:ObservedTerminalRequestKeys.Add($observedKey)
             return
         }
         throw
@@ -6271,11 +6293,13 @@ function Process-TurnCore {
     $checkingPostTerminalTrajectory = $false
     $pollingTerminalAfterDispatch = $false
     $clientOwnsTerminalHandoff = $false
+    $initialPendingRead=$true
 
     try {
         Start-Sleep -Milliseconds 300
         # A watcher can see a request the client has already retired. Decide only from the admitted read.
         $pendingSnapshot = Read-GmPromptPending -Path $RequestPath -AllowMissing
+        $initialPendingRead=$false
         if ($null -eq $pendingSnapshot) { return }
         $turnRequest = $pendingSnapshot.Request
         $turnNumber = $turnRequest.turnNumber
@@ -6685,6 +6709,17 @@ function Process-TurnCore {
     catch {
         if (Test-GmDaemonReadFailure $_) {
             $primaryDaemonReadFailure = $_
+            if ($initialPendingRead -and $ExpectedIdleTurnKey -and !$turnProcessingStarted) {
+                $owner=$_.Exception.Data['GmInitialOwnerContention']
+                $context=$global:BoeMainOperationContext
+                $keyParts=$ExpectedIdleTurnKey.Split('|')
+                if ($owner -and $context -and !$context.lost -and !$context.publicationUncertain -and $context.originalClose -and
+                    $keyParts.Count -eq 3 -and $owner.actionId -ceq $keyParts[1] -and
+                    $owner.generation -ceq $context.originalClose.identity.generationId -and
+                    $owner.phase -cin @('preparing','terminalProcessing') -and $owner.memberPath -ceq 'input/turn_request.json') {
+                    $_.Exception.Data['GmInitialOwnerContentionOriginal']=$context.originalClose
+                }
+            }
             if ($gmTerminalWaitIdentity -or $checkingPostTerminalSource -or $pollingTerminalAfterDispatch -or $checkingPostTerminalTrajectory) {
                 $handoffIdentity = if ($checkingPostTerminalTrajectory) { $sentWaitIdentity } else { $gmTerminalWaitIdentity }
                 $clientOwnsTerminalHandoff = Test-GmTerminalProcessingHandoff $_ $pendingSnapshot $terminalSignal $pollingTerminalAfterDispatch $handoffIdentity

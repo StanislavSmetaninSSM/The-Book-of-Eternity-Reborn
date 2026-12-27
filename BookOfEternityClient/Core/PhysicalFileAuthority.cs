@@ -596,10 +596,19 @@ internal static partial class PhysicalFileAuthority
         Action? afterOpenedBeforeValidation = null,
         bool requireSingleLink = true,
         bool shareWrite = false,
-        bool tagOriginalSharing = false)
+        bool tagOriginalSharing = false,
+        OrdinaryContentionWait.OriginalRead? originalRead = null,
+        TrustedLocalFileScope? originalScope = null)
     {
         EnsureDirectChild(parent, expectedPath, authorityName);
         var normalizedPath = Path.GetFullPath(expectedPath);
+        TrustedLocalFileScope.OriginalReadIdentity? observed = null;
+        if (originalRead != null)
+        {
+            if (!tagOriginalSharing || originalScope == null)
+                throw new InvalidOperationException("An original protected witness requires its exact sharing acquisition.");
+            _ = originalRead.Observe(originalScope, normalizedPath, out observed);
+        }
         FileStream stream;
         try
         {
@@ -617,21 +626,25 @@ internal static partial class PhysicalFileAuthority
         }
         catch (FileNotFoundException)
         {
+            if (originalRead != null) _ = originalRead.Observe(originalScope!, normalizedPath, out _);
             return null;
         }
         catch (DirectoryNotFoundException)
         {
+            if (originalRead != null) _ = originalRead.Observe(originalScope!, normalizedPath, out _);
             return null;
         }
         catch(IOException failure)when(tagOriginalSharing && FileSystemManager.IsSupportedConstructorSharingFailure(failure))
         {
             // Only the actual FileStream constructor, never path/handle/hook
             // validation or data/copy/close failures, can enter protected wait.
+            originalRead?.MarkBusy(observed);
             throw new OriginalProtectedReadSharing(failure);
         }
 
         try
         {
+            originalRead?.VerifyOpened(originalScope!, normalizedPath, stream);
             afterOpenedBeforeValidation?.Invoke();
             if (requireSingleLink)
             {
@@ -667,7 +680,8 @@ internal static partial class PhysicalFileAuthority
         string authorityName,
         bool writable = false,
         bool denyConcurrentWrites = false,
-        bool requireSingleLink = true)
+        bool requireSingleLink = true,
+        bool tagPublicationSharing = false)
     {
         EnsureDirectChild(parent, expectedPath, authorityName);
         if (!OperatingSystem.IsWindows())
@@ -701,9 +715,10 @@ internal static partial class PhysicalFileAuthority
         {
             var error = Marshal.GetLastWin32Error();
             handle.Dispose();
-            throw CreateIoException(
-                $"Could not open {authorityName} source.",
-                error);
+            var failure = CreateIoException($"Could not open {authorityName} source.", error);
+            throw tagPublicationSharing
+                ? OrdinaryContentionWait.TagNativePublicationOpenFailure(failure, error)
+                : failure;
         }
 
         try
@@ -883,6 +898,26 @@ internal static partial class PhysicalFileAuthority
                 normalizedDestination,
                 authorityName);
         }
+    }
+
+    // A metadata-only, non-following handle shares all ordinary access. It
+    // grants no read/write authority and is closed before the data open.
+    internal static FileIdentity? ObserveOrdinaryReadIdentity(string path)
+    {
+        var normalized = Path.GetFullPath(path);
+        using var handle = CreateFile(ToWindowsExtendedPath(normalized), 0,
+            FileShareRead | FileShareWrite | FileShareDelete, IntPtr.Zero, OpenExisting,
+            FileFlagOpenReparsePoint | FileFlagBackupSemantics, IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            var error = Marshal.GetLastWin32Error();
+            if (error is ErrorFileNotFound or ErrorPathNotFound) return null;
+            throw CreateIoException("Could not inspect the original ordinary read identity.", error);
+        }
+        var attributes = GetAttributeTag(handle, "original ordinary read");
+        if ((attributes.FileAttributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
+            throw new InvalidDataException("The named original is not a regular file.");
+        return CaptureFileIdentity(handle, "original ordinary read");
     }
 
     internal static FileIdentity CaptureFileIdentity(
@@ -1314,6 +1349,22 @@ internal static partial class PhysicalFileAuthority
             return true;
         }
 
+        using var handle = OpenForDeletion(parent, normalizedPath, authorityName);
+        if (handle == null) return false;
+        MarkOpenedObjectForDeletion(handle, authorityName);
+        return true;
+    }
+
+    // Separate the original native target acquisition from irreversible
+    // deletion. Existing private cleanup callers keep their old behavior.
+    internal static SafeFileHandle? OpenForDeletion(
+        StableDirectory parent, string expectedPath, string authorityName,
+        bool tagPublicationSharing = false)
+    {
+        EnsureDirectChild(parent, expectedPath, authorityName);
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("Opened-target deletion is available only on Windows.");
+        var normalizedPath = Path.GetFullPath(expectedPath);
         var handle = CreateFile(
             ToWindowsExtendedPath(normalizedPath),
             DeleteAccess | FileReadAttributes | SynchronizeAccess,
@@ -1327,23 +1378,22 @@ internal static partial class PhysicalFileAuthority
             var error = Marshal.GetLastWin32Error();
             handle.Dispose();
             if (error is ErrorFileNotFound or ErrorPathNotFound)
-                return false;
-            throw CreateIoException(
-                $"Could not open {authorityName} deletion target.",
-                error);
+                return null;
+            var failure = CreateIoException($"Could not open {authorityName} deletion target.", error);
+            throw tagPublicationSharing
+                ? OrdinaryContentionWait.TagNativePublicationOpenFailure(failure, error)
+                : failure;
         }
-
-        using (handle)
+        try
         {
-            EnsureHandleMatchesExpectedPath(
-                handle,
-                normalizedPath,
-                authorityName,
-                FileNameOpened);
-            MarkOpenedObjectForDeletion(handle, authorityName);
+            EnsureHandleMatchesExpectedPath(handle, normalizedPath, authorityName, FileNameOpened);
+            return handle;
         }
-
-        return true;
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
     }
 
     internal static bool TryDeleteTree(

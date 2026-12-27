@@ -52,7 +52,7 @@ public sealed class PortableSaveFilesystemCallerTests : IDisposable
         AssertSnapshot(files.ResolvePath("saves"), before);
     }
 
-    /// <summary>Proves the selected expired link rejects retention while the new archive remains committed.</summary>
+    /// <summary>Proves an expired linked candidate rejects retention preflight while the new archive remains committed.</summary>
     [Fact]
     public async Task PreexistingLinkedExpiredAutosavePreservesCommittedSaveAndOutsideTarget()
     {
@@ -74,14 +74,23 @@ public sealed class PortableSaveFilesystemCallerTests : IDisposable
         File.SetCreationTimeUtc(expired, old);
         File.SetLastWriteTimeUtc(expired, old);
         Assert.True(File.GetCreationTimeUtc(expired) < File.GetCreationTimeUtc(files.ResolvePath("saves/autosaves/existing.zip")));
+        var retentionBoundary = 0;
         var deletionBoundary = 0;
         var service = new SaveLoadService(files, state, NullLogger<SaveLoadService>.Instance, new SaveLoadServiceHooks
         {
-            BeforeAutosaveDeletionAsync = () =>
+            BeforeAutosaveRetentionAsync = _ =>
             {
+                // Verify the fixture is really the expired candidate at the
+                // pre-enumeration boundary; canonical enumeration rejects the
+                // linked candidate before the production deletion hook.
                 var selected = Directory.GetFiles(files.ResolvePath("saves/autosaves"), "*.zip")
                     .OrderByDescending(File.GetCreationTime).Skip(state.Settings.MaxAutosaves).ToArray();
                 Assert.Equal(expired, Assert.Single(selected));
+                retentionBoundary++;
+                return Task.CompletedTask;
+            },
+            BeforeAutosaveDeletionAsync = () =>
+            {
                 deletionBoundary++;
                 return Task.CompletedTask;
             }
@@ -89,11 +98,13 @@ public sealed class PortableSaveFilesystemCallerTests : IDisposable
 
         var result = await service.CreateAutosaveAsync(73);
 
-        Assert.Equal(1, deletionBoundary);
+        Assert.Equal(1, retentionBoundary);
+        Assert.Equal(0, deletionBoundary);
         Assert.True(result.Committed);
         Assert.True(result.NeedsFollowUp);
         Assert.False(result.ContinuationBlocked);
-        Assert.IsType<InvalidDataException>(result.Failure);
+        var failure = Assert.IsType<InvalidDataException>(result.Failure);
+        Assert.Contains(expired, failure.Message, StringComparison.Ordinal);
         Assert.NotNull(result.DestinationRelativePath);
         var created = files.ResolvePath(result.DestinationRelativePath);
         Assert.True(FileSystemManager.IsReparsePoint(expired));

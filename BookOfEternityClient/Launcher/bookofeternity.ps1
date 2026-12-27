@@ -248,12 +248,19 @@ function Read-GameConfig {
         GmWorkerBridgeProfiles = New-DefaultGmWorkerBridgeProfiles
     }
 
-    if (!(Test-Path $configPath)) {
-        return [pscustomobject]$defaults
-    }
-
+    # Startup has not dispatched a command. A busy source is not absent
+    # config and a permanent acquisition/read failure must not choose a
+    # different backend or endpoint. Preserve missing and malformed defaults.
+    $stream = Open-GmOrdinaryReadFile $configPath ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+    if ($null -eq $stream) { return [pscustomobject]$defaults }
     try {
-        $loaded = Get-Content -Path $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $reader = [IO.StreamReader]::new($stream,[Text.Encoding]::UTF8,$true,4096,$true)
+        try { $raw = $reader.ReadToEnd() }
+        finally { $reader.Dispose() }
+    }
+    finally { $stream.Dispose() }
+    try {
+        $loaded = $raw | ConvertFrom-Json
         foreach ($key in @($defaults.Keys)) {
             if ($null -eq $loaded.$key) {
                 $loaded | Add-Member -NotePropertyName $key -NotePropertyValue $defaults[$key] -Force
@@ -290,34 +297,17 @@ function Test-BridgeHelperAlive {
 function Read-BridgeStatusText {
     param([string]$StatusPath, [switch]$DeferSharing,[int]$MaximumBytes=0)
     $sharing = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
-    while ($true) {
-        try {
-            $stream = [IO.File]::Open($StatusPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, $sharing)
-            break
+    try {
+        $stream=Open-GmOrdinaryReadFile $StatusPath $sharing -DeferSharing:$DeferSharing
+    } catch {
+        if ($_.Exception.Data['BoeOrdinaryReadSharingBeforeOpen'] -eq $true) {
+            $notSent=[IO.IOException]::new('Original bridge status is busy before IPC.', $_.Exception)
+            $notSent.Data['BoeBridgeStatusSharingBeforeRequest']=$true
+            throw $notSent
         }
-        catch {
-            $failure = $_.Exception
-            if ($failure -is [Management.Automation.MethodInvocationException]) { $failure = $failure.InnerException }
-            if ($failure -is [IO.FileNotFoundException] -or $failure -is [IO.DirectoryNotFoundException]) { return $null }
-            $busy = $false
-            if ($failure -is [IO.IOException]) {
-                if ($PSVersionTable.PSEdition -eq 'Core' -and $IsLinux) {
-                    $busy = $failure.HResult -eq 11
-                } elseif ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
-                    $busy = ($failure.HResult -band 0xffff) -in @(32,33)
-                }
-            }
-            if (-not $busy) { throw }
-            if ($DeferSharing) {
-                $notSent = [IO.IOException]::new('Original bridge status is busy before IPC.', $failure)
-                $notSent.Data['BoeBridgeStatusSharingBeforeRequest'] = $true
-                throw $notSent
-            }
-            # An exact sharing failure before opening input is not absence. Stay
-            # interruptible, and do not spend the subsequent IPC response budget.
-            Start-Sleep -Milliseconds 50
-        }
+        throw
     }
+    if ($null -eq $stream) { return $null }
 
     try {
         if ($MaximumBytes -gt 0) {
@@ -632,15 +622,7 @@ function Get-OriginalMainStopExpectation {
     $record=Join-Path $root '.boe_runtime/gm-runs/main.json'
     $retained=$global:BoeMainOperationContext.originalClose
     if(-not (Test-Path -LiteralPath $record) -and -not $retained){return $null}
-    $identity=if($retained){$retained.identity}else{
-        $raw=Read-BridgeStatusText $record -MaximumBytes 65536
-        if($null -eq $raw){throw 'Original main record unavailable.'}
-        $decoded=$raw | ConvertFrom-Json -ErrorAction Stop
-        if($decoded.SchemaVersion -ne 1 -or -not $decoded.Identity){throw 'Original main record unavailable.'}
-        $id=$decoded.Identity
-        $backend=switch -CaseSensitive ($id.Backend){'WindowsJob'{1};'LinuxSupervisor'{2};default{throw 'Original main backend unavailable.'}}
-        [pscustomobject]@{rootKey=$id.RootKey;runId=$id.RunId;generationId=$id.GenerationId;epoch=$id.Epoch;backend=$backend;hostInstanceId=$id.HostInstanceId;bootId=$id.BootId}
-    }
+    $identity=if($retained){$retained.identity}else{Read-GmOriginalMainStopIdentity $root}
     $comparison=if(([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT)){[StringComparison]::OrdinalIgnoreCase}else{[StringComparison]::Ordinal}
     if(-not [string]::Equals($identity.rootKey,$root,$comparison)){throw 'Original main root expectation does not match requested session.'}
     return [pscustomobject]@{root=$root;identity=$identity}

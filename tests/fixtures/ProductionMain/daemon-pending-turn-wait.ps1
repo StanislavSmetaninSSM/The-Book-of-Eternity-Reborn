@@ -1,5 +1,6 @@
 param([string]$RepoRoot,[ValidateSet('selected','replacement','unkeyed','deferred','unknown','source-drift','source-absent')][string]$Scenario)
 $ErrorActionPreference='Stop'
+. (Join-Path $RepoRoot 'BookOfEternityClient/Launcher/gm_main_operation.ps1')
 $tokens=$null; $errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $RepoRoot 'BookOfEternityClient/game_master_daemon.ps1'),[ref]$tokens,[ref]$errors)
 if($errors.Count){throw $errors[0]}

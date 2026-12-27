@@ -489,23 +489,38 @@ public partial class FileSystemManager
         var expectedPath = ResolvePath(relativePath);
         var waitedForOriginalSharing=false;
         var contention=new OrdinaryContentionWait();
+        var originalRead = waitForOrdinaryMutationSharing ? new OrdinaryContentionWait.OriginalRead() : null;
+        var originalPulse = lease.OriginalCommandSharingWait;
+        var originalValidate = lease.ValidateOriginalCommandWait;
+        void CheckWaitBinding()
+        {
+            if (!ReferenceEquals(originalPulse, lease.OriginalCommandSharingWait) ||
+                !ReferenceEquals(originalValidate, lease.ValidateOriginalCommandWait))
+                throw new InvalidDataException("The original before-image read lost its command owner.");
+        }
+        void ValidateWait()
+        {
+            VerifyCurrentSessionOperation(lease);
+            CheckWaitBinding();
+            originalValidate?.Invoke();
+        }
         for (var attempt = 0; ; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if(waitedForOriginalSharing)
-            {
-                VerifyCurrentSessionOperation(lease);
-                lease.ValidateOriginalCommandWait?.Invoke();
-            }
-            var path = scope.ValidateFile(expectedPath);
+            if (waitedForOriginalSharing) ValidateWait();
+            var path = waitedForOriginalSharing
+                ? originalRead!.Observe(scope, expectedPath, out _) : scope.ValidateFile(expectedPath);
             if (!File.Exists(path))
             {
+                if (waitedForOriginalSharing)
+                    throw new InvalidDataException("The occupied original before-image disappeared.");
                 if(waitForOrdinaryMutationSharing)VerifyCurrentSessionOperation(lease);
                 observation?.Snapshot(null);return null;
             }
             await InvokeBeforeCanonicalReadOpenAsync(relativePath);
             cancellationToken.ThrowIfCancellationRequested();
             VerifyCurrentSessionOperation(lease);
+            if (waitedForOriginalSharing) { CheckWaitBinding(); originalValidate?.Invoke(); }
             EnsureCanonicalPathStillSafe(relativePath, expectedPath);
             scope.ValidateFile(path); // Revalidate after the read boundary hook, before opening.
             FileStream? stream;
@@ -514,7 +529,8 @@ public partial class FileSystemManager
             {
                 stream = deferDaemonStatusOpen||waitForOrdinaryMutationSharing
                     ? OpenValidatedOrdinaryFile(scope,path,asynchronous:true,out statusBusy,
-                        nullableDataFailure:false,retriesExhausted:false,deferDiagnosticSharing:true)
+                        nullableDataFailure:false,retriesExhausted:false,deferDiagnosticSharing:true,
+                        originalRead: originalRead)
                     : OpenValidatedOrdinaryFile(scope,path,asynchronous:true);
             }
             catch (Exception ex) when (!deferDaemonStatusOpen && !waitForOrdinaryMutationSharing &&
@@ -531,26 +547,42 @@ public partial class FileSystemManager
                 // No before-image, mutation plan, journal or append was issued.
                 waitedForOriginalSharing=true;
                 observation?.Fault(statusBusy.SourceException);
-                if(lease.OriginalCommandSharingWait!=null)await lease.OriginalCommandSharingWait();
-                await contention.WaitAsync(cancellationToken,lease.OriginalCommandSharingWait);
+                CheckWaitBinding();
+                if (originalPulse != null) await originalPulse();
+                await contention.WaitAsync(cancellationToken, originalPulse == null ? null : async () =>
+                {
+                    CheckWaitBinding();
+                    await originalPulse();
+                });
                 attempt--; // Exact sharing does not consume other failure budget.
                 continue;
             }
             if (stream == null)
             {
-                if(waitedForOriginalSharing)lease.ValidateOriginalCommandWait?.Invoke();
+                if (waitedForOriginalSharing)
+                    throw new InvalidDataException("The occupied original before-image disappeared before admission.");
                 if(waitForOrdinaryMutationSharing)VerifyCurrentSessionOperation(lease);
                 observation?.Snapshot(null);return null;
             }
             await using (stream)
             {
-                if(waitedForOriginalSharing)lease.ValidateOriginalCommandWait?.Invoke();
+                if (waitedForOriginalSharing) ValidateWait();
                 if (_hooks?.AfterCanonicalReadInitialValidationAsync != null)
                     await _hooks.AfterCanonicalReadInitialValidationAsync(relativePath);
                 ObserveCanonicalRead(relativePath, observation);
+                originalRead?.VerifyOpened(scope, expectedPath, stream);
                 var snapshot = await ReadOpenedOrdinarySnapshotAsync(stream, scope, relativePath, expectedPath, cancellationToken);
-                observation?.Snapshot(snapshot.Content);
-                VerifyCurrentSessionOperation(lease);
+                if (waitedForOriginalSharing)
+                {
+                    ValidateWait();
+                    originalRead!.VerifyOpened(scope, expectedPath, stream);
+                    observation?.Snapshot(snapshot.Content);
+                }
+                else
+                {
+                    observation?.Snapshot(snapshot.Content);
+                    VerifyCurrentSessionOperation(lease);
+                }
                 return snapshot.Content;
             }
         }

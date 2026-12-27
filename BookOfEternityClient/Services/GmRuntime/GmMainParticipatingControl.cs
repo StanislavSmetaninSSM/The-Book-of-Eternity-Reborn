@@ -33,7 +33,8 @@ internal static partial class GmMainParticipatingControl
             var idleHeartbeat = OperatingSystem.IsLinux() && args.Length == 4 && args[3] == "--idle-heartbeat";
             var idleObserve = OperatingSystem.IsLinux() && args.Length == 4 && args[3] == "--idle-observe";
             var readyWait=args.Length==4 && args[3]=="--ready-wait";
-            if ((!idleHeartbeat && !idleObserve && !readyWait && args.Length != 3) || args[0] != "--gm-main-operation" || args[1] != "--root" || !Directory.Exists(args[2]))
+            var stopExpectation=args.Length==4 && args[3]=="--stop-expectation";
+            if ((!idleHeartbeat && !idleObserve && !readyWait && !stopExpectation && args.Length != 3) || args[0] != "--gm-main-operation" || args[1] != "--root" || !Directory.Exists(args[2]))
                 throw new InvalidDataException("Participating control requires an existing explicit root.");
             // The foreground PowerShell caller owns Ctrl+C and sends the actual
             // immutable close. Keep this retained connection alive for that close;
@@ -48,9 +49,17 @@ internal static partial class GmMainParticipatingControl
                     earlyCancellation.Cancel();
                 })
                 : null;
-            var files = new FileSystemManager(args[2], NullLogger<FileSystemManager>.Instance);
             var output = Console.OpenStandardOutput();
             var publishPreSendWait = MainOperationReader.CreatePreAdmissionWaitPulse(output);
+            if(stopExpectation)
+            {
+                // Read-only standalone binding: no FileSystemManager setup,
+                // participating connection, command or owner publication.
+                var identity=await GmSessionRunPersistence.ReadOriginalStopExpectationAsync(args[2],earlyCancellation.Token,publishPreSendWait);
+                await MainOperationReader.WriteAsync(output,new {ok=true,state="original-stop-expectation",sequence=0,identity},earlyCancellation.Token);
+                return 0;
+            }
+            var files = new FileSystemManager(args[2], NullLogger<FileSystemManager>.Instance);
             if (idleObserve)
                 return await RunIdleObservationAsync(files, output, publishPreSendWait,earlyCancellation.Token);
             Func<Task>? generationWait=idleHeartbeat?null:readyWait
@@ -259,6 +268,10 @@ internal static partial class GmMainParticipatingControl
                     fields["commandFollowUpRequired"]=committed&&result.Failure!=null;
                     fields["blockedByPriorUncertainty"]=blockedByPriorUncertainty;
                     fields["daemonReadRefused"]=result.ReadRefused;
+                    if (!blockedByPriorUncertainty && result.Publication == null && result.InitialOwnerContention is { } owner &&
+                        originalProjection?.Identity.GenerationId == owner.Generation)
+                        fields["initialOwnerContention"] = new { actionId = owner.ActionId, generation = owner.Generation,
+                            phase = owner.Phase, memberPath = "input/turn_request.json" };
                     if (!blockedByPriorUncertainty && result.Publication == null && result.TerminalProcessingRefusal is { } handoff &&
                         originalProjection?.Identity.GenerationId == handoff.Generation)
                         fields["terminalProcessingHandoff"] = handoff.MemberPath is { } path
@@ -336,6 +349,7 @@ internal static partial class GmMainParticipatingControl
         internal TrustedLocalPublicationOutcome? Publication;
         internal Exception? Failure;
         internal bool ReadRefused;
+        internal (string ActionId, string Generation, string Phase)? InitialOwnerContention;
         internal (string ActionId, string Generation, string? MemberPath)? TerminalProcessingRefusal;
         internal Dictionary<string,object?>? Fields;
     }
