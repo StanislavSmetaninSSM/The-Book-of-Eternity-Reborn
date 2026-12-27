@@ -1332,7 +1332,7 @@
                                 - For a genuinely new NPC, set 'currentLocationId: null' and set 'initialLocationId' to the exact temporary location tag in the complete first 'UpdateNPCs'/'NPCsInScene' object.
                                 - For an existing NPC, send 'NPCCoreChanges.location' with both fields: 'currentLocationId: null' and 'initialLocationId' equal to that exact temporary tag. Include the permanent 'NPCId' and a non-empty reason.
 
-                            The game system will understand this link, generate a permanent ID for the new location, and automatically populate the NPC's 'currentLocationId' with that new ID for the next turn.
+                            The game system will understand this link, generate a permanent ID for the new location, and automatically populate the NPC's 'currentLocationId' with that new ID for the next turn. For an existing NPC moved by NPCCoreChanges.location, the client also derives currentLocationName from the exact canonical destination; do not add a duplicate name to the closed location command.
                             This is the ONLY correct method for establishing an NPC's position within a newly created location.
 
                             ]]>

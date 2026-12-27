@@ -16,6 +16,8 @@ public sealed partial class GameEngineTurnLifecycleTests
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         int gmCalls = 0, reviewerCalls = 0;
+        MortalTurnAuditPacket? observedPacket = null;
+        const string locationPath = MortalLocationMaterializationContract.CurrentLocationPath;
         const string narrative = "В покоях тихо. Прошло пять минут.";
         var runtime = await CreateMortalLivingWorldJourneyAsync(async request =>
         {
@@ -29,12 +31,15 @@ public sealed partial class GameEngineTurnLifecycleTests
         }, seed: MortalLiveSeedBuilder.SeedOffscreenActorsAsync, reviewAudit: packet =>
         {
             reviewerCalls++;
+            observedPacket = packet;
             return Task.FromResult<string?>(JsonSerializer.Serialize(new
             {
                 schemaVersion = 1, packetDigest = packet.Digest, verdict = "pass",
                 reviewedDocuments = packet.Documents.Select(doc => doc.Id), findings = Array.Empty<object>()
             }));
         });
+        var originalLocation = await _fs.ReadFileAsync(locationPath);
+        Assert.False(string.IsNullOrWhiteSpace(originalLocation));
         var actorsPath = _fs.ResolvePath("game_state/npcs/npc_core.json");
         var originalActors = File.ReadAllBytes(actorsPath);
         var binding = await QueueBrowserInputAsync(_fs);
@@ -42,6 +47,10 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.True(gmCalls == 1, $"GM calls={gmCalls}; {_journeyLogger.Describe()}");
         Assert.Equal(1, reviewerCalls);
         Assert.Equal(42, runtime.GameLoop.TurnNumber);
+        Assert.NotNull(observedPacket);
+        Assert.Equal(originalLocation, Assert.Single(observedPacket.Documents, d => d.Id == "original.current-location").Text);
+        Assert.Equal(await _fs.ReadFileAsync(locationPath),
+            Assert.Single(observedPacket.Documents, d => d.Id == "readback.current-location").Text);
         Assert.False(_fs.FileExists(PendingPlayerActionService.PendingPath));
         Assert.Equal(originalActors, File.ReadAllBytes(actorsPath));
         Assert.Contains(narrative, (await _fs.ReadFileAsync("stories/mortal_life_2.jsonl"))!);

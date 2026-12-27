@@ -68,8 +68,9 @@ internal sealed class MortalLivingWorldSource
         ? Root(bytes, path) : throw new ArgumentException("Path was not captured by this source.", nameof(path));
 
     internal static Task<MortalLivingWorldPreparation> PrepareAsync(FileSystemManager files,
-        FileSystemManager.CanonicalWriteLease lease, bool captureSignedAuditItemIndex = false) =>
-        PrepareCoreAsync(files, lease, null, null, null, captureSignedAuditItemIndex);
+        FileSystemManager.CanonicalWriteLease lease, bool captureSignedAuditItemIndex = false,
+        bool captureSignedAuditCurrentLocation = false) =>
+        PrepareCoreAsync(files, lease, null, null, null, captureSignedAuditItemIndex, captureSignedAuditCurrentLocation);
 
     internal static Task<MortalLivingWorldPreparation> PrepareForDiagnosisAsync(FileSystemManager files,
         FileSystemManager.CanonicalWriteLease lease, MortalWoundTreatmentAcceptedStateAuthority owner,
@@ -77,13 +78,15 @@ internal sealed class MortalLivingWorldSource
     {
         working.RequireOperation(files, lease);
         working.RequireCurrent(owner);
-        return PrepareCoreAsync(files, lease, owner, working, progression, captureSignedAuditItemIndex: false);
+        return PrepareCoreAsync(files, lease, owner, working, progression, captureSignedAuditItemIndex: false,
+            captureSignedAuditCurrentLocation: false);
     }
 
     private static async Task<MortalLivingWorldPreparation> PrepareCoreAsync(FileSystemManager files,
         FileSystemManager.CanonicalWriteLease lease, MortalWoundTreatmentAcceptedStateAuthority? diagnosisOwner,
         MortalWoundDiagnosisWorkingProjection? diagnosisWorking,
-        ProgressionScheduleService.FrozenMortalCalculation? diagnosisProgression, bool captureSignedAuditItemIndex)
+        ProgressionScheduleService.FrozenMortalCalculation? diagnosisProgression, bool captureSignedAuditItemIndex,
+        bool captureSignedAuditCurrentLocation)
     {
         files.EnsureCanonicalWriteLeaseActive(lease);
         files.VerifyCurrentSessionOperation(lease);
@@ -102,12 +105,17 @@ internal sealed class MortalLivingWorldSource
             // acquisition it needs to examine. The pre-read manifest only chooses
             // the path; this source still validates its exact signed bytes.
             var captureIndex = reportsAcquisition || captureSignedAuditItemIndex;
-            var domains = captureIndex ? [.. DomainPaths, MortalItemIdentityState.StatePath] : DomainPaths;
+            // The reviewer may assert player/scene location independently of
+            // world-map mutations. Capture only a declared signed original;
+            // never infer that location from NPCs, map visibility or prose.
+            string[] sceneAudit = captureSignedAuditCurrentLocation
+                ? [MortalLocationMaterializationContract.CurrentLocationPath] : [];
+            string[] domains = [.. DomainPaths, .. (captureIndex ? new[] { MortalItemIdentityState.StatePath } : Array.Empty<string>()), .. sceneAudit];
             // The current Mortal bootstrap supplies the identity index. No legacy
             // fallback may infer an empty original to certify a new item.
             var required = captureIndex ? [.. RequiredPaths, MortalItemIdentityState.StatePath] : RequiredPaths;
             var selection = PendingTurnSnapshotPathSelection.CreateWithObservedOptionalPaths(required,
-                DomainPaths.Concat([ReportPath, HistoryPath]));
+                DomainPaths.Concat(sceneAudit).Concat([ReportPath, HistoryPath]));
             var read = PendingTurnSnapshotReader.ReadCurrent(files, lease, selection);
             if (!read.Success || read.Snapshot is not { } original)
                 return new(read.Issues, null);

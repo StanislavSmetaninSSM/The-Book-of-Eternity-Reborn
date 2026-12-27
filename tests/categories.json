@@ -60588,7 +60588,8 @@
         {
           "project": "unit",
           "tests": [
-            "BookOfEternityClient.Tests.MortalOrdinaryLivingWorldAuditPacketTests.MissingJsonNullAndEmptyBytesRemainDistinctAndCoverageIncludesInventory"
+            "BookOfEternityClient.Tests.MortalOrdinaryLivingWorldAuditPacketTests.MissingJsonNullAndEmptyBytesRemainDistinctAndCoverageIncludesInventory",
+            "BookOfEternityClient.Tests.MortalOrdinaryLivingWorldAuditPacketTests.CurrentLocationEvidenceDistinguishesExactOriginalCandidateAndUnobserved"
           ]
         }
       ]

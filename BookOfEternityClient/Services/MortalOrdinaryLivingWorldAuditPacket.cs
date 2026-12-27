@@ -39,6 +39,7 @@ internal static class MortalOrdinaryLivingWorldAuditPacket
                     "game_state/world/world_flags.json" => "world-flags",
                     "game_state/world/world_events.json" => "world-events",
                     MortalItemIdentityState.StatePath => "item-identity",
+                    MortalLocationMaterializationContract.CurrentLocationPath => "current-location",
                     _ => throw new ArgumentException("Unknown ordinary audit domain.", nameof(slice))
                 };
                 Add("original." + suffix, "original", "authenticated-original", domain.Path, domain.Original);
@@ -60,10 +61,11 @@ internal static class MortalOrdinaryLivingWorldAuditPacket
                 schemaVersion = 1,
                 scope = "ordinary-living-world-slice",
                 snapshotToken = slice.SnapshotToken,
-                // An uncovered original is not a proven absent/empty index.
-                unobservedPaths = !slice.DomainImages.IsDefault &&
-                    !slice.DomainImages.Any(domain => domain.Path == MortalItemIdentityState.StatePath)
-                    ? new[] { MortalItemIdentityState.StatePath } : Array.Empty<string>(),
+                // Missing coverage is not proof of absence. An independent
+                // reviewer must not infer a player location from other domains.
+                unobservedPaths = new[] { MortalItemIdentityState.StatePath, MortalLocationMaterializationContract.CurrentLocationPath }
+                    .Where(path => slice.DomainImages.IsDefault ||
+                        !slice.DomainImages.Any(domain => domain.Path == path)).ToArray(),
                 files = entries
             })));
         var context = slice.Context;

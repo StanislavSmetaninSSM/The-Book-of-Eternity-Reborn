@@ -72,7 +72,8 @@ public sealed class NpcCoreChangesTests : IDisposable
             NullLogger<CanonicalStateNormalizer>.Instance);
         await normalizer.NormalizeAccumulatedStateAsync(new Dictionary<string, string>
         {
-            [NpcCorePath] = $"game_state/control/pending_turn_snapshot/{NpcCorePath}"
+            [NpcCorePath] = $"game_state/control/pending_turn_snapshot/{NpcCorePath}",
+            [MortalStorageAccessProjection.StatePath] = $"game_state/control/pending_turn_snapshot/{MortalStorageAccessProjection.StatePath}"
         });
 
         var normalized = JsonNode.Parse((await _fs.ReadFileAsync(NpcCorePath))!)!.AsObject();
@@ -662,7 +663,8 @@ public sealed class NpcCoreChangesTests : IDisposable
 
         await normalizer.NormalizeAccumulatedStateAsync(new Dictionary<string, string>
         {
-            [NpcCorePath] = $"game_state/control/pending_turn_snapshot/{NpcCorePath}"
+            [NpcCorePath] = $"game_state/control/pending_turn_snapshot/{NpcCorePath}",
+            [MortalStorageAccessProjection.StatePath] = $"game_state/control/pending_turn_snapshot/{MortalStorageAccessProjection.StatePath}"
         });
 
         var root = JsonNode.Parse((await _fs.ReadFileAsync(NpcCorePath))!)!.AsObject();
@@ -1203,7 +1205,8 @@ public sealed class NpcCoreChangesTests : IDisposable
 
         await normalizer.NormalizeAccumulatedStateAsync(new Dictionary<string, string>
         {
-            [NpcCorePath] = $"game_state/control/pending_turn_snapshot/{NpcCorePath}"
+            [NpcCorePath] = $"game_state/control/pending_turn_snapshot/{NpcCorePath}",
+            [MortalStorageAccessProjection.StatePath] = $"game_state/control/pending_turn_snapshot/{MortalStorageAccessProjection.StatePath}"
         });
 
         var root = JsonNode.Parse((await _fs.ReadFileAsync(NpcCorePath))!)!.AsObject();
@@ -1310,7 +1313,11 @@ public sealed class NpcCoreChangesTests : IDisposable
                 await _fs.ReadFileBytesAsync(lease, NpcCorePath));
             Assert.Empty(source.Issues);
             await normalizer.BindTo(lease).WithNpcProgressionSource(source)
-                .NormalizeAccumulatedStateAsync(new Dictionary<string, string> { [NpcCorePath] = backupPath });
+                .NormalizeAccumulatedStateAsync(new Dictionary<string, string>
+                {
+                    [NpcCorePath] = backupPath,
+                    [MortalStorageAccessProjection.StatePath] = $"game_state/control/pending_turn_snapshot/{MortalStorageAccessProjection.StatePath}"
+                });
         }
         finally
         {
@@ -1353,7 +1360,8 @@ public sealed class NpcCoreChangesTests : IDisposable
 
         await normalizer.NormalizeAccumulatedStateAsync(new Dictionary<string, string>
         {
-            [NpcCorePath] = $"game_state/control/pending_turn_snapshot/{NpcCorePath}"
+            [NpcCorePath] = $"game_state/control/pending_turn_snapshot/{NpcCorePath}",
+            [MortalStorageAccessProjection.StatePath] = $"game_state/control/pending_turn_snapshot/{MortalStorageAccessProjection.StatePath}"
         });
 
         var normalized = JsonNode.Parse((await _fs.ReadFileAsync(NpcCorePath))!)!.AsObject();
@@ -1612,12 +1620,15 @@ public sealed class NpcCoreChangesTests : IDisposable
         location["region"] = "Contract test region";
         location["description"] = "An explicit world fixture for NPC core contract tests.";
 
+        var map = MortalLocationTestFixture.CreateWorldMap(location);
+        var access = MortalStorageAccessProjection.Build(map, null);
+        Assert.True(access.IsValid, "The NPC fixture must carry the actual empty canonical access projection.");
         return new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase)
         {
             [MortalLocationMaterializationContract.CurrentLocationPath] =
                 MortalLocationTestFixture.CreateCurrentProjection(location),
-            [MortalLocationMaterializationContract.WorldMapPath] =
-                MortalLocationTestFixture.CreateWorldMap(location),
+            [MortalLocationMaterializationContract.WorldMapPath] = map,
+            [MortalStorageAccessProjection.StatePath] = access.Root!,
             [MortalLocationIdentityState.StatePath] =
                 MortalLocationTestFixture.CreateIdentityIndex(location),
             ["game_state/factions/faction_core.json"] = new JsonObject
@@ -1658,6 +1669,7 @@ public sealed class NpcCoreChangesTests : IDisposable
             ["game_state/world/current_location.json"] = fixture.Files["game_state/world/current_location.json"].ToJsonString(),
             ["game_state/world/world_map.json"] = fixture.Files["game_state/world/world_map.json"].ToJsonString(),
             [MortalLocationIdentityState.StatePath] = fixture.Files[MortalLocationIdentityState.StatePath].ToJsonString(),
+            [MortalStorageAccessProjection.StatePath] = fixture.Files[MortalStorageAccessProjection.StatePath].ToJsonString(),
             ["game_state/factions/faction_core.json"] = fixture.Files["game_state/factions/faction_core.json"].ToJsonString(),
             ["game_state/misc/characteristics.json"] = (await _fs.ReadFileAsync("game_state/misc/characteristics.json"))!
         };

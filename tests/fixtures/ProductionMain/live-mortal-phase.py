@@ -299,6 +299,68 @@ def close_relay_execution(queue,seconds):
         pump(.02)
     return False
 
+class OriginalStatusObservation:
+    """Diagnostic-only cadence; no retry/replay of an unknown RPC."""
+    def __init__(self):
+        self.due=0.0;self.delay=0;self.signature=None;self.hints=set();self.fresh_hint=False
+    def should_observe(self,now,queue_hints):
+        new=set(queue_hints)-self.hints
+        if new:
+            self.hints.update(new);self.fresh_hint=True
+            return True
+        return now>=self.due
+    def observed(self,now,status):
+        delivery=status.get('promptDelivery') or {}
+        signature=(status.get('state'),status.get('ready'),status.get('terminalUncertain'),
+            status.get('terminalOwnerRetained'),status.get('inputBindingId'),
+            *(delivery.get(key) for key in ('operationId','operationKind','operationRevision','disposition','phase','reason')))
+        if self.fresh_hint or signature!=self.signature:self.delay=1
+        else:self.delay=min(60,max(1,self.delay*2))
+        self.signature=signature;self.fresh_hint=False;self.due=now+self.delay
+
+def original_status_budget(deadline,now):
+    remaining=deadline-now
+    if remaining<=0:raise TimeoutError('Original status observation work bound exhausted')
+    return min(60,remaining)
+
+def story_suffix_candidates(path,prior_size):
+    # Same bounded observation as the ordinary relay fixture. The final
+    # successful acceptance still joins the full exact original prefix.
+    try:
+        if path.stat().st_size<=prior_size:return []
+        with path.open('rb') as stream:
+            stream.seek(prior_size);tail=stream.read()
+    except FileNotFoundError:return []
+    if not tail.endswith(b'\n'):return []
+    try:return [json.loads(row) for row in tail.decode('utf-8-sig').splitlines() if row.strip()]
+    except (ValueError,UnicodeError):return []
+
+if len(sys.argv)==2 and sys.argv[1]=='--check-mortal-live-observation-cadence':
+    import tempfile
+    cadence=OriginalStatusObservation();status={'state':'Ready','ready':True}
+    now=0
+    for delay in (1,2,4,8,16,32,60,60):
+        assert cadence.should_observe(now,[])
+        cadence.observed(now,dict(status,heartbeatAtUtc=str(now)))
+        assert cadence.delay==delay and not cadence.should_observe(now+delay-.01,[])
+        now+=delay
+    assert cadence.should_observe(now-30,['new-request'])
+    cadence.observed(now-30,status)
+    assert cadence.delay==1 and not cadence.should_observe(now-30,['new-request'])
+    assert original_status_budget(300,100)==60 and original_status_budget(300,298)==2
+    try:original_status_budget(300,300)
+    except TimeoutError:pass
+    else:raise AssertionError('Status extended original work bound')
+    with tempfile.TemporaryDirectory() as tmp:
+        story=Path(tmp)/'story.jsonl';old=b'{"turn":41}\n';story.write_bytes(old)
+        assert story_suffix_candidates(story,len(old))==[]
+        story.write_bytes(old+b'{"turn":42}')
+        assert story_suffix_candidates(story,len(old))==[]
+        story.write_bytes(old+b'{"turn":42}\n')
+        assert story_suffix_candidates(story,len(old))==[{'turn':42}]
+    print('PASS adaptive original status cadence, bounded same-call response and exact story suffix observation')
+    sys.exit(0)
+
 def original_terminal_settlement_budget(deadline,now):
     # A new story row is an intermediate observable, not a completed player
     # turn. Allow its original cleanup/receipt to finish within the already
@@ -1062,9 +1124,12 @@ class ShippedRpc:
             for log in self.logs.values():log.close()
 
 rpc_peer=None
-def rpc(payload,seconds=2):
+def rpc(payload,seconds=None):
     global rpc_peer
     assert payload['command'] in ['status','diagnostics','shutdown']
+    if seconds is None:
+        if payload['command']=='shutdown':raise ValueError('Shutdown requires its declared original command budget')
+        seconds=original_status_budget(start+(client_cleanup_seconds if cleaning else work_seconds),time.monotonic())
     def send_original(identity):
         global rpc_peer
         if rpc_peer is None:rpc_peer=ShippedRpc()
@@ -1795,6 +1860,7 @@ try:
             # Own fixed fixture emits only a denial, never an accepted GM response.
             (session/'.inert-provider-denial-trigger').write_text('one controlled denial\n')
         provider_deadline=min(start+work_seconds,time.monotonic()+provider_seconds)
+        status_observation=OriginalStatusObservation()
         while time.monotonic()<provider_deadline:
             pump()
             if route['Route']==STORAGE_RETRIEVE_ROUTE:
@@ -1829,29 +1895,33 @@ try:
             for peer in [client,bridge,daemon]:
                 if peer is not None and peer.process.poll() is not None:
                     raise RuntimeError(peer.name+' exited during current provider wait')
-            current_response=rpc({'command':'status'})
-            if route['Route']=='self-save-load-turn':
-                phase_evidence.require_self_save_turn_status(result,current_response)
-                phase_evidence.require_self_save_queue(relay_queue,request_bytes)
-            current=current_response['status'];result['LastBridgeStatus']=current
-            if current['terminalUncertain'] or not current['terminalOwnerRetained']:raise RuntimeError('Original owner uncertainty; acceptance remains blocked')
-            refused=current.get('promptDelivery')
-            retain_turn_delivery(result,refused,result['TurnRunningStatus']['status']['inputBindingId'])
-            if relay_mode:
-                for queued in relay_queue.glob('request-*'):
-                    if not (queued/'request.json').exists() or not (queued/'prompt.txt').exists():continue
-                    prompt=(queued/'prompt.txt').read_bytes()
-                    expected=hashlib.sha256(b'1\n'+prompt).hexdigest().upper()
-                    if refused and refused.get('disposition')=='submission-observed' and refused.get('contentHash')==expected and not (queued/'dispatch.json').exists():
-                        (queued/'dispatch.json').write_text(json.dumps(refused,indent=2)+'\n')
-                if (relay_queue/'failure.json').exists() or 'RELAY ERROR' in provider_text:
-                    raise RuntimeError('Actual relay consumer/transport failure; no retry')
-            if refused and (refused.get('disposition')=='draft-uncertain' or
-                (refused.get('disposition')=='not-written' and refused.get('reason')=='unsupported-draft-shape')):
-                result['OriginalPromptDelivery']=refused
-                raise RuntimeError('Actual original automatic input refused; no manual reconstruction or replay')
+            queue_hints=[q.name for q in relay_queue.glob('request-*')
+                if (q/'request.json').is_file() and (q/'prompt.txt').is_file() and not (q/'dispatch.json').exists()] if relay_mode else []
+            if status_observation.should_observe(time.monotonic(),queue_hints):
+                current_response=rpc({'command':'status'},original_status_budget(provider_deadline,time.monotonic()))
+                if route['Route']=='self-save-load-turn':
+                    phase_evidence.require_self_save_turn_status(result,current_response)
+                    phase_evidence.require_self_save_queue(relay_queue,request_bytes)
+                current=current_response['status'];result['LastBridgeStatus']=current
+                status_observation.observed(time.monotonic(),current)
+                if current['terminalUncertain'] or not current['terminalOwnerRetained']:raise RuntimeError('Original owner uncertainty; acceptance remains blocked')
+                refused=current.get('promptDelivery')
+                retain_turn_delivery(result,refused,result['TurnRunningStatus']['status']['inputBindingId'])
+                if relay_mode:
+                    for queued in relay_queue.glob('request-*'):
+                        if not (queued/'request.json').exists() or not (queued/'prompt.txt').exists():continue
+                        prompt=(queued/'prompt.txt').read_bytes()
+                        expected=hashlib.sha256(b'1\n'+prompt).hexdigest().upper()
+                        if refused and refused.get('disposition')=='submission-observed' and refused.get('contentHash')==expected and not (queued/'dispatch.json').exists():
+                            (queued/'dispatch.json').write_text(json.dumps(refused,indent=2)+'\n')
+                if refused and (refused.get('disposition')=='draft-uncertain' or
+                    (refused.get('disposition')=='not-written' and refused.get('reason')=='unsupported-draft-shape')):
+                    result['OriginalPromptDelivery']=refused
+                    raise RuntimeError('Actual original automatic input refused; no manual reconstruction or replay')
+            if relay_mode and ((relay_queue/'failure.json').exists() or 'RELAY ERROR' in provider_text):
+                raise RuntimeError('Actual relay consumer/transport failure; no retry')
             if story.exists():
-                entries=[json.loads(line) for line in story.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+                entries=story_suffix_candidates(story,len(story_before))
                 accepted=[e for e in entries if e.get('turn')==expected_turn and e.get('realm')=='Mortal World' and e.get('player')==action and e.get('narrative','').strip()]
                 if accepted:
                     fresh_player(client,offset,original_terminal_settlement_budget(provider_deadline,time.monotonic()))

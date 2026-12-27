@@ -68,7 +68,10 @@ internal sealed class MortalLivingWorldPublication
         if (original.Snapshot.Realm != "mortal_world") return new([], null);
         var captureSignedAuditItemIndex = captureAuditSlice && original.Snapshot.DeclaredOriginalLogicalPaths
             .Contains(MortalItemIdentityState.StatePath, StringComparer.OrdinalIgnoreCase);
-        var preparation = await MortalLivingWorldSource.PrepareAsync(files, lease, captureSignedAuditItemIndex);
+        var captureSignedAuditCurrentLocation = captureAuditSlice && original.Snapshot.DeclaredOriginalLogicalPaths
+            .Contains(MortalLocationMaterializationContract.CurrentLocationPath, StringComparer.OrdinalIgnoreCase);
+        var preparation = await MortalLivingWorldSource.PrepareAsync(files, lease, captureSignedAuditItemIndex,
+            captureSignedAuditCurrentLocation);
         if (preparation.Issues.Count != 0 || preparation.Source is null) return new(preparation.Issues, null);
         try
         {

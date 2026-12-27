@@ -196,3 +196,42 @@ authority setup; we replaced the attempted label-only qualification
 with precise raw/canonical destination contract tests rather than
 claiming that older lifecycle is qualified. Broad regression and
 a further fresh native game are pending.
+
+### Broad tests, the next live interruption and observation work
+
+At 410c8cfb, 8 phase-refusal, 3 daemon-heartbeat, 2 repair-wait
+(including the 26-second hold), and 18 ordinary living-world
+publication tests passed. The 98-case NPC-core selection initially
+had seven failures at the unchanged storage-access normalizer
+boundary before NPC reduction. The shared NPC test fixture omitted
+the required canonical empty storage access projection and its
+signed backup on direct normalizer calls. Added the real derived
+projection and the exact backup references; same selection passed
+98/98, no skips/duplicates, cleanup complete, runner 42.843s.
+This is a fixture repair, not weakening the storage production gate.
+
+A new actual Firefox turn at 410c8cfb used a new session and original
+request 4791cb7e1ee24526a86479162508de86. The GM packet was actually
+admitted and a consumer started, but the maintained test driver's
+status RPC used a default two-second timeout while repeatedly sending
+diagnostic status observations during active game execution. Original
+reply became unknown; driver aborted without replay, no accepted
+turn or full cleanup. Guardian ECHILD, emergency containment required
+(13 signals); not accepted. The fixture's polling cadence now grows
+1/2/4/8/16/32/60 seconds on unchanged observations, resets for a new
+original prompt or distinct status, and still checks game output
+during the wait. Status calls have their original bounded work budget
+(up to 60s), never resend a lost reply. Story observation reads only
+the appended suffix; exact before/after story qualification is unchanged.
+Pure deterministic cadence, original deadline, unknown RPC and
+partial story suffix checks pass.
+
+The independent reviewer additionally needs exact current-player
+location evidence. The prior real detached packets did not contain
+this original/readback domain; a narrative claim requiring it must
+not be inferred from map or NPC data. Candidate captures only the
+declared signed current-location original and its actual canonical
+after-image when available, includes both with presence and exact
+byte hashes and explicitly records missing domain coverage. Existing
+reviewer success fence compares the captured candidate and rechecks
+the same original. Targeted actual browser/packet tests pending.
