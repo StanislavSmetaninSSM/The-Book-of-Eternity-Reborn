@@ -174,7 +174,7 @@ public partial class ValidationService
             _publishedIndexHash = LocationHash(index);
             _ = LocationHash(map);
             _publishedMap = map!.ToArray();
-            if (_offscreenNpc is not null)
+            if (_offscreenNpc is not null && _offscreenNpc.BindDestinationNames(_publishedMap))
             {
                 var npc = await files.ReadFileBytesAsync(lease, NpcCoreChangesContract.NpcCorePath);
                 if (npc is not null && _offscreenNpc.MatchesCompleteRoot(npc))

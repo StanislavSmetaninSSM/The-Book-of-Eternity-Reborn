@@ -13,8 +13,33 @@ public partial class ValidationService
     // Immutable, operation-local DATA. The ordinary publication comparison owns
     // source identity and exact bytes at both ends of the final validation lease.
     internal sealed class OffscreenNpcProjection(JsonObject expected, Dictionary<string, JsonObject> rows,
-        bool consumedActivity, string? originalActivityHash, bool observeAcquisitions)
+        HashSet<string> moved, bool consumedActivity, string? originalActivityHash, bool observeAcquisitions)
     {
+        // Only the exact moved actor rows borrow a derived name, and only
+        // from the map actually normalized by the original publication owner.
+        // This also handles a lawful same-turn change to a destination's name.
+        internal bool BindDestinationNames(byte[] publishedMap)
+        {
+            if (moved.Count == 0) return true;
+            try
+            {
+                using var doc = JsonDocument.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(publishedMap));
+                var names = ReadExactCanonicalWorldMapLocationNames(doc.RootElement);
+                var labels = new List<(JsonObject Row, string Name)>();
+                foreach (var id in moved)
+                {
+                    if (!rows.TryGetValue(id, out var row) ||
+                        ExactOffscreenText(row["currentLocationId"]) is not { } destination ||
+                        !names.TryGetValue(destination, out var name)) return false;
+                    labels.Add((row, name));
+                }
+                foreach (var label in labels) label.Row["currentLocationName"] = label.Name;
+                return true;
+            }
+            catch (Exception error) when (error is JsonException or ArgumentException or InvalidDataException)
+            { return false; }
+        }
+
         internal bool MatchesCompleteRoot(byte[] bytes) =>
             rows.Count != 0 && TryReadOffscreenObject(bytes) is { } actual && JsonNode.DeepEquals(expected, actual);
 
@@ -154,6 +179,7 @@ public partial class ValidationService
             return null; // This observer certifies only the ordinary separate terminal-command carrier.
 
         var touched = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        var moved = new HashSet<string>(StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         if (coreCommands is JsonArray moves)
         {
@@ -171,6 +197,7 @@ public partial class ValidationService
 
                 row["currentLocationId"] = destination;
                 row["initialLocationId"] = null;
+                moved.Add(id);
                 touched[id] = row;
             }
         }
@@ -231,7 +258,7 @@ public partial class ValidationService
             }
         }
 
-        return touched.Count == 0 && !observeAcquisitions ? null : new OffscreenNpcProjection(expected, touched,
+        return touched.Count == 0 && !observeAcquisitions ? null : new OffscreenNpcProjection(expected, touched, moved,
             terminal is not null || activities?["NPCActivityUpdates"] is JsonArray { Count: > 0 },
             rawActivities is null ? null : LocationHash(rawActivities), observeAcquisitions);
 

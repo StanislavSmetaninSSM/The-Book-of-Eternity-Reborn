@@ -508,9 +508,12 @@ public partial class ValidationService
                 !JsonNode.DeepEquals(rawCanonicalSiblings, JsonNode.Parse(signedMap)))
                 return;
 
-            var originalIds = ReadExactCanonicalWorldMapLocationIds(root);
-            if (originalIds.Count == locations.GetArrayLength())
-                authority.KnownPermanentLocationIds.UnionWith(originalIds);
+            var originalNames = ReadExactCanonicalWorldMapLocationNames(root);
+            if (originalNames.Count == locations.GetArrayLength())
+            {
+                authority.KnownPermanentLocationIds.UnionWith(originalNames.Keys);
+                foreach (var pair in originalNames) authority.PermanentLocationNamesById.TryAdd(pair.Key, pair.Value);
+            }
         }
         catch (JsonException)
         {

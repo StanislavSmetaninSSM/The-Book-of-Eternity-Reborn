@@ -128,6 +128,8 @@ internal static partial class NpcCoreChangesContract
         Dictionary<string, string> FactionNamesById,
         HashSet<string> WorldCharacteristicKeys)
     {
+        internal Dictionary<string, string> PermanentLocationNamesById { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, string> SameTurnLocationNamesById { get; } = new(StringComparer.Ordinal);
         internal ProgressionSourceContext? ProgressionSource { get; init; }
         internal MortalNpcProgressionConsequences.ParseResult<MortalNpcProgressionConsequences.CharacteristicPolicy> NpcCharacteristicPolicy { get; init; } =
             MortalNpcProgressionConsequences.ParseWorldPolicy(null);
@@ -186,7 +188,7 @@ internal static partial class NpcCoreChangesContract
                 "source must contain only exact current sessionId, requestId and integer turnNumber from the current request; do not author snapshot hashes.", npcId));
     }
 
-    internal sealed record ChangePlan(string NpcId, JsonObject Command, int CommandIndex);
+    internal sealed record ChangePlan(string NpcId, JsonObject Command, int CommandIndex, string? DestinationName);
 
     internal sealed class Evaluation
     {
@@ -418,7 +420,8 @@ internal static partial class NpcCoreChangesContract
             }
 
             if (npcId != null && evaluation.Issues.Count == issueStart)
-                evaluation.Plans.Add(new ChangePlan(npcId, command.DeepClone().AsObject(), index));
+                evaluation.Plans.Add(new ChangePlan(npcId, command.DeepClone().AsObject(), index,
+                    ResolveDestinationName(command["location"] as JsonObject, authority)));
         }
 
         if (!deferFinalConsequences && evaluation.CanApply &&
@@ -457,7 +460,7 @@ internal static partial class NpcCoreChangesContract
                 .Where(actor => string.Equals(actor.NpcId, plan.NpcId, StringComparison.Ordinal))
                 .ToList();
             foreach (var target in targets)
-                ApplyCommand(target.Actor, plan.Command);
+                ApplyCommand(target.Actor, plan.Command, plan.DestinationName);
         }
 
         root.Remove(PropertyName);
@@ -495,11 +498,15 @@ internal static partial class NpcCoreChangesContract
     {
         var permanentLocationIds = new HashSet<string>(StringComparer.Ordinal);
         var sameTurnLocationIds = new HashSet<string>(StringComparer.Ordinal);
+        var permanentLocationNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        var sameTurnLocationNames = new Dictionary<string, string>(StringComparer.Ordinal);
         CollectExactLocationAuthority(
             worldMapJson,
             currentLocationJson,
             permanentLocationIds,
-            sameTurnLocationIds);
+            sameTurnLocationIds,
+            permanentLocationNames,
+            sameTurnLocationNames);
 
         var factionNamesById = new Dictionary<string, string>(StringComparer.Ordinal);
         try
@@ -536,11 +543,14 @@ internal static partial class NpcCoreChangesContract
             // Ordinary canonical validation owns malformed characteristics JSON.
         }
 
-        return new Authority(
+        var result = new Authority(
             permanentLocationIds,
             sameTurnLocationIds,
             factionNamesById,
             characteristicKeys) { NpcCharacteristicPolicy = MortalNpcWorldProgressionPolicy.Parse(worldSettingJson) };
+        foreach (var pair in permanentLocationNames) result.PermanentLocationNamesById.Add(pair.Key, pair.Value);
+        foreach (var pair in sameTurnLocationNames) result.SameTurnLocationNamesById.Add(pair.Key, pair.Value);
+        return result;
     }
 
     private static ActorReference? ValidateTargetIdentity(
@@ -796,8 +806,15 @@ internal static partial class NpcCoreChangesContract
                     "currentLocationId must resolve to exact current-world permanent location authority.",
                     npcId));
             }
+            else if (!string.Equals(currentId, baselineLocation, StringComparison.Ordinal) &&
+                     !authority.PermanentLocationNamesById.ContainsKey(currentId))
+            {
+                issues.Add(Error($"{context}.currentLocationId", "npc_core_changes_location_invalid",
+                    "The exact changed destination must have a canonical location name.", npcId));
+            }
         }
-        else if (initialId == null || !authority.SameTurnLocationInitialIds.Contains(initialId))
+        else if (initialId == null || !authority.SameTurnLocationInitialIds.Contains(initialId) ||
+                 !authority.SameTurnLocationNamesById.ContainsKey(initialId))
         {
             issues.Add(Error(
                 $"{context}.initialLocationId",
@@ -1277,7 +1294,18 @@ internal static partial class NpcCoreChangesContract
         }
     }
 
-    private static void ApplyCommand(JsonObject actor, JsonObject command)
+    private static string? ResolveDestinationName(JsonObject? location, Authority authority)
+    {
+        if (ReadString(location?["currentLocationId"]) is { } permanent &&
+            authority.PermanentLocationNamesById.TryGetValue(permanent, out var currentName))
+            return currentName;
+        if (ReadString(location?["initialLocationId"]) is { } initial &&
+            authority.SameTurnLocationNamesById.TryGetValue(initial, out var initialName))
+            return initialName;
+        return null;
+    }
+
+    private static void ApplyCommand(JsonObject actor, JsonObject command, string? destinationName)
     {
         if (command["profile"] is JsonObject profile)
         {
@@ -1289,6 +1317,8 @@ internal static partial class NpcCoreChangesContract
         {
             actor["currentLocationId"] = location["currentLocationId"]?.DeepClone();
             actor["initialLocationId"] = location["initialLocationId"]?.DeepClone();
+            if (destinationName is not null)
+                actor["currentLocationName"] = destinationName;
         }
 
         if (command["progressionProfileChange"] is JsonObject profileChange)
@@ -1565,16 +1595,19 @@ internal static partial class NpcCoreChangesContract
         string? worldMapJson,
         string? currentJson,
         HashSet<string> permanentIds,
-        HashSet<string> sameTurnIds)
+        HashSet<string> sameTurnIds,
+        Dictionary<string, string> permanentNames,
+        Dictionary<string, string> sameTurnNames)
     {
-        var sameTurnCandidates = new List<string>();
+        var sameTurnCandidates = new List<(string Id, string Name)>();
         if (!string.IsNullOrWhiteSpace(worldMapJson))
         {
             try
             {
                 using var document = JsonDocument.Parse(worldMapJson);
-                permanentIds.UnionWith(
-                    ValidationService.ReadExactCanonicalWorldMapLocationIds(document.RootElement));
+                var canonicalNames = ValidationService.ReadExactCanonicalWorldMapLocationNames(document.RootElement);
+                permanentIds.UnionWith(canonicalNames.Keys);
+                foreach (var pair in canonicalNames) permanentNames.TryAdd(pair.Key, pair.Value);
                 CollectExactRawWorldMapLocationInitialIds(document.RootElement, sameTurnCandidates);
             }
             catch (JsonException)
@@ -1606,17 +1639,19 @@ internal static partial class NpcCoreChangesContract
         }
 
         foreach (var group in sameTurnCandidates.GroupBy(
-                     MortalLocationIdentityState.BuildConfusableKey,
+                     static candidate => MortalLocationIdentityState.BuildConfusableKey(candidate.Id),
                      StringComparer.Ordinal))
         {
-            if (group.Count() == 1)
-                sameTurnIds.Add(group.Single());
+            if (group.Count() != 1) continue;
+            var candidate = group.Single();
+            sameTurnIds.Add(candidate.Id);
+            sameTurnNames.TryAdd(candidate.Id, candidate.Name);
         }
     }
 
     private static void CollectExactRawWorldMapLocationInitialIds(
         JsonElement root,
-        ICollection<string> sameTurnCandidates)
+        ICollection<(string Id, string Name)> sameTurnCandidates)
     {
         if (root.ValueKind != JsonValueKind.Object ||
             !root.TryGetProperty("worldMapUpdates", out var updates) ||
@@ -1643,7 +1678,7 @@ internal static partial class NpcCoreChangesContract
         JsonElement candidate,
         string context,
         string route,
-        ICollection<string> sameTurnCandidates)
+        ICollection<(string Id, string Name)> sameTurnCandidates)
     {
         if (candidate.ValueKind != JsonValueKind.Object ||
             MortalLocationMaterializationContract.ValidateRawLocation(candidate, context, route)
@@ -1656,7 +1691,7 @@ internal static partial class NpcCoreChangesContract
 
         var value = initialId.GetString();
         if (!string.IsNullOrEmpty(value) && string.Equals(value, value.Trim(), StringComparison.Ordinal))
-            sameTurnCandidates.Add(value);
+            sameTurnCandidates.Add((value, candidate.GetProperty("name").GetString()!));
     }
 
     private static void CollectFactionAuthority(JsonNode? node, Dictionary<string, string> factionNamesById)

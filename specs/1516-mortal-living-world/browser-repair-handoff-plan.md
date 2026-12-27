@@ -148,3 +148,51 @@ fixture revision waits within the existing whole-turn work bound rather than
 imposing another ten-second deadline after a story write, and still requires
 actual fresh player prompt and all original control cleanup. This is a
 harness correction, not a claim that game cleanup is already validated.
+
+### Actual accepted turn and further bounded corrections
+
+On d4c8e825 a fresh real Firefox action was accepted once, turn42,
+request 759490fcc82a4d4f88c766cd16290ef9. Independent reviewer request
+9452e9359f884428bb7ad2a162cb9c30, digest
+c738bf6e29208caa9f9eb340e6c0ac7d0655717544ffac08791a8234bb169367,
+received a separate PASS over all 20 docs. Actual typed outcome helper
+completed exit0 with both EOF, browser regained fresh play control,
+client normal terminal closure exit0, original control files removed.
+Whole phase remained unqualified: actual original daemon helper's
+typed terminal handoff closed with outcome1 (initial projection outcome0,
+same pin/close/operation/owner, exit0, no uncertainty and both I/O joins).
+The exact catch suppressed replay but did not emit the original-consumer
+return diagnostic required by the maintained harness. The harness
+correctly refused Main shutdown, attempts0, guardian ECHILD driver1,
+no emergency/deadline. No game replay or manual shutdown authority.
+
+The new diagnostic distinguishes a positively authenticated expected
+terminal handoff from normal outcome0 and from arbitrary read errors.
+Actual fully joined closed outcome1 is retained before propagating the
+body failure; only the existing exact terminal-handoff catch may mark
+that original consumer returned. The fixture recognises the distinct
+wire stage and requires exact request/hash/owner/turn key, no uncertainty,
+matching close identities, observed helper exit0/I/O joins and unchanged
+error count. The normal outcome0 route is not broadened. Pure predicate
+RED→GREEN, actual PowerShell controlled consumer/dispose fixture and three
+Python predicate/gating tests pass. The control uses a deliberate
+before-effect deferral, not a real accepted game. Actual full lifecycle
+must be witnessed in the next fresh run.
+
+A separate real reviewer found the canonical courier ID changed but its
+visible location name remained Eastgate instead of Alderwood waystation.
+The actual browser native comparison tests sharpened this assertion and
+both failed at the stale label (0/2). Current candidate derives the label
+from the same exact canonical destination authority as the ID, including
+valid same-turn raw location identity and signed-map fallback. The browser
+offscreen owner derives the moved actor name from the exact successfully
+published map, not the candidate NPC row; this also handles a lawful
+same-turn destination rename. Other actor fields remain fenced. The
+strengthened browser tests and two exact destination-label contract
+cases passed 4/4, runner 34.215s, build 136.74s with 0 errors.
+A separate older same-turn publication fixture failed before reaching
+the moved-name assertion due to its existing immutable snapshot
+authority setup; we replaced the attempted label-only qualification
+with precise raw/canonical destination contract tests rather than
+claiming that older lifecycle is qualified. Broad regression and
+a further fresh native game are pending.

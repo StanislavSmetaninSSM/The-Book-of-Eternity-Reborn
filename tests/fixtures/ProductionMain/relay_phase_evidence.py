@@ -188,7 +188,7 @@ def daemon_consumer_returned(raw, expected):
             e=json.loads(line[len(prefix):].decode('utf-8'),object_pairs_hook=unique,
                 parse_constant=lambda _:(_ for _ in ()).throw(ValueError('Non-JSON value')))
             if type(e) is not dict:return None
-            if e.get('stage')=='daemon-turn-consumer-returned':events.append(e)
+            if e.get('stage') in ('daemon-turn-consumer-returned','daemon-turn-terminal-handoff-returned'):events.append(e)
         if len(events)!=1:return None
         e=events[0]
         for k in ('nonce','processId','daemonGuardOwnerId','turnIdentity'):
@@ -207,10 +207,15 @@ def daemon_consumer_returned(raw, expected):
         if type(e.get('helperExitCode')) is not int or e['helperExitCode']!=0:return None
         if any(type(e.get(k)) is not int for k in ('errorCountBefore','errorCountAfter')):return None
         if e['errorCountBefore']<0 or e['errorCountBefore']!=e['errorCountAfter']:return None
+        handoff=e['stage']=='daemon-turn-terminal-handoff-returned'
+        if handoff:
+            turn=e['turnIdentity']
+            if e.get('terminalHandoff') is not True or e.get('observedTurnKey')!=f"{turn['sessionId']}|{turn['requestId']}|{turn['turnNumber']}":return None
+        elif 'terminalHandoff' in e or 'observedTurnKey' in e:return None
         a=e['originalClose'];b=e['terminalClose']
-        for close in (a,b):
+        for close,outcome in ((a,0),(b,1 if handoff else 0)):
             if type(close) is not dict or set(close)!={'identity','pinId','closeId','operationId','outcome','closingFailed'}:return None
-            if type(close['outcome']) is not int or close['outcome']!=0 or close['closingFailed'] is not False:return None
+            if type(close['outcome']) is not int or close['outcome']!=outcome or close['closingFailed'] is not False:return None
             identity=close['identity']
             if type(identity) is not dict or set(identity)!={'rootKey','runId','generationId','epoch','backend','hostInstanceId','bootId'}:return None
             if any(type(identity[k]) is not int for k in ('epoch','backend')):return None
@@ -218,7 +223,7 @@ def daemon_consumer_returned(raw, expected):
             if identity!=expected['mainIdentity']:return None
             for k in ('pinId','closeId','operationId'):
                 if type(close[k]) is not str or re.fullmatch('[0-9a-f]{32}',close[k]) is None:return None
-        if a!=b:return None
+        if any(a[k]!=b[k] for k in a if k!='outcome'):return None
         return e
     except (KeyError,TypeError,ValueError,UnicodeError):return None
 

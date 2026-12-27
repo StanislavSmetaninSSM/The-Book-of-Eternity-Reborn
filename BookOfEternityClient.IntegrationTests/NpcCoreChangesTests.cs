@@ -1509,6 +1509,41 @@ public sealed class NpcCoreChangesTests : IDisposable
         else Assert.NotEmpty(relevant);
         Assert.Equal(before, await _fs.ReadFileAsync(path));
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NpcLocationDisplayNameDerivedFromExactDestination(bool sameTurn)
+    {
+        const string permanentId = "loc_npc_label_destination";
+        var rawLocation = MortalLocationTestFixture.CreateRawLocation("world_map_creation");
+        var canonicalLocation = MortalLocationTestFixture.CreateCanonicalLocationWithIdentity(permanentId, "Exact destination label", x: 3);
+        var fixture = await WriteFixtureAsync((root, actor, _) =>
+        {
+            root["NPCCoreChanges"] = new JsonArray(new JsonObject
+            {
+                ["NPCId"] = actor["NPCId"]!.DeepClone(),
+                ["reason"] = "Move to the exact accepted destination.",
+                ["location"] = new JsonObject
+                {
+                    ["currentLocationId"] = sameTurn ? null : permanentId,
+                    ["initialLocationId"] = sameTurn ? MortalLocationTestFixture.LocationInitialId : null
+                }
+            });
+        });
+        var map = sameTurn
+            ? new JsonObject { ["worldMapUpdates"] = new JsonObject { ["newLocations"] = new JsonArray(rawLocation.DeepClone()) } }
+            : fixture.Files[MortalLocationMaterializationContract.WorldMapPath].DeepClone().AsObject();
+        if (!sameTurn) map["locations"]!.AsArray().Add(canonicalLocation.DeepClone());
+        var authority = NpcCoreChangesContract.CreateAuthorityFromCanonicalJson(map.ToJsonString(), null, null, null);
+        var evaluation = NpcCoreChangesContract.Evaluate(fixture.CurrentRoot, fixture.PreTurnRoot, authority,
+            ValidationService.ValidateNpcCoreFateCardsAgainstProductionContract, detectDirectMutations: true);
+        Assert.True(evaluation.CanApply, string.Join("\n", evaluation.Issues));
+        NpcCoreChangesContract.Apply(fixture.CurrentRoot, evaluation);
+        var actor = Assert.Single(fixture.CurrentRoot["NPCsInScene"]!.AsArray().OfType<JsonObject>());
+        Assert.Equal((sameTurn ? rawLocation : canonicalLocation)["name"]!.GetValue<string>(),
+            actor["currentLocationName"]!.GetValue<string>());
+    }
+
     private async Task<NpcCoreFixture> WriteFixtureAsync(
         Action<JsonObject, JsonObject, JsonObject>? mutateCurrent = null)
     {

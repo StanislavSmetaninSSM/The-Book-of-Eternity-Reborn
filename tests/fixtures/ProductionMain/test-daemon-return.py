@@ -12,6 +12,22 @@ spec=importlib.util.spec_from_file_location('phase',Path(__file__).with_name('re
 phase=importlib.util.module_from_spec(spec);spec.loader.exec_module(phase)
 
 class ReturnedObservation(unittest.TestCase):
+ def test_expected_terminal_handoff_return_has_distinct_exact_receipt(self):
+  identity=dict(rootKey='/owned',runId='1'*32,generationId='2'*32,epoch=1,backend=2,hostInstanceId='3'*32,bootId='boot')
+  close=dict(identity=identity,pinId='4'*32,closeId='5'*32,operationId='6'*32,outcome=0,closingFailed=False)
+  expected=dict(nonce='7'*32,processId=123,daemonGuardOwnerId='8'*32,requestSHA256='a'*64,turnIdentity=dict(sessionId='session',requestId='9'*32,turnNumber=42),mainIdentity=identity)
+  event={k:copy.deepcopy(v) for k,v in expected.items() if k!='mainIdentity'}
+  event.update(stage='daemon-turn-terminal-handoff-returned',terminalHandoff=True,observedTurnKey='session|'+'9'*32+'|42',requestAdmitted=True,consumerReturned=True,originalClose=copy.deepcopy(close),terminalClose=dict(copy.deepcopy(close),outcome=1),closeObserved=True,lost=False,publicationUncertain=False,helperExitCode=0,replyReadJoined=True,stderrReadJoined=True,handledError=False,errorCountBefore=0,errorCountAfter=0)
+  line=lambda e: b'BOE_MAIN_OPERATION_PS '+json.dumps(e,separators=(',',':')).encode()+b'\n'
+  check=lambda value:phase.daemon_consumer_returned(value,expected)
+  self.assertEqual(check(line(event)),event)
+  for key,value in [('terminalHandoff',False),('observedTurnKey','foreign'),('handledError',True),('publicationUncertain',True),('helperExitCode',2),('closeObserved',False)]:
+   bad=copy.deepcopy(event);bad[key]=value;self.assertIsNone(check(line(bad)),key)
+  for field,value in [('outcome',0),('closingFailed',True),('pinId','a'*32)]:
+   bad=copy.deepcopy(event);bad['terminalClose'][field]=value;self.assertIsNone(check(line(bad)),field)
+  bad=copy.deepcopy(event);bad['stage']='daemon-turn-consumer-returned';self.assertIsNone(check(line(bad)))
+  self.assertIsNone(check(line(event)+line(event)))
+
  def test_exact_fresh_complete_original_return_only(self):
   identity=dict(rootKey='/owned',runId='1'*32,generationId='2'*32,epoch=1,backend=2,hostInstanceId='3'*32,bootId='boot')
   close=dict(identity=identity,pinId='4'*32,closeId='5'*32,operationId='6'*32,outcome=0,closingFailed=False)
@@ -63,7 +79,7 @@ class ReturnedObservation(unittest.TestCase):
   calls=[]
   def rpc(*args):calls.append(args);raise RuntimeError('Unexpected shutdown without return witness')
   def refused(*args,**kwargs):raise RuntimeError('Consumer return UNKNOWN')
-  scope=dict(original={'rootKey':'/owned'},inventory_cleanup_required=False,result={},shutdown_attempts=0,rpc=rpc,wait_daemon_consumer_returned=refused)
+  scope=dict(original={'rootKey':'/owned'},inventory_cleanup_required=False,result={},shutdown_attempts=0,rpc=rpc,wait_daemon_consumer_returned=refused,cooperative_daemon_stop=False)
   exec(compile(ast.fix_missing_locations(ast.Module(body=nodes,type_ignores=[])),'actual-shutdown-block','exec'),scope)
   self.assertEqual(scope['shutdown_attempts'],0)
   self.assertEqual(calls,[])

@@ -63,7 +63,7 @@ function Write-GmOperationDiagnostic {
         if(-not [guid]::TryParseExact($nonce,'N',[ref]$parsed) -or $nonce -cne $env:BOE_MAIN_STOP_DIAGNOSTIC_NONCE){return}
         $data=[ordered]@{nonce=$nonce;stage=$Stage;processId=$PID;observedAtUtc=[DateTime]::UtcNow.ToString('O');consistency='Non-atomic observations of original caller context'}
         if($null -ne $Context){
-            foreach($name in @('originalClose','terminalClose','sequence','lastAction','closed','lost','closeObserved','exitCode','diagnostic','cancellationCleanupFailures','cancellationReadCleanup','requestSHA256','turnIdentity','requestAdmitted','consumerReturned','daemonGuardOwnerId','helperExitCode','replyReadJoined','stderrReadJoined','publicationUncertain','handledError','errorCountBefore','errorCountAfter')){
+            foreach($name in @('originalClose','terminalClose','sequence','lastAction','closed','lost','closeObserved','exitCode','diagnostic','cancellationCleanupFailures','cancellationReadCleanup','requestSHA256','turnIdentity','requestAdmitted','consumerReturned','terminalHandoff','observedTurnKey','daemonGuardOwnerId','helperExitCode','replyReadJoined','stderrReadJoined','publicationUncertain','handledError','errorCountBefore','errorCountAfter')){
                 if($null -ne $Context.PSObject.Properties[$name]){$data[$name]=$Context.$name}
             }
         }
@@ -664,19 +664,23 @@ function Invoke-GmParticipatingConsumer {
         $failure.Exception.Data['OriginalOperationCloseObserved']=$context.closeObserved
         $failure.Exception.Data['OriginalOperationTransportLost']=$context.lost
     }
-    if ($failure) { Write-GmOperationDiagnostic 'consumer-original-failure' $failure $context; throw $failure }
-    # Optional stderr observation only; never changes original result or authority.
+    # A closed failed read can be the authenticated terminal handoff. Retain
+    # its actual Outcome=1 observation before throwing; only the typed
+    # Process-Turn catch may characterize it as the original consumer return.
+    # Otherwise this remains failure DATA, never acceptance or authority.
     if($null -ne $Observation){try {
         if($context.closeObserved -eq $true -and $context.lost -eq $false -and
            $context.publicationUncertain -eq $false -and $context.disposed -eq $true -and
            $context.exitCode -eq 0 -and $context.replyReadJoined -eq $true -and $context.stderrReadJoined -eq $true -and
            $null -ne $context.originalClose -and $null -ne $context.terminalClose -and
-           $context.terminalClose.outcome -eq 0 -and $context.terminalClose.closingFailed -eq $false){
+           (($context.terminalClose.outcome -eq 0 -and !$failure) -or
+            ($context.terminalClose.outcome -eq 1 -and $failure)) -and $context.terminalClose.closingFailed -eq $false){
             $Observation.Value=[pscustomobject]@{originalClose=$context.originalClose;terminalClose=$context.terminalClose;
                 closeObserved=$true;lost=$false;publicationUncertain=$false;helperExitCode=$context.exitCode;
                 replyReadJoined=$true;stderrReadJoined=$true}
         }
     }catch{ }}
+    if ($failure) { Write-GmOperationDiagnostic 'consumer-original-failure' $failure $context; throw $failure }
     return $result
 }
 

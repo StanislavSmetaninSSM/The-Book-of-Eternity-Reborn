@@ -2835,6 +2835,15 @@ public partial class ValidationService
             .ToArray();
     }
 
+    // The same exact, validated entries that grant a location ID also own
+    // its persisted NPC-facing canonical label. Never recurse into arbitrary
+    // metadata or accept a nested/spoofed destination.
+    internal static IReadOnlyDictionary<string, string> ReadExactCanonicalWorldMapLocationNames(JsonElement root) =>
+        ReadExactCanonicalWorldMapLocations(root).ToDictionary(
+            static location => ReadExactCanonicalLocationId(location)!,
+            static location => location.GetProperty("name").GetString()!,
+            StringComparer.Ordinal);
+
     private static IReadOnlyList<JsonElement> ReadExactCanonicalWorldMapLocations(
         JsonElement root)
     {

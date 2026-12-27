@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 . (Join-Path $RepoRoot 'BookOfEternityClient/Launcher/gm_main_operation.ps1')
 $realDiagnostic=${function:Write-GmOperationDiagnostic}
 $script:events=[Collections.Generic.List[string]]::new();$script:observations=@()
-function Write-GmOperationDiagnostic {param($Stage,$ErrorRecord=$null,$Context=$null);$script:events.Add($Stage);if($Stage -ceq 'daemon-turn-consumer-returned'){$script:observations+=,$Context}}
+function Write-GmOperationDiagnostic {param($Stage,$ErrorRecord=$null,$Context=$null);$script:events.Add($Stage);if($Stage -cin @('daemon-turn-consumer-returned','daemon-turn-terminal-handoff-returned')){$script:observations+=,$Context}}
 function Require($Condition,$Message){if(-not $Condition){throw $Message}}
 if($Mode -eq 'dispose'){
  foreach($case in @('reply-failure','reply-missing','stderr-failure','nonzero','success')){
@@ -42,7 +42,7 @@ foreach($name in @('Read-GmPromptPending','Process-Turn','Process-TurnCore','Pro
   $boundary=@($tr[0].Body.Statements|Where-Object{$_.Extent.Text -ceq '$script:TurnCount++'});Require ($boundary.Count -eq 1) 'Unique processing milestone missing'
   $offset=$boundary[0].Extent.StartOffset-$fn[0].Extent.StartOffset
   $length=$tr[0].Body.Extent.EndOffset-1-$boundary[0].Extent.StartOffset
-  $source=$source.Remove($offset,$length).Insert($offset,'if($script:case -eq ''body-refusal''){throw (New-GmDaemonReadFailure ''controlled body refusal'' $null)}; if($script:case -eq ''ordinary-error''){throw [IO.IOException]::new(''controlled ordinary error'')}; return ''controlled-result'''+"`n")
+  $source=$source.Remove($offset,$length).Insert($offset,'if($script:case -eq ''terminal-handoff''){$handoff=New-GmDaemonReadFailure ''controlled qualified browser handoff'' $null; $handoff.Data[''GmTerminalHandoffOriginalProjection'']=$global:BoeMainOperationContext.originalClose; $handoff.Data[''GmTerminalHandoffObservedKey'']=''session|request|42''; throw $handoff}; if($script:case -eq ''body-refusal''){throw (New-GmDaemonReadFailure ''controlled body refusal'' $null)}; if($script:case -eq ''ordinary-error''){throw [IO.IOException]::new(''controlled ordinary error'')}; return ''controlled-result'''+"`n")
  }
  if($name -ceq 'Process-RepairRequestCore'){
   $tr=@($fn[0].Body.EndBlock.Statements|Where-Object{$_ -is [Management.Automation.Language.TryStatementAst]});Require ($tr.Count -eq 1) 'Repair try shape'
@@ -70,16 +70,17 @@ function Test-ObservedTerminalRequestKey {param($Key);return $script:duplicate}
 function Test-TurnRequestHasPendingSnapshotContext {param($TurnRequest,$RequestPath,$ExpectedSourceHash,[ref]$SamplingMismatch);$SamplingMismatch.Value=($script:case -eq 'sampling-mismatch');return $script:valid}
 function Add-ObservedTerminalRequestKey {param($Key)}
 function Open-GmParticipatingOperation {param($Session);$script:events.Add('open');return $script:context}
-function Close-GmParticipatingOperation {param($Context,$Outcome);$script:events.Add('close');if($script:case -eq 'close-failure'){throw 'controlled close failure'};$Context.closed=$true;$Context.closeObserved=$true;$Context.closeOutcome=$Outcome}
+function Close-GmParticipatingOperation {param($Context,$Outcome);$script:events.Add('close');if($script:case -eq 'close-failure'){throw 'controlled close failure'};$Context.closed=$true;$Context.closeObserved=$true;$Context.closeOutcome=$Outcome;$Context.terminalClose=$Context.originalClose.PSObject.Copy();$Context.terminalClose.outcome=$Outcome}
 function Dispose-GmOperationTransport {param($Context);$script:events.Add('joined');$Context.disposed=$true;$Context.exitCode=0;$Context.replyReadJoined=$true;$Context.stderrReadJoined=$true}
 $root=[IO.Path]::GetFullPath((Join-Path $RepoRoot 'source-only-observation-data'));$GameSessionPath=Join-Path $root 'game_session'
 $env:BOE_MAIN_STOP_DIAGNOSTIC_NONCE='77777777777777777777777777777777';$script:BoeOperationDiagnosticNonce=$env:BOE_MAIN_STOP_DIAGNOSTIC_NONCE
 $guard=[pscustomobject]@{OwnerId=('8'*32)};$guard|Add-Member ScriptMethod Validate {}; $script:LinuxDaemonGuard=$guard
 $identity=[pscustomobject]@{rootKey=$root;runId=('1'*32);generationId=('2'*32);epoch=1;backend=2;hostInstanceId=('3'*32);bootId='boot'}
 $close=[pscustomobject]@{identity=$identity;pinId=('4'*32);closeId=('5'*32);operationId=('6'*32);outcome=0;closingFailed=$false}
-foreach($case in @('missing','wrong-kind','read-refusal','duplicate','context-refused','sampling-mismatch','nested','body-refusal','close-failure','uncertain','ordinary-error','success')){
+foreach($case in @('missing','wrong-kind','read-refusal','duplicate','context-refused','sampling-mismatch','nested','body-refusal','close-failure','uncertain','ordinary-error','terminal-handoff','success')){
  $script:events.Clear();$script:observations=@();$global:BoeMainOperationContext=$null;$script:IsProcessing=$false;$script:ErrorCount=0;$script:readCount=0;$script:case=$case
  $script:duplicate=$case -eq 'duplicate';$script:valid=$case -notin @('context-refused','sampling-mismatch')
+ $script:ObservedTerminalGeneration=$null;$script:ObservedTerminalRequestKeys=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
  $script:context=[pscustomobject]@{session=$GameSessionPath;closed=$false;lost=$false;disposed=$false;closeObserved=$false;publicationUncertain=($case -eq 'uncertain');uncertainCommandReply=$null;localScopeCompleted=$false;closeOutcome=0;originalClose=$close;terminalClose=$close;exitCode=$null;replyReadJoined=$false;stderrReadJoined=$false}
  if($case -eq 'nested'){$global:BoeMainOperationContext=$script:context}
  $caught=$null;$actual=$null;try{$actual=Process-Turn -RequestPath 'controlled-unused'}catch{$caught=$_}
@@ -99,6 +100,13 @@ foreach($case in @('missing','wrong-kind','read-refusal','duplicate','context-re
  if($case -eq 'ordinary-error'){
   Require ($null -eq $actual -and $script:ErrorCount -eq 1 -and $script:observations.Count -eq 1) 'Ordinary handled error/result changed'
   $handled=$script:observations[0];Require ($handled.handledError -eq $true -and $handled.errorCountBefore -eq 0 -and $handled.errorCountAfter -eq 1) 'Actual handled error not distinguished'
+  continue
+ }
+ if($case -eq 'terminal-handoff'){
+  Require ($null -eq $actual -and $script:ErrorCount -eq 0 -and $script:observations.Count -eq 1) 'Expected handoff failed to emit distinct settled observation'
+  $handoff=$script:observations[0]
+  Require ($handoff.terminalHandoff -eq $true -and $handoff.observedTurnKey -ceq 'session|request|42' -and $handoff.originalClose.outcome -eq 0 -and $handoff.terminalClose.outcome -eq 1 -and $handoff.handledError -eq $false) 'Handoff disguised failed close or lost identity'
+  Require ($script:ObservedTerminalRequestKeys.Contains('session|request|42')) 'Existing original terminal suppression lost'
   continue
  }
  if($case -ne 'success'){Require ($script:observations.Count -eq 0) 'Stale/unadmitted path emitted positive';continue}

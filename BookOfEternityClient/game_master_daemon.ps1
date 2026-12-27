@@ -6272,6 +6272,26 @@ function Process-Turn {
                 $script:ObservedTerminalGeneration=$close.identity.generationId
             }
             [void]$script:ObservedTerminalRequestKeys.Add($observedKey)
+            # The original participating operation really closed Outcome=1
+            # because ownership moved to the browser client. Do not fabricate
+            # an Outcome=0 receipt or claim turn acceptance. Retain the
+            # distinct terminal-handoff return witness after exact closed
+            # deferral and I/O settlement, for later normal owner shutdown.
+            try {
+                if ($capture.requestAdmitted -eq $true -and $null -ne $joined -and
+                    $joined.terminalClose.outcome -eq 1 -and
+                    $observedKey -ceq ("$($capture.turnIdentity.sessionId)|$($capture.turnIdentity.requestId)|$($capture.turnIdentity.turnNumber)")) {
+                    foreach($name in @('requestSHA256','turnIdentity','requestAdmitted')){$joined|Add-Member -NotePropertyName $name -NotePropertyValue $capture.$name -Force}
+                    $joined|Add-Member -NotePropertyName consumerReturned -NotePropertyValue $true -Force
+                    $joined|Add-Member -NotePropertyName terminalHandoff -NotePropertyValue $true -Force
+                    $joined|Add-Member -NotePropertyName observedTurnKey -NotePropertyValue $observedKey -Force
+                    $joined|Add-Member -NotePropertyName daemonGuardOwnerId -NotePropertyValue $script:LinuxDaemonGuard.OwnerId -Force
+                    $joined|Add-Member -NotePropertyName errorCountBefore -NotePropertyValue $before -Force
+                    $joined|Add-Member -NotePropertyName errorCountAfter -NotePropertyValue $script:ErrorCount -Force
+                    $joined|Add-Member -NotePropertyName handledError -NotePropertyValue ($script:ErrorCount -ne $before) -Force
+                    Write-GmOperationDiagnostic 'daemon-turn-terminal-handoff-returned' $null $joined
+                }
+            }catch{ } # An observation cannot change the settled original result.
             return
         }
         throw

@@ -156,6 +156,8 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.Null(settled["NPCCoreChanges"]);
             var expected = beforeCore.DeepClone();
             expected["UpdateNPCs"]![1]!["currentLocationId"] = "loc_journey_forest";
+            expected["UpdateNPCs"]![1]!["currentLocationName"] = "Alderwood waystation";
+            Assert.Equal("Alderwood waystation", settled["UpdateNPCs"]![1]!["currentLocationName"]!.GetValue<string>());
             if (withActivity)
             {
                 expected["UpdateNPCs"]![0]!["currentActivity"]!["timeSpentMinutes"] = 60;
@@ -173,6 +175,13 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.DoesNotContain(issues, issue => issue.Code is "actor_materialization_existing_resend_forbidden" or
                 "actor_materialization_historical_envelope_changed" or "npc_existing_inventory_resend_forbidden");
             Assert.Equal(signedBeforeCore, await _fs.ReadFileBytesAsync(manifest.Files[corePath]));
+            // The exact derived display name is part of the same moved
+            // actor image; stale names cannot inherit the accepted proof.
+            settled["UpdateNPCs"]![1]!["currentLocationName"] = "Eastgate";
+            await _fs.WriteFileAtomicAsync(corePath, settled.ToJsonString());
+            await Assert.ThrowsAsync<ValidationService.CompletedLocationComparisonRefusedException>(
+                () => validator.ValidateCompletedLocationStateAsync(comparison, selection));
+            settled["UpdateNPCs"]![1]!["currentLocationName"] = "Alderwood waystation";
             // A different post-publication image cannot inherit the proof.
             settled["UpdateNPCs"]![1]!["summary"] = "unrelated substituted profile";
             await _fs.WriteFileAtomicAsync(corePath, settled.ToJsonString());

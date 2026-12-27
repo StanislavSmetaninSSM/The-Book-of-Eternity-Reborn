@@ -1943,6 +1943,20 @@
       ]
     },
     {
+      "id": "mortal-npc-location-display-name-same-turn",
+      "responsibility": "#1516 exact existing and same-turn raw location authority derives the destination display name; no GM duplicate label.",
+      "excludes": "No NPC name inference from prose, whole location or all actor materialization acceptance.",
+      "changeHints": [
+        "BookOfEternityClient/Services/NpcCoreChangesContract.cs",
+        "BookOfEternityClient.IntegrationTests/NpcCoreChangesTests.cs"
+      ],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [{"project": "integration", "tests": ["BookOfEternityClient.Tests.NpcCoreChangesTests.NpcLocationDisplayNameDerivedFromExactDestination"]}]
+    },
+    {
       "id": "mortal-browser-completed-offscreen-npc",
       "responsibility": "#1516 browser-owned ordinary publication completion comparison for reduced offscreen movement and activity, exact original historical actor carriers and changed-after-image refusal.",
       "excludes": "No live Firefox, independent model, new NPC, inventory acquisition or whole feature qualification.",

@@ -57,6 +57,7 @@ public sealed partial class MortalLivingWorldPublicationTests
             expected["UpdateNPCs"]![0]!["currentActivity"]!["currentStepNumber"] = 1;
         }
         expected["UpdateNPCs"]![1]!["currentLocationId"] = "loc_journey_forest";
+        expected["UpdateNPCs"]![1]!["currentLocationName"] = "Alderwood waystation";
         Assert.True(JsonNode.DeepEquals(expected, settled), "Both reducers must reach the exact canonical image; no fixture after-image is installed.");
         Assert.Null((await context.ReadJsonAsync(CompletionCommands))?["NPCActivityUpdates"]);
 
@@ -329,6 +330,7 @@ public sealed partial class MortalLivingWorldPublicationTests
                 row => row["NPCId"]!.GetValue<string>() == npcId);
             expectedActor["currentLocationId"] = "loc_journey_forest";
             expectedActor["initialLocationId"] = null;
+            expectedActor["currentLocationName"] = "Alderwood waystation";
         }
         Assert.True(JsonNode.DeepEquals(expected, withoutInventoryChange),
             "Only the exact historical actor's supported item and location deltas may change.");
