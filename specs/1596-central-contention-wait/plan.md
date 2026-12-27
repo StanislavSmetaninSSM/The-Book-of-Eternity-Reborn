@@ -372,3 +372,20 @@ failures0, deadline false. No external provider dispatch. Raw local only.
 Cold Load from an independent copy of final archive is next. No browser or
 native Windows qualification; remaining direct-boundary source review,
 independent review and #1516 consumer integration remain open.
+
+Independent final archive cold Load PASS. Exact archived turn5 story
+`01ec483e548bfc9b6ec9c707def70c2cd476357c541357ac4c3b05c17a59c5e9`
+(4642 bytes) and guardian journal
+`2e0c1a31f0c2ecdffb0a104c2ed3c362d961229b26bd624d13a81e9d3a310a25`
+matched the new isolated loaded state; archive unchanged, exact soul/realm,
+current player prompt, no pending/request/ready or new player action. The
+cold fixture deliberately stopped after restoring the prompt (exit143,
+termios restored), not a second normal game exit; the original full game
+already proved normal exit0. Initial separate cold attempt under TERM=dumb
+failed before selecting an archive: actual selection prompt required ANSI.
+Fresh independent root with TERM=xterm-256color, same exact archived bytes,
+all 481 runtime pins and unchanged cold-load script, passed. This is a
+fixture environment correction, not a production contention defect or
+additional game action. No false claim that every possible contention path
+is corrected: continue remaining source-boundary causal verification and
+browser/consumer testing before independent issue acceptance.
