@@ -1557,7 +1557,7 @@
     },
     {
       "id": "mortal-browser-repair-wait-admission",
-      "responsibility": "#1516 actual original native browser terminal processing, genuine client validation repair dispatch/wait, independent participating daemon read of exact current repair and original close.",
+      "responsibility": "#1516 actual original native browser terminal processing, genuine client validation repair dispatch/wait, independent participating daemon read of exact current repair and original close, held-source readiness and exact client wait retirement before Ready.",
       "excludes": "No synthetic live GM acceptance, external API, reviewer or complete browser repair publication; separate controls required for stale and unrelated admission.",
       "changeHints": [
         "BookOfEternityClient/Core/GameEngine/GameEngine.ValidationAndRepair.Part06.cs",
@@ -1577,7 +1577,8 @@
           "project": "integration",
           "tests": [
             "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_CurrentValidationRepairWaitAdmitsExactDaemonObservation",
-            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_CurrentValidationRepairWaitSurvivesOccupiedRepairSource"
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_CurrentValidationRepairWaitSurvivesOccupiedRepairSource",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_RepairObservationDefersWhenExactWaitRetiresBeforeReady"
           ]
         }
       ]

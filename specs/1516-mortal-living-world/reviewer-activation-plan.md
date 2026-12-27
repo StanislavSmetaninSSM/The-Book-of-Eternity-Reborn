@@ -1547,3 +1547,74 @@ budget cases pass, including 60001 rejection, mutation 12001
 over-budget rejection and invalid types; no transport call or
 acceptance claim from this pure check. Next run uses a fresh seeded
 original, never resumes the unstarted owner.
+
+#### Same-session real browser turn and validation repair (2026-12-28 AEST)
+
+Exact published source 92cec82d5c9db820deadf7556d79976a6799f814:
+fresh native Linux relay, actual Firefox player controls, actual GM role,
+separate independent reviewer role, no provider/API, no synthetic Ready.
+
+- Turn 42: one actual player action, time 1921→1926, due world/faction
+  cycles processed independently. Four private events, nine actual
+  effects: captain's investigation 0→240 minutes; courier moves from
+  Eastgate to Alderwood with destination label derived and task 0→120;
+  threat intensifies, advances and forest infection starts; faction
+  agenda and existing road project's first stage advance. No unsupported
+  public discovery or invented delivery. Separate reviewer inspected all
+  22 detached documents and confirmed all nine effects; the current
+  player position remained in the same character's quarters. Independent
+  verdict actually returned through the existing relay. Exact typed
+  receipt prior 0/current 1, playable browser, client/daemon normal
+  settlement, one orderly shutdown, guardian exit 0, no emergency or
+  deadline. Full phase Success=true, elapsed 413.737 seconds.
+- Turn 43 in the same save (fresh owner, same generation): one actual
+  player action, time 1926→1931, no due new cycles. A controlled GM reply
+  omitted exactly the mandatory NPC-skill claims array. The real client
+  rejected it with only npc_skill_claim_report_invalid and attempt 1.
+  The original repair relay delivered the actual correlated request.
+  The GM corrected only output/debug_logs.json with an explicit empty
+  array, checked the exact original hash, and the ordinary applier
+  produced the repair completion. Both original and repair child
+  executions exited 0 with streams drained. A different independent
+  reviewer inspected 23/23 documents; original history preserved, one
+  noSignificantChange receipt added, prior 1/current 2. The repaired
+  turn was accepted, fresh browser control returned, typed receipt
+  validated and client terminal and RPC helper closed normally.
+  Both story rows 42 and 43 are real accepted game turns.
+- The strict complete phase is **not green**: turn 43's daemon
+  recorded one recovered local-admission error when an optional
+  repair watcher selected the wait before the client retired it, then
+  reached canonical generation admission after retirement. Original
+  helper sequence 0, remote failed close observed, no command or
+  replay. The whole driver correctly reported Success=false,
+  DaemonSettlementFailure (driver 1, no emergency/deadline).
+  Elapsed 553.786 seconds. Do not count this as a clean two-turn
+  qualification. The exact before-effect phase retirement must be
+  distinguished from corruption/replacement without weakening any
+  actual admitted command or source fence. A deterministic regression
+  is required before implementation; repeat the real repaired turn
+  on new evidence after the targeted repair.
+
+Raw evidence remains local only. T024b production cursor and long
+history capacity still open. No main merge or issue closure.
+
+The exact before-Ready retirement regression reproduced the live failure
+at BrowserOriginalAdmission preflight, line 657, with the genuine client
+wait cancellation and separate observer stalled before its first physical
+canonical lease. RED: 2 existing cases passed, new case failed at the
+same InvalidDataException, 65.290 seconds; no timeout, duplicates or
+unowned process. The fix recognizes only exact reconstruction of the
+client's retirement transition on the same generation and original
+staged proof, under the first held preflight before recovery. It
+reauthenticates the original signed source before the existing typed
+phase deferral. A changed/superseded repair, altered snapshot, other
+action, or already granted command remains a refusal, not a retry or
+new authority. No global exception swallowing.
+
+Official GREEN (five focused categories): 21/21, 0 failures, no
+skips/duplicates/timeouts, complete owned-tree cleanup, 116.533 seconds.
+Includes exact retirement, ordinary and long-held native repair reads,
+both daemon heartbeat phase cuts, preparing refusal, and physical
+original tuple/recovery/forged-phase refusal controls. Integration
+build 59.06 seconds, 22 warnings, no errors. Real repaired turn
+requalification remains open; the earlier live error is retained.

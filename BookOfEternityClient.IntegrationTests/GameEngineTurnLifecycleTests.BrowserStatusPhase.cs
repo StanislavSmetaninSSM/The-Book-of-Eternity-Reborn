@@ -78,6 +78,10 @@ public sealed partial class GameEngineTurnLifecycleTests
     public Task BrowserOriginalAdmission_CurrentValidationRepairWaitSurvivesOccupiedRepairSource() =>
         CheckBrowserStatusPhaseAsync(mode: 5);
 
+    [Fact]
+    public Task BrowserOriginalAdmission_RepairObservationDefersWhenExactWaitRetiresBeforeReady() =>
+        CheckBrowserStatusPhaseAsync(mode: 6);
+
     private async Task CheckBrowserStatusPhaseAsync(int mode)
     {
         var own = Path.Combine("/tmp", "gc-" + Guid.NewGuid().ToString("N")[..12]);
@@ -102,7 +106,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         var result = JsonNode.Parse(File.ReadAllText(Path.Combine(own, "result.json")))!;
         if (mode == 1) Assert.True(result["DaemonBothCuts"]!.GetValue<bool>(), result.ToJsonString());
         if (mode == 3) Assert.True(result["TerminalHandoffCharacterized"]!.GetValue<bool>(), result.ToJsonString());
-        if (mode is 4 or 5) Assert.True(result["RepairWaitAdmitted"]!.GetValue<bool>(), result.ToJsonString());
+        if (mode is 4 or 5 or 6) Assert.True(result["RepairWaitAdmitted"]!.GetValue<bool>(), result.ToJsonString());
         if (mode == 2)
         {
             Assert.True(result["OptionalDaemonDeferred"]!.GetValue<bool>(), result.ToJsonString());
@@ -278,9 +282,9 @@ public sealed partial class GameEngineTurnLifecycleTests
                     await CheckDaemonTerminalHandoffAsync(root, configuration, files, engine, request, staged, helperBudget.Token);
                     terminalHandoffCharacterized = true;
                 }
-                if (mode is 4 or 5)
+                if (mode is 4 or 5 or 6)
                 {
-                    await CheckBrowserRepairWaitAsync(root, configuration, files, engine, engineInput, request, staged, occupyRepairSource: mode == 5);
+                    await CheckBrowserRepairWaitAsync(root, configuration, files, engine, engineInput, request, staged, occupyRepairSource: mode == 5, retireBeforeReady: mode == 6);
                     repairWaitAdmitted = true;
                 }
                 return true;
@@ -653,7 +657,7 @@ public sealed partial class GameEngineTurnLifecycleTests
 
     private static async Task CheckBrowserRepairWaitAsync(string root, string configuration, FileSystemManager files,
         GameEngine engine, QueuedConsoleInputSource input, TurnRequest request, PendingPlayerActionService.Staged staged,
-        bool occupyRepairSource)
+        bool occupyRepairSource, bool retireBeforeReady)
     {
         const string repairPath = "game_state/control/validation_repair_request.json";
         const string readyPath = "ready/turn_complete.json";
@@ -692,6 +696,58 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.Equal("browser-phase-deferred", refusal["state"]!.GetValue<string>());
                 ordinary.StandardInput.Close();
                 await ordinary.WaitForExitAsync(budget.Token);
+            }
+            if (retireBeforeReady)
+            {
+                // Pause the actual separate helper after its original phase
+                // observation, before its first canonical lease. The real client
+                // retires the wait in this window; no forged Ready or pending bytes.
+                var selected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                Task<(int Exit, string Output, long InputPosition)> RunObserver()
+                {
+                    using var flow = ExecutionContext.SuppressFlow();
+                    return Task.Run(async () =>
+                    {
+                        var fresh = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance,
+                            PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+                            {
+                                BeforeCanonicalWriteLockOpenAsync = async () =>
+                                {
+                                    selected.TrySetResult();
+                                    await resume.Task.WaitAsync(budget.Token);
+                                }
+                            });
+                        using var role = fresh.BeginBrowserRepairParticipation();
+                        using var command = new MemoryStream("{\"action\":\"close\",\"outcome\":0,\"sequence\":1}\n"u8.ToArray());
+                        using var output = new MemoryStream();
+                        var exit = await GmMainParticipatingControl.RunAsync(fresh, command, output);
+                        return (exit, Encoding.UTF8.GetString(output.ToArray()), command.Position);
+                    });
+                }
+                var observer = RunObserver();
+                try
+                {
+                    await selected.Task.WaitAsync(budget.Token);
+                    input.Enqueue(Key(ConsoleKey.Escape));
+                    Assert.False(await wait.WaitAsync(TimeSpan.FromSeconds(8)));
+                    var retired = PendingPlayerActionService.Parse(await File.ReadAllTextAsync(
+                        files.ResolvePath(PendingPlayerActionService.PendingPath), budget.Token), staged.Binding.Generation);
+                    Assert.Equal("terminalProcessing", retired.Phase);
+                    Assert.Null(PendingPlayerActionService.ReadRepairWait(retired));
+                }
+                finally { resume.TrySetResult(); }
+                var result = await observer.WaitAsync(budget.Token);
+                Assert.Equal(0, result.Exit);
+                Assert.Equal(0L, result.InputPosition);
+                using var frame = JsonDocument.Parse(result.Output);
+                Assert.Equal("browser-phase-deferred", frame.RootElement.GetProperty("state").GetString());
+                Assert.Equal(0, frame.RootElement.GetProperty("sequence").GetInt32());
+                Assert.False(frame.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal(3, frame.RootElement.EnumerateObject().Count());
+                Assert.Equal(actualRequest, await File.ReadAllBytesAsync(files.ResolvePath("input/turn_request.json"), budget.Token));
+                Assert.False(File.Exists(files.ResolvePath("game_state/control/validation_repair_ready.json")));
+                return;
             }
             using var held = occupyRepairSource
                 ? new FileStream(repairAbsolute, FileMode.Open, FileAccess.Read, FileShare.None) : null;
@@ -782,7 +838,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             // Escape is test-owned cancellation, never a second game action or
             // synthetic Ready. Let the actual original client settle its wait.
-            input.Enqueue(Key(ConsoleKey.Escape));
+            if (!wait.IsCompleted) input.Enqueue(Key(ConsoleKey.Escape));
             Assert.False(await wait.WaitAsync(TimeSpan.FromSeconds(8)));
             var final = PendingPlayerActionService.Parse(await File.ReadAllTextAsync(
                 files.ResolvePath(PendingPlayerActionService.PendingPath)), staged.Binding.Generation);

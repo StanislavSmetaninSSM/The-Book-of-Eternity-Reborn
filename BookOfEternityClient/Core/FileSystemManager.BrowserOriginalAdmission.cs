@@ -654,7 +654,36 @@ public partial class FileSystemManager
         if(scope!=null && pendingJson!=scope.ExpectedPendingJson)throw BrowserOriginalMainCondition.Invalid();
         var repairRole = _browserRepairParticipation.Value;
         if (repairRole?.PendingJson != null && pendingJson != repairRole.PendingJson)
+        {
+            // The original client may retire repairWait between the selection
+            // and the independent observer's first held preflight. This is a
+            // before-effect refusal, not authority to follow a different
+            // repair or adopt newly selected bytes. Recognize only the exact
+            // inverse of the genuine client transition, on the same owner,
+            // while the observer has not yet obtained its physical proof.
+            if (scope == null && !repairRole.PhysicalProof && physicalLease != null &&
+                cut == BrowserPhaseCut.BeforeRecovery && pendingJson != null)
+            {
+                var selected = PendingPlayerActionService.Parse(repairRole.PendingJson,
+                    ObserveExistingHelperGeneration());
+                if (selected.Phase == "terminalProcessing" &&
+                    PendingPlayerActionService.ReadRepairWait(selected) != null)
+                {
+                    var stagedSelection = PendingPlayerActionService.ReadStaged(selected);
+                    var retired = PendingPlayerActionService.CreatePhase(selected, selected.Phase,
+                        PendingPlayerActionService.StagingProof(stagedSelection));
+                    if (pendingJson == retired)
+                    {
+                        // Under the real held lease, authenticate the unchanged
+                        // signed original; retirement cannot mask source drift.
+                        ValidateOriginalBrowserAdmission(stagedSelection, verifyPhysical: true, physicalLease);
+                        throw new BrowserOriginalPhaseRefusal(this, cut, selected.Binding.Generation,
+                            selected.Phase, selected.Binding.ActionId);
+                    }
+                }
+            }
             throw BrowserOriginalMainCondition.Invalid();
+        }
         if(pendingJson==null)
         {
             if(marked || scope!=null && !scope.Cleanup)throw BrowserOriginalMainCondition.Invalid();
