@@ -85,4 +85,75 @@ internal static partial class GmBridgeConsumerScenarioDriver
         evidence["BoundDirectValidationSameRulesAndOriginalClose"]=matched;
         return matched;
     }
+
+    // Actual second open hook proves the first constructor was occupied;
+    // the independent mutator changes the name while the original handle
+    // remains open. Do not infer an original refusal from a validator which
+    // may intentionally translate read errors to rule codes.
+    private sealed class BoundValidationIdentityCut(bool replace)
+    {
+        internal bool Replace { get; }=replace;
+        internal bool Armed { get; set; }
+        internal int Attempts;
+        internal TaskCompletionSource Retry { get; }=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Changed { get; }=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal Task ObserveAsync(string relative)
+        {
+            if(!Armed||relative!=BoundInventoryPath)return Task.CompletedTask;
+            if(Interlocked.Increment(ref Attempts)!=2)return Task.CompletedTask;
+            Retry.TrySetResult();
+            return Changed.Task.WaitAsync(TimeSpan.FromSeconds(8));
+        }
+    }
+
+    private static async Task<bool> VerifyBoundDirectValidationIdentityAsync(FileSystemManager files,
+        GmSessionRunRecord original,BoundValidationIdentityCut cut,Dictionary<string,object?> evidence,CancellationToken token)
+    {
+        var path=files.ResolvePath(BoundInventoryPath);
+        var displaced=path+".held-original";
+        var bytes=File.ReadAllBytes(path);
+        var beforeMain=GmSessionRunPersistence.Read(files.BasePath)!;
+        string? observed=null;Exception? refusal=null;
+        bool held=false,changed=false,heldBytesUnchanged=false,confirmed=false,remote=false;
+        MainOperationClose? close=null;
+        await SessionOperationContext.RunParticipatingCurrentSessionAsync(files,async()=>
+        {
+            if(files.ReadDirectCurrentValidationTextSync(BoundInventoryPath)==null)
+                throw new IOException("Initial exact inventory unreadable.");
+            using var holder=new FileStream(path,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+            try{using var other=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);}
+            catch(IOException error) when(FileSystemManager.IsSupportedConstructorSharingFailure(error)){held=true;}
+            if(!held)throw new IOException("Exact inventory was not physically held.");
+            Task mutate;
+            cut.Armed=true;
+            using(ExecutionContext.SuppressFlow())mutate=Task.Run(async()=>{
+                try
+                {
+                    await cut.Retry.Task.WaitAsync(TimeSpan.FromSeconds(7),token);
+                    File.Move(path,displaced);
+                    if(cut.Replace)File.WriteAllBytes(path,bytes);
+                    changed=true;
+                }
+                finally{cut.Changed.TrySetResult();}
+            });
+            try{observed=files.ReadDirectCurrentValidationTextSync(BoundInventoryPath);}
+            catch(Exception error){refusal=error;}
+            finally{cut.Armed=false;await mutate;}
+            // The original was not released to make the read succeed.
+            holder.Position=0;var exact=new byte[bytes.Length];holder.ReadExactly(exact);
+            heldBytesUnchanged=exact.AsSpan().SequenceEqual(bytes)&&holder.ReadByte()==-1;
+            return true;
+        },observeOriginalClose:(settled,isConfirmed,isRemote)=>{close=settled;confirmed=isConfirmed;remote=isRemote;});
+        token.ThrowIfCancellationRequested();
+        var exactMain=beforeMain.AsSpan().SequenceEqual(GmSessionRunPersistence.Read(files.BasePath));
+        var exactCurrent=cut.Replace?File.Exists(path)&&bytes.AsSpan().SequenceEqual(File.ReadAllBytes(path)):!File.Exists(path);
+        var exactDisplaced=File.Exists(displaced)&&bytes.AsSpan().SequenceEqual(File.ReadAllBytes(displaced));
+        var identityRefusal=refusal is InvalidDataException&&refusal.Message=="The occupied original file identity changed while waiting.";
+        evidence["DirectOriginalReadCausalCut"]=new{held,changed,cut.Attempts,cut.Replace,heldBytesUnchanged,
+            exactCurrent,exactDisplaced,exactMain,ObservedNull=observed==null,ObservedLength=observed?.Length,
+            Refusal=refusal?.ToString(),identityRefusal,confirmed,remote,close};
+        return held&&changed&&cut.Attempts==2&&heldBytesUnchanged&&exactCurrent&&exactDisplaced&&exactMain&&
+            identityRefusal&&confirmed&&remote&&close!=null&&close.Identity==original.Identity&&
+            close.Outcome==MainOperationOutcome.Completed&&!close.ClosingFailed;
+    }
 }

@@ -389,3 +389,20 @@ fixture environment correction, not a production contention defect or
 additional game action. No false claim that every possible contention path
 is corrected: continue remaining source-boundary causal verification and
 browser/consumer testing before independent issue acceptance.
+
+### Next bounded causal block: held direct validation source continuity
+
+The existing real remote-Main response-validation positive holds inventory
+through release, but its direct typed read does not yet pass `OriginalRead`
+to the common constructor. Establish two independent Linux cases in the
+same category: physically occupy the exact held inventory; reach its second
+open hook (proof first open waited), then displace original and either leave
+name absent or install identical bytes while original holder remains open.
+Observe the direct typed read separately from public validators which may
+translate an exception into a rule. Expect identity refusal, no substituted
+DATA or false absence, unchanged held bytes and confirmed original remote
+close. Preserve positive actual public validator test. If the tests reproduce
+wrong bytes/absence, integrate the existing common `OriginalRead` witness in
+that eligible bound read only, retaining current logical owner checks. No
+new cache, no retries of effects; physical/owner checks must remain fresh.
+Do not generalize inherited/ambiguous raw fallback before separate evidence.

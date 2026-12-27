@@ -21,9 +21,12 @@ public sealed partial class GmBridgeFifoTransportTests
     public async Task ActualHost_BoundPublicSyncReadWaitsForExactPublicationReadLock()
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-read-quiescence");
 
-    [Fact]
-    public async Task ActualHost_BoundDirectResponseValidationWaitsForExactHeldInventory()
-        => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-direct-validation");
+    [Theory]
+    [InlineData("terminal-main-bound-direct-validation")]
+    [InlineData("terminal-main-bound-direct-validation-replaced")]
+    [InlineData("terminal-main-bound-direct-validation-missing")]
+    public async Task ActualHost_BoundDirectResponseValidationWaitsForExactHeldInventory(string mode)
+        => await GmOwnedTerminalLinuxTests.RunAsync(mode);
 
     [Fact]
     public async Task ActualHost_DaemonHeartbeatWaitsForExactActiveMainRecord()
