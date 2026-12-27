@@ -1502,3 +1502,36 @@ which also lends OffscreenNpcRows. Candidate now lends exactly those
 already-bound rows after the genuine opening proof and clears them
 on every exit; closing proof remains mandatory. No new authority/cache.
 Final GREEN and neighboring controls in progress; record both REDs.
+
+### 2026-12-27 current-location evidence and next cursor gate
+
+The preceding native browser audit reached independent PASS over 20
+actual documents and accepted a real Mortal turn, but its packet omitted
+the player/current scene location; a reviewer must not infer it from a
+map or an NPC's location. The new exact declared signed source/canonical
+after-image pair is included as original.current-location and
+readback.current-location with an explicit unobserved path marker if
+not captured. Native browser component reaches the reviewer and checks
+both real documents against the original and accepted candidate; pure
+packet tests distinguish exact differing location images and unknown
+coverage. Official 10/10 focused cases (5 browser, 2 packet, 3 audit
+slice), runner 93.947s, complete cleanup. Test fixture supports the
+current canonical storage access root; NPC core 98/98 and ordinary
+living-world 18/18 were qualified separately.
+The new GM movement label is derived from the exact accepted destination.
+The compact template, canonical rule and repair hint say to author the
+paired closed location IDs rather than another display-name authority.
+
+The T024b production cursor gate remains open. The existing standalone
+HistoryPager is not a production integration. Wire one current detached
+history section into the existing GM/reviewer local role exchange; the
+role receives an exact catalog and bounded page/ordinal/turn lookup/next
+rather than entire history text. Preserve independently chosen role,
+original request/attempt binding, explicit retirement and actual evidence
+pointer checks; a page cannot create game commands. Then cover additional
+long state sections as needed and demonstrate late anchors, stale/foreign
+cursor refusal, UTF-8/Russian data, no global unbounded retained history
+and 1 GiB-scale source without a global save-size limit. Inline packet
+fallback is not a qualification of the paged production route. Actual
+new live multi-turn game and genuine repair remain the next runtime
+priority before cursor closure; no direct API or provider.

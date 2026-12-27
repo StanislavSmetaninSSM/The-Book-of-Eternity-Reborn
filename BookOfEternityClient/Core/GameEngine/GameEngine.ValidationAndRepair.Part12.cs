@@ -157,7 +157,7 @@ public partial class GameEngine
             {
                 steps.Add("For NPCsInScene entries in a same-turn new location, set initialLocationId to currentLocationData.initialId or the matching newLocations.initialId, set currentLocationId to JSON null, and keep currentLocationName as the visible location name.");
             }
-            steps.Add("If a persistent NPC location is missing in game_state/npcs/npc_core.json, set currentLocationId/currentLocationName from the intended scene or move command; do not leave both location ids empty.");
+            steps.Add("If an existing NPC needs a corrected location, use its exact permanent NPCId and the paired NPCCoreChanges.location currentLocationId/initialLocationId destination; the client derives currentLocationName. Do not leave both location ids empty or write a duplicate name into that closed command.");
             steps.Add("Keep NPCsInScene and NPCs entries as full canonical objects; do not replace them with short display-only rows.");
         }
         if (touchesDebugLog)
@@ -181,7 +181,7 @@ public partial class GameEngine
                 "NPCsInScene is only for actors physically present in currentLocationData; actors heard behind a door, placed near a nearbyExitLocationId, or waiting in another corridor are offscreen for the current scene.",
                 "For a known current location: NPCsInScene.currentLocationId = currentLocationData.locationId, initialLocationId = JSON null, currentLocationName = visible current location name.",
                 "For a same-turn new location: NPCsInScene.initialLocationId = currentLocationData.initialId or matching newLocations.initialId, currentLocationId = JSON null, currentLocationName = visible current location name.",
-                "For an already persistent NPC moved by the turn: keep permanent npcId, set currentLocationId/currentLocationName to the destination, and do not invent a same-turn initialId."
+                "For an already persistent NPC moved to a known location: keep the permanent NPCId, author NPCCoreChanges.location.currentLocationId and initialLocationId = JSON null; the client derives currentLocationName from the exact destination. Never invent a same-turn initialId."
             },
             SafeCorrectionRules = new List<string>
             {
