@@ -1,5 +1,5 @@
 """Isolated real relay PTY transport. Generated GM acceptance is not claimed."""
-import hashlib,json,os,pty,select,signal,subprocess,sys,termios,time
+import fcntl,hashlib,json,os,pty,select,signal,subprocess,sys,termios,time
 from pathlib import Path
 repo=Path(__file__).resolve().parents[3];mode=sys.argv[1];own=Path(sys.argv[2]);guardian=sys.argv[3]
 relay=repo/'tests/fixtures/ProductionMain/codex-gm-relay.py'
@@ -83,6 +83,23 @@ def until(test,label,seconds=5):
  while not test():
   assert p.poll() is None,(label,p.returncode,bytes(capture))
   assert time.monotonic()<stop,(label,bytes(capture));pump()
+def hold_original(path):
+ stream=path.open('r+b');fcntl.flock(stream,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ with path.open('r+b') as independent:
+  try:fcntl.flock(independent,fcntl.LOCK_EX|fcntl.LOCK_NB)
+  except BlockingIOError:pass
+  else:raise AssertionError('Original witness not physically held')
+ return stream
+
+def assert_wait_while_held(path,holder,forbidden,label):
+ original=path.read_bytes();inode=os.fstat(holder.fileno()).st_ino;start=time.monotonic()
+ while time.monotonic()-start<1.4:
+  assert p.poll() is None and not (queue/'failure.json').exists(),label+' aborted instead of waiting'
+  assert not forbidden(),label+' advanced before physical witness released'
+  assert path.stat().st_ino==inode and path.read_bytes()==original
+  pump()
+ return original,inode
+
 try:
  entry=[str(wrapper),str(repo/'tools/gm-relay')] if mode in ['close-before-snapshot','started-metadata-failure'] else [str(relay)]
  configured=['--max-paste-bytes','524288','--max-packet-bytes','2097152','--max-consumer-output-bytes','1048576','--max-response-writes','40'] if mode=='long-session' else []
@@ -154,7 +171,15 @@ try:
   prompt=('real draft Ж🙂 update > \nsecond line '+('x'*9000)).encode()
   os.write(master,b'\x1b[200~'+prompt+b'\x1b[201~')
   until(lambda:prompt.replace(b'\n',b'\r\n') in capture,'exact pasted view');assert not list(queue.glob('request-*')),'Paste alone submitted'
-  os.write(master,b'\r');until(lambda:bool(list(queue.glob('request-*/request.json'))),'actual submit')
+  if mode=='capture-witness-held':
+   target=session/'input/turn_request.json'
+   with hold_original(target) as holder:
+    os.write(master,b'\r')
+    assert_wait_while_held(target,holder,lambda:bool(list(queue.glob('request-*'))),'capture')
+    assert b'NEUTRAL WORKING' in capture,'Submitted original draft must be visibly consumed while witness waits'
+   until(lambda:bool(list(queue.glob('request-*/request.json'))),'original capture after unlock')
+  else:
+   os.write(master,b'\r');until(lambda:bool(list(queue.glob('request-*/request.json'))),'actual submit')
   q=next(queue.glob('request-*'));until(lambda:(q/'request.json').is_file() and (q/'prompt.txt').is_file() and (q/'game-request.json').is_file(),'complete request publication')
   req=json.loads((q/'request.json').read_text());assert (q/'prompt.txt').read_bytes()==prompt
   assert req['PromptSHA256']==hashlib.sha256(prompt).hexdigest() and req['TurnIdentity']==turn
@@ -166,8 +191,25 @@ try:
    reply={k:req[k] for k in ['QueueId','PromptSHA256','RequestSHA256','TurnRequestSHA256']};reply.update(ResponseSHA256=hashlib.sha256(packet_bytes).hexdigest(),Model='inert-transport-no-model',AgentTask='none')
    if mode=='wrong-reply':reply['QueueId']='foreign'
    if mode=='stale':(session/'input/turn_request.json').write_text(json.dumps(dict(turn,requestId='replacement')))
-   (q/'reply.json').write_text(json.dumps(reply))
-   if mode=='close-before-snapshot':
+   if mode in ('reply-witness-held','reply-witness-replaced','reply-witness-close'):
+    target=session/'game_state/control/pending_turn_snapshot.authority.json'
+    with hold_original(target) as holder:
+     (q/'reply.json').write_text(json.dumps(reply))
+     original,inode=assert_wait_while_held(target,holder,lambda:any((q/x).exists() for x in ('executing-response.json','started.json','execution.json')),'pre-reservation')
+     if mode=='reply-witness-replaced':
+      target.rename(target.with_suffix('.held-original'));target.write_bytes(original)
+      assert target.stat().st_ino!=inode and os.fstat(holder.fileno()).st_ino==inode
+      until(lambda:(q/'execution.json').exists(),'replacement rejected while original held')
+      result=json.loads((q/'execution.json').read_text());assert not result['Executed'] and not (q/'started.json').exists() and not (session/'applied').exists(),result
+     elif mode=='reply-witness-close':
+      (queue/'close-request.json').write_text('{}')
+      until(lambda:(queue/'closed.json').exists(),'close cancels original witness wait while held')
+      assert not (q/'executing-response.json').exists() and not (q/'started.json').exists() and not (session/'applied').exists()
+   else:
+    (q/'reply.json').write_text(json.dumps(reply))
+   if mode=='reply-witness-close':
+    assert json.loads((queue/'closed.json').read_text())['ExecutionDisabled']
+   elif mode=='close-before-snapshot':
     until(lambda:(queue/'before-snapshot').exists(),'real last witness read paused')
     sys.path.insert(0,str(repo/'tools/gm-relay'))
     from relay_contract import atomic_write_once, execution_gate
@@ -194,7 +236,7 @@ try:
    else:
     until(lambda:(q/'execution.json').exists(),'response execution/refusal')
     execution=json.loads((q/'execution.json').read_text())
-    if mode in ['wrong-reply','stale']:assert not execution['Executed'] and not (session/'applied').exists(),execution
+    if mode in ['wrong-reply','stale','reply-witness-replaced']:assert not execution['Executed'] and not (session/'applied').exists(),execution
     else:
      assert execution['Executed'] and execution['ExitCode']==0,execution
      if mode=='started-metadata-failure':

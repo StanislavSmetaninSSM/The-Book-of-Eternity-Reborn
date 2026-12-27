@@ -24,6 +24,10 @@ public sealed class GmRelayTransportTests
     [InlineData("close-before-snapshot")]
     [InlineData("started-metadata-failure")]
     [InlineData("guardian-budgets")]
+    [InlineData("capture-witness-held")]
+    [InlineData("reply-witness-held")]
+    [InlineData("reply-witness-replaced")]
+    [InlineData("reply-witness-close")]
     public async Task RealRelay_IsolatedTransportAndClosure(string mode)
     {
         var repo=TestRepoPaths.RepoRoot;

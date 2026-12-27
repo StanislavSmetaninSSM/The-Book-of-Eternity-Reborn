@@ -441,3 +441,23 @@ identity within an original read, not DATA or command authority. No native
 Windows, whole-feature assertion or post-candidate live rerun. Independent
 review remains open. Next assess standalone launcher Main-stop identity and
 actual relay capture/pre-reservation physical read boundaries with causal tests.
+
+### Next bounded causal block: maintained Python relay game witnesses
+
+The production terminal relay reads mutable game witnesses with raw Python
+open/read during original Enter capture and before its one response reservation.
+On Linux a raw open does not observe the cooperating .NET FileShare.None flock;
+a proper read must not publish a queue or reserve a child during that actual
+hold. Add four exact real PTY controls to existing transport category, all
+independent roots: held input during capture, held pending authority before
+reservation, same-byte replacement during that hold, and close while waiting.
+Require one original successful post-release execution or no reservation/child
+on original name replacement or prior close; old holder remains unchanged.
+Inert helper checks transport/ownership only, not live game acceptance. No
+production change before observed causal RED. If verified, share the existing
+Python ContentionWait for real OS sharing at the mutable-game-witness reader,
+keep immutable queue packet reads and execution gate distinct, retain original
+name/descriptor through wait; do not hold queue reservation during wait. Avoid
+a repeated full copy of the captured game source by using its already-read
+bytes for the exact queue witness and payload. No new limits or cache of
+authority; packet bounds and original terminal/close semantics unchanged.
