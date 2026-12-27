@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "browser-player-item-bond-contention",
+      "responsibility": "#1596 actual browser original PlayerStateFiles validation retains the same-turn Common item bond rejection while an independently occupied original inventory file is released.",
+      "excludes": "No whole-world/browser gameplay qualification, unrelated owner paths, or native Windows execution.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.PlayerAndInventory.cs",
+        "BookOfEternityClient.IntegrationTests/BrowserGameStateReadReservationTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.PlayerItemBondValidation_WaitsForOriginalSameTurnInventoryRead"
+          ]
+        }
+      ]
+    },
+    {
       "id": "browser-save-list-cancellation",
       "responsibility": "#1596 real request-aborted main menu held archive and successor state-handler admission before independent release.",
       "excludes": "No committed Load cancellation, console UI gesture, provider dispatch or native Windows runtime from Linux.",

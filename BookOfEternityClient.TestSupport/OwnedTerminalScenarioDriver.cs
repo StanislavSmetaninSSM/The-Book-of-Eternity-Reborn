@@ -364,9 +364,20 @@ internal static partial class OwnedTerminalScenarioDriver
                 result["RealConsoleBootstrapAndHealthClosedObserved"]=pins.Count;
                 await Execute("pwsh",["-NoProfile","-File",Path.Combine(folder,"ship/BookOfEternityClient/m1-consumers.ps1"),"-SessionPath",Path.Combine(root,"game_session"),"-EvidencePath",Path.Combine(folder,"consumer-boundaries.json")],"actual-daemon-consumers");
                 using var observations=JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(folder,"consumer-boundaries.json")));
-                foreach(var item in observations.RootElement.GetProperty("connections").EnumerateArray()) {
+                var initialConnections=observations.RootElement.GetProperty("connections");
+                var dispatchConnections=observations.RootElement.GetProperty("dispatchConnections");
+                Require(initialConnections.GetArrayLength()==5 && dispatchConnections.GetArrayLength()==4,"Unexpected actual fixture operation count.");
+                var pinIds=new HashSet<string>(StringComparer.Ordinal);
+                var closeIds=new HashSet<string>(StringComparer.Ordinal);
+                var operationIds=new HashSet<string>(StringComparer.Ordinal);
+                result["RetainedOriginalPinCount"]=pins.Count;
+                foreach(var item in initialConnections.EnumerateArray().Concat(dispatchConnections.EnumerateArray())) {
                     var close=JsonSerializer.Deserialize<MainOperationClose>(item.GetProperty("close"),MainOperationReader.Json)!;
-                    Require(GmSessionRunValidation.IdentityMatches(close.Identity,consumerMain.Identity) && consumerMain.QueryRemoteOperation(close).State==MainOperationState.ClosedObserved,"Consumer receipt belongs to another original main or is not ClosedObserved.");
+                    var receipt=consumerMain.QueryRemoteOperation(close);
+                    Require(GmSessionRunValidation.IdentityMatches(close.Identity,consumerMain.Identity) && receipt.Ok &&
+                        receipt.State==MainOperationState.ClosedObserved && close.Outcome==MainOperationOutcome.Completed && !close.ClosingFailed &&
+                        pinIds.Add(close.PinId) && closeIds.Add(close.CloseId) && operationIds.Add(close.OperationId),
+                        "Consumer receipt failed identity/completion/uniqueness or retained close: "+receipt.State+" "+receipt.Error);
                 }
                 await Idle();
                 var loadedConfig=JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(root,"game_session/config.json")));
@@ -377,6 +388,7 @@ internal static partial class OwnedTerminalScenarioDriver
                 result["InstalledConsumerWorkingDirectory"]=Path.Combine(folder,"ship");
                 result["ConfiguredCommandModelArgumentsCwdPreservedAfterConsumers"]=true;
                 result["ActualDaemonTurnQteRepairBootstrapStatusPins"]=5;
+                result["ActualDaemonDispatchPins"]=4;
                 Require(ReferenceEquals(originalSession,type.GetField("_pty",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(host)),"Real consumers switched original terminal.");
                 var stop=await Rpc(new {command="shutdown",rootKey=consumerMain.Identity.RootKey,expectedMainIdentity=consumerMain.Identity});
                 Require(stop.GetProperty("ok").GetBoolean(),"Consumer original scoped stop unconfirmed.");

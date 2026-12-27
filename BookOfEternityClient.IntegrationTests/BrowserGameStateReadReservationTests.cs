@@ -542,6 +542,96 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         });
     }
 
+    [Fact]
+    public async Task PlayerItemBondValidation_WaitsForOriginalSameTurnInventoryRead()
+    {
+        const string inventory = "game_state/inventory/items.json";
+        const string bonds = "game_state/inventory/item_bonds.json";
+        const string itemJson = """
+            {"items":[{"itemId":"known_sword","name":"Sword","description":"Test item","image_prompt":"Test sword","quality":"Common","contentsPath":null,"price":1,"count":1,"weight":1,"volume":1,"isContainer":false,"isConsumption":false,"requiresTwoHands":false,"equipmentSlot":"MainHand"}],"equippedItems":{}}
+            """;
+        const string bondJson = """
+            {"entries":[{"itemId":"known_sword","itemName":"Sword","ownerBondLevelCurrent":1}]}
+            """;
+        await using var fixture = await Fixture.CreateAsync(initialReadScheduling: true);
+        await fixture.WithOriginalAsync(async manifest =>
+        {
+            Assert.Contains(inventory, manifest.Files.Keys);
+            Assert.Contains(bonds, manifest.Files.Keys);
+            Assert.DoesNotContain("known_sword", File.ReadAllText(fixture.Files.ResolvePath(manifest.Files[inventory])));
+            // These are current GM-produced state files, not edits to the signed snapshot.
+            File.WriteAllText(fixture.Files.ResolvePath(inventory), itemJson);
+            File.WriteAllText(fixture.Files.ResolvePath(bonds), bondJson);
+            var before = fixture.Tree();
+            var selection = new GameStateValidationSelection(GameStateValidationPhase.PlayerStateFiles, [inventory, bonds]);
+            static bool BondIssue(ValidationIssue issue) =>
+                issue.Code == "item_bond_level_forbidden_for_non_rare_quality" &&
+                issue.FilePath == "game_state/inventory/item_bonds.json.entries[0].ownerBondLevelCurrent" &&
+                issue.Actual == "Common";
+            async Task<List<ValidationIssue>> Validate()
+            {
+                var validator = new ValidationService(fixture.Files, NullLogger<ValidationService>.Instance);
+                using var snapshot = validator.UsePrevalidatedPendingTurnSnapshotScope(manifest);
+                return await validator.ValidateGameStateAsync(selection);
+            }
+            Assert.Contains(await Validate(), BondIssue);
+            Assert.Equal(before, fixture.Tree());
+            Task? release = null;
+            long releaseTimestamp = 0;
+            TrustedLocalFileScope.OriginalReadIdentity? occupiedIdentity = null;
+            var heldPath = fixture.Files.ResolvePath(inventory);
+            fixture.AfterInitialRead = path =>
+            {
+                if (path != bonds || release != null) return Task.CompletedTask;
+                Assert.Contains(inventory, fixture.ObservedReads);
+                var holder = new FileStream(heldPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                try
+                {
+                    occupiedIdentity = TrustedLocalFileScope.ReadOpenedIdentity(holder.SafeFileHandle);
+                    Assert.NotNull(occupiedIdentity);
+                    Assert.Equal(occupiedIdentity, TrustedLocalFileScope.ProbeWithIdentity(heldPath).Identity);
+                    var sharing = Assert.Throws<IOException>(() =>
+                    {
+                        using var incompatible = new FileStream(heldPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    });
+                    Assert.True(OrdinaryContentionWait.IsSharingFailure(sharing));
+                    using (ExecutionContext.SuppressFlow())
+                        release = Task.Run(async () =>
+                        {
+                            try { await Task.Delay(TimeSpan.FromSeconds(5)); }
+                            finally
+                            {
+                                holder.Dispose();
+                                Interlocked.Exchange(ref releaseTimestamp, System.Diagnostics.Stopwatch.GetTimestamp());
+                            }
+                        });
+                }
+                catch { holder.Dispose(); throw; }
+                return Task.CompletedTask;
+            };
+            fixture.Arm();
+            List<ValidationIssue> subject;
+            long finishedAt;
+            try
+            {
+                subject = await Validate();
+                Assert.NotNull(release);
+                finishedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+            finally
+            {
+                if (release != null) await release;
+                fixture.Disarm();
+            }
+            Assert.Equal(before, fixture.Tree());
+            Assert.NotNull(occupiedIdentity);
+            Assert.Equal(occupiedIdentity, TrustedLocalFileScope.ProbeWithIdentity(heldPath).Identity);
+            Assert.Contains(subject, BondIssue);
+            Assert.True(finishedAt >= Volatile.Read(ref releaseTimestamp) && releaseTimestamp != 0,
+                "Validation completed while the original source was still occupied.");
+        });
+    }
+
     private sealed record Observation(string OrderedIssues, string[] SourceReads, int PhysicalVerifications);
 
     private sealed class Fixture : IAsyncDisposable
@@ -551,17 +641,20 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         private readonly List<string> _reads = [];
         private int _physicalVerifications;
         private bool _armed;
+        private readonly bool _initialReadScheduling;
         internal int MetaAttempts { get; private set; }
         internal Action<int>? AfterMetaRead;
         internal Func<Task>? BeforeBorrow;
+        internal Func<string, Task>? AfterInitialRead;
         internal IReadOnlyList<string> ObservedReads => _reads;
         internal FileSystemManager Files { get; }
         internal GameEngineTestRuntime Runtime { get; private set; } = null!;
         internal FileSystemManager.BrowserOriginalOperationScope Original { get; private set; } = null!;
         private PendingPlayerActionService.Staged _staged = null!;
 
-        private Fixture(bool mutableMetaReadset, bool admissionScheduling)
+        private Fixture(bool mutableMetaReadset, bool admissionScheduling, bool initialReadScheduling)
         {
+            _initialReadScheduling = initialReadScheduling;
             Files = new FileSystemManager(_root, NullLogger<FileSystemManager>.Instance,
                 PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
                 {
@@ -570,6 +663,8 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
                     CanonicalReadActivityObserver = path => { if (_armed) _reads.Add(path); },
                     BeforeMainBorrowRetainAsync = !admissionScheduling ? null : () =>
                         _armed && BeforeBorrow != null ? BeforeBorrow() : Task.CompletedTask,
+                    AfterCanonicalReadInitialValidationAsync = !initialReadScheduling ? null : path =>
+                        _armed && AfterInitialRead != null ? AfterInitialRead(path) : Task.CompletedTask,
                     // A mutable callback disables production reuse eligibility. Install it ONLY for drift.
                     AfterCanonicalReadAttemptAsync = !mutableMetaReadset ? null : path =>
                     {
@@ -581,12 +676,12 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
                         return Task.CompletedTask;
                     }
                 });
-            Assert.Equal(!mutableMetaReadset, Files.CanReuseCurrentSourceData);
+            Assert.Equal(!mutableMetaReadset && !initialReadScheduling, Files.CanReuseCurrentSourceData);
         }
 
-        internal static async Task<Fixture> CreateAsync(bool mutableMetaReadset = false, bool admissionScheduling = false)
+        internal static async Task<Fixture> CreateAsync(bool mutableMetaReadset = false, bool admissionScheduling = false, bool initialReadScheduling = false)
         {
-            var fixture = new Fixture(mutableMetaReadset, admissionScheduling);
+            var fixture = new Fixture(mutableMetaReadset, admissionScheduling, initialReadScheduling);
             try { await fixture.PrepareAsync(); return fixture; }
             catch { await fixture.DisposeAsync(); throw; }
         }
@@ -594,6 +689,11 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         private async Task PrepareAsync()
         {
             Files.EnsureDirectoryStructure();
+            if (_initialReadScheduling)
+            {
+                await Files.WriteFileAtomicAsync("game_state/inventory/items.json", """{"items":[],"equippedItems":{}}""");
+                await Files.WriteFileAtomicAsync("game_state/inventory/item_bonds.json", """{"entries":[]}""");
+            }
             await Files.WriteFileAtomicAsync("game_state/meta/soul_state.json",
                 "{\"soulName\":\"Проверочная душа\",\"sessionId\":\"browser-source-session\",\"currentRealm\":\"Mortal World\",\"currentIncarnation\":1}");
             await Files.WriteFileAtomicAsync("game_state/factions/faction_core.json",
@@ -700,7 +800,7 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         }
 
         internal void Arm() { _reads.Clear(); MetaAttempts = _physicalVerifications = 0; _armed = true; }
-        internal void Disarm() { _armed = false; AfterMetaRead = null; BeforeBorrow = null; }
+        internal void Disarm() { _armed = false; AfterMetaRead = null; BeforeBorrow = null; AfterInitialRead = null; }
         internal string[] Tree() => Directory.EnumerateFiles(Files.GameSessionPath, "*", SearchOption.AllDirectories)
             .OrderBy(p => p, StringComparer.Ordinal).Select(p =>
                 Path.GetRelativePath(Files.GameSessionPath, p).Replace('\\', '/') + ":" + Convert.ToBase64String(File.ReadAllBytes(p))).ToArray();

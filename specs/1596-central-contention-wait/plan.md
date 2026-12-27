@@ -640,3 +640,35 @@ extend only its child deadline to 50 s, original neutral fixture lifetime and
 guardian to 90 s, and retain child stdout/stderr plus measured elapsed on
 timeout. No production behavior or user-game timeout changes. Fresh
 execution is required, not a retry of any original command.
+
+Fresh 1862f172 launcher regression 12/13 again (unit build 229.84 s,
+89 warnings, zero errors; runner 99.289 s, all 13 executed, complete
+cleanup, no skips/duplicates/timeouts, run
+20261227-142240-591-103-74057a8996b84ae2ade9ffa7e0d10387-categories).
+Daemon child completed in 37.812 s but the driver's delayed check of
+retained ClosedObserved failed. All five serialized closes carry the
+same original identity, outcome Completed, closingFailed=false; actual
+QTE completion status nevertheless had errorCount=1. Exact fixture
+source/review found omitted Read-QteDaemonEligibility and no-op logger
+hid the caught missing-command failure. Its four dispatch observations
+also ran outside the real participating context, redundantly creating
+helper operations and possibly evicting old closes from the existing
+32-record terminal retention. Do not widen retention or hide the error.
+Test-only correction uses the exact absent real request/ready names,
+actual QTE eligibility and ready definitions, zero error/debt and
+positive status checks; four actual dispatch observations use existing
+participating consumer scope as in production. Verify 5+4 distinct IDs,
+same owner, Completed/no closing failure and actual retained ClosedObserved
+before success. No caching required: reuse actual original scope, retain
+fresh observations, do not duplicate helpers or game/model work. Earlier
+negative run retained; new wiring UNRUN.
+
+Separate causal candidate test: actual Browser original PlayerStateFiles
+item_bonds validator receives a current same-turn Common item absent from
+its signed pre-turn inventory. The test requires unoccupied rejection,
+then independently holds original inventory bytes during the item_bonds
+read with actual constructor sharing HRESULT/identity and release, and
+requires the same rejection, no bytes changed and completion after release.
+Typed scheduling callback disables source cache (does not grant ownership).
+No production browser fix or RED claim until actual test executes. New
+single category is explicit; all old entries retained.
