@@ -537,3 +537,40 @@ PID or IPC from the helper. Explicit record refusal cannot fall into a
 legacy stop. No extra cache; shared existing ReadBounded callers retain
 previous behavior. Candidate GREEN/impacted Linux launcher controls UNRUN;
 native Windows runtime still unqualified.
+
+Standalone candidate `0df0828d`: fresh unit build323.46 s,89 warnings/
+0 errors; direct actual launcher fixtures **5/5 PASS**, including both prior
+wrong-target REDs. Exact qualified original remains held for replace/missing;
+no IPC or stop issued by fixture. Official initial selection planned 24 cases
+in 3 descriptors (19.598 s), but launcher category reported 9 PASS/4 FAIL of
+13, 154.305 s, no skip/duplicate/timeout, cleanup complete; run
+`20261227-134712-855-558-4882e28c92974838abeae7c7a6029329-categories`.
+Five new launcher cases passed. Two existing fixture routes explicitly
+hardwire NamedPipe/AF_UNIX and hit actual restricted socket errors 13/1
+in this Linux environment; two existing daemon launch fixtures did not
+reach Waiting for turns within their old 12-second observation bound.
+Do not claim these four passed or attribute all to source change; use the
+existing verified FIFO connector and separately diagnose startup timing,
+not security bypass. The remaining 11 cases were unrun in that initial
+selection and then executed unchanged: metadata-ordering and original
+stop-CAS **11/11 PASS**, PlanOnly17.949 s, run59.236 s, no skip/duplicates/
+timeout, cleanup complete, run
+`20261227-135058-014-104-d30c5527ab7149f8bb562577cde9c620-categories`.
+No full launcher category, native Windows or post-candidate game acceptance.
+
+Independent fresh-context review of c5b59205..9ba84c9f: C# direct reader
+bounded accepted; two Important relay findings to address before accepting
+Python slice. Windows metadata-only handle share all is correct, but data
+read must share READ only: a writer with FileShare.Read otherwise permits
+reader while still mutating. Native Windows test required, not available
+here. Also capture gate can be busy after all source reads; current original
+Enter stays on READY/full draft until gate publication, contrary to bridge
+15-second submission observation. Actual two isolated gate modes on prior
+source reproduced missing Working during the real held gate with ECHILD/
+driver1/no emergency/deadline. Render Working immediately upon valid original
+Enter while keeping exact draft private, before any source/gate wait. Add
+real gate hold >15 s with fresh empty composer/Working/no early queue and
+exact one later execution, and close-wins actual gate serialization.
+Source-held close tests should call the actual public request_close rather
+than write raw marker, to demonstrate no inversion. Reviewer inherited
+available configuration, did not modify or build; whole-issue review open.
