@@ -212,9 +212,11 @@ if os.name == 'nt':
     _witness_kernel.CloseHandle.restype = wintypes.BOOL
 
     def _windows_witness_open(path, access):
-        # SHARE_READ | SHARE_WRITE | SHARE_DELETE; never request a lock or
-        # mutate the source from the metadata-only handle (access zero).
-        handle = _witness_kernel.CreateFileW(str(path), access, 7, None, 3, 0x00200000, None) # OPEN_REPARSE_POINT
+        # The metadata-only probe can share all (access zero, no data).
+        # A real data read shares READ only, matching FileShare.Read: a
+        # writer with GENERIC_WRITE + SHARE_READ must finish before we read.
+        sharing = 7 if access == 0 else 1
+        handle = _witness_kernel.CreateFileW(str(path), access, sharing, None, 3, 0x00200000, None) # OPEN_REPARSE_POINT
         if handle == ctypes.c_void_p(-1).value:
             raise ctypes.WinError(ctypes.get_last_error())
         return handle

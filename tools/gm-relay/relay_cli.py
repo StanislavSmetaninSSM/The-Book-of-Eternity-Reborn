@@ -47,13 +47,13 @@ def main():
         # Enter has consumed this exact draft even if its source is busy;
         # keep the original submission visible without publishing a queue
         # or treating a wait as a second Enter/accepted response.
-        working=False
-        def show_working():
-            nonlocal working
-            if not working:render('NEUTRAL WORKING');working=True
+        # Enter consumption is observed independently of either source
+        # acquisition OR the queue gate. The bridge's original submit frame
+        # must not remain ambiguous merely because publication waits.
+        render('NEUTRAL WORKING')
         witnesses={};turn=pending=None;game_request=None
         for path in dict.fromkeys(paths):
-            data=read_bounded(session/path,limits.PacketBytes,original=True,cancelled=closing_requested,on_busy=show_working)
+            data=read_bounded(session/path,limits.PacketBytes,original=True,cancelled=closing_requested)
             witnesses[path]=sha(data)
             if path==source:game_request=data
             if path=='input/turn_request.json':turn=json.loads(data)
@@ -70,7 +70,7 @@ def main():
                 PromptSHA256=sha(bytes(draft)),RequestSHA256=witnesses[source],TurnRequestSHA256=witnesses['input/turn_request.json'],
                 TurnIdentity=identity,Witnesses=witnesses,Limits=limits.to_json(),OriginalRelayPid=os.getpid(),SubmittedMonotonic=time.monotonic()))
             write_once(active/'prompt.txt',bytes(draft));write_once(active/'game-request.json',game_request)
-        draft.clear();show_working()
+        draft.clear()
     try:
         render()
         while not stop:

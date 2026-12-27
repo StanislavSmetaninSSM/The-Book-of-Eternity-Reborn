@@ -588,3 +588,16 @@ this native test; compile/discovery only. Existing three source-wait close
 controls use the real public close API now, retaining held source during
 its actual gate acquisition and cancellation. No new production edits
 in this test-only checkpoint.
+
+Review correction candidate: valid original Enter renders Working before
+all source or queue acquisition; exact draft bytes remain private until
+single protected publication. No additional prompt/dispatch/retry or early
+acceptance. Windows metadata probe retains SHARE_ALL, while GENERIC_READ
+payload handle now shares only READ, like existing C# FileShare.Read.
+Two actual gate controls now PASS directly (held16.25 s, observed Working
+before deadline, no queue under gate, one later execution; prior serialized
+close no queue or child). Three actual source-held `request_close` tests
+also PASS directly through public gate. All five Linux guardians driver0,
+ECHILD, emergency0/failures0/deadline false. Native Windows test UNRUN.
+Next fresh official impacted relay categories and native-Windows source
+compile/discovery, plus re-review; no whole-feature or live claim.
