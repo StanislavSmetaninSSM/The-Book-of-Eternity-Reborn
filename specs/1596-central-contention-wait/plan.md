@@ -964,3 +964,43 @@ autosaveb8296c2ab0fbddc6ce9812d9ee90a59a4952a7e4b24232cc6777c2ec7018b502.
 No repeated gameplay action or skipped turn. Fourth paired-holder and
 actual response-journal contention, fifth control, shutdown and cold
 load remain unqualified. No raw diagnostics committed or hosted CI.
+
+### Final native five-original contention stress and cold Load accepted
+
+Fourth request f78c4ba9812d4ff8a0365b9d6712c46d, same original session:
+actual independent overlapping Main55.000303s and canonical75.000079s,
+then guardian-thought journal75.000329s during the genuine response.
+All three holders preserved exact acquired inode and bytes. GM packet
+published only after journal holder readiness, consumed once, exit0 and
+I/O drained, no repair. Exactly one accepted story/action, journal4,
+autosave and prompt. Cumulative driver950.451s.
+Story4a485c83954379d44449fe1380f61f2144c9e569a531dee83f92548dff1f4a04,
+journal077b6eb946a88cdf4518e284c02dc4b6cab7357f738e031994b6310f60584c4a,
+autosavedeafa994446bc8d4d3d39a9006b67a83d26ce6358528b0aeaed56e7e8c34bbd3.
+
+Fifth original request 091f01dc285f4ad7828560d9dd1a02d2 accepted once,
+no repair and no imposed holder. Cumulative driver1069.243s. Exact
+five distinct requested actions, five accepted stories, five journal
+entries, five matching autosave stories, no replay, skip, or duplicates.
+One first-turn GM authoring repair (documented above); four later
+originals first-pass. All six real consumer executions exit0 and drain.
+Fresh native five-turn stress completed successfully in 1072.286s:
+ordinary client, bridge and daemon each exit0 with stream EOF and termios
+restored, relay closed, one logical stop (owned-native-scope empty),
+RPC helper exit0 and both EOFs. Outer guardian ECHILD, driver0, reaped1,
+zero emergency signals, failures or deadline. No external provider calls.
+
+Independent cold ordinary menu Load in a new empty fixture with only
+the fifth autosave and same exact Release runtime: current player prompt
+restored with exact soul and realm, no further action, no pending request,
+snapshot or ready artifacts. Final story SHA
+91e632a998a3b60a0cdb8c76e297a514401edcf4e4ef53e04f520c03776dc71f,
+journal adf1e78ae5aa0807f5976d67044ce566caad9a2ba45ca60e2ae7437c04017311,
+archive 68ae2782adeb73838ce8f4310ec46ba1ba6853611d1872a5a8d99804b8f6ada3
+remain identical after controlled cold-fixture stop, client143 (not a
+normal exit claim for that separate fixture), termios restored. Full
+five-turn original session itself exited normally as above. These
+qualify the tested native relay/contention/save paths on Linux, not
+universal race absence, Windows, mortal living-world semantics or #1516
+independent browser reviewer. No hosted CI, no raw diagnostics committed,
+no main mutation or issue closure in this checkpoint.
