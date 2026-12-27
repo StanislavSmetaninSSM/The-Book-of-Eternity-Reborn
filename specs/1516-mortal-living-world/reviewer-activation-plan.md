@@ -1320,3 +1320,37 @@ raw logs, main merge or issue closure. The merge itself adds no new cache;
 original operation-local data reuse and fresh authority checks remain
 required, no speedup claimed. This is a WIP recovery checkpoint, not
 acceptance.
+
+### Merged builds and stale early-refusal test corrected (WIP)
+
+Remote merge 844261ee (tree caf7f999421fb36505b1fa6da03fd12a4367c257)
+was recovered in a fresh clean GitHub checkout. Offline authorized local
+feed restore passed for client, integration, unit and bridge. Actual
+frontend typecheck and Vite build passed (64 locked packages, 432ms
+bundle, existing chunk size warning). Integration build 126.14s,
+201 warnings/0 errors; unit 35.56s, 48 warnings/0 errors; bridge .99s,
+0/0. Actual relay/evidence/reviewer/link Python tests 28/28.
+
+Official merged plan selected 24 descriptors and 198 cases, exact
+catalog; initial execution stopped at descriptor5, 20 PASS / 1 FAIL,
+no skip/duplicate, cleanup complete. The failure was the early new
+helper in BrowserOriginalAdmission_DaemonHeartbeatRefusesBeforeEffectAtBothAdmissionCuts:
+expected exit2/empty output, actual exit0. Both parent test bodies had
+the same obsolete expectation, while #1516's existing explicitly
+settled Linux pre-effect protocol emits the sequence0 false
+browser-phase-deferred frame. The sibling early-phase test already
+expects it. The actual command-level refusal, typed failure diagnostic,
+original close identity, bytes, and absence of turn_request assertions
+remain unchanged. Test-only correction requires exit0 and exactly the
+three-field deferral (no Ready, grant, projection or mutation authority),
+not a waiver. Rebuilt integration 61.57s, 150 warnings/0 errors; focused
+official category GREEN 3/3, runner30.902s, no duplicates/skips and
+cleanup complete. TRX 20261227-154812-219-105-11c42501822c47db8f7b078c86a40d41-categories.
+No production change or new cache. Repeat full selected merged set;
+19 later descriptors not executed on the first run.
+
+Fresh ordinary offscreen-dual-due runtime/seed preparation from exact
+844261ee also passed: 32270 source/1059 output pins, 707 published
+runtime rows, package c16ce1eeba5558954e07b228026eecfe3a329d232179eb16ce23edc2218f4ed7.
+The fixture-only correction does not change that production runtime.
+Actual browser session still unrun. No broad acceptance or closure.

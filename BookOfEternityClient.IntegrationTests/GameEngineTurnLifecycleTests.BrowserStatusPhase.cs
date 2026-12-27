@@ -450,8 +450,19 @@ public sealed partial class GameEngineTurnLifecycleTests
         var earlyError = newHelper.StandardError.ReadToEndAsync(token);
         var earlyOutput = newHelper.StandardOutput.ReadToEndAsync(token);
         await newHelper.WaitForExitAsync(token);
-        Assert.Equal(2, newHelper.ExitCode);
-        Assert.Equal("", await earlyOutput);
+        // The current pre-effect admission protocol reports a positively
+        // settled deferral, not a failed/admitted command. Keep the typed
+        // refusal diagnostic and demand exactly the three-field frame (no
+        // Ready grant, operation projection, or mutation authority).
+        var earlyFrame = (await earlyOutput).TrimEnd('\r', '\n');
+        Assert.Equal(0, newHelper.ExitCode);
+        using (var early = JsonDocument.Parse(earlyFrame))
+        {
+            Assert.False(early.RootElement.GetProperty("ok").GetBoolean());
+            Assert.Equal("browser-phase-deferred", early.RootElement.GetProperty("state").GetString());
+            Assert.Equal(0, early.RootElement.GetProperty("sequence").GetInt32());
+            Assert.Equal(3, early.RootElement.EnumerateObject().Count());
+        }
         AssertTypedDaemonRefusal(await earlyError, stage: "participating-body-or-finalization", sequence: 0);
 
         Assert.Equal(PriorBrowserDaemonStatus, await File.ReadAllBytesAsync(canonical, token));
