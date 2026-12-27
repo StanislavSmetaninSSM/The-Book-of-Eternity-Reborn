@@ -74,6 +74,10 @@ public sealed partial class GameEngineTurnLifecycleTests
     public Task BrowserOriginalAdmission_CurrentValidationRepairWaitAdmitsExactDaemonObservation() =>
         CheckBrowserStatusPhaseAsync(mode: 4);
 
+    [Fact]
+    public Task BrowserOriginalAdmission_CurrentValidationRepairWaitSurvivesOccupiedRepairSource() =>
+        CheckBrowserStatusPhaseAsync(mode: 5);
+
     private async Task CheckBrowserStatusPhaseAsync(int mode)
     {
         var own = Path.Combine("/tmp", "gc-" + Guid.NewGuid().ToString("N")[..12]);
@@ -85,10 +89,10 @@ public sealed partial class GameEngineTurnLifecycleTests
             "-IncludeHostGuardian", "-IncludeTerminalFixture", "-TerminalFixtureLifetimeSeconds", "30"],
             Path.Combine(own, "native.log"), 25);
         var support = Path.Combine(Path.GetDirectoryName(typeof(GameEngineTurnLifecycleTests).Assembly.Location)!, "BookOfEternityClient.TestSupport.dll");
-        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode != 0 ? "50000" : "25000",
+        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode == 5 ? "85000" : mode != 0 ? "50000" : "25000",
             Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!, "dotnet"), support, "engine-browser-status-phase",
             typeof(GameEngineTurnLifecycleTests).Assembly.Location, package, Path.Combine(own, "result.json"), mode.ToString(System.Globalization.CultureInfo.InvariantCulture), own],
-            Path.Combine(own, "probe.log"), mode != 0 ? 55 : 30);
+            Path.Combine(own, "probe.log"), mode == 5 ? 90 : mode != 0 ? 55 : 30);
         var guardian = JsonNode.Parse(File.ReadAllText(Path.Combine(own, "guardian.json")))!;
         Assert.True(guardian["echild"]!.GetValue<bool>());
         Assert.Equal(0, guardian["driverExitCode"]!.GetValue<int>());
@@ -98,7 +102,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         var result = JsonNode.Parse(File.ReadAllText(Path.Combine(own, "result.json")))!;
         if (mode == 1) Assert.True(result["DaemonBothCuts"]!.GetValue<bool>(), result.ToJsonString());
         if (mode == 3) Assert.True(result["TerminalHandoffCharacterized"]!.GetValue<bool>(), result.ToJsonString());
-        if (mode == 4) Assert.True(result["RepairWaitAdmitted"]!.GetValue<bool>(), result.ToJsonString());
+        if (mode is 4 or 5) Assert.True(result["RepairWaitAdmitted"]!.GetValue<bool>(), result.ToJsonString());
         if (mode == 2)
         {
             Assert.True(result["OptionalDaemonDeferred"]!.GetValue<bool>(), result.ToJsonString());
@@ -274,9 +278,9 @@ public sealed partial class GameEngineTurnLifecycleTests
                     await CheckDaemonTerminalHandoffAsync(root, configuration, files, engine, request, staged, helperBudget.Token);
                     terminalHandoffCharacterized = true;
                 }
-                if (mode == 4)
+                if (mode is 4 or 5)
                 {
-                    await CheckBrowserRepairWaitAsync(root, configuration, files, engine, engineInput, request, staged);
+                    await CheckBrowserRepairWaitAsync(root, configuration, files, engine, engineInput, request, staged, occupyRepairSource: mode == 5);
                     repairWaitAdmitted = true;
                 }
                 return true;
@@ -648,7 +652,8 @@ public sealed partial class GameEngineTurnLifecycleTests
     }
 
     private static async Task CheckBrowserRepairWaitAsync(string root, string configuration, FileSystemManager files,
-        GameEngine engine, QueuedConsoleInputSource input, TurnRequest request, PendingPlayerActionService.Staged staged)
+        GameEngine engine, QueuedConsoleInputSource input, TurnRequest request, PendingPlayerActionService.Staged staged,
+        bool occupyRepairSource)
     {
         const string repairPath = "game_state/control/validation_repair_request.json";
         const string readyPath = "ready/turn_complete.json";
@@ -663,7 +668,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             "Controlled ordinary validation repair request.", code: "validation_error") };
         var wait = InvokePrivateAsync<bool>(engine, "WaitForContractRepairAsync", "browser original repair wait probe",
             issues, 1, null, staged.Binding.Generation);
-        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(occupyRepairSource ? 58 : 12));
         try
         {
             var repairAbsolute = files.ResolvePath(repairPath);
@@ -688,9 +693,40 @@ public sealed partial class GameEngineTurnLifecycleTests
                 ordinary.StandardInput.Close();
                 await ordinary.WaitForExitAsync(budget.Token);
             }
+            using var held = occupyRepairSource
+                ? new FileStream(repairAbsolute, FileMode.Open, FileAccess.Read, FileShare.None) : null;
             using var daemon = StartBrowserHeartbeatHelper(root, configuration, repairWait: true);
             var errors = daemon.StandardError.ReadToEndAsync(budget.Token);
-            var ready = await ReadHeartbeatReplyAsync(daemon, budget.Token);
+            var pulses = new System.Collections.Concurrent.ConcurrentQueue<long>();
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            async Task<JsonNode> ReadOriginalReady()
+            {
+                while (true)
+                {
+                    var frame = await ReadHeartbeatReplyAsync(daemon, budget.Token);
+                    if (frame["state"]?.GetValue<string>() is not ("pre-admission-wait" or "current-generation-wait"))
+                        return frame;
+                    Assert.Equal(0L, frame["sequence"]!.GetValue<long>());
+                    pulses.Enqueue(System.Diagnostics.Stopwatch.GetTimestamp());
+                }
+            }
+            var originalReady = ReadOriginalReady();
+            if (held != null)
+            {
+                // More than two actual daemon read deadlines, not a short poll.
+                // One original helper must stay alive and report wait progress.
+                await Task.Delay(TimeSpan.FromSeconds(26), budget.Token);
+                Assert.False(daemon.HasExited, "Repair helper exited while its original source was occupied.");
+                Assert.False(originalReady.IsCompleted, "No admission/changing original while the source is held.");
+                var observed = pulses.ToArray();
+                Assert.True(observed.Length >= 3, "The negotiated readiness channel starved during contention.");
+                var cuts = new[] { start }.Concat(observed).Append(System.Diagnostics.Stopwatch.GetTimestamp()).ToArray();
+                for (var i = 1; i < cuts.Length; i++)
+                    Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(cuts[i - 1], cuts[i]) <
+                        TimeSpan.FromSeconds(10), "Actual daemon readiness deadline would expire.");
+                held.Dispose();
+            }
+            var ready = await originalReady;
             if (ready["ok"]!.GetValue<bool>() == false)
             {
                 daemon.StandardInput.Close();
@@ -748,6 +784,10 @@ public sealed partial class GameEngineTurnLifecycleTests
             // synthetic Ready. Let the actual original client settle its wait.
             input.Enqueue(Key(ConsoleKey.Escape));
             Assert.False(await wait.WaitAsync(TimeSpan.FromSeconds(8)));
+            var final = PendingPlayerActionService.Parse(await File.ReadAllTextAsync(
+                files.ResolvePath(PendingPlayerActionService.PendingPath)), staged.Binding.Generation);
+            Assert.Equal("terminalProcessing", final.Phase);
+            Assert.Null(PendingPlayerActionService.ReadRepairWait(final));
         }
     }
 

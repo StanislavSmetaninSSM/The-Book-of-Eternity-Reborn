@@ -6827,6 +6827,17 @@ public partial class FileSystemManager
         var originalMain = writeLease.MainAdmission;
         var originalPulse = writeLease.OriginalCommandSharingWait;
         var originalValidate = writeLease.ValidateOriginalCommandWait;
+        // Physical bootstrap can encounter a held protected source before
+        // the first command. Reuse its existing retained readiness observer
+        // when there is no command-specific pulse (never invent a second
+        // reader or leave the negotiated peer silent during long backoff).
+        var recordScope = originalPulse == null ? OriginalParticipatingRecordWaitScope : null;
+        var recordWait = recordScope?.Current;
+        Func<Task>? pulse = originalPulse ?? (recordWait == null ? null : () =>
+        {
+            recordWait.ObserveSharing();
+            return Task.CompletedTask;
+        });
         void ValidateOriginal()
         {
             EnsurePhysicalCanonicalWriteLease(writeLease);
@@ -6838,8 +6849,14 @@ public partial class FileSystemManager
             // physical generation through the full lease fence here.
             originalMain?.Validate(null);
             originalValidate?.Invoke();
+            if (recordWait != null)
+            {
+                if (recordScope is not { Active: true } || !ReferenceEquals(recordScope.Current, recordWait))
+                    throw new InvalidDataException("Original protected reader lost its readiness observer.");
+                recordWait.ValidateAfterSharing();
+            }
         }
-        return (ValidateOriginal, originalPulse);
+        return (ValidateOriginal, pulse);
     }
 
     private string? TryReadRuntimeText(string path, bool waitForSharing, out bool busy,

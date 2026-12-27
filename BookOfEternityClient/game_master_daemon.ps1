@@ -3682,7 +3682,7 @@ function Test-GmValidationRepairArtifactWritingStall {
 
 function Watch-ActiveValidationRepairProgress {
     if ($null -eq $script:ActiveValidationRepairWatch) { return }
-    Invoke-GmParticipatingConsumer $GameSessionPath { Watch-ActiveValidationRepairProgressCore }
+    Invoke-GmParticipatingConsumer $GameSessionPath { Watch-ActiveValidationRepairProgressCore } -RepairWait
 }
 
 function Watch-ActiveValidationRepairProgressCore {
@@ -7390,6 +7390,7 @@ Write-Log "Watching: $InputDir" -Color DarkGray
             [void]$daemonWorkSignal.WaitOne(0)
             if (Test-Path $RepairRequestFile) {
                 Process-RepairRequest -RepairPath $RepairRequestFile
+                Watch-ActiveValidationRepairProgress
             }
             $idleObservation = $null
             if ($script:LinuxDaemonGuard) { $idleObservation = Read-GmIdleObservation -SessionPath $GameSessionPath }
@@ -7404,7 +7405,7 @@ Write-Log "Watching: $InputDir" -Color DarkGray
             if (Test-Path $TerminalProtocolFailureRequestFile) {
                 Process-TerminalProtocolFailureRequest -FailurePath $TerminalProtocolFailureRequestFile
             }
-            Watch-ActiveValidationRepairProgress
+            if (!(Test-Path $RepairRequestFile)) { Watch-ActiveValidationRepairProgress }
 
             # Status every 5 minutes
             $statusTimer += $PollingInterval

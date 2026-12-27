@@ -397,9 +397,25 @@ public partial class FileSystemManager
 
     // Dedicated GM executables only. An ordinary web or daemon participation
     // never uses this route, and a selected original cannot be replaced.
-    private bool _browserRepairParticipant;
-    private string? _browserRepairParticipantPending;
-    internal void EnableBrowserRepairParticipation() => _browserRepairParticipant = true;
+    private readonly AsyncLocal<BrowserRepairParticipation?> _browserRepairParticipation = new();
+    private sealed class BrowserRepairParticipation(FileSystemManager files) : IDisposable
+    {
+        internal string? PendingJson;
+        internal bool PhysicalProof;
+        public void Dispose()
+        {
+            if (ReferenceEquals(files._browserRepairParticipation.Value, this))
+                files._browserRepairParticipation.Value = null;
+        }
+    }
+    internal IDisposable BeginBrowserRepairParticipation()
+    {
+        if (_browserRepairParticipation.Value != null)
+            throw BrowserOriginalMainCondition.Invalid();
+        var role = new BrowserRepairParticipation(this);
+        _browserRepairParticipation.Value = role;
+        return role;
+    }
 
     internal void AllowBrowserOriginalCleanup() => CurrentBrowserOriginalScope()?.BeginCleanup();
     internal void ObserveBrowserOriginalPhasePublication(string previous,string? next) =>
@@ -636,6 +652,9 @@ public partial class FileSystemManager
         var marked=raw!=null && (raw.ContainsKey("browserActionId") || raw.ContainsKey("browserSessionGeneration") ||
             raw.ContainsKey("browserOriginalMainCondition"));
         if(scope!=null && pendingJson!=scope.ExpectedPendingJson)throw BrowserOriginalMainCondition.Invalid();
+        var repairRole = _browserRepairParticipation.Value;
+        if (repairRole?.PendingJson != null && pendingJson != repairRole.PendingJson)
+            throw BrowserOriginalMainCondition.Invalid();
         if(pendingJson==null)
         {
             if(marked || scope!=null && !scope.Cleanup)throw BrowserOriginalMainCondition.Invalid();
@@ -665,27 +684,32 @@ public partial class FileSystemManager
             else scope.ValidateCleanupInventory();
             return scope.Condition;
         }
-        if (_browserRepairParticipantPending != null && pendingJson != _browserRepairParticipantPending)
-            throw BrowserOriginalMainCondition.Invalid();
         if(state.Phase=="queued")
         {
             if(marked)throw BrowserOriginalMainCondition.Invalid();
             return null;
         }
-        var repairWait = _browserRepairParticipant && state.Phase == "terminalProcessing"
+        var repairWait = repairRole != null && state.Phase == "terminalProcessing"
             ? PendingPlayerActionService.ReadRepairWait(state) : null;
         if (state.Phase == "preparing" || state.Phase == "terminalProcessing" && repairWait == null)
             throw new BrowserOriginalPhaseRefusal(this, cut, state.Binding.Generation, state.Phase, state.Binding.ActionId);
         if (repairWait != null)
         {
-            // Initial unheld selection is not permission to execute commands.
-            // The same pinned request is checked again in physical preflight.
-            var repair = physicalLease == null
-                ? ReadOriginalBrowserBytes(PendingPlayerActionService.RepairRequestPath)
-                : ReadExactBytesFromStablePath(ResolvePath(PendingPlayerActionService.RepairRequestPath), physicalLease);
-            if (repair == null || !JsonNode.DeepEquals(repairWait, PendingPlayerActionService.BindRepairWait(state, repair)))
-                throw BrowserOriginalMainCondition.Invalid();
-            _browserRepairParticipantPending = pendingJson;
+            // Initial selection binds the exact client phase only. No raw
+            // unheld read of the repair file: the held generation/bootstrap
+            // preflight authenticates its bytes before the first command or
+            // Ready. The common exact reader waits on constructor contention.
+            repairRole!.PendingJson = pendingJson;
+            if (physicalLease != null)
+            {
+                if (!repairRole.PhysicalProof && OriginalBrowserFileExists(PendingPlayerActionService.RepairReadyPath))
+                    throw new BrowserOriginalPhaseRefusal(this, cut, state.Binding.Generation,
+                        state.Phase, state.Binding.ActionId);
+                var repair = ReadExactBytesFromStablePath(ResolvePath(PendingPlayerActionService.RepairRequestPath), physicalLease);
+                if (!JsonNode.DeepEquals(repairWait, PendingPlayerActionService.BindRepairWait(state, repair)))
+                    throw BrowserOriginalMainCondition.Invalid();
+                repairRole.PhysicalProof = true;
+            }
         }
         var staged=PendingPlayerActionService.ReadStaged(state);
         var original=ValidateOriginalBrowserAdmission(staged,verifyPhysical:state.Phase=="staged" || repairWait != null,physicalLease);

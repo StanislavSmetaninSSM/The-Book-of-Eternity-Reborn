@@ -70,7 +70,7 @@ internal static class PendingPlayerActionService
                     throw new InvalidDataException("Original wound bytes are not canonical base64.");
             }
         }
-        if (proofJson is not null && JsonNode.Parse(proofJson)!["repairWait"] is { } repairWait)
+        if (proofJson is not null && JsonNode.Parse(proofJson)!.AsObject().TryGetPropertyValue("repairWait", out var repairWait))
         {
             if (phase != "terminalProcessing" || repairWait is not JsonObject repair ||
                 repair.Count != 2 || repair["attempt"]?.GetValue<int>() is not > 0 ||

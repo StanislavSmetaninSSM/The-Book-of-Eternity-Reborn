@@ -1576,7 +1576,8 @@
         {
           "project": "integration",
           "tests": [
-            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_CurrentValidationRepairWaitAdmitsExactDaemonObservation"
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_CurrentValidationRepairWaitAdmitsExactDaemonObservation",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_CurrentValidationRepairWaitSurvivesOccupiedRepairSource"
           ]
         }
       ]

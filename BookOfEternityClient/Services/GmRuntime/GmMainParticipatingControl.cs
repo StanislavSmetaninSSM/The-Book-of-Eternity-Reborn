@@ -61,7 +61,7 @@ internal static partial class GmMainParticipatingControl
                 return 0;
             }
             var files = new FileSystemManager(args[2], NullLogger<FileSystemManager>.Instance);
-            if (repairWait) files.EnableBrowserRepairParticipation();
+            using var repairParticipation = repairWait ? files.BeginBrowserRepairParticipation() : null;
             if (idleObserve)
                 return await RunIdleObservationAsync(files, output, publishPreSendWait,earlyCancellation.Token);
             Func<Task>? generationWait=idleHeartbeat?null:readyWait

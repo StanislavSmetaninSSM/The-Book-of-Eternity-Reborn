@@ -101,3 +101,20 @@ The candidate requires focused regression execution, then an actual live
 repair exchange, separate reviewer and ordinary-turn regression. No claim of
 whole issue acceptance or cross-platform qualification. Raw outputs remain
 local; hosted CI is not dispatched.
+
+### Scoped helper and contention qualification (ongoing)
+
+At checkpoint 115a7893 the native exact repair fixture passed 1/1, and the
+existing ordinary daemon/browser refusal controls passed 11/11. A separate
+real contention counterexample then held the current repair-request file with
+an exclusive OS handle: the initial helper failed before Ready (1/2, original
+cleanup confirmed). Removed the newly introduced unheld read; the selected
+phase is checked under the genuine canonical generation bootstrap by the
+existing exact physical reader and general progressive sharing wait. The GM
+role is flow-scoped and its exact selected action cannot change. The rerun
+passed 13/13 (including the 3.2-second physical hold), complete runner-owned
+cleanup, runner 70.096s. Source review also showed that a long protected read
+during readiness needed the existing negotiated readiness observer, not a new
+transport or short timeout. The next test retains the exact source for 26
+seconds and verifies progress against the same ten-second daemon deadline.
+This longer test and the genuine game/reviewer exchange remain pending.

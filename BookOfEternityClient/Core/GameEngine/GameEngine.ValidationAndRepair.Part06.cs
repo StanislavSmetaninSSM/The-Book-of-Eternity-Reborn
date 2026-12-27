@@ -222,8 +222,6 @@ public partial class GameEngine
 
             var browserRepairWait = await BeginBrowserRepairWaitAsync(repairSessionGeneration);
             bool result;
-            try
-            {
             var waitTask = Task.Run(async () =>
             {
                 while (!cts.Token.IsCancellationRequested)
@@ -249,36 +247,44 @@ public partial class GameEngine
                 return false;
             }, cts.Token);
 
-            result = await AnsiConsole.Status()
-                .Spinner(Spinner.Known.Dots12)
-                .SpinnerStyle(Style.Parse("yellow"))
-                .StartAsync(rollbackAvailable
-                    ? "[yellow]⏳ Мир ещё не готов продолжить ход... (Escape = вернуться к состоянию до хода)[/]"
-                    : "[yellow]⏳ Мир ещё не готов продолжить ход... (Escape = прекратить ожидание)[/]", async ctx =>
-                {
-                    while (!waitTask.IsCompleted && !cts.IsCancellationRequested)
+            try
+            {
+                result = await AnsiConsole.Status()
+                    .Spinner(Spinner.Known.Dots12)
+                    .SpinnerStyle(Style.Parse("yellow"))
+                    .StartAsync(rollbackAvailable
+                        ? "[yellow]⏳ Мир ещё не готов продолжить ход... (Escape = вернуться к состоянию до хода)[/]"
+                        : "[yellow]⏳ Мир ещё не готов продолжить ход... (Escape = прекратить ожидание)[/]", async ctx =>
                     {
-                        var elapsed = (int)(DateTime.UtcNow - startTime).TotalSeconds;
-                        ctx.Status(rollbackAvailable
-                            ? $"[yellow]⏳ Мир ещё не готов продолжить ход... ({elapsed}с) (Escape = вернуться)[/]"
-                            : $"[yellow]⏳ Мир ещё не готов продолжить ход... ({elapsed}с) (Escape = выйти)[/]");
-
-                        if (_inputSource.KeyAvailable)
+                        while (!waitTask.IsCompleted && !cts.IsCancellationRequested)
                         {
-                            var key = _inputSource.ReadKey(intercept: true);
-                            if (key.Key == ConsoleKey.Escape)
+                            var elapsed = (int)(DateTime.UtcNow - startTime).TotalSeconds;
+                            ctx.Status(rollbackAvailable
+                                ? $"[yellow]⏳ Мир ещё не готов продолжить ход... ({elapsed}с) (Escape = вернуться)[/]"
+                                : $"[yellow]⏳ Мир ещё не готов продолжить ход... ({elapsed}с) (Escape = выйти)[/]");
+
+                            if (_inputSource.KeyAvailable)
                             {
-                                if (_mortalJointRepairCheckpoint is not null) _mortalJointRepairTerminalReason = "cancelled";
-                                cts.Cancel();
+                                var key = _inputSource.ReadKey(intercept: true);
+                                if (key.Key == ConsoleKey.Escape)
+                                {
+                                    if (_mortalJointRepairCheckpoint is not null) _mortalJointRepairTerminalReason = "cancelled";
+                                    cts.Cancel();
+                                }
                             }
+
+                            await Task.Delay(1000);
                         }
 
-                        await Task.Delay(1000);
-                    }
-
-                    try { return await waitTask; }
-                    catch (OperationCanceledException) { return false; }
-                });
+                        try { return await waitTask; }
+                        catch (OperationCanceledException) { return false; }
+                    });
+            }
+            catch
+            {
+                cts.Cancel();
+                try { await waitTask; } catch (OperationCanceledException) { }
+                throw;
             }
             finally
             {
