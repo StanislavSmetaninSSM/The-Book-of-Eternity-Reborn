@@ -885,3 +885,34 @@ cleanup, phase publication, construction/seal, physical read and worker
 paths) retains previous sequence, regardless of Cleanup flag.
 No changed game contracts or cache. Fresh exact tests and final
 postcandidate live run pending.
+
+Final bounded read-only consolidation 8d9931a4: independent re-review
+confirms both eligibility fixes; no further blocking source finding.
+Integration130.15 s/168 warnings, unit34.32 s/45 warnings, zero errors.
+Official 11 descriptors/36 cases all PASS, runner116.608 s; all cases
+executed, no skips/duplicates/timeouts, complete owned cleanup.
+Run 20261227-151311-092-154-f61e14cae25c4400942d4d1b77a6c608-categories.
+All seven actual direct+generation+World overlap controls passed,
+including exact original World entry and subsequent physical read/end/
+close. Fresh borrow, causal crossrefs/meta, mutable readset drift, failure
+close, freshness, mutation fallback, original owner and bound/unbound
+direct categories passed. Narrow read-only same-manager explicit
+opt-in only; default cleanup/physical/worker remains unchanged.
+Earlier 12/12 ordinary before-image/prepared backup and 97/97 related
+controls at 51ed71ac remain valid for unchanged backup/policy source;
+the latest read-only eligibility selection requalifies the affected
+browser/direct routes, not whole branch. Native Windows runtime unrun.
+
+Next final native five-turn stress from this exact production source,
+maintained generator/guardian and relay (no provider/API). Independent
+Main75 s, canonical40 s, paired canonical75/Main55 and journal75 holds,
+one current GM-authored answer per original, exact accepted story,
+journal/save, restored input, one retained original shutdown, clean
+descendant/stream/terminal closure. Author actual replies only after
+reading each current request. Cold Load independently checked if any
+new issue. Do not claim live PASS until final native proof. Local
+Firefox standard distribution and BiDi local smoke exit0; older
+verified frontend archive matches only unchanged #1596 frontend tree,
+not #1516 feature frontend. Keep raw diagnostics out of Git and do not
+dispatch hosted CI. Separate #1516 real browser reviewer/live-world
+qualification remains after this infrastructure work.
