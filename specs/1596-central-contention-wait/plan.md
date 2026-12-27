@@ -492,3 +492,15 @@ retaining real physical source checks and actual child/once assertions.
 These are local transport tests, not gameplay or Windows evidence. Next
 fresh official selections transport, reusable worker, production bridge and
 actual repair controls; independent review pending.
+
+Official relay candidate GREEN at `0168f8a0`: fresh unit build275.95 s,
+89 warnings/0 errors. PlanOnly 4 descriptors/45 exact cases22.586 s.
+Official four-category run **45/45 PASS**, zero skip/duplicates/timeout,
+complete owned-tree cleanup, 271.731 s, run
+`20261227-133157-183-423-1a573a66f0bf445187046b2152da9cc7-categories`:
+3 real repair, 20 reusable worker contracts, 3 relocated production Bridge
+neutral consumers and 19 transport/driver checks (including seven new actual
+held-source tests). No external provider or native Windows test. Previous
+single-write/real five-turn evidence is explicitly on pre-candidate source;
+a real consumer rerun and independent review remain needed. No raw evidence
+committed; no new cache or performance-speedup claim.
