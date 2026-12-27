@@ -363,6 +363,7 @@ public partial class FileSystemManager
 
         internal bool Acquired=>_access!=null && !_closed;
         internal bool SharesAccess(MainAdmission other)=>_access!=null && ReferenceEquals(_access,other._access);
+        internal bool IsIssuedBy(FileSystemManager manager)=>ReferenceEquals(_files,manager);
         /// <summary>
         /// Tests whether this exact ordinary entry can start a selected DATA read lifetime.
         /// The caller retains the root worker-context gate; this predicate grants no access.

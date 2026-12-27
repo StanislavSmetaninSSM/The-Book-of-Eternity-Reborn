@@ -148,13 +148,13 @@ public partial class FileSystemManager
                 Staged=staged;
             }
         }
-        internal void ValidateOwner(MainAdmission? current)
+        internal void ValidateOwner(MainAdmission? current,bool allowIndependentReadWait=false)
         {
             if(_disposed || _owner.Closed || !_owner.Acquired || _owner.MetadataOnly) throw BrowserOriginalMainCondition.Invalid();
             for(var p=current;p!=null;p=p.Parent)
                 if(!p.Closed && p.SharesAccess(_owner))
                 {
-                    if(CanUseIndependentReadOwner(current))
+                    if(allowIndependentReadWait&&CanUseIndependentReadOwner(current))
                         ValidateIndependentReadOwner(current!,Staged!,ExpectedPendingJson);
                     else
                     {
@@ -171,13 +171,16 @@ public partial class FileSystemManager
         // Only an already authenticated processing original with the exact
         // current independent logical frame can wait before source acquisition.
         // World phase entry and direct scalar reads share this same eligibility.
+        internal bool HasIndependentReadIssuer(MainAdmission? current) =>
+            current!=null&&current.IsIssuedBy(_files)&&_owner.IsIssuedBy(_files);
+
         private bool CanUseIndependentReadOwner(MainAdmission? current)
         {
             var live=MainAdmissions.Value;
             while(live is {Closed:true})live=live.Parent;
             return !_disposed&&Processing&&!Cleanup&&Staged!=null&&
                 ReferenceEquals(_files.CurrentBrowserOriginalScope(),this)&&ReferenceEquals(live,current)&&
-                current is {Acquired:true,Closed:false,Closing:false,BoundClosing:false,MetadataOnly:false,PhysicalScope:false}&&
+                HasIndependentReadIssuer(current)&&current is {Acquired:true,Closed:false,Closing:false,BoundClosing:false,MetadataOnly:false,PhysicalScope:false}&&
                 current.RootIdentity==_files.CanonicalRootAuthorityIdentity&&
                 current.ActiveGeneration==Condition.ActiveIdentity?.GenerationId&&
                 _files.CanWaitForIndependentReplacementPhysicalScope(null)&&

@@ -59,7 +59,7 @@ public partial class FileSystemManager
         // The browser branch borrows no new physical/recovery scope.
         var browser=CurrentBrowserOriginalScope();
         var browserIndependent=browser is {Processing:true,Cleanup:false,Staged:not null} &&
-            ReferenceEquals(browser._files,this);
+            ReferenceEquals(browser._files,this)&&browser.HasIndependentReadIssuer(CurrentLiveAdmission());
         if(!CanWaitForIndependentReplacementPhysicalScope(null)||
             (browser!=null&&!browserIndependent)||CanonicalRootAuthorityIdentity.WorkerContext!=null)
             return File.Exists(expectedPath)?File.ReadAllText(expectedPath):null;

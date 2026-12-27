@@ -28,7 +28,7 @@ public partial class FileSystemManager
             owner = owner.Parent;
         // This validates the actual scope owner/access, not just a live ancestor.
         // A truly closed original refuses; it cannot become scalar eligibility.
-        original.ValidateOwner(owner);
+        original.ValidateOwner(owner,allowIndependentReadWait:ReferenceEquals(original._files,this));
         if (owner!.Closing || owner.BoundClosing || owner.MetadataOnly || HasAmbientCanonicalLease()) return null;
         var scope = new WorldValidationReadScope(this, original, owner);
         owner.ReserveWorldRead(scope);
@@ -266,7 +266,7 @@ public partial class FileSystemManager
             // original owner/tuple, never reacquires a closing operation.
             if (!_closed || owner.Closed || owner.Closing || owner.BoundClosing ||
                 !ReferenceEquals(original, files.CurrentBrowserOriginalScope())) throw BrowserOriginalMainCondition.Invalid();
-            original.ValidateOwner(owner);
+            original.ValidateOwner(owner,allowIndependentReadWait:ReferenceEquals(original._files,files));
             if (files.ReadOriginalBrowserText(PendingPlayerActionService.PendingPath) != original.ExpectedPendingJson ||
                 files.ReadOriginalBrowserText("input/turn_request.json") != original.Staged!.RequestJson ||
                 files.ReadOriginalBrowserText(BrowserManifestPath) != original.Staged.ManifestJson ||

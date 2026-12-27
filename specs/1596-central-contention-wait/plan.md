@@ -869,3 +869,19 @@ original frame/read/end/debt/owner-close proof remains unchanged.
 No source data caching or authority caching; eligible owner has only one
 fresh generation/record acquisition per attempt, rather than duplicate
 raw Main. Fresh exact test and related unchanged source controls needed.
+
+Independent review of ca3d33b3 found two eligibility widenings before
+execution: same canonical root is not the same issuing FileSystemManager
+instance, and BeginCleanup calls ValidateOwner before Cleanup becomes
+true (actual after-effect admission). No tests of that broad candidate;
+compiles only (integration130.69 s/168 warnings, unit37.02 s/45
+warnings, zero errors). Narrow shared owner API further: new wait is
+explicit read-only opt-in solely at actual World reservation entry and
+its lease-free after-close proof (same manager) and the common scalar
+direct reader. Require exact issuing manager for current frame AND
+captured original owner; same-root foreign/inherited manager follows
+existing fallback, not new authority. Default ValidateOwner (including
+cleanup, phase publication, construction/seal, physical read and worker
+paths) retains previous sequence, regardless of Cleanup flag.
+No changed game contracts or cache. Fresh exact tests and final
+postcandidate live run pending.
