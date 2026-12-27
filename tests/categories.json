@@ -3,7 +3,7 @@
   "categories": [
     {
       "id": "browser-player-item-bond-contention",
-      "responsibility": "#1596 actual browser original PlayerStateFiles validation retains the same-turn Common item bond rejection while an independently occupied original inventory file is released.",
+      "responsibility": "#1596 actual browser original PlayerStateFiles validation retains the same-turn Common item bond rejection while its inventory file is held; direct original read waits or refuses replaced/missing occupied leaf.",
       "excludes": "No whole-world/browser gameplay qualification, unrelated owner paths, or native Windows execution.",
       "changeHints": [
         "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
@@ -22,7 +22,8 @@
         {
           "project": "integration",
           "tests": [
-            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.PlayerItemBondValidation_WaitsForOriginalSameTurnInventoryRead"
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.PlayerItemBondValidation_WaitsForOriginalSameTurnInventoryRead",
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.BrowserDirectValidationRead_RetainsOccupiedOriginalLeaf"
           ]
         }
       ]

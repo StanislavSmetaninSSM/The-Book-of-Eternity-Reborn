@@ -53,12 +53,18 @@ public partial class FileSystemManager
     internal string? ReadDirectCurrentValidationTextSync(string relativePath)
     {
         var expectedPath=ResolvePath(relativePath);
-        // Never wait under ambiguous inherited physical, browser or worker
-        // authority. A bound independent caller is eligible only with its
-        // already acquired, exact original remote Main and generation.
-        if(!CanWaitForIndependentReplacementPhysicalScope(null)||HasBrowserOriginalOperation||
-            CanonicalRootAuthorityIdentity.WorkerContext!=null)
+        // Never wait under ambiguous inherited physical or worker authority.
+        // A bound independent caller may use only its exact original remote
+        // Main, or its already authenticated, processing browser original.
+        // The browser branch borrows no new physical/recovery scope.
+        var browser=CurrentBrowserOriginalScope();
+        var browserIndependent=browser is {Processing:true,Cleanup:false,Staged:not null} &&
+            ReferenceEquals(browser._files,this);
+        if(!CanWaitForIndependentReplacementPhysicalScope(null)||
+            (browser!=null&&!browserIndependent)||CanonicalRootAuthorityIdentity.WorkerContext!=null)
             return File.Exists(expectedPath)?File.ReadAllText(expectedPath):null;
+        var browserStaged=browser?.Staged;
+        var browserPending=browser?.ExpectedPendingJson;
         MainAdmission? original=null;
         MainAdmission? admittedDirectRead=null;
         // Async disposal of an earlier physical lease can leave its closed
@@ -72,7 +78,19 @@ public partial class FileSystemManager
             return current;
         }
         var bound=SessionOperationContext.TryGetExpectedGeneration(BasePath,out var generation);
-        if(bound)
+        if(browserIndependent)
+        {
+            admittedDirectRead=CurrentLiveAdmission();
+            if(!bound||browser!.Binding.Generation!=generation||admittedDirectRead==null||
+                !admittedDirectRead.Acquired||admittedDirectRead.RootIdentity!=CanonicalRootAuthorityIdentity||
+                admittedDirectRead.ActiveGeneration!=browser.Condition.ActiveIdentity?.GenerationId)
+                throw BrowserOriginalMainCondition.Invalid();
+            // The outer browser operation already authenticated its original
+            // physical frame. Revalidate that exact owner, not an arbitrary
+            // raw file or a newly acquired write/recovery lease.
+            browser.ValidateOwner(admittedDirectRead);
+        }
+        else if(bound)
         {
             admittedDirectRead=CurrentLiveAdmission();
             if(admittedDirectRead==null||!admittedDirectRead.Acquired||
@@ -90,6 +108,22 @@ public partial class FileSystemManager
         }
         void ValidateOriginalAfterSharing()
         {
+            if(browserIndependent)
+            {
+                var browserCurrent=CurrentLiveAdmission();
+                if(!ReferenceEquals(CurrentBrowserOriginalScope(),browser)||
+                    browser is not {Processing:true,Cleanup:false,Staged:not null}||
+                    !ReferenceEquals(browser.Staged,browserStaged)||browser.ExpectedPendingJson!=browserPending||
+                    browserCurrent==null||!ReferenceEquals(browserCurrent,admittedDirectRead)||
+                    !browserCurrent.Acquired||browserCurrent.RootIdentity!=CanonicalRootAuthorityIdentity||
+                    browserCurrent.ActiveGeneration!=browser.Condition.ActiveIdentity?.GenerationId||
+                    !CanWaitForIndependentReplacementPhysicalScope(null)||CanonicalRootAuthorityIdentity.WorkerContext!=null||
+                    !SessionOperationContext.TryGetExpectedGeneration(BasePath,out var browserGeneration)||
+                    browserGeneration!=generation)
+                    throw BrowserOriginalMainCondition.Invalid();
+                browser.ValidateOwner(browserCurrent);
+                return;
+            }
             if(original==null)return;
             var current=CurrentLiveAdmission();
             if(original.Closed||!original.Acquired||!original.OwnsRemote||
@@ -106,10 +140,10 @@ public partial class FileSystemManager
         var scope=new TrustedLocalFileScope([GameSessionPath]);
         var waited=false;
         var contention=new OrdinaryContentionWait();
-        // The independent bound read belongs to an already admitted original
-        // remote Main. Capture its held source through the common physical
-        // witness; unbound current-data observations retain their old route.
-        var originalRead=original==null?null:new OrdinaryContentionWait.OriginalRead();
+        // Independent bound remote/browser reads retain their original
+        // physically occupied leaf through the existing witness; unbound
+        // current-data observations retain their old route.
+        var originalRead=original==null&&!browserIndependent?null:new OrdinaryContentionWait.OriginalRead();
         while(true)
         {
             if(waited)ValidateOriginalAfterSharing();

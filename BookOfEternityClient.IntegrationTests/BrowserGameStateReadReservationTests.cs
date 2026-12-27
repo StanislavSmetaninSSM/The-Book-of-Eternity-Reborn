@@ -632,6 +632,98 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         });
     }
 
+    [Theory]
+    [InlineData("release")]
+    [InlineData("same-bytes")]
+    [InlineData("missing")]
+    public async Task BrowserDirectValidationRead_RetainsOccupiedOriginalLeaf(string mode)
+    {
+        Assert.True(OperatingSystem.IsLinux());
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.WithOriginalAsync(async _ =>
+        {
+            var before = fixture.Tree();
+            var path = fixture.Files.ResolvePath(Fixture.MetaPath);
+            var originalBytes = File.ReadAllBytes(path);
+            var originalText = File.ReadAllText(path);
+            var originalIdentity = TrustedLocalFileScope.ProbeWithIdentity(path).Identity;
+            Assert.NotNull(originalIdentity);
+            var displaced = path + ".occupied-original-test";
+            Assert.False(File.Exists(displaced));
+            var holder = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            Task? release = null;
+            long releaseAt = 0;
+            string? content = null;
+            Exception? failure = null;
+            try
+            {
+                Assert.Equal(originalIdentity, TrustedLocalFileScope.ReadOpenedIdentity(holder.SafeFileHandle));
+                var sharing = Assert.Throws<IOException>(() =>
+                {
+                    using var incompatible = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                });
+                Assert.True(OrdinaryContentionWait.IsSharingFailure(sharing));
+                using (ExecutionContext.SuppressFlow())
+                    release = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            await Task.Delay(TimeSpan.FromSeconds(1.5));
+                            if (mode != "release")
+                            {
+                                File.Move(path, displaced);
+                                if (mode == "same-bytes")
+                                {
+                                    File.WriteAllBytes(path, originalBytes);
+                                    Assert.NotEqual(originalIdentity, TrustedLocalFileScope.ProbeWithIdentity(path).Identity);
+                                }
+                            }
+                            await Task.Delay(TimeSpan.FromSeconds(2));
+                        }
+                        finally
+                        {
+                            holder.Dispose();
+                            Interlocked.Exchange(ref releaseAt, System.Diagnostics.Stopwatch.GetTimestamp());
+                        }
+                    });
+                try { content = fixture.Files.ReadDirectCurrentValidationTextSync(Fixture.MetaPath); }
+                catch (Exception ex) { failure = ex; }
+                var returnedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+                await release;
+                if (mode == "release")
+                {
+                    Assert.Null(failure);
+                    Assert.Equal(originalText, content);
+                    Assert.True(returnedAt >= Volatile.Read(ref releaseAt) && releaseAt != 0);
+                }
+                else
+                {
+                    Assert.IsType<InvalidDataException>(failure);
+                    Assert.Null(content);
+                    Assert.Equal(originalIdentity, TrustedLocalFileScope.ProbeWithIdentity(displaced).Identity);
+                    Assert.Equal(originalBytes, File.ReadAllBytes(displaced));
+                    if (mode == "same-bytes") Assert.Equal(originalBytes, File.ReadAllBytes(path));
+                    else Assert.False(File.Exists(path));
+                }
+            }
+            finally
+            {
+                try { if (release != null) await release; }
+                finally
+                {
+                    holder.Dispose();
+                    if (File.Exists(displaced))
+                    {
+                        if (File.Exists(path)) File.Delete(path);
+                        File.Move(displaced, path);
+                    }
+                }
+            }
+            Assert.Equal(originalIdentity, TrustedLocalFileScope.ProbeWithIdentity(path).Identity);
+            Assert.Equal(before, fixture.Tree());
+        });
+    }
+
     private sealed record Observation(string OrderedIssues, string[] SourceReads, int PhysicalVerifications);
 
     private sealed class Fixture : IAsyncDisposable

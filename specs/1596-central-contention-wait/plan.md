@@ -672,3 +672,49 @@ requires the same rejection, no bytes changed and completion after release.
 Typed scheduling callback disables source cache (does not grant ownership).
 No production browser fix or RED claim until actual test executes. New
 single category is explicit; all old entries retained.
+
+### Confirmed browser direct-read RED and bounded candidate
+
+At eb64eac2, unit build 114.79 s (89 warnings, zero errors), integration
+build 67.38 s (124 warnings, zero errors). Combined PlanOnly 14; actual
+browser leaf ran first and failed before launcher selection: 0/1,
+runner 23.681 s, complete cleanup, run
+20261227-143010-395-155-27a134a24e49431b91ffe1d4f2cf9d5b-categories.
+Baseline exact Common bond issue present; actual independent classified
+sharing from an occupied original after inventory scan, unchanged tree
+and physical identity, then **the exact issue disappeared**. Two
+unrelated existing item-contract issues (persisted existedId and
+accessoryForSlot) remained; this is causal validation-rule loss, not
+proof that the entire malformed fixture or a valid accepted turn passed.
+No more valid pre-seal permanent-ID source is fabricated just to remove
+those issues; direct exact-data controls use the real original scope.
+
+Separate launcher rerun on the unchanged candidate succeeded: 13/13,
+58.568 s runner, all executed, no skip/duplicate/timeout, cleanup complete,
+run 20261227-143119-253-7-4989bf6a633e42a38843eae905b1e3a3-categories.
+Actual console 3 original ClosedObserved pins, daemon five initial + four
+dispatch, all 12 retained distinct Completed/ClosedObserved. Genuine
+QTE absent status running, zero error/turn, no diagnostic debt; scoped
+retired, guardian ECHILD/no emergency/failure/deadline. Console 1.688 s,
+daemon 9.106 s, prior 37.812 s fixture measured different scope/work;
+do not claim game speedup. Independent review accepted wiring and test
+causality source; native Windows remains unrun.
+
+The new production candidate changes only common direct validation
+source admission, not item-specific code: a processing, non-cleanup,
+already authenticated original browser scope with exact manager,
+participating Main/generation, original stage/pending witness, and no
+ambient physical/worker scope may use the existing ordinary constructor
+and OriginalRead identity/backoff. Revalidate existing browser owner
+before access and across actual sharing; quiescent owner permits null
+ActiveGeneration only under the exact original condition. Never acquire
+a new write/recovery lease or infer authority from raw file contents.
+Keep remote direct and unbound semantics, do not remove ambiguous
+inherited-lock refusal/fallback through an unproven retry. Only the
+exact FileStream constructor sharing admits a wait, no read-body or
+command replay. New actual browser-direct cases retain released original
+bytes or reject same-byte replacement/missing under held original.
+Negative tests intentionally alter only their disposable owned fixture
+and restore original name/identity. No extra source cache; original
+owner/stage and inode are fresh fences, not cached authority. New
+candidate not built or run yet.
