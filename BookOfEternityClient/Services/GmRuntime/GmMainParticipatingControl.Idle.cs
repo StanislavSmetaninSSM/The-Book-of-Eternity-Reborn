@@ -131,10 +131,17 @@ internal static partial class GmMainParticipatingControl
             {
                 if (entry.Name.Equals("sessionId", StringComparison.OrdinalIgnoreCase))
                 {
+                    // A new session begins with a GUID, but GameLoop also
+                    // restores exact saved session identities as strings. The
+                    // advisory delimiter key must preserve those identities
+                    // rather than forcing a valid restored turn into the
+                    // unkeyed observer route. This is not admission authority.
                     if (!entry.NameEquals("sessionId") || sessionId != null ||
-                        entry.Value.ValueKind != JsonValueKind.String ||
-                        !Guid.TryParse(entry.Value.GetString(), out _)) return null;
-                    sessionId = entry.Value.GetString();
+                        entry.Value.ValueKind != JsonValueKind.String) return null;
+                    var value = entry.Value.GetString();
+                    if (string.IsNullOrWhiteSpace(value) || value != value.Trim() ||
+                        value.Contains('|') || value.Any(char.IsControl)) return null;
+                    sessionId = value;
                 }
                 else if (entry.Name.Equals("requestId", StringComparison.OrdinalIgnoreCase))
                 {

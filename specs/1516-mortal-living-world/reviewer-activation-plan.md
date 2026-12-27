@@ -1641,3 +1641,37 @@ retained PowerShell serializer wire and no shutdown on unknown
 consumer return. No production exception suppression or new signal
 mechanism. A fresh live phase must still prove strict complete
 settlement through this now-default route.
+
+On d636e46d a fresh cooperative browser phase accepted repaired turn42
+with all nine effects, independent 22/22 documents, typed receipt and
+real clean daemon/bridge/client/guardian lifecycle, Errors 0. Elapsed
+448.157 seconds, one actual action, original and repair executions exit
+0. Default cooperative route proved actual signal/settlement and one
+original Main shutdown. The next actual turn43 in the same save
+accepted a no-change assessment (one appended receipt, exact prior
+receipt and objects retained, time 1926→1931), independent 23/23
+documents, browser normal close. A new issue was exposed before
+the final independent verdict: an unkeyed optional idle observation
+attempted a redundant pre-effect read while the client owned
+terminalProcessing. Exact failed remote close (Outcome 1, no
+unknown effect); main-loop ErrorCount 1. Strict probe refused full
+settlement and original Main shutdown (0 attempts), driver 1,
+guardian no emergency/deadline; 529.564 seconds. No clean
+continuation token; do not hide the failure or replay.
+
+Root cause: the fixed idle projection required GUID sessionId even
+though GameLoop restores exact string identities, including the live
+seeded session. As a result the valid current request was treated as
+an unkeyed optional hint rather than the already-known exact turn.
+The actual fixed observer regression reproduced the literal restored
+session as null (RED 17 PASS/1 FAIL, 25.873 seconds). Correct the
+advisory key only: preserve exact nonempty session string with no
+edge whitespace, key delimiter or control; retain strict request GUID,
+positive turn, duplicate/case-alias refusal. No ownership, admission,
+acceptance or replay protection changes. Existing keyed owner deferral
+and post-terminal suppression remain authoritative. Test also covers
+Cyrillic identity and ambiguous/invalid delimiter controls.
+GREEN official four focused categories 35/35, no skip/duplicate/
+timeout, complete cleanup, 70.497 seconds. Unit build 120.13 seconds,
+99 warnings/0 errors. The real new same-save two-turn gate remains
+to repeat on this source; production cursor still open.

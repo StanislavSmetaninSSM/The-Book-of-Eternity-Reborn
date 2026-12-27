@@ -138,6 +138,26 @@ public sealed class GmDaemonTerminalProgressTests
             var nonCanonical = (await ObserveAsync()).GetProperty("observation");
             Assert.True(nonCanonical.GetProperty("hasPending").GetBoolean());
             Assert.Equal(JsonValueKind.Null, nonCanonical.GetProperty("turnKey").ValueKind);
+
+            // GameLoop can retain a legitimate non-GUID session identifier
+            // (including a loaded game). The observed key must remain exact
+            // across this real fixed observer, not fall into the unkeyed route.
+            foreach (var restoredSession in new[] { "seeded_live_mortal_99c1d267814e4e22bbaf9a3b9a439268", "История_Олдервуда" })
+            {
+                await File.WriteAllTextAsync(request, JsonSerializer.Serialize(new
+                    { sessionId = restoredSession, requestId = id, turnNumber = 43 }));
+                var restored = (await ObserveAsync()).GetProperty("observation");
+                Assert.True(restored.GetProperty("hasPending").GetBoolean());
+                Assert.Equal($"{restoredSession}|{id}|43", restored.GetProperty("turnKey").GetString());
+            }
+            foreach (var ambiguousSession in new[] { "", " leading", "trailing ", "bad|id", "bad\nkey", "bad\u0000key" })
+            {
+                await File.WriteAllTextAsync(request, JsonSerializer.Serialize(new
+                    { sessionId = ambiguousSession, requestId = id, turnNumber = 43 }));
+                var ambiguous = (await ObserveAsync()).GetProperty("observation");
+                Assert.True(ambiguous.GetProperty("hasPending").GetBoolean());
+                Assert.Equal(JsonValueKind.Null, ambiguous.GetProperty("turnKey").ValueKind);
+            }
         }
         finally { root.Delete(recursive: true); }
     }
