@@ -916,3 +916,29 @@ verified frontend archive matches only unchanged #1596 frontend tree,
 not #1516 feature frontend. Keep raw diagnostics out of Git and do not
 dispatch hosted CI. Separate #1516 real browser reviewer/live-world
 qualification remains after this infrastructure work.
+
+### Final fresh native live stress started (WIP)
+
+Actual clean GitHub recovery of 3fa13964
+(tree 9a755dc73e280198d83e013e0486a5ed2f920317), production source
+identical to accepted 8d9931a4. Fresh Release client and bridge runtime
+client DLL both cc7d7a64821b544c7827c57e54de8a9d3996e1ca42b34a4b1ad758136ed60f07,
+481 runtime + eight maintained relay pins, exact manifest
+b883d329145200bd706ad7fe921769fecd8924e6471d439661fd7e1ae3a2ea3c.
+Independent fixture guardian/maintained driver built; actual ordinary
+fresh game with configured local FIFO relay, no external model API.
+First original session 57f9b27f-f430-42f3-a51e-e2c2f1a32102,
+request 8c595ce6f48341708c3a6274d242a83e accepted once at full driver
+197.091 s; story/journal1/autosave and return to player prompt joined.
+GM's first answer triggered two genuine authoring errors (first-person
+memory and strategy benefit/risk formatting). One same-request repair
+changed only current journal summary and debug strategies; original GM
+and repair consumer both executed once, exit0/I-O drained. Narrative
+unchanged; no additional gameplay action or mechanical effect; this is
+not a first-pass-authoring claim, nor evidence of sharing failure.
+Story SHA311db5706455f57e4cedf081de95f61b199eebd0fc6a3693fde0c0b5de114214,
+journal1939aaee1dc08329aef252be309cf1f321710f73046574b592270f8e8ce1c6d0,
+autosave76f07a5bfdd5dba61eddacead3feefdd9d97c781df97e093b6576d42aa362ce1.
+Second original action next: independent Main record holder exact inode
+and bytes observed, duration75 s planned, outcome and turns2–5/normal
+shutdown not yet qualified. Do not replay a submitted action.
