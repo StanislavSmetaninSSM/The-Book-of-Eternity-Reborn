@@ -340,3 +340,20 @@ Main and canonical holders 55.000690/75.000256 s released unchanged, then
 separate actual journal holder verified occupied at 17:48:41.936300 UTC.
 The one current response was published at 17:48:42.934681 and child start
 17:48:42.989450. No fourth receipt or acceptance yet; do not replay.
+
+Fourth actual original turn now fully accepted. Journal holder result
+17:49:57.024649 UTC; 75.022524 s, same inode/bytes. Joined execution0
+receipt 17:51:11.617779: 148.628329 s from child start, 74.593130 s
+from holder result. Helper close 17:48:46.093225, sequence52 dedicated
+sharing progress first17:48:49.626580/last17:50:52.666951 (91 frames,
+123.040371 s). Preflight close17:50:53.128626, 56.103977 s post-release;
+six writer closes17:50:56.304921–17:51:06.688701; final witness at
+17:51:08.116698; terminal helper close17:51:11.509351 and execution
+receipt 0.108428 s later. These are observed original scope close/receipt
+boundaries, not independently measured child exit or output EOF.
+This heavy live case matches the 123 s accumulated wait plus measured
+18.489 s from preflight close to receipt; old 187.005 s post-release
+interval was not reproduced, and its original raw trace was lost.
+The actual client joined one original answer, story4/journal4/autosave4,
+input qualified; driver elapsed1070.602 s. Fifth dispatched next, not yet
+accepted; shutdown and cold Load not yet qualified.
