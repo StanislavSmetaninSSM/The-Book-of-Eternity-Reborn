@@ -152,21 +152,51 @@ public partial class FileSystemManager
         {
             if(_disposed || _owner.Closed || !_owner.Acquired || _owner.MetadataOnly) throw BrowserOriginalMainCondition.Invalid();
             for(var p=current;p!=null;p=p.Parent)
-                if(!p.Closed && p.SharesAccess(_owner)) { _owner.Validate(null);Condition.RequireCurrent(_files);return; }
+                if(!p.Closed && p.SharesAccess(_owner))
+                {
+                    if(CanUseIndependentReadOwner(current))
+                        ValidateIndependentReadOwner(current!,Staged!,ExpectedPendingJson);
+                    else
+                    {
+                        // Construction, cleanup, physical and other inherited
+                        // owners retain their existing validation order/scope.
+                        _owner.Validate(null);
+                        Condition.RequireCurrent(_files);
+                    }
+                    return;
+                }
             throw BrowserOriginalMainCondition.Invalid();
         }
-        // This narrow eligible direct read is lease-free. Its caller
-        // rechecks the exact current frame and stage while the captured
-        // original owner performs the common Main/generation observation.
-        internal void ValidateIndependentDirectReadOwner(MainAdmission current,
-            Action requireCurrentFrame)
+
+        // Only an already authenticated processing original with the exact
+        // current independent logical frame can wait before source acquisition.
+        // World phase entry and direct scalar reads share this same eligibility.
+        private bool CanUseIndependentReadOwner(MainAdmission? current)
+        {
+            var live=MainAdmissions.Value;
+            while(live is {Closed:true})live=live.Parent;
+            return !_disposed&&Processing&&!Cleanup&&Staged!=null&&
+                ReferenceEquals(_files.CurrentBrowserOriginalScope(),this)&&ReferenceEquals(live,current)&&
+                current is {Acquired:true,Closed:false,Closing:false,BoundClosing:false,MetadataOnly:false,PhysicalScope:false}&&
+                current.RootIdentity==_files.CanonicalRootAuthorityIdentity&&
+                current.ActiveGeneration==Condition.ActiveIdentity?.GenerationId&&
+                _files.CanWaitForIndependentReplacementPhysicalScope(null)&&
+                _files.CanonicalRootAuthorityIdentity.WorkerContext==null&&
+                SessionOperationContext.TryGetExpectedGeneration(_files.BasePath,out var generation)&&generation==Binding.Generation;
+        }
+
+        internal void ValidateIndependentReadOwner(MainAdmission current,
+            PendingPlayerActionService.Staged expectedStage,string? expectedPending)
         {
             void RequireOriginalScope()
             {
-                requireCurrentFrame();
-                if(_disposed||_owner.Closed||_owner.Closing||_owner.BoundClosing||
-                    !_owner.Acquired||_owner.MetadataOnly||_owner.PhysicalScope||
-                    !Processing||Cleanup||Staged==null)
+                for(var p=MainAdmissions.Value;p!=null;p=p.Parent)
+                    if(p.Closed&&p.OwnsRemote&&p.RootIdentity==_files.CanonicalRootAuthorityIdentity)
+                        throw BrowserOriginalMainCondition.Invalid();
+                if(!CanUseIndependentReadOwner(current)||
+                    !ReferenceEquals(Staged,expectedStage)||ExpectedPendingJson!=expectedPending||
+                    _owner.Closed||_owner.Closing||_owner.BoundClosing||
+                    !_owner.Acquired||_owner.MetadataOnly||_owner.PhysicalScope)
                     throw BrowserOriginalMainCondition.Invalid();
                 for(var p=current;p!=null;p=p.Parent)
                     if(!p.Closed&&p.SharesAccess(_owner))return;

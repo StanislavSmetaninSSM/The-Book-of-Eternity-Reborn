@@ -87,7 +87,7 @@ public partial class FileSystemManager
                 throw BrowserOriginalMainCondition.Invalid();
             // Reuse the exact original authenticated owner observation,
             // not a second raw Main record open or a new recovery lease.
-            browser.ValidateIndependentDirectReadOwner(admittedDirectRead,RequireBrowserFrame);
+            browser.ValidateIndependentReadOwner(admittedDirectRead,browserStaged!,browserPending);
         }
         else if(bound)
         {
@@ -105,29 +105,11 @@ public partial class FileSystemManager
             if(original==null||!admittedDirectRead.SharesAccess(original))
                 return File.Exists(expectedPath)?File.ReadAllText(expectedPath):null;
         }
-        void RequireBrowserFrame()
-        {
-            for(var p=MainAdmissions.Value;p!=null;p=p.Parent)
-                if(p.Closed&&p.OwnsRemote&&p.RootIdentity==CanonicalRootAuthorityIdentity)
-                    throw BrowserOriginalMainCondition.Invalid();
-            var browserCurrent=CurrentLiveAdmission();
-            if(!ReferenceEquals(CurrentBrowserOriginalScope(),browser)||
-                browser is not {Processing:true,Cleanup:false,Staged:not null}||
-                !ReferenceEquals(browser.Staged,browserStaged)||browser.ExpectedPendingJson!=browserPending||
-                browserCurrent==null||!ReferenceEquals(browserCurrent,admittedDirectRead)||
-                !browserCurrent.Acquired||browserCurrent.Closing||browserCurrent.BoundClosing||browserCurrent.MetadataOnly||
-                browserCurrent.RootIdentity!=CanonicalRootAuthorityIdentity||
-                browserCurrent.ActiveGeneration!=browser.Condition.ActiveIdentity?.GenerationId||
-                !CanWaitForIndependentReplacementPhysicalScope(null)||CanonicalRootAuthorityIdentity.WorkerContext!=null||
-                !SessionOperationContext.TryGetExpectedGeneration(BasePath,out var browserGeneration)||
-                browserGeneration!=generation)
-                throw BrowserOriginalMainCondition.Invalid();
-        }
         void ValidateOriginalAfterSharing()
         {
             if(browserIndependent)
             {
-                browser!.ValidateIndependentDirectReadOwner(admittedDirectRead!,RequireBrowserFrame);
+                browser!.ValidateIndependentReadOwner(admittedDirectRead!,browserStaged!,browserPending);
                 return;
             }
             if(original==null)return;

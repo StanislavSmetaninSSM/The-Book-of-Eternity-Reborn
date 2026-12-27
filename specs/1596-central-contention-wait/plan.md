@@ -843,3 +843,29 @@ claim a known failure until observed. If confirmed, share the common
 independent owner route across same authenticated processing entry
 instead of another localized retry; leave ambiguous physical/worker
 wait eligibility unchanged. Fresh live browser and console remain due.
+
+At e6b189e0, fresh integration build141.71s, 168 warnings, zero errors.
+Official browser 6 PASS / 1 FAIL, all seven executed, complete cleanup,
+33.658 s runner, run
+20261227-150504-363-432-ace7fe2c5b254fc0887aab974139410e-categories.
+New World entry genuinely reproduced same raw Main FileStream exception
+during authenticated generation→Main overlap, at
+BrowserOriginalMainCondition.RequireCurrent → ValidateOwner →
+BeginWorldValidationRead line31 before creating the reservation. Earlier
+six direct and generation controls remain green. No physical lease was
+held by the newly entered World route before the failed acquisition.
+
+New bounded common consolidation (UNRUN): BrowserOriginalOperationScope's
+ValidateOwner and direct reader share one processing-original independent
+eligibility and same staged/pending/current exact frame proof, no closing,
+metadata, remote retired ancestor, ambient physical or worker authority.
+Eligible ordinary World entry now reaches the same existing fresh Main/
+generation wait, not another localized exception loop. Construction,
+preprocessing, cleanup, actual held physical/worker or foreign/ambiguous
+ancestor keep former validation sequence and no newly indefinite wait.
+Independent review requires this boundary distinction (do not move
+generation before a legacy opaque unbounded owner wait). World full
+original frame/read/end/debt/owner-close proof remains unchanged.
+No source data caching or authority caching; eligible owner has only one
+fresh generation/record acquisition per attempt, rather than duplicate
+raw Main. Fresh exact test and related unchanged source controls needed.
