@@ -1535,3 +1535,15 @@ and 1 GiB-scale source without a global save-size limit. Inline packet
 fallback is not a qualification of the paged production route. Actual
 new live multi-turn game and genuine repair remain the next runtime
 priority before cursor closure; no direct API or provider.
+
+The first fresh prepared b50a8348 launch refused at the existing
+qualification-only stdio adapter's hard-coded 12000ms budget before
+any player submission: it correctly refused the new diagnostic
+request's 60000ms deadline. Guardian ECHILD, zero actions, no
+emergency/deadline. Aligned the adapter's read-only status/diagnostic
+budget with its client driver (maximum60000ms, existing 12000ms
+shutdown/mutation cap unchanged). Eight explicit pure PowerShell
+budget cases pass, including 60001 rejection, mutation 12001
+over-budget rejection and invalid types; no transport call or
+acceptance claim from this pure check. Next run uses a fresh seeded
+original, never resumes the unstarted owner.
