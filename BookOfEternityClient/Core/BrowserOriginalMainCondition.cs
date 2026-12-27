@@ -39,6 +39,13 @@ internal sealed record BrowserOriginalMainCondition(string Kind, string RootKey,
         var bytes = tagFinalRecordOpenBeforeAdmission
             ? GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(files.BasePath)
             : GmSessionRunPersistence.Read(files.BasePath);
+        RequireObservedRecord(bytes);
+    }
+
+    // Only a fresh exact owner observation may supply the record. This is
+    // comparison, not a new grant or a cached record lookup.
+    internal void RequireObservedRecord(byte[]? bytes)
+    {
         var current = bytes == null ? null : GmSessionRunRecordCodec.Decode(bytes);
         if(Kind == "active")
         {

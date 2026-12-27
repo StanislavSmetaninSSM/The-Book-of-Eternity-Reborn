@@ -728,8 +728,10 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         });
     }
 
-    [Fact]
-    public async Task BrowserDirectValidationRead_WaitsForMainOccupiedDuringGenerationObservation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BrowserDirectValidationRead_WaitsForMainOccupiedDuringGenerationObservation(bool replaceGeneration)
     {
         Assert.True(OperatingSystem.IsLinux());
         await using var fixture = await Fixture.CreateAsync(stoppedBrowserMain: true);
@@ -742,6 +744,10 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
             var generationPath = fixture.Files.SessionGenerationPath;
             var mainPath = Path.Combine(fixture.Files.RuntimeRootPath, "gm-runs", "main.json");
             var generationBefore = File.ReadAllBytes(generationPath);
+            var generationIdentity = TrustedLocalFileScope.ProbeWithIdentity(generationPath).Identity;
+            Assert.NotNull(generationIdentity);
+            var displacedGeneration = generationPath+".occupied-original-test";
+            Assert.False(File.Exists(displacedGeneration));
             var recordBefore = File.ReadAllBytes(mainPath);
             var identity = TrustedLocalFileScope.ProbeWithIdentity(mainPath).Identity;
             var generationHolder = new FileStream(generationPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
@@ -769,6 +775,17 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
                 observer.Current = new FileSystemManager.ParticipatingRecordWait(() =>
                 {
                     if (Interlocked.Increment(ref observedGenerationSharing) != 1) return;
+                    if(replaceGeneration)
+                    {
+                        // The newly admitted browser seed must retain its
+                        // occupied original, not accept a second same-byte name.
+                        File.Move(generationPath,displacedGeneration);
+                        File.WriteAllBytes(generationPath,generationBefore);
+                        Assert.NotEqual(generationIdentity,TrustedLocalFileScope.ProbeWithIdentity(generationPath).Identity);
+                        watchdogCancellation.Cancel();
+                        generationHolder.Dispose();
+                        return;
+                    }
                     // Real generation constructor has reported contention.
                     // Main was previously available. Occupy that exact record
                     // before releasing generation so the next observation
@@ -791,12 +808,23 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
                     Assert.True(fixture.Original.Processing);
                     Assert.Equal(manifest.BrowserSessionGeneration, fixture.Original.Binding.Generation);
                 });
-                var actual = fixture.Files.ReadDirectCurrentValidationTextSync(Fixture.MetaPath);
-                var returnedAt = System.Diagnostics.Stopwatch.GetTimestamp();
-                Assert.NotNull(release);
-                await release;
-                Assert.Equal(expected, actual);
-                Assert.True(returnedAt >= Volatile.Read(ref releasedAt) && releasedAt != 0);
+                if(replaceGeneration)
+                {
+                    Assert.Throws<InvalidDataException>(()=>fixture.Files.ReadDirectCurrentValidationTextSync(Fixture.MetaPath));
+                    Assert.True(observedGenerationSharing>0);
+                    Assert.Equal(generationIdentity,TrustedLocalFileScope.ProbeWithIdentity(displacedGeneration).Identity);
+                    Assert.Equal(generationBefore,File.ReadAllBytes(displacedGeneration));
+                    Assert.Equal(generationBefore,File.ReadAllBytes(generationPath));
+                }
+                else
+                {
+                    var actual = fixture.Files.ReadDirectCurrentValidationTextSync(Fixture.MetaPath);
+                    var returnedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+                    Assert.NotNull(release);
+                    await release;
+                    Assert.Equal(expected, actual);
+                    Assert.True(returnedAt >= Volatile.Read(ref releasedAt) && releasedAt != 0);
+                }
             }
             finally
             {
@@ -806,8 +834,14 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
                 if (watchdog != null) await watchdog;
                 if (release != null) await release;
                 mainHolder?.Dispose();
+                if(File.Exists(displacedGeneration))
+                {
+                    File.Delete(generationPath);
+                    File.Move(displacedGeneration,generationPath);
+                }
             }
             Assert.Equal(identity, TrustedLocalFileScope.ProbeWithIdentity(mainPath).Identity);
+            Assert.Equal(generationIdentity,TrustedLocalFileScope.ProbeWithIdentity(generationPath).Identity);
             Assert.Equal(generationBefore, File.ReadAllBytes(generationPath));
             Assert.Equal(recordBefore, File.ReadAllBytes(mainPath));
             Assert.Equal(before, fixture.Tree());

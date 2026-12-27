@@ -748,3 +748,61 @@ held file, no publication before release, exactly one original commit.
 Existing initial before-image cases remain. No production backup
 change or causal claim until actual test execution. The two fresh
 candidate findings are not yet resolved.
+
+At 6b5a9581, exact clean remote clone readback verified; integration build
+131.85 s/168 warnings and unit35.01 s/45 warnings, zero errors. Official
+browser 4 PASS/1 FAIL, all 5 executed, 27.310 s runner, complete cleanup,
+run 20261227-144553-520-102-a0277524cc6941e08a78b95563f9d9b5-categories.
+New stopped browser overlap failed at actual raw FileStream Main record
+constructor in GmSessionRunPersistence.ReadBoundedCore →
+BrowserOriginalMainCondition.RequireCurrent → ValidateOwner → direct
+reader. Generation wait progress had already installed independent
+classified Main hold; target unheld. Synchronized direct negative
+controls passed. No fabricated sharing exception.
+
+Separate backup guard RED: 6 PASS / 4 FAIL, all 10, 41.318 s,
+complete cleanup, no skips, duplicates or timeouts; run
+20261227-144631-121-487-fec42bb5edd745878e61f24805d8bd9f-categories.
+All initial before-image controls passed. All four prepared-guard cases
+(create, restore source, restore target, cleanup) completed prematurely
+while an independent classified file holder still occupied exact member
+at the 3 s assertion. The previous assertion aborted before capturing
+task error or publication counters; do not assert an unobserved exact
+exception or side-effect result. Source shows the next prepared callback
+uses raw File.ReadAllBytes before the intent. New test asserts actual
+zero intents/commits, bytes and generation before the early completion
+assertion, and exposes task.Exception on a premature completion.
+
+Common correction candidate (UNBUILT/UNRUN): authenticate the exact
+processing browser frame and existing logical owner, reject closing/
+metadata/retired remote ancestry, fresh physical generation precedes
+one existing exact Main record check. Active scope compares same active
+identity and lets existing remote/local owner validate its real record;
+quiescent guard supplies the existing fresh guarded-record observation
+for exact expected absence/stopped proof. Only exact tagged final-record
+constructor can defer to the browser-owned common wait; no duplicate
+raw record open, cached owner, new lease or command replay. Remote
+default unchanged; new independent browser route defers to outer loop
+to repeat physical generation and frame proof each actual retry.
+Existing generation reader opt-in for already authenticated direct scope
+retains occupied identity and rechecks the original scope through actual
+wait; general seed behavior unchanged. Added same-byte generation
+replacement test via real wait-progress observer, restoring owned fixture.
+
+Backup correction uses existing streamed exact image matcher at both
+pre-effect fences for ordinary lease route. Hash immutable captured
+before-image bytes once within this backup operation, then fresh length
+and streaming SHA for each member/source-only guard; no second full
+payload buffer and no cache of authority. Existing publication and
+journal-member digest checks retained; no claimed CPU speedup. New
+matcher opt-in uses original occupied identity witness, FileShare.Read
+as old File.ReadAllBytes on Windows, exact current named/descriptor
+identity at admission/completion (existing other matcher consumers
+retain defaults). Exact sharing only with original existing lease,
+generation and command progress callback binding; no recovery or intent
+during that wait. Restricted browser/worker backup route unchanged.
+Added actual prepared source same-byte replacement/missing controls
+using original holder and progress callback, no intent/commit before
+refusal; no native Windows result. Independent review prompted native
+sharing and remote nested-wait corrections before qualification;
+fresh review and tests still required.

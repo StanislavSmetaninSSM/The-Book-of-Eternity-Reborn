@@ -27,6 +27,13 @@ public partial class FileSystemManager
         ObserveLocalGenerationSnapshotWithWait(null).Binding.Id
         ?? throw new InvalidDataException("An existing initialized session generation is required.");
 
+    // Unlike an Init seed, this observation is already bound to one
+    // authenticated independent browser original. Retain the occupied name
+    // and recheck its live scope while the existing generation reader waits.
+    internal string ObserveExistingHelperGenerationForIndependentRead(Action requireOriginalReadScope) =>
+        ObserveLocalGenerationSnapshotWithWait(null,requireOriginalReadScope).Binding.Id
+        ?? throw new InvalidDataException("An existing initialized session generation is required.");
+
     private sealed class GenerationRecordOpenBusy(IOException inner,
         TrustedLocalFileScope.OriginalReadIdentity? identity) : IOException("Original generation record is busy.",inner)
     {
@@ -38,16 +45,19 @@ public partial class FileSystemManager
     // supplied) already excludes a cooperating writer. A seed is only an
     // untrusted observation that its caller subsequently binds and validates.
     // Both modes wait on the exact record constructor, not on the read body.
-    private LocalSessionGenerationSnapshot ObserveLocalGenerationSnapshotWithWait(CanonicalWriteLease? lease)
+    private LocalSessionGenerationSnapshot ObserveLocalGenerationSnapshotWithWait(CanonicalWriteLease? lease,
+        Action? requireOriginalReadScope=null)
     {
         // The common case is still one ordinary observation, with no new
         // progress closures, wait state or extra file/owner reads.
-        try { return ObserveLocalGenerationSnapshot(tagOrdinarySharing: true, captureOriginal: lease != null); }
+        requireOriginalReadScope?.Invoke();
+        var captureOriginal=lease!=null||requireOriginalReadScope!=null;
+        try { return ObserveLocalGenerationSnapshot(tagOrdinarySharing: true, captureOriginal: captureOriginal); }
         catch (GenerationRecordOpenBusy busy)
         {
-            var originalRead = lease == null ? null : new OrdinaryContentionWait.OriginalRead();
+            var originalRead = captureOriginal ? new OrdinaryContentionWait.OriginalRead() : null;
             originalRead?.MarkBusy(busy.Identity);
-            return WaitForOriginalGenerationRecord(lease, originalRead);
+            return WaitForOriginalGenerationRecord(lease, originalRead,requireOriginalReadScope);
         }
     }
 
@@ -62,6 +72,7 @@ public partial class FileSystemManager
 
         void ValidateOriginal()
         {
+            requireOriginalReadScope?.Invoke();
             if (lease != null) EnsurePhysicalCanonicalWriteLease(lease);
             if (originalRecordWait != null)
             {
@@ -84,7 +95,7 @@ public partial class FileSystemManager
         {
             ValidateOriginal();
             pulse?.Invoke();
-            contention.Wait(keepAlive: pulse == null ? null : () => { pulse(); ValidateOriginal(); });
+            contention.Wait(keepAlive: pulse==null&&requireOriginalReadScope==null?null:()=>{pulse?.Invoke();ValidateOriginal();});
             ValidateOriginal();
             LocalSessionGenerationSnapshot snapshot;
             try { snapshot = ObserveLocalGenerationSnapshot(tagOrdinarySharing: true, originalRead: originalRead); }

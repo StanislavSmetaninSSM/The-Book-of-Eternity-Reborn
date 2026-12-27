@@ -155,6 +155,25 @@ public partial class FileSystemManager
                 if(!p.Closed && p.SharesAccess(_owner)) { _owner.Validate(null);Condition.RequireCurrent(_files);return; }
             throw BrowserOriginalMainCondition.Invalid();
         }
+        // This narrow eligible direct read is lease-free. Its caller
+        // rechecks the exact current frame and stage while the captured
+        // original owner performs the common Main/generation observation.
+        internal void ValidateIndependentDirectReadOwner(MainAdmission current,
+            Action requireCurrentFrame)
+        {
+            void RequireOriginalScope()
+            {
+                requireCurrentFrame();
+                if(_disposed||_owner.Closed||_owner.Closing||_owner.BoundClosing||
+                    !_owner.Acquired||_owner.MetadataOnly||_owner.PhysicalScope||
+                    !Processing||Cleanup||Staged==null)
+                    throw BrowserOriginalMainCondition.Invalid();
+                for(var p=current;p!=null;p=p.Parent)
+                    if(!p.Closed&&p.SharesAccess(_owner))return;
+                throw BrowserOriginalMainCondition.Invalid();
+            }
+            _owner.ValidateIndependentBrowserCondition(Condition,RequireOriginalScope);
+        }
         internal void Seal(PendingPlayerActionService.Staged staged)
         {
 #if DEBUG
