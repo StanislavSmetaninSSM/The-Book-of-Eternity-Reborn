@@ -574,3 +574,17 @@ exact one later execution, and close-wins actual gate serialization.
 Source-held close tests should call the actual public request_close rather
 than write raw marker, to demonstrate no inversion. Reviewer inherited
 available configuration, did not modify or build; whole-issue review open.
+
+Review follow-up test-first gate modes: old exact relay `9ba84c9f` both
+actual gate-held/close frames remained READY+original pasted draft beyond
+3 s, causal driver fail with guardian clean, no actual queue publication.
+GREEN gate-held mode will hold 16.25 s (longer than bridge observation
+budget), require fresh Working/empty composer within 3 s, no early queue,
+then actual one publication and child, and close-wins counterpart. New
+native-Windows-only actual writer FileStream(ReadWrite,FileShare.Read)
+control requires Python data reader to report actual sharing and return
+final same-original bytes only after writer release. Linux cannot execute
+this native test; compile/discovery only. Existing three source-wait close
+controls use the real public close API now, retaining held source during
+its actual gate acquisition and cancellation. No new production edits
+in this test-only checkpoint.

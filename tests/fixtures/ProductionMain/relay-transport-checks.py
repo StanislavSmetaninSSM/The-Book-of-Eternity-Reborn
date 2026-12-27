@@ -89,6 +89,11 @@ def until(test,label,seconds=5):
  while not test():
   assert p.poll() is None,(label,p.returncode,bytes(capture))
   assert time.monotonic()<stop,(label,bytes(capture));pump()
+def public_close():
+ sys.path.insert(0,str(repo/'tools/gm-relay'))
+ from relay_contract import request_close
+ request_close(queue)
+
 def hold_original(path):
  stream=path.open('r+b');fcntl.flock(stream,fcntl.LOCK_EX|fcntl.LOCK_NB)
  with path.open('r+b') as independent:
@@ -174,6 +179,35 @@ try:
   assert not (session/'output/partial-second.json').exists(),'Retry must never reach the second write'
   assert (session/'applied').read_text()=='once','Retry re-applied an already landed write'
   (queue/'close-request.json').write_text('{}');until(lambda:(queue/'closed.json').exists(),'partial-apply close')
+ elif mode in ('capture-gate-held','capture-gate-close'):
+  sys.path.insert(0,str(repo/'tools/gm-relay'))
+  from relay_contract import atomic_write_once, execution_gate, request_close
+  prompt=b'original valid Enter before queue gate';os.write(master,b'\x1b[200~'+prompt+b'\x1b[201~')
+  until(lambda:prompt in capture,'exact pasted view');offset=len(capture)
+  with execution_gate(queue):
+   start=time.monotonic();os.write(master,b'\r')
+   marker=b'NEUTRAL WORKING\r\nRELAY> \r\n'
+   until(lambda:marker in capture[offset:],'fresh Working and empty composer while capture gate busy',seconds=3)
+   hold=16.25 if mode=='capture-gate-held' else 1.4
+   while time.monotonic()-start<hold:
+    assert p.poll() is None and not list(queue.glob('request-*')) and not (queue/'failure.json').exists()
+    pump()
+   if mode=='capture-gate-close':atomic_write_once(queue/'close-request.json',b'{}\n')
+  if mode=='capture-gate-close':
+   until(lambda:(queue/'closed.json').exists(),'prior serialized close ACK',seconds=10)
+   assert not list(queue.glob('request-*')) and not (session/'applied').exists()
+  else:
+   until(lambda:bool(list(queue.glob('request-*/game-request.json'))),'one original capture after gate release',seconds=25)
+   q=next(queue.glob('request-*'));req=json.loads((q/'request.json').read_text())
+   assert (q/'prompt.txt').read_bytes()==prompt and req['TurnIdentity']==turn
+   packet={'Completion':'turn','Writes':[{'Path':'output/response.json','ExpectedSHA256':'missing','Data':{'text':'transport only'}}],'FilesModified':['output/response.json']}
+   body=json.dumps(packet).encode();(q/'response.json').write_bytes(body)
+   reply={k:req[k] for k in ('QueueId','PromptSHA256','RequestSHA256','TurnRequestSHA256')};reply.update(ResponseSHA256=hashlib.sha256(body).hexdigest(),Model='inert-transport-no-model',AgentTask='none');(q/'reply.json').write_text(json.dumps(reply))
+   until(lambda:(q/'execution.json').exists(),'one original execution after capture wait')
+   assert json.loads((q/'execution.json').read_text())['ExitCode']==0 and (session/'applied').read_text()=='once'
+   assert len(list(queue.glob('request-*')))==1
+   request_close(queue);until(lambda:(queue/'closed.json').exists(),'actual close receipt')
+  assert json.loads((queue/'closed.json').read_text())['ExecutionDisabled']
  elif mode=='capture-witness-close':
   prompt=b'actual original draft before closure'
   os.write(master,b'\x1b[200~'+prompt+b'\x1b[201~');until(lambda:prompt in capture,'exact pasted view')
@@ -181,7 +215,7 @@ try:
   with hold_original(target) as holder:
    os.write(master,b'\r')
    assert_wait_while_held(target,holder,lambda:bool(list(queue.glob('request-*'))),'capture before close')
-   (queue/'close-request.json').write_text('{}')
+   public_close()
    until(lambda:(queue/'closed.json').exists(),'close cancels original capture while held')
    assert not list(queue.glob('request-*')) and not (session/'applied').exists()
   assert json.loads((queue/'closed.json').read_text())['ExecutionDisabled']
@@ -219,7 +253,7 @@ try:
       worker=subprocess.Popen(['/usr/bin/python3','-B',str(repo/'tools/gm-relay/relay_worker.py'),'answer',str(q),str(packet_path),'--adapter','none'],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
       assert_wait_while_held(target,holder,lambda:worker.poll() is not None or any((q/x).exists() for x in ('response.json','reply.json','executing-response.json')),'worker pre-publication')
       if mode=='worker-witness-close':
-       (queue/'close-request.json').write_text('{}')
+       public_close()
        _,err=worker.communicate(timeout=5);assert worker.returncode==2 and b'RelayClosed' in err,err
        until(lambda:(queue/'closed.json').exists(),'close cancels actual worker before publication')
        assert not (q/'response.json').exists() and not (q/'reply.json').exists() and not (q/'started.json').exists()
@@ -238,7 +272,7 @@ try:
       until(lambda:(q/'execution.json').exists(),'replacement rejected while original held')
       result=json.loads((q/'execution.json').read_text());assert not result['Executed'] and not (q/'started.json').exists() and not (session/'applied').exists(),result
      elif mode=='reply-witness-close':
-      (queue/'close-request.json').write_text('{}')
+      public_close()
       until(lambda:(queue/'closed.json').exists(),'close cancels original witness wait while held')
       assert not (q/'executing-response.json').exists() and not (q/'started.json').exists() and not (session/'applied').exists()
    else:

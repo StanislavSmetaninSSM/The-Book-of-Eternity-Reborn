@@ -25,6 +25,8 @@ public sealed class GmRelayTransportTests
     [InlineData("started-metadata-failure")]
     [InlineData("guardian-budgets")]
     [InlineData("capture-witness-held")]
+    [InlineData("capture-gate-held")]
+    [InlineData("capture-gate-close")]
     [InlineData("capture-witness-close")]
     [InlineData("reply-witness-held")]
     [InlineData("reply-witness-replaced")]
@@ -44,7 +46,13 @@ public sealed class GmRelayTransportTests
         }
         Assert.Equal(0,await Run("pwsh",["-NoProfile","-File",Path.Combine(repo,"scripts/build-linux-supervisor.ps1"),"-OutputDirectory",own,"-IncludeHostGuardian"],"prepare.log"));
         var guardian=Path.Combine(own,"host-guardian");
-        var code=await Run(guardian,[Path.Combine(own,"guardian.json"),"15000","/usr/bin/python3",Path.Combine(repo,"tests/fixtures/ProductionMain/relay-transport-checks.py"),mode,own,guardian],"scenario.log",20);
+        var longCapture=mode=="capture-gate-held";
+        var arguments=new List<string>();
+        // Hold the real queue gate beyond the bridge's 15s observation budget,
+        // then allow the next common acquisition attempt; this is not gameplay.
+        if(longCapture)arguments.Add("--live-turn");
+        arguments.AddRange([Path.Combine(own,"guardian.json"),longCapture?"50000":"15000","/usr/bin/python3",Path.Combine(repo,"tests/fixtures/ProductionMain/relay-transport-checks.py"),mode,own,guardian]);
+        var code=await Run(guardian,arguments.ToArray(),"scenario.log",longCapture?55:20);
         using var proof=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(own,"guardian.json")));
         Assert.True(proof.RootElement.GetProperty("echild").GetBoolean());
         Assert.Equal(0,proof.RootElement.GetProperty("emergencySignals").GetInt32());
