@@ -357,3 +357,18 @@ interval was not reproduced, and its original raw trace was lost.
 The actual client joined one original answer, story4/journal4/autosave4,
 input qualified; driver elapsed1070.602 s. Fifth dispatched next, not yet
 accepted; shutdown and cold Load not yet qualified.
+
+Fifth live request `345e5a576b4e4992a313a3498e926529` completed once:
+child start17:54:24.210382 UTC, execution0 receipt17:55:09.716198;
+full client driver elapsed1352.201 s. Final story five, guardian journal five,
+no repairs; final autosave SHA
+`52c51b38d5313c25601d4624facee2a076ae77d76bc1ce555dd1770bd8174df1`.
+All five independent actual player actions and originally authored relay
+responses accepted once, each story/journal/autosave and returned input
+verified. Entire live driver PASS (1356.185 s), one original shutdown
+receipt stopped-within-scope, durable Stopped, client/bridge/daemon exit0,
+EOF and terminal settings restored; guardian ECHILD, driver0, emergency0,
+failures0, deadline false. No external provider dispatch. Raw local only.
+Cold Load from an independent copy of final archive is next. No browser or
+native Windows qualification; remaining direct-boundary source review,
+independent review and #1516 consumer integration remain open.
