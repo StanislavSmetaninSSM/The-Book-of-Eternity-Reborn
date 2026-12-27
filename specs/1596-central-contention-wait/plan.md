@@ -504,3 +504,20 @@ held-source tests). No external provider or native Windows test. Previous
 single-write/real five-turn evidence is explicitly on pre-candidate source;
 a real consumer rerun and independent review remain needed. No raw evidence
 committed; no new cache or performance-speedup claim.
+
+### Next bounded causal block: standalone launcher stop expectation
+
+Actual PS exploratory probe held original Main record, observed real
+constructor wait, then renamed original and substituted a distinct valid
+run/generation. `Get-OriginalMainStopExpectation` selected the replacement
+while original holder remained open. No IPC or PID stop performed. Add
+actual source launcher tests: unchanged release; distinct-run replacement;
+same-byte replacement; disappearance; retained originalClose identity bypass.
+Do not mint a new stop identity after waiting. Candidate direction is to
+route only standalone record read through a read-only existing .NET helper
+mode, sharing the real C# OrdinaryContentionWait.OriginalRead witness and
+bounded Main codec, not duplicating native file-ID logic in PowerShell.
+Do not touch existing retained browser/daemon participant identity, dispatch,
+physical stop, or PID fallback semantics. Fresh binding after a held
+original is forbidden. No new cache or duplicate full read/parse; retain
+current root comparison and actual IPC admission as distinct steps.

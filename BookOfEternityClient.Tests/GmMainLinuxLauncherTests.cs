@@ -1,4 +1,5 @@
 using Xunit;
+using System.Diagnostics;
 using BookOfEternityClient.Core;
 using BookOfEternityClient.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -13,6 +14,30 @@ public sealed class GmMainLinuxLauncherTests
     public Task OrdinaryDaemonLauncher_ForegroundSeparateStdinInstalledContext()=>ProductionMainLinuxFixture.RunAsync("daemon-launcher");
     [Fact]
     public Task ShippedPublicationContainsRealLauncherAndParticipatingHelper()=>ProductionMainLinuxFixture.RunAsync("package-layout");
+    [Theory]
+    [InlineData("release")]
+    [InlineData("replaced")]
+    [InlineData("same-bytes")]
+    [InlineData("missing")]
+    [InlineData("retained")]
+    public async Task StandaloneStopExpectation_RetainsOriginalHeldRecord(string mode)
+    {
+        Assert.True(OperatingSystem.IsLinux());
+        var start=new ProcessStartInfo("/usr/bin/python3"){UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true};
+        start.ArgumentList.Add(Path.Combine(TestRepoPaths.RepoRoot,"tests/fixtures/GmPromptDelivery/launcher-original-stop-sharing.py"));
+        start.ArgumentList.Add(mode);
+        using var process=Process.Start(start)!;
+        var stdout=process.StandardOutput.ReadToEndAsync();var stderr=process.StandardError.ReadToEndAsync();
+        try
+        {
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.True(process.ExitCode==0,(await stdout)+(await stderr));
+        }
+        finally
+        {
+            if(!process.HasExited){process.Kill(entireProcessTree:true);await process.WaitForExitAsync();}
+        }
+    }
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
