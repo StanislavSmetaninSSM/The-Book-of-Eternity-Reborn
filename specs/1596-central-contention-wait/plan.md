@@ -942,3 +942,25 @@ autosave76f07a5bfdd5dba61eddacead3feefdd9d97c781df97e093b6576d42aa362ce1.
 Second original action next: independent Main record holder exact inode
 and bytes observed, duration75 s planned, outcome and turns2–5/normal
 shutdown not yet qualified. Do not replay a submitted action.
+
+### Final native stress: second and third originals accepted (WIP)
+
+Same original session, second request cef7d9c3d4744a75a378eeec059d54e1:
+actual independent Main record holder 75.000119s; same inode and bytes.
+One genuine GM response, exit0, child exited, I/O drained, no repair;
+accepted story/action and autosave, journal2 and returned prompt.
+Cumulative driver421.195s. Story72198c9df67ecaeea57e81025aae0fd8f2752b7c92ff642174523734579a0491,
+journal57314ae71af73359507f2d93d6ad47d3aa2a6d2afaf5637fc0ff79379e0ffcb2,
+autosavee22f11a747f8e7ad535dc169f34f52b98135a2d9fba1fb80e3559117324d3f0b.
+
+Third request 8af8c9c3fdb642a2bf3197e9d7bd471b:
+actual independent canonical-write holder 40.000354s; same inode and
+bytes. One genuine GM response, exit0, child exited, I/O drained,
+no repair; accepted story/action and autosave, journal3 and returned
+prompt. Cumulative driver589.195s.
+Story6cc05d7244a47221579854beb92a951baeb0cf699001e4d1bbf94ea2c275cdf7,
+journal12e9d4554c54f4f954e3e1ae68c8c027e20ace79bfb0ca301e2d07505c9fbcb6,
+autosaveb8296c2ab0fbddc6ce9812d9ee90a59a4952a7e4b24232cc6777c2ec7018b502.
+No repeated gameplay action or skipped turn. Fourth paired-holder and
+actual response-journal contention, fifth control, shutdown and cold
+load remain unqualified. No raw diagnostics committed or hosted CI.
