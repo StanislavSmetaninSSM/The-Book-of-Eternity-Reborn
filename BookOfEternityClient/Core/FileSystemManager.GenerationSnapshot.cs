@@ -62,7 +62,7 @@ public partial class FileSystemManager
     }
 
     private LocalSessionGenerationSnapshot WaitForOriginalGenerationRecord(CanonicalWriteLease? lease,
-        OrdinaryContentionWait.OriginalRead? originalRead)
+        OrdinaryContentionWait.OriginalRead? originalRead,Action? requireOriginalReadScope)
     {
         var contention = new OrdinaryContentionWait();
         var originalScope = OriginalParticipatingRecordWaitScope;

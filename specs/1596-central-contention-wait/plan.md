@@ -806,3 +806,10 @@ using original holder and progress callback, no intent/commit before
 refusal; no native Windows result. Independent review prompted native
 sharing and remote nested-wait corrections before qualification;
 fresh review and tests still required.
+
+Independent re-review of d6a62f34 accepted previous Main retry/Windows
+matcher corrections structurally, found one compile blocker: missing
+third Action parameter on the existing generation wait method declaration.
+Fresh build confirmed CS1501/CS0103 (three errors, 17 warnings, 39.83 s),
+no test execution. Correct declaration only; source and reported earlier
+RED/GREEN evidence preserved. Rebuild exact corrected WIP, then verify.
