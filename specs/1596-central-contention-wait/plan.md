@@ -326,3 +326,17 @@ accepted once; story, guardian journal and autosave joined, input qualified;
 no repair. This receipt joins observed child exit and output EOF; it is not
 an independently timed child exit. Third through fifth, heavy journal
 release phases, normal shutdown and cold Load are not yet qualified.
+
+Third actual original turn `f319d48b7cbb4567b5607f8c43f335ad` confirmed:
+canonical-write holder 40.000137 s, same inode/bytes; released at
+17:43:11.191762 UTC. Child start 17:44:35.116680, execution0 receipt
+17:45:25.772473 (50.656 s). First helper close 17:45:10.235651; preflight
+close 17:45:13.709888; six writes closed 17:45:15.055197–22.667777;
+witnesses 17:45:23.563590; completion 17:45:25.731004. No dedicated sharing
+frame in that child (holder had already released). One original reply,
+story/journal3/autosave/input joined, total driver elapsed 702.967 s.
+Fourth request `d61384b914264c25a314e867ce691aac` is in progress: independent
+Main and canonical holders 55.000690/75.000256 s released unchanged, then
+separate actual journal holder verified occupied at 17:48:41.936300 UTC.
+The one current response was published at 17:48:42.934681 and child start
+17:48:42.989450. No fourth receipt or acceptance yet; do not replay.
