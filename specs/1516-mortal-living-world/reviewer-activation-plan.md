@@ -1618,3 +1618,26 @@ both daemon heartbeat phase cuts, preparing refusal, and physical
 original tuple/recovery/forged-phase refusal controls. Integration
 build 59.06 seconds, 22 warnings, no errors. Real repaired turn
 requalification remains open; the earlier live error is retained.
+
+Fresh post-fix 4806f4ad real turn42 combined all dual-due effects and
+an actual controlled repair. The correction and independent review
+(22/22 documents, nine exact effects) passed and the typed append and
+browser returned. The earlier repair-wait retirement exception did
+not recur. The full strict phase again refused because the fixture's
+default bridge-first shutdown closed Main while the daemon's optional
+idle observation was still in flight (helper exit 2, read connection
+lost; no replay; actual daemon final errorCount 1). Driver 1, guardian
+no emergency/deadline, 568.801 seconds. This is the already recorded
+separate retirement ordering concern, not a new file-lock hold or
+proof that all production shutdown races are fixed.
+
+The previously qualified cooperative PIDFD daemon-first closure for
+birth/storage-retrieve is now the default in the maintained fixture.
+Its original identity/consumer-return/settlement/EOF gates remain;
+explicit opt-out 0 retains bridge-first as a separate control. Other
+routes retain their existing ownership rules. RED reproduced absent
+default; GREEN all four pure daemon-return tests including the actual
+retained PowerShell serializer wire and no shutdown on unknown
+consumer return. No production exception suppression or new signal
+mechanism. A fresh live phase must still prove strict complete
+settlement through this now-default route.

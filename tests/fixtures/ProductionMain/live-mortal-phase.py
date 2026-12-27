@@ -1770,7 +1770,10 @@ storage_retrieve_preflight=prepare_storage_retrieve() if route['Route']==STORAGE
 inventory_context=None;inventory_cleanup_required=False
 client=bridge=daemon=None;client_wait=False;client_prompt=False
 daemon_signal_pin=None
-cooperative_daemon_stop=(env.get('BOE_FIXTURE_COOPERATIVE_DAEMON_STOP')=='1' and
+# In already qualified profiles, stop the retained daemon cooperatively
+# while its original Main is still Running; bridge-first retirement is a
+# separate explicit diagnostic control, never the default clean live run.
+cooperative_daemon_stop=(env.get('BOE_FIXTURE_COOPERATIVE_DAEMON_STOP','1')=='1' and
                          route['Route'] in ('birth',STORAGE_RETRIEVE_ROUTE))
 ledger_witness=ledger_binding=None
 try:

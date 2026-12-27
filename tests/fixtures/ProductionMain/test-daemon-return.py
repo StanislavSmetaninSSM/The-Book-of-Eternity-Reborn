@@ -71,6 +71,19 @@ class ReturnedObservation(unittest.TestCase):
   self.assertTrue(phase.daemon_settlement_proved(evidence))
   for count in (1,True,None):
    status_pair('Final',True,count);self.assertFalse(phase.daemon_settlement_proved(evidence))
+ def test_proved_daemon_first_profiles_default_to_cooperative_shutdown(self):
+  tree=ast.parse(Path(__file__).with_name('live-mortal-phase.py').read_text())
+  nodes=[n for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='cooperative_daemon_stop' for t in n.targets)]
+  self.assertEqual(len(nodes),1)
+  code=compile(ast.fix_missing_locations(ast.Module(body=nodes,type_ignores=[])),'actual-shutdown-selection','exec')
+  for route,flags,want in [('birth',{},True),('birth',{'BOE_FIXTURE_COOPERATIVE_DAEMON_STOP':'0'},False),
+                           ('birth',{'BOE_FIXTURE_COOPERATIVE_DAEMON_STOP':'1'},True),
+                           ('storage-retrieve',{},True),('storage-retrieve',{'BOE_FIXTURE_COOPERATIVE_DAEMON_STOP':'0'},False),
+                           ('storage-local-proof',{},False),('storage-local-proof',{'BOE_FIXTURE_COOPERATIVE_DAEMON_STOP':'1'},False)]:
+   scope={'route':{'Route':route},'env':flags,'STORAGE_RETRIEVE_ROUTE':'storage-retrieve'}
+   exec(code,scope)
+   self.assertEqual(scope['cooperative_daemon_stop'],want,(route,flags))
+
  def test_actual_shutdown_block_does_not_fall_through_unknown_return(self):
   source=Path(__file__).with_name('live-mortal-phase.py').read_text()
   tree=ast.parse(source)
