@@ -461,3 +461,34 @@ name/descriptor through wait; do not hold queue reservation during wait. Avoid
 a repeated full copy of the captured game source by using its already-read
 bytes for the exact queue witness and payload. No new limits or cache of
 authority; packet bounds and original terminal/close semantics unchanged.
+
+Causal Linux RED: original source at `a4b6f8d8` advanced before the actual
+held game witness was released in all four new PTY capture/reservation modes.
+Two additional independent real worker-answer modes on an extracted exact
+old relay (held publication and close), and capture-close, reproduced the
+same premature advance. Each actual independent flock was witnessed; seven
+driver REDs, actual guardian ECHILD/emergency0/failure0/deadline false.
+
+Candidate uses a shared `read_original_witness_bounded` on mutable game
+witnesses for terminal capture, reservation and worker read/revalidation.
+Linux acquires real shared flock before reading; Windows exact native
+sharing-open error 32/33 and 128-bit file identity (native execution UNRUN).
+Stable held name/descriptor checked before/after data; same-byte replacement
+and disappeared originals cannot become substituted input. The existing
+Python ContentionWait owns schedule/cancellable waiting, no callbacks can
+repeat an already-published packet. Immutable queue reads remain unchanged;
+no queue gate or payload-authority cache during witness wait. Actual Enter
+can show Working before queue creation; capture publication and close now
+serialize only after original reads. Prior close cancels without starting a
+child or reporting a failure. Reuse already-read source bytes for capture
+SHA/payload and parse input/pending once; worker no longer retains unrelated
+witness buffers. Fresh physical owner checks are kept; no new file-size bound.
+Seven focused actual PTY/worker controls now pass directly under native
+host-guardian (driver0, ECHILD, emergency0/failure0/deadline false); first
+candidate had two positive consumer exit1 due preexisting inert fixture
+missing the fixed consumer's `Invoke-BoeHelperScope`/hash functions. Only
+the transport fixture was corrected to provide its inert scope/hash API,
+retaining real physical source checks and actual child/once assertions.
+These are local transport tests, not gameplay or Windows evidence. Next
+fresh official selections transport, reusable worker, production bridge and
+actual repair controls; independent review pending.

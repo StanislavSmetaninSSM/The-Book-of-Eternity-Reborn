@@ -13,8 +13,8 @@ sys.path.insert(0,sys.argv.pop(1))
 import relay_cli
 original=relay_cli.read_bounded
 queue=Path(sys.argv[sys.argv.index('--queue')+1])
-def read(path,limit=16*1024*1024):
-    data=original(path,limit)
+def read(path,limit=16*1024*1024,**kwargs):
+    data=original(path,limit,**kwargs)
     if path.name=='pending_turn_snapshot.authority.json' and list(queue.glob('request-*/reply.json')):
         (queue/'before-snapshot').write_text('paused')
         deadline=time.monotonic()+4
@@ -58,6 +58,12 @@ turn={'sessionId':'own-test-session','requestId':'own-request','turnNumber':1}
 bootstrap=session/'game_state/control/gm_turn_helper.bootstrap.ps1'
 # Inert helper functions only: they never constitute a model response/gameplay.
 bootstrap.write_text('''function Read-BoeJson { param($RelativePath) @{} }
+# This PTY fixture uses inert helper writes; keep the actual current fixed
+# consumer's read-scope/hash calls working without simulating game acceptance.
+function Invoke-BoeHelperScope { param($Mode,[scriptblock]$Body) & $Body }
+function Get-BoeFileSha256 { param($Path)
+ if (-not [IO.File]::Exists($Path)) { return $null }
+ return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($Path))) }
 function Resolve-BoeSessionPath { param($RelativePath) Join-Path $env:RELAY_TEST_SESSION $RelativePath }
 function Write-BoeJson { param($RelativePath,$Data,$ExpectedReadWitnesses)
  [IO.File]::WriteAllText((Join-Path $env:RELAY_TEST_SESSION 'child-entered'), 'entered')
@@ -122,7 +128,8 @@ try:
    assert req['Limits']['PacketBytes']==2*1024*1024 and req['Limits']['ResponseWrites']==40
    writes=[{'Path':'output/response-'+str(index)+'-'+str(write)+'.json','ExpectedSHA256':'missing','Data':{'turn':index,'write':write}} for write in range(40)]
    completion=req['Kind'];packet={'Completion':completion,'Writes':writes,'FilesModified':[write['Path'] for write in writes]}
-   packet_bytes=json.dumps(packet).encode();(q/'response.json').write_bytes(packet_bytes)
+   packet_bytes=json.dumps(packet).encode()
+   if mode not in ('worker-witness-held','worker-witness-close'):(q/'response.json').write_bytes(packet_bytes)
    reply={k:req[k] for k in ['QueueId','PromptSHA256','RequestSHA256','TurnRequestSHA256']};reply.update(ResponseSHA256=hashlib.sha256(packet_bytes).hexdigest(),Model='inert-transport-no-model',AgentTask='long-session')
    (q/'reply.json').write_text(json.dumps(reply));until(lambda:(q/'execution.json').exists(),'long-session execution '+str(index))
    execution=json.loads((q/'execution.json').read_text());assert execution['Executed'] and execution['ExitCode']==0,execution
@@ -167,6 +174,17 @@ try:
   assert not (session/'output/partial-second.json').exists(),'Retry must never reach the second write'
   assert (session/'applied').read_text()=='once','Retry re-applied an already landed write'
   (queue/'close-request.json').write_text('{}');until(lambda:(queue/'closed.json').exists(),'partial-apply close')
+ elif mode=='capture-witness-close':
+  prompt=b'actual original draft before closure'
+  os.write(master,b'\x1b[200~'+prompt+b'\x1b[201~');until(lambda:prompt in capture,'exact pasted view')
+  target=session/'input/turn_request.json'
+  with hold_original(target) as holder:
+   os.write(master,b'\r')
+   assert_wait_while_held(target,holder,lambda:bool(list(queue.glob('request-*'))),'capture before close')
+   (queue/'close-request.json').write_text('{}')
+   until(lambda:(queue/'closed.json').exists(),'close cancels original capture while held')
+   assert not list(queue.glob('request-*')) and not (session/'applied').exists()
+  assert json.loads((queue/'closed.json').read_text())['ExecutionDisabled']
  else:
   prompt=('real draft Ж🙂 update > \nsecond line '+('x'*9000)).encode()
   os.write(master,b'\x1b[200~'+prompt+b'\x1b[201~')
@@ -187,11 +205,29 @@ try:
    (queue/'close-request.json').write_text('{}');until(lambda:(queue/'closed.json').exists(),'close idle queue');assert not (session/'applied').exists()
   else:
    packet={'Completion':'turn','Writes':[{'Path':'output/response.json','ExpectedSHA256':'missing','Data':{'text':'synthetic transport only'}}],'FilesModified':['output/response.json']}
-   packet_bytes=json.dumps(packet).encode();(q/'response.json').write_bytes(packet_bytes)
+   packet_bytes=json.dumps(packet).encode()
+   if mode not in ('worker-witness-held','worker-witness-close'):(q/'response.json').write_bytes(packet_bytes)
    reply={k:req[k] for k in ['QueueId','PromptSHA256','RequestSHA256','TurnRequestSHA256']};reply.update(ResponseSHA256=hashlib.sha256(packet_bytes).hexdigest(),Model='inert-transport-no-model',AgentTask='none')
    if mode=='wrong-reply':reply['QueueId']='foreign'
    if mode=='stale':(session/'input/turn_request.json').write_text(json.dumps(dict(turn,requestId='replacement')))
-   if mode in ('reply-witness-held','reply-witness-replaced','reply-witness-close'):
+   if mode in ('worker-witness-held','worker-witness-close'):
+    packet_path=own/'worker-packet.json';packet_path.write_bytes(packet_bytes)
+    target=session/'game_state/control/pending_turn_snapshot.authority.json'
+    worker=None
+    try:
+     with hold_original(target) as holder:
+      worker=subprocess.Popen(['/usr/bin/python3','-B',str(repo/'tools/gm-relay/relay_worker.py'),'answer',str(q),str(packet_path),'--adapter','none'],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+      assert_wait_while_held(target,holder,lambda:worker.poll() is not None or any((q/x).exists() for x in ('response.json','reply.json','executing-response.json')),'worker pre-publication')
+      if mode=='worker-witness-close':
+       (queue/'close-request.json').write_text('{}')
+       _,err=worker.communicate(timeout=5);assert worker.returncode==2 and b'RelayClosed' in err,err
+       until(lambda:(queue/'closed.json').exists(),'close cancels actual worker before publication')
+       assert not (q/'response.json').exists() and not (q/'reply.json').exists() and not (q/'started.json').exists()
+     if mode=='worker-witness-held':
+      status,err=worker.communicate(timeout=5);assert worker.returncode==0 and json.loads(status)['Published'],err
+    finally:
+     if worker is not None and worker.poll() is None:worker.kill();worker.wait(timeout=3)
+   elif mode in ('reply-witness-held','reply-witness-replaced','reply-witness-close'):
     target=session/'game_state/control/pending_turn_snapshot.authority.json'
     with hold_original(target) as holder:
      (q/'reply.json').write_text(json.dumps(reply))
@@ -207,7 +243,7 @@ try:
       assert not (q/'executing-response.json').exists() and not (q/'started.json').exists() and not (session/'applied').exists()
    else:
     (q/'reply.json').write_text(json.dumps(reply))
-   if mode=='reply-witness-close':
+   if mode in ('reply-witness-close','worker-witness-close'):
     assert json.loads((queue/'closed.json').read_text())['ExecutionDisabled']
    elif mode=='close-before-snapshot':
     until(lambda:(queue/'before-snapshot').exists(),'real last witness read paused')
