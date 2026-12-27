@@ -601,3 +601,25 @@ also PASS directly through public gate. All five Linux guardians driver0,
 ECHILD, emergency0/failures0/deadline false. Native Windows test UNRUN.
 Next fresh official impacted relay categories and native-Windows source
 compile/discovery, plus re-review; no whole-feature or live claim.
+
+### Relay correction qualification; launcher fixture follow-up (WIP)
+
+Candidate 92ed03d34396673ce9e9c5f0411ae303b62f45b3: fresh unit
+build 347.87 s, 0 errors / 89 warnings. Official Linux four-category
+selection completed all 47 cases (3 + 20 + 3 + 21), 47 PASS, zero
+skips/duplicates/timeouts, runner wall 352.543 s, complete owned cleanup.
+Run 20261227-140229-701-514-8ac2b8ac55e54894adaf367f7ce96ea5-categories.
+Independent corrective review accepted immediate Working and exclusive
+reader semantics; native Windows eight cases compiled and selected only
+(PlanOnly 18.222 s, zero executions), not native qualification.
+
+Separate ordinary launcher fixture correction addresses the four earlier
+adverse cases: use shipped existing --gm-bridge-request with exact
+published FIFO status and correlated response, or existing typed
+BridgeTransportConnector in the relocated consumer driver; no socket
+bypass or automatic request replay. Original daemon startup observation
+gets a 50 s protective bound, its manifest must contain exactly the 18
+current resources and matching shipped/session paths and bytes. Native
+guardian budget 70 s applies only to the named ordinary modes. Existing
+production code and default selection unchanged. New fixture execution
+is pending; earlier adverse results remain recorded above.

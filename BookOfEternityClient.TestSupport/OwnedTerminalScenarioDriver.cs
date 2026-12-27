@@ -132,7 +132,7 @@ internal static partial class OwnedTerminalScenarioDriver
         var type = Assembly.LoadFrom(bridgeAssembly)
             .GetType("BookOfEternityGMBridge.BridgeHost", true)!;
         var pipe = "neutral-" + Guid.NewGuid().ToString("N");
-        var usePublishedRelayTransport=mode is "production-main-relay-reusable" or "production-main-relay-consumer-error" or "production-main-relay-multiline";
+        var usePublishedRelayTransport=mode is "production-main-consumers" or "production-main-relay-reusable" or "production-main-relay-consumer-error" or "production-main-relay-multiline";
         object? Invoke(string name, params object?[] args) => type.GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.Invoke(host, args);
         async Task<JsonElement> Rpc(object request)
         {
@@ -148,7 +148,7 @@ internal static partial class OwnedTerminalScenarioDriver
             }
             var timingName = "NativeTerminalFixture.Rpc." + command;
             using var total = journal?.Measure(timingName);
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(mode.StartsWith("production-main-relay-",StringComparison.Ordinal)?18:mode=="production-main-driver-held-pin"?12:3));
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(usePublishedRelayTransport?18:mode=="production-main-driver-held-pin"?12:3));
             if(usePublishedRelayTransport)
             {
                 var files=(BookOfEternityClient.Core.FileSystemManager)type.GetField("_neutralFiles",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(host)!;

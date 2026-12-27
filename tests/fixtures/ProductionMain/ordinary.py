@@ -1,9 +1,9 @@
 """Bounded real ordinary entrypoints in shipped layout; no neutralPackage or provider."""
-import fcntl,json,os,pty,select,socket,struct,subprocess,sys,termios,time,uuid,signal,shutil
+import fcntl,json,os,pty,select,struct,subprocess,sys,termios,time,uuid,signal,shutil
 from pathlib import Path
 mode,folder,ship,session=sys.argv[1:];folder,ship,session=map(Path,(folder,ship,session))
 master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',25,80,0,0));initial=termios.tcgetattr(slave)
-pipe='m1-'+uuid.uuid4().hex;capture=bytearray();result={'Success':False,'Mode':mode};process=None;pidfd=None;started=time.monotonic()
+pipe='m1-'+uuid.uuid4().hex;capture=bytearray();result={'Success':False,'Mode':mode};process=None;pidfd=None;shutdown_attempted=False;started=time.monotonic()
 def own_terminal():
  os.setsid();fcntl.ioctl(slave,termios.TIOCSCTTY,0);os.tcsetpgrp(slave,os.getpid())
 def receive():
@@ -17,14 +17,32 @@ def until(marker,seconds=5):
   if process.poll() is not None:receive();raise RuntimeError('Entrypoint exited before '+repr(marker)+'; '+capture.decode(errors='replace'))
   if time.monotonic()>deadline:raise TimeoutError('Missing '+repr(marker)+'; '+capture.decode(errors='replace'))
   receive()
+def status_frame():
+ path=session/'game_state/control/gm_bridge_status.json'
+ deadline=time.monotonic()+8
+ while time.monotonic()<deadline:
+  try:
+   raw=path.read_text(encoding='utf-8-sig');status=json.loads(raw)
+   endpoint=status.get('transportEndpoint') or {}
+   if (status.get('pipeName')==pipe and Path(status['sessionPath'])==session and
+       status.get('terminalRunId') and endpoint.get('kind')=='linux-fifo-v1'):
+    return raw
+  except FileNotFoundError:pass # Only observe initial publication; no request submitted.
+  receive()
+ raise TimeoutError('Original published FIFO transport not observed')
 def rpc(payload):
- with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as peer:
-  peer.settimeout(4);peer.connect('/tmp/CoreFxPipe_'+pipe);peer.sendall(json.dumps(payload).encode()+b'\n');reply=bytearray()
-  while not reply.endswith(b'\n'):
-   b=peer.recv(8192)
-   if not b:raise EOFError('Original pipe closed')
-   reply.extend(b)
-  return json.loads(reply)
+ global shutdown_attempted
+ raw=status_frame();correlation=uuid.uuid4().hex
+ envelope={'requestId':correlation,'statusJson':raw,'requestJson':json.dumps(payload),'timeoutMilliseconds':8000}
+ if payload['command']=='shutdown':shutdown_attempted=True
+ # Use the shipped application transport itself, not a test-only socket.
+ done=subprocess.run(['dotnet',str(ship/'BookOfEternityClient/BookOfEternityClient.dll'),'--gm-bridge-request'],
+                     input=json.dumps(envelope)+'\n',text=True,encoding='utf-8',capture_output=True,timeout=12)
+ reply=json.loads(done.stdout)
+ if done.returncode!=0 or reply.get('requestId')!=correlation or reply.get('ok') is not True:
+  raise RuntimeError('Original bridge request failed or outcome unknown; no replay')
+ return json.loads(reply['response'])
+
 try:
  assert all(shutil.which(name) is None for name in ['cc','gcc','clang','c++'])
  result['CompilerAbsentAtPlayerStartup']=True
@@ -55,9 +73,25 @@ try:
   assert {str(p):p.read_bytes() for p in session.rglob('*') if p.is_file()}==before
   result['RefusedBeforeCreationAndCanonicalEffects']=True
  elif mode in ['daemon','daemon-launcher']:
-  until(b'Waiting for turns...',12);result['PortableDaemonStartup']=True
+  until(b'Waiting for turns...',50);result['PortableDaemonStartup']=True
   context=json.loads((session/'game_state/control/gm_context_pack/context_pack_manifest.json').read_text(encoding='utf-8-sig'))
-  assert len(context['docs'])==14;result['ActualDaemonContextDocs']=len(context['docs'])
+  expected={
+   'CLI_Agent_Daemon_Specification.md','TaskGuides/CLI_Step_Main.txt','Examples/E_CLI_Step_Main.txt',
+   'Examples/E_CLI_Mortal_Npc_Progression.txt','Examples/E_CLI_Mortal_Npc_Progression_Consequences.txt',
+   'Examples/E_CLI_Mortal_Npc_Profile_Change.txt','Examples/E_CLI_Mortal_Item_Materialization.txt',
+   'Examples/E_CLI_New_Vehicle_Cargo_Materialization.txt','Examples/E_CLI_Mortal_Resources.txt',
+   'OtherGuides/Effect_Materialization_Contract.md','Examples/E_CLI_Effect_Materialization.txt',
+   'OtherGuides/Wound_Materialization_Contract.md','Examples/E_CLI_Wound_Materialization.txt',
+   'Examples/E_CLI_Afterlife_Turns.txt','Examples/E_CLI_Training_Showcases.txt',
+   'OtherGuides/Afterlife_Contract_Matrix.md','OtherGuides/Afterlife_Combat_Terminology_Glossary.md',
+   'Examples/E_CLI_Ink_Feather_Actions.txt'}
+  docs=context['docs'];assert len(docs)==len(expected) and {d['relativePath'] for d in docs}==expected
+  for d in docs:
+   relative=d['relativePath']
+   assert Path(d['sourcePath'])==ship/'BookOfEternityClient/operational-resources'/relative
+   assert Path(d['sessionPath'])==session/'game_state/control/gm_context_pack'/relative
+   assert Path(d['sourcePath']).read_bytes()==Path(d['sessionPath']).read_bytes()
+  result['ActualDaemonContextDocs']=len(docs)
   # Only this original unreaped direct child; independent outer guardian owns descendants.
   if mode=='daemon-launcher':os.write(master,b'\x03');result['ExitSignal']='Ctrl+C in original owned foreground terminal'
   else:signal.pidfd_send_signal(pidfd,signal.SIGINT);result['ExitSignal']='SIGINT original daemon pidfd'
@@ -67,8 +101,6 @@ try:
   cfg=json.loads((session/'config.json').read_text());assert ('CONFIGURED_CWD:'+cfg['GmBridgeShellWorkingDirectory']).encode() in capture
   assert b'CONFIGURED_ARG2:gm-model-sentinel' in capture and b'CONFIGURED_ARG4:a b' in capture
   # Initial connection availability only: no operation has been written/replayed.
-  deadline=time.monotonic()+3
-  while not Path('/tmp/CoreFxPipe_'+pipe).exists() and time.monotonic()<deadline:receive()
   status=rpc({'command':'status'})['status'];binding=status['inputBindingId'];pid=status['shellPid'];result['OriginalStatus']=status
   record=json.loads((session.parent/'.boe_runtime/gm-runs/main.json').read_text());assert record['Disposition']=='Running';result['DurableRunning']=True
   for n,text in enumerate(['one Ж😀','two'],1):
@@ -92,13 +124,13 @@ try:
 except Exception as ex:result['Failure']=type(ex).__name__+': '+str(ex)
 finally:
  if process is not None:
-  if process.poll() is None:
+  if process.poll() is None and not shutdown_attempted and mode in ['bridge','launcher']:
    try:
     record=json.loads((session.parent/'.boe_runtime/gm-runs/main.json').read_text());identity={k[0].lower()+k[1:]:v for k,v in record['Identity'].items()};identity['backend']=2
     rpc({'command':'shutdown','rootKey':identity['rootKey'],'expectedMainIdentity':identity})
    except Exception:pass
   try:
-   while process.poll() is None and time.monotonic()-started<25:receive()
+   while process.poll() is None and time.monotonic()-started<(65 if mode in ['bridge','launcher','daemon','daemon-launcher'] else 25):receive()
    if process.poll() is None:signal.pidfd_send_signal(pidfd,signal.SIGTERM);process.wait(timeout=1)
   except Exception:pass
   receive();result['EntrypointExitCode']=process.poll()

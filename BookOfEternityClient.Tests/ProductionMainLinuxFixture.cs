@@ -14,6 +14,7 @@ internal static class ProductionMainLinuxFixture
     {
         Assert.True(OperatingSystem.IsLinux(),"M1 requires actual Linux execution.");
         var repo=TestRepoPaths.RepoRoot;var folder=Path.Combine(repo,"TestResults/production-main",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
+        var ordinaryControl=mode is "bridge" or "launcher" or "daemon" or "daemon-launcher" or "production-main-consumers";
         var daemonStopControl=mode is "production-main-daemon-stop" or "production-main-daemon-coordinated-stop";
         var daemonCoordinatedStop=mode=="production-main-daemon-coordinated-stop";
         var reusableRelay=mode.StartsWith("production-main-relay-",StringComparison.Ordinal);
@@ -162,10 +163,10 @@ internal static class ProductionMainLinuxFixture
         start.Environment["PATH"]=playerBin;
         var scenarioArgs=mode.StartsWith("production-main-",StringComparison.Ordinal)?new[]{Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!,"dotnet"),Path.Combine(ship,"BookOfEternityClient.TestSupport/BookOfEternityClient.TestSupport.dll"),mode,package,folder}:new[]{"/usr/bin/python3",Path.Combine(repo,"tests/fixtures/ProductionMain/ordinary.py"),mode,folder,ship,files.GameSessionPath};
         // --live-turn selects only the native guardian budget range here. These
-        // two idle controls execute zero game turns and provide no GM qualification.
-        if(daemonStopControl||workerReadyControl||relayConsumerControl)start.ArgumentList.Add("--live-turn");
-        foreach(var a in new[]{Path.Combine(folder,"guardian.json"),workerReadyStress?"270000":workerReadyControl?"100000":daemonCoordinatedStop?"220000":daemonStopControl||relayConsumerControl?"70000":"30000"}.Concat(scenarioArgs))start.ArgumentList.Add(a);
-        using var guardian=Process.Start(start)!;await LinuxFallbackSupervisorTests.NativeRun.ObserveBuild(guardian,TimeSpan.FromSeconds(workerReadyStress?275:workerReadyControl?105:daemonCoordinatedStop?225:daemonStopControl||relayConsumerControl?75:35),Path.Combine(folder,"guardian.log"));
+        // controls execute zero game turns and provide no GM qualification.
+        if(daemonStopControl||workerReadyControl||relayConsumerControl||ordinaryControl)start.ArgumentList.Add("--live-turn");
+        foreach(var a in new[]{Path.Combine(folder,"guardian.json"),workerReadyStress?"270000":workerReadyControl?"100000":daemonCoordinatedStop?"220000":daemonStopControl||relayConsumerControl||ordinaryControl?"70000":"30000"}.Concat(scenarioArgs))start.ArgumentList.Add(a);
+        using var guardian=Process.Start(start)!;await LinuxFallbackSupervisorTests.NativeRun.ObserveBuild(guardian,TimeSpan.FromSeconds(workerReadyStress?275:workerReadyControl?105:daemonCoordinatedStop?225:daemonStopControl||relayConsumerControl||ordinaryControl?75:35),Path.Combine(folder,"guardian.log"));
         using var report=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder,"guardian.json")));
         Assert.True(report.RootElement.GetProperty("echild").GetBoolean());Assert.Equal(0,report.RootElement.GetProperty("emergencySignals").GetInt32());Assert.Equal(0,report.RootElement.GetProperty("failures").GetInt32());Assert.False(report.RootElement.GetProperty("deadline").GetBoolean());
         using var result=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder,"scenario.json")));
