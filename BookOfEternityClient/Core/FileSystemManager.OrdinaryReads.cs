@@ -106,6 +106,10 @@ public partial class FileSystemManager
         var scope=new TrustedLocalFileScope([GameSessionPath]);
         var waited=false;
         var contention=new OrdinaryContentionWait();
+        // The independent bound read belongs to an already admitted original
+        // remote Main. Capture its held source through the common physical
+        // witness; unbound current-data observations retain their old route.
+        var originalRead=original==null?null:new OrdinaryContentionWait.OriginalRead();
         while(true)
         {
             if(waited)ValidateOriginalAfterSharing();
@@ -118,7 +122,7 @@ public partial class FileSystemManager
                 InvokeBeforeCanonicalReadOpenAsync(relativePath).GetAwaiter().GetResult();
             using var stream=OpenValidatedOrdinaryFile(scope,expectedPath,asynchronous:false,
                 out var sharing,nullableDataFailure:false,retriesExhausted:false,deferDiagnosticSharing:true,
-                share:FileShare.Read);
+                share:FileShare.Read,originalRead:originalRead);
             if(sharing!=null)
             {
                 waited=true;
@@ -127,13 +131,19 @@ public partial class FileSystemManager
             }
             if(stream==null)
             {
-                if(waited)ValidateOriginalAfterSharing();
+                if(waited)
+                {
+                    ValidateOriginalAfterSharing();
+                    if(originalRead!=null)
+                        throw new InvalidDataException("The occupied original file identity changed while waiting.");
+                }
                 return null;
             }
             using var reader=new StreamReader(stream,Encoding.UTF8,detectEncodingFromByteOrderMarks:true,
                 bufferSize:1024,leaveOpen:true);
             var result=reader.ReadToEnd();
             CompleteOrdinaryRead(scope,relativePath,expectedPath);
+            originalRead?.VerifyOpened(scope,expectedPath,stream);
             if(waited)ValidateOriginalAfterSharing();
             return result;
         }

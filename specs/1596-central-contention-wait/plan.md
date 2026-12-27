@@ -406,3 +406,19 @@ wrong bytes/absence, integrate the existing common `OriginalRead` witness in
 that eligible bound read only, retaining current logical owner checks. No
 new cache, no retries of effects; physical/owner checks must remain fresh.
 Do not generalize inherited/ambiguous raw fallback before separate evidence.
+
+Causal RED on test-only `bf86ad50`: actual bound original remote Main
+fixtures had exact physical hold, second constructor hook, independent
+same-byte replacement/disappearance while held, original displaced bytes,
+Main and expected name state intact and exact confirmed remote close. Both
+returned DATA incorrectly: replacement returned 322 characters, missing
+returned null; neither refused. Existing unchanged public validator control
+passed. Fresh build241.39 s/89 warnings/0 errors; PlanOnly three exact cases,
+13.616 s; official run 1/3 PASS, 2 intended FAIL, 48.087 s, no skip/duplicate/
+timeout and cleanup complete, run
+`20261227-130830-986-103-37385cac85ab4ea4bd4658ca01db7938-categories`.
+Candidate: reuse existing original leaf witness through common validated
+FileStream constructor only for exact already-admitted remote Main, verify
+opened name/descriptor on completion, refuse absence after a held original.
+No new cache, no authority reuse, no extra payload read. Current unbound and
+ineligible inherited routes unchanged. GREEN and affected controls UNRUN.
