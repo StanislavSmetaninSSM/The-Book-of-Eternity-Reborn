@@ -1451,3 +1451,41 @@ are unchanged; existing project-name preservation shares the same match.
 No new cache or change to ownership, command authority or scope of state.
 Actual final GREEN build/verification remains pending; separate browser
 repair handoff design is in browser-repair-handoff-plan.md.
+
+### Faction omission and remaining physical category qualified
+
+Actual candidate build integration58.64s, 22 warnings/0 errors; unit
+33.88s, 48 warnings/0 errors. Official four categories 41/41 PASS:
+project partial update 4/4, canonical faction shape 15/15, project
+evidence2/2, remaining physical-original-read-contention20/20;
+runner84.406s, all four descriptors complete, no skip/duplicate, owned
+cleanup. TRX 20261227-161411-202-234-e832209c57c24c1d93b825059e4eb9c1-categories.
+This verifies the changed reducer and the last previously unreached
+physical selection, not an all-198 current-source rerun.
+
+The separate actual historical NPC refusal is traced to an explicit
+browser-only selection in CaptureLocationComparisonAsync: it returns
+early without a location birth and excludes the existing exact
+offscreen NPC projection on browser originals. Thus the successful
+ordinary reducer's historical carrier is subsequently interpreted as
+a raw resend. Add exact browser-owned offscreen movement with/without
+activity regression, including unchanged signed bytes and changed
+settled-image refusal, before broadening only the appropriate
+capture shape. Don't force a location birth or inject an NPC into
+the current scene to bypass it. The distinct repair admission wait
+cycle remains open, tracked in browser-repair-handoff-plan.md.
+
+Browser off-screen comparison actual component RED: both move-only
+and move+activity cases reached the real browser terminal claim and
+ordinary publication; exact intended canonical root and empty scene
+were proven, then both failed on null CompletedLocationComparison.
+Official 0/2, 22.815s, cleanup complete, no duplicate/skip; TRX
+20261227-161836-138-250-8dfe9c0fd4704de787b49b8e4acfe55c-categories.
+The candidate routes precisely the existing raw core/activity command
+shape to the already owner-bound historical before/after observer for
+browser originals. No-command/no-birth browser fast path remains,
+existing acquisition selection is not expanded in this block. New
+test verifies genuine claim, unchanged signed original, exact complete
+canonical carriers, and rejects changed-after-publication substitution.
+Final GREEN build and existing location-birth/no-change controls running.
+No extra data cache, state mutation grant or speedup claim.

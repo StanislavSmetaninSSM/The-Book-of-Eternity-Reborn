@@ -96,4 +96,90 @@ public sealed partial class GameEngineTurnLifecycleTests
             return true;
         });
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BrowserOriginalAdmission_PublishedOffscreenNpcDeltasRetainHistoricalCarriers(bool withActivity)
+    {
+        using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
+        var runtime = await CreateMortalLivingWorldJourneyAsync(static _ => Task.CompletedTask,
+            seed: MortalLiveSeedBuilder.SeedOffscreenActorsAsync);
+        const string corePath = "game_state/npcs/npc_core.json";
+        const string activitiesPath = "game_state/npcs/npc_activities.json";
+        var originalCore = JsonNode.Parse((await _fs.ReadFileAsync(corePath))!)!.AsObject();
+        var beforeCore = originalCore.DeepClone().AsObject();
+        var binding = await QueueBrowserInputAsync(_fs);
+        var scheduler = new ProgressionScheduleService(_fs, NullLogger<ProgressionScheduleService>.Instance);
+        var staged = await runtime.Engine.StageBrowserOriginalForValidationAsync(binding, new TurnRequest
+        {
+            SessionId = runtime.GameLoop.SessionId, RequestId = binding.ActionId, TurnNumber = 42,
+            PlayerAction = binding.Action, Timestamp = DateTime.UtcNow.ToString("O"), PreGeneratedDices1d20 = [7],
+            ProgressionControl = await scheduler.BuildControlForNextTurnAsync("Mortal World")
+        }, withRollback: true);
+        var manifest = GameEngine.ValidateDetachedBrowserBinding(staged);
+        var signedBeforeCore = Assert.IsType<byte[]>(await _fs.ReadFileBytesAsync(manifest.Files[corePath]));
+        var raw = originalCore.DeepClone().AsObject();
+        raw["NPCCoreChanges"] = new JsonArray(new JsonObject
+        {
+            ["NPCId"] = "npc_journey_courier",
+            ["reason"] = "Follow the existing open trail to the forest.",
+            ["location"] = new JsonObject { ["currentLocationId"] = "loc_journey_forest", ["initialLocationId"] = null }
+        });
+        await _fs.WriteFileAtomicAsync(corePath, raw.ToJsonString());
+        if (withActivity)
+            await _fs.WriteFileAtomicAsync(activitiesPath, new JsonObject
+            {
+                ["NPCActivityUpdates"] = new JsonArray(new JsonObject
+                {
+                    ["NPCId"] = "npc_journey_captain", ["NPCName"] = "Captain Irina",
+                    ["activityUpdate"] = new JsonObject { ["timeSpentMinutes"] = 60, ["currentStepNumber"] = 1 }
+                })
+            }.ToJsonString());
+        var clock = JsonNode.Parse((await _fs.ReadFileAsync(MortalLivingWorldSource.WorldTimePath))!)!.AsObject();
+        clock["currentTimeInMinutes"] = 600;
+        clock["timeOfDay"] = "10:00";
+        await _fs.WriteFileAtomicAsync(MortalLivingWorldSource.WorldTimePath, clock.ToJsonString());
+
+        await SessionOperationContext.RunParticipatingExpectedSessionAsync(_fs, binding.Generation, async () =>
+        {
+            using var processing = _fs.BeginBrowserOriginalOperation(binding, staged);
+            var claimed = await InvokePrivateAsync<PendingPlayerActionService.Staged>(runtime.Engine,
+                "ClaimBrowserTerminalAsync", staged);
+            Assert.Equal("terminalProcessing", PendingPlayerActionService.Parse(claimed.Json, binding.Generation).Phase);
+            var validator = new ValidationService(_fs, NullLogger<ValidationService>.Instance);
+            var result = await AcceptedTurnCanonicalStateRefresh.NormalizeAndValidateWithPlanAsync(_fs,
+                new CanonicalStateNormalizer(_fs, NullLogger<CanonicalStateNormalizer>.Instance), validator, manifest.Files);
+            Assert.DoesNotContain(result.Issues, issue => issue.Severity == IssueSeverity.Error);
+            var settled = JsonNode.Parse((await _fs.ReadFileAsync(corePath))!)!;
+            Assert.Empty(settled["NPCsInScene"]!.AsArray());
+            Assert.Null(settled["NPCCoreChanges"]);
+            var expected = beforeCore.DeepClone();
+            expected["UpdateNPCs"]![1]!["currentLocationId"] = "loc_journey_forest";
+            if (withActivity)
+            {
+                expected["UpdateNPCs"]![0]!["currentActivity"]!["timeSpentMinutes"] = 60;
+                expected["UpdateNPCs"]![0]!["currentActivity"]!["currentStepNumber"] = 1;
+            }
+            Assert.True(JsonNode.DeepEquals(expected, settled), settled.ToJsonString());
+            // Only the genuine publication may issue the comparison. This
+            // is the same browser-owned frame and signed before-image.
+            var comparison = Assert.IsType<ValidationService.CompletedLocationComparison>(result.LocationComparison);
+            using var bound = validator.UsePrevalidatedPendingTurnSnapshotScope(manifest);
+            var selection = new GameStateValidationSelection(GameStateValidationPhase.AcceptedTurnActorMaterializationCompleteness |
+                GameStateValidationPhase.NpcStateFiles);
+            var issues = await validator.ValidateCompletedLocationStateAsync(comparison, selection);
+            Assert.DoesNotContain(issues, issue => issue.Code is "actor_materialization_existing_resend_forbidden" or
+                "actor_materialization_historical_envelope_changed" or "npc_existing_inventory_resend_forbidden");
+            Assert.Equal(signedBeforeCore, await _fs.ReadFileBytesAsync(manifest.Files[corePath]));
+            // A different post-publication image cannot inherit the proof.
+            settled["UpdateNPCs"]![1]!["summary"] = "unrelated substituted profile";
+            await _fs.WriteFileAtomicAsync(corePath, settled.ToJsonString());
+            await Assert.ThrowsAsync<ValidationService.CompletedLocationComparisonRefusedException>(
+                () => validator.ValidateCompletedLocationStateAsync(comparison, selection));
+            await _fs.WriteFileAtomicAsync(corePath, expected.ToJsonString());
+            Assert.Equal(signedBeforeCore, await _fs.ReadFileBytesAsync(manifest.Files[corePath]));
+            return true;
+        });
+    }
 }

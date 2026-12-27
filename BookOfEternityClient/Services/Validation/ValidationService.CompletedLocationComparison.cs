@@ -28,10 +28,16 @@ public partial class ValidationService
         byte[]? rawNpcCore = null, byte[]? rawNpcActivities = null, byte[]? rawNpcInventory = null)
     {
         files.EnsureCanonicalWriteLeaseActive(lease);
-        if (files.HasBrowserOriginalOperation)
+        var browserOriginal = files.HasBrowserOriginalOperation;
+        var compareAcquisitions = !browserOriginal && rawNpcInventory is not null &&
+            rawNpcInventory.AsSpan().IndexOf("\"NPCInventoryAdds\""u8) >= 0;
+        var compareNpc = compareAcquisitions || NeedsOffscreenNpcProjection(rawNpcCore, rawNpcActivities);
+        if (browserOriginal && !compareNpc)
         {
-            // Only raw location birth candidates need a new location membership
-            // comparison. This shape check selects an observer, not authority.
+            // Normal browser reads without actor commands or location birth
+            // still avoid an unrelated comparison. Existing off-screen actor
+            // commands select the same exact before/after observer, never
+            // authority to mutate a carrier or broaden the browser owner.
             var currentRaw = await files.ReadFileAsync(lease, MortalLocationMaterializationContract.CurrentLocationPath);
             if (!ContainsLocationBirth(currentRaw, current: true) &&
                 !ContainsLocationBirth(await files.ReadFileAsync(lease, MortalLocationMaterializationContract.WorldMapPath), current: false))
@@ -39,10 +45,6 @@ public partial class ValidationService
         }
         var manifest = await files.ReadFileBytesAsync(lease, LiveTurnPreparationService.PendingTurnSnapshotManifestPath);
         if (manifest is null) return null;
-        var compareAcquisitions = !files.HasBrowserOriginalOperation && rawNpcInventory is not null &&
-            rawNpcInventory.AsSpan().IndexOf("\"NPCInventoryAdds\""u8) >= 0;
-        var compareNpc = !files.HasBrowserOriginalOperation &&
-            (compareAcquisitions || NeedsOffscreenNpcProjection(rawNpcCore, rawNpcActivities));
         string[] originalPaths = compareNpc ? [.. LocationOriginalPaths, NpcCoreChangesContract.NpcCorePath] : LocationOriginalPaths;
         var read = PendingTurnSnapshotReader.ReadCurrent(files, lease, originalPaths);
         if (!read.Success && compareNpc)

@@ -1916,6 +1916,31 @@
       ]
     },
     {
+      "id": "mortal-browser-completed-offscreen-npc",
+      "responsibility": "#1516 browser-owned ordinary publication completion comparison for reduced offscreen movement and activity, exact original historical actor carriers and changed-after-image refusal.",
+      "excludes": "No live Firefox, independent model, new NPC, inventory acquisition or whole feature qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/Validation/ValidationService.CompletedLocationComparison.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserLocationComparison.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_PublishedOffscreenNpcDeltasRetainHistoricalCarriers"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-browser-completed-location",
       "responsibility": "#1515 browser-origin terminal processing: real ordinary publication allocates the new Mortal location, its bound comparison supplies cross-reference membership, and altered or absent after-images cannot reseal it.",
       "excludes": "No new authority, browser repair protocol, save migration, Afterlife, or whole browser feature acceptance.",
