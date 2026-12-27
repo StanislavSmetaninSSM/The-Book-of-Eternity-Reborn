@@ -3,6 +3,7 @@ using BookOfEternityClient.Configuration;
 using BookOfEternityClient.Core;
 using BookOfEternityClient.Models;
 using BookOfEternityClient.Services;
+using BookOfEternityClient.Services.GmRuntime;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 using Xunit.Abstractions;
@@ -639,7 +640,7 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
     public async Task BrowserDirectValidationRead_RetainsOccupiedOriginalLeaf(string mode)
     {
         Assert.True(OperatingSystem.IsLinux());
-        await using var fixture = await Fixture.CreateAsync();
+        await using var fixture = await Fixture.CreateAsync(initialReadScheduling: true);
         await fixture.WithOriginalAsync(async _ =>
         {
             var before = fixture.Tree();
@@ -651,7 +652,7 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
             var displaced = path + ".occupied-original-test";
             Assert.False(File.Exists(displaced));
             var holder = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-            Task? release = null;
+            int attempts = 0;
             long releaseAt = 0;
             string? content = null;
             Exception? failure = null;
@@ -663,33 +664,39 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
                     using var incompatible = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
                 });
                 Assert.True(OrdinaryContentionWait.IsSharingFailure(sharing));
-                using (ExecutionContext.SuppressFlow())
-                    release = Task.Run(async () =>
-                    {
-                        try
+                fixture.BeforeDirectOpen = source =>
+                {
+                    if (source != Fixture.MetaPath || Interlocked.Increment(ref attempts) != 2)
+                        return Task.CompletedTask;
+                    // The second callback is reached only after the first
+                    // actual constructor observed the occupied original.
+                    using (ExecutionContext.SuppressFlow())
+                        return Task.Run(() =>
                         {
-                            await Task.Delay(TimeSpan.FromSeconds(1.5));
-                            if (mode != "release")
+                            try
                             {
-                                File.Move(path, displaced);
-                                if (mode == "same-bytes")
+                                if (mode != "release")
                                 {
-                                    File.WriteAllBytes(path, originalBytes);
-                                    Assert.NotEqual(originalIdentity, TrustedLocalFileScope.ProbeWithIdentity(path).Identity);
+                                    File.Move(path, displaced);
+                                    if (mode == "same-bytes")
+                                    {
+                                        File.WriteAllBytes(path, originalBytes);
+                                        Assert.NotEqual(originalIdentity, TrustedLocalFileScope.ProbeWithIdentity(path).Identity);
+                                    }
                                 }
                             }
-                            await Task.Delay(TimeSpan.FromSeconds(2));
-                        }
-                        finally
-                        {
-                            holder.Dispose();
-                            Interlocked.Exchange(ref releaseAt, System.Diagnostics.Stopwatch.GetTimestamp());
-                        }
-                    });
+                            finally
+                            {
+                                holder.Dispose();
+                                Interlocked.Exchange(ref releaseAt, System.Diagnostics.Stopwatch.GetTimestamp());
+                            }
+                        });
+                };
+                fixture.Arm();
                 try { content = fixture.Files.ReadDirectCurrentValidationTextSync(Fixture.MetaPath); }
                 catch (Exception ex) { failure = ex; }
                 var returnedAt = System.Diagnostics.Stopwatch.GetTimestamp();
-                await release;
+                Assert.Equal(2, attempts);
                 if (mode == "release")
                 {
                     Assert.Null(failure);
@@ -708,18 +715,101 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
             }
             finally
             {
-                try { if (release != null) await release; }
-                finally
+                fixture.Disarm();
+                holder.Dispose();
+                if (File.Exists(displaced))
                 {
-                    holder.Dispose();
-                    if (File.Exists(displaced))
-                    {
-                        if (File.Exists(path)) File.Delete(path);
-                        File.Move(displaced, path);
-                    }
+                    if (File.Exists(path)) File.Delete(path);
+                    File.Move(displaced, path);
                 }
             }
             Assert.Equal(originalIdentity, TrustedLocalFileScope.ProbeWithIdentity(path).Identity);
+            Assert.Equal(before, fixture.Tree());
+        });
+    }
+
+    [Fact]
+    public async Task BrowserDirectValidationRead_WaitsForMainOccupiedDuringGenerationObservation()
+    {
+        Assert.True(OperatingSystem.IsLinux());
+        await using var fixture = await Fixture.CreateAsync(stoppedBrowserMain: true);
+        await fixture.WithOriginalAsync(async manifest =>
+        {
+            Assert.Equal("quiescentStopped", fixture.Original.Condition.Kind);
+            var before = fixture.Tree();
+            var target = fixture.Files.ResolvePath(Fixture.MetaPath);
+            var expected = File.ReadAllText(target);
+            var generationPath = fixture.Files.SessionGenerationPath;
+            var mainPath = Path.Combine(fixture.Files.RuntimeRootPath, "gm-runs", "main.json");
+            var generationBefore = File.ReadAllBytes(generationPath);
+            var recordBefore = File.ReadAllBytes(mainPath);
+            var identity = TrustedLocalFileScope.ProbeWithIdentity(mainPath).Identity;
+            var generationHolder = new FileStream(generationPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            FileStream? mainHolder = null;
+            Task? release = null, watchdog = null;
+            long releasedAt = 0;
+            int observedGenerationSharing = 0;
+            using var watchdogCancellation = new CancellationTokenSource();
+            using var observer = fixture.Files.BeginParticipatingRecordWaitScope();
+            try
+            {
+                static void RequireActualSharing(string path)
+                {
+                    var conflict = Assert.Throws<IOException>(() =>
+                    { using var other = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read); });
+                    Assert.True(OrdinaryContentionWait.IsSharingFailure(conflict));
+                }
+                RequireActualSharing(generationPath);
+                using (ExecutionContext.SuppressFlow())
+                    watchdog = Task.Run(async () =>
+                    {
+                        try { await Task.Delay(TimeSpan.FromSeconds(12), watchdogCancellation.Token); generationHolder.Dispose(); }
+                        catch (OperationCanceledException) { }
+                    });
+                observer.Current = new FileSystemManager.ParticipatingRecordWait(() =>
+                {
+                    if (Interlocked.Increment(ref observedGenerationSharing) != 1) return;
+                    // Real generation constructor has reported contention.
+                    // Main was previously available. Occupy that exact record
+                    // before releasing generation so the next observation
+                    // must not treat the second physical wait as absent DATA.
+                    mainHolder = new FileStream(mainPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                    Assert.Equal(identity, TrustedLocalFileScope.ReadOpenedIdentity(mainHolder.SafeFileHandle));
+                    RequireActualSharing(mainPath);
+                    using (ExecutionContext.SuppressFlow())
+                        release = Task.Run(async () =>
+                        {
+                            try { await Task.Delay(TimeSpan.FromSeconds(4)); }
+                            finally { mainHolder.Dispose(); Interlocked.Exchange(ref releasedAt, System.Diagnostics.Stopwatch.GetTimestamp()); }
+                        });
+                    watchdogCancellation.Cancel();
+                    generationHolder.Dispose();
+                }, () =>
+                {
+                    // This observer records progress only. The production
+                    // original, not the callback, grants browser admission.
+                    Assert.True(fixture.Original.Processing);
+                    Assert.Equal(manifest.BrowserSessionGeneration, fixture.Original.Binding.Generation);
+                });
+                var actual = fixture.Files.ReadDirectCurrentValidationTextSync(Fixture.MetaPath);
+                var returnedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+                Assert.NotNull(release);
+                await release;
+                Assert.Equal(expected, actual);
+                Assert.True(returnedAt >= Volatile.Read(ref releasedAt) && releasedAt != 0);
+            }
+            finally
+            {
+                observer.Current = null;
+                watchdogCancellation.Cancel();
+                generationHolder.Dispose();
+                if (watchdog != null) await watchdog;
+                if (release != null) await release;
+                mainHolder?.Dispose();
+            }
+            Assert.Equal(identity, TrustedLocalFileScope.ProbeWithIdentity(mainPath).Identity);
+            Assert.Equal(generationBefore, File.ReadAllBytes(generationPath));
+            Assert.Equal(recordBefore, File.ReadAllBytes(mainPath));
             Assert.Equal(before, fixture.Tree());
         });
     }
@@ -734,19 +824,22 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         private int _physicalVerifications;
         private bool _armed;
         private readonly bool _initialReadScheduling;
+        private readonly bool _stoppedBrowserMain;
         internal int MetaAttempts { get; private set; }
         internal Action<int>? AfterMetaRead;
         internal Func<Task>? BeforeBorrow;
         internal Func<string, Task>? AfterInitialRead;
+        internal Func<string, Task>? BeforeDirectOpen;
         internal IReadOnlyList<string> ObservedReads => _reads;
         internal FileSystemManager Files { get; }
         internal GameEngineTestRuntime Runtime { get; private set; } = null!;
         internal FileSystemManager.BrowserOriginalOperationScope Original { get; private set; } = null!;
         private PendingPlayerActionService.Staged _staged = null!;
 
-        private Fixture(bool mutableMetaReadset, bool admissionScheduling, bool initialReadScheduling)
+        private Fixture(bool mutableMetaReadset, bool admissionScheduling, bool initialReadScheduling, bool stoppedBrowserMain)
         {
             _initialReadScheduling = initialReadScheduling;
+            _stoppedBrowserMain = stoppedBrowserMain;
             Files = new FileSystemManager(_root, NullLogger<FileSystemManager>.Instance,
                 PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
                 {
@@ -755,6 +848,8 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
                     CanonicalReadActivityObserver = path => { if (_armed) _reads.Add(path); },
                     BeforeMainBorrowRetainAsync = !admissionScheduling ? null : () =>
                         _armed && BeforeBorrow != null ? BeforeBorrow() : Task.CompletedTask,
+                    BeforeCanonicalReadOpenAsync = !initialReadScheduling ? null : path =>
+                        _armed && BeforeDirectOpen != null ? BeforeDirectOpen(path) : Task.CompletedTask,
                     AfterCanonicalReadInitialValidationAsync = !initialReadScheduling ? null : path =>
                         _armed && AfterInitialRead != null ? AfterInitialRead(path) : Task.CompletedTask,
                     // A mutable callback disables production reuse eligibility. Install it ONLY for drift.
@@ -771,9 +866,9 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
             Assert.Equal(!mutableMetaReadset && !initialReadScheduling, Files.CanReuseCurrentSourceData);
         }
 
-        internal static async Task<Fixture> CreateAsync(bool mutableMetaReadset = false, bool admissionScheduling = false, bool initialReadScheduling = false)
+        internal static async Task<Fixture> CreateAsync(bool mutableMetaReadset = false, bool admissionScheduling = false, bool initialReadScheduling = false, bool stoppedBrowserMain = false)
         {
-            var fixture = new Fixture(mutableMetaReadset, admissionScheduling, initialReadScheduling);
+            var fixture = new Fixture(mutableMetaReadset, admissionScheduling, initialReadScheduling, stoppedBrowserMain);
             try { await fixture.PrepareAsync(); return fixture; }
             catch { await fixture.DisposeAsync(); throw; }
         }
@@ -791,6 +886,17 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
             await Files.WriteFileAtomicAsync("game_state/factions/faction_core.json",
                 "{\"factions\":[{\"factionId\":\"faction_present\",\"name\":\"Present faction\",\"relations\":[{\"targetFactionId\":\"faction_missing\"}]}]}");
             await Files.WriteFileAtomicAsync(MetaPath, "{\"reason\":\"Voluntary\",\"summary\":\"original current shape\"}");
+            if (_stoppedBrowserMain)
+            {
+                var generation = Files.ObserveExistingHelperGeneration();
+                var owner = new GmSessionRunIdentity(Files.BasePath, Guid.NewGuid().ToString("N"), generation,
+                    1, GmSessionRunBackend.LinuxSupervisor, Guid.NewGuid().ToString("N"), "fixture-boot");
+                var stopped = new GmSessionRunRecord(1, owner, GmSessionRunDisposition.Stopped,
+                    new(owner, GmSessionRunStopKind.OwnedScopeEmpty, owner.BootId));
+                var path = Path.Combine(Files.RuntimeRootPath, "gm-runs", "main.json");
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllBytes(path, GmSessionRunRecordCodec.Encode(stopped));
+            }
             var binding = await SessionOperationContext.RunParticipatingCurrentSessionAsync(Files, async () =>
             {
                 await using var lease = await Files.AcquireCanonicalWriteLeaseAsync();
@@ -892,7 +998,7 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         }
 
         internal void Arm() { _reads.Clear(); MetaAttempts = _physicalVerifications = 0; _armed = true; }
-        internal void Disarm() { _armed = false; AfterMetaRead = null; BeforeBorrow = null; AfterInitialRead = null; }
+        internal void Disarm() { _armed = false; AfterMetaRead = null; BeforeBorrow = null; AfterInitialRead = null; BeforeDirectOpen = null; }
         internal string[] Tree() => Directory.EnumerateFiles(Files.GameSessionPath, "*", SearchOption.AllDirectories)
             .OrderBy(p => p, StringComparer.Ordinal).Select(p =>
                 Path.GetRelativePath(Files.GameSessionPath, p).Replace('\\', '/') + ":" + Convert.ToBase64String(File.ReadAllBytes(p))).ToArray();

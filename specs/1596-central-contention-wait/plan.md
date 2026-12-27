@@ -718,3 +718,33 @@ Negative tests intentionally alter only their disposable owned fixture
 and restore original name/identity. No extra source cache; original
 owner/stage and inode are fresh fences, not cached authority. New
 candidate not built or run yet.
+
+Fresh 2b593fcd integration build 124.20 s, 168 warnings, zero errors;
+unit incremental build 34.32 s, 45 warnings, zero errors. Official
+three descriptors/9 cases all PASS (browser 4, unbound direct 2,
+bound remote direct 3), no skip/duplicate/timeout; owned cleanup complete,
+runner 76.873 s; run 20261227-143857-318-155-13d2714b38514a8ca1f03da2ff744949-categories.
+The unchanged causal bond oracle is green and actual same-original read
+recover/refuse controls passed. Independent review nevertheless found an
+Important additional duplicate acquisition: browser.ValidateOwner first
+validates exact Main, then Condition.RequireCurrent reopens Main raw
+after observing generation. A hold at that second constructor can
+still hide DATA. The new test-only stopped original browser fixture
+synchronizes a real generation hold, actual common wait progress, a
+separate Main-record hold and release. It retains real browser stage,
+generation and stopped Main proof; synthetic stopped receipt is only
+fixture setup, not a live active-Main claim. Test first, then fix only
+the common owner observation, preserving freshness and no recovery/replay.
+Direct replacement/missing controls now synchronize to the second real
+before-open callback, proving the first actual sharing attempt preceded
+mutation instead of relying on timers. Review also requires rejection of
+closing/closed remote ancestry for newly eligible source reads.
+
+Separate ordinary backup prepared-guard test-only cases exercise real
+create, restore source/target and cleanup before-effect revalidation.
+The existing mutation-boundary callback is reached after initial
+capture+guard and before the second guard/intent: actual independent
+held file, no publication before release, exactly one original commit.
+Existing initial before-image cases remain. No production backup
+change or causal claim until actual test execution. The two fresh
+candidate findings are not yet resolved.

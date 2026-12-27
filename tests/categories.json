@@ -3,7 +3,7 @@
   "categories": [
     {
       "id": "browser-player-item-bond-contention",
-      "responsibility": "#1596 actual browser original PlayerStateFiles validation retains the same-turn Common item bond rejection while its inventory file is held; direct original read waits or refuses replaced/missing occupied leaf.",
+      "responsibility": "#1596 actual browser original PlayerStateFiles validation retains the same-turn Common item bond rejection while its inventory file is held; direct original read waits or refuses replaced/missing occupied leaf and waits on Main held during generation observation.",
       "excludes": "No whole-world/browser gameplay qualification, unrelated owner paths, or native Windows execution.",
       "changeHints": [
         "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs",
@@ -23,7 +23,8 @@
           "project": "integration",
           "tests": [
             "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.PlayerItemBondValidation_WaitsForOriginalSameTurnInventoryRead",
-            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.BrowserDirectValidationRead_RetainsOccupiedOriginalLeaf"
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.BrowserDirectValidationRead_RetainsOccupiedOriginalLeaf",
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.BrowserDirectValidationRead_WaitsForMainOccupiedDuringGenerationObservation"
           ]
         }
       ]
@@ -577,8 +578,8 @@
     },
     {
       "id": "gm-ordinary-consumer-before-image-sharing",
-      "responsibility": "#1593 actual ordinary Clear, directory tree removal and backup create/restore/cleanup wait original held exact before-image; one original publication and exact before/after scope.",
-      "excludes": "Browser/worker paths, source guard after capture, late namespace/rename/delete sharing, native Windows execution.",
+      "responsibility": "#1593/#1596 actual ordinary Clear, directory tree removal and backup create/restore/cleanup wait original held exact before-image or prepared backup guard; one original publication and exact before/after scope.",
+      "excludes": "Browser/worker paths, late namespace/rename/delete sharing, native Windows execution.",
       "changeHints": [
         "BookOfEternityClient/Core/FileSystemManager.SessionReplacement.cs",
         "BookOfEternityClient/Core/FileSystemManager.DirectoryDeletion.cs",

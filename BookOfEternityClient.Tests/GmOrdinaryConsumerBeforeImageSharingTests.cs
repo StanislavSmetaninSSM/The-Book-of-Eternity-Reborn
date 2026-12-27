@@ -13,9 +13,15 @@ public sealed class GmOrdinaryConsumerBeforeImageSharingTests
     [InlineData("backup-restore-source")]
     [InlineData("backup-restore-target")]
     [InlineData("backup-cleanup")]
+    [InlineData("backup-create-guard")]
+    [InlineData("backup-restore-source-guard")]
+    [InlineData("backup-restore-target-guard")]
+    [InlineData("backup-cleanup-guard")]
     public async Task OriginalOrdinaryConsumerWaitsForActualHeldBeforeImage(string mode)
     {
         if(!OperatingSystem.IsLinux()&&!OperatingSystem.IsWindows())return;
+        var duringPreparedGuard=mode.EndsWith("-guard",StringComparison.Ordinal);
+        if(duringPreparedGuard)mode=mode[..^"-guard".Length];
         var root=Path.Combine(Path.GetTempPath(),"boe-consumer-held-"+Guid.NewGuid().ToString("N"));
         const string path="game_state/core/held-consumer.bin";
         byte[] old=[1,2,3],changed=[4,5,6];
@@ -36,14 +42,22 @@ public sealed class GmOrdinaryConsumerBeforeImageSharingTests
             var relative=Path.GetRelativePath(seed.GameSessionPath,heldName).Replace('\\','/');
             var reached=new TaskCompletionSource<FileStream>(TaskCreationOptions.RunContinuationsAsynchronously);
             int plans=0,commits=0;
+            Task CaptureHolder()
+            {
+                if(reached.Task.IsCompleted)return Task.CompletedTask;
+                var holder=new FileStream(heldName,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                if(!reached.TrySetResult(holder))holder.Dispose();
+                return Task.CompletedTask;
+            }
             var files=new FileSystemManager(root,NullLogger<FileSystemManager>.Instance,PhysicalLoadTransactionOperations.Instance,
                 new FileSystemManagerHooks{
-                    BeforeCanonicalReadOpenAsync=p=>{
-                        if(p!=relative||reached.Task.IsCompleted)return Task.CompletedTask;
-                        var holder=new FileStream(heldName,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
-                        if(!reached.TrySetResult(holder))holder.Dispose();
-                        return Task.CompletedTask;
-                    },
+                    BeforeCanonicalReadOpenAsync= p=>!duringPreparedGuard&&p==relative?CaptureHolder():Task.CompletedTask,
+                    // Initial before-images and their first guard completed. The
+                    // existing prepared-member hook precedes the second guard,
+                    // and precedes intent issuance; no synthetic I/O failure.
+                    BeforeCanonicalMutationBoundaryAsync=p=>duringPreparedGuard&&
+                        (p==path||p==relative||p.StartsWith(path+".backup.",StringComparison.Ordinal))
+                        ?CaptureHolder():Task.CompletedTask,
                     LocalPublicationObserver=(phase,_)=>{
                         if(phase==TrustedLocalPublicationPhase.IntentPublished)Interlocked.Increment(ref plans);
                         if(phase==TrustedLocalPublicationPhase.Committed)Interlocked.Increment(ref commits);
