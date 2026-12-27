@@ -289,3 +289,24 @@ boundaries and common helper phases before interpreting the fourth delay.
 No new cache or relaxed identity/effect fence; actual ownership must remain
 fresh and is not safely cacheable. No code change, native Windows, full
 qualification, merge, or issue closure. Independent review still pending.
+
+### Actual fixed-consumer preflight diagnostic (2026-12-28 local)
+
+Fresh unit build 290.28 s, 89 warnings/0 errors. Official
+`gm-relay-preflight-contention` PlanOnly: one exact method, four cases,
+17.262 s; execution 360.179 s, **4/4 PASS**, no skip/duplicate/timeout,
+complete owned-tree cleanup. Run
+`20261227-122440-339-103-b9057c10dbcd4f77b23244f8febbcac9-categories`.
+Both actual original witness and target 75-second holds passed unchanged
+with 109 and 106 valid dedicated sharing frames respectively; wait-frame
+spans 123.044 and 122.182 s, consistent with attempts accumulating to
+123 s. Approximate holder-release to completed driver result was 61.5
+and 60.9 s (consumer log creation timestamp plus measured hold, rounded;
+not exact physical release instrumentation). Changed held target 13.229 s
+was refused before publication; held malformed target 13.074 s was accepted
+as valid repair without requiring prior JSON parse. Every holder kept its
+original inode; every guardian recorded ECHILD, exit 0, no emergency or
+deadline. This isolated single-write repair did not reproduce the previous
+187.005 s post-release live delay; do not conclude the real six-write game
+case is fixed. Next fresh independent live stress with per-command progress
+and exact holder-release/child timestamps retained, no replay or new cache.
