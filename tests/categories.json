@@ -3084,8 +3084,8 @@
     },
     {
       "id": "mortal-terminal-wait-contention",
-      "responsibility": "#1515/#1589 ordinary terminal wait and physical-only diagnostic routing: real canonical-lock exhaustion, release/retry, post-open integrity, explicit stderr or owned private external sink, default/refusal silence and unchanged failure channel. No GM writes.",
-      "excludes": "Does not identify the original mm5 exception, qualify remote-owner admission, fix wait backpressure, or run a live GM journey. Linux-only physical lock observation.",
+      "responsibility": "#1515/#1589 ordinary terminal wait and physical-only diagnostic routing: real prolonged canonical-lock wait and release/retry, post-open integrity, explicit stderr or owned private external sink, default/refusal silence and unchanged failure channel. No GM writes.",
+      "excludes": "Does not identify the original mm5 exception, qualify remote-owner admission or run a live GM journey. Linux-only physical lock observation.",
       "changeHints": [
         "BookOfEternityClient/Core/GameEngine/GameEngine.TurnLifecycle.cs",
         "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.TerminalWaitContention.cs"
@@ -3096,7 +3096,7 @@
         "exclusive": false,
         "ciRunner": "ubuntu-24.04"
       },
-      "timeoutMinutes": 2,
+      "timeoutMinutes": 3,
       "expectedSeconds": null,
       "selectors": [
         {

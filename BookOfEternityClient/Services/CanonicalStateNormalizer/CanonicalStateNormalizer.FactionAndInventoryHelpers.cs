@@ -730,13 +730,22 @@ public partial class CanonicalStateNormalizer
             {
                 project["projectName"] = GetNodeString(project["name"]);
             }
+            // One existing owner/project match is sufficient for both
+            // omission decisions. An absent optional faction label is
+            // not a null patch to the already canonical tracker.
+            var existingTarget = activeProjects.Any(existing =>
+                MatchesByAnyIdentity(existing, project, "projectId") &&
+                FactionEntriesShareIdentity(existing, project));
+            if (existingTarget && !command.ContainsKey("factionName") &&
+                !command.ContainsKey("name") && !projectUpdate.ContainsKey("factionName"))
+            {
+                project.Remove("factionName");
+            }
+
             // An omitted name is not an update to an existing project's name.
             // Keep the historical fallback for a genuinely new target.
-            var preservesExistingName = !projectUpdate.ContainsKey("projectName") &&
-                !projectUpdate.ContainsKey("name") &&
-                activeProjects.Any(existing =>
-                    MatchesByAnyIdentity(existing, project, "projectId") &&
-                    FactionEntriesShareIdentity(existing, project));
+            var preservesExistingName = existingTarget && !projectUpdate.ContainsKey("projectName") &&
+                !projectUpdate.ContainsKey("name");
             if (!preservesExistingName && string.IsNullOrWhiteSpace(GetNodeString(project["projectName"])))
                 project["projectName"] = GetNodeString(project["projectId"]) ?? "project";
 

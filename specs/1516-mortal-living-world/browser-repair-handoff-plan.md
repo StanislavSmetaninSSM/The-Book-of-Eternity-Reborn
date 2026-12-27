@@ -1,0 +1,78 @@
+# #1516 browser original repair-wait handoff (design WIP)
+
+## Causal evidence
+
+The real Firefox original at turn42 posted a genuine in-place validation
+repair (session seeded_live_mortal_34907a8918334c0aaf7122cca8ae9100,
+request 5022815c8dfc481d87330dad1a05785c). The client was in terminalProcessing
+and waited for repair Ready. The daemon repeatedly opened a new participating
+helper and received the exact before-effect browser-phase-deferred frame;
+it could not read/dispatch the repair, and no repair relay request existed.
+One submitted player action, no accepted action, controlled fixture failure;
+no manually manufactured Ready, no replay. This is a circular ownership
+dependency, not a retryable sharing error.
+
+## Bounded design and order (not accepted yet)
+
+Separate correction for partial faction-project update omission and actual
+normalized offscreen NPC validation first. Keep this repair handoff separate
+from the global sharing backoff, because forever retrying an inadmissible
+phase cannot solve the dependency.
+
+Introduce a positively published client repair-wait boundary for the exact
+live browser original. Prefer using the existing pending-action phase
+proof/physical canonical publication owner and transition machinery, not
+a second lock, process, cache, service, user setting, or API. A distinct
+repair-wait phase or exact phase-proof substate must be validated against
+the complete current staged tuple, original Main generation/identity,
+actual client-authored repair bytes and their session/request/turn/attempt,
+and absence/retirement of an older Ready. Keep ordinary terminalProcessing
+and preparing refusal unchanged when no such handoff has occurred.
+
+Publish only after the current real repair dispatch has positively published
+its request and the client is entering its wait for that repair. Accept
+only the original participating GM route while that exact current repair
+is pending, including the daemon's ordinary authenticated repair
+observation and the existing GM helper/relay (not a new path through a
+provider). Browser/local foreground actions, new turns, Load, save
+replacement, unknown or changed generations and repair attempts remain
+refused. The original action must not be submitted again, and the
+daemon's earlier observed terminal identity must not become a fresh action.
+Do not infer writer authority from a marker or arbitrary file path.
+
+The repair-wait marker, current repair identity and original staged tuple
+must be checked before acquiring and at the actual mutation admission.
+Retire on receipt (before resuming validation), cancellation/cleanup or
+replacement; enforce exact matching original phase/proof before retirement.
+Never make a failed or ambiguous close look successful. A repair wait
+must not allow a new gameplay action or bypass the owning client. Existing
+GM helper repair completion/validator repair semantics remain authoritative.
+
+Initial causal test: actual browser terminal-processing owner + real
+client-published bounded repair request, routed through the actual
+participating helper and ordinary daemon dispatch. The same repair helper
+must first refuse on unchanged implementation; after narrow correction
+the exact owner can observe the current repair, complete the normal repair
+and return to the original client without another action. Add controls
+for absent/foreign/stale repair, wrong owner/generation/action, repair
+attempt replaced, ordinary admission during terminalProcessing, after
+Ready/retirement no repair authority, actual close/cleanup, and browser
+source no scene teleport. Include in-place and accepted report-resubmission
+as separate routes; don't claim post-materialized snapshot rotation until
+its distinct receipt handling qualifies.
+
+The user expects one real Firefox continuation with reviewer enabled and
+a real independent verdict via the same bridge, including truthful
+FAIL→same original repair→new PASS, then reviewer disabled on a retained
+session and actual state/canonical readback. Independent reviewer must
+receive authenticated original and fenced candidate evidence for the
+claim, not substitute prose for location evidence. No external API.
+No hosted CI, raw diagnostic files in Git, main merge or task closure.
+
+## Optimization
+
+No cache expansion. A repair authorization is current control-plane
+authority, not reusable DATA: freshly check the exact owner, repair
+source bytes and phase at each real admission; existing immutable staged
+tuple reuse and ordinary contention waits remain separate. A cache or
+silent retry must not hide an unresolved operation.

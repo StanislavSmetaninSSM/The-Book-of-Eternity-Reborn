@@ -1423,3 +1423,31 @@ extended 7345f1feb312a868fb0ab3207baf5b2bb223886a374159f3ee7dbbb69b439aa7;
 production runtime unchanged. Derived browser UI harness and raw
 diagnostics remain local, not claimed to be unmodified maintained
 console fixture. Fresh build/actual review qualification still open.
+
+### Prolonged waiter oracle and faction-label causal RED (WIP)
+
+Merged 24-category repeat reached 23 descriptors/179 cases, 178 PASS,
+one old terminal contention failure, cleanup complete; last 19-case
+physical category not reached. The old exhausted fixture explicitly
+expected failure at 200 short polls and used a 25s outer wait. Actual
+new common backoff observed five contentions, no physical open or
+inspection while held, then the test released on its outer timeout;
+the original task completed at 31.028s. Corrected only the test to
+hold independently for 26s and require same original wait to succeed
+once after release, exact unchanged files, one open/grant/close and no
+exhaustion or integrity-failure misclassification. Updated category
+responsibility and protective 3min budget. Actual official GREEN35/35,
+runner50.355s, complete cleanup, no skips/duplicates, TRX
+20261227-161117-232-423-dffc953bfde740ed95e022845ae1762d-categories.
+
+Actual project omission RED 2/4 FAIL, both omitted factionName variants
+produce exact null the live fixture observed; both existing explicit-name
+controls PASS. Category18.814s and cleanup complete, no duplicates/skips.
+TRX 20261227-161055-580-229-18efbf92fb054506ace83871db712d65-categories.
+Candidate now removes only the synthesized factionName property when
+both outer label keys and the patch label are omitted and exact existing
+project/owner matches. Explicit null/name and genuinely new-target behavior
+are unchanged; existing project-name preservation shares the same match.
+No new cache or change to ownership, command authority or scope of state.
+Actual final GREEN build/verification remains pending; separate browser
+repair handoff design is in browser-repair-handoff-plan.md.

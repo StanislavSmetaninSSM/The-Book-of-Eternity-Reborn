@@ -11,7 +11,7 @@ namespace BookOfEternityClient.Tests;
 public sealed partial class GameEngineTurnLifecycleTests
 {
     [Theory]
-    [InlineData("exhausted")]
+    [InlineData("prolonged-release")]
     [InlineData("released")]
     [InlineData("post-open-integrity")]
     public async Task TerminalWaitDistinguishesPhysicalContentionFromPostOpenIntegrityFailure(string mode)
@@ -26,6 +26,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         var physicalStart = 0;
         FileStream? held = null;
         long holderOpenedAt = 0, holderReleasedAt = 0;
+        using var releaseTimerCancellation = new CancellationTokenSource();
+        Task? plannedRelease = null;
         void ReleaseRawHolder()
         {
             var original = Interlocked.Exchange(ref held, null);
@@ -81,6 +83,16 @@ public sealed partial class GameEngineTurnLifecycleTests
                         held = new FileStream(files.CanonicalWriteLockPath, FileMode.Open,
                             FileAccess.ReadWrite, FileShare.None);
                         holderOpenedAt = Stopwatch.GetTimestamp();
+                        if (mode == "prolonged-release")
+                        {
+                            // Independent lived holder; release only after the
+                            // former 25-second test boundary, not on an access attempt.
+                            plannedRelease = Task.Run(async () =>
+                            {
+                                await Task.Delay(TimeSpan.FromSeconds(26), releaseTimerCancellation.Token);
+                                ReleaseRawHolder();
+                            });
+                        }
                     }
                     armed = true;
                 }
@@ -113,12 +125,19 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Out = new AnsiConsoleOutput(output)
             });
             operation = engine.WaitForTerminalSignalAsync();
-            try { outcome = await operation.WaitAsync(TimeSpan.FromSeconds(25)); }
+            try { outcome = await operation.WaitAsync(TimeSpan.FromSeconds(mode == "prolonged-release" ? 100 : 25)); }
             catch (Exception error) { failure = error; }
         }
         finally
         {
             armed = false;
+            releaseTimerCancellation.Cancel();
+            if (plannedRelease != null)
+            {
+                try { await plannedRelease; }
+                catch (OperationCanceledException) when (releaseTimerCancellation.IsCancellationRequested) { }
+                catch (Exception error) { cleanupFailure = error; }
+            }
             try { ReleaseRawHolder(); }
             catch (Exception error) { cleanupFailure = error; }
             // A failed assertion/observation does not abandon the original waiter or its tasks.
@@ -126,7 +145,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             input.Enqueue(Key(ConsoleKey.Escape));
             if (operation != null)
             {
-                try { await operation.WaitAsync(TimeSpan.FromSeconds(5)); }
+                try { await operation.WaitAsync(TimeSpan.FromSeconds(mode == "prolonged-release" ? 65 : 5)); }
                 catch (Exception error)
                 {
                     if (!ReferenceEquals(error, failure))
@@ -156,33 +175,23 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.True(operation?.IsCompleted == true);
         foreach (var pair in before) Assert.Equal(pair.Value, File.ReadAllBytes(files.ResolvePath(pair.Key)));
         Assert.False(File.Exists(files.ResolvePath("ready/turn_error.json")));
-        if (mode == "released")
+        if (mode is "released" or "prolonged-release")
         {
             Assert.Null(failure);
             Assert.Equal(GameEngine.TerminalSignalWaitOutcome.Completed, outcome);
-            Assert.Equal(1, observedContentions);
+            if (mode == "released") Assert.Equal(1, observedContentions);
+            else Assert.True(observedContentions >= 5);
             Assert.Equal(1, observedOpened);
             Assert.Equal(1, observedInspections);
         }
         else
         {
             Assert.Null(outcome);
-            Assert.NotNull(failure);
+            Assert.Same(integrityFailure, failure);
+            Assert.False(files.IsOriginalCanonicalLockContention(failure!));
+            Assert.Equal(0, observedContentions);
             Assert.Equal(0, observedInspections);
-            if (mode == "exhausted")
-            {
-                Assert.True(observedContentions > 0);
-                Assert.Equal(0, observedOpened);
-                Assert.True(files.IsOriginalCanonicalLockContention(failure!));
-                Assert.Equal(11, failure!.InnerException!.HResult);
-            }
-            else
-            {
-                Assert.Same(integrityFailure, failure);
-                Assert.False(files.IsOriginalCanonicalLockContention(failure!));
-                Assert.Equal(0, observedContentions);
-                Assert.Equal(1, observedOpened);
-            }
+            Assert.Equal(1, observedOpened);
         }
         var observations = ReadPhysicalLeaseEvents(physicalOutput.ToString()[physicalStart..]);
         _directGachaOutput?.WriteLine(physicalOutput.ToString());
@@ -201,7 +210,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         var openedRows = observations.Where(x => PhysicalStage(x) == "physical-opened").ToArray();
         var grants = observations.Where(x => PhysicalStage(x) == "lease-granted").ToArray();
         var closes = observations.Where(x => PhysicalStage(x) == "physical-dispose-completed").ToArray();
-        Assert.Equal(mode == "exhausted" ? 0 : 1, openedRows.Length);
+        Assert.Single(openedRows);
         Assert.Equal(openedRows.Length, closes.Length);
         foreach (var openedRow in openedRows)
         {
@@ -209,7 +218,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             var close = Assert.Single(closes.Where(x => x.GetProperty("Occurrence").GetInt64() == id));
             Assert.True(close.GetProperty("CaptureMonotonicTimestamp").GetInt64() >= openedRow.GetProperty("CaptureMonotonicTimestamp").GetInt64());
         }
-        Assert.Equal(mode == "released" ? 1 : 0, grants.Length);
+        Assert.Equal(mode is "released" or "prolonged-release" ? 1 : 0, grants.Length);
         foreach (var grant in grants)
         {
             var id = grant.GetProperty("Occurrence").GetInt64();
@@ -218,17 +227,14 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.True(openedRow.GetProperty("CaptureMonotonicTimestamp").GetInt64() <= grant.GetProperty("CaptureMonotonicTimestamp").GetInt64());
             Assert.True(grant.GetProperty("CaptureMonotonicTimestamp").GetInt64() <= close.GetProperty("CaptureMonotonicTimestamp").GetInt64());
         }
-        if (mode == "exhausted")
-        {
-            var exhausted = Assert.Single(observations.Where(x => PhysicalStage(x) == "contention-exhausted"));
-            Assert.Equal(200, exhausted.GetProperty("Attempt").GetInt32());
-            Assert.DoesNotContain(openedRows, x => x.GetProperty("Occurrence").GetInt64() == exhausted.GetProperty("Occurrence").GetInt64());
-        }
-        if (mode == "released")
+        Assert.DoesNotContain(observations, row => PhysicalStage(row) == "contention-exhausted");
+        if (mode is "released" or "prolonged-release")
         {
             // Raw-holder timestamps are separate test facts, not manufactured BOE events.
             Assert.True(holderOpenedAt > 0 && holderReleasedAt >= holderOpenedAt);
             Assert.True(holderReleasedAt <= openedRows[0].GetProperty("CaptureMonotonicTimestamp").GetInt64());
+            if (mode == "prolonged-release")
+                Assert.True(Stopwatch.GetElapsedTime(holderOpenedAt, holderReleasedAt) >= TimeSpan.FromSeconds(25));
         }
     }
 
