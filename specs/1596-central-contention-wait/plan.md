@@ -310,3 +310,19 @@ deadline. This isolated single-write repair did not reproduce the previous
 187.005 s post-release live delay; do not conclude the real six-write game
 case is fixed. Next fresh independent live stress with per-command progress
 and exact holder-release/child timestamps retained, no replay or new cache.
+
+New independent instrumented five-turn live run (WIP): first two actual original
+turns completed. Fresh Release client and bridge have identical client DLL
+`b5ece5937c646c83be33be8743fd2754280a7addb1af6602deb0d6ddbdf542b5`,
+481 runtime + eight maintained relay pins, exact generated driver. New session
+`3dfa1ce2-3855-413c-a514-46a0392d44ff`. Turn 1 baseline request
+`d7a5af5d71d24fdb9cd9226fd6a6baf4`: execution receipt delta 24.982 s,
+full driver 221.060 s. Turn 2 request `16d8c74d7f27467bbd1c655426d61aeb`:
+independent Main holder 75.003 s, same inode and bytes, holder-result timestamp
+17:39:49.245774 UTC, Dec 27. Original child start record 17:41:24.731676,
+execution0 receipt 17:41:49.611681 (24.880 s), full driver 457.939 s.
+Both original replies were composed after inspecting the actual request and
+accepted once; story, guardian journal and autosave joined, input qualified;
+no repair. This receipt joins observed child exit and output EOF; it is not
+an independently timed child exit. Third through fifth, heavy journal
+release phases, normal shutdown and cold Load are not yet qualified.
