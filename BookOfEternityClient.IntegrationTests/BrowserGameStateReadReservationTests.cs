@@ -729,9 +729,10 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task BrowserDirectValidationRead_WaitsForMainOccupiedDuringGenerationObservation(bool replaceGeneration)
+    [InlineData(false,false)]
+    [InlineData(true,false)]
+    [InlineData(false,true)]
+    public async Task BrowserDirectValidationRead_WaitsForMainOccupiedDuringGenerationObservation(bool replaceGeneration,bool worldReservation)
     {
         Assert.True(OperatingSystem.IsLinux());
         await using var fixture = await Fixture.CreateAsync(stoppedBrowserMain: true);
@@ -818,7 +819,26 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
                 }
                 else
                 {
-                    var actual = fixture.Files.ReadDirectCurrentValidationTextSync(Fixture.MetaPath);
+                    string? actual;
+                    if(worldReservation)
+                    {
+                        // An actual independent processing-browser entry to
+                        // the regular physical World source reservation.
+                        var physical=Assert.IsType<FileSystemManager.WorldValidationReadScope>(fixture.Files.BeginWorldValidationRead());
+                        try
+                        {
+                            await physical.OpenAsync();
+                            Assert.True(physical.MatchesOriginalFrame(manifest.SessionId,manifest.RequestId,
+                                manifest.TurnNumber,manifest.ManifestPayloadHash));
+                            var observed=await fixture.Files.ReadWorldValidationTextAsync(physical.Lease!,Fixture.MetaPath);
+                            actual=observed.Text;
+                            physical.RequireFullEndProof();
+                            physical.RequireNoPublicationDebt();
+                        }
+                        finally{await physical.DisposeAsync();}
+                        physical.RequireOwnerAfterClose();
+                    }
+                    else actual = fixture.Files.ReadDirectCurrentValidationTextSync(Fixture.MetaPath);
                     var returnedAt = System.Diagnostics.Stopwatch.GetTimestamp();
                     Assert.NotNull(release);
                     await release;

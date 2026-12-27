@@ -813,3 +813,33 @@ third Action parameter on the existing generation wait method declaration.
 Fresh build confirmed CS1501/CS0103 (three errors, 17 warnings, 39.83 s),
 no test execution. Correct declaration only; source and reported earlier
 RED/GREEN evidence preserved. Rebuild exact corrected WIP, then verify.
+
+Corrected 51ed71ac builds: integration125.44 s/168 warnings, unit36.79
+s/45 warnings, zero errors. Fresh official browser 6/6 PASS, 27.333 s,
+run 20261227-145551-557-104-8c4576a42a404d5a80aa71951ca2aa4f-categories.
+Fresh ordinary before-image/prepared guard 12/12 PASS, 42.443 s, run
+20261227-145628-057-517-ba3dd5031d5b440fb9854f676f8dd6ef-categories.
+Both complete, no skips/duplicates/timeouts, all owned cleanup. Actual
+Main generation-overlap waits successfully, same-byte generation and
+inventory replacement refuse; all four originally RED guard rows and
+both new changed-original guard rows pass, no premature publication.
+Separate related regression: 12 descriptors/97 cases all PASS, no
+skips/duplicates/timeouts, owned cleanup, 235.221 s runner, run
+20261227-145751-203-154-f797e9db4c2d4a86a74eb065cf46c0d0-categories.
+Coverage includes bound/unbound direct, browser original/borrow/
+freshness/mutation fallback, common policy, ordinary retained Main and
+backup API/boundaries/existing API/publication. Native Windows unrun.
+Fresh source review corrected only compile declaration after d6a62f34;
+no additional source blocker in the bounded corrected review.
+
+Continuity check: the same already demonstrated duplicate raw Main
+acquisition remains in the existing independent processing browser
+World reservation entry, because its general ValidateOwner has not yet
+been consolidated. New test-only variant shares the genuine generation
+progress→independent stopped Main hold, enters actual World physical
+reservation, reads one source, proves original frame/end/debt and closes.
+It is intentionally not a mock or fake owner. Test-only UNRUN; do not
+claim a known failure until observed. If confirmed, share the common
+independent owner route across same authenticated processing entry
+instead of another localized retry; leave ambiguous physical/worker
+wait eligibility unchanged. Fresh live browser and console remain due.
