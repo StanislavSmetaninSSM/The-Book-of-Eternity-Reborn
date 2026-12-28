@@ -74,6 +74,18 @@ public sealed partial class GameEngineTurnLifecycleTests
         CheckBrowserStatusPhaseAsync(mode: 8);
 
     [Fact]
+    public Task BrowserOriginalAdmission_StagedDaemonObservationRetiresExactTerminalTransition() =>
+        CheckBrowserStatusPhaseAsync(mode: 9);
+
+    [Fact]
+    public Task BrowserOriginalAdmission_StagedDaemonObservationCancelsOriginalPhysicalWait() =>
+        CheckBrowserStatusPhaseAsync(mode: 10);
+
+    [Fact]
+    public Task BrowserOriginalAdmission_StagedDaemonObservationRefusesForeignSlot() =>
+        CheckBrowserStatusPhaseAsync(mode: 11);
+
+    [Fact]
     public Task BrowserOriginalAdmission_DaemonReadsAndStatusRefuseAfterActualTerminalClaim() =>
         CheckBrowserStatusPhaseAsync(mode: 3);
 
@@ -104,10 +116,10 @@ public sealed partial class GameEngineTurnLifecycleTests
             "-IncludeHostGuardian", "-IncludeTerminalFixture", "-TerminalFixtureLifetimeSeconds", "30"],
             Path.Combine(own, "native.log"), 25);
         var support = Path.Combine(Path.GetDirectoryName(typeof(GameEngineTurnLifecycleTests).Assembly.Location)!, "BookOfEternityClient.TestSupport.dll");
-        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode is 5 or 7 or 8 ? "85000" : mode != 0 ? "50000" : "25000",
+        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode is 5 or 7 or 8 or 9 or 10 or 11 ? "85000" : mode != 0 ? "50000" : "25000",
             Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!, "dotnet"), support, "engine-browser-status-phase",
             typeof(GameEngineTurnLifecycleTests).Assembly.Location, package, Path.Combine(own, "result.json"), mode.ToString(System.Globalization.CultureInfo.InvariantCulture), own],
-            Path.Combine(own, "probe.log"), mode is 5 or 7 or 8 ? 90 : mode != 0 ? 55 : 30);
+            Path.Combine(own, "probe.log"), mode is 5 or 7 or 8 or 9 or 10 or 11 ? 90 : mode != 0 ? 55 : 30);
         var guardian = JsonNode.Parse(File.ReadAllText(Path.Combine(own, "guardian.json")))!;
         Assert.True(guardian["echild"]!.GetValue<bool>());
         Assert.Equal(0, guardian["driverExitCode"]!.GetValue<int>());
@@ -133,6 +145,9 @@ public sealed partial class GameEngineTurnLifecycleTests
             }
             Assert.Equal(mode == 8 ? 5 : 4, result["IdleActualProbeCallsAfterFreshHint"]!.GetValue<int>());
         }
+        if (mode == 9) Assert.True(result["StagedRetirementVerified"]!.GetValue<bool>(), result.ToJsonString());
+        if (mode == 10) Assert.True(result["StagedCancellationVerified"]!.GetValue<bool>(), result.ToJsonString());
+        if (mode == 11) Assert.True(result["StagedForeignRefused"]!.GetValue<bool>(), result.ToJsonString());
         Assert.True(result["Deferred"]!.GetValue<bool>(), result.ToJsonString());
         Assert.True(result["EvidenceRetained"]!.GetValue<bool>(), result.ToJsonString());
         Assert.True(result["RepublishedAfterStage"]!.GetValue<bool>(), result.ToJsonString());
@@ -182,6 +197,9 @@ public sealed partial class GameEngineTurnLifecycleTests
         var stagedOpeningGateHeldAcrossProbes = false;
         var stagedFirstObservationDeferred = true;
         var stagedFirstObservationMilliseconds = -1.0;
+        var stagedRetirementVerified = false;
+        var stagedCancellationVerified = false;
+        var stagedForeignRefused = false;
         var terminalHandoffCharacterized = false;
         var repairWaitAdmitted = false;
         var remoteHttpLateCharacterized = false;
@@ -226,7 +244,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             // A separate shipping helper avoids inheriting the engine's original
             // operation scope. Ready must be obtained before the real phase claim.
             using var heartbeat = mode == 1 ? StartBrowserHeartbeatHelper(root, configuration) : null;
-            using var helperBudget = new CancellationTokenSource(TimeSpan.FromSeconds(mode is 7 or 8 ? 50 : 18));
+            using var helperBudget = new CancellationTokenSource(TimeSpan.FromSeconds(mode is 7 or 8 or 9 or 10 or 11 ? 50 : 18));
             var heartbeatErrors = heartbeat?.StandardError.ReadToEndAsync();
             var ready = heartbeat == null ? null : await ReadHeartbeatReplyAsync(heartbeat, helperBudget.Token);
             if (ready != null)
@@ -388,6 +406,13 @@ public sealed partial class GameEngineTurnLifecycleTests
                     Assert.Equal(exactRequest, File.ReadAllBytes(files.ResolvePath("input/turn_request.json")));
                     originalStagedObserved = true;
                 }
+                if (mode is 9 or 10 or 11)
+                {
+                    await factory.CheckStagedDaemonOriginalBoundaryAsync(files, engine, staged, owner!, mode, helperBudget.Token);
+                    stagedRetirementVerified = mode == 9;
+                    stagedCancellationVerified = mode == 10;
+                    stagedForeignRefused = mode == 11;
+                }
                 if (mode == 3)
                 {
                     await CheckDaemonTerminalHandoffAsync(root, configuration, files, engine, request, staged, helperBudget.Token);
@@ -485,10 +510,168 @@ public sealed partial class GameEngineTurnLifecycleTests
                 IdleActualProbeCallsAfterFreshHint = idleActualProbeCallsAfterFreshHint,
                 StagedPhysicalHolderConfirmed = stagedPhysicalHolderConfirmed, StagedOpeningGateHeldAcrossProbes = stagedOpeningGateHeldAcrossProbes,
                 StagedFirstObservationDeferred = stagedFirstObservationDeferred,
-                StagedFirstObservationMilliseconds = stagedFirstObservationMilliseconds, TerminalHandoffCharacterized = terminalHandoffCharacterized, RepairWaitAdmitted = repairWaitAdmitted, RemoteHttpLateCharacterized = remoteHttpLateCharacterized, OriginalUncertain = owner?.IsUncertain, PublisherFailure = publisherFailure?.ToString(),
+                StagedFirstObservationMilliseconds = stagedFirstObservationMilliseconds,
+                StagedRetirementVerified = stagedRetirementVerified, StagedCancellationVerified = stagedCancellationVerified,
+                StagedForeignRefused = stagedForeignRefused, TerminalHandoffCharacterized = terminalHandoffCharacterized, RepairWaitAdmitted = repairWaitAdmitted, RemoteHttpLateCharacterized = remoteHttpLateCharacterized, OriginalUncertain = owner?.IsUncertain, PublisherFailure = publisherFailure?.ToString(),
                 OperationFailure = operationFailure?.ToString(), CleanupFailure = cleanupFailure?.ToString(), Attempts = attempts,
                 Scope = "Actual GameEngine preparing claim and original NativeLineage Bridge status publisher; controlled pause, no Program/relay/model"
             }));
+        }
+    }
+
+    // Independent real native helper, not a mocked Main grant or an
+    // injected recovery authority. The only raw mutation is the explicit
+    // test-owned foreign-slot case; it is restored after no-adoption proof.
+    private async Task CheckStagedDaemonOriginalBoundaryAsync(FileSystemManager files, GameEngine engine,
+        PendingPlayerActionService.Staged staged, GmSessionRunCoordinator owner, int mode, CancellationToken token)
+    {
+        var originalPending = File.ReadAllBytes(files.ResolvePath(PendingPlayerActionService.PendingPath));
+        var originalRequest = File.ReadAllBytes(files.ResolvePath("input/turn_request.json"));
+        var originalManifest = File.ReadAllBytes(files.ResolvePath("game_state/control/pending_turn_snapshot.json"));
+        var originalAuthority = File.ReadAllBytes(files.ResolvePath(PendingTurnSnapshotAuthority.AuthorityPath));
+        var originalMain = GmSessionRunPersistence.Read(files.BasePath)!;
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var sync = typeof(GmSessionRunCoordinator).GetField("_sync",flags)!.GetValue(owner)!;
+        GmSessionRunCoordinator.RemotePin[] Pins()
+        {
+            lock(sync)
+                return ((Dictionary<string,GmSessionRunCoordinator.RemotePin>)typeof(GmSessionRunCoordinator)
+                    .GetField("_remotePins",flags)!.GetValue(owner)!).Values.ToArray();
+        }
+        var originalPins = Pins().Select(pin=>pin.PinId).ToHashSet(StringComparer.Ordinal);
+        var beforeGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gateHookCalls = 0;
+        var independent = new FileSystemManager(files.BasePath,NullLogger<FileSystemManager>.Instance,
+            PhysicalLoadTransactionOperations.Instance,new FileSystemManagerHooks
+            {
+                BeforeCanonicalOpeningGateAsync=async()=>{
+                    if(Interlocked.Increment(ref gateHookCalls)!=1)return;
+                    beforeGate.TrySetResult();
+                    if(mode!=10)await allowGate.Task.WaitAsync(token);
+                }
+            });
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var output = new MemoryStream();
+        FileStream? holder = null;
+        Task<int>? observer = null;
+        byte[]? foreign = null;
+        try
+        {
+            if(mode==10)
+            {
+                var clock=Stopwatch.StartNew();
+                while(holder==null && clock.Elapsed<TimeSpan.FromSeconds(4))
+                {
+                    try { holder=new FileStream(files.CanonicalWriteLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None); }
+                    catch(IOException ex) when(FileSystemManager.IsSupportedConstructorSharingFailure(ex))
+                    { await Task.Delay(100,token); }
+                }
+                Assert.NotNull(holder);
+                var sharing=Assert.ThrowsAny<IOException>(()=>{using var denied=new FileStream(files.CanonicalWriteLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);});
+                Assert.True(FileSystemManager.IsSupportedConstructorSharingFailure(sharing));
+            }
+            using(ExecutionContext.SuppressFlow())
+                observer=Task.Run(()=>GmMainParticipatingControl.RunIdleObservationAsync(independent,output,
+                    MainOperationReader.CreatePreAdmissionWaitPulse(output),cancellation.Token));
+            await beforeGate.Task.WaitAsync(TimeSpan.FromSeconds(8),token);
+            // Only the separately started helper has a new Active remote
+            // original at the before-opening-gate cut.
+            var pin=Assert.Single(Pins().Where(pin=>!originalPins.Contains(pin.PinId) && pin.State==MainOperationState.Active));
+            Assert.Equal(staged.Binding.Generation,pin.Identity.GenerationId);
+            var expectedPending=originalPending;
+            if(mode==9)
+            {
+                var processing=await InvokePrivateAsync<PendingPlayerActionService.Staged>(engine,"ClaimBrowserTerminalAsync",staged);
+                expectedPending=File.ReadAllBytes(files.ResolvePath(PendingPlayerActionService.PendingPath));
+                Assert.Equal(processing.Json,Encoding.UTF8.GetString(expectedPending).TrimStart('\uFEFF'));
+            }
+            else if(mode==11)
+            {
+                // A valid queued shape belonging to another input, not the
+                // selected original's staged tuple. It must never be adopted.
+                var replacement=new JsonObject
+                {
+                    ["schemaVersion"]=1,["actionId"]=Guid.NewGuid().ToString("N"),
+                    ["sessionGeneration"]=staged.Binding.Generation,["status"]="queued",
+                    ["playerAction"]="Another test-owned action.",["source"]="browser-composer",
+                    ["submittedAtUtc"]=DateTime.UtcNow.ToString("O")
+                };
+                foreign=Encoding.UTF8.GetBytes(replacement.ToJsonString());
+                File.WriteAllBytes(files.ResolvePath(PendingPlayerActionService.PendingPath),foreign);
+                expectedPending=foreign;
+            }
+            else
+            {
+                // Confirm the actual required original owns the turnstile
+                // while the distinct canonical descriptor is still held.
+                var waiting=Stopwatch.StartNew();var consecutive=0;
+                while(waiting.Elapsed<TimeSpan.FromSeconds(8) && consecutive<2)
+                {
+                    await Task.Delay(500,token);
+                    try {using var gate=new FileStream(files.CanonicalOpeningLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);consecutive=0;}
+                    catch(IOException e) when(FileSystemManager.IsSupportedConstructorSharingFailure(e)){consecutive++;}
+                }
+                Assert.True(consecutive>=2 && !observer.IsCompleted,"Selected helper did not reach the real original physical wait.");
+                cancellation.Cancel();
+            }
+            allowGate.TrySetResult();
+            Exception? failure=null;int? exit=null;
+            try{exit=await observer.WaitAsync(TimeSpan.FromSeconds(12),token);}
+            catch(Exception ex){failure=ex;}
+            Assert.True(observer.IsCompleted);
+            var retired=Assert.Single(Pins().Where(value=>value.PinId==pin.PinId));
+            Assert.Equal(MainOperationState.ClosedObserved,retired.State);
+            var close=Assert.IsType<MainOperationClose>(typeof(GmSessionRunCoordinator.RemotePin)
+                .GetField("_close",flags)!.GetValue(retired));
+            Assert.Equal(pin.PinId,close.PinId);Assert.Equal(pin.CloseId,close.CloseId);
+            Assert.Equal(pin.OperationId,close.OperationId);Assert.Equal(pin.Identity,close.Identity);
+            Assert.False(close.ClosingFailed);Assert.False(owner.IsUncertain);
+            var rows=Encoding.UTF8.GetString(output.ToArray()).Split('\n',StringSplitOptions.RemoveEmptyEntries)
+                .Select(line=>JsonNode.Parse(line)!.AsObject()).ToArray();
+            if(mode==9)
+            {
+                Assert.Null(failure);Assert.Equal(0,exit);
+                Assert.Equal(MainOperationOutcome.Cancelled,close.Outcome);
+                var final=Assert.Single(rows.Where(row=>row["state"]?.GetValue<string>()=="idle-deferred"));
+                Assert.True(final["closeObserved"]!.GetValue<bool>());Assert.Null(final["observation"]);
+                var returnedClose=JsonSerializer.Deserialize<MainOperationClose>(final["terminalClose"]!.ToJsonString(),MainOperationReader.Json);
+                Assert.Equal(close,returnedClose);
+                Assert.All(rows.Where(row=>!ReferenceEquals(row,final)),row=>
+                    Assert.Contains(row["state"]!.GetValue<string>(),new[]{"current-generation-wait","pre-admission-wait"}));
+            }
+            else
+            {
+                if(mode==10)Assert.IsAssignableFrom<OperationCanceledException>(failure);
+                else Assert.IsType<InvalidDataException>(failure);
+                Assert.False(failure!.Data.Contains("MainOperationCloseFailure"));
+                Assert.Equal(MainOperationOutcome.Failed,close.Outcome);
+                Assert.All(rows,row=>Assert.Contains(row["state"]!.GetValue<string>(),new[]{"current-generation-wait","pre-admission-wait"}));
+                if(mode==10)
+                {
+                    // Cancellation must release the original waiter before
+                    // the unrelated holder is released, not kill that holder.
+                    using var releasedGate=new FileStream(files.CanonicalOpeningLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                    var sharing=Assert.ThrowsAny<IOException>(()=>{using var denied=new FileStream(files.CanonicalWriteLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);});
+                Assert.True(FileSystemManager.IsSupportedConstructorSharingFailure(sharing));
+                }
+            }
+            Assert.Equal(expectedPending,File.ReadAllBytes(files.ResolvePath(PendingPlayerActionService.PendingPath)));
+            Assert.Equal(originalRequest,File.ReadAllBytes(files.ResolvePath("input/turn_request.json")));
+            Assert.Equal(originalManifest,File.ReadAllBytes(files.ResolvePath("game_state/control/pending_turn_snapshot.json")));
+            Assert.Equal(originalAuthority,File.ReadAllBytes(files.ResolvePath(PendingTurnSnapshotAuthority.AuthorityPath)));
+            Assert.Equal(originalMain,GmSessionRunPersistence.Read(files.BasePath));
+            _directGachaOutput?.WriteLine($"Actual staged boundary {mode}: exact close {close.Outcome}, data rows {rows.Length}.");
+        }
+        finally
+        {
+            allowGate.TrySetResult();
+            cancellation.Cancel();
+            holder?.Dispose();
+            if(observer is { IsCompleted:false })
+                try {await observer.WaitAsync(TimeSpan.FromSeconds(5));} catch { /* preserve original test failure */ }
+            if(foreign!=null && observer is { IsCompleted:true })
+                File.WriteAllBytes(files.ResolvePath(PendingPlayerActionService.PendingPath),originalPending);
         }
     }
 

@@ -3096,3 +3096,37 @@ and independent final source PASS. Next isolate legitimate phase
 retirement, foreign selection and cancellation under actual original
 wait before further fresh native live. No hosted CI/raw diagnostic
 upload, Main branch integration or issue closure.
+
+### Native staged observation retirement controls — 2026-12-28
+
+Test-only follow-up to 901d1413; runtime is unchanged. Official
+`gm-daemon-staged-observation-retirement` selected and passed all three
+native cases (35.423 s runner wall, zero skipped or duplicate cases):
+
+- Legitimate original transition through actual browser terminal claim:
+  exact original remote operation closes Cancelled before any selected
+  DATA is returned. Its terminalProcessing identity remains intact.
+- Actual independent canonical descriptor held and opening gate busy:
+  cancellation of the original token while still held closes the exact
+  remote operation Failed without DATA; gate releases before the
+  competing descriptor, not after a retry or a second observation.
+- Test-owned foreign queued slot replacement during original wait:
+  refuses changed slot, closes exact original Failed without DATA,
+  preserves competing bytes; fixture restores only after helper exit.
+
+Each case independently verified the unchanged original request,
+manifest, authority and Main evidence appropriate to its phase, actual
+remote close, clean native guardian/owner stop and zero emergencies,
+with no uncertain original or publisher/operation/cleanup failures.
+Exact compiled integration PDB matches the final test source. These
+are bounded actual GameEngine/Bridge controls, not a whole game turn,
+GM relay acceptance, graceful parent SIGTERM or cold Load proof.
+No production changes, no broader application of retry policy, no
+hosted CI or raw diagnostic upload. Next: independent fresh long-history
+browser/relay turn with actual GM and reviewer, then terminal closure
+and cold Load only from its own verified success.
+Adjacent official Unit selection also passed 34/34 over six categories
+(139.336 s runner wall, 18 min bound, no duplicate IDs, full
+owned-tree cleanup); build 0 errors. Covers required/optional idle
+observation, pacing, original reply, active Main, selected pending and
+terminal wait cohort. These controls do not replace the native turn.

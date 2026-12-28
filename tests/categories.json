@@ -2,6 +2,21 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-daemon-staged-observation-retirement",
+      "responsibility": "#1516 real native staged original read: exact legitimate terminal retirement, cancellation during actual independent physical wait, foreign pending slot refusal and original remote close/evidence.",
+      "excludes": "No full game acceptance, parent graceful SIGTERM qualification, new authority or arbitrary save tamper protection.",
+      "changeHints": ["BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserStatusPhase.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [{"project": "integration", "tests": [
+        "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_StagedDaemonObservationRetiresExactTerminalTransition",
+        "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_StagedDaemonObservationCancelsOriginalPhysicalWait",
+        "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_StagedDaemonObservationRefusesForeignSlot"
+      ]}]
+    },
+    {
       "id": "gm-daemon-staged-observation-held",
       "responsibility": "#1516 actual staged original under native Main and independent physical canonical holder: same first original daemon read waits and returns exact selected data after real release.",
       "excludes": "No full game acceptance, arbitrary pending authority, repair or afterlife semantics.",
