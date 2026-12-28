@@ -691,3 +691,54 @@ latency and different diagnostic budgets; only phase/mechanical counts
 are strictly comparable. Nineteen measured acquisition contentions
 resolved; no dropped or unfinished profile. Ordinary second browser
 turn is in progress, not claimed accepted.
+
+#### Second actual browser turn and independent archive restoration
+
+Same exact 1007f893 runtime, same retained session/generation, fresh
+process and native FIFO owner, ordinary previous-phase evidence joins.
+Firefox persisted the explicit reviewer choice true→true and submitted
+one additional five-minute wait (turn43, request
+c90411d343d149deb5d766ac43a468af). Real GM catalogue 2001 / prior hash
+1a1ac8cc877e39df2f04368ffe9c8c276ad2f517a2124e4f3be02ab87054946f,
+the old opaque cursor was refused as invalid_cursor, new exact turn42
+anchor returned the entire previous receipt equal to the p01 readback.
+GM wrote six current outputs once; actual relay exit0, child and IO
+closed. No additional cycles due.
+
+Independent second packet PASS, 23 IDs; mandatory original ordinal2000,
+readback2001 and additional readback2000 all genuinely served. Complete
+turn42 receipt exactly equal original/readback; no new events or effects.
+Clock1926→1931; six other canonical document pairs identical, captain,
+courier, spores and faction project consequences retained. Packet
+2ed2d6f9273331e79dfa28042d7a80facfcdfece9f6b090cfa961c1b5940af6f,
+verdict 7c94cdcf45dbebc178f5f20fa6981c393cbbdf954f87f76e4c62d7b2bf172313,
+five findings, receipt digest confirmed after one publication.
+
+Second strict driver SUCCESS 461.778s, one genuine action, one accepted
+turn, story before exactly prior story after, final story SHA256
+f1fa379b34daf0093a93cf2c25280c97c5fbd72023d9d501a1410497fc0a8772,
+typed history 2001→2002, SHA256
+fdf832af544f3acb23d3542fc89b90ee11f027af47c3cf7584da05b965301ffa,
+fingerprint sha256:1aefaed2c37e9057294839c889927d9f7e80a4b37afeda38ff81dae411450325.
+Browser fresh player control, all three terminals exit0 EOF/termios,
+one shutdown and guardian ECHILD driver0 no failure/deadline/emergency.
+Complete profile accepted251.239s/closed252.667s; backup cleanup2.619s,
+1923 hash stages /201915 member hashes /30,802,239,015 repeated bytes,
+14 contentions, no unfinished or error counters. Strict result SHA256
+32dc0daefedb714d85a87ce5a9832fd05b37a40309ce45a4ff750629c7333483.
+
+Actual cold menu Load of the sole copy of turn43 autosave, new isolated
+root initially containing only identical archive, config and 707 exact
+runtime pins; no copied live world or story. Archive SHA256
+82ae50d6d519113fe22acce73f116e94a23d62af683adb6a7357c7bede438e23
+unchanged. Restored current player prompt with exact story bytes
+(1,235 bytes) and all 2,002 history receipts, last fingerprint exact.
+Ten world/NPC/faction files matched archived hashes plus one expected
+absent NPC inventory file; exact player soul/realm, no new input,
+pending snapshots or ready states. The fixture deliberately stopped
+after restored prompt (exit143, termios restored), not a normal game
+exit claim; both original live game phases had normal exit0. Cold
+result SHA256 d4ea12f764f0813c9c6a3bbaaf8f8a61e9680f7bbbe36dbdf67be8f2050f0cf6;
+derived cold fixture SHA256 cf681fbf290698413d9e656ac3080b9c9c2ea6c2c17635795727847b83a119d6.
+Raw evidence remains local. Next explicit actual browser disable/no
+review dispatch control; no whole-project/Windows/1GiB full game claim.
