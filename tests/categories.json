@@ -15,13 +15,14 @@
         "exclusive": true,
         "ciRunner": "ubuntu-24.04"
       },
-      "timeoutMinutes": 2,
+      "timeoutMinutes": 3,
       "expectedSeconds": null,
       "selectors": [
         {
           "project": "unit",
           "tests": [
-            "BookOfEternityClient.Tests.SessionOperationContextTests.BoundQuiescentOperation_EstablishedResultWaitsForIndependentCanonicalHolder"
+            "BookOfEternityClient.Tests.SessionOperationContextTests.BoundQuiescentOperation_EstablishedResultWaitsForIndependentCanonicalHolder",
+            "BookOfEternityClient.Tests.SessionOperationContextTests.BoundQuiescentFinalization_DisposedPhysicalHeadRetainsOriginalClosingOwner"
           ]
         }
       ]

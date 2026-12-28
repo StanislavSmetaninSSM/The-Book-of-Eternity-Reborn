@@ -372,14 +372,17 @@ public sealed class SessionOperationContextTests : IDisposable
         Assert.False(hookedFs.FileExists("game_state/world/closing-race.json"));
     }
 
-    [Fact]
-    public async Task BoundQuiescentOperation_EstablishedResultWaitsForIndependentCanonicalHolder()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BoundQuiescentOperation_EstablishedResultWaitsForIndependentCanonicalHolder(bool replaceGeneration)
     {
         Assert.True(OperatingSystem.IsLinux(), "Actual independent flock control requires Linux.");
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var bodyCount = 0;
         var closeCount = 0;
         var attemptsWhileHeld = 0;
+        var prematureOpens = 0;
         var released = false;
         System.Diagnostics.Process? holder = null;
         Task<string>? holderError = null;
@@ -404,6 +407,12 @@ public sealed class SessionOperationContextTests : IDisposable
                 if (entered.Task.IsCompletedSuccessfully && !Volatile.Read(ref released))
                     Interlocked.Increment(ref attemptsWhileHeld);
                 return Task.CompletedTask;
+            },
+            AfterCanonicalWriteLockOpenedAsync = () =>
+            {
+                if (entered.Task.IsCompletedSuccessfully && !Volatile.Read(ref released))
+                    Interlocked.Increment(ref prematureOpens);
+                return Task.CompletedTask;
             }
         };
         files = new FileSystemManager(_rootPath, NullLogger<FileSystemManager>.Instance,
@@ -413,6 +422,7 @@ public sealed class SessionOperationContextTests : IDisposable
         await _fs.WriteFileAtomicAsync(sentinel, "{\"owner\":\"original\"}");
         var original = File.ReadAllBytes(_fs.ResolvePath(sentinel));
         var generationBytes = File.ReadAllBytes(_fs.SessionGenerationPath);
+        byte[] expectedGenerationBytes = generationBytes;
         var operation = SessionOperationContext.RunBoundAsync(files, generation, () =>
         {
             Interlocked.Increment(ref bodyCount);
@@ -429,6 +439,17 @@ public sealed class SessionOperationContextTests : IDisposable
             await Task.WhenAny(operation, Task.Delay(TimeSpan.FromSeconds(14)));
             heldSeconds = timer.Elapsed.TotalSeconds;
             early = operation.IsCompleted;
+            if (replaceGeneration && !early)
+            {
+                // Fixture-only external generation replacement while the
+                // independent original canonical holder is still active.
+                var replacement = System.Text.Json.Nodes.JsonNode.Parse(generationBytes)!.AsObject();
+                replacement["GenerationId"] = Guid.NewGuid().ToString("N");
+                expectedGenerationBytes = System.Text.Encoding.UTF8.GetBytes(replacement.ToJsonString());
+                var temporary = _fs.SessionGenerationPath + ".fixture-replacement";
+                File.WriteAllBytes(temporary, expectedGenerationBytes);
+                File.Move(temporary, _fs.SessionGenerationPath, true);
+            }
         }
         finally
         {
@@ -444,15 +465,83 @@ public sealed class SessionOperationContextTests : IDisposable
             catch (Exception error) { failure = error; }
         }
         Assert.Equal(original, File.ReadAllBytes(_fs.ResolvePath(sentinel)));
-        Assert.Equal(generationBytes, File.ReadAllBytes(_fs.SessionGenerationPath));
+        Assert.Equal(expectedGenerationBytes, File.ReadAllBytes(_fs.SessionGenerationPath));
         Assert.Equal(1, bodyCount);
         Assert.Equal(1, closeCount);
         Assert.True(attemptsWhileHeld >= 2);
-        Assert.True(!early && heldSeconds >= 13.8 && failure == null,
+        Assert.Equal(0, prematureOpens);
+        Assert.True(!early && heldSeconds >= 13.8,
             $"Established local close ended before release={early}, held {heldSeconds:F3}s, attempts {attemptsWhileHeld}; {failure}");
-        Assert.Equal(71, result);
+        if (replaceGeneration)
+        {
+            Assert.IsType<SessionReplacedException>(failure);
+            Assert.Null(result);
+        }
+        else
+        {
+            Assert.Null(failure);
+            Assert.Equal(71, result);
+        }
         await using var fresh = await _fs.AcquireCanonicalWriteLeaseAsync();
         Assert.True(fresh.IsActive);
+    }
+
+    [Fact]
+    public async Task BoundQuiescentFinalization_DisposedPhysicalHeadRetainsOriginalClosingOwner()
+    {
+        Assert.True(OperatingSystem.IsLinux(), "Actual independent flock control requires Linux.");
+        var generation = await GetOrCreateSessionGenerationAsync(_fs);
+        var generationBytes = File.ReadAllBytes(_fs.SessionGenerationPath);
+        await using var original = _fs.BeginParticipatingMainAdmission();
+        await original.AcquireAsync();
+        Assert.True(original.OwnsQuiescentLocalGuard);
+        await using var closing = _fs.BeginParticipatingMainAdmission();
+        await closing.AcquireAsync();
+        Assert.True(closing.SharesAccess(original));
+        // Use an actual async disposal, not a reflection-written ambient
+        // token. The caller's AsyncLocal may still name the closed frame.
+        await using (var priorPhysical = await _fs.AcquireCanonicalWriteLeaseAsync())
+            Assert.True(priorPhysical.IsActive);
+        var stack = (AsyncLocal<FileSystemManager.MainAdmission?>)typeof(FileSystemManager)
+            .GetField("MainAdmissions", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+        var disposed = Assert.IsType<FileSystemManager.MainAdmission>(stack.Value);
+        Assert.True(disposed.Closed && disposed.PhysicalScope && !disposed.OwnsRemote);
+        Assert.Same(closing, disposed.Parent);
+        _fs.BeginMainOperationClosing();
+        Assert.True(closing.BoundClosing && closing.Acquired);
+        var start = new System.Diagnostics.ProcessStartInfo("python3")
+        { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var arg in new[] { "-c",
+            "import fcntl,sys; f=open(sys.argv[1],'r+b'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); sys.stdin.readline(); f.close()",
+            _fs.CanonicalWriteLockPath }) start.ArgumentList.Add(arg);
+        using var holder = System.Diagnostics.Process.Start(start)!;
+        var errors = holder.StandardError.ReadToEndAsync();
+        Assert.Equal("held", await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(8)));
+        var finalization = _fs.AcquireOriginalBoundFinalizationLeaseAsync(generation, null);
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        bool endedBeforeRelease = false;
+        Exception? failure = null;
+        try
+        {
+            await Task.WhenAny(finalization, Task.Delay(TimeSpan.FromSeconds(14)));
+            endedBeforeRelease = finalization.IsCompleted;
+        }
+        finally
+        {
+            if (!holder.HasExited) await holder.StandardInput.WriteLineAsync("release");
+            await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(holder.ExitCode == 0, await errors);
+            try
+            {
+                await using var lease = await finalization.WaitAsync(TimeSpan.FromSeconds(25));
+                Assert.True(lease.IsActive && _fs.IsCurrentSessionGeneration(lease, generation));
+                Assert.True(lease.MainAdmission!.SharesAccess(original));
+            }
+            catch (Exception error) { failure = error; }
+        }
+        Assert.Equal(generationBytes, File.ReadAllBytes(_fs.SessionGenerationPath));
+        Assert.True(!endedBeforeRelease && timer.Elapsed.TotalSeconds >= 13.8 && failure == null,
+            $"Disposed-head finalization ended before release={endedBeforeRelease}: {failure}");
     }
 
     private static async Task<string> GetOrCreateSessionGenerationAsync(FileSystemManager fs)

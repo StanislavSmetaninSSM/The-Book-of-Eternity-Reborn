@@ -74,6 +74,11 @@ public partial class FileSystemManager
         if(explicitOriginalWait!=null)
             return AcquireParticipatingFinalizationWaitLeaseAsync(explicitOriginalWait);
         var closing=MainAdmissions.Value;
+        // Async disposal can leave the caller's copied ambient head pointing
+        // at a retired physical frame. It no longer owns access. Match the
+        // admission's existing compaction without crossing a closed remote
+        // owner (whose unresolved ownership must still fail closed).
+        while(closing is {Closed:true,OwnsRemote:false})closing=closing.Parent;
         if(closing!=null && closing.IsIssuedBy(this) && closing.RootIdentity==CanonicalRootAuthorityIdentity &&
             closing.Acquired && closing.BoundClosing && !closing.PhysicalScope && !closing.MetadataOnly &&
             CanonicalRootAuthorityIdentity.WorkerContext==null && CanWaitForIndependentReplacementPhysicalScope(null))

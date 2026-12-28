@@ -3611,3 +3611,40 @@ and preserves the former remote route, not that the full live p04
 failure is eliminated. Further direct stale disposed-head and
 delayed-generation/physical owner controls are next; preserve the
 original close and no new authority. No raw upload or hosted CI.
+
+### Disposed ambient physical head and delayed replacement controls (WIP)
+
+The new independent holder controls retain the previously established
+operation until actual release and inspect the same generation and body
+count. The delayed raw generation replacement changes only the fixture's
+generation document while the independent holder is still active; the
+finalization then refuses it without replay (SessionReplacedException).
+
+A separate stale-head reproduction uses actual await-using disposal of
+a real canonical physical lease: the caller's copied AsyncLocal head
+still identifies the closed non-owning physical frame with the exact
+closing parent. No reflection write or invented stack. On f62790c the
+control failed with CanonicalLockContention before the holder was
+released (10 s); the unchanged-generation and delayed generation
+replacement controls passed. Official 2 PASS / 1 causal FAIL,
+57.596 s category, complete selection/cleanup, no duplicate or timeout.
+
+Finalization selection now traverses only already closed non-owning
+heads, preserving the admission's existing compaction rule. A closed
+remote owner is not crossed; the actual new admission still rejects
+closed owning remote ancestors of the same root. Live physical/foreign
+frames remain ineligible and original same-root/manager/guard/access
+and generation validation are unchanged. No added cache or grant,
+no replay, no relaxed refusal. Independent source review passed.
+
+GREEN: exact Debug runtime SHA256
+94bfb85c975ffb267a95523cc5da326ec1f4840fff6104d56fbb64b1185f25ea,
+PDB source checks of selection and tests passed. The original stale
+head now waits for actual independent release and retains the same
+shared closing owner and generation. The two generation controls
+passed with no premature opens and one body/close invocation each.
+The actual remote original opening-ticket control and ten ordinary
+Save/closing/replacement controls also passed. Official 14/14 PASS,
+103.154 s runner, complete selection and owned cleanup, zero skip,
+duplicate and timeout. Native browser held-close controls and
+physical same-name lock replacement during wait are still next.
