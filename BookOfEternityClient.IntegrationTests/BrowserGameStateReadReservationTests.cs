@@ -145,6 +145,103 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, true)]
+    public async Task AcceptedMaterializationReadBlockRequiresOneReservation(bool controlFirst, bool unconsumedCommands)
+    {
+        var phase = GameStateValidationPhase.AcceptedTurnActorMaterializationCompleteness |
+            GameStateValidationPhase.AcceptedTurnFactionMaterializationCompleteness |
+            GameStateValidationPhase.AcceptedTurnLocationMaterializationCompleteness |
+            GameStateValidationPhase.AcceptedTurnItemMaterializationCompleteness |
+            GameStateValidationPhase.AcceptedTurnEffectMaterializationCompleteness |
+            GameStateValidationPhase.AcceptedTurnWoundMaterializationCompleteness;
+        await using var fixture = await Fixture.CreateAsync(actorSource: true, realmSource: true, materializationSource: true);
+        await fixture.WithOriginalAsync(async manifest =>
+        {
+            Assert.Contains("game_state/npcs/npc_core.json", manifest.Files.Keys);
+            Assert.Contains("game_state/inventory/items.json", manifest.Files.Keys);
+            Assert.Contains("game_state/world/world_map.json", manifest.Files.Keys);
+            if (unconsumedCommands)
+            {
+                foreach (var command in new[] { EffectAcceptedTurnPlan.CommandPath, AcceptedMechanicsPlan.WoundCommandPath })
+                {
+                    var path = fixture.Files.ResolvePath(command);
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    File.WriteAllText(path, "{}");
+                }
+            }
+            var before = fixture.Tree();
+            Observation subject, control;
+            if (controlFirst)
+            {
+                control = await fixture.ValidateAsync(manifest, phase, reserved: true);
+                subject = await fixture.ValidateAsync(manifest, phase, reserved: false);
+            }
+            else
+            {
+                subject = await fixture.ValidateAsync(manifest, phase, reserved: false);
+                control = await fixture.ValidateAsync(manifest, phase, reserved: true);
+            }
+            Assert.Equal(before, fixture.Tree());
+            Assert.Equal(control.OrderedIssues, subject.OrderedIssues);
+            Assert.Equal(control.SourceReads, subject.SourceReads);
+            Assert.Contains("game_state/npcs/npc_core.json", subject.SourceReads);
+            Assert.Contains("game_state/factions/faction_core.json", subject.SourceReads);
+            Assert.Contains("game_state/inventory/items.json", subject.SourceReads);
+            Assert.Contains("game_state/world/world_map.json", subject.SourceReads);
+            Assert.Equal(unconsumedCommands, subject.OrderedIssues.Contains("effect_materialization_command_not_consumed", StringComparison.Ordinal));
+            Assert.Equal(unconsumedCommands, subject.OrderedIssues.Contains("wound_materialization_command_unconsumed", StringComparison.Ordinal));
+            Assert.True(subject.PhysicalVerifications > 0 && control.PhysicalVerifications > 0);
+            Assert.Null(fixture.Files.BorrowWorldValidationRead());
+            output.WriteLine(JsonSerializer.Serialize(new { controlFirst, unconsumedCommands, Subject = subject, Control = control }));
+            Assert.True(subject.PhysicalVerifications <= control.PhysicalVerifications,
+                $"Missing closed accepted-materialization source reservation: subject={subject.PhysicalVerifications}, control={control.PhysicalVerifications}.");
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AcceptedMaterializationDisabledOrMutableReadRoutePreservesMixedValidation(bool mutableSourceHook)
+    {
+        var phase = GameStateValidationPhase.CrossReferences | GameStateValidationPhase.PlayerStateFiles |
+            GameStateValidationPhase.NpcStateFiles | GameStateValidationPhase.RealmSegregation |
+            GameStateValidationPhase.AcceptedTurnActorMaterializationCompleteness |
+            GameStateValidationPhase.AcceptedTurnFactionMaterializationCompleteness |
+            GameStateValidationPhase.AcceptedTurnLocationMaterializationCompleteness |
+            GameStateValidationPhase.AcceptedTurnItemMaterializationCompleteness |
+            GameStateValidationPhase.AcceptedTurnEffectMaterializationCompleteness |
+            GameStateValidationPhase.AcceptedTurnWoundMaterializationCompleteness;
+        await using var fixture = await Fixture.CreateAsync(actorSource: true, realmSource: true,
+            materializationSource: true, mutableMetaReadset: mutableSourceHook);
+        await fixture.WithOriginalAsync(async manifest =>
+        {
+            var command = fixture.Files.ResolvePath(EffectAcceptedTurnPlan.CommandPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(command)!);
+            File.WriteAllText(command, "{}");
+            var before = fixture.Tree();
+            var enabled = await fixture.ValidateAsync(manifest, phase, reserved: false);
+            fixture.Files.MaterializationGameStateSourceReadReuseEnabled = false;
+            try
+            {
+                var disabled = await fixture.ValidateAsync(manifest, phase, reserved: false);
+                Assert.Equal(enabled.OrderedIssues, disabled.OrderedIssues);
+                Assert.Equal(enabled.SourceReads, disabled.SourceReads);
+                Assert.Equal(before, fixture.Tree());
+                Assert.Contains("effect_materialization_command_not_consumed", enabled.OrderedIssues);
+                Assert.Contains("faction_relation_unknown_target", enabled.OrderedIssues);
+                Assert.Null(fixture.Files.BorrowWorldValidationRead());
+                if (mutableSourceHook)
+                    Assert.Equal(disabled.PhysicalVerifications, enabled.PhysicalVerifications);
+                else
+                    Assert.True(disabled.PhysicalVerifications > enabled.PhysicalVerifications);
+                output.WriteLine(JsonSerializer.Serialize(new { mutableSourceHook, Enabled = enabled, Disabled = disabled }));
+            }
+            finally { fixture.Files.MaterializationGameStateSourceReadReuseEnabled = true; }
+        });
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
     public async Task RealmSegregationRequiresOnePhaseReadReservation(bool controlFirst, bool forbiddenChange)
     {
         const string guardianPath = "game_state/meta/guardians.json";
@@ -1155,6 +1252,7 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         private readonly bool _stoppedBrowserMain;
         private readonly bool _realmSource;
         private readonly bool _actorSource;
+        private readonly bool _materializationSource;
         internal int MetaAttempts { get; private set; }
         internal Action<int>? AfterMetaRead;
         internal Func<Task>? BeforeBorrow;
@@ -1166,12 +1264,13 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         internal FileSystemManager.BrowserOriginalOperationScope Original { get; private set; } = null!;
         private PendingPlayerActionService.Staged _staged = null!;
 
-        private Fixture(bool mutableMetaReadset, bool admissionScheduling, bool initialReadScheduling, bool stoppedBrowserMain, bool realmSource, bool actorSource)
+        private Fixture(bool mutableMetaReadset, bool admissionScheduling, bool initialReadScheduling, bool stoppedBrowserMain, bool realmSource, bool actorSource, bool materializationSource)
         {
             _initialReadScheduling = initialReadScheduling;
             _stoppedBrowserMain = stoppedBrowserMain;
             _realmSource = realmSource;
             _actorSource = actorSource;
+            _materializationSource = materializationSource;
             Files = new FileSystemManager(_root, NullLogger<FileSystemManager>.Instance,
                 PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
                 {
@@ -1198,9 +1297,9 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
             Assert.Equal(!mutableMetaReadset && !initialReadScheduling, Files.CanReuseCurrentSourceData);
         }
 
-        internal static async Task<Fixture> CreateAsync(bool mutableMetaReadset = false, bool admissionScheduling = false, bool initialReadScheduling = false, bool stoppedBrowserMain = false, bool realmSource = false, bool actorSource = false)
+        internal static async Task<Fixture> CreateAsync(bool mutableMetaReadset = false, bool admissionScheduling = false, bool initialReadScheduling = false, bool stoppedBrowserMain = false, bool realmSource = false, bool actorSource = false, bool materializationSource = false)
         {
-            var fixture = new Fixture(mutableMetaReadset, admissionScheduling, initialReadScheduling, stoppedBrowserMain, realmSource, actorSource);
+            var fixture = new Fixture(mutableMetaReadset, admissionScheduling, initialReadScheduling, stoppedBrowserMain, realmSource, actorSource, materializationSource);
             try { await fixture.PrepareAsync(); return fixture; }
             catch { await fixture.DisposeAsync(); throw; }
         }
@@ -1229,6 +1328,14 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
                 await Files.WriteFileAtomicAsync("game_state/player/skill_mastery.json", """{"skillMasteryChanges":[]}""");
                 await Files.WriteFileAtomicAsync("game_state/npcs/npc_skills.json", "{}");
                 await Files.WriteFileAtomicAsync(TrainingRequestState.PendingRequestPath, """{"requests":[]}""");
+            }
+            if (_materializationSource)
+            {
+                await Files.WriteFileAtomicAsync("game_state/inventory/items.json", """{"items":[],"equippedItems":{}}""");
+                await Files.WriteFileAtomicAsync("game_state/inventory/item_bonds.json", """{"entries":[]}""");
+                await Files.WriteFileAtomicAsync("game_state/player/effects.json", """{"schemaVersion":1,"entries":[]}""");
+                await Files.WriteFileAtomicAsync("game_state/player/wounds.json", """{"schemaVersion":1,"owner":{"realm":"mortal_world","ownerKind":"player","ownerId":"player_current"},"activeWounds":[]}""");
+                await Files.WriteFileAtomicAsync("game_state/world/world_map.json", """{}""");
             }
             await Files.WriteFileAtomicAsync(MetaPath, "{\"reason\":\"Voluntary\",\"summary\":\"original current shape\"}");
             if (_stoppedBrowserMain)

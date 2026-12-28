@@ -998,3 +998,66 @@ wall time, not proof of a pure optimization speedup. Actual repeated
 accepted-materialization and unbound original proof stages remain.
 No raw diagnostics published. Continue only causal closed read-only
 blocks; no broad original-proof bypass.
+
+#### Contiguous accepted-materialization source reservation
+
+After actor block profile, the original read-only accepted completeness
+validators for actor, faction, location, item, effect and wound still
+performed repeated full physical proofs. Fresh real original fixtures
+with an independent manual read reservation both execute the same
+exact validator list. Initial test fixture contained an invalid empty
+player wound carrier; the proper canonical empty Mortal owner root
+corrected that fixture rejection before the causal RED. Actual RED
+220 vs5 (normal source) /212 vs5 (retained unconsumed effect+wound
+commands), after equality of ordered diagnostics and source reads,
+including both specific command-refusal codes and exact canonical
+tree. No gameplay effect or command consumption was claimed.
+Official causal RED 20261227-232523-606-134-d6f56e1021494e379fcf7de46126dcec-categories,
+27.455s, two expected proof-work failures.
+
+Use the existing original browser lexical read-only reservation for
+the exact closed contiguous accepted completeness mask, with the
+same six original validators in their original order. No new stored
+DATA, no persistent authority or verdict cache, no disabled
+integrity/rollback checks. Held actual opening, fresh full closing,
+no publication debt and original owner-after-close still required.
+Ordinary, unsupported, mutable source, explicit disabled and completed
+Guardian contexts retain their existing original route. The existing
+actor-source block and CrossReferences/MetaMisc/control/Realm scopes
+are not widened.
+
+GREEN both causal cases 5/5 subject/manual complete proofs. Mixed
+enabled20 vs disabled231 proofs, identical ordered diagnostics and
+source reads including real retained command refusal; mutable hook
+616 vs616 original fallback. Official 6 categories 20/20 PASS,
+83.382s, complete cleanup, zero skip/duplicate/timeout,
+run 20261227-233044-493-613-3fa237958d2444dc98394929c473d17c-categories.
+Product/unit build0 errors134.78s; standalone Integration0 errors90.87s.
+No broad gameplay/spiritual combat/Windows qualification; this is
+actual causal bounded source work reduction.
+
+Adjacent ordinary scenario selection surfaced two existing NPC
+progression+self-effect failures (66 PASS/2 FAIL, one unrun). Reused
+the exact pinned prior runtime/test-support artifacts for cec2e30
+and, independently, pre-actor/pre-fragment 1007f893 in isolated
+targeted tests; both had the identical two failures. Not an effect
+of the new optimization. The test fixture called the entire current
+Mortal accepted pipeline but lacked signed original soul, clock,
+progression schedule, observed optional-domain absence and matching
+original request progression control. Diagnostic improvements exposed
+the exact missing coverage and source mismatch; no product authority
+or validator was loosened. Targeted test fixture now seeds the actual
+canonical Mortal soul/clock and obtains control from the actual
+scheduler, captures the existing current Mortal living-world
+observation family and uses that exact control in both signed original
+and request; all existing other fixture callers retain default
+observation behavior. Both original assertions now run including
+the reached late-cut and exact rollback: initial two fail outcomes
+remain historical evidence. Corrected fixture also 2/2 PASS on the
+exact pinned earlier 1007f893 runtime (isolated direct baseline).
+Current official targeted3/3 PASS incl wound early refusal
+(20261227-234327-500-127-3936ab677f6843a1843d54b2d4d568d9-categories).
+Reran entire original adjacent six-category selection: 69/69 PASS,
+80.050s, six descriptors, complete cleanup/no skip/duplicate/timeout,
+20261227-234445-410-7-41d8cae018614095a17df32b0170b089-categories.
+Final test-only integration build0 errors. Raw evidence local.

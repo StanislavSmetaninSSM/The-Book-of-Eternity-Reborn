@@ -22,7 +22,8 @@ public sealed partial class EffectMaterializationValidationTests
         var result = await AcceptedTurnCanonicalStateRefresh.NormalizeAndValidateWithPlanAsync(
             context.FileSystem, context.Normalizer, context.Validator, backups);
 
-        Assert.DoesNotContain(result.Issues, issue => issue.Severity == IssueSeverity.Error);
+        Assert.True(result.Issues.All(issue => issue.Severity != IssueSeverity.Error),
+            string.Join(Environment.NewLine, result.Issues.Select(issue => $"{issue.Code}: {issue.FilePath}: {issue.Message}: {issue.Actual}")));
         Assert.Equal(admitted.InputFingerprint, Assert.IsType<AcceptedMechanicsPlan>(result.MechanicsPlan).InputFingerprint);
         AssertNpcSelfEffectPublished(context.FileSystem);
         Assert.Null(await context.ReadJsonAsync(EffectMaterializationTestContext.CommandPath));
@@ -35,7 +36,8 @@ public sealed partial class EffectMaterializationValidationTests
         var accepted = await context.CaptureBytesAsync(acceptedPaths);
         var repeated = await AcceptedTurnCanonicalStateRefresh.NormalizeAndValidateWithPlanAsync(
             context.FileSystem, context.Normalizer, context.Validator, backups);
-        Assert.DoesNotContain(repeated.Issues, issue => issue.Severity == IssueSeverity.Error);
+        Assert.True(repeated.Issues.All(issue => issue.Severity != IssueSeverity.Error),
+            string.Join(Environment.NewLine, repeated.Issues.Select(issue => $"{issue.Code}: {issue.FilePath}: {issue.Message}: {issue.Actual}")));
         Assert.Equal(accepted, await context.CaptureBytesAsync(acceptedPaths));
         AssertNpcSelfEffectPublished(context.FileSystem);
     }
@@ -83,9 +85,23 @@ public sealed partial class EffectMaterializationValidationTests
     private static async Task<IReadOnlyDictionary<string, string>> PrepareNpcSelfEffectPublicationAsync(
         EffectMaterializationTestContext context)
     {
+        // This test runs the complete ordinary accepted-turn pipeline, whose
+        // original Mortal snapshot requires the real canonical soul coordinate.
+        // Do not substitute a live or caller-authored soul after the snapshot.
+        await context.WriteJsonAsync("game_state/meta/soul_state.json", new JsonObject
+        {
+            ["soulName"] = "Тестовая душа",
+            ["sessionId"] = "session_effect_materialization",
+            ["currentRealm"] = "Mortal World",
+            ["currentIncarnation"] = 1
+        });
+        await context.WriteJsonAsync(MortalLivingWorldSource.WorldTimePath, new JsonObject
+        {
+            ["currentTimeInMinutes"] = 0
+        });
         await context.WriteJsonAsync(MortalItemIdentityState.StatePath, MortalItemIdentityState.CreateEmptyRoot());
         await context.WriteJsonAsync(NpcSkillCorePath, new JsonObject { ["NPCsInScene"] = new JsonArray() });
-        await context.CaptureValidatedPendingSnapshotAsync();
+        await context.CaptureValidatedPendingSnapshotAsync(includeMortalLivingWorldObservations: true);
         var actor = EffectMaterializationTestFixture.CreateSameTurnMortalActor(NpcSkillOwner);
         actor["progressionProfile"] = JsonNode.Parse("""
             {"schemaVersion":1,"mode":"standard",
@@ -101,7 +117,7 @@ public sealed partial class EffectMaterializationValidationTests
             issue => issue.Severity == IssueSeverity.Error);
         var resourceIssues = await context.Validator.ValidateAcceptedTurnRawResourceMaterializationAsync();
         Assert.True(resourceIssues.All(issue => issue.Severity != IssueSeverity.Error),
-            string.Join(Environment.NewLine, resourceIssues.Select(issue => $"{issue.Code}: {issue.FilePath}: {issue.Actual}")));
+            string.Join(Environment.NewLine, resourceIssues.Select(issue => $"{issue.Code}: {issue.FilePath}: {issue.Message}: {issue.Actual}")));
         await using (var lease = await context.FileSystem.AcquireCanonicalWriteLeaseAsync())
             Assert.NotNull(await context.Normalizer.BindTo(lease).NormalizeAcceptedMechanicsAsync(backups: null));
         var canonical = (await context.ReadJsonAsync(NpcSkillCorePath))!["UpdateNPCs"]![0]!.DeepClone().AsObject();
@@ -111,7 +127,8 @@ public sealed partial class EffectMaterializationValidationTests
             ResourceMaterializationContract.HistoryPath, CanonicalResourceOwnerAuthorityComposer.AuthorityPath };
         var resourceBefore = await context.CaptureBytesAsync(resourcePaths);
         await PrepareNpcSkillGrant(context, includeProgressionAward: true,
-            originalCore: new JsonObject { ["NPCsInScene"] = new JsonArray(canonical) }, snapshotTurn: 43);
+            originalCore: new JsonObject { ["NPCsInScene"] = new JsonArray(canonical) }, snapshotTurn: 43,
+            includeMortalLivingWorldObservations: true);
         Assert.True(JsonNode.DeepEquals(canonical,
             (await context.ReadJsonAsync(NpcSkillCorePath))!["NPCsInScene"]![0]),
             "The next-turn fixture must preserve the genuinely published canonical actor/profile/tuple.");

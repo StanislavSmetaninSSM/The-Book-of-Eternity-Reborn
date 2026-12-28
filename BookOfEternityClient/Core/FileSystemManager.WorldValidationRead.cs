@@ -8,6 +8,7 @@ public partial class FileSystemManager
 {
     // Test/diagnostic control for the closed actor-source block; no new lease or DATA cache.
     internal bool ActorGameStateSourceReadReuseEnabled { get; set; } = true;
+    internal bool MaterializationGameStateSourceReadReuseEnabled { get; set; } = true;
 
     /// <summary>Selects the existing World reservation for closed current-source GameState phases.</summary>
     /// <returns>The original unopened scope, or null for mutable-source hooks, fresh-only or unsupported contexts.</returns>

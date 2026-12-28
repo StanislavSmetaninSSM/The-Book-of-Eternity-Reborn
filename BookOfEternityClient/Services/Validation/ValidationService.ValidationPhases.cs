@@ -85,17 +85,32 @@ public partial class ValidationService
     private static bool IsActorSourceReadBlock(GameStateValidationPhase phases) =>
         phases != GameStateValidationPhase.None && (phases & ~ActorSourceReadPhases) == 0;
 
+    // Closed contiguous accepted-state read-only completeness checks; the
+    // original validators still own all typed domain and source semantics.
+    private const GameStateValidationPhase MaterializationSourceReadPhases =
+        GameStateValidationPhase.AcceptedTurnActorMaterializationCompleteness |
+        GameStateValidationPhase.AcceptedTurnFactionMaterializationCompleteness |
+        GameStateValidationPhase.AcceptedTurnLocationMaterializationCompleteness |
+        GameStateValidationPhase.AcceptedTurnItemMaterializationCompleteness |
+        GameStateValidationPhase.AcceptedTurnEffectMaterializationCompleteness |
+        GameStateValidationPhase.AcceptedTurnWoundMaterializationCompleteness;
+
+    private static bool IsMaterializationSourceReadBlock(GameStateValidationPhase phases) =>
+        phases != GameStateValidationPhase.None && (phases & ~MaterializationSourceReadPhases) == 0;
+
     /// <summary>Runs only selected read-only source phases under their actual browser reservation.</summary>
-    /// <param name="phase">Exact CrossReferences, MetaMisc, RealmSegregation, ordinary ClientOwnedControlFiles or closed actor-source mask; arbitrary validators are never admitted.</param>
+    /// <param name="phase">Exact CrossReferences, MetaMisc, RealmSegregation, ordinary ClientOwnedControlFiles, closed actor-source mask or closed accepted-materialization mask; arbitrary validators are never admitted.</param>
     /// <param name="issues">Destination receiving ordered findings only after successful physical closing.</param>
     private async Task RunReusableGameStateSourcePhaseAsync(GameStateValidationPhase phase, List<ValidationIssue> issues)
     {
         var invocation = _worldValidationInvocation.Value;
         // Ordinary/held/draft routes and Guardian completion retain their existing reader owners.
         var actorBlock = IsActorSourceReadBlock(phase);
+        var materializationBlock = IsMaterializationSourceReadBlock(phase);
         if (invocation is not { GameStateSourceReserved: true } ||
             _guardianMusingsPublication.Value is { Enabled: true, Completion: not null } ||
-            actorBlock && !_fs.ActorGameStateSourceReadReuseEnabled)
+            actorBlock && !_fs.ActorGameStateSourceReadReuseEnabled ||
+            materializationBlock && !_fs.MaterializationGameStateSourceReadReuseEnabled)
         {
             await RunOriginalGameStateSourcePhaseAsync(phase, issues);
             return;
@@ -117,7 +132,8 @@ public partial class ValidationService
         // Skill reference identity replaces matching legacy issues in-place.
         // Preserve the complete pre-block ordered list and publish its corrected
         // copy only after the single original read reservation closes.
-        var localIssues = actorBlock ? new List<ValidationIssue>(issues) : new List<ValidationIssue>();
+        var preservePriorIssues = actorBlock || materializationBlock;
+        var localIssues = preservePriorIssues ? new List<ValidationIssue>(issues) : new List<ValidationIssue>();
         Exception? primary = null;
         try
         {
@@ -172,7 +188,7 @@ public partial class ValidationService
         RequireWorldCacheAccess();
         if (_gameStateSourceReadInvalidated || !ReferenceEquals(manifest, _prevalidatedPendingTurnSnapshotOverride))
             throw new IOException("Original game-state source snapshot changed before issue publication.");
-        if (actorBlock) issues.Clear();
+        if (preservePriorIssues) issues.Clear();
         issues.AddRange(localIssues);
     }
 
@@ -184,7 +200,7 @@ public partial class ValidationService
         // The control phases are already inside the original control DATA adapter,
         // even when browser ownership makes it fall back. Do not acquire it twice.
         if (phase is GameStateValidationPhase.RealmSegregation or GameStateValidationPhase.ClientOwnedControlFiles ||
-            IsActorSourceReadBlock(phase) ||
+            IsActorSourceReadBlock(phase) || IsMaterializationSourceReadBlock(phase) ||
             _guardianMusingsPublication.Value is { Enabled: true, Completion: not null })
             await DispatchGameStateSourcePhaseAsync(phase, issues);
         else await _fs.ReadGameStateDataAsync(async () => { await DispatchGameStateSourcePhaseAsync(phase, issues); return true; });
@@ -201,6 +217,8 @@ public partial class ValidationService
         GameStateValidationPhase.RealmSegregation => ValidateRealmSegregationAsync(issues),
         GameStateValidationPhase.ClientOwnedControlFiles => ValidateClientOwnedControlFilesAsync(issues),
         var actor when IsActorSourceReadBlock(actor) => RunOriginalActorSourceReadBlockAsync(actor, issues),
+        var materialization when IsMaterializationSourceReadBlock(materialization) =>
+            RunOriginalMaterializationSourceReadBlockAsync(materialization, issues),
         _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, "Unsupported game-state source phase.")
     };
 
@@ -363,6 +381,39 @@ public partial class ValidationService
             using var innerTiming17 = _fs.MeasureOperation("GameState.GuardianProjectStateFiles");
             await ValidateGuardianProjectStateFilesAsync(issues);
         }
+        var materializationPhases = phases & MaterializationSourceReadPhases;
+        if (materializationPhases != GameStateValidationPhase.None)
+            await RunReusableGameStateSourcePhaseAsync(materializationPhases, issues);
+        if (phases.Includes(GameStateValidationPhase.AfterlifeSpiritualConflictState))
+        {
+#if DEBUG
+            using var diagnosticPhase = _fs.BrowserDiagnosticLogical("AfterlifeSpiritualConflictState", null);
+#endif
+            using var innerTiming24 = _fs.MeasureOperation("GameState.AfterlifeSpiritualConflictState");
+            await ValidateAfterlifeSpiritualConflictStateAsync(issues);
+        }
+        if (phases.Includes(GameStateValidationPhase.SourceOfLightCapstoneGlobalState))
+        {
+#if DEBUG
+            using var diagnosticPhase = _fs.BrowserDiagnosticLogical("SourceOfLightCapstoneGlobalState", null);
+#endif
+            using var innerTiming25 = _fs.MeasureOperation("GameState.SourceOfLightCapstoneGlobalState");
+            await ValidateSourceOfLightCapstoneGlobalStateAsync(issues);
+        }
+        if (phases.Includes(GameStateValidationPhase.ShiningLeadershipHeadReferences))
+        {
+#if DEBUG
+            using var diagnosticPhase = _fs.BrowserDiagnosticLogical("ShiningLeadershipHeadReferences", null);
+#endif
+            using var innerTiming26 = _fs.MeasureOperation("GameState.ShiningLeadershipHeadReferences");
+            await ValidateShiningLeadershipHeadReferencesAsync(issues);
+        }
+    }
+
+    /// <summary>Original accepted completeness checks, read-only and in the existing order.</summary>
+    private async Task RunOriginalMaterializationSourceReadBlockAsync(
+        GameStateValidationPhase phases, List<ValidationIssue> issues)
+    {
         if (phases.Includes(GameStateValidationPhase.AcceptedTurnActorMaterializationCompleteness))
         {
 #if DEBUG
@@ -417,30 +468,6 @@ public partial class ValidationService
             await ValidateAcceptedTurnCanonicalWoundMaterializationAsync(
                 issues,
                 writeLease: null);
-        }
-        if (phases.Includes(GameStateValidationPhase.AfterlifeSpiritualConflictState))
-        {
-#if DEBUG
-            using var diagnosticPhase = _fs.BrowserDiagnosticLogical("AfterlifeSpiritualConflictState", null);
-#endif
-            using var innerTiming24 = _fs.MeasureOperation("GameState.AfterlifeSpiritualConflictState");
-            await ValidateAfterlifeSpiritualConflictStateAsync(issues);
-        }
-        if (phases.Includes(GameStateValidationPhase.SourceOfLightCapstoneGlobalState))
-        {
-#if DEBUG
-            using var diagnosticPhase = _fs.BrowserDiagnosticLogical("SourceOfLightCapstoneGlobalState", null);
-#endif
-            using var innerTiming25 = _fs.MeasureOperation("GameState.SourceOfLightCapstoneGlobalState");
-            await ValidateSourceOfLightCapstoneGlobalStateAsync(issues);
-        }
-        if (phases.Includes(GameStateValidationPhase.ShiningLeadershipHeadReferences))
-        {
-#if DEBUG
-            using var diagnosticPhase = _fs.BrowserDiagnosticLogical("ShiningLeadershipHeadReferences", null);
-#endif
-            using var innerTiming26 = _fs.MeasureOperation("GameState.ShiningLeadershipHeadReferences");
-            await ValidateShiningLeadershipHeadReferencesAsync(issues);
         }
     }
 

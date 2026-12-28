@@ -136,7 +136,8 @@ public sealed partial class EffectMaterializationValidationTests
     }
 
     private static async Task PrepareNpcSkillGrant(EffectMaterializationTestContext context, bool originalSidecarAbsent = false,
-        bool includeProgressionAward = false, JsonObject? originalCore = null, int snapshotTurn = 42)
+        bool includeProgressionAward = false, JsonObject? originalCore = null, int snapshotTurn = 42,
+        bool includeMortalLivingWorldObservations = false)
     {
         // Reuse the production-supported complete effect-source skill fixture, then move
         // its detached profile into a pending NPC grant, not another canonical source.
@@ -167,7 +168,8 @@ public sealed partial class EffectMaterializationValidationTests
         }
         else
             await context.WriteJsonAsync(PendingNpcSkillsPath, EmptyNpcSkillCommands());
-        await context.CaptureValidatedPendingSnapshotAsync(turn: snapshotTurn);
+        await context.CaptureValidatedPendingSnapshotAsync(turn: snapshotTurn,
+            includeMortalLivingWorldObservations: includeMortalLivingWorldObservations);
         if (originalSidecarAbsent)
         {
             // Extend the genuine captured manifest with observed optional-path absence,

@@ -14907,6 +14907,33 @@
       ]
     },
     {
+      "id": "browser-source-read-reservation-causal-materialization-block",
+      "responsibility": "#1516 actual accepted materialization read-only source block (actor, faction, location, item, effect, wound): manual reservation comparator, exact ordered findings including unconsumed effect/wound commands, exact source read inventory and original bytes, fresh end/debt/owner proof; measured complete physical proof work.",
+      "excludes": "No gameplay/materialization change, mutation/command consumption, spiritual combat qualification, cached authority, or whole-game speed claim.",
+      "changeHints": [
+        "BookOfEternityClient/Services/Validation/ValidationService.ValidationPhases.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.WorldReadPhase.cs",
+        "BookOfEternityClient.IntegrationTests/BrowserGameStateReadReservationTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.AcceptedMaterializationReadBlockRequiresOneReservation",
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.AcceptedMaterializationDisabledOrMutableReadRoutePreservesMixedValidation"
+          ]
+        }
+      ]
+    },
+    {
       "id": "browser-source-read-reservation-causal-actor-block",
       "responsibility": "#1516 actual browser original player and NPC read-only source block: manual single-reservation comparator, unchanged and invalid current actor DATA, exact ordered issues/read paths, bytes/absence, full end and owner closure; measured physical proof count.",
       "excludes": "No cached authority, production data changes, whole-game speed claim or Windows qualification.",

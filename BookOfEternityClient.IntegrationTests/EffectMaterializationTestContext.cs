@@ -133,26 +133,35 @@ internal sealed class EffectMaterializationTestContext : IAsyncDisposable
         int turn = 42,
         string currentRealm = "Mortal World",
         string playerAction = "Validate complete effect materialization.",
-        IReadOnlyList<int>? preGeneratedDices1d20 = null)
+        IReadOnlyList<int>? preGeneratedDices1d20 = null,
+        bool includeMortalLivingWorldObservations = false)
     {
         const string sessionId = "session_effect_materialization";
         const string requestId = "request_effect_materialization";
         ArgumentException.ThrowIfNullOrWhiteSpace(playerAction);
+        var progressionControl = includeMortalLivingWorldObservations
+            ? await new ProgressionScheduleService(FileSystem, NullLogger<ProgressionScheduleService>.Instance)
+                .BuildControlForNextTurnAsync(currentRealm)
+            : new ProgressionControl { CurrentRealm = currentRealm };
+        var observedPaths = includeMortalLivingWorldObservations
+            ? PendingTurnSnapshotPathPresenceV1.MortalLivingWorldLogicalPaths
+            : PendingTurnSnapshotPathPresenceV1.LogicalPaths;
 
-        await WriteJsonAsync(
-            "input/turn_request.json",
-            new JsonObject
-            {
-                ["sessionId"] = sessionId,
-                ["requestId"] = requestId,
-                ["turnNumber"] = turn,
-                ["currentRealm"] = currentRealm,
-                ["playerAction"] = playerAction,
-                ["preGeneratedDices1d20"] = new JsonArray(
-                    (preGeneratedDices1d20 ?? Array.Empty<int>())
-                    .Select(static value => (JsonNode)value)
-                    .ToArray())
-            });
+        var request = new JsonObject
+        {
+            ["sessionId"] = sessionId,
+            ["requestId"] = requestId,
+            ["turnNumber"] = turn,
+            ["currentRealm"] = currentRealm,
+            ["playerAction"] = playerAction,
+            ["preGeneratedDices1d20"] = new JsonArray(
+                (preGeneratedDices1d20 ?? Array.Empty<int>())
+                .Select(static value => (JsonNode)value)
+                .ToArray())
+        };
+        if (includeMortalLivingWorldObservations)
+            request["progressionControl"] = JsonSerializer.SerializeToNode(progressionControl);
+        await WriteJsonAsync("input/turn_request.json", request);
 
         var files = new JsonObject();
         var snapshotFileHashes = new JsonObject();
@@ -163,7 +172,7 @@ internal sealed class EffectMaterializationTestContext : IAsyncDisposable
             .Concat(OwnedPaths)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var snapshotPaths = trackedPaths
-            .Concat(PendingTurnSnapshotPathPresenceV1.LogicalPaths)
+            .Concat(observedPaths)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(static value => value, StringComparer.Ordinal);
         foreach (var path in snapshotPaths)
@@ -194,14 +203,14 @@ internal sealed class EffectMaterializationTestContext : IAsyncDisposable
                 (preGeneratedDices1d20 ?? Array.Empty<int>())
                 .Select(static value => (JsonNode)value)
                 .ToArray()),
-            ["progressionControl"] = JsonSerializer.SerializeToNode(
-                new ProgressionControl { CurrentRealm = currentRealm }),
+            ["progressionControl"] = JsonSerializer.SerializeToNode(progressionControl),
             ["files"] = files,
             ["snapshotFileHashes"] = snapshotFileHashes,
             ["originalPathPresenceV1"] = JsonSerializer.SerializeToNode(
-                PendingTurnSnapshotPathPresenceV1.Create(
+                PendingTurnSnapshotPathPresenceV1.CreateForObservation(
                     typedFiles,
-                    typedSnapshotFileHashes)),
+                    typedSnapshotFileHashes,
+                    observedPaths)),
             ["clientOwnedValidationHashes"] = new JsonObject(),
             ["rollbackBackups"] = new JsonObject(),
             ["rollbackBaselineFiles"] = rollbackBaselineFiles,

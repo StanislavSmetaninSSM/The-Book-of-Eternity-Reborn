@@ -74,6 +74,7 @@ public partial class ValidationService
                  selection.Phases.Includes(GameStateValidationPhase.MetaMiscStateFiles) ||
                  _guardianMusingsPublication.Value is not { Enabled: true, Completion: not null } &&
                  (_fs.ActorGameStateSourceReadReuseEnabled && selection.Phases.Includes(ActorSourceReadPhases) ||
+                  _fs.MaterializationGameStateSourceReadReuseEnabled && selection.Phases.Includes(MaterializationSourceReadPhases) ||
                   _fs.ControlGameStateDataReuseEnabled &&
                   (selection.Phases.Includes(GameStateValidationPhase.RealmSegregation) ||
                    clientControlSource && selection.Phases.Includes(GameStateValidationPhase.ClientOwnedControlFiles))));
