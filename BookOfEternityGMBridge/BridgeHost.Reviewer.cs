@@ -67,15 +67,17 @@ internal sealed partial class BridgeHost
                     var packet=await reader.ReadPayloadAsync(begin.PacketBytes,ReviewerBridgeWire.RequestBudget,transfer.Token);
                     var text=new UTF8Encoding(false,true).GetString(packet);
                     var request=new MortalAuditRelayRequest(begin.RequestId,begin.PacketDigest,text,MortalTurnAuditRelayTransport.Instructions);
-                    // Only after the exact request body has arrived can the
-                    // same reader observe EOF. A disconnect is role cancellation,
-                    // not a reason to replay or to issue a GM command.
+                    // The original reader must complete the compact body and
+                    // any exact streamed sources before observing EOF. A
+                    // disconnect is role cancellation, never a replay.
                     using var observe=CancellationTokenSource.CreateLinkedTokenSource(token);
                     using var exchange=CancellationTokenSource.CreateLinkedTokenSource(token);
-                    var watch=WatchPeerAsync();
+                    Task watch=Task.CompletedTask;
                     try
                     {
-                        var raw=await link.ExchangeAsync(request,RequireOriginal,exchange.Token);
+                        var raw=await link.ExchangeAsync(request,RequireOriginal,exchange.Token,
+                            (history,destination,readToken)=>reader.CopyPayloadAsync(history.SourceBytes,destination,readToken),
+                            ()=>watch=WatchPeerAsync());
                         RequireOriginal();exchange.Token.ThrowIfCancellationRequested();
                         using var replyBudget=CancellationTokenSource.CreateLinkedTokenSource(exchange.Token);
                         replyBudget.CancelAfter(TimeSpan.FromSeconds(30));

@@ -26,6 +26,79 @@ public sealed class GmReviewerLinkExchangeTests
             new MortalTurnAuditDocument[] {new("1","original","old","{}"),new("2","candidate","new","{}"),new("3","narrative","story","Русский текст")});
         return new(Guid.NewGuid().ToString("N"),packet.Digest,packet.InputJson,MortalTurnAuditRelayTransport.Instructions);
     }
+    private static MortalAuditRelayRequest PagedRequest(ReviewerLinkLaunch link, byte[] source)
+    {
+        var packet=JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            schemaVersion=2, session="session", generation=link.Identity.GenerationId, request="game-request",
+            turn=42, attempt=1, documents=Array.Empty<object>(),
+            historySources=new[] { new { section="readback.history", sourceFormat="canonical-history-v2",
+                sourceSHA256=Digest(source), sourceBytes=(long)source.Length, recordCount=1, requiredOrdinal=0 } }
+        });
+        return new(Guid.NewGuid().ToString("N"),Digest(packet),Encoding.UTF8.GetString(packet),
+            MortalTurnAuditRelayTransport.Instructions);
+    }
+
+    [Fact]
+    public async Task PagedRequestWithoutOriginalSourceTransferCannotPublishHeader()
+    {
+        if(!OperatingSystem.IsLinux())return;
+        using var link=Open();using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        var source="""{"schemaVersion":2,"entries":[{"turn":42,"sessionId":"session","requestId":"game-request"}]}"""u8.ToArray();
+        var request=PagedRequest(link,source);var dir=ExchangeDir(link,request);
+        // The compact catalog cannot become an inspectable review until the
+        // original detached source has been fully streamed and authenticated.
+        var failure=await Record.ExceptionAsync(()=>link.ExchangeAsync(request,()=>{},deadline.Token));
+        Assert.False(File.Exists(Path.Combine(dir,"request.json")));
+        Assert.IsType<InvalidDataException>(failure);
+    }
+
+    [Fact]
+    public async Task PagedSourceStreamPublishesAfterExactBoundedCopyAndPreservesFollowingFrame()
+    {
+        if(!OperatingSystem.IsLinux())return;
+        using var link=Open();using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var source=Encoding.UTF8.GetBytes("{\"schemaVersion\":2,\"entries\":[{\"turn\":42,\"sessionId\":\"session\",\"requestId\":\"game-request\",\"note\":\"" +
+            new string('я',100000)+"\"}]}");
+        var request=PagedRequest(link,source);var dir=ExchangeDir(link,request);
+        using var input=new MemoryStream("{}\n"u8.ToArray().Concat(source).Concat("{\"after\":true}\n"u8.ToArray()).ToArray());
+        var reader=new MainOperationReader(input);
+        Assert.Equal(JsonValueKind.Object,(await reader.ReadAsync<JsonElement>(deadline.Token)).ValueKind);
+        var entered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bodyReceived=false;
+        var task=link.ExchangeAsync(request,()=>{},deadline.Token,async(history,destination,token)=>
+        {
+            entered.TrySetResult();await release.Task.WaitAsync(token);
+            return await reader.CopyPayloadAsync(history.SourceBytes,destination,token);
+        },()=>bodyReceived=true);
+        await entered.Task.WaitAsync(deadline.Token);
+        Assert.False(File.Exists(Path.Combine(dir,"request.json")));
+        Assert.False(File.Exists(Path.Combine(dir,"readback.history.json")));
+        Assert.False(bodyReceived);
+        release.TrySetResult();
+        await WaitHeader(dir,deadline.Token);
+        Assert.True(bodyReceived);
+        Assert.Equal(source,await File.ReadAllBytesAsync(Path.Combine(dir,"readback.history.json"),deadline.Token));
+        Assert.True((await reader.ReadAsync<JsonElement>(deadline.Token)).GetProperty("after").GetBoolean());
+        Publish(link,request,"{}"u8.ToArray());
+        Assert.Equal("{}"u8.ToArray(),await task);
+    }
+
+    [Fact]
+    public async Task PagedSourceDigestMismatchNeverPublishesHeaderOrSource()
+    {
+        if(!OperatingSystem.IsLinux())return;
+        using var link=Open();using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var source="""{"schemaVersion":2,"entries":[{"turn":42,"sessionId":"session","requestId":"game-request"}]}"""u8.ToArray();
+        var request=PagedRequest(link,source);var dir=ExchangeDir(link,request);
+        var changed=source.ToArray();changed[^1]=(byte)' ';
+        await Assert.ThrowsAsync<InvalidDataException>(()=>link.ExchangeAsync(request,()=>{},deadline.Token,
+            async(history,destination,token)=> { await destination.WriteAsync(changed,token);return Digest(changed); }));
+        Assert.False(File.Exists(Path.Combine(dir,"request.json")));
+        Assert.False(File.Exists(Path.Combine(dir,"readback.history.json")));
+    }
+
     private static string ExchangeDir(ReviewerLinkLaunch link,MortalAuditRelayRequest request)=>Path.Combine(link.Root,"exchange-"+request.RequestId);
     private static async Task WaitHeader(string directory,CancellationToken token)
     {

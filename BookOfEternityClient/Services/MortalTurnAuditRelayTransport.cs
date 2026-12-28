@@ -9,6 +9,7 @@ internal sealed record MortalAuditTransportAttempt(MortalAuditTransportStatus St
 internal sealed record MortalAuditRelayRequest(string RequestId,string PacketDigest,string PacketJson,string Instructions)
 {
     internal string Role=>"reviewer";
+    internal IReadOnlyList<ReviewerHistorySource> HistorySources { get; init; } = [];
 }
 internal sealed record MortalAuditRelayReply(string RequestId,string PacketDigest,Stream Body);
 

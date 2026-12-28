@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
 using BookOfEternityClient.Core;
@@ -17,7 +18,7 @@ internal static partial class OwnedTerminalScenarioDriver
         void Require(bool condition,string message){if(!condition)throw new InvalidOperationException(message);}
         var files=new FileSystemManager(Path.Combine(folder,"root"),NullLogger<FileSystemManager>.Instance);
         var queue=Path.Combine(folder,"queue");var tools=Path.Combine(folder,"ship/gm-relay");
-        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(35));var token=deadline.Token;
+        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(65));var token=deadline.Token;
         var record=GmSessionRunRecordCodec.Decode(await GmSessionRunPersistence.ReadBeforeSendAsync(files.BasePath,token)
             ??throw new InvalidDataException("Original Main missing."));
         using var channel=new MortalAuditBridgeChannel(files);
@@ -28,6 +29,21 @@ internal static partial class OwnedTerminalScenarioDriver
                     new("candidate","candidate","location","{\"roadOpen\":false}"),
                     new("narrative","narrative","story","Гильдия только планирует дорогу.")});
             return new(Guid.NewGuid().ToString("N"),packet.Digest,packet.InputJson,MortalTurnAuditRelayTransport.Instructions);
+        }
+        MortalAuditRelayRequest NewPagedRequest(int attempt)
+        {
+            var rows=Enumerable.Range(0,4).Select(i=>new {turn=i+39,sessionId="controlled-mortal",
+                requestId="history-request-"+i,note=new string('я',11500)}).ToArray();
+            var bytes=JsonSerializer.SerializeToUtf8Bytes(new {schemaVersion=2,entries=rows},
+                new JsonSerializerOptions {Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping});
+            var sources=new[] {"original.history","readback.history"}.Select(section=>
+                new ReviewerHistorySource(new(section,ReviewerBridgeWire.Sha(bytes),bytes.LongLength,rows.Length,3),
+                    bytes.ToImmutableArray())).ToArray();
+            var packet=JsonSerializer.SerializeToUtf8Bytes(new {schemaVersion=2,session="controlled-mortal",
+                generation=record.Identity.GenerationId,request="game-request",turn=42,attempt,
+                documents=Array.Empty<object>(),historySources=sources.Select(x=>x.Descriptor.ToWire())});
+            return new(Guid.NewGuid().ToString("N"),ReviewerBridgeWire.Sha(packet),
+                Encoding.UTF8.GetString(packet),MortalTurnAuditRelayTransport.Instructions){HistorySources=sources};
         }
         async Task AwaitFile(string path)
         {while(!File.Exists(path))await Task.Delay(100,token);}
@@ -68,6 +84,20 @@ internal static partial class OwnedTerminalScenarioDriver
                 await truncated.Peer.WriteAsync(bytes.AsMemory(0,bytes.Length/2),token);
                 await truncated.Peer.DisposeAsync();
                 Require(!Directory.Exists(Path.Combine(queue,"review-"+interrupted.RequestId)),"Truncated input produced a review request.");
+                // Compact v2 packet complete, but its first streamed source
+                // is only partially sent. The original role header must
+                // still be absent when the actual FIFO peer disappears.
+                var cutHistory=NewPagedRequest(5);
+                var compact=Encoding.UTF8.GetBytes(cutHistory.PacketJson);
+                var partial=await Begin(cutHistory,compact.Length);
+                await partial.Peer.WriteAsync(compact,token);
+                var firstSource=cutHistory.HistorySources[0].Bytes.AsMemory();
+                await partial.Peer.WriteAsync(firstSource[..(firstSource.Length/2)],token);
+                await partial.Peer.DisposeAsync();
+                Require(!Directory.Exists(Path.Combine(queue,"review-"+cutHistory.RequestId)),
+                    "Incomplete streamed history produced a review request.");
+                result["TruncatedHistoryNotAdmitted"]=true;
+
 
                 // Second cut: the reviewer has completed a genuinely large
                 // reply. Read the header (and at most one reader buffer); leave
@@ -128,7 +158,53 @@ internal static partial class OwnedTerminalScenarioDriver
             await AwaitFile(Path.Combine(nextDir,"review-cancelled.json"));
             Require((await Worker("review-answer",nextDir,answer,"--adapter","late-fixture")).Exit!=0,"Late answer entered a cancelled role.");
             Require(!File.Exists(Path.Combine(nextDir,"review-received.json")),"Cancelled role acquired a received receipt.");
-            Require(Directory.GetDirectories(queue,"review-*").Length==(replyLoss?3:2),"Reviewer exchange was replayed.");
+            if(!replyLoss)
+            {
+                // Use the same actual retained owner, separate v2 role,
+                // actual production channel and worker commands.
+                var paged=NewPagedRequest(3);
+                var pagedDir=Path.Combine(queue,"review-"+paged.RequestId);
+                var streamed=channel.ExchangeAsync(paged,token);
+                await AwaitFile(Path.Combine(pagedDir,"review-request.json"));
+                var viewed=await Worker("review-inspect",pagedDir);
+                using(var compact=JsonDocument.Parse(viewed.Output))
+                    Require(viewed.Exit==0&&compact.RootElement.GetProperty("Packet").GetString()==paged.PacketJson
+                        &&paged.PacketJson.Length<4096,"Paged model packet was not compact or exact.");
+                var commandPath=Path.Combine(folder,"review-page-command.json");
+                async Task<JsonElement> Page(string section,object body)
+                {
+                    await File.WriteAllTextAsync(commandPath,JsonSerializer.Serialize(body),token);
+                    var read=await Worker("review-page",pagedDir,section,commandPath);
+                    Require(read.Exit==0,"Actual reviewer page worker failed.");
+                    using var envelope=JsonDocument.Parse(read.Output);
+                    Require(envelope.RootElement.GetProperty("Status").GetString()=="ok","Actual reviewer page refused.");
+                    var text=envelope.RootElement.GetProperty("Page").GetString()!;
+                    Require(ReviewerBridgeWire.Sha(Encoding.UTF8.GetBytes(text))==envelope.RootElement.GetProperty("PageSHA256").GetString(),
+                        "Page digest differs.");
+                    using var page=JsonDocument.Parse(text);return page.RootElement.Clone();
+                }
+                var first=await Page("original.history",new {command="open",section="original.history",ordinal=2});
+                Require(first.GetProperty("firstOrdinal").GetInt32()==2&&first.GetProperty("records").GetArrayLength()==1,
+                    "Late page did not preserve exact ordinal.");
+                var nextCursor=first.GetProperty("next").GetString();
+                Require(!string.IsNullOrEmpty(nextCursor),"Actual page continuation missing.");
+                var second=await Page("original.history",new {command="next",cursor=nextCursor});
+                Require(second.GetProperty("firstOrdinal").GetInt32()==3,"Next page did not return required original history.");
+                var candidate=await Page("readback.history",new {command="open",section="readback.history",ordinal=3});
+                Require(candidate.GetProperty("firstOrdinal").GetInt32()==3&&
+                    candidate.GetProperty("records")[0].GetProperty("requestId").GetString()=="history-request-3",
+                    "Required readback record differs.");
+                Require((await Worker("review-answer",pagedDir,answer,"--adapter","independent-paged-fixture")).Exit==0,
+                    "Actual paged role answer failed.");
+                var returned=await streamed;
+                Require(returned!=null&&returned.RequestId==paged.RequestId&&returned.PacketDigest==paged.PacketDigest,
+                    "Original paged role reply not bound.");
+                using(var body=returned!.Body)using(var resultBytes=new MemoryStream())
+                {await body.CopyToAsync(resultBytes,token);Require(resultBytes.ToArray().SequenceEqual(verdict),"Paged raw verdict differs.");}
+                Require(File.Exists(Path.Combine(pagedDir,"review-received.json")),"Paged role did not consume once.");
+                result["StreamedOriginalReviewerPages"]=true;
+            }
+            Require(Directory.GetDirectories(queue,"review-*").Length==3,"Reviewer exchange was replayed.");
             Require(Directory.GetDirectories(queue,"request-*").Length==0,"Reviewer submitted a GM command.");
             Require(!File.Exists(files.ResolvePath("ready/turn_complete.json"))&&!File.Exists(files.ResolvePath("output/response.json")),"Review mutated gameplay.");
             result["ExactReviewerReply"]=true;result["OriginalPeerCancelled"]=true;result["NoGmMutation"]=true;

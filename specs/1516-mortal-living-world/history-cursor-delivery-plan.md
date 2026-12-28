@@ -132,3 +132,29 @@ functions and worker CLI with a fixture-supplied bridge source, not yet
 production client-to-bridge streamed source or actual game cursor
 qualification. The indexed source digest and record metadata are
 retained as DATA only for that review; no per-page full-history parse.
+
+The production C# Linux FIFO/bridge streaming boundary now admits a
+closed v2 history catalogue and copies exact declared raw sources in
+bounded 64 KiB chunks, preserving buffered bytes for following
+frames. No total history transfer byte cap is imposed. The bridge
+publishes each source atomically with exact digest/length before the
+role header; it starts the original peer-loss watcher only after all
+declared bytes arrive. Missing/truncated/changed sources cannot expose
+a partially admitted review, and the old v1 route retains its exact
+one-use cancellation/reply-loss contract.
+
+C# link RED: missing source callback previously published a role
+header (3 PASS/1 FAIL). GREEN 6/6 link cases including exact streamed
+digest, next buffered frame, header-last and mismatch refusal.
+The shipped production native bridge/client-channel fixture now
+actually streams original/candidate history, a separate maintained
+worker reads late ordinal + next and required candidate ordinal, and
+the original role returns exact raw verdict once without GM writes.
+The actual peer-loss control also cuts a partially streamed history
+before header publication. Official focused link/native/reply-loss
+categories 8/8, no skip/duplicates/timeouts, complete owned-tree
+cleanup, 59.066 s; build 132.20 s, 99 warnings/0 errors. This is the
+native client-to-bridge-to-role data path using controlled receipt
+records, not a normal accepted game cursor path yet. Next join the
+compact packet to the genuine authenticated game history capture and
+validate paged citations against the actual records served.

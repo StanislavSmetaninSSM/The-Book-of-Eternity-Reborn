@@ -1,4 +1,5 @@
 using System.Text;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -61,6 +62,40 @@ internal sealed class MainOperationReader(Stream stream)
             copied+=read;
         }
         token.ThrowIfCancellationRequested();return result;
+    }
+
+    // Detached source transfer has a bounded buffer, not a bound on the
+    // complete source size. Preserve already buffered bytes and leave the
+    // next operation frame intact. Return the digest of bytes actually sent
+    // to this exact original destination.
+    internal async Task<string> CopyPayloadAsync(long count, Stream destination, CancellationToken token)
+    {
+        if (count <= 0) throw new InvalidDataException("Invalid detached raw payload length.");
+        ArgumentNullException.ThrowIfNull(destination);
+        using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var remaining = count;
+        async Task ForwardAsync(ReadOnlyMemory<byte> value)
+        {
+            token.ThrowIfCancellationRequested();
+            await destination.WriteAsync(value, token);
+            digest.AppendData(value.Span);
+            remaining -= value.Length;
+        }
+        var buffered = (int)Math.Min(remaining, _length - _position);
+        if (buffered != 0)
+        {
+            await ForwardAsync(_buffer.AsMemory(_position, buffered));
+            _position += buffered;
+        }
+        var scratch = new byte[65536];
+        while (remaining != 0)
+        {
+            var read = await stream.ReadAsync(scratch.AsMemory(0, (int)Math.Min(remaining, scratch.Length)), token);
+            if (read == 0) throw new IOException("Incomplete detached raw operation payload.");
+            await ForwardAsync(scratch.AsMemory(0, read));
+        }
+        token.ThrowIfCancellationRequested();
+        return Convert.ToHexString(digest.GetHashAndReset()).ToLowerInvariant();
     }
 
     // Fixed informational frame, emitted only from a positively observed

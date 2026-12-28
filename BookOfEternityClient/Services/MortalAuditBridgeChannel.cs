@@ -36,6 +36,12 @@ internal sealed class MortalAuditBridgeChannel(FileSystemManager files) : IMorta
             !ReviewerBridgeWire.IsHex(request.RequestId,32)||!ReviewerBridgeWire.IsHex(request.PacketDigest,64))return null;
         var packet=Utf8.GetBytes(request.PacketJson);
         if((long)packet.Length+Utf8.GetByteCount(request.Instructions)>ReviewerBridgeWire.RequestBudget)return null;
+        IReadOnlyList<ReviewerHistoryDescriptor> descriptors;
+        using(var parsed=JsonDocument.Parse(packet))
+            descriptors=ReviewerHistoryWire.ReadDescriptors(parsed.RootElement);
+        if(!descriptors.SequenceEqual(request.HistorySources.Select(source=>source.Descriptor)) ||
+            request.HistorySources.Any(source=>source.Bytes.IsDefault || source.Bytes.Length!=source.Descriptor.SourceBytes))
+            return null;
         var original=await GmSessionRunPersistence.ReadBeforeSendAsync(files.BasePath,token);
         if(original==null)return null;
         var owner=GmSessionRunRecordCodec.Decode(original);
@@ -56,7 +62,22 @@ internal sealed class MortalAuditBridgeChannel(FileSystemManager files) : IMorta
         var grant=await reader.ReadAsync<ReviewerBridgeReply>(admission.Token);
         if(grant!=new ReviewerBridgeReply("grant",request.RequestId,request.PacketDigest,owner.Identity.RunId))return null;
         token.ThrowIfCancellationRequested();
-        await peer.WriteAsync(packet,token);await peer.FlushAsync(token);
+        await peer.WriteAsync(packet,token);
+        // Only the compact request is inline. Stream exact immutable source
+        // bytes using bounded chunks in the declared order; the other end
+        // independently authenticates length and digest before its header.
+        foreach(var source in request.HistorySources)
+        {
+            var bytes=source.Bytes.AsMemory();
+            for(var offset=0;offset<bytes.Length;)
+            {
+                token.ThrowIfCancellationRequested();
+                var count=Math.Min(65536,bytes.Length-offset);
+                await peer.WriteAsync(bytes.Slice(offset,count),token);
+                offset+=count;
+            }
+        }
+        await peer.FlushAsync(token);
         var reply=await reader.ReadAsync<ReviewerBridgeReply>(token);
         if(reply==null||reply.State!="reply"||reply.RequestId!=request.RequestId||reply.PacketDigest!=request.PacketDigest||
             reply.RunId!=owner.Identity.RunId||reply.VerdictBytes<=0||reply.VerdictBytes>ReviewerBridgeWire.VerdictBudget||
