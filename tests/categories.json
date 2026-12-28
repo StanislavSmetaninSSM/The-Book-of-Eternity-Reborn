@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "mortal-browser-startup-shared-presentation",
+      "responsibility": "#1516 one real current-generation ordinary startup dashboard for menu/game, smaller physical admission count and frontend partial/no-active semantics.",
+      "excludes": "No whole-game acceptance, external provider, global cache, hosted CI or native Windows qualification.",
+      "changeHints": ["BookOfEternityClient/WebUi/LocalWebUiHost.cs", "BookOfEternityClient/WebUi/BrowserGameScreenService.cs", "BookOfEternityClient/WebUi/LocalWebUiMainMenuService.cs", "BookOfEternityClient.WebFrontend/src/hooks/loadShellState.ts"],
+      "related": [],
+      "requirements": {"frontendBuild": true, "exclusive": false, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {"project": "integration", "tests": ["BookOfEternityClient.Tests.LocalWebUiHostTests.StartupPresentationEndpoint_SharesOneValidationAndPreservesBothSurfaces", "BookOfEternityClient.Tests.LocalWebUiHostTests.StartupPresentationEndpoint_EmptyChapterRetainsMenuAndTypedGameAbsence"]},
+        {"project": "frontend", "runner": "vitest", "tests": ["BookOfEternityClient.WebFrontend/test/browserStartupPresentation.test.ts"]}
+      ]
+    },
+    {
       "id": "canonical-opening-fairness",
       "responsibility": "#1516 canonical opening contention: a real independent physical holder, original mutation refusal and later actual read cannot overtake the original waiting writer.",
       "excludes": "Native Windows, full game or general FIFO ordering; cold and actual remote Main controls.",

@@ -85,6 +85,72 @@ public sealed class LocalWebUiHostTests : IDisposable
     }
 
     [Fact]
+    public async Task StartupPresentationEndpoint_SharesOneValidationAndPreservesBothSurfaces()
+    {
+        var files = new FileSystemManager(_rootPath, NullLogger<FileSystemManager>.Instance);
+        await MortalLiveSeedBuilder.PrepareAsync(files, TestRepoPaths.BaseSessionRoot,
+            MortalLiveSeedBuilder.SeedActorsAsync, stateOnly: true);
+        int validations = 0, physicalOpens = 0;
+        var hooks = new FileSystemManagerHooks
+        {
+            OperationTimingObserver = (name, boundary, _) =>
+            {
+                if (name == "GameState.ValidateCoreAsync" && boundary == "begin")
+                    Interlocked.Increment(ref validations);
+            },
+            AfterCanonicalWriteLockOpenedAsync = () =>
+            {
+                Interlocked.Increment(ref physicalOpens);
+                return Task.CompletedTask;
+            }
+        };
+        var url = "http://127.0.0.1:" + GetFreeLoopbackPort();
+        await using var app = LocalWebUiHost.Build(Array.Empty<string>(), CreateHostOptions(url), hooks);
+        await app.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(url) };
+        // Warm the same small fixture, including any ordinary profile mirror repair.
+        _ = await client.GetStringAsync("/api/main-menu");
+        _ = await client.GetStringAsync("/api/game-screen");
+        Interlocked.Exchange(ref validations, 0); Interlocked.Exchange(ref physicalOpens, 0);
+        var menu = JsonNode.Parse(await client.GetStringAsync("/api/main-menu"))!;
+        var game = JsonNode.Parse(await client.GetStringAsync("/api/game-screen"))!;
+        var separateValidations = Interlocked.Exchange(ref validations, 0);
+        var separateOpens = Interlocked.Exchange(ref physicalOpens, 0);
+        Assert.Equal(2, separateValidations);
+        using var response = await client.GetAsync("/api/startup-presentation");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var pair = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
+        Assert.False(pair["noActiveSession"]!.GetValue<bool>());
+        var pairedMenu = pair["menu"]!;
+        var pairedGame = pair["game"]!;
+        Assert.Equal(1, Volatile.Read(ref validations));
+        Assert.True(physicalOpens < separateOpens,
+            $"Separate physical opens={separateOpens}, paired={physicalOpens}.");
+        Console.WriteLine($"Startup physical opens: separate={separateOpens}, paired={physicalOpens}.");
+        foreach (var name in new[] { "actions", "saves", "options" })
+            Assert.True(JsonNode.DeepEquals(menu[name], pairedMenu[name]), $"Menu {name}");
+        Assert.Equal(menu["loadGeneration"]!.GetValue<string>(), pairedMenu["loadGeneration"]!.GetValue<string>());
+        Assert.Equal(menu["session"]!["turnNumber"]!.GetValue<int>(), pairedMenu["session"]!["turnNumber"]!.GetValue<int>());
+        Assert.Equal(menu["session"]!["validationState"]!.GetValue<string>(), pairedMenu["session"]!["validationState"]!.GetValue<string>());
+        foreach (var name in new[] { "world", "narrative", "player", "actionComposer" })
+            Assert.True(JsonNode.DeepEquals(game[name], pairedGame[name]), $"Game {name}");
+    }
+
+    [Fact]
+    public async Task StartupPresentationEndpoint_EmptyChapterRetainsMenuAndTypedGameAbsence()
+    {
+        var url = "http://127.0.0.1:" + GetFreeLoopbackPort();
+        await using var app = LocalWebUiHost.Build(Array.Empty<string>(), CreateHostOptions(url));
+        await app.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(url) };
+        var pair = JsonNode.Parse(await client.GetStringAsync("/api/startup-presentation"))!;
+        Assert.NotNull(pair["menu"]);
+        Assert.Null(pair["game"]);
+        Assert.True(pair["noActiveSession"]!.GetValue<bool>());
+        Assert.False(pair["menu"]!["session"]!["canContinue"]!.GetValue<bool>());
+    }
+
+    [Fact]
     [Trait("Category", "BrowserWebUiParity")]
     public async Task CommandCoverageEndpoint_ReturnsMachineReadableExplorerParityMatrix()
     {

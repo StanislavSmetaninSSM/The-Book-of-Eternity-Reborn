@@ -2196,3 +2196,31 @@ the narrow-success effect trigger with separate completion epoch;
 legacy blocked/interrupted/warning/mixed response continues waiting for
 actual refreshed state. Narrow conflict GET guards valid boolean and
 latest write at deferred publication. Final verification/review pending.
+
+Final exact narrow reviewer product5e07f836 official10/10 PASS (14.893s,
+typecheck/build, no skips/duplicates/timeouts, cleanup complete). Final
+independent source-only PASS: no general error effect regression, same
+generation/epoch/owner narrow reconciliation guards, common success
+two boolean values and zero extra menu/settings GETs; no universal
+external config subscription or claim beyond actually verified read.
+Final adjacent rerun is separate.
+
+Next bounded block: actual first startup pair avoids two independent
+full lifecycle dashboard inspections. Do not modify Load replacement
+publisher or Save's exact destination/partial readiness contract.
+New ordinary local HTTP startup-presentation route should participate
+in one original current-generation operation via existing request
+admission, explicitly pass one detached current dashboard to existing
+menu/game builders. Preserve existing short physical leases, game
+presentation capture BEFORE dashboard (including pending draft hiding),
+menu ordinary state refresh and archive reads, old standalone routes,
+no broad new lock or global verdict/authority cache. Distinct recognized
+game no-active and independent menu/game errors, frontend preserves
+ordinary Promise.allSettled and advanced diagnostics; no fallback duplicate
+reads after issued pair. Seeded actual hosted RED verifies prior two
+validation begins and counts physical opens then expects single joint
+dashboard with same semantic menu/game DTO; empty chapter case. Frontend
+RED checks actual loader joint one invocation, no individual duplicate
+requests, partial typed absence and game success on menu failure.
+No new implementation until exact RED. Full backend/frontend verification,
+new packaged dist pin and actual live strict gate follow.
