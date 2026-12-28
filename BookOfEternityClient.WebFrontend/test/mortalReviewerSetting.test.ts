@@ -40,4 +40,29 @@ describe('Mortal reviewer setting',()=>{
     }
     expect(h.counts().settingsPosts).toBe(2);
   });
+
+  it('publishes a confirmed reviewer-only toggle to the real shell without reloading its game and menu',async()=>{
+    const h=createSettingsComponentHarness(), provider=h.provider();
+    await flushPromises();provider.render();
+    Object.assign(h.shell,provider.tree.props.value);
+    expect(h.shell.readyState.settings.data.mortalIndependentReviewerEnabled).toBe(false);
+    const menu=h.shell.readyState.menu, game=h.shell.readyState.game, session=h.shell.readyState.session;
+    const startupReads=h.counts().ordinaryReads;
+    const view=h.settings();
+    const find=()=>nodes(view.tree).find(node=>node.type==='input'&&node.props.id==='mortal-independent-reviewer')!;
+    for(const checked of [true,false]) {
+      find().props.onChange({target:{checked}});
+      await flushPromises();provider.render();Object.assign(h.shell,provider.tree.props.value);view.render();
+      expect(h.counts().ordinaryReads).toBe(startupReads);
+      expect(h.shell.readyState.settings.data.mortalIndependentReviewerEnabled).toBe(checked);
+      expect(h.shell.readyState.menu).toBe(menu);
+      expect(h.shell.readyState.game).toBe(game);
+      expect(h.shell.readyState.session).toBe(session);
+      expect(find().props.checked).toBe(checked);
+    }
+    view.unmount();
+    const reopened=h.settings();
+    expect(nodes(reopened.tree).find(node=>node.type==='input'&&node.props.id==='mortal-independent-reviewer')!.props.checked).toBe(false);
+    expect(h.counts().settingsPosts).toBe(2);
+  });
 });

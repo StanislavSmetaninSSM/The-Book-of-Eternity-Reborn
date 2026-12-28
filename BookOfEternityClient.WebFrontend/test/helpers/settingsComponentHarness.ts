@@ -68,7 +68,7 @@ export function createSettingsComponentHarness() {
   const api = {
     getMainMenu: async () => { ordinaryReads++; return ok(shell.menu); },
     getSessionStatus: async () => ok({}), getGameScreen: async () => ok({ theme: { key: 'mortal-world', label: 'Мир', icon: 'book', accent: '#fff' } }),
-    getAudioSettings: async () => ok(initialAudio), getClientSettings: async () => ok(persistedSettings),
+    getAudioSettings: async () => ok(initialAudio), getClientSettings: async () => ok({ ...persistedSettings }),
     getCommandCoverage: async () => ok({}),
     executeExplorerCommand: () => { commandPosts++; return command.promise; },
     submitPlayerAction: () => { actionPosts++; return action.promise; },

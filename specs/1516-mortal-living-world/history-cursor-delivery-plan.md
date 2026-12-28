@@ -2132,3 +2132,15 @@ publication ownership. In-flight stale full refresh requires explicit
 fence or reconciliation. Separately share one actual startup dashboard
 between menu and game presentation in one current admitted operation,
 not across HTTP requests, retain mirror refresh and draft visibility.
+
+Next source-only fixture: real controlled ShellProvider + SettingsView,
+initial six-read startup complete, then confirmed pure reviewer true/false
+POSTs. Assert zero additional main-menu loads, existing menu/game/session
+references preserved, confirmed global setting and remount exact. Harness
+GET settings now returns a detached DTO like real JSON rather than aliasing
+mutable persisted fixture. Causal RED before implementation.
+Design: narrow confirmed boolean only, no caching of other DTO fields or
+world state. Per-ShellProvider settings publication revision fences an
+older full refresh result; invalidate on replacement/load, preserve all
+other full publications and original failure/mixed/warning reconciliation.
+No new lock, external API/provider or game mechanics change.
