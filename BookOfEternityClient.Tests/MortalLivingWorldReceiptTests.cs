@@ -199,6 +199,56 @@ public sealed class MortalLivingWorldReceiptTests
         Assert.Throws<InvalidDataException>(() => MortalLivingWorldReceipt.PrepareOriginalHistory(Encoding.UTF8.GetBytes(tampered.ToJsonString())));
     }
 
+    [Fact]
+    public void PreparedOriginalHistoryAcceptsEscapedRootPropertyWithExactLexicalAppend()
+    {
+        var first = Build().Receipt.ToJsonString();
+        var source = "{\"entr\\u0069es\":[ " + first + " ], \"schema\\u0056ersion\":2 }\n";
+        var prepared = MortalLivingWorldReceipt.PrepareOriginalHistory(Encoding.UTF8.GetBytes(source));
+        Assert.Equal(1, prepared.OriginalRecordCount);
+        var context = Context() with { RequestId = "next", Turn = 8 };
+        var report = Report(); report["requestId"] = context.RequestId; report["turn"] = context.Turn;
+        var actual = prepared.Append("next-snapshot", context, report);
+        var closing = source.LastIndexOf(']');
+        Assert.StartsWith(source[..closing] + ",", actual.HistoryJson);
+        Assert.EndsWith(source[closing..], actual.HistoryJson);
+        Assert.Equal(2, MortalLivingWorldReceipt.ValidateHistory(JsonNode.Parse(actual.HistoryJson)!.AsObject())["entries"]!.AsArray().Count);
+    }
+
+    [Theory]
+    [InlineData("nested-duplicate")]
+    [InlineData("late-fingerprint")]
+    [InlineData("repeat-source")]
+    [InlineData("root-escaped-duplicate")]
+    [InlineData("trailing-root")]
+    [InlineData("unknown-root-property")]
+    [InlineData("wrong-version")]
+    public void PreparedOriginalHistoryRejectsInvalidLateRecordsAndClosedRoot(string fault)
+    {
+        var first = Build().Receipt.ToJsonString();
+        var next = Context() with { RequestId = "next", Turn = 8 };
+        var report = Report(); report["requestId"] = next.RequestId; report["turn"] = next.Turn;
+        var second = MortalLivingWorldReceipt.Build("next-snapshot", next, report, null).Receipt;
+        if (fault == "late-fingerprint") second["receiptFingerprint"] = "sha256:forged";
+        var secondText = fault == "repeat-source" ? first : second.ToJsonString();
+        if (fault == "nested-duplicate")
+        {
+            const string original = "\"scope\":\"npcs\"";
+            Assert.Contains(original, secondText);
+            secondText = secondText.Replace(original, original + ",\"sc\\u006fpe\":\"npcs\"", StringComparison.Ordinal);
+        }
+        var source = "{\"schemaVersion\":2,\"entries\":[" + first + "," + secondText + "]}";
+        source = fault switch
+        {
+            "root-escaped-duplicate" => source[..^1] + ",\"schema\\u0056ersion\":2}",
+            "trailing-root" => source + "{}",
+            "unknown-root-property" => source[..^1] + ",\"extra\":null}",
+            "wrong-version" => source.Replace("\"schemaVersion\":2", "\"schemaVersion\":3", StringComparison.Ordinal),
+            _ => source
+        };
+        Assert.Throws<InvalidDataException>(() => MortalLivingWorldReceipt.PrepareOriginalHistory(Encoding.UTF8.GetBytes(source)));
+    }
+
     private static string Fingerprint(MortalLivingWorldReceiptData data, string field) => data.Receipt[field]!.GetValue<string>();
     private static MortalLivingWorldReceiptData Build() => MortalLivingWorldReceipt.Build("snapshot", Context(), Report(), null);
     private static MortalLivingWorldAssessmentContext Context() => new("session", "request", 7, 0, 240, 0, 0, 240, 1440);

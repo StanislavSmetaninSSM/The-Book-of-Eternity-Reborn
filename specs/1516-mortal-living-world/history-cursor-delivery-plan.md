@@ -1448,3 +1448,61 @@ one attempt, not replaced by a live path or cached authority: generation,
 source digest and expected lengths, cleanup/cancellation and correct
 original/readback identity are mandatory. Keep no lease across model waits.
 No save-size cap may substitute for completing these checks.
+
+#### First C# bounded memory experiment: receipt preparation only
+
+Baseline direct existing runtime DLL 0f856f4608331ce3538f5d15ac3ac319cac28b7af17fc99c38a313326a776ac7,
+real generator 8,000 valid prior receipts, 35,403,298 bytes, SHA256
+3ebc6ef870b7b00a70ee871e09abb305230be08ed2d620f78334a85b02fb0c40.
+Three separate processes prepared and appended one valid new receipt with
+identical output SHA256 58f39d567f898ddf41839ba3005c064a5158d83c17b4bc395b80ae0850b149e2.
+Preparation 2.53/4.27/3.11s, allocated 1.714–1.715GB; additional peak above
+initial loaded source 159.05/159.08/163.12MB, all above four times source
+141,613,192 bytes. Manual bounded experiment RED: exact append output but
+preparation overhead exceeds 4x input. This is a measured intermediate
+goal and is not a save size restriction.
+
+Plan: retain the same strict UTF-8 lexical copy and current append
+representation for this change; root `Utf8JsonReader` must match exactly
+the two current properties (including escape-equivalent duplicate
+refusal and original root/array depth). For each entry, use the existing
+strict nested property validator on the exact raw byte slice, reuse the
+same receipt identity/fingerprint validation routine and exact
+duplicate-source/snapshot sets, then release that entry; no full JsonObject
+history survives or is built. No skip of validation, cache, change to
+publication, error handling or replay authorization. Tests: exact escaped
+property root/lexical original and valid second receipt; late nested
+duplicate/forged fingerprint, duplicate original, malformed trailing
+root and invalid schema. Current generic Build/ValidateHistory remain
+as separate callers of the same per-receipt routine. Compare matched
+process peak and exact output digest, then real publication/ordinary
+audit slice categories. Byte-backed complete current captures and
+string/byte output arrays remain separate future work.
+
+The per-entry prepare correction built successfully. Official
+receipt-data 37/37 on both pre-change semantic controls and corrected
+source (eight additional root/late-record controls), no duplicate, skip
+or owned-tree residue; current run
+20261228-013905-707-297-3f87319bd4884e27b7bf8bc539b10a70-categories.
+Three fresh matched current DLL processes
+4dbf105bf74700cf3ee1c07350167bbdf433b0d213b8f5f5eaa6d188211fd031.
+All produced the exact previous append digest above, with prep
+2.975/2.648/2.712s, allocated 1.633–1.636GB, additional peak
+61,362,176 / 61,239,296 / 61,419,520 bytes: each passed the unchanged
+4x-source manual limit. Peak through append fell from 339–343MB to
+228–229MB in the matched process, no semantic byte change. Not a
+general speedup guarantee; CPU elapsed overlaps the prior timings,
+and the full string/byte output path remains. This is isolated actual
+C# preparation, not complete gameplay or a 1 GiB capture claim.
+
+The integration build completed with zero errors; official mixed run
+20261228-014127-422-95-d9f88cb7aed14c4ea5327dcaee7db64c-categories
+passed 25/25 (18 actual ordinary publication cases, 3 detached packet
+controls, 4 real engine ordinary audit slice cases), all descriptors,
+no skipped/duplicate IDs, complete owned-tree cleanup. Together with the
+37 receipt DATA cases, 62 focused current checks. The manual matched
+process probe sources are retained at
+`tests/fixtures/ProductionMain/receipt-memory-probe/`; neither its
+synthetic input nor measurement artifacts are published. This checkpoint
+does not represent a new live 1 GiB game acceptance or impose any size
+limit.

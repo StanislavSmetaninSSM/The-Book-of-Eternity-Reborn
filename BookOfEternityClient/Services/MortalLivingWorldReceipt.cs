@@ -49,21 +49,27 @@ internal static class MortalLivingWorldReceipt
         var snapshots = new HashSet<string>(StringComparer.Ordinal);
         var sources = new HashSet<string>(StringComparer.Ordinal);
         foreach (var node in entries)
-        {
-            if (node is not JsonObject entry || !Shape(entry, "receiptRevision", "snapshotToken", "sessionId", "requestId", "turn",
-                    "fromMinute", "toMinute", "report", "declarationFingerprint", "receiptFingerprint") ||
-                !Integer(entry["receiptRevision"], out var entryRevision) || entryRevision != Revision ||
-                Text(entry["snapshotToken"]) is not { } snapshot || Text(entry["sessionId"]) is not { } session ||
-                Text(entry["requestId"]) is not { } request || !Integer(entry["turn"], out var turn) || turn < 0 || turn > int.MaxValue ||
-                !Integer(entry["fromMinute"], out var from) || !Integer(entry["toMinute"], out var to) || from < 0 || to < from ||
-                entry["report"] is not JsonObject report || !snapshots.Add(snapshot) || !sources.Add(SourceKey(session, request, turn)))
-                throw new InvalidDataException("Invalid or duplicate immutable living-world receipt source.");
-            RequireStoredReport(report, session, request, turn, from, to);
-            if (Text(entry["declarationFingerprint"]) != DeclarationFingerprint(snapshot, session, request, turn, from, to, report) ||
-                Text(entry["receiptFingerprint"]) != ReceiptFingerprint(entry))
-                throw new InvalidDataException("Living-world receipt declarations or fingerprint were changed.");
-        }
+            ValidateOwnedEntry(node, snapshots, sources);
         return new(snapshots, sources, entries.Count);
+    }
+
+    // One exact semantic validator for both the generic owned tree and
+    // ordinary bounded original preparation. Each entry must be validated
+    // before advancing the source index.
+    private static void ValidateOwnedEntry(JsonNode? node, HashSet<string> snapshots, HashSet<string> sources)
+    {
+        if (node is not JsonObject entry || !Shape(entry, "receiptRevision", "snapshotToken", "sessionId", "requestId", "turn",
+                "fromMinute", "toMinute", "report", "declarationFingerprint", "receiptFingerprint") ||
+            !Integer(entry["receiptRevision"], out var entryRevision) || entryRevision != Revision ||
+            Text(entry["snapshotToken"]) is not { } snapshot || Text(entry["sessionId"]) is not { } session ||
+            Text(entry["requestId"]) is not { } request || !Integer(entry["turn"], out var turn) || turn < 0 || turn > int.MaxValue ||
+            !Integer(entry["fromMinute"], out var from) || !Integer(entry["toMinute"], out var to) || from < 0 || to < from ||
+            entry["report"] is not JsonObject report || !snapshots.Add(snapshot) || !sources.Add(SourceKey(session, request, turn)))
+            throw new InvalidDataException("Invalid or duplicate immutable living-world receipt source.");
+        RequireStoredReport(report, session, request, turn, from, to);
+        if (Text(entry["declarationFingerprint"]) != DeclarationFingerprint(snapshot, session, request, turn, from, to, report) ||
+            Text(entry["receiptFingerprint"]) != ReceiptFingerprint(entry))
+            throw new InvalidDataException("Living-world receipt declarations or fingerprint were changed.");
     }
 
     /// <summary>
@@ -117,36 +123,57 @@ internal static class MortalLivingWorldReceipt
                 var payload = priorBytes.AsMemory();
                 var bom = Encoding.UTF8.GetPreamble();
                 if (payload.Span.StartsWith(bom)) payload = payload[bom.Length..];
-                var owned = StrictJsonAuthority.Deserialize<JsonObject>(payload, new JsonSerializerOptions(),
-                    MortalLivingWorldSource.HistoryPath) ?? throw new InvalidDataException("Expected original history object.");
-                var index = ValidateOwnedHistory(owned);
-
-                // Locate only the validated top-level entries array's closing
-                // token. No full canonicalization or second fingerprint pass.
+                // Parse the closed root in place, validating one exact receipt
+                // at a time. A full history JsonDocument/JsonObject tree is
+                // neither necessary nor retained. The outer reader enforces
+                // the original root depth and syntax; the existing strict
+                // deserializer checks every nested property of each receipt.
                 var reader = new Utf8JsonReader(payload.Span);
                 if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
                     throw new InvalidDataException("Expected original history root.");
+                var snapshots = new HashSet<string>(StringComparer.Ordinal);
+                var sources = new HashSet<string>(StringComparer.Ordinal);
+                var options = new JsonSerializerOptions();
+                var count = 0;
+                var revisionSeen = false;
                 int? insertion = null;
                 while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
                 {
                     if (reader.TokenType != JsonTokenType.PropertyName)
                         throw new InvalidDataException("Expected history property.");
                     var entries = reader.ValueTextEquals("entries"u8);
+                    var revision = reader.ValueTextEquals("schemaVersion"u8);
                     if (!reader.Read()) throw new InvalidDataException("Truncated original history.");
-                    if (entries && reader.TokenType != JsonTokenType.StartArray)
-                        throw new InvalidDataException("Expected original history entries.");
-                    reader.Skip();
-                    if (entries)
+                    if (revision)
                     {
-                        if (insertion.HasValue || reader.TokenType != JsonTokenType.EndArray)
-                            throw new InvalidDataException("Ambiguous history insertion position.");
-                        insertion = Encoding.UTF8.GetCharCount(payload.Span[..checked((int)reader.TokenStartIndex)]);
+                        if (revisionSeen || reader.TokenType != JsonTokenType.Number ||
+                            !reader.TryGetInt64(out var value) || value != Revision)
+                            throw new InvalidDataException("Invalid or duplicate original history revision.");
+                        revisionSeen = true;
+                        continue;
                     }
+                    if (!entries || insertion.HasValue || reader.TokenType != JsonTokenType.StartArray)
+                        throw new InvalidDataException("Invalid or duplicate original history property.");
+                    while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                    {
+                        if (reader.TokenType != JsonTokenType.StartObject)
+                            throw new InvalidDataException("Expected original history receipt object.");
+                        var entryStart = checked((int)reader.TokenStartIndex);
+                        reader.Skip();
+                        var entryEnd = checked((int)reader.BytesConsumed);
+                        var entry = StrictJsonAuthority.Deserialize<JsonObject>(
+                            payload[entryStart..entryEnd], options, MortalLivingWorldSource.HistoryPath);
+                        ValidateOwnedEntry(entry, snapshots, sources);
+                        count = checked(count + 1);
+                    }
+                    if (reader.TokenType != JsonTokenType.EndArray)
+                        throw new InvalidDataException("Truncated original history entries.");
+                    insertion = Encoding.UTF8.GetCharCount(payload.Span[..checked((int)reader.TokenStartIndex)]);
                 }
-                if (insertion is null || reader.TokenType != JsonTokenType.EndObject || reader.Read() ||
-                    text[insertion.Value] != ']')
-                    throw new InvalidDataException("Original history closing token missing.");
-                return new(text, insertion.Value, index.Count, index);
+                if (!revisionSeen || insertion is null || reader.TokenType != JsonTokenType.EndObject ||
+                    reader.Read() || text[insertion.Value] != ']')
+                    throw new InvalidDataException("Incomplete original history root or closing token.");
+                return new(text, insertion.Value, count, new HistoryIndex(snapshots, sources, count));
             }
             catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException or OverflowException)
             { throw new InvalidDataException("Malformed living-world receipt history DATA.", error); }
