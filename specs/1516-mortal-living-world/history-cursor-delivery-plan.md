@@ -1795,3 +1795,20 @@ allows it; original RequiredFields direct fallback retained for all unsupported
 or mutable-hook contexts (including console), existing owner/publication and
 fresh end/close logic unchanged. Added mutable-hook actual fallback control.
 No cache, authority or effect changes. GREEN and adjacent tests pending.
+
+GREEN df57ded0: official new3 and related16 (client control, realm,
+CrossReferences, original-owner drift and mutation/fallback), all19 PASS,
+no skips/duplicates; exact new valid/missing-money proof counts5/5 with
+nine unchanged source reads and ordered issues, mutable hook preserves64/5
+fallback and exact tree. Complete runner cleanup; independent code review
+still separate. Matched standard-reader 2,000 profile also PASS1/1,
+complete capture, zero contention, diagnostic errors/drops. RequiredFields
+proofs56→10 and hashes3,248→580, source bytes495,146,792→88,419,050
+(406,727,742 saved); total proofs821→775, total hashes47,618→44,950,
+bytes7,259,205,647→6,852,476,375. Terminal→accepted50.609→46.380s,
+whole actual action61.160→57.799s (single pair; not a stable latency estimate).
+The two broad validators each reduced5,336→4,002 hashes; all other major
+caller proof counts unchanged. No changes to original phase authority,
+receipt/history, retry or resource rules. The prevailing actual large
+cost is outside this phase. Keep native status transport unknown issue
+separate; full 8,000 independent native and game-scale 1GiB remain open.
