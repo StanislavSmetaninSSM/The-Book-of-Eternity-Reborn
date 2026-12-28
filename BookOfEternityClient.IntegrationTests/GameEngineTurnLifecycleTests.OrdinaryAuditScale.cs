@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -29,6 +30,14 @@ public sealed partial class GameEngineTurnLifecycleTests
     [Fact]
     public Task OrdinaryAuditGate_BrowserOriginalLargeHistoryProfilesProductionReaders() =>
         ProfileOrdinaryAuditFenceAsync(8000, 32L * 1024 * 1024, 64L * 1024 * 1024, productionReaders: true);
+
+    // Live AE and AC reached an autosave but not original owner retirement.
+    // Isolate that additional actual production-client cost with the same
+    // standard reader and exact history, not with a mocked save.
+    [Fact]
+    public Task OrdinaryAuditGate_BrowserOriginalLargeHistoryProfilesActualAutosave() =>
+        ProfileOrdinaryAuditFenceAsync(8000, 32L * 1024 * 1024, 64L * 1024 * 1024,
+            productionReaders: true, autosave: true);
 
     [Fact]
     public async Task OrdinaryAuditGate_BrowserOriginalUpstreamRawReadPrefixAvoidsRepeatedProofs()
@@ -61,7 +70,7 @@ public sealed partial class GameEngineTurnLifecycleTests
     }
 
     private async Task ProfileOrdinaryAuditFenceAsync(int priorCount, long minimumLength, long maximumLength,
-        bool productionReaders = false, int? maximumUpstreamPhysicalVerifications = null)
+        bool productionReaders = false, int? maximumUpstreamPhysicalVerifications = null, bool autosave = false)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         // Mutable read hooks intentionally require the fresh fallback. For the
@@ -129,7 +138,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.NotNull(Assert.Single(packet.Documents, d => d.Id == "original.history"));
             Assert.NotNull(Assert.Single(packet.Documents, d => d.Id == "readback.history"));
             return new MortalTurnAuditResult(MortalTurnAuditVerdict.Pass, packet.Digest, [], string.Empty);
-        }, filesOverride: files);
+        }, filesOverride: files, autosaveIntervalTurns: autosave ? 1 : 0);
         var historyPath = files.ResolvePath(MortalLivingWorldSource.HistoryPath);
         Directory.CreateDirectory(Path.GetDirectoryName(historyPath)!);
         var options = new JsonSerializerOptions
@@ -175,6 +184,26 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.False(files.FileExists(MortalLivingWorldSource.ReportPath));
         var story = await files.ReadFileAsync(storyPath);
         Assert.Contains(narrative, Assert.Single(story!.Split('\n', StringSplitOptions.RemoveEmptyEntries)));
+        if (autosave)
+        {
+            Assert.False(files.FileExists("input/turn_request.json"));
+            Assert.False(files.FileExists("ready/turn_complete.json"));
+            Assert.False(files.FileExists("game_state/control/pending_turn_snapshot.json"));
+            Assert.False(files.FileExists(PendingTurnSnapshotAuthority.AuthorityPath));
+            var archivePath = Assert.Single(Directory.GetFiles(files.ResolvePath("saves/autosaves"), "*.zip"));
+            Assert.StartsWith("autosave_turn42_", Path.GetFileName(archivePath));
+            using var archive = ZipFile.OpenRead(archivePath);
+            foreach (var path in new[] { storyPath, MortalLivingWorldSource.HistoryPath })
+            {
+                var entry = archive.GetEntry(path);
+                Assert.NotNull(entry);
+                await using var entryStream = entry!.Open();
+                await using var currentStream = File.OpenRead(files.ResolvePath(path));
+                Assert.Equal(currentStream.Length, entry.Length);
+                Assert.Equal(await SHA256.HashDataAsync(currentStream), await SHA256.HashDataAsync(entryStream));
+            }
+            Assert.Null(archive.GetEntry(PendingTurnSnapshotAuthority.AuthorityPath));
+        }
         _directGachaOutput?.WriteLine($"Large browser fence: capture={captureMs}ms reviewer={reviewerMs}ms elapsed={clock.ElapsedMilliseconds}ms");
 #if DEBUG
         // The official runner can terminate a testhost during its process-exit

@@ -65,7 +65,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         Func<Task>? beforeLateAcceptedMaterialization = null,
         Func<Task>? beforePostAcceptedValidation = null,
         Func<MortalTurnAuditPacket, Task<MortalTurnAuditResult?>>? reviewAuditResult = null,
-        FileSystemManager? filesOverride = null)
+        FileSystemManager? filesOverride = null, int autosaveIntervalTurns = 0)
     {
         if (reviewAudit is not null)
         {
@@ -78,7 +78,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         await MortalLiveSeedBuilder.PrepareAsync(files, TestRepoPaths.BaseSessionRoot, seed);
         var input = inputOverride ?? new MortalLivingWorldJourneyInput(files);
         var runtime = CreateGameEngineRuntime(files, input,
-            settings => { InertRealmSettings(settings); settings.AutosaveIntervalTurns = 0; },
+            settings => { InertRealmSettings(settings); settings.AutosaveIntervalTurns = autosaveIntervalTurns; },
             logger: _journeyLogger, finalizationHooks: new GameEngineSessionFinalizationHooks { ObserveOrdinaryLivingWorldAuditSliceAsync = observeAuditSlice, ReviewOrdinaryLivingWorldAuditAsync = reviewAuditResult, AtCheckpointAsync = async checkpoint =>
             {
                 if (checkpoint == SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization &&

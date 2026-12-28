@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "mortal-ordinary-living-world-large-autosave-profile",
+      "responsibility": "#1516 actual standard browser client with 8,000 prior receipts, fixture reviewer, enabled autosave, byte-exact story/history in the archive, and full original cleanup.",
+      "excludes": "Independent GM/reviewer, external native bridge, cold Load or 1 GiB qualification; no production behavior change.",
+      "changeHints": ["BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.OrdinaryAuditScale.cs", "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.MortalLivingWorldJourney.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [{"project": "integration", "tests": ["BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_BrowserOriginalLargeHistoryProfilesActualAutosave"]}]
+    },
+    {
       "id": "mortal-upstream-raw-read-prefix-isolation",
       "responsibility": "#1516 actual staged browser original raw prefix, exact malformed candidate issue ordering, source paths, bytes, read ownership, measured full proofs and mutable-hook scalar fallback.",
       "excludes": "Independent GM/reviewer or whole game acceptance; no new authority or cache.",

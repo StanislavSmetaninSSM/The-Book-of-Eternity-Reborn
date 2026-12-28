@@ -2875,3 +2875,47 @@ Intermediate mixed-root collector packaging failure and stale source
 compile failures preserved; final compiled engine/support/fixture source
 hashes verified in PDBs. Independent final source review PASS. Raw
 evidence remains private/local; no hosted CI dispatch.
+
+### AE production-like diagnostic comparison: terminal completion still open
+
+The next fresh actual Linux FIFO/Firefox run used the original 45/660/720 s
+driver bounds and actual independent reviewer, with only the optional
+high-volume physical trace disabled. Its actual launcher took 18.289 s;
+one original GM response executed once, child exit 0/IO drained, 128.265 s.
+The GM read the actual 8,000-receipt cursor and reconstructed the 58,802-byte
+last prior record. The independent reviewer read all 23 sections, returned
+PASS for four hidden events and nine canonical effects, and the exact
+verdict was received through the relay. Story turns 41/42, 8,001 living
+receipts and one CRC-valid autosave (2,179,134 bytes) exist; archived story,
+living history and checked world files agree byte-for-byte with the live
+files. However, the original player prompt never returned before the
+unchanged deadline (675.651 s driver result, genuine action 1, strict
+accepted 0, emergency cleanup); original pending player action remains
+terminalProcessing, request/manifest/authority and all 98 snapshot files
+remain, while all 97 rollback files and ready signals are absent. There
+is no normal shutdown or cold Load qualification and no replay. Disabling
+the physical observer alone did not resolve finalization; the client
+collector did not export a completed window after emergency termination.
+No new lock cause is established by those observations.
+
+The previous matched 2,000/8,000-receipt client fixture explicitly disables
+autosaves (its autosave marker segment is under 1 ms), so its acceptance
+profile does not establish the cost of the real autosave-enabled tail.
+A separate standard-reader fixture with real autosave, exact archived
+story/history and original cleanup is the next controlled comparison;
+no reduction of original owner/authority checks or limit increase.
+
+The new same-profile 8,000-receipt actual-autosave fixture passed 1/1
+(official selected case, no skip/duplicate, complete owner cleanup).
+It verifies one real autosave, archived story/history exact length and
+SHA-256, and absent original pending action/request/snapshot/authority.
+The complete collector shows 705 acquisitions, zero contention, terminal
+return to accepted receipt 119.716 s; real autosave 3.272 s,
+incarnation check 1.316 s, rollback cleanup 5.141 s, terminal-artifact
+cleanup 8.453 s, accepted receipt and recovery 0.649 s. The prior
+autosave-disabled 8k profile was 703 acquisitions, terminal return to
+accepted 105.751 s. This is a bounded client-only comparison (fixture GM
+and reviewer); enabling the real autosave alone does not reproduce the
+native live timeout. Next isolate competing external admission and
+original tail progress with bounded low-volume observations instead of
+repeating the same full live run or changing game deadlines.
