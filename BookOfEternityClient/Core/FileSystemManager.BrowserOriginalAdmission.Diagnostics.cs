@@ -377,7 +377,12 @@ internal sealed class BrowserAdmissionDiagnosticCollector
                 "ordinary-audit-closing-fence-finished" or
                 "terminal-cleanup-begun" or "terminal-cleanup-ready-removed" or
                 "terminal-cleanup-request-removed" or "terminal-cleanup-snapshot-removed" or
-                "terminal-cleanup-training-finished" or "terminal-cleanup-contracts-finished")) return;
+                "terminal-cleanup-training-finished" or "terminal-cleanup-contracts-finished" or
+                "rollback-cleanup-allow-begun" or "rollback-cleanup-original-proof-finished" or
+                "rollback-cleanup-authority-proof-finished" or "rollback-cleanup-inventory-proof-finished" or
+                "rollback-cleanup-allow-finished" or "rollback-cleanup-lease-acquired" or
+                "rollback-cleanup-batch-begun" or "rollback-cleanup-batch-returned" or
+                "rollback-cleanup-body-returned" or "rollback-cleanup-lease-released")) return;
             Milestone? milestone = null;
             lock (_gate)
             {

@@ -251,7 +251,13 @@ public partial class FileSystemManager
             if(!Cleanup)
             {
                 var manifest=_files.ValidateOriginalBrowserAdmission(Staged,verifyPhysical:true);
+#if DEBUG
+                _files.BrowserDiagnosticMark("rollback-cleanup-original-proof-finished");
+#endif
                 var payload=GameEngine.ValidateOriginalBrowserAuthority(manifest,Staged.AuthorityJson,_files.ReadOriginalBrowserBytes);
+#if DEBUG
+                _files.BrowserDiagnosticMark("rollback-cleanup-authority-proof-finished");
+#endif
                 var inventory=new Dictionary<string,string>(StringComparer.Ordinal);
                 foreach(var (logical,path) in manifest.Files)inventory.Add(path,manifest.SnapshotFileHashes[logical]);
                 foreach(var (logical,path) in payload.RollbackBackups)inventory.Add(path,payload.RollbackBackupHashes[logical]);
@@ -260,6 +266,9 @@ public partial class FileSystemManager
                 _cleanupInventory=inventory;
                 ValidateCleanupInventory();
                 Cleanup=true;
+#if DEBUG
+                _files.BrowserDiagnosticMark("rollback-cleanup-inventory-proof-finished");
+#endif
             }
             else ValidateCleanupInventory();
         }

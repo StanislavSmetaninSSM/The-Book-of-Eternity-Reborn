@@ -2937,12 +2937,33 @@ public partial class GameEngine
     /// </summary>
     private void CleanupBackup(RollbackSnapshot snapshot)
     {
+#if DEBUG
+        _fs.BrowserDiagnosticMark("rollback-cleanup-allow-begun");
+#endif
         _fs.AllowBrowserOriginalCleanup();
+#if DEBUG
+        _fs.BrowserDiagnosticMark("rollback-cleanup-allow-finished");
+#endif
         var writeLease = _fs.AcquireCanonicalWriteLeaseAsync().GetAwaiter().GetResult();
         CoordinatedStatePublicationUncertainException? uncertainty = null;
-        try { CleanupBackup(writeLease, snapshot); }
+        try
+        {
+#if DEBUG
+            _fs.BrowserDiagnosticMark("rollback-cleanup-lease-acquired");
+#endif
+            CleanupBackup(writeLease, snapshot);
+#if DEBUG
+            _fs.BrowserDiagnosticMark("rollback-cleanup-body-returned");
+#endif
+        }
         catch (CoordinatedStatePublicationUncertainException failure) { uncertainty = failure; throw; }
-        finally { CoordinatedStateWriteHelper.ReleaseOwnedLeaseAsync(_fs, writeLease, false, uncertainty).AsTask().GetAwaiter().GetResult(); }
+        finally
+        {
+            CoordinatedStateWriteHelper.ReleaseOwnedLeaseAsync(_fs, writeLease, false, uncertainty).AsTask().GetAwaiter().GetResult();
+#if DEBUG
+            _fs.BrowserDiagnosticMark("rollback-cleanup-lease-released");
+#endif
+        }
     }
 
     private void CleanupBackup(
@@ -2953,8 +2974,16 @@ public partial class GameEngine
         IReadOnlySet<string>? completedBatch = null;
         try
         {
+#if DEBUG
+            _fs.BrowserDiagnosticMark("rollback-cleanup-batch-begun");
+#endif
             completedBatch = _fs.TryDeleteOriginalBrowserRollbackBatchAsync(writeLease, snapshot.BackupFiles)
                 .GetAwaiter().GetResult();
+#if DEBUG
+            // Null is the existing non-batch fallback. A returned batch is not
+            // evidence that all original cleanup or the owning close completed.
+            _fs.BrowserDiagnosticMark("rollback-cleanup-batch-returned");
+#endif
         }
         catch (Exception ex) when (ex is not CoordinatedStatePublicationUncertainException and not SessionReplacedException)
         {

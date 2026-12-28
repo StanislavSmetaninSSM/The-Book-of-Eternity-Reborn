@@ -3000,3 +3000,25 @@ files remain local and hosted CI is not dispatched.
 Official serial idle policy/heartbeat/late-original-reply controls 14/14
 PASS, exact compiled test PDB join, no skip/duplicate or owner-cleanup
 failure. Independent final source review PASS.
+Related selected-pending and original terminal cohort controls 19/19 PASS.
+The seven-path bounded daemon pacing checkpoint was published and verified:
+702340431d7ec42fcc9121f89d39269077b8f48a.
+
+The next exact 8,000-receipt real-autosave fixture has ten additional
+DEBUG-only first-occurrence rollback cuts, including initial original
+proof, authority verification, inventory verification, caller-owned lease,
+batch/body return, and release. The RED accepted the actual fixture and
+matched the archive/cleanup, failing only missing cuts. GREEN 1/1 with
+complete original cleanup, archive equality, all 39 terminal marker
+nonce/window/identity/tick joins exactly matching collector (705 acquisitions,
+zero contention), exact compiled source PDBs, independent source review PASS.
+Measured fixture from cleanup begin: allow proof 0.204 s (original
+0.082, authority 0.041, inventory 0.082 rounded), subsequent lease
+0.647 s, batch return 3.569 s, body return 0.172 s, immediate observed
+lease release; entire rollback cut 4.597 s. Batch/body return is not
+proof all members were deleted, and a returned owned lease release
+does not certify original Main closure. Marks observe the current ordinary
+route, not a universal ordering for alternative repair/late/cancel routes.
+No production permission, storage behavior, retry or deadline change.
+This distinguishes the stalled AF subphase on the next fresh actual run;
+no claim that the daemon cadence alone resolved rollback.

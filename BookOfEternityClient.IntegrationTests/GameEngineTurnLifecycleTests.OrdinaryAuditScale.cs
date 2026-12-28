@@ -230,6 +230,22 @@ public sealed partial class GameEngineTurnLifecycleTests
             var times = expected.Select(marker => markers.GetProperty(marker).GetInt64()).ToArray();
             Assert.Equal(times.OrderBy(tick => tick), times);
             type.GetMethod("Export", flags)!.Invoke(collector, null);
+            if (autosave)
+            {
+                // Verify the real exact original rollback cleanup after accepted
+                // story/archive/absent-artifact assertions, not an isolated mock.
+                string[] rollbackCuts = [
+                    "accepted-artifact-cleanup-begun", "rollback-cleanup-allow-begun",
+                    "rollback-cleanup-original-proof-finished", "rollback-cleanup-authority-proof-finished",
+                    "rollback-cleanup-inventory-proof-finished", "rollback-cleanup-allow-finished",
+                    "rollback-cleanup-lease-acquired", "rollback-cleanup-batch-begun",
+                    "rollback-cleanup-batch-returned", "rollback-cleanup-body-returned",
+                    "rollback-cleanup-lease-released", "backup-cleanup-finished"];
+                var absent = rollbackCuts.Where(cut => !markers.TryGetProperty(cut, out _)).ToArray();
+                Assert.True(absent.Length == 0, "Original rollback cleanup cuts were not captured: " + string.Join(", ", absent));
+                var timesAtCuts = rollbackCuts.Select(cut => markers.GetProperty(cut).GetInt64()).ToArray();
+                Assert.Equal(timesAtCuts.OrderBy(tick => tick), timesAtCuts);
+            }
             if (maximumUpstreamPhysicalVerifications is int maximum)
             {
                 var windowId = window.GetProperty("WindowId").GetString();
