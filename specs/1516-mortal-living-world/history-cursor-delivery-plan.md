@@ -1713,3 +1713,18 @@ with a smaller controlled physical history first. Only then consider
 the existing stable read-only reservation, preserving fresh original
 proof, every path and completion/dependency guards. Do not replay a
 previous action, discard authority or increase a production timeout.
+
+### WIP: isolate the large browser review interval (2026-12-28 07:58 UTC)
+
+After the independent 8,000-record client-only pass (7450d111), the observed
+capture-to-reviewer interval is 147.387 s. Instrument the existing DEBUG-only
+browser profile with boundary markers for capture, original fence, packet,
+review callback and closing fence. Give the fixed audit fence reads their own
+existing collector caller label. Reuse the 8,000-record test body with a separate
+2,000-record category to attribute costs cheaply without changing the large
+case's inputs, assertions or normal selection. This is a fixture reviewer, not
+production independent relay qualification. No production behaviour, cache,
+authority, time limit, or effect replay changes; no new per-read observer. Build
+and measured result are pending at this WIP checkpoint. Use actual profile
+before choosing a stable owned DATA reuse boundary; preserve independent fresh
+opening/closing authority and exact original generation.

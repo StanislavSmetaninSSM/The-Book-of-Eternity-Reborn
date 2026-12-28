@@ -15,10 +15,16 @@ public sealed partial class GameEngineTurnLifecycleTests
     // from the native external bridge. The explicit reviewer is fixture DATA,
     // not independent or production detached-role qualification.
     [Fact]
-    public async Task OrdinaryAuditGate_BrowserOriginalLargeHistoryReachesReviewerWithoutHoldingFence()
+    public Task OrdinaryAuditGate_BrowserOriginalLargeHistoryReachesReviewerWithoutHoldingFence() =>
+        ProfileOrdinaryAuditFenceAsync(8000, 32L * 1024 * 1024, 64L * 1024 * 1024);
+
+    [Fact]
+    public Task OrdinaryAuditGate_BrowserOriginalModerateHistoryProfilesFence() =>
+        ProfileOrdinaryAuditFenceAsync(2000, 8L * 1024 * 1024, 16L * 1024 * 1024);
+
+    private async Task ProfileOrdinaryAuditFenceAsync(int priorCount, long minimumLength, long maximumLength)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
-        const int priorCount = 8000;
         const string storyPath = "stories/mortal_life_2.jsonl";
         const string narrative = "Прошло четыре часа. В покоях ничего не изменилось.";
         int gmCalls = 0, captures = 0, reviews = 0;
@@ -108,7 +114,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 await stream.WriteAsync(Encoding.UTF8.GetBytes(receipt.ToJsonString(options)));
             }
             await stream.WriteAsync("]}\n"u8.ToArray());
-            Assert.InRange(stream.Length, 32L * 1024 * 1024, 64L * 1024 * 1024);
+            Assert.InRange(stream.Length, minimumLength, maximumLength);
         }
         await using (var stream = File.OpenRead(historyPath))
             historyHash = Convert.ToHexString(await SHA256.HashDataAsync(stream));

@@ -285,7 +285,13 @@ public partial class GameEngine
             return new(false);
         try
         {
+#if DEBUG
+            _fs.BrowserDiagnosticMark("ordinary-audit-original-fence-begun");
+#endif
             var original = await ReadOrdinaryLivingWorldAuditFenceAsync(slice);
+#if DEBUG
+            _fs.BrowserDiagnosticMark("ordinary-audit-original-fence-finished");
+#endif
             if ((expectedFence is not null &&
                     !expectedFence.All(pair => AuditBytesEqual(pair.Value, original[pair.Key]))) ||
                 !MatchesOrdinaryLivingWorldAuditSlice(original, slice, settledProgressionSchedule) ||
@@ -300,11 +306,23 @@ public partial class GameEngine
                 new("narrative.response", "narrative", OrdinaryAuditNarrativePath + "#/response", rendering)
             };
             AddOrdinaryDialoguePresentation(presentation, original[OrdinaryAuditInterfacePath]);
+#if DEBUG
+            _fs.BrowserDiagnosticMark("ordinary-audit-packet-begun");
+#endif
             var packet = MortalOrdinaryLivingWorldAuditPacket.Create(slice, attempt, presentation,
                 settledProgressionSchedule?.ToImmutableArray(), pagedHistory: review.PagedHistory);
             // The capture lease is closed before invoking the reviewer.
+#if DEBUG
+            _fs.BrowserDiagnosticMark("ordinary-audit-reviewer-begun");
+#endif
             var validation = await review.Review(packet);
+#if DEBUG
+            _fs.BrowserDiagnosticMark("ordinary-audit-reviewer-finished");
+#endif
             var closing = await ReadOrdinaryLivingWorldAuditFenceAsync(slice);
+#if DEBUG
+            _fs.BrowserDiagnosticMark("ordinary-audit-closing-fence-finished");
+#endif
             if (!original.All(pair => AuditBytesEqual(pair.Value, closing[pair.Key])) ||
                 validation is null || !string.Equals(validation.PacketDigest, packet.Digest, StringComparison.Ordinal))
                 return new(false);
@@ -383,6 +401,9 @@ public partial class GameEngine
     private async Task<Dictionary<string, byte[]?>> ReadOrdinaryLivingWorldAuditFenceAsync(
         MortalOrdinaryLivingWorldAuditSlice slice, FileSystemManager.CanonicalWriteLease lease)
     {
+#if DEBUG
+        using var auditFenceDiagnostic = _fs.BrowserDiagnosticLogical(null, "ordinary-audit-fence");
+#endif
         using var fresh = FileSystemManager.SuppressValidationReuse();
         ThrowIfRepairSessionReplaced(lease, slice.Generation);
         PendingTurnSnapshotReadResult signed;

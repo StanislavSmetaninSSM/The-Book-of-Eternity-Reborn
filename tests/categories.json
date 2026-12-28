@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "mortal-ordinary-living-world-moderate-browser-fence-profile",
+      "responsibility": "#1516 isolate and profile actual browser original/canonical/review-fence with 2,000 valid prior receipts and one exact accepted turn, explicit fixture reviewer.",
+      "excludes": "No independent detached reviewer, native bridge, heavy 8,000 or full 1 GiB qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.OrdinaryAuditScale.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.OrdinaryLivingWorldAudit.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.ValidationAndRepair.Part04.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_BrowserOriginalModerateHistoryProfilesFence"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-ordinary-living-world-large-browser-fence",
       "responsibility": "#1516 isolate actual browser original/canonical/review-fence processing with 8,000 valid historical receipts; genuine component owner and explicit test reviewer, exact accepted turn and released lease.",
       "excludes": "No actual detached relay, production independent verdict, native status failure reproduction, large archive limit or full 1GiB game qualification.",
