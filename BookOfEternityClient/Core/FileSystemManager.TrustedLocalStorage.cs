@@ -267,12 +267,17 @@ public partial class FileSystemManager
     /// Requests cleanup proof DATA reuse inside the prepared callback. The default
     /// <see langword="false"/> retains the ordinary publication path.
     /// </param>
+    /// <param name="allowLegacyUnclassifiedRetry">
+    /// Legacy compatibility only. New original batches opt out: only an exact
+    /// constructor-tagged sharing refusal after confirmed rollback may retry.
+    /// </param>
     /// <returns>
     /// The original committed, rolled-back or uncertain publication outcome.
     /// </returns>
     internal async Task<TrustedLocalPublicationOutcome> PublishLocalFilesAsync(CanonicalWriteLease lease,
         IReadOnlyList<CanonicalLocalFileChange> changes, CancellationToken cancellationToken = default,
-        Func<Task>? validatePreparedNamespace = null, bool reusePreparedProofData = false)
+        Func<Task>? validatePreparedNamespace = null, bool reusePreparedProofData = false,
+        bool allowLegacyUnclassifiedRetry = true)
     {
         using var totalTiming = MeasureOperation("LocalPublication.Total");
         using var admissionTiming = MeasureOperation("LocalPublication.Admission");
@@ -292,7 +297,8 @@ public partial class FileSystemManager
         using (MeasureOperation("LocalPublication.PublishCore"))
             return await PublishLocalCoreAsync(lease, binding, preparedChanges,
                 cancellationToken, validatePreparedNamespace,
-                preparedProofMutation: reusePreparedProofData ? validationMutation : null);
+                preparedProofMutation: reusePreparedProofData ? validationMutation : null,
+                allowLegacyUnclassifiedRetry: allowLegacyUnclassifiedRetry);
     }
 
     /// <summary>
@@ -319,13 +325,14 @@ public partial class FileSystemManager
     /// <param name="preparedProofMutation">
     /// The opted-in cleanup publisher's actual outer mutation token, or <see langword="null"/> for ordinary publication.
     /// </param>
+    /// <param name="allowLegacyUnclassifiedRetry">Preserves the existing legacy finite fallback only when requested.</param>
     /// <returns>
     /// The original committed, rolled-back or uncertain publication outcome.
     /// </returns>
     private async Task<TrustedLocalPublicationOutcome> PublishLocalCoreAsync(CanonicalWriteLease lease,
         TrustedLocalGeneration generation, IReadOnlyList<TrustedLocalFileChange> changes, CancellationToken cancellationToken,
         Func<Task>? validatePreparedNamespace = null, bool standaloneDarenProfile = false,
-        MainMutationReservation? preparedProofMutation = null)
+        MainMutationReservation? preparedProofMutation = null, bool allowLegacyUnclassifiedRetry = true)
     {
         using var totalTiming = MeasureOperation("LocalPublication.Core.Total");
         using var admissionTiming = MeasureOperation("LocalPublication.Core.Admission");
@@ -415,7 +422,8 @@ public partial class FileSystemManager
                 {
                     outcome = publisher.PublishWithOutcome(lease, generation, changes, _hooks?.LocalPublicationObserver);
                 }
-                if(!OrdinaryContentionWait.CanRetryConfirmedRollback(outcome,attempt,TransientFileAccessRetryCount))
+                if(!OrdinaryContentionWait.CanRetryConfirmedRollback(outcome,attempt,TransientFileAccessRetryCount,
+                    allowLegacyUnclassifiedRetry))
                     return outcome;
                 using (MeasureOperation("LocalPublication.Core.RetryDelay"))
                     await publicationContention.WaitAfterConfirmedRollbackAsync(outcome,cancellationToken,lease.OriginalCommandSharingWait);

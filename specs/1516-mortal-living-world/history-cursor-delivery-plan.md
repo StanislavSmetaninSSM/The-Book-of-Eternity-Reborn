@@ -532,3 +532,43 @@ Investigate a bounded batch through the already existing trusted-local
 multi-member publication, preserving the exact owner, original signed
 member set and fresh byte before images. A batching eligibility bound
 must not reject a large save or change the ordinary fallback.
+
+#### Original rollback cleanup: one bounded group, strict shared retry policy
+
+After the actual six-members/six-intents causal RED, restrict the
+optional group to the exact original browser rollback map, active same
+owner and caller-owned cleanup lease. Choose a bounded inline subset
+(maximum 64 MiB/256 members only for optimization); ineligible or larger
+members continue through the existing per-file writer. No save file is
+rejected for this selection. The existing publisher receives freshly
+read before images checked against the original private signed cleanup
+inventory, and existing fresh owner and namespace checks before the
+group. Completed members alone are skipped by the old individual loop.
+A group failure is not a trigger for individual replay; uncertainty and
+session replacement retain their established propagation.
+
+Second causal safety RED: the old per-member route never reached the
+second member of one intent. Initial grouping did reach it, but the old
+shared classifier retried an injected permanent generic IOException
+20 times after verified rollback (legacy finite compatibility, not
+unknown outcome). The new group opts into the same shared classifier's
+strict setting: exact constructor-tagged sharing still waits on the
+existing rising schedule after independently confirmed rollback;
+unclassified body/permission failure receives no legacy retry.
+Established older callers keep their existing compatibility behavior
+until separately qualified. No new retry loop or authority cache.
+
+Actual original browser cleanup GREEN: six signed backup members in
+one intent, same exact current/snapshot bytes, all original backup
+members absent and genuine restored terminal receipt. Second-member
+permanent failure reached once with one intent; every original before
+image restored, no active journal, unchanged original pending phase,
+no individual replay. Official cleanup plus browser player input and
+completed-original recovery categories 20/20, zero duplicate/skip/
+timeout, three descriptors complete, owned cleanup complete, 42.819 s.
+Final ordinary control DATA regression 17/17, complete and no duplicate/
+skip/timeout. These qualify the bounded changes, not whole-game latency.
+A further real oversize-member (>64 MiB valid data) fallback fixture
+has been authored but is not yet compiled/executed in this checkpoint;
+its purpose is explicitly to prove the batching selection does not reject
+a larger original file. Fresh living-world browser replay remains next.

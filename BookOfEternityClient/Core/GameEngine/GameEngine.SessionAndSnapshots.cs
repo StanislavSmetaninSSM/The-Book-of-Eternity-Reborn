@@ -2932,18 +2932,36 @@ public partial class GameEngine
         RollbackSnapshot snapshot)
     {
         var cleanupFailed = false;
-        foreach (var (logicalPath, backup) in snapshot.BackupFiles)
+        IReadOnlySet<string>? completedBatch = null;
+        try
         {
-            try
+            completedBatch = _fs.TryDeleteOriginalBrowserRollbackBatchAsync(writeLease, snapshot.BackupFiles)
+                .GetAwaiter().GetResult();
+        }
+        catch (Exception ex) when (ex is not CoordinatedStatePublicationUncertainException and not SessionReplacedException)
+        {
+            // A failed group keeps its original decision; do not replay its
+            // members through the old per-file route.
+            cleanupFailed = true;
+            try { _logger.LogDebug(ex, "Не удалось удалить группу оригинальных rollback backup."); }
+            catch { /* Best-effort diagnostics cannot change established cleanup refusal. */ }
+        }
+        if (!cleanupFailed)
+        {
+            foreach (var (logicalPath, backup) in snapshot.BackupFiles)
             {
-                if (!_fs.TryDeleteOrdinaryOpaqueRollbackImageAsync(writeLease, logicalPath, backup).GetAwaiter().GetResult())
-                    _fs.DeleteFile(writeLease, backup);
-            }
-            catch (Exception ex) when (ex is not CoordinatedStatePublicationUncertainException and not SessionReplacedException)
-            {
-                cleanupFailed = true;
-                try { _logger.LogDebug(ex, "Не удалось удалить rollback backup {BackupPath}.", backup); }
-                catch { /* Best-effort diagnostics cannot change established cleanup refusal. */ }
+                if (completedBatch?.Contains(backup) == true) continue;
+                try
+                {
+                    if (!_fs.TryDeleteOrdinaryOpaqueRollbackImageAsync(writeLease, logicalPath, backup).GetAwaiter().GetResult())
+                        _fs.DeleteFile(writeLease, backup);
+                }
+                catch (Exception ex) when (ex is not CoordinatedStatePublicationUncertainException and not SessionReplacedException)
+                {
+                    cleanupFailed = true;
+                    try { _logger.LogDebug(ex, "Не удалось удалить rollback backup {BackupPath}.", backup); }
+                    catch { /* Best-effort diagnostics cannot change established cleanup refusal. */ }
+                }
             }
         }
         if (!cleanupFailed)

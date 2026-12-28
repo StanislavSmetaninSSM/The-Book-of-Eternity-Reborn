@@ -34,6 +34,20 @@ public sealed class OrdinaryContentionWaitTests
             // exception from a later body, plus independently qualified rollback.
             var tagged=Assert.ThrowsAny<IOException>(()=>{using var other=OrdinaryContentionWait.OpenPublicationFile(path,FileMode.Open,FileAccess.Read,FileShare.Read);});
             Assert.True(OrdinaryContentionWait.IsPublicationConstructorSharing(tagged));
+            // Strict current batches keep the exact sharing wait, even past
+            // the old finite limit, but do not repeat unclassified body failures.
+            Assert.True(OrdinaryContentionWait.CanRetryConfirmedRollback(
+                new(TrustedLocalPublicationDisposition.RolledBack,null,tagged),100,20,
+                allowLegacyUnclassifiedRetry:false));
+            Assert.False(OrdinaryContentionWait.CanRetryConfirmedRollback(
+                new(TrustedLocalPublicationDisposition.RolledBack,null,new IOException("permanent body failure")),0,20,
+                allowLegacyUnclassifiedRetry:false));
+            Assert.False(OrdinaryContentionWait.CanRetryConfirmedRollback(
+                new(TrustedLocalPublicationDisposition.RolledBack,null,new UnauthorizedAccessException()),0,20,
+                allowLegacyUnclassifiedRetry:false));
+            Assert.False(OrdinaryContentionWait.CanRetryConfirmedRollback(
+                new(TrustedLocalPublicationDisposition.Uncertain,null,tagged),0,20,
+                allowLegacyUnclassifiedRetry:false));
             Assert.False(OrdinaryContentionWait.CanRetryConfirmedRollback(
                 new(TrustedLocalPublicationDisposition.RolledBack,null,conflict),0,20));
             Assert.True(OrdinaryContentionWait.CanRetryConfirmedRollback(

@@ -263,6 +263,16 @@ public partial class FileSystemManager
             }
             else ValidateCleanupInventory();
         }
+        // A cleanup batch can ask only for the hash of a member already
+        // authenticated into this exact original owner's cleanup inventory.
+        internal string RequireCleanupMemberHash(MainAdmission owner, string path)
+        {
+            ValidateOwner(owner);
+            if (!Processing || !Cleanup || _cleanupInventory == null ||
+                !_cleanupInventory.TryGetValue(path, out var hash))
+                throw BrowserOriginalMainCondition.Invalid();
+            return hash;
+        }
         internal void ValidateCleanupInventory()
         {
             var inventory=_cleanupInventory??throw BrowserOriginalMainCondition.Invalid();

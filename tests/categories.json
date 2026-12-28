@@ -14851,6 +14851,35 @@
       ]
     },
     {
+      "id": "browser-original-backup-cleanup-batch",
+      "responsibility": "#1516 actual signed original browser rollback cleanup group; canonical/snapshot bytes and original restored receipt; reached second-member permanent failure and certified rollback without replay; oversized valid member uses original writer while other exact members batch.",
+      "excludes": "Ordinary non-browser cleanup, large-file limits, full live elapsed qualification, unrelated afterlife semantics, native Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.BrowserRollbackCleanup.cs",
+        "BookOfEternityClient/Core/FileSystemManager.BrowserOriginalAdmission.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.SessionAndSnapshots.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserInputRecovery.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalBackupCleanupUsesFewerPublicationsThanSignedMembers",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalBackupBatchRestoresAllMembersWhenSecondDeletionFails",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalBackupBatchKeepsOversizeMemberOnOriginalWriter"
+          ]
+        }
+      ]
+    },
+    {
       "id": "browser-source-read-reservation-causal-client-control",
       "responsibility": "#1516 actual no-special-story browser ClientOwnedControlFiles phase; independent manual versus automatic original reservation, clean and actual unauthorized new GM story, equal ordered issues, source reads, original file tree and fresh end/owner proof; physical verification work.",
       "excludes": "Joint/accepted-story special proof route, Guardian completion, broad browser latency, cache of authority or verdict, native Windows qualification.",

@@ -258,6 +258,159 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
     }
 
+    [Fact]
+    public async Task BrowserOriginalBackupCleanupUsesFewerPublicationsThanSignedMembers()
+    {
+        foreach (var path in new[] { "game_state/world/world_map.json", "game_state/factions/faction_core.json",
+                     "game_state/npcs/npc_core.json", "game_state/player/status_changes.json" })
+            await _fs.WriteFileAtomicAsync(path, """{"original":true}""");
+        var (engine, staged) = await PrepareBrowserInputStagingAsync(withRollback: true);
+        var signed = JsonSerializer.Deserialize<GameEngine.PendingTurnSnapshotManifest>(
+            staged.ManifestJson, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)!;
+        Assert.True(signed.RollbackBackups.Count >= 4);
+        var publications = 0;
+        await SessionOperationContext.RunParticipatingExpectedSessionAsync(_fs, staged.Binding.Generation, async () =>
+        {
+            using var original = _fs.BeginBrowserOriginalOperation(staged.Binding, staged);
+            staged = await InvokePrivateAsync<PendingPlayerActionService.Staged>(engine, "ClaimBrowserTerminalAsync", staged);
+            var originalManifest = await InvokePrivateTaskResultAsync(engine, "LoadPendingTurnSnapshotManifestAsync");
+            var snapshot = await InvokePrivateTaskResultAsync(engine, "GetValidatedRollbackSnapshotAsync", originalManifest);
+            await InvokePrivateTaskAsync(engine, "RestorePreTurnBackup", snapshot);
+            var current = signed.RollbackBackups.Keys.ToDictionary(path => path,
+                path => File.ReadAllBytes(_fs.ResolvePath(path)), StringComparer.Ordinal);
+            var signedSnapshots = signed.Files.Values.ToDictionary(path => path,
+                path => File.ReadAllBytes(_fs.ResolvePath(path)), StringComparer.Ordinal);
+            Assert.All(signed.RollbackBackups.Values, path => Assert.True(File.Exists(_fs.ResolvePath(path))));
+            _consolePublicationObserver = (phase, _) =>
+            {
+                if (phase == TrustedLocalPublicationPhase.IntentPublished) publications++;
+            };
+            try { InvokePrivate(engine, "CleanupBackup", snapshot); }
+            finally { _consolePublicationObserver = null; }
+            Assert.All(signed.RollbackBackups.Values, path => Assert.False(File.Exists(_fs.ResolvePath(path))));
+            foreach (var (path, bytes) in current) Assert.Equal(bytes, File.ReadAllBytes(_fs.ResolvePath(path)));
+            foreach (var (path, bytes) in signedSnapshots) Assert.Equal(bytes, File.ReadAllBytes(_fs.ResolvePath(path)));
+            _fs.AllowBrowserOriginalCleanup();
+            _fs.DeleteFile("input/turn_request.json");
+            await InvokePrivateTaskAsync(engine, "CleanupPendingTurnSnapshotAsync");
+            var request = JsonSerializer.Deserialize<TurnRequest>(staged.RequestJson, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)!;
+            var signal = JsonSerializer.Serialize(new { sessionId = request.SessionId, requestId = request.RequestId,
+                turnNumber = request.TurnNumber, timestamp = DateTime.UtcNow.ToString("O"), status = "error", error = "Original controlled terminal error." });
+            await InvokePrivateTaskAsync(engine, "FinishRestoredBrowserActionAsync", staged, "originalTerminalErrorRestored", signal);
+            return true;
+        });
+        _directGachaOutput?.WriteLine($"signed backup members={signed.RollbackBackups.Count}; cleanup intent publications={publications}");
+        Assert.InRange(publications, 1, signed.RollbackBackups.Count - 1);
+    }
+
+    [Fact]
+    public async Task BrowserOriginalBackupBatchRestoresAllMembersWhenSecondDeletionFails()
+    {
+        foreach (var path in new[] { "game_state/world/world_map.json", "game_state/factions/faction_core.json",
+                     "game_state/npcs/npc_core.json", "game_state/player/status_changes.json" })
+            await _fs.WriteFileAtomicAsync(path, """{"original":true}""");
+        var (engine, staged) = await PrepareBrowserInputStagingAsync(withRollback: true);
+        var signed = JsonSerializer.Deserialize<GameEngine.PendingTurnSnapshotManifest>(
+            staged.ManifestJson, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)!;
+        Assert.True(signed.RollbackBackups.Count >= 4);
+        await SessionOperationContext.RunParticipatingExpectedSessionAsync(_fs, staged.Binding.Generation, async () =>
+        {
+            using var original = _fs.BeginBrowserOriginalOperation(staged.Binding, staged);
+            staged = await InvokePrivateAsync<PendingPlayerActionService.Staged>(engine, "ClaimBrowserTerminalAsync", staged);
+            var originalManifest = await InvokePrivateTaskResultAsync(engine, "LoadPendingTurnSnapshotManifestAsync");
+            var snapshot = await InvokePrivateTaskResultAsync(engine, "GetValidatedRollbackSnapshotAsync", originalManifest);
+            await InvokePrivateTaskAsync(engine, "RestorePreTurnBackup", snapshot);
+            var backups = signed.RollbackBackups.Values.ToDictionary(path => path,
+                path => File.ReadAllBytes(_fs.ResolvePath(path)), StringComparer.Ordinal);
+            var canonical = signed.RollbackBackups.Keys.ToDictionary(path => path,
+                path => File.ReadAllBytes(_fs.ResolvePath(path)), StringComparer.Ordinal);
+            var reached = 0;
+            var intents = 0;
+            var primary = new IOException("controlled permanent failure after second rollback-cleanup member");
+            _consolePublicationObserver = (phase, index) =>
+            {
+                if (phase == TrustedLocalPublicationPhase.IntentPublished) intents++;
+                if (phase != TrustedLocalPublicationPhase.MemberPublished || index != 1) return;
+                reached++;
+                throw primary;
+            };
+            try { InvokePrivate(engine, "CleanupBackup", snapshot); }
+            finally { _consolePublicationObserver = null; }
+            Assert.Equal(1, reached);
+            Assert.Equal(1, intents); // No automatic single-member replay after the failed group.
+            foreach (var (path, bytes) in backups) Assert.Equal(bytes, File.ReadAllBytes(_fs.ResolvePath(path)));
+            foreach (var (path, bytes) in canonical) Assert.Equal(bytes, File.ReadAllBytes(_fs.ResolvePath(path)));
+            Assert.False(File.Exists(Path.Combine(_fs.RuntimeRootPath, "trusted-local-publication-v1", "active.json")));
+            Assert.Equal(staged.Json, File.ReadAllText(_fs.ResolvePath(PendingPlayerActionService.PendingPath)));
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task BrowserOriginalBackupBatchKeepsOversizeMemberOnOriginalWriter()
+    {
+        const string largePath = "game_state/world/world_map.json";
+        foreach (var path in new[] { "game_state/factions/faction_core.json",
+                     "game_state/npcs/npc_core.json", "game_state/player/status_changes.json" })
+            await _fs.WriteFileAtomicAsync(path, """{"original":true}""");
+        var full = _fs.ResolvePath(largePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        // Real valid JSON larger than the optional inline batch eligibility.
+        // This technical bound must never reject the original file.
+        using (var stream = new FileStream(full, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            stream.Write("{\"padding\":\""u8);
+            var block = new byte[1024 * 1024];
+            Array.Fill(block, (byte)'x');
+            for (var i = 0; i < 65; i++) stream.Write(block);
+            stream.Write("\"}"u8);
+        }
+        static string Digest(string path)
+        {
+            using var stream = File.OpenRead(path);
+            return Convert.ToHexString(SHA256.HashData(stream));
+        }
+        var before = Digest(full);
+        var (engine, staged) = await PrepareBrowserInputStagingAsync(withRollback: true);
+        var signed = JsonSerializer.Deserialize<GameEngine.PendingTurnSnapshotManifest>(
+            staged.ManifestJson, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)!;
+        var largeBackup = _fs.ResolvePath(signed.RollbackBackups[largePath]);
+        Assert.True(new FileInfo(largeBackup).Length > 64L * 1024 * 1024);
+        var intents = new List<string[]>();
+        await SessionOperationContext.RunParticipatingExpectedSessionAsync(_fs, staged.Binding.Generation, async () =>
+        {
+            using var original = _fs.BeginBrowserOriginalOperation(staged.Binding, staged);
+            staged = await InvokePrivateAsync<PendingPlayerActionService.Staged>(engine, "ClaimBrowserTerminalAsync", staged);
+            var originalManifest = await InvokePrivateTaskResultAsync(engine, "LoadPendingTurnSnapshotManifestAsync");
+            var snapshot = await InvokePrivateTaskResultAsync(engine, "GetValidatedRollbackSnapshotAsync", originalManifest);
+            await InvokePrivateTaskAsync(engine, "RestorePreTurnBackup", snapshot);
+            _consolePublicationObserver = (phase, _) =>
+            {
+                if (phase != TrustedLocalPublicationPhase.IntentPublished) return;
+                var journalPath = Path.Combine(_fs.RuntimeRootPath, "trusted-local-publication-v1", "active.json");
+                using var journal = JsonDocument.Parse(File.ReadAllBytes(journalPath));
+                intents.Add(journal.RootElement.GetProperty("Members").EnumerateArray()
+                    .Select(member => member.GetProperty("Path").GetString()!).ToArray());
+            };
+            try { InvokePrivate(engine, "CleanupBackup", snapshot); }
+            finally { _consolePublicationObserver = null; }
+            Assert.All(signed.RollbackBackups.Values, path => Assert.False(File.Exists(_fs.ResolvePath(path))));
+            Assert.Equal(before, Digest(full));
+            Assert.Contains(intents, members => members.Length > 1 && !members.Contains(largeBackup));
+            Assert.Single(intents.Where(members => members.Length == 1 && members[0] == largeBackup));
+            Assert.Equal(1, intents.Sum(members => members.Count(path => path == largeBackup)));
+            _fs.AllowBrowserOriginalCleanup();
+            _fs.DeleteFile("input/turn_request.json");
+            await InvokePrivateTaskAsync(engine, "CleanupPendingTurnSnapshotAsync");
+            var request = JsonSerializer.Deserialize<TurnRequest>(staged.RequestJson, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)!;
+            var signal = JsonSerializer.Serialize(new { sessionId = request.SessionId, requestId = request.RequestId,
+                turnNumber = request.TurnNumber, timestamp = DateTime.UtcNow.ToString("O"), status = "error", error = "Original controlled terminal error." });
+            await InvokePrivateTaskAsync(engine, "FinishRestoredBrowserActionAsync", staged, "originalTerminalErrorRestored", signal);
+            return true;
+        });
+        Assert.Equal(before, Digest(full));
+    }
+
     private async Task PrepareSettledBrowserRecordAsync()
     {
         var (engine, staged) = await PrepareBrowserInputStagingAsync(withRollback: true);

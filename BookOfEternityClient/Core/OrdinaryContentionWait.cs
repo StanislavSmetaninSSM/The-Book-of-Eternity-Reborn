@@ -103,7 +103,7 @@ internal sealed class OrdinaryContentionWait
     /// their finite limit until their originating boundary can be classified.
     /// </summary>
     internal static bool CanRetryConfirmedRollback(TrustedLocalPublicationOutcome outcome,
-        int priorAttempts,int legacyAttemptLimit)
+        int priorAttempts,int legacyAttemptLimit,bool allowLegacyUnclassifiedRetry=true)
     {
         if(outcome.Disposition!=TrustedLocalPublicationDisposition.RolledBack||
             outcome.Failure==null||outcome.Failure is InvalidDataException)return false;
@@ -111,7 +111,7 @@ internal sealed class OrdinaryContentionWait
         // A sharing-shaped failure from the operation body is not an
         // acquisition conflict. Do not hold a command indefinitely on it.
         if(outcome.Failure is IOException io&&IsSharingFailure(io))return false;
-        return priorAttempts<legacyAttemptLimit-1 &&
+        return allowLegacyUnclassifiedRetry && priorAttempts<legacyAttemptLimit-1 &&
             (outcome.Failure is IOException or UnauthorizedAccessException);
     }
 
