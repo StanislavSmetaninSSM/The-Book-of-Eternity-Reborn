@@ -277,6 +277,40 @@ function Read-GmIdleObservation {
         turnKey=$data.turnKey;statusExists=$data.statusExists;ownerIdentity=$reply.terminalClose.identity}
 }
 
+
+# Advisory cadence for the serial daemon's repeated typed idle deferrals.
+# This does not hold an admission, infer an owner, or cache a successful
+# observation. Other daemon work and the ordinary polling/stop loop continue.
+function Read-GmPacedIdleObservation {
+    param([string]$SessionPath,[ref]$DeferredWait,[bool]$WorkHint=$false)
+    $prior=$DeferredWait.Value
+    $hintUsed=$null -ne $prior -and $prior.hintUsed
+    if ($null -ne $prior -and (Get-GmContentionClockMilliseconds) -lt $prior.due) {
+        # The watcher coalesces several sources. At most one hint can request
+        # a fresh early observation in a continuous deferred streak; repeated
+        # or unrelated notifications cannot turn it back into a busy loop.
+        if (!$WorkHint -or $hintUsed) { return [pscustomobject]@{deferred=$true} }
+        $hintUsed=$true
+    }
+    try {
+        $observation=Read-GmIdleObservation -SessionPath $SessionPath
+        if ($null -eq $observation -or $observation.deferred -isnot [bool]) {
+            throw 'Original idle observation could not establish a typed result.'
+        }
+        if ($observation.deferred) {
+            $previous=if($null -ne $prior){$prior.delay}else{0L}
+            $delay=Get-GmNextContentionDelayMilliseconds $previous
+            $DeferredWait.Value=[pscustomobject]@{delay=$delay;due=((Get-GmContentionClockMilliseconds)+$delay);hintUsed=$hintUsed}
+        } else { $DeferredWait.Value=$null }
+        return $observation
+    } catch {
+        # Do not classify or hide a real original helper failure as a deferral,
+        # and never retain an old advisory state across that failure.
+        $DeferredWait.Value=$null
+        throw
+    }
+}
+
 function Open-GmParticipatingOperation {
     param([string]$SessionPath,[switch]$IdleHeartbeat,[switch]$LegacyReadiness,[switch]$RepairWait)
     $session = [IO.Path]::GetFullPath($SessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar)

@@ -119,6 +119,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             Assert.True(result["OptionalDaemonDeferred"]!.GetValue<bool>(), result.ToJsonString());
             Assert.True(result["OriginalStagedObserved"]!.GetValue<bool>(), result.ToJsonString());
+            Assert.Equal(3, result["IdleActualDeferredProbeCalls"]!.GetValue<int>());
+            Assert.Equal(4, result["IdleActualProbeCallsAfterFreshHint"]!.GetValue<int>());
         }
         Assert.True(result["Deferred"]!.GetValue<bool>(), result.ToJsonString());
         Assert.True(result["EvidenceRetained"]!.GetValue<bool>(), result.ToJsonString());
@@ -163,6 +165,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         var daemonBothCuts = false;
         var optionalDaemonDeferred = false;
         var originalStagedObserved = false;
+        var idleActualDeferredProbeCalls = -1;
+        var idleActualProbeCallsAfterFreshHint = -1;
         var terminalHandoffCharacterized = false;
         var repairWaitAdmitted = false;
         var remoteHttpLateCharacterized = false;
@@ -312,6 +316,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                     var receipt = JsonNode.Parse(receiptLine!)!;
                     Assert.Equal(binding.Generation, receipt["generation"]!.GetValue<string>());
                     Assert.Equal($"{sessionId}|{binding.ActionId}|1", receipt["turnKey"]!.GetValue<string>());
+                    idleActualDeferredProbeCalls = receipt["deferredProbeCalls"]!.GetValue<int>();
+                    idleActualProbeCallsAfterFreshHint = receipt["probeCallsAfterFreshHint"]!.GetValue<int>();
                     Assert.Equal(priorHeartbeat, File.ReadAllBytes(files.ResolvePath(BrowserDaemonStatusPath)));
                     Assert.Equal(exactStaged, File.ReadAllBytes(pendingPath));
                     Assert.Equal(exactRequest, File.ReadAllBytes(files.ResolvePath("input/turn_request.json")));
@@ -410,7 +416,8 @@ public sealed partial class GameEngineTurnLifecycleTests
             await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new
             {
                 Deferred = deferred, EvidenceRetained = retained, RepublishedAfterStage = republished, OriginalStopped = stopped,
-                PhysicalCleanup = physical, DaemonBothCuts = daemonBothCuts, OptionalDaemonDeferred = optionalDaemonDeferred, OriginalStagedObserved = originalStagedObserved, TerminalHandoffCharacterized = terminalHandoffCharacterized, RepairWaitAdmitted = repairWaitAdmitted, RemoteHttpLateCharacterized = remoteHttpLateCharacterized, OriginalUncertain = owner?.IsUncertain, PublisherFailure = publisherFailure?.ToString(),
+                PhysicalCleanup = physical, DaemonBothCuts = daemonBothCuts, OptionalDaemonDeferred = optionalDaemonDeferred, OriginalStagedObserved = originalStagedObserved, IdleActualDeferredProbeCalls = idleActualDeferredProbeCalls,
+                IdleActualProbeCallsAfterFreshHint = idleActualProbeCallsAfterFreshHint, TerminalHandoffCharacterized = terminalHandoffCharacterized, RepairWaitAdmitted = repairWaitAdmitted, RemoteHttpLateCharacterized = remoteHttpLateCharacterized, OriginalUncertain = owner?.IsUncertain, PublisherFailure = publisherFailure?.ToString(),
                 OperationFailure = operationFailure?.ToString(), CleanupFailure = cleanupFailure?.ToString(), Attempts = attempts,
                 Scope = "Actual GameEngine preparing claim and original NativeLineage Bridge status publisher; controlled pause, no Program/relay/model"
             }));
@@ -450,6 +457,12 @@ public sealed partial class GameEngineTurnLifecycleTests
                 if (!$definition) { throw "Missing daemon function: $name" }
                 . ([scriptblock]::Create($definition.Extent.Text))
             }
+            # Extract the actual idle-poll assignment from the shipping main
+            # loop, not a parallel implementation of its wait policy.
+            $polls = @($ast.FindAll({param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+                $n.Left.Extent.Text -ceq '$idleObservation' -and $n.Right.Extent.Text -match 'Read-Gm.*IdleObservation'}, $true))
+            if ($polls.Count -ne 1) { throw 'Original daemon idle poll assignment is not unique.' }
+            $idlePoll = [scriptblock]::Create($polls[0].Extent.Text)
             try {
                 Start-LinuxGmDaemonInstance
                 $prior = Read-GmIdleObservation -SessionPath $GameSessionPath
@@ -463,8 +476,28 @@ public sealed partial class GameEngineTurnLifecycleTests
                 $script:TurnCount = 18
                 Update-DaemonHeartbeat $prior
                 if ($script:DaemonLastHeartbeatUtc -ne [DateTime]::MinValue) { throw 'Deferred heartbeat marked as published.' }
-                $fresh = Read-GmIdleObservation -SessionPath $GameSessionPath
-                if (!$fresh.deferred -or @($fresh.PSObject.Properties).Count -ne 1) { throw 'Preparing poll did not defer before observation.' }
+                # The actual original C# helper still performs its native
+                # before-Main refusal each time called. Only the clock is
+                # deterministic so the complete pacing schedule is cheap.
+                $script:originalIdleProbe = ${function:Read-GmIdleObservation}
+                $script:actualProbeCalls = 0
+                $script:testIdleClock = 0L
+                $script:GmIdleDeferredWait = $null
+                function Get-GmContentionClockMilliseconds { return $script:testIdleClock }
+                function Read-GmIdleObservation {
+                    param([string]$SessionPath)
+                    $script:actualProbeCalls++
+                    & $script:originalIdleProbe -SessionPath $SessionPath
+                }
+                $daemonWorkHint = $false
+                foreach ($tick in @(0L,500L,999L,1000L,1001L,2999L,3000L)) {
+                    $script:testIdleClock = $tick
+                    . $idlePoll
+                    if (!$idleObservation.deferred -or @($idleObservation.PSObject.Properties).Count -ne 1) {
+                        throw 'Preparing poll did not defer before observation.'
+                    }
+                }
+                $deferredProbeCalls = $script:actualProbeCalls
                 $stale = [pscustomobject]@{deferred=$false;statusExists=$true;generation=[guid]::NewGuid().ToString('N')}
                 $staleFailure = $null
                 try { Update-DaemonHeartbeat $stale } catch { $staleFailure = $_.Exception }
@@ -474,7 +507,10 @@ public sealed partial class GameEngineTurnLifecycleTests
                 $script:LinuxDaemonGuard.Validate()
                 [Console]::WriteLine('continued-after-deferral')
                 if ([Console]::ReadLine() -cne 'staged') { throw 'Staged signal unavailable.' }
-                $staged = Read-GmIdleObservation -SessionPath $GameSessionPath
+                $script:testIdleClock = 3001L
+                $daemonWorkHint = $true
+                . $idlePoll
+                $staged = $idleObservation
                 if ($staged.deferred -or !$staged.hasPending -or !$staged.statusExists) { throw 'Staged request observation unavailable.' }
                 # The exact selected pending turn is real work, not an idle
                 # heartbeat. Mirror normal Process-Turn's owner revalidation.
@@ -489,6 +525,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                     }
                     if (!(Test-GmDaemonPath (Join-Path $GameSessionPath 'input/turn_request.json'))) { throw 'Staged turn bootstrap did not reach an admitted request.' }
                 }
+                $staged | Add-Member -NotePropertyName deferredProbeCalls -NotePropertyValue $deferredProbeCalls
+                $staged | Add-Member -NotePropertyName probeCallsAfterFreshHint -NotePropertyValue $script:actualProbeCalls
                 [Console]::WriteLine(($staged | ConvertTo-Json -Compress))
             } finally {
                 if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Dispose() }

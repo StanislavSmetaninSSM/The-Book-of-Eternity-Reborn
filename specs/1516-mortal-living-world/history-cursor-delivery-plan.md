@@ -2942,3 +2942,61 @@ exact compiled PDB source checks and independent final source/derived AF
 review passed. No gameplay, release, timeout or ownership change. The
 next fresh profile requires the exact owned milestone nonce and keeps the
 physical file observer disabled; raw evidence remains private/local.
+
+### AF: exact remaining budget and daemon idle-deferral cadence
+
+The new opt-in marker-enabled 8,000-receipt real-autosave fixture passed
+1/1, all 29 emitted marks agreeing exactly with the collector's nonce,
+process, window, request/action/generation and ticks. It retains exact
+archive story/history and complete original cleanup; 705 acquisitions,
+zero contention and 107.631 s terminal return to accepted receipt.
+No timing-neutrality assertion.
+
+Fresh AF actual browser/GM/independent reviewer on 9622fe61: one GM child
+completed successfully in 117.148 s and the detached reviewer PASS was
+received (23/23 sections; four hidden events, nine canonical effects).
+The actual observer joined the original request marker bytes to driver
+elapsed: terminal wait returned at 302.029 s, reviewer began at 392.793,
+reviewer finished at 452.441, story at 495.290, QTE finished at 502.335,
+autosave at 507.999, accepted-artifact cleanup began at 509.163, leaving
+150.837 s in the unchanged 660 s work bound. No backup-cleanup-finished
+mark arrived. The strict run failed at 673.965 s (one action, zero
+strict accepted, no normal prompt/close), after confirmed real story
+41→42, history 8,001 and CRC-valid exact story/history in one autosave.
+All 97 rollback members and 98 snapshot members, pending request,
+manifest/authority and ready signal remained. This locates the stall in
+the original rollback cleanup path with substantial remaining time; it
+does not prove a particular I/O exception or file holder. No replay,
+partial cold Load or success claim.
+
+Concurrent daemon evidence: 264 original before-Main typed idle deferrals
+(75 after the cleanup marker, mean interarrival 2.194 s). Each actual
+new helper launched to observe a still-busy phase. Original terminal
+handoff had already returned an observed exact original close; no retry
+of the GM. The real native preparing/staged RED independently exercises
+the actual serial-loop assignment, authentic current owner and real
+before-Main deferrals with a deterministic cadence clock. Seven genuine
+helper calls instead of three; one subsequent real staged owner read
+(8 total), prior heartbeat and exact staged/request bytes unchanged,
+clean guardian zero emergencies. The other two category cases passed.
+
+Narrow daemon-only advisory pacing now skips only repeated typed idle
+deferral until due (1, 2, 4, 8, 16, 32, 60 s and capped thereafter),
+returns the existing one-field deferred sentinel instead of an absent
+observation, and allows at most one early coalesced watcher hint per
+continuous deferred streak. A fresh nondeferred read returns actual
+data unchanged and clears the wait; genuine errors clear and propagate.
+Other repair/QTE/protocol/heartbeat and graceful stop checks retain the
+existing serial loop cadence. No retained successful observation, fresh
+authority substitution, physical retry, or uncertain-command replay.
+Actual native GREEN 3/3, three genuine helper calls and a fourth after
+fresh staged hint, identical owner/status/pending evidence and clean
+guardian zero emergencies. Deterministic policy controls cover all wait
+steps, cap, unrelated repeated hints, refresh and exact original failure.
+This proves redundant observer calls are reduced; their causal effect
+on the rollback stall remains unproved. Continue with specific rollback
+admission/body/close observation before another native comparison. Raw
+files remain local and hosted CI is not dispatched.
+Official serial idle policy/heartbeat/late-original-reply controls 14/14
+PASS, exact compiled test PDB join, no skip/duplicate or owner-cleanup
+failure. Independent final source review PASS.

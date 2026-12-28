@@ -7475,7 +7475,9 @@ Write-Log "Watching: $InputDir" -Color DarkGray
         Process-TerminalProtocolFailureRequest -FailurePath $TerminalProtocolFailureRequestFile
     }
 
-    # Main loop
+    # Main loop. The idle wait is advisory daemon-local state only; a
+    # deferred observation never conveys a turn/generation or admission.
+    $script:GmIdleDeferredWait = $null
     $statusTimer = 0
     while (!$script:LinuxDaemonGracefulStop -or !$script:LinuxDaemonGracefulStop.Requested) {
         if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Validate() }
@@ -7486,13 +7488,15 @@ Write-Log "Watching: $InputDir" -Color DarkGray
             if ($script:LinuxDaemonGracefulStop -and $script:LinuxDaemonGracefulStop.Requested) { break }
             # Coalesce hints without reducing the existing polling delay.
             # Event delivery is not a latency guarantee; polling also sees missed hints.
-            [void]$daemonWorkSignal.WaitOne(0)
+            $daemonWorkHint = $daemonWorkSignal.WaitOne(0)
             if (Test-Path $RepairRequestFile) {
                 Process-RepairRequest -RepairPath $RepairRequestFile
                 Watch-ActiveValidationRepairProgress
             }
             $idleObservation = $null
-            if ($script:LinuxDaemonGuard) { $idleObservation = Read-GmIdleObservation -SessionPath $GameSessionPath }
+            if ($script:LinuxDaemonGuard) {
+                $idleObservation = Read-GmPacedIdleObservation -SessionPath $GameSessionPath -DeferredWait ([ref]$script:GmIdleDeferredWait) -WorkHint $daemonWorkHint
+            }
             Update-DaemonHeartbeat -IdleObservation $idleObservation
 
             if ((Test-Path $QteEffectResolutionRequestFile) -and !$script:IsProcessing) {

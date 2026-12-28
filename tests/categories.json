@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-daemon-idle-deferred-pacing",
+      "responsibility": "#1516 advisory daemon typed idle deferral: one early watcher hint per streak, bounded progressive cadence, fresh observation and exact failure preservation; no original helper replay.",
+      "excludes": "No native concurrent cleanup timing or full game acceptance qualification; physical sharing waits and other daemon routes unchanged.",
+      "changeHints": ["BookOfEternityClient/Launcher/gm_main_operation.ps1", "BookOfEternityClient/game_master_daemon.ps1", "tests/fixtures/ProductionMain/daemon-idle-deferred-pacing.ps1", "BookOfEternityClient.Tests/GmDaemonIdleHeartbeatTests.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmDaemonIdleHeartbeatTests.RepeatedTypedIdleDeferralPacesOneEarlyHintAndPreservesFailure"]}]
+    },
+    {
       "id": "mortal-ordinary-living-world-large-autosave-profile",
       "responsibility": "#1516 actual standard browser client with 8,000 prior receipts, fixture reviewer, enabled autosave, byte-exact story/history in the archive, and full original cleanup.",
       "excludes": "Independent GM/reviewer, external native bridge, cold Load or 1 GiB qualification; no production behavior change.",
