@@ -2311,3 +2311,43 @@ staged-audit tests, preserve broad incomplete evidence. Fresh full
 strict browser game takes priority after these targeted verifications;
 broader unrelated rollback failures remain open, never claim all host
 cases passed or native Windows qualified.
+
+### Strict paired startup and bounded terminal polling, 2026-12-28
+
+The exact fresh native Firefox / FIFO session on `e972d6b5` qualified the
+original launcher (29.896 seconds against the unchanged 45-second limit);
+the joint startup response completed HTTP 200, the reviewer setting was
+confirmed without a second full refresh, and one trusted browser action
+was submitted. The real GM paged 8,000 records and reassembled record
+7,999 from two fragments (58,802 exact bytes). Thirteen authored writes
+and four events executed once with exit 0, child exit and drained I/O.
+The independent reviewer verified all 23 detached sections, four events
+and nine effects, including the original/readback history and unchanged
+player location (clock 1,921 to 1,926). The original strict driver
+finished before the verdict could be submitted: accepted 0, genuine
+actions 1, elapsed 677.022 seconds, timeout and UNKNOWN client/daemon
+settlement. Guardian ECHILD reaped 20 with 13 emergency signals. There was
+no verdict publication, retry, accepted-turn claim or cold Load. The prior
+diagnostic-only outcome is not a substitute.
+
+Actual trace: the original daemon helper made 199 physical opens (all
+attempt 1), including 197 repeated normal recovery/evidence sequences.
+The client made 979 opens, 44 with attempts greater than one (maximum 42,
+SessionFinalization). This demonstrates competing physical activities,
+not that all elapsed time was contention or that every busy retry was
+caused by a daemon read. The ordinary wait loop was scheduling a complete
+three-batch signed pending/terminal cohort every one second.
+
+The new direct production-prefix fixture proved RED on old source:
+60 scheduled seconds produced 60 fresh semantic checks / 180 read batches,
+and a 17-second deadline produced 17 / 51. The bounded ordinary poll
+paces 1, 2, 4, then up to 8 seconds, clamped to the next existing
+15-second watchdog cut (also preserving 60-second heartbeat cuts) and
+the exact configured sleep budget. It does not change the existing
+elapsed-sleep accounting to a different clock, the timeout setting, the
+classification or retry of busy files, or any effectful action. Every
+poll still independently reads the current signed original and the fresh
+terminal cohort, performs the existing source recheck, and releases the
+lease before sleep. No cache, retained authority or repeated command is
+introduced. The expected paced controls are 10/30 and 5/15 respectively;
+native performance and final acceptance require new evidence.

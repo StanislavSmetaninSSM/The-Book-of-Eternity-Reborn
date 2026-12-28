@@ -236,7 +236,7 @@
     },
     {
       "id": "gm-daemon-terminal-wait-cohort",
-      "responsibility": "#1516 actual PowerShell ordinary terminal-wait iteration: witnessed original request/authority and fresh correlated Ready/error in one cohort; three read batches for pending/ready/conflict/stale, no redundant reads or replay, fresh malformed retry and source drift refusal.",
+      "responsibility": "#1516 actual PowerShell ordinary terminal-wait iteration: witnessed original request/authority and fresh correlated Ready/error in one cohort; three read batches for pending/ready/conflict/stale, bounded pending polling with exact watchdog and configured budget cuts, no redundant reads or replay, fresh malformed retry and source drift refusal.",
       "excludes": "No actual native bridge transfer, full gameplay, provider timing, native Windows qualification or new authority cache.",
       "changeHints": [
         "BookOfEternityClient/game_master_daemon.ps1",

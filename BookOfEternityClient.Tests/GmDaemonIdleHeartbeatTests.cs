@@ -106,6 +106,8 @@ public sealed class GmDaemonIdleHeartbeatTests
     [InlineData("malformed-retry")]
     [InlineData("ready-between")]
     [InlineData("consumed-after-signal")]
+    [InlineData("paced60")]
+    [InlineData("paced17")]
     public async Task TerminalWaitCohortRetainsOriginalAuthorityWithoutRedundantReads(string scenario)
     {
         var root = TestRepoPaths.RepoRoot;

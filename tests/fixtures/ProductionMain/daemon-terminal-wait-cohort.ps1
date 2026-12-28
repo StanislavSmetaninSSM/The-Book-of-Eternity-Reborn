@@ -1,5 +1,5 @@
 param([Parameter(Mandatory)][string]$RepoRoot,
-      [ValidateSet('pending','ready','conflict','stale','source-drift','source-absent','post-signal-drift','malformed-retry','ready-between','consumed-after-signal')]
+      [ValidateSet('pending','ready','conflict','stale','source-drift','source-absent','post-signal-drift','malformed-retry','ready-between','consumed-after-signal','paced60','paced17')]
       [string]$Scenario)
 $ErrorActionPreference='Stop'
 . (Join-Path $RepoRoot 'BookOfEternityClient/Launcher/gm_main_operation.ps1')
@@ -124,7 +124,28 @@ function Remove-GmDaemonObservedFile {
 }
 function Add-ObservedTerminalRequestKey {param($Key) $script:Observed++}
 function Write-Log {param($Message,$Level,$Color)}
-function Start-Sleep {}
+$script:SleepSeconds=[Collections.Generic.List[int]]::new()
+function Start-Sleep {param([int]$Seconds) $script:SleepSeconds.Add($Seconds)}
+if($Scenario -cin @('paced60','paced17')){
+    # Execute the actual prefix of each ordinary wait iteration without wall-clock
+    # sleeping. The exact source/terminal signed cohort must be fresh on every
+    # poll, while no poll marks, deletes or accepts the still-pending request.
+    $TurnTimeout=if($Scenario -ceq 'paced60'){60}else{17}
+    $samples=[Collections.Generic.List[int]]::new()
+    while($elapsed -lt $TurnTimeout){
+        $oldElapsed=$elapsed
+        $script:Witnessed=$false
+        $result=. $iteration
+        if($null -ne $result -or $elapsed -le $oldElapsed){throw 'Pending poll did not advance its original wait'}
+        $samples.Add($elapsed)
+    }
+    $expected=if($Scenario -ceq 'paced60'){@(1,3,7,15,23,30,38,45,53,60)}else{@(1,3,7,15,17)}
+    Write-Output "scenario=$Scenario sampled=$($samples -join ',') readBatches=$($script:Calls.Count) core=$($script:CoreChecks) delaySeconds=$($script:SleepSeconds -join ',')"
+    if(($samples -join ',') -cne ($expected -join ',')){throw 'Repeated full canonical polling or missed exact watchdog/turn boundary'}
+    if(($script:SleepSeconds | Measure-Object -Sum).Sum -ne $TurnTimeout){throw 'Original sleep budget changed'}
+    if($script:Calls.Count -ne 3*$expected.Count -or $script:CoreChecks -ne $expected.Count -or $script:Observed -ne 0 -or $script:Mutations -ne 0){throw 'Each paced poll must freshly validate and leave the pending turn unchanged'}
+    return
+}
 $result=& $iteration
 $expectedCalls=switch($Scenario){
     'pending'{3};'ready'{3};'conflict'{3};'stale'{3};'source-drift'{2};'source-absent'{1};'post-signal-drift'{4};'malformed-retry'{4};'ready-between'{3};'consumed-after-signal'{4}

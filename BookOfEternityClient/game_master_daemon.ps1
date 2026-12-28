@@ -6527,8 +6527,15 @@ function Process-TurnCore {
         }
 
         while ($null -eq $terminalSignal -and ($TurnTimeout -le 0 -or $elapsed -lt $TurnTimeout)) {
-            Start-Sleep -Seconds 1
-            $elapsed++
+            # A pending ordinary turn is not a retry of an effect. Pace fresh
+            # observations so they do not compete continuously with the GM's
+            # writers. Preserve each existing 15s watchdog/60s heartbeat cut
+            # and the exact configured sleep budget; no authority survives a poll.
+            $pollDelay=if($elapsed -lt 1){1}elseif($elapsed -lt 3){2}elseif($elapsed -lt 7){4}else{8}
+            $pollDelay=[Math]::Min($pollDelay,15-($elapsed % 15))
+            if($TurnTimeout -gt 0){$pollDelay=[Math]::Min($pollDelay,$TurnTimeout-$elapsed)}
+            Start-Sleep -Seconds $pollDelay
+            $elapsed+=$pollDelay
 
             $gmTerminalWaitIdentity = $sentWaitIdentity
             # The original request and pending snapshot are checked together;
