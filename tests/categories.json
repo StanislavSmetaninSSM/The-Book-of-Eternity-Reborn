@@ -4,7 +4,7 @@
     {
       "id": "canonical-opening-fairness",
       "responsibility": "#1516 canonical opening contention: a real independent physical holder, original mutation refusal and later actual read cannot overtake the original waiting writer.",
-      "excludes": "Remote Main, native Windows, full game or general FIFO fairness; initial cold-root mechanism test.",
+      "excludes": "Native Windows, full game or general FIFO ordering; cold and actual remote Main controls.",
       "changeHints": [
         "BookOfEternityClient.Tests/OrdinaryContentionWaitTests.cs",
         "BookOfEternityClient/Core/FileSystemManager.cs"
@@ -21,7 +21,8 @@
         {
           "project": "unit",
           "tests": [
-            "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningWaitDoesNotLetLaterReaderOvertakeOriginalWriter"
+            "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningWaitDoesNotLetLaterReaderOvertakeOriginalWriter",
+            "BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_BoundCanonicalOpeningDoesNotLetLaterReaderOvertake"
           ]
         }
       ]

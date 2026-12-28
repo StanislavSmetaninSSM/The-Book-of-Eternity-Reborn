@@ -1882,3 +1882,16 @@ and observe order, not a stopwatch claim. The cold local Main fixture is
 only a minimal first test; if Main already serializes, use exact native
 participating owner control. Do not assume new queue/turnstile implementation
 before this. Production unchanged; build and run pending.
+
+The initial cold-root check cd7bb6ef passed1/1 (3s); therefore it does not
+reproduce the live overtaking topology. Existing cold Main admission already
+serializes this particular control. Do not change the common path based on
+a passing control. WIP add an actual owned Linux terminal/Main scenario to
+the existing native fixture: independent Python physical holder, real
+participating-current writer blocked before current generation; once the
+constructor sharing callback is reached, release holder; separate
+participating-expected read-only original operation takes its own real
+PublicationReadQuiescence lease. Observe only exact physical ordering before
+generation, and both remote Main close identities/outcomes plus unchanged
+Main bytes. Same native guardian and independent owner are real; neutral
+scenario is not a game/relay content verdict. No new production code.

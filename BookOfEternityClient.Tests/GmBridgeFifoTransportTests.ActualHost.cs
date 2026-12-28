@@ -18,6 +18,10 @@ public sealed partial class GmBridgeFifoTransportTests
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-idle-active-record");
 
     [Fact]
+    public async Task ActualHost_BoundCanonicalOpeningDoesNotLetLaterReaderOvertake()
+        => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-canonical-fairness");
+
+    [Fact]
     public async Task ActualHost_BoundPublicSyncReadWaitsForExactPublicationReadLock()
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-read-quiescence");
 

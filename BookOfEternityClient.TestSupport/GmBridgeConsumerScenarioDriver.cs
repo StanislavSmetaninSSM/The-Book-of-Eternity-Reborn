@@ -15,7 +15,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
 {
     internal static async Task<int> RunAsync(string mode, string package, string output)
     {
-        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-overlap" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-held-active-main-record" or "terminal-main-status-steady-cadence" or "terminal-main-status-slow-cadence" or "terminal-main-status-not-ready-cadence" or "terminal-main-idle-active-record" or "terminal-main-bound-read-quiescence" or "terminal-main-bound-direct-validation" or "terminal-main-bound-direct-validation-replaced" or "terminal-main-bound-direct-validation-missing" or "terminal-main-daemon-heartbeat-active-record" or "terminal-main-explorer-dispatch" or "terminal-main-explorer-stopping"))
+        if (mode is not ("terminal-main-consumer-fifo" or "terminal-main-consumer-load-fifo" or "terminal-main-consumer-pidfd-soak" or "terminal-main-prepared-stop-race" or "terminal-main-loss-prepared" or "terminal-main-loss-active" or "terminal-main-nested-heartbeat" or "terminal-main-held-ready" or "terminal-main-held-ready-success" or "terminal-main-held-ready-overlap" or "terminal-main-held-ready-eof" or "terminal-main-held-ready-premature" or "terminal-main-held-active-main-record" or "terminal-main-status-steady-cadence" or "terminal-main-status-slow-cadence" or "terminal-main-status-not-ready-cadence" or "terminal-main-idle-active-record" or "terminal-main-bound-read-quiescence" or "terminal-main-bound-canonical-fairness" or "terminal-main-bound-direct-validation" or "terminal-main-bound-direct-validation-replaced" or "terminal-main-bound-direct-validation-missing" or "terminal-main-daemon-heartbeat-active-record" or "terminal-main-explorer-dispatch" or "terminal-main-explorer-stopping"))
             throw new ArgumentException("Unknown bridge consumer mode.", nameof(mode));
         var soak = mode == "terminal-main-consumer-pidfd-soak";
         var notReadyStatus=mode=="terminal-main-status-not-ready-cadence";
@@ -26,7 +26,7 @@ internal static partial class GmBridgeConsumerScenarioDriver
         var idleActiveMatched=false;
         var daemonHeartbeatRecord=mode=="terminal-main-daemon-heartbeat-active-record";
         var daemonHeartbeatMatched=false;
-        var boundRead=mode is "terminal-main-bound-read-quiescence" or "terminal-main-bound-direct-validation" or "terminal-main-bound-direct-validation-replaced" or "terminal-main-bound-direct-validation-missing";
+        var boundRead=mode is "terminal-main-bound-read-quiescence" or "terminal-main-bound-canonical-fairness" or "terminal-main-bound-direct-validation" or "terminal-main-bound-direct-validation-replaced" or "terminal-main-bound-direct-validation-missing";
         var boundDirectValidation=mode is "terminal-main-bound-direct-validation" or "terminal-main-bound-direct-validation-replaced" or "terminal-main-bound-direct-validation-missing";
         var directCut=mode is "terminal-main-bound-direct-validation-replaced" or "terminal-main-bound-direct-validation-missing"
             ?new BoundValidationIdentityCut(mode.EndsWith("-replaced",StringComparison.Ordinal)):null;
@@ -211,10 +211,12 @@ internal static partial class GmBridgeConsumerScenarioDriver
             }
             else if(boundRead)
             {
-                boundReadMatched=boundDirectValidation
-                    ?directCut==null?await VerifyBoundDirectValidationWaitAsync(files,original!,result,deadline.Token)
-                        :await VerifyBoundDirectValidationIdentityAsync(files,original!,directCut,result,deadline.Token)
-                    :await VerifyBoundReadQuiescenceWaitAsync(files,original!,result,deadline.Token);
+                boundReadMatched=mode=="terminal-main-bound-canonical-fairness"
+                    ? await VerifyBoundCanonicalOpeningFairnessAsync(files,original!,result,deadline.Token)
+                    : boundDirectValidation
+                        ? directCut==null?await VerifyBoundDirectValidationWaitAsync(files,original!,result,deadline.Token)
+                            :await VerifyBoundDirectValidationIdentityAsync(files,original!,directCut,result,deadline.Token)
+                        :await VerifyBoundReadQuiescenceWaitAsync(files,original!,result,deadline.Token);
                 await StopOriginalSoakAsync(status,original!,output);
             }
             else if(daemonHeartbeatRecord)
