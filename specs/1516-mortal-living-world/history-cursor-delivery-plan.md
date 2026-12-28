@@ -1597,3 +1597,41 @@ passed 30/30: 9 original idle heartbeat, 4 genuine late stdout,
 All four descriptors complete, zero skipped/duplicate/timeout, owned-tree
 cleanup complete; build zero errors, 99 warnings. The actual 8,000-entry
 normal-budget rerun is still required for live cleanup confirmation.
+
+#### Corrected idle waiter: second scale run stopped at a different boundary
+
+Exact c9adee983fc7eadc93cdad7c362b612e197b1586, tree
+6b258f4ed56298f3170d71a025cd1021c505742d, runtime manifest
+eb7169972c4561440ac8038516342c84814af382ef3a77e67a887f8531cd249b.
+Same 8,000 valid prior receipts and original strict browser deadlines.
+Fresh session seeded_live_mortal_898680324324475a93bd880f8bf0dabc,
+request0698710379e74b2aa73ef6cff092829d, one genuine action and exact
+two-fragment late source read followed by one native GM answer; exit0,
+child exited, I/O drained, 125.301s. No reviewer request appeared.
+
+Strict FAIL 488.845s: driver `status` RPC original correlation
+333927ee993e497f9cc924f41d0ba147 sent at401.216s; no reply by461.722s
+(60.506s). Previous same retained bridge status call completed at385.185s
+(7.222s). `Original shipped RPC response unknown; never replay`.
+Client cleanup UNKNOWN, no Main shutdown attempt; webhost and shipped
+RPC helper cleanup unconfirmed. Native guardian ECHILD/driver1/
+14 emergency signals, no guardian deadline. Result SHA256
+d7578c86b090b5f86c88a75e6ae21bbc96c525556b1c6b5b36aa47ac133f6eca.
+Do not count this as a successful game turn or replay the old action.
+
+After all fixture processes stopped, observed one materialized but
+unaccepted candidate history (35,470,693B SHA256
+6fc15ca4eddc91533274134433135445508d9fb0cae5e016e33998e3e6e0ad4c),
+original request, Ready and pending manifest/authority still present,
+no review queue, story still one setup row and no autosaves. This
+uncertain in-flight state is not an accepted turn and is preserved.
+The last observed client SessionMutation occurrence746 at07:16:17
+was opened/granted without recorded disposal before emergency stop.
+Last bridge status data at07:15:46, next status call response was
+successful at07:16:45. No output or evidence distinguishes a blocked
+client fence/bridge peer lifecycle, system resource delay, or another
+cause at this boundary. Do not call it a confirmed file-sharing race,
+change a timeout on that basis, bypass unknown-result fences, or
+claim the earlier idle waiter native fix passed. Targeted idle
+stdout proof remains valid. Isolate status request/cancellation and
+actual canonical fence phase before any new full game repetition.
