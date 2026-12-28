@@ -212,6 +212,12 @@ public partial class FileSystemManager
                 preSendToken.ThrowIfCancellationRequested();
                 try
                 {
+                    // The wait was for G1, not permission to observe/recover
+                    // G2 even when the pending action was removed entirely.
+                    // This is a fresh seed checked before a new Main access;
+                    // the subsequent bound lease verifies it before recovery.
+                    if(browserReadWait?.Generation!=null)
+                        browserReadWait.RequireGeneration(_files.ObserveExistingHelperGenerationForIndependentRead(browserReadWait.RequireActive));
                     browserOriginal = _files.PreflightBrowserOriginalAdmission(this, diagnosticOrigin: "main-admission-acquire",
                         cut: BrowserPhaseCut.InitialAdmission,tagFinalRecordOpenBeforeAdmission:canDeferTopLevelMainRead,
                         requirePendingAfterWait:waitedForPendingBrowserFile,pendingBeforeManifestWait:pendingBeforeManifestWait,
@@ -321,8 +327,11 @@ public partial class FileSystemManager
                 if(OperatingSystem.IsWindows())_files.RequireAbsentMainWorkerInventory();
                 var knownWorkers=!OperatingSystem.IsWindows() && _files.HasKnownMainWorkerInventory();
                 var originalIdentity=browserOriginal?.ActiveIdentity??runRecord.Identity;
+                browserReadWait?.RequireGeneration(originalIdentity.GenerationId);
+                preSendToken.ThrowIfCancellationRequested();
                 var remote=await GmMainOperationClient.OpenAsync(_files,token,originalIdentity,
-                    allowPreSendWait:!deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission(),onPreSendWait:onPreSendWait,earlyCancellation:earlyCancellation);
+                    allowPreSendWait:!deferBrowserIntentSharing && CanWaitForBrowserIntentWithoutAdmission(),onPreSendWait:onPreSendWait,
+                    earlyCancellation:browserReadCancellation?.Token??earlyCancellation);
                 _access=new(this,null,null,remote,workerObservationRequired:knownWorkers);_retainedRemote=remote;_ownsRemote=true;WasRemote=true;
                 // Remote Main-record sharing progress is DATA on the
                 // already established original connection, not worker

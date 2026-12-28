@@ -134,8 +134,15 @@ internal static class SessionOperationContext
         Exception? failure=null;T? result=default;MainOperationOutcome outcome=MainOperationOutcome.Completed;
         try {
             string generation;
+            var needsWaitedPreBodyProof=false;
             if(initializedGeneration != null) generation=initializedGeneration;
-            else if(!TryGetExpectedGeneration(files.BasePath,out generation)) {
+            else if(TryGetExpectedGeneration(files.BasePath,out generation)) { }
+            else if(files.WaitedBrowserReadGeneration is { } waitedGeneration)
+            {
+                generation=waitedGeneration; // bind G1 before any bootstrap/recovery
+                needsWaitedPreBodyProof=true;
+            }
+            else {
                 async Task WaitForOriginalCurrentGeneration()
                 {
                     // This is a retained Active (or local guard) admission, not
@@ -154,10 +161,7 @@ internal static class SessionOperationContext
                     // lease. No claimed generation is returned or installed.
                     if(beforeCurrentGeneration != null) await beforeCurrentGeneration(lease);
                     ObserveReadyBoundary("ready-generation-read-enter");
-                    generation=files.WaitedBrowserReadGeneration==null
-                        ? files.GetOrCreateSessionGeneration(lease)
-                        : files.ReadExistingSessionGeneration(lease)??throw new FileSystemManager.BrowserReadWaitRetiredException();
-                    files.RequireWaitedBrowserReadGeneration(generation);
+                    generation=files.GetOrCreateSessionGeneration(lease);
                     ObserveReadyBoundary("ready-generation-read-return");
                 }
                 catch(CoordinatedStatePublicationUncertainException publicationFailure){uncertainty=publicationFailure;throw;}
@@ -170,6 +174,8 @@ internal static class SessionOperationContext
             files.RequireWaitedBrowserReadGeneration(generation);
             ObserveReadyBoundary("ready-bound-core-enter");
             result=await RunBoundCoreAsync(files,generation,async()=> {
+                if(needsWaitedPreBodyProof)
+                    await files.VerifyCurrentSessionOperationAsync();
                 ObserveReadyBoundary("ready-original-body-enter");
                 var value=await operation();
                 // Freeze the callback's established decision once, before any

@@ -235,6 +235,32 @@
       ]
     },
     {
+      "id": "browser-original-phase-remote-read-wait",
+      "responsibility": "#1516 real remote Main late browser HTTP observation while the exact staged original transitions into terminalProcessing before canonical acquisition.",
+      "excludes": "No mutation replay, arbitrary provider dispatch or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserStatusPhase.cs",
+        "BookOfEternityClient/Core/SessionOperationContext.cs",
+        "BookOfEternityClient/Core/FileSystemManager.BrowserReadWait.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_RemoteBrowserReadDefersLateTerminalPhase"
+          ]
+        }
+      ]
+    },
+    {
       "id": "browser-original-phase-read-wait",
       "responsibility": "#1516 real local HTTP observation during the exact original browser terminalProcessing owner; wait before effects and return fresh session status after original restoration.",
       "excludes": "No blanket retry of mutation, ambiguous command, changed generation, or protection against player-edited saves.",

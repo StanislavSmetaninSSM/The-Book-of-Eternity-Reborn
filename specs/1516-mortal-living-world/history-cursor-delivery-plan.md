@@ -2463,3 +2463,29 @@ abort with an immediate non-waiting sibling and zero host physical
 opens, genuine generation rotation during original wait, and the
 late staged preflight-to-terminalProcessing cut. Their causal results
 are separate; no browser-wide or new native live PASS is claimed yet.
+
+The extended actual localhost set initially passed 5/7: the session,
+settings, audio and joint-startup GETs each waited through the original
+terminal owner, and the cancellation case proved zero host physical
+opens plus a nonwaiting command-coverage sibling while the original
+was still held. The genuine replacement case returned 500 instead of
+409; the local late-preflight case had already serialized through the
+physical Main guard and returned 200, without the typed-deferral hook.
+That local case is therefore a positive serialized control, not evidence
+of the suspected remote late refusal.
+
+The replacement correction now reobserves the old existing generation
+before a new Main admission even if the pending action has disappeared,
+checks the active remote record identity before opening, and selects the
+waited generation rather than bootstrapping a new one. The existing
+bound pre-recovery generation verification is invoked before the outer
+original read body; nested bound callers are not independently reverified
+merely because their HTTP request waited earlier. The actual localhost
+set passed 7/7: same-owner fresh 200s, cancellation with unrelated sibling,
+exact G1-to-G2 replacement conflict and zero host physical opens, and
+the local serialized late cut. Independent source review confirmed the
+deterministic replacement fence. A further remote late phase fixture is
+test-only: an actual admitted remote participant is held before the first
+canonical physical open while the original staged owner enters
+terminalProcessing. Its outcome must be measured before broadening any
+pre-body wait; do not wait while retaining a Main or canonical lease.

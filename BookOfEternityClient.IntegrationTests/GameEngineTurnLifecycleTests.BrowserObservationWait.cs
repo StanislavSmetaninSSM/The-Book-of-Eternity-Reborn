@@ -116,7 +116,8 @@ public sealed partial class GameEngineTurnLifecycleTests
             byte[]? replacementSoul = null;
             if (mode == "replacement" && observedPending && actualDeferral)
             {
-                await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync(FileSystemManager.CanonicalWritePurpose.SessionReplacement);
+                await using var lifecycle = await _fs.AcquireSessionLifecycleLeaseAsync();
+                await using var lease = await _fs.AcquireSessionReplacementWriteLeaseAsync(lifecycle);
                 replacement = _fs.RotateSessionGeneration(lease);
                 Assert.NotEqual(staged.Binding.Generation, replacement);
                 replacementSoul = await _fs.ReadFileBytesAsync(lease, "game_state/meta/soul_state.json");
@@ -124,9 +125,14 @@ public sealed partial class GameEngineTurnLifecycleTests
             allowRetry.TrySetResult();
             using var response = await pending!.WaitAsync(TimeSpan.FromSeconds(20));
             Assert.True(observedPending, "Browser GET returned before the exact owned terminal phase released: HTTP " + (int)response.StatusCode);
-            Assert.True(actualDeferral, "The actual original phase wait was not reached: HTTP " + (int)response.StatusCode);
+            // At this local late-preflight cut, the ordinary physical Main
+            // guard itself may serialize with the original owner, with no
+            // typed phase refusal. Never claim a remote late refusal from it.
+            if (mode != "late")
+                Assert.True(actualDeferral, "The actual original phase wait was not reached: HTTP " + (int)response.StatusCode);
             if (replacement != null)
             {
+                _directGachaOutput?.WriteLine("Replacement wait returned HTTP " + (int)response.StatusCode + "; host physical opens " + Volatile.Read(ref physicalOpens));
                 Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
                 Assert.Equal(0, Volatile.Read(ref physicalOpens)); // no G2 admission/recovery
                 Assert.Equal(replacementSoul, await _fs.ReadFileBytesAsync("game_state/meta/soul_state.json"));

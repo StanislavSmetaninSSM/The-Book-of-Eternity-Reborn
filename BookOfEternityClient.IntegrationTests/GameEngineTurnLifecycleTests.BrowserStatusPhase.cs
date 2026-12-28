@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Net;
+using BookOfEternityClient.WebUi;
+using Microsoft.AspNetCore.Builder;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -71,6 +74,10 @@ public sealed partial class GameEngineTurnLifecycleTests
         CheckBrowserStatusPhaseAsync(mode: 3);
 
     [Fact]
+    public Task BrowserOriginalAdmission_RemoteBrowserReadDefersLateTerminalPhase() =>
+        CheckBrowserStatusPhaseAsync(mode: 7);
+
+    [Fact]
     public Task BrowserOriginalAdmission_CurrentValidationRepairWaitAdmitsExactDaemonObservation() =>
         CheckBrowserStatusPhaseAsync(mode: 4);
 
@@ -93,10 +100,10 @@ public sealed partial class GameEngineTurnLifecycleTests
             "-IncludeHostGuardian", "-IncludeTerminalFixture", "-TerminalFixtureLifetimeSeconds", "30"],
             Path.Combine(own, "native.log"), 25);
         var support = Path.Combine(Path.GetDirectoryName(typeof(GameEngineTurnLifecycleTests).Assembly.Location)!, "BookOfEternityClient.TestSupport.dll");
-        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode == 5 ? "85000" : mode != 0 ? "50000" : "25000",
+        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode is 5 or 7 ? "85000" : mode != 0 ? "50000" : "25000",
             Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!, "dotnet"), support, "engine-browser-status-phase",
             typeof(GameEngineTurnLifecycleTests).Assembly.Location, package, Path.Combine(own, "result.json"), mode.ToString(System.Globalization.CultureInfo.InvariantCulture), own],
-            Path.Combine(own, "probe.log"), mode == 5 ? 90 : mode != 0 ? 55 : 30);
+            Path.Combine(own, "probe.log"), mode is 5 or 7 ? 90 : mode != 0 ? 55 : 30);
         var guardian = JsonNode.Parse(File.ReadAllText(Path.Combine(own, "guardian.json")))!;
         Assert.True(guardian["echild"]!.GetValue<bool>());
         Assert.Equal(0, guardian["driverExitCode"]!.GetValue<int>());
@@ -106,6 +113,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         var result = JsonNode.Parse(File.ReadAllText(Path.Combine(own, "result.json")))!;
         if (mode == 1) Assert.True(result["DaemonBothCuts"]!.GetValue<bool>(), result.ToJsonString());
         if (mode == 3) Assert.True(result["TerminalHandoffCharacterized"]!.GetValue<bool>(), result.ToJsonString());
+        if (mode == 7) Assert.True(result["RemoteHttpLateCharacterized"]!.GetValue<bool>(), result.ToJsonString());
         if (mode is 4 or 5 or 6) Assert.True(result["RepairWaitAdmitted"]!.GetValue<bool>(), result.ToJsonString());
         if (mode == 2)
         {
@@ -157,18 +165,49 @@ public sealed partial class GameEngineTurnLifecycleTests
         var originalStagedObserved = false;
         var terminalHandoffCharacterized = false;
         var repairWaitAdmitted = false;
+        var remoteHttpLateCharacterized = false;
+        var httpArmed = false;
+        var httpCut = 0;
+        var httpBeforePhysical = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var httpReleasePhysical = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var httpDeferred = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        WebApplication? webApp = null;
+        HttpClient? webClient = null;
+        Task<HttpResponseMessage>? webRead = null;
+        var webPendingAtPhase = false;
         try
         {
             await Call("StartShellAsync");
             await ((TaskCompletionSource)type.GetField("_firstStatus", flags)!.GetValue(host)!).Task.WaitAsync(TimeSpan.FromSeconds(3));
             owner = (GmSessionRunCoordinator)type.GetField("_mainRun", flags)!.GetValue(host)!;
+            if(mode==7)
+            {
+                var webHooks=new FileSystemManagerHooks
+                {
+                    BeforeCanonicalWriteLockOpenAsync=async()=>
+                    {
+                        if(!httpArmed || Interlocked.Exchange(ref httpCut,1)!=0)return;
+                        httpBeforePhysical.TrySetResult();
+                        await httpReleasePhysical.Task;
+                    },
+                    BrowserReadPhaseWaitAsync=_=>
+                    {
+                        httpDeferred.TrySetResult();
+                        return Task.CompletedTask;
+                    }
+                };
+                var assets=Path.Combine(TestRepoPaths.RepoRoot,"BookOfEternityClient.WebFrontend","public");
+                webApp=LocalWebUiHost.Build([],new(root,"http://127.0.0.1:0",assets),webHooks);
+                await webApp.StartAsync();
+                webClient=new HttpClient{BaseAddress=new Uri(webApp.Urls.Single()),Timeout=TimeSpan.FromSeconds(30)};
+            }
             var binding = await factory.QueueBrowserInputAsync(files);
             var engineInput = new QueuedConsoleInputSource([]);
             var engine = factory.CreateGameEngine(engineInput, fileSystem: files);
             // A separate shipping helper avoids inheriting the engine's original
             // operation scope. Ready must be obtained before the real phase claim.
             using var heartbeat = mode == 1 ? StartBrowserHeartbeatHelper(root, configuration) : null;
-            using var helperBudget = new CancellationTokenSource(TimeSpan.FromSeconds(18));
+            using var helperBudget = new CancellationTokenSource(TimeSpan.FromSeconds(mode==7?40:18));
             var heartbeatErrors = heartbeat?.StandardError.ReadToEndAsync();
             var ready = heartbeat == null ? null : await ReadHeartbeatReplyAsync(heartbeat, helperBudget.Token);
             if (ready != null)
@@ -242,7 +281,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                     PlayerAction = binding.Action, Timestamp = DateTime.UtcNow.ToString("O"), PreGeneratedDices1d20 = [3, 17],
                     ProgressionControl = new ProgressionControl { CurrentRealm = "Mortal World" }
                 };
-                await InvokePrivateTaskAsync(engine, "CreateCanonicalBaselineSnapshotAsync", request, null, "обработки хода", binding);
+                var rollback=mode==7?await InvokePrivateTaskResultAsync(engine,"CreatePreTurnBackup",binding.ActionId):null;
+                await InvokePrivateTaskAsync(engine, "CreateCanonicalBaselineSnapshotAsync", request, rollback, "обработки хода", binding);
                 var staged = await InvokePrivateAsync<PendingPlayerActionService.Staged>(engine, "PublishBrowserStagingAsync", binding,
                     JsonSerializer.Serialize(request, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
                 type.GetMethod("WriteStatusFile", flags)!.Invoke(host, null);
@@ -282,6 +322,35 @@ public sealed partial class GameEngineTurnLifecycleTests
                     await CheckDaemonTerminalHandoffAsync(root, configuration, files, engine, request, staged, helperBudget.Token);
                     terminalHandoffCharacterized = true;
                 }
+                if(mode==7)
+                {
+                    // Real host obtained its original remote Main access when
+                    // staged was lawful. Hold only its not-yet-open canonical
+                    // constructor, claim terminalProcessing with existing owner,
+                    // then let that same GET reach the actual held preflight.
+                    httpArmed=true;
+                    webRead=webClient!.GetAsync("/api/session");
+                    await httpBeforePhysical.Task.WaitAsync(helperBudget.Token);
+                    var processing=await InvokePrivateAsync<PendingPlayerActionService.Staged>(engine,"ClaimBrowserTerminalAsync",staged);
+                    var exactPhase=File.ReadAllBytes(pendingPath);
+                    httpReleasePhysical.TrySetResult();
+                    await Task.WhenAny(webRead,httpDeferred.Task,Task.Delay(4000,helperBudget.Token));
+                    webPendingAtPhase=!webRead.IsCompleted;
+                    Assert.Equal(exactPhase,File.ReadAllBytes(pendingPath));
+                    var pendingManifest=await InvokePrivateTaskResultAsync(engine,"LoadPendingTurnSnapshotManifestAsync");
+                    var originalSnapshot=await InvokePrivateTaskResultAsync(engine,"GetValidatedRollbackSnapshotAsync",pendingManifest);
+                    await InvokePrivateTaskAsync(engine,"RestorePreTurnBackup",originalSnapshot);
+                    InvokePrivate(engine,"CleanupBackup",originalSnapshot);
+                    files.AllowBrowserOriginalCleanup();
+                    files.DeleteFile("input/turn_request.json");
+                    await InvokePrivateTaskAsync(engine,"CleanupPendingTurnSnapshotAsync");
+                    var restoredSignal=JsonSerializer.Serialize(new
+                    {
+                        sessionId=request.SessionId,requestId=request.RequestId,turnNumber=request.TurnNumber,
+                        timestamp=DateTime.UtcNow.ToString("O"),status="error",error="Original controlled terminal error."
+                    });
+                    await InvokePrivateTaskAsync(engine,"FinishRestoredBrowserActionAsync",processing,"originalTerminalErrorRestored",restoredSignal);
+                }
                 if (mode is 4 or 5 or 6)
                 {
                     await CheckBrowserRepairWaitAsync(root, configuration, files, engine, engineInput, request, staged, occupyRepairSource: mode == 5, retireBeforeReady: mode == 6);
@@ -290,7 +359,17 @@ public sealed partial class GameEngineTurnLifecycleTests
                 return true;
             }
 
-            try { await SessionOperationContext.RunParticipatingExpectedSessionAsync(files, binding.Generation, AtPreparingAsync); }
+            try
+            {
+                await SessionOperationContext.RunParticipatingExpectedSessionAsync(files,binding.Generation,AtPreparingAsync);
+                if(mode==7)
+                {
+                    using var response=await webRead!.WaitAsync(helperBudget.Token);
+                    if(!webPendingAtPhase || !httpDeferred.Task.IsCompletedSuccessfully || response.StatusCode!=HttpStatusCode.OK)
+                        throw new InvalidOperationException($"Remote late observation: pending={webPendingAtPhase}; deferral={httpDeferred.Task.IsCompletedSuccessfully}; HTTP {(int)response.StatusCode}.");
+                    remoteHttpLateCharacterized=true;
+                }
+            }
             finally
             {
                 if (daemon is { HasExited: false }) daemon.StandardInput.Close();
@@ -300,6 +379,13 @@ public sealed partial class GameEngineTurnLifecycleTests
         finally
         {
             release.TrySetResult();
+            httpReleasePhysical.TrySetResult();
+            if(webApp!=null)
+            {
+                webClient?.Dispose();
+                try { await webApp.StopAsync(); await webApp.DisposeAsync(); }
+                catch(Exception failure){cleanupFailure??=failure;}
+            }
             // Fixture cleanup only: withhold original browser markers during original
             // native Stop, then restore exact bytes. This does not qualify game recovery.
             var paths = new[] { PendingPlayerActionService.PendingPath, "game_state/control/pending_turn_snapshot.json" };
@@ -324,7 +410,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new
             {
                 Deferred = deferred, EvidenceRetained = retained, RepublishedAfterStage = republished, OriginalStopped = stopped,
-                PhysicalCleanup = physical, DaemonBothCuts = daemonBothCuts, OptionalDaemonDeferred = optionalDaemonDeferred, OriginalStagedObserved = originalStagedObserved, TerminalHandoffCharacterized = terminalHandoffCharacterized, RepairWaitAdmitted = repairWaitAdmitted, OriginalUncertain = owner?.IsUncertain, PublisherFailure = publisherFailure?.ToString(),
+                PhysicalCleanup = physical, DaemonBothCuts = daemonBothCuts, OptionalDaemonDeferred = optionalDaemonDeferred, OriginalStagedObserved = originalStagedObserved, TerminalHandoffCharacterized = terminalHandoffCharacterized, RepairWaitAdmitted = repairWaitAdmitted, RemoteHttpLateCharacterized = remoteHttpLateCharacterized, OriginalUncertain = owner?.IsUncertain, PublisherFailure = publisherFailure?.ToString(),
                 OperationFailure = operationFailure?.ToString(), CleanupFailure = cleanupFailure?.ToString(), Attempts = attempts,
                 Scope = "Actual GameEngine preparing claim and original NativeLineage Bridge status publisher; controlled pause, no Program/relay/model"
             }));

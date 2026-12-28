@@ -34,6 +34,12 @@ public partial class FileSystemManager
             await backoff.WaitAsync(token);
         }
 
+        internal void RequireActive()
+        {
+            if(!Active)throw new BrowserReadWaitRetiredException();
+            Cancellation.ThrowIfCancellationRequested();
+        }
+
         internal void RequireGeneration(string? observed)
         {
             if(Active && Generation!=null && Generation!=observed)
