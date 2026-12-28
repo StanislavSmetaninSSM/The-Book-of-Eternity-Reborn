@@ -3168,3 +3168,41 @@ Next isolate post-audit client allocation/latency with real process
 resource measurements and exact phase observations, distinguish physical
 file contention from resource exhaustion. No new runtime change or
 whole feature acceptance from this record.
+
+Archive readback further narrows AH: progression_schedule was committed
+at 19:35:43.1227503 UTC, current1926, world/faction anchors1920, both
+pending counters0, submitted progression report absent. The subsequent
+post-validation materialization/presentation path is not yet localized.
+Test-first diagnostics will distinguish successful audit callback return,
+repair cleanup, progression, accepted command cleanup, refresh, initial
+presentation fence, response building, materialized validation and final
+presentation acceptance. Existing bounded DEBUG-only nonce/window marker
+sink and no new product authority or timing limits. Native fixture's
+existing five-second owned process samples also retain selected numerical
+RSS/HWM/anonymous/virtual KiB, system available memory and optional visible
+same-namespace cgroup-v2 group memory/event counters (absent remains
+unknown, not zero). This is diagnostic DATA, not proof of a PID-specific
+OOM kill. No extra access retries or external destinations. No caching
+or change to retained audit evidence until measured cause; current
+exact authority and closing verifications remain unchanged.
+The true 8k autosave fixture RED failed only after accepted story/archive
+and cleanup assertions, because the requested additional marker was
+absent (145.520 s runner, cleanup complete). Final DEBUG-only GREEN
+1/1 (149.782 s runner, 0 duplicates or skips, full owner cleanup,
+0 build errors, exact changed-source PDB joins); 51 original window
+markers now include the 12 new phase cuts in order. In that fixture,
+closing fence → actual audit gate 0.008 s, progression finished at
+51.667 s from terminal return, command cleanup 51.935, refresh 53.886,
+initial presentation 54.176, response 54.984, materialization began
+63.271 and finished 78.550, final presentation78.889, story79.835,
+autosave89.780 and accepted receipt105.969. These are actual single
+fixture observations, not a latency guarantee or native OOM diagnosis.
+Independent source review PASS; Python inert controls reproduced missing
+metrics/nested mount RED and passed selected numeric/missing fields,
+matching namespace, path/overmount refusal and no-follow metric leaves;
+real owned child sample joined exact PID/start ticks and RSS/HWM. The
+old inert actual-pump fixture failed on HEAD due to absent console
+attribute; test-only console=None restored it, all adjacent inert
+controls pass. No product behavior, guard, timeout or replay change.
+Next fresh AI native comparison only on exact green remote; no earlier
+request reuse or claim of whole feature acceptance.

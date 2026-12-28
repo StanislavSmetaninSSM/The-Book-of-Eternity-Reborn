@@ -375,6 +375,12 @@ internal sealed class BrowserAdmissionDiagnosticCollector
                 "ordinary-audit-original-fence-finished" or "ordinary-audit-packet-begun" or
                 "ordinary-audit-reviewer-begun" or "ordinary-audit-reviewer-finished" or
                 "ordinary-audit-closing-fence-finished" or
+                "ordinary-audit-validation-gate-returned" or "ordinary-audit-repair-cleanup-finished" or
+                "ordinary-audit-progression-applied" or "ordinary-audit-command-cleanup-finished" or
+                "ordinary-audit-runtime-refresh-finished" or "ordinary-audit-validation-disposition-returned" or
+                "ordinary-audit-presentation-fence-finished" or "ordinary-audit-response-built" or
+                "ordinary-audit-materialization-begun" or "ordinary-audit-materialization-finished" or
+                "ordinary-audit-presentation-accepted" or "ordinary-audit-story-append-begun" or
                 "terminal-cleanup-begun" or "terminal-cleanup-ready-removed" or
                 "terminal-cleanup-request-removed" or "terminal-cleanup-snapshot-removed" or
                 "terminal-cleanup-training-finished" or "terminal-cleanup-contracts-finished" or

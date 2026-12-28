@@ -2225,6 +2225,9 @@ public partial class GameEngine
             }
             return;
         }
+#if DEBUG
+        if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-validation-disposition-returned");
+#endif
         await InvokeSessionFinalizationCheckpointAsync(
             SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization);
         GameResponse? response = null;
@@ -2232,15 +2235,27 @@ public partial class GameEngine
         var materialized = false;
         if (await IsOrdinaryAuditPresentationCurrentAsync(reviewedPresentation))
         {
+#if DEBUG
+            if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-presentation-fence-finished");
+#endif
             response = await BuildGameResponseFromFiles();
+#if DEBUG
+            if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-response-built");
+#endif
 
             // Keep the original backup until the final response is eligible for publication.
             CleanupAfterAcceptedChaosSeaMarkerTurn(action);
             await _pendingTurnState.RotateAfterAcceptedTurnAsync();
             await NormalizeRuntimeUiArtifactsAsync();
+#if DEBUG
+            if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-materialization-begun");
+#endif
             materialized = await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(
                 backedUpFiles, browserStaged == null ? null : activeSnapshotContext,
                 onRepairStarted: () => repairedAfterResponse = true);
+#if DEBUG
+            if (materialized && reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-materialization-finished");
+#endif
         }
         var (presentationAccepted, refreshBirthAfterRepair) = await PrepareFinalOrdinaryAuditPresentationAsync(
             materialized, reviewedPresentation, response, repairedAfterResponse, request.ProgressionControl);
@@ -2265,6 +2280,9 @@ public partial class GameEngine
             return;
         }
 
+#if DEBUG
+        if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-presentation-accepted");
+#endif
         if (playerFacingTurn)
         {
             await ApplyAcceptedMortalBirthConfirmationsAsync(response, activeSnapshotContext, refreshBirthAfterRepair);
@@ -2276,6 +2294,9 @@ public partial class GameEngine
             var state = _stateManager.CurrentState;
             var storyRefs = await ExtractStoryEntityRefsAsync(action);
             StoryService.AcceptedStoryAppend? acceptedStoryAppend;
+#if DEBUG
+            if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-story-append-begun");
+#endif
             if (browserStaged != null)
             {
                 browserStory = await AppendBrowserStoryAsync(browserStaged, response, state.CurrentLocation, storyRefs);

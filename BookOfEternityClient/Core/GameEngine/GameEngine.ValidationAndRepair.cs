@@ -409,6 +409,9 @@ public partial class GameEngine
             {
                 if (beforeSuccessfulSettlement is not null && !await beforeSuccessfulSettlement())
                     return false;
+#if DEBUG
+                if (beforeSuccessfulSettlement is not null) _fs.BrowserDiagnosticMark("ordinary-audit-validation-gate-returned");
+#endif
                 if (allowRepairLoop && lastRepairErrors is { Count: > 0 })
                 {
                     await AppendClearedValidationRepairTrajectoryAsync(
@@ -422,9 +425,17 @@ public partial class GameEngine
                 {
                     await DeleteValidationRepairFilesAsync();
                 }
+#if DEBUG
+                if (beforeSuccessfulSettlement is not null) _fs.BrowserDiagnosticMark("ordinary-audit-repair-cleanup-finished");
+#endif
                 if (applyProgressionOnSuccess && progressionControl != null)
+                {
                     await _progressionSchedule.ApplyAcceptedTurnOutcomeAsync(progressionControl,
                         onVerifiedProgressionReadback);
+#if DEBUG
+                    if (beforeSuccessfulSettlement is not null) _fs.BrowserDiagnosticMark("ordinary-audit-progression-applied");
+#endif
+                }
                 return true;
             }
 

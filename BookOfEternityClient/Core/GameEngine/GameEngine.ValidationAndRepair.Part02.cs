@@ -890,9 +890,15 @@ public partial class GameEngine
                             guardianMusings: canonicalRefresh.GuardianMusingsValidation)
                     };
                 }
+#if DEBUG
+                if (auditDecision?.Presentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-command-cleanup-finished");
+#endif
                 using var cleanedGuardianMusingsValidationScope = _validator.UseCompletedGuardianMusingsValidationScope(
                     canonicalRefresh.GuardianMusingsValidation);
                 await RefreshRuntimeStateAsync();
+#if DEBUG
+                if (auditDecision?.Presentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-runtime-refresh-finished");
+#endif
                 if (treatmentResourcePublicationTransaction is null)
                 {
                     _acceptedTurnSpiritualOutput = canonicalRefresh.SpiritualWoundOutput;

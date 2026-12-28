@@ -54,11 +54,79 @@ class OwnedProcessSnapshots:
         fields=text[text.rindex(')')+2:].split()
         if int(text.split(' ',1)[0])!=pid:raise ValueError('PID changed')
         return {'Pid':pid,'ParentPid':int(fields[1]),'StartTicks':int(fields[19]),'State':fields[0]}
+    @staticmethod
+    def _selected_kib(path, fields):
+        # Exact numeric diagnostics only. Never retain names or process arguments.
+        try:
+            values={}
+            for line in path.read_text().splitlines():
+                match=re.fullmatch(r'([A-Za-z]+):\s*([0-9]+)\s+kB',line)
+                if match and match[1] in fields:values[match[1]]=int(match[2])
+            return values or None
+        except (OSError, ValueError):return None
+    def _cgroup_memory(self, pid):
+        # Optional cgroup-v2 group counters, not process-specific proof of OOM.
+        # Use only the current visible mount namespace; never traverse a target root.
+        try:
+            target=self.proc/str(pid)
+            namespace=os.readlink(target/'ns'/'mnt')
+            if namespace!=os.readlink(self.proc/'self'/'ns'/'mnt'):return None
+            membership=(target/'cgroup').read_text()
+            groups=[line[3:] for line in membership.splitlines() if line.startswith('0::')]
+            if len(groups)!=1:return None
+            group=Path(groups[0])
+            if not group.is_absolute() or '..' in group.parts:return None
+            def unescape(value):return re.sub(r'\\(040|011|012|134)',lambda m:chr(int(m[1],8)),value)
+            mounts=[];visible_mounts=[]
+            for line in (self.proc/'self'/'mountinfo').read_text().splitlines():
+                before,sep,after=line.partition(' - ')
+                fields=before.split();tail=after.split()
+                if not sep or len(fields)<5 or not tail:continue
+                base=Path(unescape(fields[3]));mount=Path(unescape(fields[4]))
+                if not base.is_absolute() or not mount.is_absolute() or '..' in base.parts or '..' in mount.parts:continue
+                visible_mounts.append((mount,tail[0]))
+                if tail[0]!='cgroup2':continue
+                try:relative=group.relative_to(base)
+                except ValueError:continue
+                mounts.append((len(base.parts),mount,relative))
+            if not mounts:return None
+            deepest=max(x[0] for x in mounts)
+            candidates=[x for x in mounts if x[0]==deepest]
+            if len(candidates)!=1:return None
+            _,mount,relative=candidates[0]
+            directory=mount/relative
+            # Nested mounts (including a bind at an individual metric leaf) are
+            # not the selected kernel cgroup2 filesystem. Do not read through them.
+            if any(other.is_relative_to(mount) and
+                    (directory.is_relative_to(other) or other.parent==directory) and
+                    (other!=mount or fs!='cgroup2') for other,fs in visible_mounts):return None
+            if mount.resolve(strict=True)!=mount or directory.resolve(strict=True)!=directory:return None
+            def read_metric(filename):
+                with os.fdopen(os.open(directory/filename,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC),'r') as source:
+                    return source.read()
+            result={'Group':groups[0]}
+            for filename,key in [('memory.current','CurrentBytes'),('memory.peak','PeakBytes'),('memory.max','MaxBytes')]:
+                try:
+                    value=read_metric(filename).strip()
+                    if re.fullmatch(r'[0-9]+',value):result[key]=int(value)
+                    elif filename=='memory.max' and value=='max':result[key]='max'
+                except OSError:pass
+            try:
+                events={}
+                for line in read_metric('memory.events').splitlines():
+                    match=re.fullmatch(r'(low|high|max|oom|oom_kill|oom_group_kill) ([0-9]+)',line)
+                    if match:events[match[1]]=int(match[2])
+                if events:result['Events']=events
+            except OSError:pass
+            if (target/'cgroup').read_text()!=membership or os.readlink(target/'ns'/'mnt')!=namespace:return None
+            return result if len(result)>1 else None
+        except (OSError,ValueError,RuntimeError):return None
     def register(self, pid):
         try:return {'Pid':pid,'StartTicks':self._read(pid)['StartTicks']}
         except (OSError,ValueError,IndexError):return {'Pid':pid,'StartTicks':None}
     def collect(self, roots):
-        result={'Processes':[],'Unavailable':[],'Incomplete':False}
+        result={'Processes':[],'Unavailable':[],'Incomplete':False,
+            'SystemMemoryKiB':self._selected_kib(self.proc/'meminfo',{'MemTotal','MemAvailable','SwapFree'})}
         pending=list(roots);seen=set()
         def unavailable(identity,reason):
             result['Incomplete']=True;result['Unavailable'].append(dict(identity,Reason=reason))
@@ -77,6 +145,8 @@ class OwnedProcessSnapshots:
                     unavailable(identity,'parent-changed');continue
                 try:current['WaitChannel']=(self.proc/str(pid)/'wchan').read_text().strip()
                 except OSError:current['WaitChannel']=None
+                current['MemoryKiB']=self._selected_kib(self.proc/str(pid)/'status',{'VmRSS','VmHWM','RssAnon','VmSize'})
+                current['CgroupMemory']=self._cgroup_memory(pid)
                 children=set();children_errors=[]
                 try:tasks=sorted((self.proc/str(pid)/'task').iterdir())
                 except OSError as error:
@@ -122,13 +192,44 @@ if len(sys.argv)==2 and sys.argv[1] in ('--check-incremental-evidence','--check-
                 fields=['S',str(ppid)]+['0']*17+[str(start)]
                 (target/'stat').write_text(str(pid)+' (name with ) paren) '+' '.join(fields))
                 (target/'wchan').write_text('pipe_read')
+                (target/'status').write_text('Name:\tprivate-name\nVmRSS:\t42 kB\nVmHWM:\t100 kB\nRssAnon:\t37 kB\nVmSize:\t160 kB\n')
                 (target/'task'/str(pid)/'children').write_text(children)
             proc(10,1,100,'11 12');proc(11,10,110,'13');proc(12,99,120);proc(13,11,130)
+            (root/'meminfo').write_text('MemTotal: 1000 kB\nMemAvailable: 333 kB\nSwapFree: 0 kB\n')
+            (root/'11'/'status').unlink()
+            (root/'13'/'status').write_text('VmRSS: invalid kB\nVmHWM: 17 kB\n')
             snapshot=OwnedProcessSnapshots(root);identity=snapshot.register(10)
             observed=snapshot.collect([identity])
             assert [r['Pid'] for r in observed['Processes']]==[10,11,13], 'Only original roots and verified descendants'
             assert observed['Processes'][0]['StartTicks']==100
             assert observed['Processes'][0]['WaitChannel']=='pipe_read'
+            assert observed['Processes'][0]['MemoryKiB']=={'VmRSS':42,'VmHWM':100,'RssAnon':37,'VmSize':160}
+            assert observed['Processes'][1]['MemoryKiB'] is None
+            assert observed['Processes'][2]['MemoryKiB']=={'VmHWM':17}
+            assert observed['SystemMemoryKiB']=={'MemTotal':1000,'MemAvailable':333,'SwapFree':0}
+            assert observed['Processes'][0]['CgroupMemory'] is None
+            group_mount=root/'cg';group_mount.mkdir();(group_mount/'game').mkdir()
+            group=group_mount/'game'
+            (group/'memory.current').write_text('800\n');(group/'memory.peak').write_text('900\n');(group/'memory.max').write_text('1000\n')
+            (group/'memory.events').write_text('oom 2\noom_kill 1\nhigh 3\n')
+            (root/'self'/'ns').mkdir(parents=True);(root/'10'/'ns').mkdir()
+            (root/'self'/'ns'/'mnt').symlink_to('mnt:[123]');(root/'10'/'ns'/'mnt').symlink_to('mnt:[123]')
+            (root/'self'/'mountinfo').write_text(f'99 88 0:12 /container {group_mount} rw - cgroup2 cgroup rw\n')
+            (root/'10'/'cgroup').write_text('0::/container/game\n')
+            qualified=snapshot.collect([identity])['Processes'][0]['CgroupMemory']
+            assert qualified=={'Group':'/container/game','CurrentBytes':800,'PeakBytes':900,'MaxBytes':1000,'Events':{'oom':2,'oom_kill':1,'high':3}}
+            (root/'numeric-outside').write_text('777\n')
+            (group/'memory.current').unlink();(group/'memory.current').symlink_to(root/'numeric-outside')
+            assert 'CurrentBytes' not in snapshot.collect([identity])['Processes'][0]['CgroupMemory']
+            (group/'memory.current').unlink();(group/'memory.current').write_text('800\n')
+            with (root/'self'/'mountinfo').open('a') as overmount:overmount.write(f'100 99 0:13 / {group} rw - tmpfs tmpfs rw\n')
+            assert snapshot.collect([identity])['Processes'][0]['CgroupMemory'] is None
+            (root/'self'/'mountinfo').write_text(f'99 88 0:12 /container {group_mount} rw - cgroup2 cgroup rw\n')
+            (root/'10'/'cgroup').write_text('0::/container/../outside\n')
+            assert snapshot.collect([identity])['Processes'][0]['CgroupMemory'] is None
+            (root/'10'/'cgroup').write_text('0::/container/game\n');(root/'10'/'ns'/'mnt').unlink();(root/'10'/'ns'/'mnt').symlink_to('mnt:[456]')
+            assert snapshot.collect([identity])['Processes'][0]['CgroupMemory'] is None
+            assert 'private-name' not in json.dumps(observed)
             (root/'10'/'task'/'99').mkdir()
             siblings=snapshot.collect([identity])
             assert [r['Pid'] for r in siblings['Processes']]==[10,11,13]
@@ -183,7 +284,7 @@ if len(sys.argv)==2 and sys.argv[1]=='--check-driver-evidence-integration':
         root=Path(directory);read_fd,write_fd=os.pipe()
         try:
             peer=types.SimpleNamespace(master=read_fd,streams={read_fd:'output'},closed_streams=set(),
-                name='actual-pump',capture=bytearray(),echo=bytearray(),eof=False)
+                name='actual-pump',capture=bytearray(),echo=bytearray(),eof=False,console=None)
             scope=dict(globals(),out=root,session=root,peers=[peer],elapsed=lambda:0,last_process_sample=0,
                 total_seconds=100,journal=[])
             exec(compile(ast.Module(body=[setup,artifact_loop,actual_pump],type_ignores=[]),__file__,'exec'),scope)

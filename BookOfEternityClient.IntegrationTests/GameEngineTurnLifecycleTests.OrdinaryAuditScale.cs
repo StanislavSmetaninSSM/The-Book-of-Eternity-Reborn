@@ -226,7 +226,16 @@ public sealed partial class GameEngineTurnLifecycleTests
             string[] expected = ["ordinary-audit-slice-captured", "ordinary-audit-original-fence-begun",
                 "ordinary-audit-original-fence-finished", "ordinary-audit-packet-begun",
                 "ordinary-audit-reviewer-begun", "ordinary-audit-reviewer-finished",
-                "ordinary-audit-closing-fence-finished"];
+                "ordinary-audit-closing-fence-finished",
+                "ordinary-audit-validation-gate-returned",
+                "ordinary-audit-repair-cleanup-finished", "ordinary-audit-progression-applied",
+                "ordinary-audit-command-cleanup-finished", "ordinary-audit-runtime-refresh-finished",
+                "ordinary-audit-validation-disposition-returned", "ordinary-audit-presentation-fence-finished",
+                "ordinary-audit-response-built", "ordinary-audit-materialization-begun",
+                "ordinary-audit-materialization-finished", "ordinary-audit-presentation-accepted",
+                "ordinary-audit-story-append-begun", "story-published"];
+            var missingAudit = expected.Where(marker => !markers.TryGetProperty(marker, out _)).ToArray();
+            Assert.True(missingAudit.Length == 0, "Missing original audit cuts: " + string.Join(", ", missingAudit));
             var times = expected.Select(marker => markers.GetProperty(marker).GetInt64()).ToArray();
             Assert.Equal(times.OrderBy(tick => tick), times);
             type.GetMethod("Export", flags)!.Invoke(collector, null);
