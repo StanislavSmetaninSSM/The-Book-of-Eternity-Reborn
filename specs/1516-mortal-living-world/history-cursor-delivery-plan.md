@@ -3648,3 +3648,48 @@ Save/closing/replacement controls also passed. Official 14/14 PASS,
 103.154 s runner, complete selection and owned cleanup, zero skip,
 duplicate and timeout. Native browser held-close controls and
 physical same-name lock replacement during wait are still next.
+
+Exact same runtime 94bfb85c… was copied to the IntegrationTests output;
+current BrowserStatusPhase source PDB verified. Existing native
+staged Ready and idle-to-Ready inspection original close controls
+2/2 PASS (46 s tests, 66.849 s category, complete selection/owned
+cleanup, no skip/duplicate/timeout), no new live turn qualification.
+
+Next physical lock replacement control: actual independent holder of
+canonical-write.lock confirms sharing of the original, while the
+fixture renames that inode and creates a byte-identical replacement.
+No grant is valid on the new physical identity in the outstanding
+original acquisition. A later independent attempt may acquire current
+identity. Existing gate identity and exact ownership remain in force.
+Fresh authority only, no cache; avoid additional repeated namespace
+observations if existing gate check can return the current identity.
+
+RED on 6daf2cd1: separate independent Python flock was still alive
+when the original waiting canonical acquisition granted one lease
+on the byte-identical path replacement (expected zero). Official
+1/1 FAIL, 19.060 s category, cleanup complete.
+
+The physical constructor now retains the occupied identity through
+the common original-read guard, reusing the opening gate's existing
+fresh canonical-name probe on each attempt. On exact sharing it
+revalidates the held name before recording identity. Permanent
+non-sharing IOException no longer enters the legacy retry branch.
+Before grant the opened descriptor matches the observed/current
+name, and an additional fresh leaf check after opening handoff
+refuses name drift. No cached authority or effect replay; healthy
+cost one handle identity and one fresh leaf observation. Linux and
+Windows identity code paths retained, Windows execution unqualified.
+Independent source review accepted the inner acquisition and
+identified a remaining separate outer Stop one-shot retry gap:
+it retains the occurrence but not the physical/opening identity
+between attempts. This is not closed by the present change and
+requires its own stop control; no complete common-wait claim.
+
+GREEN exact Debug runtime
+f78d267deed7b8aa404e327b9dc520292b1a60a9602db756a0f4bfb9c8615587,
+PDB source checks for all three production files and new test passed.
+New physical identity control (no grant while independent original
+holder remains live, later fresh acquisition succeeds), existing
+opening fairness/identity/cancellation, original closing ticket,
+local held finalization and portable Save controls: 25/25 official
+PASS, 138.814 s runner, full owned cleanup, no skip/duplicate/timeout.

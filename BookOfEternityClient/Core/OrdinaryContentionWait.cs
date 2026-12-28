@@ -38,7 +38,7 @@ internal sealed class OrdinaryContentionWait
             occupied = true;
         }
 
-        private void RequireOriginal(TrustedLocalFileScope.OriginalReadIdentity? observed)
+        internal void RequireOriginal(TrustedLocalFileScope.OriginalReadIdentity? observed)
         {
             if (occupied && occupiedIdentity != observed)
                 throw new InvalidDataException("The occupied original file identity changed while waiting.");

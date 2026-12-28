@@ -18,7 +18,7 @@ public partial class FileSystemManager
         // granting the second constructor a fresh retry allowance.
         internal int LegacyRetriesUsed { get; } = legacyRetriesUsed;
 
-        internal void RequireCurrent()
+        internal TrustedLocalFileScope.OriginalReadIdentity? RequireCurrent()
         {
             ObjectDisposedException.ThrowIf(_closed, this);
             Ticket?.RequireCurrent();
@@ -37,7 +37,9 @@ public partial class FileSystemManager
                 if (canonical is not null &&
                     TrustedLocalFileScope.ReadOpenedIdentity(stream.SafeFileHandle) == canonical)
                     throw new InvalidDataException("The canonical opening lock aliases the physical canonical lock.");
+                return canonical;
             }
+            return null;
         }
 
         public void Dispose()

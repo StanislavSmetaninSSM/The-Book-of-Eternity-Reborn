@@ -91,6 +91,91 @@ public sealed class OrdinaryContentionWaitTests
     }
 
     [Fact]
+    public async Task CanonicalPhysicalWaitRefusesSameNameReplacementOfOccupiedOriginal()
+    {
+        Assert.True(OperatingSystem.IsLinux(), "Independent flock replacement control requires Linux.");
+        var folder = Directory.CreateTempSubdirectory("boe-canonical-physical-identity-");
+        try
+        {
+            var manager = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance);
+            manager.EnsureDirectoryStructure();
+            await using (var lease = await manager.AcquireCanonicalWriteLeaseAsync())
+                _ = manager.GetOrCreateSessionGeneration(lease);
+            var path = manager.CanonicalWriteLockPath;
+            var displaced = path + ".fixture-displaced";
+            var original = File.ReadAllBytes(path);
+            var expectedIdentity = TrustedLocalFileScope.ProbeWithIdentity(path).Identity;
+            Assert.NotNull(expectedIdentity);
+            var start = new ProcessStartInfo("python3")
+            {
+                UseShellExecute = false, RedirectStandardInput = true,
+                RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            foreach (var arg in new[] { "-c",
+                "import fcntl,sys; f=open(sys.argv[1],'r+b'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); sys.stdin.readline(); f.close()",
+                path }) start.ArgumentList.Add(arg);
+            using var holder = Process.Start(start)!;
+            var errors = holder.StandardError.ReadToEndAsync();
+            var busy = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var proceed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            int admitted = 0;
+            Task? waiting = null;
+            try
+            {
+                Assert.Equal("held", await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(4)));
+                waiting = Task.Run(async () =>
+                {
+                    await using var lease = await manager.AcquireBoundLaunchWriteLeaseAsync(
+                        CanonicalWritePurpose.SessionMutation, () =>
+                        {
+                            busy.TrySetResult();
+                            return proceed.Task;
+                        }, cancellation.Token);
+                    Interlocked.Increment(ref admitted);
+                    Assert.True(lease.IsActive);
+                });
+                await busy.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.False(waiting.IsCompleted);
+                File.Move(path, displaced);
+                File.WriteAllBytes(path, original);
+                var replacementIdentity = TrustedLocalFileScope.ProbeWithIdentity(path).Identity;
+                Assert.NotNull(replacementIdentity);
+                Assert.NotEqual(expectedIdentity, replacementIdentity);
+                Assert.Equal(expectedIdentity, TrustedLocalFileScope.ProbeWithIdentity(displaced).Identity);
+                using (var replacement = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    Assert.True(replacement.CanRead);
+                proceed.TrySetResult();
+                var failure = await Record.ExceptionAsync(() => waiting.WaitAsync(TimeSpan.FromSeconds(7)));
+                Assert.True(!holder.HasExited);
+                Assert.Equal(0, admitted);
+                Assert.IsType<InvalidDataException>(failure);
+                Assert.Equal(original, File.ReadAllBytes(path));
+                Assert.Equal(replacementIdentity, TrustedLocalFileScope.ProbeWithIdentity(path).Identity);
+                Assert.Equal(expectedIdentity, TrustedLocalFileScope.ProbeWithIdentity(displaced).Identity);
+            }
+            finally
+            {
+                proceed.TrySetResult();
+                cancellation.Cancel();
+                if (!holder.HasExited) await holder.StandardInput.WriteLineAsync("release");
+                await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
+                Assert.True(holder.ExitCode == 0, await errors);
+                if (waiting != null)
+                {
+                    try { await waiting.WaitAsync(TimeSpan.FromSeconds(4)); }
+                    catch (Exception) { /* Test oracle above retains the outcome. */ }
+                }
+            }
+            // A later independent operation can acquire the now-current file;
+            // the dismissed original is not repeated or granted a replacement.
+            await using var fresh = await manager.AcquireCanonicalWriteLeaseAsync();
+            Assert.True(fresh.IsActive);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
     public async Task CanonicalOpeningGateCancellationReleasesOnlyOriginalGate()
     {
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows()) return;

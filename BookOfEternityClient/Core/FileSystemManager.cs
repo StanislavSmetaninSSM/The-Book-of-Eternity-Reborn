@@ -4866,10 +4866,21 @@ public partial class FileSystemManager
         using var openingGate = await AcquireCanonicalOpeningGateAsync(lockParentPath, acquisitionOccurrence,
             tryPhysicalLockOnce, onBoundLaunchSharing,
             separateCommandProgress ? onOriginalCommandSharing : onBoundLaunchSharing, cancellationToken);
+        var originalPhysical = new OrdinaryContentionWait.OriginalRead();
+        void RetainOccupiedPhysical(TrustedLocalFileScope.OriginalReadIdentity? before)
+        {
+            // Reuse the gate's fresh canonical observation. A constructor
+            // refusal cannot transfer the waiting occurrence to a new inode.
+            var occupied = openingGate.RequireCurrent();
+            if (before != null && occupied != before)
+                throw new InvalidDataException("The occupied canonical write lock changed identity.");
+            originalPhysical.MarkBusy(occupied);
+        }
         for (var attempt = 0; attempt < CanonicalWriteLockRetryCount; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            openingGate.RequireCurrent();
+            var before = openingGate.RequireCurrent();
+            originalPhysical.RequireOriginal(before);
             EnsureRuntimePathIsSafe(lockPath);
             if (_hooks?.BeforeCanonicalWriteLockOpenAsync != null)
                 await _hooks.BeforeCanonicalWriteLockOpenAsync();
@@ -4889,15 +4900,18 @@ public partial class FileSystemManager
             catch (IOException failure) when (onBoundLaunchSharing!=null && IsSupportedConstructorSharingFailure(failure))
             {
                 parentAuthority.Dispose();
+                RetainOccupiedPhysical(before);
                 await onBoundLaunchSharing();
                 await contention.WaitAsync(cancellationToken,separateCommandProgress?onOriginalCommandSharing:onBoundLaunchSharing);
                 attempt=-1;
                 continue;
             }
-            catch (IOException) when (onBoundLaunchSharing==null && !tryPhysicalLockOnce &&
+            catch (IOException failure) when (onBoundLaunchSharing==null && !tryPhysicalLockOnce &&
+                IsSupportedConstructorSharingFailure(failure) &&
                 attempt < CanonicalWriteLockRetryCount - 1 - openingGate.LegacyRetriesUsed)
             {
                 parentAuthority.Dispose();
+                RetainOccupiedPhysical(before);
 #if DEBUG
                 _browserAdmissionDiagnostic?.Contended();
 #endif
@@ -4922,7 +4936,16 @@ public partial class FileSystemManager
             {
                 // The actual canonical descriptor now owns exclusion. Release
                 // the turnstile before any test hook, authority check or recovery.
-                openingGate.RequireCurrent();
+                var named = openingGate.RequireCurrent();
+                TrustedLocalFileScope.OriginalReadIdentity? opened = null;
+                var supportsIdentity = OperatingSystem.IsLinux() || OperatingSystem.IsWindows();
+                if (supportsIdentity)
+                {
+                    opened = TrustedLocalFileScope.ReadOpenedIdentity(stream.SafeFileHandle);
+                    if (opened == null || opened != named || before != null && opened != before)
+                        throw new InvalidDataException("The opened canonical write lock changed identity.");
+                    originalPhysical.RequireOriginal(opened);
+                }
                 openingGate.Dispose();
                 ObserveReadyBoundary("ready-canonical-physical-opened");
                 if (_hooks?.AfterCanonicalWriteLockOpenedAsync != null)
@@ -4932,6 +4955,8 @@ public partial class FileSystemManager
                     stream.SafeFileHandle,
                     lockPath,
                     "Canonical write lock");
+                if (supportsIdentity && TrustedLocalFileScope.ProbeWithIdentity(lockPath).Identity != opened)
+                    throw new InvalidDataException("The canonical write lock path changed before grant.");
                 // Still the exact original lifecycle before any canonical
                 // recovery or replacement authority is admitted.
                 validateReplacementLifecycle?.Invoke();
