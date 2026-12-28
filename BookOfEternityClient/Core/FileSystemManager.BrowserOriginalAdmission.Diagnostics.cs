@@ -328,7 +328,11 @@ internal sealed class BrowserAdmissionDiagnosticCollector
                 "qte-finished" or "autosave-finished" or "incarnation-check-finished" or
                 "accepted-artifact-cleanup-begun" or "backup-cleanup-finished" or
                 "terminal-artifacts-finished" or "accepted-receipt-published" or
-                "browser-recovery-classified" or "finalizer-failed")) return;
+                "browser-recovery-classified" or "finalizer-failed" or
+                "ordinary-audit-slice-captured" or "ordinary-audit-original-fence-begun" or
+                "ordinary-audit-original-fence-finished" or "ordinary-audit-packet-begun" or
+                "ordinary-audit-reviewer-begun" or "ordinary-audit-reviewer-finished" or
+                "ordinary-audit-closing-fence-finished")) return;
             lock (_gate)
             {
                 if (_captureSealed) return;

@@ -131,5 +131,31 @@ public sealed partial class GameEngineTurnLifecycleTests
         var story = await _fs.ReadFileAsync(storyPath);
         Assert.Contains(narrative, Assert.Single(story!.Split('\n', StringSplitOptions.RemoveEmptyEntries)));
         _directGachaOutput?.WriteLine($"Large browser fence: capture={captureMs}ms reviewer={reviewerMs}ms elapsed={clock.ElapsedMilliseconds}ms");
+#if DEBUG
+        // The official runner can terminate a testhost during its process-exit
+        // export. Check the completed actual window and export synchronously
+        // when an explicitly owned diagnostic destination was configured.
+        if (priorCount == 2000 &&
+            Environment.GetEnvironmentVariable("BOE_TEST_BROWSER_ADMISSION_PROFILE_DIR") is not null)
+        {
+            var collectorField = typeof(FileSystemManager).GetField("_browserAdmissionDiagnostic",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var collector = collectorField.GetValue(_fs);
+            Assert.NotNull(collector);
+            var type = collector.GetType();
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            using var profile = JsonDocument.Parse((string)type.GetMethod("SnapshotJson", flags)!.Invoke(collector, null)!);
+            var matching = profile.RootElement.GetProperty("Windows").EnumerateArray()
+                .Where(window => window.GetProperty("RequestId").GetString() == requestId);
+            var markers = Assert.Single(matching).GetProperty("Markers");
+            string[] expected = ["ordinary-audit-slice-captured", "ordinary-audit-original-fence-begun",
+                "ordinary-audit-original-fence-finished", "ordinary-audit-packet-begun",
+                "ordinary-audit-reviewer-begun", "ordinary-audit-reviewer-finished",
+                "ordinary-audit-closing-fence-finished"];
+            var times = expected.Select(marker => markers.GetProperty(marker).GetInt64()).ToArray();
+            Assert.Equal(times.OrderBy(tick => tick), times);
+            type.GetMethod("Export", flags)!.Invoke(collector, null);
+        }
+#endif
     }
 }

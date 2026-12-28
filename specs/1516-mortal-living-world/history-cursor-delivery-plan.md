@@ -1728,3 +1728,12 @@ authority, time limit, or effect replay changes; no new per-read observer. Build
 and measured result are pending at this WIP checkpoint. Use actual profile
 before choosing a stable owned DATA reuse boundary; preserve independent fresh
 opening/closing authority and exact original generation.
+
+First moderate fixture result on 1dbb5912: 1/1 PASS, 2m50s test,
+166.021s measured client action, capture22.053s → reviewer86.043s.
+The diagnostic export was not usable: process-exit JSON ended mid-row and the
+collector's existing marker allow-list had not been extended for the new
+names. No fine-grained conclusion follows from that run. Retain the ordinary
+turn result; correct the DEBUG-only allow-list and explicitly snapshot/verify
+the ordered phase markers and export at the end of the moderate fixture while
+the owned testhost is still alive. No game change. Revised test pending.
