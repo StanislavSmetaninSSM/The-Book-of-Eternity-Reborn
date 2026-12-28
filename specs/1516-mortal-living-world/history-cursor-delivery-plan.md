@@ -2263,3 +2263,17 @@ authority conveyed; write admission remains independent and fresh.
 Dirty mirror repair can now precede the shared dashboard (game capture
 retains its existing repair); no skip of the menu refresh. Dependent
 frontend/unit verification and fresh strict actual packaged game follow.
+
+Fixture review follow-up: joint HTTP200 alone is insufficient for the
+old strict startup oracle because a missing game is a valid partial
+response. Both Linux StartupProbe and FullC5 observers now require the
+original completed response body has menu/game objects and explicitly
+noActiveSession=false; no unfinished read, additional GET or weakened
+trusted Continue/deadline. Continue observer correlates original completed
+CDP request and both response objects. Retain exact five-path
+server/browser transport proof and old durations. Save fixtures also
+cover paired200 missing menu with game present and missing game with
+exact save ID, both must stop continuation. For product pending
+presentation, add paired path to existing real staged-turn fixture:
+assert both menu/game no write and withheld draft narrative, choices,
+image/combat log, no story publication. No production source change.

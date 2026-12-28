@@ -24,6 +24,7 @@ class FullC5LauncherPrerequisite:
         self.start = time.monotonic()
         self.deadline = self.start + 60
         self.requests, self.trusted = {}, []
+        self.responses = {}
         self.collecting_initial = True
         self.record = {"Name": name, "Ordinal": ordinal, "StartupSeconds": 60,
                        "ClickMilliseconds": 12000, "Anchor": "before initial page.goto",
@@ -42,6 +43,7 @@ class FullC5LauncherPrerequisite:
 
         def response_received(response):
             if response.request in self.requests:
+                self.responses[response.request] = response
                 self.requests[response.request].update(Status=response.status, ResponseMonotonic=time.monotonic())
 
         def request_ended(request, terminal):
@@ -79,6 +81,15 @@ class FullC5LauncherPrerequisite:
             if all(row is not None and row["Terminal"] is not None for row in initial):
                 if any(row["Terminal"] != "requestfinished" or row["Status"] != 200 for row in initial):
                     raise RuntimeError("Full C5 initial state GET failed; normal Continue was not invoked")
+                # The paired 200 can legitimately contain an unavailable game.
+                # Inspect only its original completed body, not another request.
+                pair_request = next(request for request, row in self.requests.items()
+                                    if row["Path"] == "/api/startup-presentation")
+                pair = self.responses[pair_request].json()
+                if not (isinstance(pair, dict) and isinstance(pair.get("menu"), dict)
+                        and isinstance(pair.get("game"), dict) and pair.get("noActiveSession") is False):
+                    raise RuntimeError("Full C5 paired presentation was not complete; normal Continue was not invoked")
+                self.record["PairedPresentationComplete"] = True
                 elapsed = time.monotonic() - self.start
                 if elapsed > 60:
                     raise RuntimeError("Full C5 readiness proof exceeded its separate60s startup prerequisite")
@@ -244,9 +255,11 @@ class StartupProbe:
         self.trace.mark("InitialGETOutcomes", Outcomes=state)
         if any(s["BrowserTerminal"] != "Network.loadingFinished" or s["BrowserStatus"] != 200 or s["ServerStatus"] != 200 for s in state):
             raise RuntimeError("Initial state GET did not complete successfully")
+        if not self.trace.completed_startup_presentation():
+            raise RuntimeError("Actual paired startup presentation was incomplete")
         if time.monotonic() > self.deadline:
             raise RuntimeError("Actual ready launcher proof exceeded the separate60s startup budget")
-        result = {"ReadyLauncher": True, "ContinueVisible": True, "ContinueEnabled": True,
+        result = {"ReadyLauncher": True, "ContinueVisible": True, "ContinueEnabled": True, "PairedPresentationComplete": True,
                   "StartupElapsedSeconds": time.monotonic() - self.start, "InitialGETs": state,
                   "ManagedStackReportAttempted": self.stack_attempted, "ClickMilliseconds": 12000}
         self.trace.mark("ActualReadyLauncher", Observation=result)

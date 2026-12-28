@@ -164,6 +164,16 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.DoesNotContain(panel.Narrative.DialogueOptions, item => item.Text == draftOption);
         Assert.DoesNotContain("destroyed bridge", panel.Narrative.ImagePrompt);
         Assert.DoesNotContain("Свежая запись боя у моста.", panel.Narrative.CombatLog);
+        var paired = await app.Services.GetRequiredService<BrowserStartupPresentationService>().BuildAsync(CancellationToken.None);
+        var pairedGame = Assert.IsType<BrowserGameScreenDto>(paired.Game);
+        var pairedMenu = Assert.IsType<BrowserMainMenuDto>(paired.Menu);
+        Assert.False(paired.NoActiveSession);
+        Assert.False(pairedGame.TurnState.CanStartBrowserWrite);
+        Assert.False(pairedMenu.Session.CanStartBrowserWrite);
+        Assert.DoesNotContain(draft, pairedGame.Narrative.Text);
+        Assert.DoesNotContain(pairedGame.Narrative.DialogueOptions, item => item.Text == draftOption);
+        Assert.DoesNotContain("destroyed bridge", pairedGame.Narrative.ImagePrompt);
+        Assert.DoesNotContain("Свежая запись боя у моста.", pairedGame.Narrative.CombatLog);
         Assert.False(_fs.FileExists("stories/mortal_life_2.jsonl"));
         // The incoming offer can contain an apparent source number. It is still
         // only a draft unless the client has actually accepted that source.

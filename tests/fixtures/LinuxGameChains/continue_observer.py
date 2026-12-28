@@ -1,5 +1,6 @@
 """Passive instrumentation for one real Continue click; no replacement actions."""
 from contextlib import contextmanager
+import base64
 from datetime import datetime, timezone
 import hashlib
 import importlib.metadata
@@ -81,6 +82,22 @@ class ContinueObserver:
           }).observe(document, { childList: true, subtree: true });
         })();""")
 
+    def completed_startup_presentation(self):
+        # One actual completed browser response; never issue another GET.
+        request = next((r for r in self.rows if r["Event"] == "Network.requestWillBeSent"
+                        and r["Params"]["request"]["url"].endswith("/api/startup-presentation")), None)
+        if request is None: return False
+        identity = request["Params"]["requestId"]
+        if not any(r["Event"] == "Network.loadingFinished" and r["Params"]["requestId"] == identity
+                   for r in self.rows): return False
+        if not any(r["Event"] == "Network.responseReceived" and r["Params"]["requestId"] == identity
+                   and r["Params"]["response"]["status"] == 200 for r in self.rows): return False
+        body = self.cdp.send("Network.getResponseBody", {"requestId": identity})
+        raw = base64.b64decode(body["body"]) if body["base64Encoded"] else body["body"]
+        pair = json.loads(raw)
+        return (isinstance(pair, dict) and isinstance(pair.get("menu"), dict)
+                and isinstance(pair.get("game"), dict) and pair.get("noActiveSession") is False)
+
     def returned_click_oracle(self, page, server_path):
         # Only called after the original click API actually returned successfully.
         trusted = []
@@ -97,12 +114,13 @@ class ContinueObserver:
                             and "Stop" in r["Event"] and "Chrome/" in (r["UserAgent"] or "")] for path in required}
         oracle = {"NormalClickAPIReturned": True, "TrustedContinueClicks": len(trusted),
                   "ComposerVisible": page.get_by_label("Команда или действие", exact=True).is_visible(),
+                  "PairedPresentationComplete": self.completed_startup_presentation(),
                   "BrowserStateResponses": {p: len(rows) for p, rows in browser_responses.items()},
                   "CorrelatedServerStateStops": {p: [r["TraceIdentifier"] for r in rows] for p, rows in server_responses.items()},
                   "ServerObserverErrors": sum(r["Event"] == "ObserverError" for r in server_rows),
                   "CauseEstablishedByPassingDiagnostic": False}
         self.mark("NormalActionOracle", Oracle=oracle)
-        assert len(trusted) == 1 and oracle["ComposerVisible"], oracle
+        assert len(trusted) == 1 and oracle["ComposerVisible"] and oracle["PairedPresentationComplete"], oracle
         assert all(browser_responses.values()) and all(server_responses.values()), oracle
         assert oracle["ServerObserverErrors"] == 0, oracle
         return oracle

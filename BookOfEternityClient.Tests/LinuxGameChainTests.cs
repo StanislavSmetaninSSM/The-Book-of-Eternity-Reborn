@@ -130,12 +130,14 @@ public sealed class LinuxGameChainTests(ITestOutputHelper output)
                 Assert.True(startup.GetProperty("ContinueVisible").GetBoolean());
                 Assert.True(startup.GetProperty("ContinueEnabled").GetBoolean());
                 Assert.Equal(5, startup.GetProperty("InitialGETs").GetArrayLength());
+                Assert.True(startup.GetProperty("PairedPresentationComplete").GetBoolean());
                 Assert.True(startup.GetProperty("StartupElapsedSeconds").GetDouble() <= 60);
             }
             Assert.True(result.RootElement.GetProperty("ContinueOnly").GetBoolean());
             Assert.True(result.RootElement.GetProperty("ContinueDiagnosticAssertionsPassed").GetBoolean());
             Assert.True(result.RootElement.GetProperty("ContinueClickObservation").GetProperty("NormalClickAPIReturned").GetBoolean());
             Assert.Equal(1, result.RootElement.GetProperty("ContinueClickObservation").GetProperty("TrustedContinueClicks").GetInt32());
+            Assert.True(result.RootElement.GetProperty("ContinueClickObservation").GetProperty("PairedPresentationComplete").GetBoolean());
             Assert.Empty(result.RootElement.GetProperty("AcceptedTurns").EnumerateArray());
             Assert.False(result.RootElement.TryGetProperty("BrowserSubmissions", out _));
             Assert.False(result.RootElement.GetProperty("ClientColdRestart").GetBoolean());
@@ -163,6 +165,7 @@ public sealed class LinuxGameChainTests(ITestOutputHelper output)
                         Assert.True(startup.GetProperty("ComposerVisible").GetBoolean());
                         var gets = startup.GetProperty("InitialGETs").EnumerateArray().ToArray();
                         Assert.Equal(5, gets.Length);
+                        Assert.True(startup.GetProperty("PairedPresentationComplete").GetBoolean());
                         Assert.Equal(new[] { "/api/audio/settings", "/api/client/settings",
                             "/api/explorer/command-coverage", "/api/session", "/api/startup-presentation" },
                             gets.Select(row => row.GetProperty("Path").GetString()).OrderBy(path => path, StringComparer.Ordinal));

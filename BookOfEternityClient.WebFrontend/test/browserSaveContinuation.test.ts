@@ -65,13 +65,17 @@ describe('actual browser save handler preserves outcomes and stops continuation'
     expect(harness.shell.saveContinuationNotice).toMatchObject({ kind: 'uncertain', continuationBlocked: true });
   });
 
-  for (const failure of ['all-network', 'menu-http'] as const) {
+  for (const failure of ['all-network', 'menu-http', 'menu-null', 'game-null'] as const) {
     it(`preserves the committed identity and stops after real loadShellState ${failure} results`, async () => {
       const harness = createSettingsComponentHarness(); const view = harness.settings();
       const client = createBrowserApiClient({ fetcher: async (url) => {
         if (failure === 'all-network') throw new Error('Real shell refresh network response lost.');
-        const failed = String(url).endsWith('/api/startup-presentation');
-        return new Response(JSON.stringify(failed ? { error: 'The required save menu could not be read.' } : {}),
+        const isPair = String(url).endsWith('/api/startup-presentation');
+        const failed = isPair && failure === 'menu-http';
+        const data = failed ? { error: 'The required save presentation could not be read.' }
+          : isPair ? { menu: failure === 'menu-null' ? null : { saves: [{ saveId: 'manual:exact-created.zip' }] },
+              game: failure === 'game-null' ? null : {}, noActiveSession: false } : {};
+        return new Response(JSON.stringify(data),
           { status: failed ? 503 : 200, headers: { 'Content-Type': 'application/json' } });
       } });
       harness.setRealRefreshClient(client);
@@ -79,7 +83,8 @@ describe('actual browser save handler preserves outcomes and stops continuation'
       await flushPromises(); await new Promise(resolve => setImmediate(resolve)); await flushPromises();
       expect(harness.counts()).toMatchObject({ savePosts: 1, refreshes: 1 });
       const refreshed = harness.realRefreshState();
-      expect(failure === 'all-network' ? refreshed.status === 'error' : refreshed.status === 'ready' && !refreshed.menu.ok).toBe(true);
+      expect(failure === 'all-network' ? refreshed.status === 'error' : refreshed.status === 'ready' &&
+        (failure === 'game-null' ? refreshed.menu.ok && !refreshed.game.ok : !refreshed.menu.ok)).toBe(true);
       expect(harness.shell.saveContinuationNotice).toMatchObject({
         committed: true, kind: 'follow-up', continuationBlocked: true, createdSaveId: 'manual:exact-created.zip'
       });
