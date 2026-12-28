@@ -1829,3 +1829,46 @@ effects, APIs or budgets. A future stuck request must be assigned to the
 observed boundary only, not presumed to be a lock or an accepted action.
 The fixture budget script passed before build. Normal transport controls
 and current actual live verification pending.
+
+### Native trace result a68d5afb, 2026-12-28 08:59 UTC
+
+80/80 existing FIFO/steady/idle controls PASS and fixture budget PASS,
+default transport unchanged. Fresh strict browser 8,000 same prior fixture:
+original GM cursor verified 7998 and both 7999 fragments (58,802B);
+one actual player action and one GM response, 13 writes/4 events, native
+ExitCode0/ChildExited/IoDrained. Native elapsed 309.379s (preceding matched
+109.641/125.301s), not stable performance. Fresh independent reviewer
+PASS23/23 and 15 findings, verified both prior fragments and current receipt,
+nine canonical effects. Its private verdict was ready near the normal
+deadline; original reviewer role closed before receipt of that verdict.
+No accepted game turn, no replay. Driver strict FAIL669.709s
+"One-turn phase ended without actual game acceptance", client cleanup owner
+UNKNOWN/shutdown skipped. Guardian ECHILD true, driver1, zero emergency
+signals/deadline/failures. Result SHA3684742b1a1ce25d613e6b35a6162c72366ff4d4d035b737dd1c4dbf65bae56c.
+All 26 original status RPC attempts fully completed and each had all nine
+ordered correlated phase milestones. Prior unknown status failure is not
+reproduced; not declared fixed.
+
+Strong current timing lead: 17 native consumer helper close records.
+One exact operation1bad400648264abca68c55d8f37352a6 (PID1915)
+active-received 08:50:46.149723Z, first actual canonical physical-opened
+08:54:50.0292026Z, elapsed243.869s, mutation lease granted at +244.629s
+and disposed +245.206s; helper closes +246s. Recovery subphases themselves
+are short. During that wait actual traced daemon PID1687 same original
+read operation had 147 short PublicationReadQuiescence leases overlapping
+92.442s, maximum1.908s; 24 bridge SessionMutation holds totaled12.776s
+and numerous other short browser/foreground leases. No single long observed
+holder; cumulative delays 1,3,7,15,31,63,123,183,243 seconds closely align
+with common 1/2/4/8/16/32/60-second contention retry policy. This is strong
+evidence for admission starvation in the named waiting interval, not proof
+of every failed open (the diagnostic records only actual opened/exhausted
+events). Do not simply shorten wait, raise timeout or replay writes. Next
+causally reproduce the original canonical admission with a real writer
+and alternating short physical readers; observe actual failed constructor
+and original identity, then design a shared cross-process fair handoff
+before effect (e.g. a short-lived physical opening gate retained through
+original contention so later contenders cannot overtake). Verify nested
+owner/callback/generation, no retained publication authority, cancellation,
+process exit, permanent errors, old user backoff, no unrelated lock waits.
+No game/engine fairness change until RED proves specific mechanism;
+this failure is separate from previous status RPC unknown.
