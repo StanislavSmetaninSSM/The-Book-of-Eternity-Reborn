@@ -1685,3 +1685,31 @@ complete, no skipped/duplicates/timeouts, owned-tree cleanup complete;
 integration build zero errors, 176 warnings. Whole physical 1GiB
 game and next post-load live turn remain unqualified. No raw diagnostics,
 hosted CI, main merge or issue closure.
+
+#### Client-only isolation of the large browser audit fence
+
+Test-only `OrdinaryAuditGate_BrowserOriginalLargeHistoryReachesReviewerWithoutHoldingFence`
+ran with 8,000 valid prior receipts (ordinary browser original engine,
+explicit fixture reviewer only; no external native bridge and no
+production independent role). Actual capture verified the exact prior
+hash, prior/current counts; the reviewer acquired and disposed a fresh
+canonical lease before returning the test verdict, proving the
+original audit fence was not retained across that boundary. One GM
+fixture response, one review, one progression/story and removal of
+pending action/report. Official
+20261228-024526-401-277-4b8fdd5aad0b4e83b57dd8aaa8fb32c1-categories
+1/1 PASS, duration 6m9s, no skips/duplicates, complete cleanup; build
+0 errors. Captured slice elapsed40,273ms, reviewer entry187,660ms,
+accepted engine call360,519ms. Metadata-only observer saw committed
+history at 07:46:35 UTC and story first published at 07:51:36; the
+large client work ultimately completed without any external bridge.
+This does not reproduce the status RPC unknown result and does not
+qualify actual detached-role behavior: the fixture explicit reviewer
+uses inline input. The measured 147.4s from capture to review includes
+multiple client validation/read operations and inline packet creation,
+not one proven cause. Next attribute precise original read fence/hash
+counts versus packet construction under the existing DEBUG collector,
+with a smaller controlled physical history first. Only then consider
+the existing stable read-only reservation, preserving fresh original
+proof, every path and completion/dependency guards. Do not replay a
+previous action, discard authority or increase a production timeout.
