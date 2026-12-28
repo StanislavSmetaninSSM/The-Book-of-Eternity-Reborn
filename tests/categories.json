@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-daemon-terminal-wait-cohort",
+      "responsibility": "#1516 actual PowerShell ordinary terminal-wait iteration: witnessed original request/authority and fresh correlated Ready/error in one cohort; three read batches for pending/ready/conflict/stale, no redundant reads or replay, fresh malformed retry and source drift refusal.",
+      "excludes": "No actual native bridge transfer, full gameplay, provider timing, native Windows qualification or new authority cache.",
+      "changeHints": [
+        "BookOfEternityClient/game_master_daemon.ps1",
+        "BookOfEternityClient.Tests/GmDaemonIdleHeartbeatTests.cs",
+        "tests/fixtures/ProductionMain/daemon-terminal-wait-cohort.ps1"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmDaemonIdleHeartbeatTests.TerminalWaitCohortRetainsOriginalAuthorityWithoutRedundantReads"
+          ]
+        }
+      ]
+    },
+    {
       "id": "browser-autosave-held-source-proof",
       "responsibility": "#1516 actual browser terminal-processing held source; prepared autosave candidate exact archive/member hashes, no publication, and full original proof count independent of ordinary archive member count.",
       "excludes": "No whole Load or browser gameplay qualification, hosted CI, native Windows execution or arbitrary save-size assessment.",

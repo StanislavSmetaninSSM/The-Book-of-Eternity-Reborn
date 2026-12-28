@@ -1295,3 +1295,42 @@ actual daemon terminal-wait polling read contract and eliminate
 redundant work only at a valid closed boundary, preserving exact
 request/owner/generation and no replay, before claiming standard
 whole-browser settlement. No whole1GiB or Windows claim. Raw local only.
+
+### Bounded daemon ordinary terminal-wait cohort, 2026-12-28
+
+The strict prior live result remains a timeout at the browser composer;
+its accepted turn, single reviewer outcome and autosave are not replayed.
+Independent archive verification subsequently checked all 107 entries against
+manifest lengths and hashes, CRCs and the exact 16,081,564 bytes of content.
+During the original native GM response, the daemon helper acquired 321
+PublicationReadQuiescence leases versus 68 in the preceding matched run,
+with zero contention. These observations identify repeated poll cost, not
+a new file-sharing exception.
+
+A focused production PowerShell wait-loop fixture reproduces seven separate
+read batches per ordinary pending/ready/conflict/stale iteration on the
+pre-change source. The correction shares the actual initial request observation
+with the pending-snapshot declaration read and samples only the correlated
+Ready/error pair in the independently witnessed second batch. The terminal
+pair is sampled fresh, not expected-frozen; it never survives the iteration.
+Original source identity, generation, signed snapshot digest verification,
+post-signal source recheck and stale-signal conditional removal are preserved.
+Malformed signal retries take new observations outside the witnessed view.
+No lease is held across the model or retry delay, no authority is cached,
+and no timeout or replay permission changes.
+
+The exact fixture now proves three batches for ordinary pending/ready/
+conflict/stale and for Ready appearing between witness batches, two for
+source drift, one for missing source, and four for malformed retry,
+post-signal drift and the original consumed-terminal case. Official category
+runner 20261228-010258-683-7-393aa2ff03144ddebc6483e2722ee986-categories
+passed 35/35 (10 new cohort, 7 selected-pending wait and 18 terminal-progress
+metadata); there were no skips, duplicates or timeouts. Unit and integration
+builds completed with zero errors. These checks do not qualify a new live
+browser turn; the next normal-budget matched GM/reviewer run is required.
+
+The additional official mixed prompt-delivery/watcher run
+20261228-010805-665-7-118ded1dd44d46799d2b91f67ec6459e-categories
+passed 39/39 (9 integration, 26 unit, 4 integration), with all three planned
+descriptors complete, no skips or duplicate IDs and complete owned-tree cleanup.
+This includes actual retry and original-terminal behavior.

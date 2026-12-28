@@ -5386,15 +5386,41 @@ function Get-MissingHarnessToolFromTerminalError {
 }
 
 function Test-TurnRequestHasPendingSnapshotContext {
-    param([psobject]$TurnRequest,[string]$RequestPath=$TurnRequestFile,[string]$ExpectedSourceHash='',[ref]$SamplingMismatch)
+    param([psobject]$TurnRequest,[string]$RequestPath=$TurnRequestFile,[string]$ExpectedSourceHash='',[ref]$SamplingMismatch,
+        [string[]]$TerminalPaths=@(),[ref]$TerminalCohort)
     if($null -ne $SamplingMismatch){$SamplingMismatch.Value=$false}
+    if($null -ne $TerminalCohort){$TerminalCohort.Value=$null}
+    $terminalKeys=@()
+    if($TerminalPaths.Count -ne 0){
+        $terminalKeys=@($TerminalPaths|ForEach-Object{ConvertTo-GmDaemonRelativePath $_})
+        # Only the ordinary correlated Ready/error pair belongs to this poll.
+        # No arbitrary extra source or authority travels through the cohort.
+        if($null -eq $TerminalCohort -or [string]::IsNullOrEmpty($ExpectedSourceHash) -or
+            $terminalKeys.Count -ne 2 -or 'ready/turn_complete.json' -cnotin $terminalKeys -or 'ready/turn_error.json' -cnotin $terminalKeys){
+            throw (New-GmDaemonReadFailure 'Invalid ordinary terminal-wait cohort.' $null)
+        }
+    }
     $initial=Get-GmDaemonSnapshot -Paths @($PendingTurnSnapshotManifestFile,$PendingTurnSnapshotAuthorityFile,$RequestPath)
+    # The same actual initial observation now supplies the first source/path
+    # guard. A missing/replaced request is an original-read refusal, not a
+    # consumed terminal or a reason to mark another request handled.
+    if($ExpectedSourceHash){
+        $requestObservation=Invoke-GmDaemonSnapshotView $initial {Get-GmDaemonFileObservation $RequestPath}
+        if($requestObservation.kind -cne 'File' -or $requestObservation.hash -cne $ExpectedSourceHash.ToLowerInvariant()){
+            if($null -ne $SamplingMismatch){$SamplingMismatch.Value=$true}
+            return $false
+        }
+    }
     $expected=New-GmDaemonPathMap
     foreach($file in $initial.files){$expected.Add([string]$file.path,$file.hash)}
     if($ExpectedSourceHash){$expected[(ConvertTo-GmDaemonRelativePath $RequestPath)]=$ExpectedSourceHash.ToLowerInvariant()}
     $paths=New-GmDaemonPathMap
     $digests=New-GmDaemonPathMap
     foreach($file in $initial.files){$paths[[string]$file.path]=$true}
+    # Ready/error contents are sampled fresh in the witnessed second batch,
+    # not retained as expected values from the declaration read. The GM is
+    # allowed to finish normally between the two reads.
+    foreach($path in $terminalKeys){$paths[$path]=$true}
     # Only parsing and declaration discovery occur between the two batches.
     # Representation selection is not acceptance; the witnessed batch still
     # verifies the original envelope, modes and both sets of hashes below.
@@ -5423,7 +5449,15 @@ function Test-TurnRequestHasPendingSnapshotContext {
         foreach($path in $paths.Keys){[void]$digests.Remove($path)}
         $batch=Get-GmDaemonSnapshot -Paths @($paths.Keys) -DigestPaths @($digests.Keys) -Expected $expected -Generation $initial.generation
         if(-not $batch.matches){if($null -ne $SamplingMismatch){$SamplingMismatch.Value=$true};return $false}
-        return Invoke-GmDaemonSnapshotView $batch {Test-TurnRequestHasPendingSnapshotContextCore -TurnRequest $TurnRequest}
+        $valid=Invoke-GmDaemonSnapshotView $batch {Test-TurnRequestHasPendingSnapshotContextCore -TurnRequest $TurnRequest}
+        if($valid -and $terminalKeys.Count -ne 0){
+            # Only two terminal DATA observations leave the witnessed view;
+            # signed snapshot bytes/digests and the other witnesses do not.
+            $terminals=@($batch.files|Where-Object{[string]$_.path -cin $terminalKeys})
+            if($terminals.Count -ne 2){throw (New-GmDaemonReadFailure 'Incomplete ordinary terminal-wait cohort.' $null)}
+            $TerminalCohort.Value=[pscustomobject]@{matches=$true;generation=$batch.generation;files=$terminals}
+        }
+        return $valid
     } catch {Assert-GmNotDaemonReadFailure $_;return $false}
 }
 
@@ -6497,15 +6531,12 @@ function Process-TurnCore {
             $elapsed++
 
             $gmTerminalWaitIdentity = $sentWaitIdentity
-            # The old invocation cannot act on replacement bytes, even if snapshot context still matches.
-            if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash)) { return }
-            if (!(Test-GmDaemonPath $RequestPath)) {
-                Write-Log "  Turn cancelled by client" -Level "WARN" -Color Yellow
-                break
-            }
-
+            # The original request and pending snapshot are checked together;
+            # the same witnessed read returns the exact Ready/error pair.
+            # None of this DATA survives the current poll iteration.
             $samplingMismatch=$false
-            if (-not (Test-TurnRequestHasPendingSnapshotContext -TurnRequest $turnRequest -RequestPath $RequestPath -ExpectedSourceHash $pendingSnapshot.Hash -SamplingMismatch ([ref]$samplingMismatch))) {
+            $terminalCohort=$null
+            if (-not (Test-TurnRequestHasPendingSnapshotContext -TurnRequest $turnRequest -RequestPath $RequestPath -ExpectedSourceHash $pendingSnapshot.Hash -SamplingMismatch ([ref]$samplingMismatch) -TerminalPaths @($completionPath,$errorPath) -TerminalCohort ([ref]$terminalCohort))) {
                 if($samplingMismatch){return}
                 Write-Log "  Turn wait closed because the client no longer has matching pending snapshot context. The client likely consumed the terminal signal first." -Level "WARN" -Color Yellow
                 Add-ObservedTerminalRequestKey -Key $turnRequestKey
@@ -6513,7 +6544,8 @@ function Process-TurnCore {
             }
 
             $pollingTerminalAfterDispatch = $dispatchDiagnostics.Status -ceq 'sent'
-            $terminalSignal = Get-CorrelatedTerminalSignal -TurnRequest $turnRequest -CompletionPath $completionPath -ErrorPath $errorPath
+            $terminalSignal = Get-CorrelatedTerminalSignal -TurnRequest $turnRequest -CompletionPath $completionPath -ErrorPath $errorPath -TerminalCohort $terminalCohort
+            $terminalCohort=$null
             $pollingTerminalAfterDispatch = $false
             $checkingPostTerminalSource = $true
             if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash) -and
@@ -7146,11 +7178,15 @@ function Read-ReadySignal {
         [string]$Path,
         [int]$MaxAttempts = 3,
         [int]$DelayMs = 150,
-        [ref]$Observation
+        [ref]$Observation,
+        [psobject]$InitialObservation
     )
 
     for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-        $observed=Get-GmDaemonFileObservation $Path
+        # Only the first parse can use the actual witnessed poll DATA.
+        # Malformed/empty data still takes the original independent fresh
+        # read on each permitted retry; it cannot be retried from the view.
+        $observed=if($attempt -eq 1 -and $null -ne $InitialObservation){$InitialObservation}else{Get-GmDaemonFileObservation $Path}
         if($Observation){$Observation.Value=$observed}
         if ($observed.kind -ceq 'Missing') {
             return $null
@@ -7188,7 +7224,8 @@ function Get-CorrelatedTerminalSignal {
     param(
         [psobject]$TurnRequest,
         [string]$CompletionPath,
-        [string]$ErrorPath
+        [string]$ErrorPath,
+        [psobject]$TerminalCohort
     )
 
     $expectedSessionId = [string]$TurnRequest.sessionId
@@ -7205,7 +7242,12 @@ function Get-CorrelatedTerminalSignal {
     foreach ($candidate in $candidates) {
         $path = $candidate.Path
         $observed=$null
-        $signal = Read-ReadySignal -Path $path -Observation ([ref]$observed)
+        # Obtain one detached observation while the narrow view is active,
+        # then leave it before a fresh retry or conditional stale-file delete.
+        $initialObservation=if($null -ne $TerminalCohort){
+            Invoke-GmDaemonSnapshotView $TerminalCohort {Get-GmDaemonFileObservation $path}
+        }else{$null}
+        $signal = Read-ReadySignal -Path $path -Observation ([ref]$observed) -InitialObservation $initialObservation
         if($observed.kind -ceq 'Missing'){continue}
         $fileName = Split-Path $path -Leaf
         if ($null -eq $signal) {
