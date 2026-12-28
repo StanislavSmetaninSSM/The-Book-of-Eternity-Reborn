@@ -3323,3 +3323,45 @@ passed. This bounded pair justifies keeping the reduced memory path;
 not a claim it resolves all native stalls or SIGKILL. Next fresh actual
 native diagnostic comparison with unchanged original work budget and
 same exact GM/reviewer/closure requirements; no old request replay.
+
+### Subsequent actual loaded 8,000-record browser turn and cold Load (2026-12-28)
+
+One fresh, strictly qualified native browser phase AJ on runtime d2caa715
+(client DLL SHA256 75ee1e4c86cbe91b3b24d121fde30163627f3d67b18ee059bac47be6904645cd)
+completed, not a replay of AH or AI. Actual Firefox submitted one ordinary
+Mortal action, actual Linux native-lineage/FIFO relay executed the authored
+GM answer once (request 275dca2df80348a5a610e008c5aeedc6; child exit 0,
+I/O drained). GM and independent reviewer both used the real paged history
+transport (8,000 prior records; exact last-record fragments reassembled).
+Independent actual review PASS, 23/23 detached documents and 15 findings,
+with its received verdict bound to the original review digest. Four events,
+nine canonical effects and thirteen declared writes include captain task,
+courier movement/activity, location threat/forest state and guild project/
+agenda. Original player location unchanged; clock 1921→1926, one due world
+and faction cycle each. No extra GM execution or accepted player action.
+
+The strict driver recorded one action/one accepted turn 42, exact original
+story append, one receipt (8,000→8,001), accepted world pins, actual autosave
+and same-browser player control. Driver wall 607.054 s including human-role
+authoring/review; client, bridge, daemon, web and browser-sidecar exit 0,
+relay closure, restored terminal, independent guardian echild=true with
+zero emergency signals and no deadline. The original client sampled
+HWM 2,325,848 KiB and max RSS 2,293,056 KiB; this is non-atomic owned-process
+sampling, not managed peak or proof of earlier SIGKILL cause.
+
+Separate real cold Load on that exact autosave:
+SHA256 6f9bb11775d83ec04074b7265583433b8b0c3c8e59ebd1e2908299edb8d72131;
+loaded exactly 8,001 receipts, final fingerprint
+sha256:6f9c4a0c197a7f1ceec864a71c46b46d31d8d41adff24d09e6ba0737cab77aeb,
+world and history SHA pins all matched (including absent NPC inventory);
+story SHA cddb9e1d4c25e03a44c345b69c51341b24c9765a66476632de3c97ebd2d3d981,
+same soul/realm and actual player prompt. Original and copied archive
+unchanged; no pending original or additional action. Cold process was
+stopped by the fixture after the restored prompt (143), not claimed as
+normal cold-client exit. The preceding actual browser game shut down
+normally. Local raw evidence retained; no hosted run or raw upload.
+
+This qualifies the exact 8k native ON turn plus separate Load, not an
+unbounded/multi-turn or Windows claim. Next actual continuation from the
+same settled world with an explicit OFF selection and no-cycle control;
+check a fresh action/receipt and cold persistence without replay.
