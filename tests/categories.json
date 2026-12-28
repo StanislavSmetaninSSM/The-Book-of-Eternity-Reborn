@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "ordinary-json-integrity-streaming",
+      "responsibility": "#1516 actual ordinary enumerated JSON integrity: large syntax-only allocation budget, existing decoding/whitespace/default syntax, partial tokens and late malformed input unchanged.",
+      "excludes": "No domain or signed-history semantic acceptance, new file size cap, actual native game, or performance guarantee for a single arbitrary-size token.",
+      "changeHints": ["BookOfEternityClient.Tests/JsonIntegrityStreamingTests.cs", "BookOfEternityClient/Services/Validation/ValidationService.BootstrapAndProtocol.cs", "BookOfEternityClient/Core/FileSystemManager.OrdinaryReads.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.JsonIntegrityStreamingTests.*"]}]
+    },
+    {
       "id": "gm-daemon-staged-observation-retirement",
       "responsibility": "#1516 real native staged original read: exact legitimate terminal retirement, cancellation during actual independent physical wait, foreign pending slot refusal and original remote close/evidence.",
       "excludes": "No full game acceptance, parent graceful SIGTERM qualification, new authority or arbitrary save tamper protection.",

@@ -3245,3 +3245,60 @@ and exact no-contention/authority evidence if appropriate. Preserve every
 fresh signed proof; reduce provably repeated stable DATA/allocation only
 once measured. Distinguish host resource pressure, expensive validation,
 and logical/physical wait before changing retry or runtime behavior.
+
+Measured 8k fixture source-proof totals (collector self-time, observed
+read bytes, not whole-validator cost) were browser terminal 36.486 s /
+12.731 GB and accepted-validation loop 19.717 s / 7.987 GB; this includes
+mandatory original proof reads, which must not be cached by path or
+weakened. One separately testable heap path immediately after the slice
+is generic `ValidateJsonIntegrity`: it enumerates ordinary JSON (including
+living-world history), reads the entire decoded text and builds a whole
+`JsonDocument` only to discard it. Hypothesis: this is an avoidable large
+allocation under native simultaneous load, not yet proven to explain AI
+or AH. First test the actual isolated JsonIntegrity selector with a
+32+ MiB small-record document and GC allocated-byte bound plus exact
+syntax/encoding/late-error and occupied-original parity. If RED confirms
+avoidable allocation, keep the existing enumerated original/ordinary
+contention open, exact path validations and full consumption. Use a
+single streaming syntax check (no retained DOM, no result cache) with
+same default JSON options, existing UTF/BOM text decoding and all-space
+semantics; carry actual partial token, grow from actual bytes only,
+no save-file size limit. If syntax fails, continue draining the same
+stream and verify original before reporting the JSON error, with no
+replay or suppressing later read/path failure. Existing specialized
+receipt, owner, domain and integrity checks unchanged. Compare measured
+allocations and fixture phase before any new native full attempt.
+
+Actual exclusive JsonIntegrity RED measured 255,662,296 allocated bytes
+for 35,190,031 source bytes (11 other syntax controls PASS). Initial
+streaming GREEN measured 1,022,984 bytes on that exact document;
+49/49 official adjacent/targeted cases, including actual held-original
+and same-name replacement, late I/O precedence, byte preservation and
+error message equivalence. Independent review identified a separate
+large-token quadratic rescan risk: same .NET8 isolated reader with
+scan observer offered 8,602,517,506 bytes in 2,050 parser calls on an
+8,388,610-byte token. Geometric accumulation corrected that to
+17,793,026/10, but the next actual official allocation check revealed
+small-token spill churn (69,005,056 allocated; other 56/57 passed).
+Final narrow adjustment parses ordinary short remainders with the next
+text chunk, reserving geometric accumulation for a substantial carried
+token. Isolated .NET8 control: same large token offered20,963,330/13
+(<4×), same 35,190,031-byte small-record file allocated954,456 and
+offered35,468,631. Seven malformed split-error controls match exact
+JsonDocument message/line/byte. Final official gate repeats both
+categories; no publication before verified result. Independent review
+confirmed no new owner/permission or release checks. Next compare
+the exact previously built 8k actual autosave fixture and final runtime
+with sequential five-second process resource observations; this is not
+a claim that the generic syntactic scan alone accounts for the native
+stall. No raw upload or extra hosted tests.
+Final official two-category gate: 57/57 PASS (22 targeted + 35 phase
+selection), 53.853 s runner, zero duplicates/skips and complete cleanup.
+Actual selected scan allocated1,025,272 bytes for the exact35,190,031
+source bytes (99.599% below RED); giant token offered20,963,330 bytes,
+13 calls, <4× original. Exact compiled source PDB hashes and final
+independent source review PASS. Actual occupied-file waits and replacement
+refusal, deferred invalid syntax vs late I/O, BOM/UTF16/UTF32, Unicode
+whitespace and exact split error coordinates passed. No new file-size
+cap or cached validation success. Next matched old/new actual client
+fixture, not a broad acceptance claim.

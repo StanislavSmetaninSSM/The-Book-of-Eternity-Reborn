@@ -32,11 +32,8 @@ public partial class ValidationService
 
                 try
                 {
-                    var content = await _fs.ReadEnumeratedOrdinaryTextAsync(relativePath, RequireWorldCacheAccess);
-                    if (string.IsNullOrWhiteSpace(content))
-                        continue;
-
-                    JsonDocument.Parse(content).Dispose();
+                    var invalid = await _fs.ReadEnumeratedOrdinaryJsonSyntaxAsync(relativePath, RequireWorldCacheAccess);
+                    if (invalid is not null) throw invalid;
                 }
                 catch (JsonException ex)
                 {

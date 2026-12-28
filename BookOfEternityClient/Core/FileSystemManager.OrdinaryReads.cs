@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using BookOfEternityClient.Services;
 
 namespace BookOfEternityClient.Core;
@@ -171,24 +172,41 @@ public partial class FileSystemManager
         }
     }
 
-    // The caller has independently enumerated this exact name and owns the
-    // validation invocation. This remains a direct, non-cached text scan,
-    // not a second canonical acquisition or an implicit source-DATA read.
-    internal async Task<string> ReadEnumeratedOrdinaryTextAsync(string relativePath,
-        Action validateOriginal, CancellationToken cancellationToken=default)
+    // The caller independently enumerated this exact name and owns the
+    // validation invocation. This is one direct non-cached text stream, not
+    // another canonical acquisition or an implicit source-DATA read.
+    internal async Task<JsonException?> ReadEnumeratedOrdinaryJsonSyntaxAsync(string relativePath,
+        Action validateOriginal, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(validateOriginal);
-        var expectedPath=ResolvePath(relativePath);
-        var scope=new TrustedLocalFileScope([GameSessionPath]);
+        var expectedPath = ResolvePath(relativePath);
+        var scope = new TrustedLocalFileScope([GameSessionPath]);
+        var originalRead = new OrdinaryContentionWait.OriginalRead();
+        TrustedLocalFileScope.OriginalReadIdentity? observed = null;
         void Validate()
         {
             validateOriginal();
-            EnsureCanonicalPathStillSafe(relativePath,expectedPath);
-            scope.ValidateFile(expectedPath,allowMissing:false);
+            EnsureCanonicalPathStillSafe(relativePath, expectedPath);
+            originalRead.Observe(scope, expectedPath, out observed);
+            // Preserve enumeration semantics: absent after selection is not
+            // empty text. On platforms without an identity use the same check.
+            if (observed is null) scope.ValidateFile(expectedPath, allowMissing: false);
         }
-        // Preserve enumeration semantics: missing after selection is an
-        // observed error, not fabricated empty text or another chosen name.
-        return await OrdinaryContentionWait.ReadTextAsync(expectedPath,Validate,cancellationToken);
+        // Same FileStream sharing and BOM decoding as the previous enumerated
+        // text read. Only a genuine occupied constructor enters the common
+        // backoff; bind that original identity, not a replacement with its name.
+        await using var stream = await new OrdinaryContentionWait().OpenFileAsync(
+            () => new FileStream(expectedPath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096,
+                FileOptions.Asynchronous | FileOptions.SequentialScan),
+            onSharing: () => { originalRead.MarkBusy(observed); return Task.CompletedTask; },
+            validateBeforeOpen: Validate, token: cancellationToken);
+        originalRead.VerifyOpened(scope, expectedPath, stream);
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true,
+            bufferSize: 1024, leaveOpen: true);
+        var invalid = await JsonSyntaxStream.ReadToEndAsync(reader, cancellationToken);
+        Validate();
+        originalRead.VerifyOpened(scope, expectedPath, stream);
+        return invalid;
     }
 
     // .NET's Linux FileStream reports an existing sharing lock as raw errno 11
