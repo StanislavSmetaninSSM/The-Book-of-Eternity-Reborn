@@ -3365,3 +3365,62 @@ This qualifies the exact 8k native ON turn plus separate Load, not an
 unbounded/multi-turn or Windows claim. Next actual continuation from the
 same settled world with an explicit OFF selection and no-cycle control;
 check a fresh action/receipt and cold persistence without replay.
+
+### Exact 8k same-world post-Load OFF turn and second cold Load (2026-12-28)
+
+A retained-world continuation preparation (p02) independently admitted the
+accepted turn-42 predecessor and same-generation epoch 2, but its browser
+sidecar exited before submit: the fixture was invoked with system Python,
+which lacked its already installed websockets dependency. Zero player
+actions, zero GM requests, zero accepted turns. The strict fixture refused
+logical cleanup without an original consumer-return binding; independent
+guardian proved physical containment (echild, driver 1, no emergency or
+deadline), not durable Stopped. The retained p02 Running record and raw
+evidence are preserved; not a replay, game-content failure or new proven
+file-sharing failure. All ten canonical world pins and story stayed exact;
+only six generated context/status paths changed. No manual owner reset.
+
+A separate original host (p03) started from the prior genuine cold Load of
+turn 42, with all 107 autosave manifest members verified byte-exact and the
+original accepted/closed evidence authenticated. The local derived fixture
+qualified new root, generation and native owner, with no pending input,
+prior Main or daemon authority; it preflighted the correct Python and
+websockets 16.0. Actual Firefox selected reviewer true→false, persisted
+that choice, and submitted one new five-minute action. The new request
+577b823d51684a72b291ac6bfc0796a7 belongs to the same historical game session
+and exact prior story, not a retry of the previous action or failed fixture.
+Real GM cursor catalogued 8,001 records and read ordinal 8,000 with the
+exact previous turn-42 receipt/four events. The new authored packet
+8fcaea890ea97a984d58ceabbc612591de0b26b5892ac8de71fa88ed38085da4
+executed once, child exit 0, drained I/O. No independent-review exchange,
+as configured. No new NPC/faction/location effects were invented.
+
+Strict driver PASS: accepted turn 43, one action, one story append and
+actual new autosave; browser retained new player control. Client-checked
+NotRequired: exact original 1926→1931, last world/faction 1920/1920,
+cycle periods 240/1440; receipt count 8,001→8,001 and identical history
+SHA b9c01bad1f84732f85285c7110637f71f6a90f793ff956334637f0e9bfe79a51.
+NPC core/activities/journals/inventory absence, map/position, faction
+core/projects/chronicles and history all byte-identical to accepted 42.
+Story SHA cddb9e1d4c25e03a44c345b69c51341b24c9765a66476632de3c97ebd2d3d981
+→235b37b78434925b7d4c41362616e40c6181670863e01005a6535a1c2be2f06a.
+Driver 436.471 s; client/bridge/daemon/web/browser-sidecar exit 0,
+EOF/termios, logical lifecycle, original relay closure and one shutdown.
+Guardian echild=true, driver 0, emergency 0, failure 0, no deadline.
+
+Separate real cold Load of exact turn-43 archive
+22a72fbd5a76295ff0ef5ee473f8f2f1877dfb21f5d0420c5fcbfd1d69dbda21:
+all 107 manifest members, 11 named world/absence pins, 8,001 private
+receipts and last turn-42 receipt, story 1,444 bytes, soul/realm and actual
+player prompt verified. Archive unchanged, no pending original or new
+action. Cold fixture stopped only after verification (143); prior live
+turn 43 has its own normal exit evidence. No raw upload or hosted CI.
+
+These are two consecutive accepted turns in the same historical 8k world
+across real fresh-host cold Load, with independent review ON then OFF
+and canonical quiet-time nonduplication. They are not a claim of uninterrupted
+same-process play, full 1 GiB physical history qualification, native Windows
+or issue-wide closure. The earlier broad twelve-turn trajectory remains
+separate evidence. Next confirm one further actual due world cycle on
+this accepted trajectory; preserve the real accepted history and prior
+owners, no blind replay.
