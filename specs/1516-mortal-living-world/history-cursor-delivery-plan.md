@@ -213,3 +213,64 @@ existing one-second start, actual worker mailbox and answer-bind race.
 Separate synthetic prior-history generation and explicit copy into a
 newly owned live seed are test DATA only. The actual browser/relay
 multi-turn and long-history exercise remains outstanding.
+
+### First actual joint long-history browser exercise (c96ae46e, 2026-12-28)
+
+The fresh offscreen dual-due fixture explicitly installed 2,000 synthetic
+prior receipts (13,193,964 raw UTF-8 bytes, source SHA-256
+96f7c40d346196faffb18389aab99b37858f459a224c9497fda779aca63e1395).
+Actual Firefox confirmed the enabled reviewer setting and submitted one
+genuine action for turn 42. The original maintained GM helper/relay
+catalogue returned that exact digest, size and count. The GM opened exact
+historical turn/session/request at ordinal 1994, received four records,
+then original opaque next returned 1998–1999 and no further cursor.
+No history-shaped model request contained the full file. The GM used
+the current signed clock and current objects, not historical no-change
+reports, to select 13 writes and four private autonomous events. The
+original real GM response executed once (exit 0, child exited and I/O
+drained, daemon turn completed).
+
+The independent original reviewer role received the compact packet
+(digest 78cc5429b02dd475aad62c0098c5d7581bb9ad632d4a15a234d654f8dc2de1de),
+actually read mandatory original record 1999 and readback record 2000,
+then independently opened original ordinal 1994 and continued to 1999.
+It reviewed 23 document/section IDs and produced a PASS with six findings.
+All nine declared canonical effects, exact current receipt and report,
+clock 1921→1926 and unchanged player location were checked. The raw
+verdict was sent once and the original relay recorded its receipt.
+The candidate full canonical history was approximately 33 MiB because
+the existing client writer escapes the prior Cyrillic text.
+
+**The whole live phase is not PASS.** The client subsequently wrote one
+new story row but did not return a fresh cooperative player prompt
+within the existing overall test work deadline. The fixture reported
+`TimeoutError: fresh cooperative player prompt`, accepted turns 0,
+one submitted action, 670.578 s wall; client/daemon settlement was
+unconfirmed so no blind shutdown or second action was sent. Native
+guardian reported ECHILD, driver exit 1, no emergency signal, no
+guardian deadline/failures. Browser sidecar was stopped by fixture
+cleanup before the accepted narrative/control check. No p02 continuation
+is authorized from this failed fixture; no replay of the existing action.
+
+The physical client lease trace shows 219 completed SessionMutation
+leases (43.798 s held, max 23.748), 1,171 publication-read quiescence
+leases (3.966 s held, max 0.888), and 77 session-finalization leases
+(0.034 s held). Prior short-history clean browser phase at ce3d9344
+had 259/1,398/33 corresponding leases and 606.135 s total (including
+one GM repair); clean p02 had 221/1,232/38 and 408.833 s. The long
+run did not demonstrate a new unresolved physical sharing exception;
+there were repeated before-effect contention observations with the
+existing progressive wait, and many short original operations. The
+counts alone do not identify the dominant operation cost; elapsed time
+also includes GM/reviewer work and the original role waits. Do not
+attribute the entire difference to the page transport or pretend that
+raising a fixture deadline proves performance improved.
+
+Next: profile the actual long-history finalization path with the
+existing timing/data reuse machinery and distinguish precise source
+capture/hash work from original role waits and repeated admission.
+Retain the explicit original-source identity, current integrity checks,
+and once-only effects. Re-run from a fresh seed, then a second genuine
+same-save turn only after verified normal closure. Preserve separate
+proof of actual two-role paging and of gameplay acceptance/normal
+control. The current branch remains open; raw diagnostics stay local.
