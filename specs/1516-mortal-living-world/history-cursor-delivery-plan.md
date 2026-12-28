@@ -956,3 +956,45 @@ Ordinary Mortal skill reference/ownership/training targeted regression
 20261227-230835-409-7-4292d63536124e3a9621dbfd1699fbe4-categories.
 This is causal work reduction, not yet a new actual whole-turn speed
 measurement or native Windows/Afterlife gameplay qualification.
+
+#### Matched actual actor-source optimization turn
+
+Fresh original product/runtime cec2e30ba1e18edc2d95371bd007be8d1632cfd9,
+manifest df65c17a8102de2f936e9afd2a506cebcc67450328ea9c1d3f40afd0187cc2d8.
+Same 2,000-record large prior history exact source SHA as the preceding
+fragment run. Actual Firefox false→true, one wait, new session
+seeded_live_mortal_3df05d57a0404d9ca9894ac5e711f7ac/request
+7483d4ea454d4e1eb4477cebfc6bda6a turn42. Real GM reads both exact
+prior ordinal1999 fragments, authentic prior fingerprint, 13 writes/
+four events current original executed once exit0 with child/I/O
+closed. Independent reviewer PASS for 23 actual document/section IDs,
+nine findings, original/readback1999 two fragments each (58,798 bytes,
+exact same prior SHA), current2000 genuine ordinary readback receipt
+equals report. All nine actual canonical effects match, no new public
+knowledge, player remains in chambers and clock advances five minutes.
+Packet 7578dd377d6dc69ca2ae6c5b44ddaf3fdd93d9bf18e30a19daea6e0e2b4de454,
+verdict d6a7a8e3c2ecac54aa6703ae2a588f10930e134a6c4749ffb6702716e8be4bc9,
+published once and matching received.
+
+Strict SUCCESS484.095s ordinary budget, 1 genuine action, 1 accepted
+turn, typed history2000→2001 SHA256
+e46073ceca6b7cf776a5d726a1c3034a15511b61a390d687bba0b22e8bea4e55,
+receipt sha256:fde73b2eb830444969187b8bd00d1005baaa83f21bfda67f2ddb4b59d4950f2d,
+story one row SHA c249d27485ea905dacdcd4c23fbc41efe8a6b3b542ca06af8a3932b524fb4a0a.
+Actual fresh Firefox control, all original terminals exit0 EOF/termios,
+one shutdown, guardian ECHILD driver0 no failure/emergency/deadline.
+Strict result SHA256
+2e86feb348f419850a3547e4c1fa949f084ca03ec54fe0cdcb2a1493b6cda816.
+
+Complete matched client profile: terminal acceptance234.877s/close236.110
+vs previous fragment278.829/280.148. Source proof stages1969→1687
+(-282); member hashes192962→165326, repeated bytes31,583,195,149→
+27,059,852,827 (-4,523,342,322 bytes), actual removed actor phase
+proof families at the expected source dispatch, fresh full closure
+retained. All diagnostic error/drop/unfinished counters zero,
+1138 acquisitions/2 contentions. Backup cleanup3.026s. End-to-end
+625.614→484.095s includes different pre-terminal timing and reviewer
+wall time, not proof of a pure optimization speedup. Actual repeated
+accepted-materialization and unbound original proof stages remain.
+No raw diagnostics published. Continue only causal closed read-only
+blocks; no broad original-proof bypass.
