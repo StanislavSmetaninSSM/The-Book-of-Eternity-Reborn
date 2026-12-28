@@ -14851,6 +14851,32 @@
       ]
     },
     {
+      "id": "browser-source-read-reservation-causal-realm",
+      "responsibility": "#1516 actual original Mortal RealmSegregation: same eligible browser read-only phase, independent manual reservation comparator, unchanged and forbidden changed guardian source, exact ordered issues, read paths, canonical bytes, fresh opening/end/debt/owner closure, and physical proof-work oracle.",
+      "excludes": "No cached verdict/authority, other control phases, whole-game latency claim, acceptance under modified guard or native Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/Validation/ValidationService.ValidationPhases.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.WorldReadPhase.cs",
+        "BookOfEternityClient.IntegrationTests/BrowserGameStateReadReservationTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.RealmSegregationRequiresOnePhaseReadReservation"
+          ]
+        }
+      ]
+    },
+    {
       "id": "browser-source-read-reservation-causal-crossrefs",
       "responsibility": "T121-PHYSICAL-GUIDED-BROWSER-READ-RESERVATION / #1536 / FR060–064 / FR067–074: 2 source cases for complete CrossReferences. Actual PrepareQueued/writer, typed engine staging producers, participating expected-session/browser original and processing, produced-manifest DATA only, real World physical authority. Compare control-first/subject-first same full phase with manual reservation against the automatic closed production reservation; exact ordered issues/DATA/absence/canonical-original bytes and fresh source work precede only final physical-admission-work causal oracle, including opening/end/close. Historical accepted causal RED is recorded in plan.md; reconstructed GREEN is UNCOMPILED/UNRUN. Manual control now includes the same fresh both-root debt closure before close/owner-after-close.",
       "excludes": "No DATA cache, reflection, full browser-course retry, accepted141 replay, elapsed speedup claim, DOM/provider/Windows or parent/HOLD acceptance. Separate finite safety categories own mutation, owner and failure boundaries.",

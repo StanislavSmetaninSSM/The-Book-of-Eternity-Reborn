@@ -475,3 +475,27 @@ uncertain effect. Do not reuse authority across leases, suppress IO
 failures or change ordinary game acceptance/timeout. Validate expensive
 groups independently, then repeat actual console and browser in a fresh
 long-history world with separate reviewer. Raw captures remain private.
+
+#### First causal optimization: RealmSegregation browser original
+
+The existing ordinary GameState DATA adapter deliberately fell back for
+browser originals; the Realm phase consequently reacquired the full
+canonical proof repeatedly. The existing World source reservation for
+CrossReferences/MetaMisc already has actual original-owner admission,
+exclusive read lifetime, original body, fresh full end proof, both-root
+publication debt check and closing-owner check. Extend that same closed
+selection to RealmSegregation only when its usual control DATA reuse is
+enabled and the original-only Guardian completion fallback is not
+active. The ordinary control adapter stays the outer owner/statistics;
+unsupported/disabled/nonbrowser routes retain the original body. No
+cached authority or verdict, no cross-lease reuse, no relaxed hashes.
+Causal real browser fixture before source: unchanged and actual forbidden
+Mortal guardian mutation, automatic 20/28 proofs versus independently
+manually reserved five/five, same ordered issues/read paths and exact
+tree in both arms; only cost oracle failed. After source, automatic
+five/five, manual five/five, 19/27 recorded reads respectively; forbidden
+mutation remained specifically realm_segregation_violation. Official
+three actual browser phase descriptors (Realm, CrossRefs, Meta) 6/6,
+zero skip/duplicate/timeout, owned cleanup complete, 36.060 s runner wall.
+This is proof-count improvement for the isolated genuine phases, not a
+live-game elapsed estimate or a broader authority exemption.

@@ -46,6 +46,45 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
     public Task MetaMiscRequiresOnePhaseReadReservation(bool controlFirst) =>
         ComparePhaseAsync(GameStateValidationPhase.MetaMiscStateFiles, controlFirst);
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task RealmSegregationRequiresOnePhaseReadReservation(bool controlFirst, bool forbiddenChange)
+    {
+        const string guardianPath = "game_state/meta/guardians.json";
+        await using var fixture = await Fixture.CreateAsync(realmSource: true);
+        await fixture.WithOriginalAsync(async manifest =>
+        {
+            Assert.Contains(guardianPath, manifest.Files.Keys);
+            if (forbiddenChange)
+                File.WriteAllText(fixture.Files.ResolvePath(guardianPath), """{"guardians":[{"id":"foreign"}]}""");
+            var before = fixture.Tree();
+            Observation subject, control;
+            if (controlFirst)
+            {
+                control = await fixture.ValidateAsync(manifest, GameStateValidationPhase.RealmSegregation, reserved: true);
+                subject = await fixture.ValidateAsync(manifest, GameStateValidationPhase.RealmSegregation, reserved: false);
+            }
+            else
+            {
+                subject = await fixture.ValidateAsync(manifest, GameStateValidationPhase.RealmSegregation, reserved: false);
+                control = await fixture.ValidateAsync(manifest, GameStateValidationPhase.RealmSegregation, reserved: true);
+            }
+            Assert.Equal(before, fixture.Tree());
+            Assert.Equal(control.OrderedIssues, subject.OrderedIssues);
+            Assert.Equal(forbiddenChange, subject.OrderedIssues.Contains("realm_segregation_violation", StringComparison.Ordinal));
+            Assert.DoesNotContain("realm_segregation_missing_validated", subject.OrderedIssues);
+            Assert.Contains("game_state/meta/soul_state.json", subject.SourceReads);
+            Assert.Contains(guardianPath, subject.SourceReads);
+            Assert.Equal(control.SourceReads, subject.SourceReads);
+            Assert.True(subject.PhysicalVerifications > 0 && control.PhysicalVerifications > 0);
+            Assert.Null(fixture.Files.BorrowWorldValidationRead());
+            output.WriteLine(JsonSerializer.Serialize(new { controlFirst, forbiddenChange, Subject = subject, Control = control }));
+            Assert.True(subject.PhysicalVerifications <= control.PhysicalVerifications,
+                $"Missing RealmSegregation phase reservation: subject={subject.PhysicalVerifications}, control={control.PhysicalVerifications}.");
+        });
+    }
+
     private async Task ComparePhaseAsync(GameStateValidationPhase phase, bool controlFirst)
     {
         await using var fixture = await Fixture.CreateAsync();
@@ -900,6 +939,7 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         private bool _armed;
         private readonly bool _initialReadScheduling;
         private readonly bool _stoppedBrowserMain;
+        private readonly bool _realmSource;
         internal int MetaAttempts { get; private set; }
         internal Action<int>? AfterMetaRead;
         internal Func<Task>? BeforeBorrow;
@@ -911,10 +951,11 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         internal FileSystemManager.BrowserOriginalOperationScope Original { get; private set; } = null!;
         private PendingPlayerActionService.Staged _staged = null!;
 
-        private Fixture(bool mutableMetaReadset, bool admissionScheduling, bool initialReadScheduling, bool stoppedBrowserMain)
+        private Fixture(bool mutableMetaReadset, bool admissionScheduling, bool initialReadScheduling, bool stoppedBrowserMain, bool realmSource)
         {
             _initialReadScheduling = initialReadScheduling;
             _stoppedBrowserMain = stoppedBrowserMain;
+            _realmSource = realmSource;
             Files = new FileSystemManager(_root, NullLogger<FileSystemManager>.Instance,
                 PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
                 {
@@ -941,9 +982,9 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
             Assert.Equal(!mutableMetaReadset && !initialReadScheduling, Files.CanReuseCurrentSourceData);
         }
 
-        internal static async Task<Fixture> CreateAsync(bool mutableMetaReadset = false, bool admissionScheduling = false, bool initialReadScheduling = false, bool stoppedBrowserMain = false)
+        internal static async Task<Fixture> CreateAsync(bool mutableMetaReadset = false, bool admissionScheduling = false, bool initialReadScheduling = false, bool stoppedBrowserMain = false, bool realmSource = false)
         {
-            var fixture = new Fixture(mutableMetaReadset, admissionScheduling, initialReadScheduling, stoppedBrowserMain);
+            var fixture = new Fixture(mutableMetaReadset, admissionScheduling, initialReadScheduling, stoppedBrowserMain, realmSource);
             try { await fixture.PrepareAsync(); return fixture; }
             catch { await fixture.DisposeAsync(); throw; }
         }
@@ -960,6 +1001,8 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
                 "{\"soulName\":\"Проверочная душа\",\"sessionId\":\"browser-source-session\",\"currentRealm\":\"Mortal World\",\"currentIncarnation\":1}");
             await Files.WriteFileAtomicAsync("game_state/factions/faction_core.json",
                 "{\"factions\":[{\"factionId\":\"faction_present\",\"name\":\"Present faction\",\"relations\":[{\"targetFactionId\":\"faction_missing\"}]}]}");
+            if (_realmSource)
+                await Files.WriteFileAtomicAsync("game_state/meta/guardians.json", """{"guardians":[]}""");
             await Files.WriteFileAtomicAsync(MetaPath, "{\"reason\":\"Voluntary\",\"summary\":\"original current shape\"}");
             if (_stoppedBrowserMain)
             {

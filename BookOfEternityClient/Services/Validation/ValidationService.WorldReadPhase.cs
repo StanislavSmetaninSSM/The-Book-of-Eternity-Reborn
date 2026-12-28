@@ -70,7 +70,9 @@ public partial class ValidationService
                 MetaControlShapeCurrentPaths.Any(selection.IncludesStateFile);
             var source = browser && _prevalidatedPendingTurnSnapshotOverride != null &&
                 (selection!.Phases.Includes(GameStateValidationPhase.CrossReferences) ||
-                 selection.Phases.Includes(GameStateValidationPhase.MetaMiscStateFiles));
+                 selection.Phases.Includes(GameStateValidationPhase.MetaMiscStateFiles) ||
+                 _fs.ControlGameStateDataReuseEnabled &&
+                 selection.Phases.Includes(GameStateValidationPhase.RealmSegregation));
             var reserve = world || meta || source || completedLocation;
             if (reserve && (_worldValidationCalls != 0 || _worldOverrideMutations != 0))
                 throw new InvalidOperationException("World validation conflicts with an already admitted instance consumer.");
