@@ -104,7 +104,19 @@ function Read-GmOperationReply {
     param($Context)
     while ($true) {
         $read = $Context.process.StandardOutput.ReadLineAsync(); $Context.pendingRead=$read
-        if (-not $read.Wait(10000)) {
+        # An idle observation is a fixed, read-only original operation. A
+        # slow but still running helper is not a lost reply; wait on the SAME
+        # pending read, never launch another helper or repeat admission.
+        # Keep the quiet failure policy for effectful/Ready/close callers.
+        $idleOriginal = $Context.sequence -eq 0 -and $Context.PSObject.Properties['lastAction'] -and $Context.lastAction -ceq 'idle-observe'
+        $delay = if($idleOriginal){1000L}else{10000L}
+        while (-not $read.Wait([int]$delay)) {
+            if($idleOriginal -and $read.IsCompleted){break}
+            if($idleOriginal -and !$Context.process.HasExited){
+                Write-GmOperationDiagnostic 'idle-original-reply-pending' $null $Context
+                $delay=Get-GmNextContentionDelayMilliseconds $delay
+                continue
+            }
             $Context.lost = $true
             # Optional observation metadata must never replace the transport failure.
             try {

@@ -1506,3 +1506,94 @@ process probe sources are retained at
 synthetic input nor measurement artifacts are published. This checkpoint
 does not represent a new live 1 GiB game acceptance or impose any size
 limit.
+
+#### Genuine larger-history browser acceptance, late idle reply gap
+
+Exact current published runtime/source ee94908fc471c2019f0289e4841cee3c735ac65b,
+tree c0ae2dd1402561c798183dc260e02914e8bb9619, build manifest
+776ca8f99686edc9fbf434c42ea30dbc428e55a2120005d3c23bab39b4b76996.
+Actual fresh prior 8,000 valid entries, 35,457,673 bytes, SHA256
+08eb12a36cdf5c254e57747912f45b3642c48b8011a5917769f5327f3c9eea0e.
+Actual original session seeded_live_mortal_683991a1983b4c22b94ef9df6ce744ce,
+request8961b54c1996445ca316dcd97c88f5f5, turn42. Normal original
+driver and deadlines unchanged. Real GM read ordinal7998 plus both late
+7999 fragments (58,802B SHA256
+93d4ff3cc1754df15dbed220c253bed912a3276d161de0d9580b51510ab2a1c3),
+authored 13 writes/four events, executed once exit0/child exited/IO
+drained, native interval109.641s. Independent detached reviewer PASS
+23/23 IDs, 15 findings, four events/nine exact object effects, clock
+1921→1926, no player movement or unauthorized disclosure, both original/
+readback late rows exact, current ordinal8000 normal.
+Packet2b2deb61f85783e35f3d7a7ecf5f9c5f7d25d0c5bbb5671258065cbcb894d294,
+verdict943e3de25edb65e60e0e04906fa1cc0804fa0a79cf8094ca5ed2f6f16240816e
+published once and matching receipt.
+
+One genuine browser action and one accepted turn, one story append,
+fresh actual player control, webhost/sidecar/client/RPC exits0, relay
+closed and terminal restored. **Overall strict result FAIL** (613.097s):
+`CleanupFailure: RuntimeError: Original daemon cooperative settlement
+unconfirmed; no Main shutdown`; no Main shutdown attempt, guardian
+driver1/ECHILD true, no emergency/deadline. Result SHA256
+a7d714927012f7e0a29cdc0d41a270b20582d6e3c9df1191bb064ebdd08a0979.
+Actual daemon emitted one main-loop error at 06:55:41 UTC, original
+sequence0 idle-observe `Read-GmOperationReply` silence timeout
+`Original operation reply unavailable; no replay.` It then stopped and
+guard settled, but ErrorCount1 remained. Helper exit0, no stderr,
+stdout/stderr read tasks joined; actual late complete reply was not
+admitted by the timed-out reader. No non-client physical acquisition
+trace in the 06:55:29–43 window; there is not enough evidence to assign
+this to a specific file-sharing error. The actual current client
+profile is complete, no dropped/error/unfinished counters and zero
+client acquisition contention: accepted309.935s/closed311.315s,
+autosave5.103s, backup cleanup41.39s vs prior2.771s, 867 full proofs/
+84,966 hashes/33,164,251,644 repeated bytes. The helper lost a quiet
+window amid larger source processing, not a reason to resend the turn.
+
+Typed receipt8000→8001, fingerprint
+sha256:abd7be25bc738d5012a0f2981425749771078d6525a24772e3be3894cc3815a6,
+history SHA256 4b3c461cbae6e679dfa7ccfabc6a0a232c99b7a328f0c4cb2bedeef33383d7fc.
+One autosave SHA256 2b87707a7740600642449af55e8c389325d492a78c1255fa0c15306f2ae99b74,
+all107 exact manifest entries/38,293,078 content bytes and CRC checked.
+Input/Ready empty. Fresh isolated copy cold menu Load with exact same
+runtime: all8001 history receipts/fingerprint, story hash
+c6a1b0dfd7f1db6f90c5ef271689dea1dc547dc3c2239a9bdcda1ffec5062d23,
+all world/NPC/faction pins and absence, unchanged archive, exact player
+prompt, no further action. Controlled stop143/terminal restored, not
+a normal cold-session exit claim. Cold SHA256
+5a904250c3601e2a884868c23855124908f5a70791fd65d66e3660cf93c0d955.
+This verifies persistence of the accepted action without turning the
+failed live cleanup into a pass.
+
+Causal reader reproduction: real child stdout delayed11.5s, original
+sequence0 `idle-observe`. Before the adjustment the original
+`Read-GmOperationReply` threw the identical unavailable/no-replay
+exception after 10s, despite a later original valid reply. The narrow
+correction waits on the same pending read of a fixed read-only observer
+while its exact child is still alive, using existing step delays
+1/2/4/8/16/32/60s; none of these waits creates a new process, operation
+or admission or replays a command. A finished child without readable
+reply still refuses. Ordinary effectful, Ready and close quiet timeout
+semantics remain unchanged; the actual returned idle frame/close still
+must satisfy the existing strict protocol. Direct original reader
+controls passed late valid frame, effectful timeout, EOF and late
+malformed frame. This is a reproduced timeout boundary, not evidence
+that the entire prior live cleanup has been fixed. Next fresh normal
+8,000-row matched live after official controls; do not replay the
+accepted original.
+
+A distinct next size-boundary source observation: SaveLoadService
+currently exempts exact story JSONL and opaque lore members, but not
+the canonical living-world receipt JSON at 64 MiB expanded member
+limit. Reproduce below/above threshold with valid receipt data through
+ordinary Save/list/cold Load and unchanged active state; only remove
+a confirmed arbitrary ceiling for the exact stream-safe member with
+all length/hash/inventory checks preserved. Other remaining document
+and aggregate caps require explicit safe streaming qualification.
+
+Official current unit runner
+20261228-020500-304-306-78df78dd9b3649f6bf2cc2662c6eb932-categories
+passed 30/30: 9 original idle heartbeat, 4 genuine late stdout,
+7 selected pending original wait and 10 terminal cohort controls.
+All four descriptors complete, zero skipped/duplicate/timeout, owned-tree
+cleanup complete; build zero errors, 99 warnings. The actual 8,000-entry
+normal-budget rerun is still required for live cleanup confirmation.

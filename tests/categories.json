@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-daemon-idle-original-reply-wait",
+      "responsibility": "#1516 large-history idle observer retains its one original pending read through late valid or malformed stdout; effectful reply timeout and actual EOF still refuse.",
+      "excludes": "No extra helper acquisition, replay, changed Main authority, broad timeout enlargement, or native live cleanup qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Launcher/gm_main_operation.ps1",
+        "tests/fixtures/ProductionMain/daemon-idle-original-reply-wait.ps1",
+        "BookOfEternityClient.Tests/GmDaemonIdleHeartbeatTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmDaemonIdleHeartbeatTests.IdleObservationRetainsSameLateReplyWithoutRelaxingEffectfulTimeout"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-daemon-terminal-wait-cohort",
       "responsibility": "#1516 actual PowerShell ordinary terminal-wait iteration: witnessed original request/authority and fresh correlated Ready/error in one cohort; three read batches for pending/ready/conflict/stale, no redundant reads or replay, fresh malformed retry and source drift refusal.",
       "excludes": "No actual native bridge transfer, full gameplay, provider timing, native Windows qualification or new authority cache.",
