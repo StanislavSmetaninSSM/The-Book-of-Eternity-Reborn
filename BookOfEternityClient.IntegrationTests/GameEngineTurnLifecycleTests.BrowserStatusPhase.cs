@@ -184,7 +184,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             {
                 var webHooks=new FileSystemManagerHooks
                 {
-                    BeforeCanonicalWriteLockOpenAsync=async()=>
+                    BeforeCanonicalOpeningGateAsync=async()=>
                     {
                         if(!httpArmed || Interlocked.Exchange(ref httpCut,1)!=0)return;
                         httpBeforePhysical.TrySetResult();
@@ -325,8 +325,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                 if(mode==7)
                 {
                     // Real host obtained its original remote Main access when
-                    // staged was lawful. Hold only its not-yet-open canonical
-                    // constructor, claim terminalProcessing with existing owner,
+                    // staged was lawful. Pause before the opening turnstile
+                    // (not while holding it), claim terminalProcessing with existing owner,
                     // then let that same GET reach the actual held preflight.
                     httpArmed=true;
                     webRead=webClient!.GetAsync("/api/session");

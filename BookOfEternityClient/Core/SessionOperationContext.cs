@@ -123,6 +123,48 @@ internal static class SessionOperationContext
 
     private static async Task<T> RunParticipatingSessionAsync<T>(FileSystemManager files,Func<Task<T>> operation,string? initializedGeneration,Func<MainOperationOutcome>? establishedOutcome,Action<MainOperationClose?,bool,bool>? observeOriginalClose,CancellationToken admissionCancellation,Func<FileSystemManager.CanonicalWriteLease,Task>? beforeCurrentGeneration, bool idleDaemonBootstrap,Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default,Func<Task>? onCurrentGenerationWait=null,Func<Func<Task>?>? getOriginalFinalizationWait=null)
     {
+        // Only the explicitly marked independent GET root may defer a late
+        // before-effect refusal. An unbound bootstrap stops being eligible
+        // as soon as its physical lease has returned, before it may mutate.
+        // A formerly waited root instead proves its exact generation before
+        // entering the original endpoint. Neither route replays that body.
+        if(initializedGeneration!=null || beforeCurrentGeneration!=null ||
+           idleDaemonBootstrap || onPreSendWait!=null || onCurrentGenerationWait!=null ||
+           getOriginalFinalizationWait!=null || observeOriginalClose!=null ||
+           TryGetExpectedGeneration(files.BasePath,out _) || !files.CanDeferBrowserReadRoot())
+            return await RunParticipatingSessionOnceAsync(files,operation,initializedGeneration,establishedOutcome,
+                observeOriginalClose,admissionCancellation,beforeCurrentGeneration,idleDaemonBootstrap,
+                onPreSendWait,earlyCancellation,onCurrentGenerationWait,getOriginalFinalizationWait);
+
+        while(true)
+        {
+            bool preEffect=true, closed=false, remotelyOwned=false, remoteCloseObserved=false;
+            MainOperationClose? close=null;
+            try
+            {
+                return await RunParticipatingSessionOnceAsync(files,operation,null,establishedOutcome,
+                    (terminal,observed,remote)=>{close=terminal;remoteCloseObserved=observed;remotelyOwned=remote;closed=true;},
+                    admissionCancellation,null,false,earlyCancellation:earlyCancellation,
+                    revokeReadDeferral:()=>preEffect=false);
+            }
+            catch(Exception failure) when(preEffect && closed &&
+                files.ObservePreEffectBrowserPhaseRefusal(failure) is { } original &&
+                !failure.Data.Contains("MainOperationCloseFailure") &&
+                !failure.Data.Contains("SessionFinalizationFailure") &&
+                (!remotelyOwned || (remoteCloseObserved && close is {
+                    Outcome:MainOperationOutcome.Failed,ClosingFailed:false} &&
+                    close.Identity.GenerationId==original.Generation)))
+            {
+                // The entire original admission has unwound and its exact
+                // remote Failed terminal close (if any) was observed. Backoff
+                // owns no Main/physical scope, and re-admission binds G1.
+                await files.DeferClosedBrowserReadAdmissionAsync(failure);
+            }
+        }
+    }
+
+    private static async Task<T> RunParticipatingSessionOnceAsync<T>(FileSystemManager files,Func<Task<T>> operation,string? initializedGeneration,Func<MainOperationOutcome>? establishedOutcome,Action<MainOperationClose?,bool,bool>? observeOriginalClose,CancellationToken admissionCancellation,Func<FileSystemManager.CanonicalWriteLease,Task>? beforeCurrentGeneration, bool idleDaemonBootstrap,Func<Task>? onPreSendWait=null,CancellationToken earlyCancellation=default,Func<Task>? onCurrentGenerationWait=null,Func<Func<Task>?>? getOriginalFinalizationWait=null,Action? revokeReadDeferral=null)
+    {
         ArgumentNullException.ThrowIfNull(files);ArgumentNullException.ThrowIfNull(operation);
         // Existing DEBUG diagnostic channel only; no progress/authority or
         // access attempt is created by observing an actual Ready boundary.
@@ -154,6 +196,7 @@ internal static class SessionOperationContext
                 var lease=idleDaemonBootstrap ? await files.AcquireIdleDaemonBootstrapLeaseAsync() :
                     onCurrentGenerationWait==null ? await files.AcquireCanonicalWriteLeaseAsync() :
                     await files.AcquireParticipatingBootstrapWaitLeaseAsync(WaitForOriginalCurrentGeneration,admissionCancellation);
+                revokeReadDeferral?.Invoke();
                 ObserveReadyBoundary("ready-generation-lease-return");
                 CoordinatedStatePublicationUncertainException? uncertainty=null;
                 try {
@@ -176,6 +219,7 @@ internal static class SessionOperationContext
             result=await RunBoundCoreAsync(files,generation,async()=> {
                 if(needsWaitedPreBodyProof)
                     await files.VerifyCurrentSessionOperationAsync();
+                revokeReadDeferral?.Invoke();
                 ObserveReadyBoundary("ready-original-body-enter");
                 var value=await operation();
                 // Freeze the callback's established decision once, before any

@@ -2489,3 +2489,34 @@ test-only: an actual admitted remote participant is held before the first
 canonical physical open while the original staged owner enters
 terminalProcessing. Its outcome must be measured before broadening any
 pre-body wait; do not wait while retaining a Main or canonical lease.
+
+The corrected remote fixture reproduced the late failure after native
+remote Main admission: the original client claimed terminalProcessing
+while an actual HTTP GET was paused before the physical opening gate.
+The GET completed early with HTTP 500, without the deferral hook; the
+original staged state and cleanup remained intact. The earlier fixture
+that paused inside the opening gate was a harness deadlock, not a
+causal product result.
+
+The common session-operation admission now permits a marked independent
+browser GET to relinquish that already-admitted participant only for an
+exact typed pre-effect refusal. An unbound bootstrap loses eligibility
+once its physical lease returns (before generation bootstrap), and the
+waited route loses eligibility before the original endpoint body.
+The remote refusal must have the exact original observed Failed close,
+same generation and no closing/finalization debt. The entire original
+scope unwinds before the existing 1/2/4/8/16/32/60-second backoff; a
+fresh admission binds the waited generation before recovery. No body
+replay, new cache, authority reuse, or wait with a retained lease is
+introduced. Other callers and post-effect failures retain their
+existing decisions.
+
+Final official two-category regression passed all 8/8 cases, including
+7 localhost cases and the actual native remote late transition. No
+skips, duplicates, timeout or incomplete cleanup; total runner 69.053 s.
+The actual remote GET remained pending, reached the deferral hook and
+returned 200 after the original owner retired; guardian exit 0, ECHILD,
+zero emergency signals, physical cleanup and original stopped true.
+Integration build: 0 errors, 205 warnings, 247.09 s. Independent source
+review passed. This qualifies the reproduced read-side cuts only; a new
+strict full game/browser run and normal shutdown/cold Load still remain.

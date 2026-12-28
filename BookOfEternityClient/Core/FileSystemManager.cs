@@ -73,6 +73,8 @@ internal sealed class FileSystemManagerHooks
     internal Action<string, TimeSpan>? BrowserOriginalAdmissionTimingObserver { get; init; }
     internal Func<Task>? MainOwnerLockContendedAsync { get; init; }
     internal Func<Task>? SessionLifecycleLockContendedAsync { get; init; }
+    /// <summary>Test-only scheduling cut after Main admission but before the canonical opening turnstile or descriptor.</summary>
+    internal Func<Task>? BeforeCanonicalOpeningGateAsync { get; init; }
     internal Func<Task>? BeforeCanonicalWriteLockOpenAsync { get; init; }
     internal Func<Task>? AfterCanonicalWriteLockOpenedAsync { get; init; }
     internal Func<Task>? BeforeSessionLifecycleLockOpenAsync { get; init; }
@@ -4857,6 +4859,8 @@ public partial class FileSystemManager
         void ObserveReadyBoundary(string stage)=>MainOperationFailureDiagnostic.Mark(readyDiagnostic,BasePath,stage);
         // Narrow physical opening handoff: the current canonical holder can
         // always finish. Do not retain the turnstile across recovery or effects.
+        if(_hooks?.BeforeCanonicalOpeningGateAsync is { } beforeOpeningGate)
+            await beforeOpeningGate();
         using var openingGate = await AcquireCanonicalOpeningGateAsync(lockParentPath, acquisitionOccurrence,
             tryPhysicalLockOnce, onBoundLaunchSharing,
             separateCommandProgress ? onOriginalCommandSharing : onBoundLaunchSharing, cancellationToken);

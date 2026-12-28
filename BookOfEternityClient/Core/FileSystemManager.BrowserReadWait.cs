@@ -1,3 +1,5 @@
+using BookOfEternityClient.Services.GmRuntime;
+
 namespace BookOfEternityClient.Core;
 
 public partial class FileSystemManager
@@ -20,9 +22,10 @@ public partial class FileSystemManager
         internal bool Active {get;private set;}=true;
         internal CancellationToken Cancellation {get;}=cancellation;
 
-        internal async Task WaitAsync(BrowserOriginalPhaseRefusal refusal,CancellationToken token)
+        internal async Task WaitAsync(BrowserOriginalPhaseRefusal refusal,CancellationToken token,bool closedPreEffectAdmission=false)
         {
-            if(!Active || !ReferenceEquals(refusal.Files,files) || refusal.Cut!=BrowserPhaseCut.InitialAdmission ||
+            if(!Active || !ReferenceEquals(refusal.Files,files) || (refusal.Cut!=BrowserPhaseCut.InitialAdmission &&
+                 !(closedPreEffectAdmission && refusal.Cut==BrowserPhaseCut.BeforeRecovery)) ||
                 refusal.Phase is not ("preparing" or "terminalProcessing"))
                 throw refusal;
             if(Generation!=null && (Generation!=refusal.Generation || action!=refusal.ActionId))
@@ -64,6 +67,29 @@ public partial class FileSystemManager
 
     private BrowserReadAdmissionWait? CurrentBrowserReadAdmissionWait =>
         _browserReadAdmissionWait.Value is {Active:true} scope ? scope:null;
+
+    // Only an independent endpoint root may relinquish an already-admitted
+    // participant and schedule a new pre-body admission. Nested consumers
+    // may never drop or re-admit their caller's owner.
+    internal bool CanDeferBrowserReadRoot()
+    {
+        if(CurrentBrowserReadAdmissionWait==null || HasAmbientCanonicalLease() ||
+            GmSessionRunCoordinator.Current?.Owner.RootIdentity==CanonicalRootAuthorityIdentity)
+            return false;
+        for(var entry=MainAdmissions.Value;entry!=null;entry=entry.Parent)
+            if(!entry.Closed && entry.RootIdentity==CanonicalRootAuthorityIdentity)return false;
+        return true;
+    }
+
+    internal async Task DeferClosedBrowserReadAdmissionAsync(Exception failure)
+    {
+        var scope=CurrentBrowserReadAdmissionWait;
+        if(scope==null || !CanDeferBrowserReadRoot() ||
+            !IsPreEffectBrowserPhaseRefusal(failure) || failure is not BrowserOriginalPhaseRefusal refusal)
+            throw failure;
+        scope.RequireActive();
+        await scope.WaitAsync(refusal,scope.Cancellation,closedPreEffectAdmission:true);
+    }
 
     internal string? WaitedBrowserReadGeneration=>CurrentBrowserReadAdmissionWait?.Generation;
 
