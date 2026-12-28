@@ -2061,3 +2061,41 @@ native package staged, original session/GM request are new, terminal/relay
 preflights and source/output integrity passed. This is a new one-action
 actual Firefox and independent reviewer run with original fixed budgets;
 results currently UNRUN/awaited, no previous action replay, no main merge.
+
+Fresh actual 8000 run v (product37ce0d78, exact native terminal/relay package)
+strict FAIL at startup: Firefox waited for Continue (45s) and did not
+submit any action; 0 genuine actions,0 accepted, no GM/reviewer queue, no
+replay. Guardian ECHILD18 reaped, driver exit1, no emergency/failures or
+deadline; logical consumer return/normal shutdown not proved. 103.882s.
+Previous a68d5a actual web PID406 same startup operations: 415 physical
+opens span10.035s and416 span4.809s. New web PID490 415 span22.552s and
+416 span21.567s, all842 actual canonical constructors opened on attempt1.
+Observed one/two-second gaps between otherwise short canonical leases;
+23 gaps >0.8s, often independent short leases (max0.18s in those gaps);
+original web operation wait-to-first-open mostly <7ms. Gate waiting is
+not counted by existing canonical physical-attempt diagnostic, so this
+does not yet establish a full causal breakdown. No game timeout increase.
+Remote ordinary source DATA reuse intentionally refuses remote Main.
+Main menu and game screen each call lifecycle dashboard and read-only
+InspectGameStateAsync; bound dashboard already has a caller-owned lease.
+Investigate narrow reuse of one exact ordinary read-only inspection
+admission, no cached verdict or authority, no holding across archive or
+UI operations, no bypass of pending/current generation verification.
+Need independent source review and focused real-open-count causal RED,
+then actual unhooked browser verification before any completion claim.
+Independent source review rejects a blanket ambient lease around full
+InspectGameStateAsync: the ordinary JSON enumeration and public reads can
+wait for separately occupied leaves without cancellation, and holding
+canonical while that happens would newly block the other process.
+Do not weaken those guards or assume the existing bound Save route
+authorizes new wide read ownership. Exact web profile (two inspections):
+CrossReferences had164 missing followups and400 physical ordinary reads;
+other phases also repeat missing observations. Existing remote original
+source adapter excludes remote access intentionally. Investigate shared
+startup presentation DATA or a narrower proof, not global verdict caching.
+First obtain actual per-request browser network milestones and DOM state
+at the existing45s launcher boundary, distinguishing application refusal
+from a progressing original request. The fixture may observe further
+within the unchanged existing175s browser-submit envelope for diagnosis
+only, reporting the original45s miss separately, with no game budget
+change or automatic replay. Do not call this production startup fix.
