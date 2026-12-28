@@ -847,3 +847,60 @@ Fragment raw SHA256 e027e9d889715d3c3c31812287a12a7d93bd472599e4933d26898f853dfb
 Actual live GM+independent reviewer with that fresh seed is next;
 prior three actual browser turns are the pre-fragment checkpoint,
 not claimed as live fragment proof.
+
+#### Actual native FIFO GM and independent reviewer fragment turn
+
+Fresh ordinary-budget Firefox runtime a3fd412846afcbf412ff337d81f8749696bbfb1c,
+build manifest SHA256 2212d5f0dd9622da725904f48a55fb41700b08534bc59a26783fd88a952e6feb.
+Fixture prior source 2,000 rows/13,246,164 bytes SHA256
+724ae165dfd5c48c16ecc8203635c71409decac0f392f86f93e58020dbeeff52;
+large final prior receipt 58,798 raw UTF-8 bytes, SHA256
+e027e9d889715d3c3c31812287a12a7d93bd472599e4933d26898f853dfb72ba.
+Actual Firefox setting false→true, one wait action. Real GM catalogue,
+open ordinary ordinal1998, then two actual continuation fragments
+ordinal1999, verified chunk digests, exact raw reconstructed record and
+prior fingerprint sha256:edb81265bbfff8ef8144fe4e323eb4e9376926c54e6c5a8314be4f9a43077fbe.
+Fresh session seeded_live_mortal_b754b396eafc43cb8c7577ea01fd16db,
+request 8ac7717101094ccd87abe470abe33ce1 turn42; 13 actual writes/four
+offscreen events, relay answer published once, execution exit0 and
+child/I/O closed.
+
+Actual separate reviewer read all 23 supplied document/section IDs.
+Original and readback ordinal1999 each arrived as two real fragments,
+32,250 + 26,548 bytes; concatenated UTF-8 bytes and all chunk/record
+hashes matched across both sources. Chunk SHA256
+5d27534334a5d70fa3434072d1c366177f31723bb27d08250a6790daa1650ed6 and
+ff736958445f9278cd3ba823d1bb5192fdfca3084a82eca368c389cebb653741.
+Current required readback ordinal2000 arrived as one actual ordinary
+complete record; matches submitted report. Independent PASS, ten
+findings, clock1921→1926, unchanged player location/item identity,
+captain and courier progress/movement, forest infection/threat and
+faction project nine effects, no new public discovery. Packet digest
+bc00014829513378dcdbd55c366700520e2e24f45e26a673df480c2943846b7d,
+verdict SHA256 a17e2f21db09678260fb208cd303935585ae43b10fd1e0fc15264af0a86eb78e,
+published once and exact matching received proof.
+
+Strict actual driver SUCCESS 625.614s, inside ordinary 720s total /
+660s work, one genuine player action and one accepted game turn,
+typed receipt history 2000→2001, after SHA256
+d02336868ac3eb46614da10c52e2c88d472847b77161695603568394fe341a06,
+receipt sha256:71817d7d7e1379b686bc40ab8e974483294b47d8ad810031387f1fda1481e16a,
+story appended once SHA256 d86f7ae343256551752d315274a977eeab8f746dde8d58b11003d3462d93917f.
+Firefox regained fresh control, client/bridge/daemon exit0 EOF and
+termios, one shutdown, guardian ECHILD driver0 with no emergency,
+failure or deadline; result SHA256
+93f10d686a611a8c849e54fe53c3fb36248182567ed7216dda7dac105c5df7cc.
+No raw diagnostics published.
+
+Performance attribution: this actual end-to-end run is 625.614s vs
+previous472.798s (not an isolated fragment-cost benchmark), with longer
+pre-terminal GM operation / status deferral and terminal acceptance
+278.829s vs249.694s. Complete zero-error profile, 1205 acquisitions,
+0 contention in the client collector, backup cleanup2.985s,
+1969 snapshot hash stages /192962 member hashes /
+31,583,195,149 repeated bytes, no dropped/unfinished rows. Repeated
+integrity proofs, not page transmission, remain the major measured
+large-source work. A 1GiB actual whole game is not qualified merely
+by the virtual source index result. Continue causal tests of common
+lexical read-only validation reservations to reduce repeated full
+proof scans, without retaining mutable authority or relaxing closure.
