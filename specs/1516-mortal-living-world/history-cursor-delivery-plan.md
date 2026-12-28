@@ -2277,3 +2277,20 @@ exact save ID, both must stop continuation. For product pending
 presentation, add paired path to existing real staged-turn fixture:
 assert both menu/game no write and withheld draft narrative, choices,
 image/combat log, no story publication. No production source change.
+
+Broad browser-api-host first descriptor became stuck for minutes in
+legacy ExecuteAtomicAsync_LockReleaseFailureDoesNotRollbackCommittedMutation.
+Exact owned test directory contains committed.json value=committed and
+actual browser-owner UI lock, no next fixture. The test creates
+FileShare.None on that lock inside its already-committed callback, then
+awaits transaction before its finally releases the same descriptor.
+Under the already accepted common wait policy this is a self-deadlocking
+test setup, not new startup/product regression. Prior category actually
+classified this legacy case native Windows despite broad wildcard.
+Fix fixture to circulate the held descriptor independently: wait for
+actual blocker and committed bytes, prove transaction still pending after
+1.25s, release before awaiting result, require same exactly one write,
+success, committed bytes and lock absent. Rename explicit selector and add
+narrow Linux target; no production behavior change or external-process
+claim. Do not erase historical incomplete broad result. Verify fixture
+separately and continue actual startup qualification.

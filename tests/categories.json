@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "ordinary-browser-committed-lock-release-wait",
+      "responsibility": "#1596 ordinary committed browser UI-lock release waits for independently held descriptor, committed bytes and one mutation survive.",
+      "excludes": "No external process identity claim, native Windows qualification, whole browser or live game acceptance.",
+      "changeHints": ["BookOfEternityClient/Services/LocalUiSessionLockService.cs", "BookOfEternityClient.IntegrationTests/BrowserLocalWriteCoordinatorTests.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [{"project": "integration", "tests": ["BookOfEternityClient.Tests.BrowserLocalWriteCoordinatorTests.ExecuteAtomicAsync_HeldUiLockReleaseWaitDoesNotRollbackCommittedMutation"]}]
+    },
+    {
       "id": "mortal-browser-startup-shared-presentation",
       "responsibility": "#1516 one real current-generation ordinary startup dashboard for menu/game, smaller physical admission count and frontend partial/no-active semantics.",
       "excludes": "No whole-game acceptance, external provider, global cache, hosted CI or native Windows qualification.",
@@ -51592,7 +51603,7 @@
           "tests": [
             "BookOfEternityClient.Tests.BrowserLocalWriteCoordinatorTests.ExecuteAsync_SessionReplacementWaitsForWholeLegacyTransaction",
             "BookOfEternityClient.Tests.BrowserLocalWriteCoordinatorTests.ExecuteAtomicAsync_ConcurrentReplacementWaitsForCompleteTransaction",
-            "BookOfEternityClient.Tests.BrowserLocalWriteCoordinatorTests.ExecuteAtomicAsync_LockReleaseFailureDoesNotRollbackCommittedMutation",
+            "BookOfEternityClient.Tests.BrowserLocalWriteCoordinatorTests.ExecuteAtomicAsync_HeldUiLockReleaseWaitDoesNotRollbackCommittedMutation",
             "BookOfEternityClient.Tests.BrowserLocalWriteCoordinatorTests.ExecuteAtomicAsync_ExplicitLeaseWritesWithoutAmbientAuthority"
           ]
         }

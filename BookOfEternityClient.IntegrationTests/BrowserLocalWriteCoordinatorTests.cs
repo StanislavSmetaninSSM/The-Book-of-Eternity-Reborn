@@ -2214,20 +2214,24 @@ public sealed partial class BrowserLocalWriteCoordinatorTests : IDisposable
     }
 
     [Fact]
-    public async Task ExecuteAtomicAsync_LockReleaseFailureDoesNotRollbackCommittedMutation()
+    public async Task ExecuteAtomicAsync_HeldUiLockReleaseWaitDoesNotRollbackCommittedMutation()
     {
         const string trackedPath = "game_state/meta/committed.json";
         await _fs.WriteFileAtomicAsync(trackedPath, "{\"value\":\"before\"}");
         var coordinator = CreateCoordinator();
+        var blockerHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         FileStream? lockBlocker = null;
+        Task<BrowserLocalWriteResult>? transaction = null;
+        var writes = 0;
 
         try
         {
-            var result = await coordinator.ExecuteAtomicAsync(
+            transaction = coordinator.ExecuteAtomicAsync(
                 new BrowserLocalWriteRequest("browser-owner", "Browser", "atomic browser write"),
                 [trackedPath],
                 async writeLease =>
                 {
+                    Interlocked.Increment(ref writes);
                     await _fs.WriteFileAtomicAsync(
                         writeLease,
                         trackedPath,
@@ -2237,16 +2241,34 @@ public sealed partial class BrowserLocalWriteCoordinatorTests : IDisposable
                         FileMode.Open,
                         FileAccess.Read,
                         FileShare.None);
+                    blockerHeld.TrySetResult();
                 });
 
+            // The old fixture held this descriptor until after awaiting the
+            // operation that must release the very same file. The current
+            // original contention contract waits; give the holder independent
+            // progress and verify that committed data is never replayed.
+            await blockerHeld.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(1, Volatile.Read(ref writes));
+            Assert.Equal("{\"value\":\"committed\"}",
+                File.ReadAllText(_fs.ResolvePath(trackedPath)));
+            await Task.Delay(TimeSpan.FromMilliseconds(1250));
+            Assert.False(transaction.IsCompleted);
+            Assert.True(File.Exists(_fs.ResolvePath(LocalUiSessionLockService.LockPath)));
+            lockBlocker!.Dispose();
+            lockBlocker = null;
+
+            var result = await transaction.WaitAsync(TimeSpan.FromSeconds(15));
             Assert.True(result.Success, result.Message);
-            Assert.Equal(
-                "{\"value\":\"committed\"}",
-                await _fs.ReadFileAsync(trackedPath));
+            Assert.Equal(1, Volatile.Read(ref writes));
+            Assert.Equal("{\"value\":\"committed\"}", await _fs.ReadFileAsync(trackedPath));
+            Assert.False(_fs.FileExists(LocalUiSessionLockService.LockPath));
         }
         finally
         {
             lockBlocker?.Dispose();
+            if (transaction is { IsCompleted: false })
+                await Record.ExceptionAsync(() => transaction.WaitAsync(TimeSpan.FromSeconds(15)));
             if (_fs.FileExists(LocalUiSessionLockService.LockPath))
                 _fs.DeleteFile(LocalUiSessionLockService.LockPath);
         }
