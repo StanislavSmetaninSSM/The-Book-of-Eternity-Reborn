@@ -2032,3 +2032,14 @@ Physical attempt index still counts actual canonical opens; callback/one-shot
 ownership, backoff, release ordering, identity and effects remain unchanged.
 Fresh ownership observations are required, no cache of the scalar counter or
 lock authority. Exact final targeted verification and independent review pending.
+
+Exact product be87a731: build 0 errors / 99 warnings, 175.84s. Official
+canonical-opening-fairness 10/10 PASS, no skips, duplicates or timeout;
+runner55.997s, owned cleanup complete. Independent final source review
+PASS: g=0 retains200 canonical attempts; g=199 admits exactly one final
+physical attempt, and total finite retry delays do not exceed199. This
+preserves count budget, not a strict wall-clock deadline; scheduling and
+ownership checks remain. Progressive callback and one-shot paths remain
+unchanged. No new cache, repeated expensive read, authority or effect.
+Final ordinary/actual prolonged ownership controls and affected integration
+are next, followed by fresh real browser/relay and independent reviewer.
