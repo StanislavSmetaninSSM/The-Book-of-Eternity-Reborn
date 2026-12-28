@@ -68,7 +68,8 @@ public partial class FileSystemManager
         var physicalContention = new OrdinaryContentionWait();
         var schedulingContention = new OrdinaryContentionWait();
         var scope = new TrustedLocalFileScope([lockParentPath]);
-        var original = new OrdinaryContentionWait.OriginalRead();
+        var original = (occurrence as CanonicalStopWaitOccurrence)?.Opening
+            ?? new OrdinaryContentionWait.OriginalRead();
         CanonicalOpeningTicket? ticket=null;
         async Task WaitForOpeningAsync(int attempt,IOException contentionFailure,
             TrustedLocalFileScope.OriginalReadIdentity? originalIdentity,EarlierCanonicalOpeningTicket? earlierTicket=null)
@@ -123,13 +124,18 @@ public partial class FileSystemManager
                 catch (IOException failure) when (IsSupportedConstructorSharingFailure(failure))
                 {
                     parent.Dispose();
-                    if(tryOnce || onOriginalWait==null && attempt>=CanonicalWriteLockRetryCount-1)
+                    var oneShotOrExhausted=tryOnce || onOriginalWait==null && attempt>=CanonicalWriteLockRetryCount-1;
+                    if(oneShotOrExhausted && occurrence is not CanonicalStopWaitOccurrence)
                         throw new CanonicalLockContention(this,occurrence,failure);
-                    // The original gate itself really is held.
+                    // The original gate itself really is held. Stop's original
+                    // occurrence retains this evidence even across one-shot
+                    // refusals; advisory one-shots still make no retained claim.
                     _ = original.Observe(scope,path,out var occupied);
                     if(before!=null && occupied!=before)
                         throw new InvalidDataException("The occupied canonical opening lock changed identity.");
                     original.MarkBusy(occupied);
+                    if(oneShotOrExhausted)
+                        throw new CanonicalLockContention(this,occurrence,failure);
                     await WaitForOpeningAsync(attempt,failure,occupied);
                     continue;
                 }

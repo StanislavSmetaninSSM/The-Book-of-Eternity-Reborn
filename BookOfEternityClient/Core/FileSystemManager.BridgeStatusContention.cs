@@ -29,13 +29,22 @@ public partial class FileSystemManager
             ? AcquireCanonicalWriteLeaseWithAmbientAsync(purpose,token,onBoundLaunchSharing:onSharingWait)
             : throw new ArgumentOutOfRangeException(nameof(purpose));
 
+    // Stop releases the one-shot physical scopes before each exact sharing
+    // wait. Keep the two occupied identities with that occurrence, not with
+    // a particular acquisition or a process-wide path/authority cache.
+    private sealed class CanonicalStopWaitOccurrence
+    {
+        internal OrdinaryContentionWait.OriginalRead Opening { get; } = new();
+        internal OrdinaryContentionWait.OriginalRead Physical { get; } = new();
+    }
+
     // Stop already has the exact original coordinator, but not a physical
     // metadata lease. Never advance to native retirement on an exhausted
     // sharing retry, and never replay a failed write/close as an open.
     internal async Task<CanonicalWriteLease> AcquireStopMetadataLeaseAsync(
         Func<Task>? onSharingWait, CancellationToken beforeAcquisition = default)
     {
-        var occurrence = new object();
+        var occurrence = new CanonicalStopWaitOccurrence();
         var contention=new OrdinaryContentionWait();
         while (true)
         {

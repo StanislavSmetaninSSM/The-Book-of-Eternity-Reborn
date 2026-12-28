@@ -3693,3 +3693,46 @@ holder remains live, later fresh acquisition succeeds), existing
 opening fairness/identity/cancellation, original closing ticket,
 local held finalization and portable Save controls: 25/25 official
 PASS, 138.814 s runner, full owned cleanup, no skip/duplicate/timeout.
+
+### Original Stop outer one-shot acquisition identity (WIP)
+
+Real native neutral Main with existing Linux FIFO, independent Python
+holder and exact original shutdown wait pulse. After the verified
+physical (or opening-gate) constructor failure the fixture replaced
+only the occupied lock inode with a byte-identical file while the
+original holder remained alive. On exact source 752c6a21 both original
+shutdowns incorrectly replied ok=true and advanced the durable Main
+record before original release; the native host naturally stopped with
+code 0, no second command was sent. Both causal controls failed, 27.180 s
+official runner, guardian echild=true / emergency=0 / failures=0 /
+deadline=false, owned cleanup complete. Driver result 1 is the exact
+oracle failure, not a crash. Fresh build runtime sha256
+071da6b6743463a68056567b244254452e6f526ab80104df33123f10a2f20832,
+PDB source verified for native driver and both test/runner files.
+
+Correction binds the original opening and physical identities to the
+existing Stop occurrence object rather than each one-shot acquisition.
+Only real sharing retains the respective identity; an earlier ticket
+alone does not claim an occupied gate. A Stop one-shot releases both
+scopes before waiting as previously; the subsequent attempt validates
+its same retained identity before acquiring current authority. Other
+advisory one-shots keep their prior refusal and no retained identity.
+No global map, cache, changed wait cadence, effect replay, caller
+authority, or protection against arbitrarily hostile save edits.
+
+GREEN exact Debug runtime SHA256
+d67a0d2a8564b8fb01bc75131f3ca6f19e56e3584dfa526d23e8b5962ca02df4;
+PDB source joins passed, independent source review PASS. Each original
+FIFO shutdown now explicitly refuses the changed occupied identity
+while the original holder remains alive, no durable stop effect,
+exact Running owner unchanged. Only after observed pre-effect
+refusal and fixture restoration, a new distinct cleanup stop
+completes one Stopping/Stopped pair. Both native hosts naturally
+exit 0; guardians echild=true, emergency=0, failures=0,
+deadline=false, driver 0. Existing four first-CAS and two
+settled-CAS stop cases, physical identity, gate fairness and
+original finalization all pass: 20/20 official, 134.093 s runner,
+no skipped/duplicate/timed-out cases, complete owned cleanup.
+This is not whole actual game/session qualification. The next
+same-class audit covers Main owner and session lifecycle
+physical acquisition helpers; no new external APIs or CI.

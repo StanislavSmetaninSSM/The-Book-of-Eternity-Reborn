@@ -4866,7 +4866,8 @@ public partial class FileSystemManager
         using var openingGate = await AcquireCanonicalOpeningGateAsync(lockParentPath, acquisitionOccurrence,
             tryPhysicalLockOnce, onBoundLaunchSharing,
             separateCommandProgress ? onOriginalCommandSharing : onBoundLaunchSharing, cancellationToken);
-        var originalPhysical = new OrdinaryContentionWait.OriginalRead();
+        var originalPhysical = (acquisitionOccurrence as CanonicalStopWaitOccurrence)?.Physical
+            ?? new OrdinaryContentionWait.OriginalRead();
         void RetainOccupiedPhysical(TrustedLocalFileScope.OriginalReadIdentity? before)
         {
             // Reuse the gate's fresh canonical observation. A constructor
@@ -4924,6 +4925,8 @@ public partial class FileSystemManager
             {
                 MainOperationFailureDiagnostic.ReportPhysical(physicalObservation, "contention-exhausted", attempt + 1);
                 parentAuthority.Dispose();
+                if (acquisitionOccurrence is CanonicalStopWaitOccurrence)
+                    RetainOccupiedPhysical(before);
                 throw new CanonicalLockContention(this, acquisitionOccurrence, failure);
             }
             catch

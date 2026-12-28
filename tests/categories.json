@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "canonical-stop-original-lock-identity",
+      "responsibility": "Actual native FIFO original scoped shutdown sees occupied physical or opening lock, refuses replacement across one-shot acquisitions before metadata, preserves Running, distinct cleanup stop.",
+      "excludes": "No hostile save-tamper protection, arbitrary post-effect stop replay, Windows or whole game qualification.",
+      "changeHints": ["BookOfEternityClient/Core/FileSystemManager.BridgeStatusContention.cs", "BookOfEternityClient.TestSupport/GmBridgeStopLockDriftScenario.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmStopRecordCasTests.OriginalStop_RefusesReplacementOfOccupiedCanonicalFile"]}]
+    },
+    {
       "id": "canonical-physical-original-identity",
       "responsibility": "Physical canonical acquisition with a real independently held original and same-name replacement during sharing wait; exact refusal before grant, unchanged bytes and later fresh acquisition.",
       "excludes": "No adversarial save tamper defense, full game, Windows or unrelated grant qualification.",
