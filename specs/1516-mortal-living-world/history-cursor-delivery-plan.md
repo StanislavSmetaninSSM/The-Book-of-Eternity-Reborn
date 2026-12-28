@@ -332,3 +332,41 @@ owned-tree cleanup complete. Compiled PDB source checks match the actual
 changed receipt service and slice test. This qualifies the narrow
 storage change against those paths; actual long-history game replay and
 whole task acceptance remain open.
+
+### Optimized actual long-history game: console PASS; browser settlement still open
+
+Runtime d36ab6e7f5f07bb268094519f316a102968ffed1, tree
+871ac5ced161c62125fc6372d0d102f8b5deb66a. Fresh seeded Mortal world,
+2,000 prior records, 13,193,964 bytes (SHA256
+96f7c40d346196faffb18389aab99b37858f459a224c9497fda779aca63e1395).
+Actual console turn 42 enabled reviewer through the game setting. GM
+used the real relay catalogue and paged the tail (1994–1997, then
+1998–1999), authored 13 object writes and four due offscreen events.
+The independent reviewer returned PASS over 23 detached documents,
+nine exact effects and actual source pages 1999 and 2000 (packet
+745cba7c55b31b7cd2fa0cd1323675d2f71c04689096fb2ee47e5d4b0714142a).
+One genuine action, one accepted turn, fresh player prompt and normal
+client/bridge/daemon/guardian shutdown; elapsed 239.196 seconds.
+The original receipt source became 2,001 records / 13,206,984 bytes,
+SHA256 ae5d2fc79aae9615134f06bf4f81fc409a55a208e27dd97460e2ea62264144b9.
+Old content was preserved without the prior whole-text expansion.
+
+The subsequent actual Firefox turn 43 used the same save and a new
+bridge owner. The previous GM cursor was rejected as invalid; the new
+catalogue authenticated exactly the previous accepted history and
+ordinal 2000. The GM authored six writes with no additional due events,
+executed once with exit zero. A separate independent reviewer returned
+PASS on 23 documents, including actual original 2000 and readback
+2000–2001 (packet
+aa5ab34f2bddbb051ef96a81e582f1f825cc51f960a43f2170a2dc6abd84f837).
+The old receipt was unchanged, clock advanced 1926→1931, no duplicate
+effects. Candidate history 13,208,978 bytes, story row appended. However
+the strict driver again failed at fresh cooperative player prompt:
+669.086 seconds; accepted count for this phase zero, final settlement
+and normal owner shutdown not proven. Guardian reaped driver exit 1,
+no emergency or deadline flag. Do not replay this possibly applied
+action or count it as a second accepted turn. The optimized storage
+path qualifies one actual console turn; browser terminal settlement
+remains a separate defect to diagnose with phase-level measurement,
+not an assertion of a contention race or a reason to relax acceptance.
+No hosted execution or raw diagnostics publication.
