@@ -22,7 +22,10 @@
           "project": "unit",
           "tests": [
             "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningWaitDoesNotLetLaterReaderOvertakeOriginalWriter",
-            "BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_BoundCanonicalOpeningDoesNotLetLaterReaderOvertake"
+            "BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_BoundCanonicalOpeningDoesNotLetLaterReaderOvertake",
+            "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningGateCancellationReleasesOnlyOriginalGate",
+            "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningGateOneShotRefusesBeforePhysicalLease",
+            "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningGateIndependentProcessExitDoesNotLeaveStaleIntent"
           ]
         }
       ]

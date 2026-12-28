@@ -1901,3 +1901,50 @@ signal occurs before entering its separate remote admission, so a future
 correct opening handoff cannot deadlock the test while the original
 writer is deliberately paused at the contention callback. The actual
 physical-opening order and both successful original closes remain oracles.
+
+Native causal RED3cf1ed98: official2 cases, cold1 PASS, actual Main1 FAIL.
+Native scenario shows CanonicalOpeningActualSharing=true,
+CanonicalOpeningOriginalCloseIdentities=true (two real completed remote
+closes), CanonicalOpeningOriginalMainUnchanged=true, order [reader,writer].
+Guardian ECHILD, driver1, zero emergency/failures/deadline. This confirms a
+later participant may enter the lock before the original waiting writer.
+
+### Shared opening handoff plan (approved autonomous scope)
+
+Alternatives: faster retries violate the requested pacing and still allow
+overtaking; slowing daemon polling addresses one source only and cannot
+guarantee ordering across other processes; an explicit persisted intent queue
+adds cross-process stale-owner/recovery state. Choose a small physical
+opening turnstile in the existing runtime lock directory, not a saved game
+field. This is not strict arrival-order FIFO for multiple simultaneous
+turnstile entrants. It prevents a subsequent original canonical opener
+from slipping past the first contender that already owns the turnstile
+while awaiting its physical canonical lock.
+
+1. Extend the single physical canonical acquisition entry (FileSystemManager)
+   with exact runtime canonical-opening.lock FileShare.None. Existing active
+   holder does not need this gate to finish/release; acquire only after Main
+   admission, hold until actual canonical file is opened, then dispose before
+   recovery, any completion callback or publication. No gate across a game
+   operation, data-cache or reviewer. Handle teardown on cancellation/error
+   or process death via ordinary FileStream lifetime; do not unlink the
+   persistent empty runtime lock name.
+2. Gate opening identity/path/parent scope must follow existing stable local
+   authority checks. Only exact constructor sharing retries; original
+   wait callback and 1/2/4/8/16/32/60 pacing retained. Independent gate
+   contenders may wait under same cancellation; inherited incompatible
+   frames retain bounded legacy behavior and explicit one-shot probes
+   still return the same occurrence-bound typed contention. Keep the
+   existing actual canonical constructor, recovery, close and command
+   semantics unchanged. Never retry a started effect, permanent error,
+   or ambiguity. Never classify gate waiting as actual canonical lease.
+3. GREEN genuine native order [writer,reader] with both successful closes,
+   unchanged Main, original cold check and existing actual-hold/cancellation/
+   owner identity/one-shot controls. Add dedicated gate cancellation and
+   process exit/release tests; test legacy nested ordering and callback
+   boundaries against actual existing consumers. Do not claim complete
+   universal fairness or 1GiB/live scale acceptance from a passing test.
+4. Once exact boundary is verified, one fresh live real browser/GM/reviewer
+   run with actual proof of the original writer and no recurrence; normal
+   limits and one accepted action, successful cleanup/cold Load. If new
+   causal issue, isolate it before another expensive run.

@@ -91,6 +91,139 @@ public sealed class OrdinaryContentionWaitTests
     }
 
     [Fact]
+    public async Task CanonicalOpeningGateCancellationReleasesOnlyOriginalGate()
+    {
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows()) return;
+        var folder = Directory.CreateTempSubdirectory("boe-canonical-opening-cancel-");
+        try
+        {
+            var files = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
+                _ = files.GetOrCreateSessionGeneration(lease);
+            var sharing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using (var originalHolder = new FileStream(files.CanonicalWriteLockPath,
+                FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                var pending = Task.Run(async () =>
+                {
+                    await using var lease = await files.AcquireBoundLaunchWriteLeaseAsync(
+                        CanonicalWritePurpose.SessionMutation, () =>
+                        { sharing.TrySetResult(); return Task.CompletedTask; }, cancellation.Token);
+                });
+                await sharing.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                var gateBusy = Assert.ThrowsAny<IOException>(() =>
+                {
+                    using var other = new FileStream(files.CanonicalOpeningLockPath,
+                        FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                });
+                Assert.True(OrdinaryContentionWait.IsSharingFailure(gateBusy));
+                cancellation.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(TimeSpan.FromSeconds(4)));
+                // Cancellation retires only the original opening gate. The
+                // independent already-held canonical descriptor remains valid.
+                using var freeGate = new FileStream(files.CanonicalOpeningLockPath,
+                    FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                var canonicalBusy = Assert.ThrowsAny<IOException>(() =>
+                {
+                    using var other = new FileStream(files.CanonicalWriteLockPath,
+                        FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                });
+                Assert.True(OrdinaryContentionWait.IsSharingFailure(canonicalBusy));
+            }
+            await using var later = await files.AcquireCanonicalWriteLeaseAsync();
+            Assert.True(later.IsActive);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
+    public async Task CanonicalOpeningGateOneShotRefusesBeforePhysicalLease()
+    {
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows()) return;
+        var folder = Directory.CreateTempSubdirectory("boe-canonical-opening-one-shot-");
+        try
+        {
+            var files = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
+                _ = files.GetOrCreateSessionGeneration(lease);
+            using (var heldGate = new FileStream(files.CanonicalOpeningLockPath,
+                FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                // The independent existing canonical lock is free. A gate
+                // conflict is an acquisition deferral, not a granted physical lease.
+                await Assert.ThrowsAsync<IdleDaemonBootstrapBusyException>(async () =>
+                { await using var unintended = await files.AcquireIdleDaemonBootstrapLeaseAsync(); });
+                using var otherwiseFreeCanonical = new FileStream(files.CanonicalWriteLockPath,
+                    FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            }
+            await using var later = await files.AcquireIdleDaemonBootstrapLeaseAsync();
+            Assert.True(later.IsActive);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
+    public async Task CanonicalOpeningGateIndependentProcessExitDoesNotLeaveStaleIntent()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var folder = Directory.CreateTempSubdirectory("boe-canonical-opening-process-exit-");
+        try
+        {
+            var files = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
+                _ = files.GetOrCreateSessionGeneration(lease);
+            var start = new ProcessStartInfo("python3")
+            {
+                UseShellExecute = false, RedirectStandardInput = true,
+                RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            foreach (var arg in new[] { "-c",
+                "import fcntl,sys,os; f=open(sys.argv[1],'r+b'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); sys.stdin.readline(); os._exit(0)",
+                files.CanonicalOpeningLockPath }) start.ArgumentList.Add(arg);
+            using var holder = Process.Start(start)!;
+            var errors = holder.StandardError.ReadToEndAsync();
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var sharing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task? pending = null;
+            try
+            {
+                Assert.Equal("held", await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(4)));
+                pending = Task.Run(async () =>
+                {
+                    await using var lease = await files.AcquireBoundLaunchWriteLeaseAsync(
+                        CanonicalWritePurpose.SessionMutation, () =>
+                        { sharing.TrySetResult(); return Task.CompletedTask; }, cancellation.Token);
+                    Assert.True(lease.IsActive);
+                });
+                await sharing.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                Assert.False(pending.IsCompleted);
+                await holder.StandardInput.WriteLineAsync("exit");
+                await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
+                Assert.True(holder.ExitCode == 0, await errors);
+                await pending.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.True(File.Exists(files.CanonicalOpeningLockPath));
+                Assert.Equal(0, new FileInfo(files.CanonicalOpeningLockPath).Length);
+            }
+            finally
+            {
+                cancellation.Cancel();
+                if (!holder.HasExited)
+                {
+                    holder.StandardInput.Close();
+                    await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
+                }
+                if (pending is { IsCompleted: false })
+                    await Record.ExceptionAsync(() => pending.WaitAsync(TimeSpan.FromSeconds(4)));
+            }
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
     public void ScheduleIncreasesAndSaturatesPerOriginalWait()
     {
         var wait=new OrdinaryContentionWait();
