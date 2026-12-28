@@ -742,3 +742,39 @@ result SHA256 d4ea12f764f0813c9c6a3bbaaf8f8a61e9680f7bbbe36dbdf67be8f2050f0cf6;
 derived cold fixture SHA256 cf681fbf290698413d9e656ac3080b9c9c2ea6c2c17635795727847b83a119d6.
 Raw evidence remains local. Next explicit actual browser disable/no
 review dispatch control; no whole-project/Windows/1GiB full game claim.
+
+#### Live explicit browser OFF in third same-save turn
+
+The same pinned 1007f893 product/runtime and ordinary driver started a
+third independent phase after prior successful normal shutdown. Actual
+Firefox setting true→false, one genuine five-minute wait, turn44,
+request 70f61058caf743b9a15cbfc3c66a40fe, same session. GM catalogue
+2002, exact prior turn43 receipt from current late anchor matched its
+previous readback; stale opaque cursor refused. Six source-local writes,
+native relay executed once exit0 / child and I/O closed. Actual clock
+1931→1936, no new cycles or events; independent reviewer intentionally
+disabled, zero review request directories for the entire phase, no
+review verdict/receipt claimed. Strict game acceptance remained active.
+
+Strict SUCCESS 353.596s, one genuine action, one accepted game turn,
+actual Firefox regained fresh control; all terminal exit0/EOF/termios,
+one normal shutdown, RPC0 EOF and guardian ECHILD driver0, no failures,
+deadline or emergency. History 2002→2003 after SHA256
+9c8f62e54dcd83e26af52c869fa709ea2928de53b334958943aa154d037072b9,
+receipt sha256:4ce6b25f31fcaaff47827f777d97828c9bbbb1545cf42b7bfd2ac860ef68dc45,
+story after SHA256 6da848bb96cefeaa41a4a5b65156d6226bc588d5866ddb8c17ccdd07e167c591.
+Typed previous story/history fingerprints remained exact. Result SHA256
+7db1480cfdd7809196a66d53e62b334091b3e4974f4a6081698f31636433875b.
+Complete profile accepted157.909/closed160.252s, backup cleanup2.521s,
+1907 hash stages/200235 member hashes/30,539,916,573 repeated bytes,
+2 contentions, all error/unfinished counters zero. This OFF phase is a
+positive setting/ordinary-game control, not an independent review pass
+or a matched ON/OFF latency experiment. All three live phases remained
+inside their original ordinary budgets. No change to production timer.
+
+The remaining observed cursor gap is large individual canonical
+receipts: a valid record over its page budget was refused, and one
+over the former 1 MiB parser threshold prevented even catalog binding.
+Proceed to bounded exact readable continuation fragments with
+per-fragment verification and complete-record review coverage. This
+does not justify a global save size restriction.
