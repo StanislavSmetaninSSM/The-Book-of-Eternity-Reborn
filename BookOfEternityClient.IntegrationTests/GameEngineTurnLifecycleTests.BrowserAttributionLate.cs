@@ -185,8 +185,10 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.Same(primary, enabledFailure.Failure);
                 Assert.False(disabledFailure.ResultPublished);
                 Assert.False(enabledFailure.ResultPublished);
-                Assert.Contains("ReadOrdinaryFileSnapshotCoreAsync", disabledFailure.Stack);
-                Assert.Contains("ReadOrdinaryFileSnapshotCoreAsync", enabledFailure.Stack);
+                // The exact before-read hook now originates in the shared uncached
+                // projection, not the non-async snapshot dispatch wrapper.
+                Assert.Contains("ReadOrdinaryFileProjectionUncachedAsync", disabledFailure.Stack);
+                Assert.Contains("ReadOrdinaryFileProjectionUncachedAsync", enabledFailure.Stack);
                 Assert.Equal(disabledFailure.Opens, enabledFailure.Opens);
                 Assert.Equal(disabledFailure.Trace.Select(row => row.Path), enabledFailure.Trace.Select(row => row.Path));
                 Assert.True(profile["Complete"]!.GetValue<bool>());

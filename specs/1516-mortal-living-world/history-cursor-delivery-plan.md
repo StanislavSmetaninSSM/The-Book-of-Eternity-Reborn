@@ -404,3 +404,19 @@ accepted 1,000,000 ms, with normal ECHILD, driver exit zero, no emergency
 or deadline; ordinary route refused 1,000,000 and accepted 750,000;
 profile refused 1,020,001. These are instrumentation preflight checks,
 not an accepted in-game browser turn.
+
+The official collector category then selected 16 cases. First 15/16:
+the Meta integration control had an obsolete stack-name assertion.
+Both captured original exceptions had identical object identity and their
+actual first failing physical frame was
+ReadOrdinaryFileProjectionUncachedAsync (the existing shared reader),
+not the old snapshot dispatch wrapper. Test-only assertion correction;
+all earlier read order/input/issue/exception checks unchanged. The
+official rerun passed 16/16, zero skipped/duplicate/timeout, two complete
+descriptors, 36.757 seconds runner wall, owned cleanup complete.
+The diagnostic browser runtime was prepared from e03d7f35, before this
+test-only checkpoint. Its first launch was refused in preflight for a
+trailing newline in the action file, before any game process or action
+queue was started; guardian ECHILD with driver exit 1. Removed the lone
+control byte, preserved refusal evidence and started the actual fresh
+phase once. This is not a replay of an accepted or uncertain action.
