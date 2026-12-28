@@ -94,6 +94,91 @@ public sealed class BrowserAdmissionDiagnosticsTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void OptionalTerminalMilestonesCoverFirstMarkersAndFailureWithoutChangingOutcome()
+    {
+        var select = Collector.GetMethod("SelectMilestoneSink", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var nonce = Guid.NewGuid().ToString("N");
+        Assert.Null(select.Invoke(null, [null, null]));
+        Assert.Null(select.Invoke(null, [nonce, null]));
+        Assert.Null(select.Invoke(null, [nonce, Guid.NewGuid().ToString("N")]));
+        Assert.IsType<Action<string>>(select.Invoke(null, [nonce, nonce]));
+        long ticks = 0;
+        var lines = new List<string>();
+        object CreateObserved(Action<string> emit) =>
+            Collector.GetMethod("CreateForMarkerTests", BindingFlags.Static | BindingFlags.NonPublic)!
+                .Invoke(null, [new Func<long>(() => ticks), emit])!;
+
+        var collector = CreateObserved(line =>
+        {
+            lines.Add(line);
+            // A sink failure must not erase the actual observed window.
+            if (line.Contains("story-published", StringComparison.Ordinal))
+                throw new IOException("Diagnostic sink unavailable");
+        });
+        using (Window(collector))
+        {
+            ticks = 1; Invoke(collector, "Mark", "story-published");
+            ticks = 2; Invoke(collector, "Mark", "story-published");
+            Invoke(collector, "Mark", "not-a-known-marker");
+            ticks = 3; Invoke(collector, "Mark", "accepted-receipt-published");
+            ticks = 4;
+        }
+        Assert.Equal(4, lines.Count);
+        var rows = lines.Select(line =>
+        {
+            Assert.StartsWith("BOE_BROWSER_FINALIZATION_MARKER ", line);
+            return JsonNode.Parse(line["BOE_BROWSER_FINALIZATION_MARKER ".Length..])!;
+        }).ToArray();
+        Assert.Equal(new[] { "terminal-wait-returned", "story-published", "accepted-receipt-published", "finalizer-closed" },
+            rows.Select(row => row["Marker"]!.GetValue<string>()));
+        Assert.Equal(new long[] { 0, 1, 3, 4 }, rows.Select(row => row["Ticks"]!.GetValue<long>()));
+        Assert.All(rows, row =>
+        {
+            Assert.Equal("0123456789abcdef0123456789abcdef", row["RequestId"]!.GetValue<string>());
+            Assert.Equal("fedcba9876543210fedcba9876543210", row["ActionId"]!.GetValue<string>());
+            Assert.Equal("11111111111111111111111111111111", row["Generation"]!.GetValue<string>());
+            Assert.Equal(rows[0]["WindowId"]!.GetValue<string>(), row["WindowId"]!.GetValue<string>());
+        });
+        var window = Assert.Single(Snapshot(collector)["Windows"]!.AsArray())!;
+        Assert.Equal("accepted", window["Outcome"]!.GetValue<string>());
+        Assert.Equal(3L, window["AcceptedTicks"]!.GetValue<long>());
+        Assert.Equal(4L, window["ClosedTicks"]!.GetValue<long>());
+        Assert.Equal(1, Snapshot(collector)["DiagnosticFailures"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void LateTerminalMilestonesKeepEngineWindowIdentityAcrossRequestBinding()
+    {
+        long ticks = 0;
+        var lines = new List<string>();
+        var collector = Collector.GetMethod("CreateForMarkerTests", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, [new Func<long>(() => ticks), new Action<string>(lines.Add)])!;
+        using ((IDisposable)Invoke(collector, "BeginLateWindow", "unbound", "original-action", "original-generation"))
+        {
+            ticks = 1;
+            using ((IDisposable)Invoke(collector, "Identity", "actual-request", "original-action", "original-generation", null!))
+            {
+                Invoke(collector, "Mark", "processing-owner");
+                ticks = 2;
+            }
+        }
+        var rows = lines.Select(line => JsonNode.Parse(line["BOE_BROWSER_FINALIZATION_MARKER ".Length..])!).ToArray();
+        Assert.Equal(new[] { "late-terminal-observed", "processing-owner", "finalizer-closed" },
+            rows.Select(row => row["Marker"]!.GetValue<string>()));
+        Assert.Equal(new[] { "unbound", "actual-request", "actual-request" },
+            rows.Select(row => row["RequestId"]!.GetValue<string>()));
+        Assert.All(rows, row =>
+        {
+            Assert.Equal(rows[0]["WindowId"]!.GetValue<string>(), row["WindowId"]!.GetValue<string>());
+            Assert.Equal("original-action", row["ActionId"]!.GetValue<string>());
+            Assert.Equal("original-generation", row["Generation"]!.GetValue<string>());
+        });
+        var window = Assert.Single(Snapshot(collector)["Windows"]!.AsArray())!;
+        Assert.Equal("incomplete", window["Outcome"]!.GetValue<string>());
+        Assert.Null(window["AcceptedTicks"]);
+    }
+
+    [Fact]
     public void WindowSpansSeparateContainedCrossingAndLateWork()
     {
         long ticks = 0;

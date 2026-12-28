@@ -1892,18 +1892,36 @@ public partial class GameEngine
     private async Task CleanupAcceptedTurnTerminalArtifactsAsync()
     {
         // Capture original cleanup evidence before deleting its required request.
+#if DEBUG
+        _fs.BrowserDiagnosticMark("terminal-cleanup-begun");
+#endif
         _fs.AllowBrowserOriginalCleanup();
         var hasIncarnationTrigger = _fs.FileExists("game_state/control/incarnation_trigger.json");
         _fs.DeleteFile("ready/turn_complete.json");
         _fs.DeleteFile("ready/turn_error.json");
+#if DEBUG
+        _fs.BrowserDiagnosticMark("terminal-cleanup-ready-removed");
+#endif
         if (!hasIncarnationTrigger)
         {
             _fs.DeleteFile("input/turn_request.json");
+#if DEBUG
+            _fs.BrowserDiagnosticMark("terminal-cleanup-request-removed");
+#endif
             await CleanupPendingTurnSnapshotAsync();
+#if DEBUG
+            _fs.BrowserDiagnosticMark("terminal-cleanup-snapshot-removed");
+#endif
         }
         await new TrainingService(_fs, NullLogger<TrainingService>.Instance)
             .CleanupSatisfiedMortalSkillEvolutionRequestsAsync();
+#if DEBUG
+        _fs.BrowserDiagnosticMark("terminal-cleanup-training-finished");
+#endif
         await CleanupResolvedAfterlifePendingContractsAfterAcceptedTurnAsync();
+#if DEBUG
+        _fs.BrowserDiagnosticMark("terminal-cleanup-contracts-finished");
+#endif
     }
 
     private async Task CleanupResolvedAfterlifePendingContractsAfterAcceptedTurnAsync()

@@ -21,26 +21,38 @@ internal sealed class BrowserAdmissionDiagnosticCollector
     private readonly Func<long> _clock;
     private readonly int _capacity;
     private readonly string? _directory, _nonce, _canonicalRoot;
+    private readonly Action<string>? _milestoneSink;
     private int _droppedRows, _accountingErrors, _diagnosticFailures, _exportFailures, _activeFrames;
     private long _overheadTicks, _acquisitions, _contention, _emptyRecovery, _presentRecovery;
     private bool _exported, _captureSealed;
 
     private BrowserAdmissionDiagnosticCollector(Func<long> clock, int capacity,
-        string? directory = null, string? nonce = null, string? canonicalRoot = null)
+        string? directory = null, string? nonce = null, string? canonicalRoot = null, Action<string>? milestoneSink = null)
     {
         _clock = clock; _capacity = capacity;
         _directory = directory; _nonce = nonce; _canonicalRoot = canonicalRoot;
+        _milestoneSink = milestoneSink;
     }
 
     internal static BrowserAdmissionDiagnosticCollector CreateForTests(Func<long> clock, int capacity) =>
         new(clock, capacity);
+
+    internal static BrowserAdmissionDiagnosticCollector CreateForMarkerTests(Func<long> clock, Action<string> sink) =>
+        new(clock, 64, milestoneSink: sink);
+
+    // Explicit second opt-in for a low-volume terminal stream. No file access,
+    // timers, listeners or output are added to the ordinary disabled route.
+    private static Action<string>? SelectMilestoneSink(string? profileNonce, string? milestoneNonce) =>
+        profileNonce != null && string.Equals(profileNonce, milestoneNonce, StringComparison.Ordinal)
+            ? Console.Error.WriteLine : null;
 
     internal static BrowserAdmissionDiagnosticCollector? CreateOwned(string? directory, string? nonce, string canonicalRoot)
     {
         try
         {
             if (!OwnedOptionsValid(directory, nonce, canonicalRoot)) return null;
-            return new(Stopwatch.GetTimestamp, 4096, Path.GetFullPath(directory!), nonce, Path.GetFullPath(canonicalRoot));
+            return new(Stopwatch.GetTimestamp, 4096, Path.GetFullPath(directory!), nonce, Path.GetFullPath(canonicalRoot),
+                SelectMilestoneSink(nonce, Environment.GetEnvironmentVariable("BOE_TEST_BROWSER_ADMISSION_MILESTONE_NONCE")));
         }
         catch (Exception) { return null; } // Diagnostics cannot change admission.
     }
@@ -214,6 +226,30 @@ internal sealed class BrowserAdmissionDiagnosticCollector
         public Services.GmRuntime.GmSessionRunIdentity? OwnerIdentity { get; set; }
         internal long? EndTicks;
     }
+    private sealed record Milestone(string? Nonce, int ProcessId, string WindowId, string RequestId,
+        string ActionId, string Generation, string Marker, long Ticks, DateTime ObservedAtUtc);
+
+    // Only called with the existing collector gate held. The small immutable
+    // observation is captured before releasing it; the terminal sink runs
+    // outside that gate and may fail without changing the recorded outcome.
+    private Milestone? CaptureMilestone(WindowRecord window, string marker, long ticks)
+    {
+        if (_milestoneSink is null) return null;
+        try
+        {
+            return new(_nonce, Environment.ProcessId, window.WindowId,
+                window.RequestId, window.ActionId, window.Generation, marker, ticks, DateTime.UtcNow);
+        }
+        catch (Exception) { Interlocked.Increment(ref _diagnosticFailures); return null; }
+    }
+
+    private void EmitMilestone(Milestone? milestone)
+    {
+        if (milestone is null) return;
+        try { _milestoneSink!("BOE_BROWSER_FINALIZATION_MARKER " + JsonSerializer.Serialize(milestone)); }
+        catch (Exception) { Interlocked.Increment(ref _diagnosticFailures); }
+    }
+
     private sealed class LogicalScope(BrowserAdmissionDiagnosticCollector owner, LogicalTag? previous,
         LogicalTag installed, WindowRecord? closes = null) : IDisposable
     {
@@ -226,14 +262,17 @@ internal sealed class BrowserAdmissionDiagnosticCollector
             {
                 if (closes != null)
                 {
+                    Milestone? milestone = null;
                     lock (owner._gate)
                     {
                         var ended = owner._clock();
                         closes.ClosedTicks = ended;
-                        closes.Markers.TryAdd("finalizer-closed", ended);
+                        var first = closes.Markers.TryAdd("finalizer-closed", ended);
                         if (closes.EndTicks == null)
                         { closes.EndTicks = ended; closes.Outcome = "incomplete"; }
+                        if (first) milestone = owner.CaptureMilestone(closes, "finalizer-closed", ended);
                     }
+                    owner.EmitMilestone(milestone);
                 }
             }
             catch (Exception) { Interlocked.Increment(ref owner._diagnosticFailures); }
@@ -301,6 +340,7 @@ internal sealed class BrowserAdmissionDiagnosticCollector
         try
         {
             WindowRecord window;
+            Milestone? milestone;
             lock (_gate)
             {
                 if (_captureSealed) return Noop.Instance;
@@ -309,7 +349,9 @@ internal sealed class BrowserAdmissionDiagnosticCollector
                 window = new(id, _clock(), request, action, generation);
                 window.Markers.Add(startMarker, window.StartedTicks);
                 _windows.Add(window);
+                milestone = CaptureMilestone(window, startMarker, window.StartedTicks);
             }
+            EmitMilestone(milestone);
             var labels = (_logical.Value?.Labels ?? new()) with
             { RequestId = request, ActionId = action, Generation = generation, OwnerIdentity = null,
                 ProcessingAttemptId = window.WindowId, WindowId = window.WindowId };
@@ -332,12 +374,16 @@ internal sealed class BrowserAdmissionDiagnosticCollector
                 "ordinary-audit-slice-captured" or "ordinary-audit-original-fence-begun" or
                 "ordinary-audit-original-fence-finished" or "ordinary-audit-packet-begun" or
                 "ordinary-audit-reviewer-begun" or "ordinary-audit-reviewer-finished" or
-                "ordinary-audit-closing-fence-finished")) return;
+                "ordinary-audit-closing-fence-finished" or
+                "terminal-cleanup-begun" or "terminal-cleanup-ready-removed" or
+                "terminal-cleanup-request-removed" or "terminal-cleanup-snapshot-removed" or
+                "terminal-cleanup-training-finished" or "terminal-cleanup-contracts-finished")) return;
+            Milestone? milestone = null;
             lock (_gate)
             {
                 if (_captureSealed) return;
                 var ticks = _clock();
-                tag.Window.Markers.TryAdd(marker, ticks);
+                var first = tag.Window.Markers.TryAdd(marker, ticks);
                 if (marker == "processing-owner") tag.Window.OwnerIdentity = tag.Labels.OwnerIdentity;
                 if (marker == "accepted-receipt-published" && tag.Window.EndTicks == null)
                 { tag.Window.AcceptedTicks = ticks; tag.Window.EndTicks = ticks; tag.Window.Outcome = "accepted"; }
@@ -346,7 +392,9 @@ internal sealed class BrowserAdmissionDiagnosticCollector
                     if (tag.Window.EndTicks == null) { tag.Window.EndTicks = ticks; tag.Window.Outcome = "failed"; }
                     else if (tag.Window.AcceptedTicks != null) tag.Window.Outcome = "accepted-then-finalizer-failed";
                 }
+                if (first) milestone = CaptureMilestone(tag.Window, marker, ticks);
             }
+            EmitMilestone(milestone);
         }
         catch (Exception) { Interlocked.Increment(ref _diagnosticFailures); }
     }

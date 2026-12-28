@@ -2919,3 +2919,26 @@ and reviewer); enabling the real autosave alone does not reproduce the
 native live timeout. Next isolate competing external admission and
 original tail progress with bounded low-volume observations instead of
 repeating the same full live run or changing game deadlines.
+
+For the next external comparison, add bounded DEBUG-only original terminal
+milestones to the existing owned profile collector. An explicitly separate
+milestone nonce must match the validated profile nonce; default/release
+routes emit nothing. First known marker per bounded window only, plus
+lexical start/close; immutable process/window/request/action/generation/tick
+and UTC observation (no game data). In a late window the request can be
+unbound before its genuine binding, so correlate by window/action/generation.
+Capture follows existing outcome bookkeeping, emits outside the collector
+gate and isolates both construction and sink failures. Synchronous optional
+terminal output is not claimed timing-neutral. Six precise terminal cleanup
+marks distinguish entry, ready removal, request removal, snapshot removal,
+training cleanup and contract cleanup; they observe existing completion only.
+Lexical finalizer-closed is not proof of actual outer Main closure. Preserve
+the unchanged work deadline and correlate observed terminal bytes to actual
+driver elapsed to quantify remaining budget on entering cleanup.
+Test-first missing-sink RED (14 unit passes, 1 scoped failure), final
+diagnostics 18/18 PASS including explicit opt-in/mismatch, deduplication,
+sink failure, late request binding and actual original late/Meta controls;
+exact compiled PDB source checks and independent final source/derived AF
+review passed. No gameplay, release, timeout or ownership change. The
+next fresh profile requires the exact owned milestone nonce and keeps the
+physical file observer disabled; raw evidence remains private/local.
