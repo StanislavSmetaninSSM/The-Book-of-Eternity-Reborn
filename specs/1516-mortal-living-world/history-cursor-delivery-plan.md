@@ -1895,3 +1895,9 @@ PublicationReadQuiescence lease. Observe only exact physical ordering before
 generation, and both remote Main close identities/outcomes plus unchanged
 Main bytes. Same native guardian and independent owner are real; neutral
 scenario is not a game/relay content verdict. No new production code.
+
+Fixture scheduling correction before execution: later reader's launched
+signal occurs before entering its separate remote admission, so a future
+correct opening handoff cannot deadlock the test while the original
+writer is deliberately paused at the contention callback. The actual
+physical-opening order and both successful original closes remain oracles.

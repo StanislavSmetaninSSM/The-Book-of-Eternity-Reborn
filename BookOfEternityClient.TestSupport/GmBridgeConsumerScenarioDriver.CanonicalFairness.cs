@@ -63,20 +63,23 @@ internal static partial class GmBridgeConsumerScenarioDriver
             await holder.WaitForExitAsync(token);
             if (holder.ExitCode != 0) throw new IOException(await errors);
             using (ExecutionContext.SuppressFlow())
-                reading = Task.Run(() => SessionOperationContext.RunParticipatingExpectedSessionAsync(reader,
-                    original.Identity.GenerationId,
-                    async () =>
-                    {
-                        readerStarted.TrySetResult();
-                        await using var lease = await reader.AcquireCanonicalWriteLeaseAsync(
-                            CanonicalWritePurpose.PublicationReadQuiescence, token);
-                        if (!lease.IsActive || !ReferenceEquals(lease.Owner, reader))
-                            throw new IOException("Reader did not obtain its original physical lease.");
-                        order.Enqueue("reader");
-                        return true;
-                    }, observeOriginalClose: (close, confirmed, remote) =>
-                    { readerClose = close; readerConfirmed = confirmed; readerRemote = remote; },
-                    admissionCancellation: token));
+                reading = Task.Run(async () =>
+                {
+                    readerStarted.TrySetResult();
+                    return await SessionOperationContext.RunParticipatingExpectedSessionAsync(reader,
+                        original.Identity.GenerationId,
+                        async () =>
+                        {
+                            await using var lease = await reader.AcquireCanonicalWriteLeaseAsync(
+                                CanonicalWritePurpose.PublicationReadQuiescence, token);
+                            if (!lease.IsActive || !ReferenceEquals(lease.Owner, reader))
+                                throw new IOException("Reader did not obtain its original physical lease.");
+                            order.Enqueue("reader");
+                            return true;
+                        }, observeOriginalClose: (close, confirmed, remote) =>
+                        { readerClose = close; readerConfirmed = confirmed; readerRemote = remote; },
+                        admissionCancellation: token);
+                });
             await readerStarted.Task.WaitAsync(TimeSpan.FromSeconds(7), token);
             await Task.WhenAny(reading, Task.Delay(TimeSpan.FromSeconds(2), token));
             proceed.TrySetResult();
