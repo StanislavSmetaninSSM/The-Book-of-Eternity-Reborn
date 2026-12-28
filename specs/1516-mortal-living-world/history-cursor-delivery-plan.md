@@ -3510,3 +3510,65 @@ claim. Next use the separately verified turn-43 autosave in a new
 isolated original host, a genuinely new player action and exact
 diagnostic runtime, preserving the failed original, to locate the
 real eligibility difference. No hosted CI or raw upload.
+
+### Further actual diagnostic from accepted cold 43 (not acceptance)
+
+The new nonce-observed build af256df9 started a distinct isolated original
+from the exact verified cold-43 archive, with all 107 manifest members
+equal, 32,305 source pins/1,059 compiled output pins and six runtime plus
+six receipt-helper binary/PDB differences only from the prior package.
+Native owner/generation distinct from the failed p04, actual Firefox
+OFF→ON and a genuinely new six-hour action submitted once. Request
+b4a12c327d614278acedeb2a44458863, SHA
+fa2c12ce30eedbcbe7a8ec288fe2524631660fbc27d0c3c0f7b185ab30f19148.
+The actual remote terminal waiter returned (383.0 s), entered processing
+(383.394) and captured audit slice (419.801); the earlier physical-close
+failure did not recur. The selected fallback observer recorded five
+ordinary local startup closes only (acquired/bound closing, no remote,
+active physical or worker scope). No later remote selection/exhaustion
+marker in the client. Thus the exact cause of the intermittent prior
+active fallthrough is still unproven; do not claim full contention
+convergence.
+
+The new GM relay page commands refused (helper failed to attest); a
+separate actual read-only helper invocation returned exit 0, exact
+current request/source digest and two observed successful original
+closes. A fresh original queue catalog still refused. For this bounded
+terminal-close diagnostic—not a new cursor qualification—the GM used
+the separate fresh source attestation and the immutable prior actual
+cursor record with identical source digest, keeping all refusal bytes
+unchanged. New GM answer ec7c8b9c6bb54c9a0ead53ccb1e7ec7e688e84fe351e21c1a4f147933b0097a4
+executed once, code 0 and drained I/O. Current pager helper-exit cause
+not established; direct helper success is not a valid current relay
+page result.
+
+Actual validation then demonstrated a separate authoring distinction
+already specified in Phase C: a newly crossed cycle requires
+living-world assessment, while the scheduler report for the current
+request acknowledges only pre-existing pending debt. The GM had
+incorrectly sent worldCyclesProcessed=1 when current request debt was
+zero. A genuine same-request repair changed only that report to zero
+and unchanged last marker, packet
+c558fee9b9f0e769fa8dfb1c0722b62b4db70fd8c2d06ca7923dcec688a29d0f
+executed once, code 0 and drained I/O, no original effect resubmission.
+Second repair requested fresh output timestamps after the repaired
+canonical write but the original budget expired; it was not published.
+Next live GM authoring must preflight both independent counts before
+sending, including newly crossed/zero-debt, debt/no-new-boundary, and
+zero/zero cases.
+
+Strict final driver: 1 genuine action, 0 accepted, 680.616 s, timeout,
+relay closed but original client cleanup UNKNOWN and not logical
+Stopped. Guardian echild=true, driver 1, emergency 14/reaped 21.
+No independent reviewer exchange/verdict; no new autosave. Previous
+accepted 43 archive intact, failed evidence retained, no replay.
+The diagnostic did not reproduce p04's physical-close failure.
+
+Next common fix must start with a deterministic positive criterion
+for the confirmed remaining *independent quiescent bound closing*
+fallback visible in the diagnostic, and separate controls for closed
+non-owning ambient head versus retained exact remote/guard owner.
+A holder must actually own the canonical file beyond the old budget;
+retain body/generation/owner, classify only transient constructor
+sharing, do not wait under incompatible inherited physical scope, and
+never repeat a result or effect. No cache of the fresh authority.
