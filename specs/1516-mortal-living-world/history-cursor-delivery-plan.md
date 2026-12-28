@@ -642,3 +642,52 @@ Evidence runs:
 (first run, 26 PASS/2 fixture failures);
 20261227-220651-426-134-a0e41d670e7849d7b82f49811c3e27f8-categories
 (16 PASS). Raw diagnostics remain local.
+
+#### Ordinary-budget matched Firefox live turn 42, 2026-12-28
+
+Exact published runtime/source checkpoint 1007f893791839902d61a1b759a6d90ba992209d.
+Ordinary browser fixture (720s total/660s work; no enlarged production or
+test deadlines), real Linux native-lineage FIFO relay and Firefox UI.
+Same 2,000-row synthetic prior canonical history as the diagnostic run,
+13,193,964 bytes, SHA256 96f7c40d346196faffb18389aab99b37858f459a224c9497fda779aca63e1395.
+Actual UI choice false→true and one submitted wait action; live GM inspected
+catalog, opened 1994 and followed fresh cursor through ordinal1999, then
+authored 13 writes / four offscreen events for the exact current request
+34bf20a30795496a88bae7d506a4e309 (session
+seeded_live_mortal_b5810aa3f89147ae9ee9dc6ac3e309f9, turn42). Exactly
+one relay execution, exit0, child exited and IO drained.
+
+Independent detached reviewer PASS, 23/23 document/section IDs, actual
+required original ordinal1999, readback2000 and exact preserved prior row,
+10 findings. Packet digest
+6aa69abaa5d03411af67bf51df7d7995e785c1f18cb23b90a80c2cb45a6873cb,
+verdict SHA256 a36c9f09172c0d6d3a7404605716cf3c79958410811212469345ba75db925df1,
+published once and matching review received. All nine canonical effects:
+captain progress, courier movement via existing route, forest spore threat,
+and faction agenda/project. No fabricated player discovery, item change,
+duplicate historical effect or new road completion. Player unchanged
+in chambers; 1921→1926 (five minutes).
+
+Strict driver SUCCESS: 472.798s, one genuine action, one accepted game
+turn and one story row. Typed receipt valid 2000→2001, history after
+1a1ac8cc877e39df2f04368ffe9c8c276ad2f517a2124e4f3be02ab87054946f,
+receipt fingerprint sha256:ab39b01b8f7dad3d300ee472f815b0ad944ceb771d34b81c5ab46e8223038290.
+Real Firefox fresh player control, web host/sidecar exit0, client/bridge/
+daemon exit0 EOF/termios, RPC exit0 EOF, one shutdown, native guardian
+ECHILD driver0 / no deadline, failures or emergency signals. Result
+SHA256 9887efb4422a055b5808d3e7acb5bcddf4b2770d60d70a4dc2cd94289bbfbf8b.
+Raw evidence remains local. Same-session continuation and fresh cold
+restoration remain to be verified.
+
+Matched profile (complete, zero dropped/accounting/diagnostic errors):
+terminal acceptance 249.694s, close251.080s vs prior diagnostic
+400.648/401.854s; rollback backup cleanup 3.065 vs91.201s.
+1981 full hash stages, 194138 member hashes / 31,671,164,203 repeated
+bytes vs prior 3281 stages, 321538 hashes / 52,454,872,665 bytes.
+RealmSegregation and ClientOwnedControlFiles each 980 member hashes
+(vs 83496 and 46256 respectively), with fresh original proof still
+checked. Full elapsed comparison 472.798 vs745.856s includes model
+latency and different diagnostic budgets; only phase/mechanical counts
+are strictly comparable. Nineteen measured acquisition contentions
+resolved; no dropped or unfinished profile. Ordinary second browser
+turn is in progress, not claimed accepted.
