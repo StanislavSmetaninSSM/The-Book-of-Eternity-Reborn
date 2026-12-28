@@ -904,3 +904,55 @@ large-source work. A 1GiB actual whole game is not qualified merely
 by the virtual source index result. Continue causal tests of common
 lexical read-only validation reservations to reduce repeated full
 proof scans, without retaining mutable authority or relaxing closure.
+
+#### Contiguous actor source read reservation: measured causal proof
+
+Latest real fragment profile repeated 1969 complete snapshot hashes for
+a 13.25 MB history. The selected closed actor-source validators were
+still repeatedly entering the same original proof while reading player,
+NPC, skill references and training. The game should not translate a
+longer history into repeated expensive validation of an unchanged
+original owned by the same lexical source block.
+
+Actual browser-original RED with independent manual reservation:
+unchanged actor source and invalid current player/NPC data each
+executed exactly the same ordered validation issues and read-path
+inventory, with exact retained tree, only the physical-proof oracle
+failed (136 vs5). Extended fixture and all skill/training dispatch
+produced four causal RED cases, pair124 vs5 and full contiguous
+block160 vs5, same completed original evidence and invalid controls.
+No artificial timer or model delay measurement. Official extended RED
+20261227-225927-198-147-aceac77932ff4b2fa8a4beb058853869-categories,
+4/4 expected causal failures, 28.095s.
+
+Reuse the existing browser read-only World source reservation for the
+exact closed contiguous selected actor mask, original validator order
+unchanged (player, NPC, skill contract, exact skill-reference identity,
+training). No new lock family, persisted cache, DATA or processing
+authority. Exact actor selection remains under the current live
+original and prevalidated manifest, same physical opening and fresh
+end/debt/owner closure; isolate existing per-call context caches.
+Skill-reference checks replace matching legacy issues, so their
+working list retains prior ordered issues and the complete corrected
+list publishes only after successful closing. Ordinary, held, draft,
+Guardian completion, mutable hook, disabled or unsupported original
+paths retain the existing source flow. Source lifetime never extends
+beyond this read-only block or across model deliberation.
+
+GREEN four actor causal cases (pair and full, valid/invalid, both arm
+orders) all 5/5 subject/manual physical proofs with identical
+ordered issues, exact source reads and canonical originals. Mixed
+crossrefs/actor/Realm source control: enabled15 vs disabled170
+physical proofs, exact issues/reads; mutable hook436 vs436, preserving
+original fallback. Official five categories including client-control,
+CrossReferences, MetaMisc and Realm: 16/16 PASS, 62.671s, all cleanup
+complete, zero skip/duplicate/timeouts. Unit/product build0 errors
+129.94s; first integration compiler csc137 (no runtime test); after
+releasing compiler server and locally archiving verified old evidence,
+standalone Integration rebuild0 errors81.73s.
+Result 20261227-230723-623-140-160f6ec754dc49708ef012b2a188b905-categories.
+Ordinary Mortal skill reference/ownership/training targeted regression
+123/123 PASS, five descriptors, 57.623s, same clean runner conditions,
+20261227-230835-409-7-4292d63536124e3a9621dbfd1699fbe4-categories.
+This is causal work reduction, not yet a new actual whole-turn speed
+measurement or native Windows/Afterlife gameplay qualification.

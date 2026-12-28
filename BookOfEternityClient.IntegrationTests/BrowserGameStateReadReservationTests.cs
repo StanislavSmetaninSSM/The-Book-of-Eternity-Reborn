@@ -47,6 +47,102 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         ComparePhaseAsync(GameStateValidationPhase.MetaMiscStateFiles, controlFirst);
 
     [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, true, true)]
+    public async Task ActorSourceBlockRequiresOneReadReservation(bool controlFirst, bool invalidCandidate, bool includeSkillsAndTraining)
+    {
+        const string playerPath = "game_state/core/player_status.json";
+        const string npcPath = "game_state/npcs/npc_core.json";
+        var phase = GameStateValidationPhase.PlayerStateFiles | GameStateValidationPhase.NpcStateFiles;
+        if (includeSkillsAndTraining)
+            phase |= GameStateValidationPhase.SkillContractConsistency | GameStateValidationPhase.TrainingShowcases;
+        await using var fixture = await Fixture.CreateAsync(actorSource: true);
+        await fixture.WithOriginalAsync(async manifest =>
+        {
+            Assert.Contains(playerPath, manifest.Files.Keys);
+            Assert.Contains(npcPath, manifest.Files.Keys);
+            if (invalidCandidate)
+            {
+                File.WriteAllText(fixture.Files.ResolvePath(playerPath), """{"currentCondition":"healthy","money":-5}""");
+                File.WriteAllText(fixture.Files.ResolvePath(npcPath), """{"UpdateNPCs":"invalid"}""");
+            }
+            var before = fixture.Tree();
+            Observation subject, control;
+            if (controlFirst)
+            {
+                control = await fixture.ValidateAsync(manifest, phase, reserved: true);
+                subject = await fixture.ValidateAsync(manifest, phase, reserved: false);
+            }
+            else
+            {
+                subject = await fixture.ValidateAsync(manifest, phase, reserved: false);
+                control = await fixture.ValidateAsync(manifest, phase, reserved: true);
+            }
+            Assert.Equal(before, fixture.Tree());
+            Assert.Equal(control.OrderedIssues, subject.OrderedIssues);
+            Assert.Equal(control.SourceReads, subject.SourceReads);
+            Assert.Contains(playerPath, subject.SourceReads);
+            Assert.Contains(npcPath, subject.SourceReads);
+            if (includeSkillsAndTraining)
+            {
+                Assert.Contains("game_state/player/skills_active.json", subject.SourceReads);
+                Assert.Contains(TrainingRequestState.PendingRequestPath, subject.SourceReads);
+            }
+            if (invalidCandidate)
+            {
+                Assert.Contains(playerPath, subject.OrderedIssues, StringComparison.Ordinal);
+                Assert.Contains(npcPath, subject.OrderedIssues, StringComparison.Ordinal);
+            }
+            Assert.True(subject.PhysicalVerifications > 0 && control.PhysicalVerifications > 0);
+            Assert.Null(fixture.Files.BorrowWorldValidationRead());
+            output.WriteLine(JsonSerializer.Serialize(new { controlFirst, invalidCandidate, includeSkillsAndTraining, Subject = subject, Control = control }));
+            Assert.True(subject.PhysicalVerifications <= control.PhysicalVerifications,
+                $"Missing closed actor-source block reservation: subject={subject.PhysicalVerifications}, control={control.PhysicalVerifications}.");
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ActorSourceBlockDisabledOrMutableReadRoutePreservesOrderedMixedValidation(bool mutableSourceHook)
+    {
+        var phase = GameStateValidationPhase.CrossReferences |
+            GameStateValidationPhase.PlayerStateFiles | GameStateValidationPhase.NpcStateFiles |
+            GameStateValidationPhase.SkillContractConsistency | GameStateValidationPhase.TrainingShowcases |
+            GameStateValidationPhase.RealmSegregation;
+        await using var fixture = await Fixture.CreateAsync(realmSource: true, actorSource: true,
+            mutableMetaReadset: mutableSourceHook);
+        await fixture.WithOriginalAsync(async manifest =>
+        {
+            var before = fixture.Tree();
+            File.WriteAllText(fixture.Files.ResolvePath("game_state/core/player_status.json"),
+                """{"currentCondition":"healthy","money":-5}""");
+            var candidate = fixture.Tree();
+            var enabled = await fixture.ValidateAsync(manifest, phase, reserved: false);
+            fixture.Files.ActorGameStateSourceReadReuseEnabled = false;
+            try
+            {
+                var disabled = await fixture.ValidateAsync(manifest, phase, reserved: false);
+                Assert.Equal(enabled.OrderedIssues, disabled.OrderedIssues);
+                Assert.Equal(enabled.SourceReads, disabled.SourceReads);
+                Assert.Equal(candidate, fixture.Tree());
+                Assert.NotEqual(before, candidate);
+                Assert.Contains("faction_relation_unknown_target", enabled.OrderedIssues);
+                Assert.Contains("game_state/core/player_status.json", enabled.OrderedIssues);
+                Assert.Null(fixture.Files.BorrowWorldValidationRead());
+                if (mutableSourceHook)
+                    Assert.Equal(disabled.PhysicalVerifications, enabled.PhysicalVerifications);
+                else
+                    Assert.True(disabled.PhysicalVerifications > enabled.PhysicalVerifications);
+                output.WriteLine(JsonSerializer.Serialize(new { mutableSourceHook, Enabled = enabled, Disabled = disabled }));
+            }
+            finally { fixture.Files.ActorGameStateSourceReadReuseEnabled = true; }
+        });
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, true)]
     public async Task RealmSegregationRequiresOnePhaseReadReservation(bool controlFirst, bool forbiddenChange)
@@ -1058,6 +1154,7 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         private readonly bool _initialReadScheduling;
         private readonly bool _stoppedBrowserMain;
         private readonly bool _realmSource;
+        private readonly bool _actorSource;
         internal int MetaAttempts { get; private set; }
         internal Action<int>? AfterMetaRead;
         internal Func<Task>? BeforeBorrow;
@@ -1069,11 +1166,12 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         internal FileSystemManager.BrowserOriginalOperationScope Original { get; private set; } = null!;
         private PendingPlayerActionService.Staged _staged = null!;
 
-        private Fixture(bool mutableMetaReadset, bool admissionScheduling, bool initialReadScheduling, bool stoppedBrowserMain, bool realmSource)
+        private Fixture(bool mutableMetaReadset, bool admissionScheduling, bool initialReadScheduling, bool stoppedBrowserMain, bool realmSource, bool actorSource)
         {
             _initialReadScheduling = initialReadScheduling;
             _stoppedBrowserMain = stoppedBrowserMain;
             _realmSource = realmSource;
+            _actorSource = actorSource;
             Files = new FileSystemManager(_root, NullLogger<FileSystemManager>.Instance,
                 PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
                 {
@@ -1100,9 +1198,9 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
             Assert.Equal(!mutableMetaReadset && !initialReadScheduling, Files.CanReuseCurrentSourceData);
         }
 
-        internal static async Task<Fixture> CreateAsync(bool mutableMetaReadset = false, bool admissionScheduling = false, bool initialReadScheduling = false, bool stoppedBrowserMain = false, bool realmSource = false)
+        internal static async Task<Fixture> CreateAsync(bool mutableMetaReadset = false, bool admissionScheduling = false, bool initialReadScheduling = false, bool stoppedBrowserMain = false, bool realmSource = false, bool actorSource = false)
         {
-            var fixture = new Fixture(mutableMetaReadset, admissionScheduling, initialReadScheduling, stoppedBrowserMain, realmSource);
+            var fixture = new Fixture(mutableMetaReadset, admissionScheduling, initialReadScheduling, stoppedBrowserMain, realmSource, actorSource);
             try { await fixture.PrepareAsync(); return fixture; }
             catch { await fixture.DisposeAsync(); throw; }
         }
@@ -1121,6 +1219,17 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
                 "{\"factions\":[{\"factionId\":\"faction_present\",\"name\":\"Present faction\",\"relations\":[{\"targetFactionId\":\"faction_missing\"}]}]}");
             if (_realmSource)
                 await Files.WriteFileAtomicAsync("game_state/meta/guardians.json", """{"guardians":[]}""");
+            if (_actorSource)
+            {
+                await Files.WriteFileAtomicAsync("game_state/core/player_status.json", """{"currentCondition":"healthy","money":0}""");
+                await Files.WriteFileAtomicAsync("game_state/npcs/npc_core.json", """{"UpdateNPCs":[]}""");
+                await Files.WriteFileAtomicAsync("game_state/npcs/npc_activities.json", """{}""");
+                await Files.WriteFileAtomicAsync("game_state/player/skills_active.json", """{"activeSkillChanges":[]}""");
+                await Files.WriteFileAtomicAsync("game_state/player/skills_passive.json", """{"passiveSkillChanges":[]}""");
+                await Files.WriteFileAtomicAsync("game_state/player/skill_mastery.json", """{"skillMasteryChanges":[]}""");
+                await Files.WriteFileAtomicAsync("game_state/npcs/npc_skills.json", "{}");
+                await Files.WriteFileAtomicAsync(TrainingRequestState.PendingRequestPath, """{"requests":[]}""");
+            }
             await Files.WriteFileAtomicAsync(MetaPath, "{\"reason\":\"Voluntary\",\"summary\":\"original current shape\"}");
             if (_stoppedBrowserMain)
             {

@@ -14907,6 +14907,33 @@
       ]
     },
     {
+      "id": "browser-source-read-reservation-causal-actor-block",
+      "responsibility": "#1516 actual browser original player and NPC read-only source block: manual single-reservation comparator, unchanged and invalid current actor DATA, exact ordered issues/read paths, bytes/absence, full end and owner closure; measured physical proof count.",
+      "excludes": "No cached authority, production data changes, whole-game speed claim or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/Validation/ValidationService.ValidationPhases.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.WorldReadPhase.cs",
+        "BookOfEternityClient.IntegrationTests/BrowserGameStateReadReservationTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.ActorSourceBlockRequiresOneReadReservation",
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.ActorSourceBlockDisabledOrMutableReadRoutePreservesOrderedMixedValidation"
+          ]
+        }
+      ]
+    },
+    {
       "id": "browser-source-read-reservation-causal-realm",
       "responsibility": "#1516 actual original Mortal RealmSegregation: same eligible browser read-only phase, independent manual reservation comparator, unchanged and forbidden changed guardian source, exact ordered issues, read paths, canonical bytes, fresh opening/end/debt/owner closure, and physical proof-work oracle.",
       "excludes": "No cached verdict/authority, other control phases, whole-game latency claim, acceptance under modified guard or native Windows qualification.",

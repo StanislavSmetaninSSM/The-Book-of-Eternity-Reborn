@@ -6,6 +6,9 @@ namespace BookOfEternityClient.Core;
 
 public partial class FileSystemManager
 {
+    // Test/diagnostic control for the closed actor-source block; no new lease or DATA cache.
+    internal bool ActorGameStateSourceReadReuseEnabled { get; set; } = true;
+
     /// <summary>Selects the existing World reservation for closed current-source GameState phases.</summary>
     /// <returns>The original unopened scope, or null for mutable-source hooks, fresh-only or unsupported contexts.</returns>
     internal WorldValidationReadScope? BeginGameStateSourceReadReservation() =>

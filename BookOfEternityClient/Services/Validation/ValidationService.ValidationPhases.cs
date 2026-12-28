@@ -77,15 +77,25 @@ public partial class ValidationService
 
     private bool _gameStateSourceReadActive, _gameStateSourceReadInvalidated;
 
+    // Closed, contiguous original actor validators, in their existing order.
+    private const GameStateValidationPhase ActorSourceReadPhases =
+        GameStateValidationPhase.PlayerStateFiles | GameStateValidationPhase.NpcStateFiles |
+        GameStateValidationPhase.SkillContractConsistency | GameStateValidationPhase.TrainingShowcases;
+
+    private static bool IsActorSourceReadBlock(GameStateValidationPhase phases) =>
+        phases != GameStateValidationPhase.None && (phases & ~ActorSourceReadPhases) == 0;
+
     /// <summary>Runs only selected read-only source phases under their actual browser reservation.</summary>
-    /// <param name="phase">Exact CrossReferences, MetaMisc, RealmSegregation or ordinary ClientOwnedControlFiles phase; arbitrary validators are never admitted.</param>
+    /// <param name="phase">Exact CrossReferences, MetaMisc, RealmSegregation, ordinary ClientOwnedControlFiles or closed actor-source mask; arbitrary validators are never admitted.</param>
     /// <param name="issues">Destination receiving ordered findings only after successful physical closing.</param>
     private async Task RunReusableGameStateSourcePhaseAsync(GameStateValidationPhase phase, List<ValidationIssue> issues)
     {
         var invocation = _worldValidationInvocation.Value;
         // Ordinary/held/draft routes and Guardian completion retain their existing reader owners.
+        var actorBlock = IsActorSourceReadBlock(phase);
         if (invocation is not { GameStateSourceReserved: true } ||
-            _guardianMusingsPublication.Value is { Enabled: true, Completion: not null })
+            _guardianMusingsPublication.Value is { Enabled: true, Completion: not null } ||
+            actorBlock && !_fs.ActorGameStateSourceReadReuseEnabled)
         {
             await RunOriginalGameStateSourcePhaseAsync(phase, issues);
             return;
@@ -104,7 +114,10 @@ public partial class ValidationService
         var previousPolicy = _gameStateValidationGuardianPolicyContextCache.Value;
         var previousProjects = _gameStateValidationGuardianProjectTrackerPolicyContextCache.Value;
         var isolated = false;
-        var localIssues = new List<ValidationIssue>();
+        // Skill reference identity replaces matching legacy issues in-place.
+        // Preserve the complete pre-block ordered list and publish its corrected
+        // copy only after the single original read reservation closes.
+        var localIssues = actorBlock ? new List<ValidationIssue>(issues) : new List<ValidationIssue>();
         Exception? primary = null;
         try
         {
@@ -159,6 +172,7 @@ public partial class ValidationService
         RequireWorldCacheAccess();
         if (_gameStateSourceReadInvalidated || !ReferenceEquals(manifest, _prevalidatedPendingTurnSnapshotOverride))
             throw new IOException("Original game-state source snapshot changed before issue publication.");
+        if (actorBlock) issues.Clear();
         issues.AddRange(localIssues);
     }
 
@@ -170,6 +184,7 @@ public partial class ValidationService
         // The control phases are already inside the original control DATA adapter,
         // even when browser ownership makes it fall back. Do not acquire it twice.
         if (phase is GameStateValidationPhase.RealmSegregation or GameStateValidationPhase.ClientOwnedControlFiles ||
+            IsActorSourceReadBlock(phase) ||
             _guardianMusingsPublication.Value is { Enabled: true, Completion: not null })
             await DispatchGameStateSourcePhaseAsync(phase, issues);
         else await _fs.ReadGameStateDataAsync(async () => { await DispatchGameStateSourcePhaseAsync(phase, issues); return true; });
@@ -185,6 +200,7 @@ public partial class ValidationService
         GameStateValidationPhase.MetaMiscStateFiles => ValidateMetaMiscStateFiles(issues),
         GameStateValidationPhase.RealmSegregation => ValidateRealmSegregationAsync(issues),
         GameStateValidationPhase.ClientOwnedControlFiles => ValidateClientOwnedControlFilesAsync(issues),
+        var actor when IsActorSourceReadBlock(actor) => RunOriginalActorSourceReadBlockAsync(actor, issues),
         _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, "Unsupported game-state source phase.")
     };
 
@@ -273,9 +289,9 @@ public partial class ValidationService
         }
     }
 
-    private async Task RunActorAndStateValidationPhasesAsync(
-        GameStateValidationPhase phases,
-        List<ValidationIssue> issues)
+    /// <summary>Original contiguous actor-source validation order, with no mutation or nested read lifetime.</summary>
+    private async Task RunOriginalActorSourceReadBlockAsync(
+        GameStateValidationPhase phases, List<ValidationIssue> issues)
     {
         if (phases.Includes(GameStateValidationPhase.PlayerStateFiles))
         {
@@ -314,6 +330,15 @@ public partial class ValidationService
             using var innerTiming14 = _fs.MeasureOperation("GameState.TrainingShowcases");
             await ValidateTrainingShowcasesAsync(issues);
         }
+    }
+
+    private async Task RunActorAndStateValidationPhasesAsync(
+        GameStateValidationPhase phases,
+        List<ValidationIssue> issues)
+    {
+        var actorPhases = phases & ActorSourceReadPhases;
+        if (actorPhases != GameStateValidationPhase.None)
+            await RunReusableGameStateSourcePhaseAsync(actorPhases, issues);
         if (phases.Includes(GameStateValidationPhase.WorldQuestCombatFactionStateFiles))
         {
 #if DEBUG
