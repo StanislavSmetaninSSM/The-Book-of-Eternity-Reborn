@@ -1948,3 +1948,21 @@ while awaiting its physical canonical lock.
    run with actual proof of the original writer and no recurrence; normal
    limits and one accepted action, successful cleanup/cold Load. If new
    causal issue, isolate it before another expensive run.
+
+Initial GREEN edcda133: exact new5/5 PASS, actual native [writer,reader],
+both original closes true and Main unchanged, guardian0/ECHILD. Adjacent
+135/135 PASS, including native FIFO81, held-lock2, prewrite24 and general
+ordinary wait28, complete no skips/duplicates. Independent source review
+identified two issues before broader qualification: on Linux the Windows
+handle-name validator is a no-op, so runtime opening gate inode replacement
+while held/waiting is not yet refused; and independent no-callback legacy
+routes unintentionally gained unbounded gate waits. Neither is an observed
+new game failure. Add exact RED controls for both Linux replacement cuts
+(original already owns gate vs waiting on a held gate name) and finite
+legacy no-callback quiescence while actual gate held. Preserve the caller's
+previous finite policy for gate if no original wait callback (one-shot
+unchanged); exact original wait callback paths keep user schedule. Use
+existing fresh OriginalReadIdentity and OriginalRead sharing provenance
+for gate identity, no new authority framework. Verify both old and current
+regular lock identities before any canonical physical promotion; no gate
+adoption after occupied-name replacement.

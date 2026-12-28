@@ -25,7 +25,9 @@
             "BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_BoundCanonicalOpeningDoesNotLetLaterReaderOvertake",
             "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningGateCancellationReleasesOnlyOriginalGate",
             "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningGateOneShotRefusesBeforePhysicalLease",
-            "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningGateIndependentProcessExitDoesNotLeaveStaleIntent"
+            "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningGateIndependentProcessExitDoesNotLeaveStaleIntent",
+            "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningGateReplacedIdentityRefusesBeforeCanonicalGrant",
+            "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningGateWithoutOriginalWaitKeepsLegacyFiniteAdmission"
           ]
         }
       ]
