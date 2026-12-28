@@ -499,3 +499,36 @@ three actual browser phase descriptors (Realm, CrossRefs, Meta) 6/6,
 zero skip/duplicate/timeout, owned cleanup complete, 36.060 s runner wall.
 This is proof-count improvement for the isolated genuine phases, not a
 live-game elapsed estimate or a broader authority exemption.
+
+#### Second causal optimization: ordinary ClientOwnedControlFiles browser original
+
+With no special accepted-story or joint proof argument, use the same
+actual read-only original browser reservation for the existing
+ClientOwnedControlFiles body. Preserve the original outer control DATA
+adapter, the explicit disabled switch, Guardian completion and
+accepted-story/joint consumers' prior routes, and exact fresh proof/debt
+and owner checks. Ineligible operations do not reserve this extra phase.
+Real browser fixture RED two semantic-equivalent cases (ordinary and
+unauthorized GM story creation): automatic 172 physical verifications
+versus independent manual five, identical ordered issues, read paths,
+canonical tree; only final work oracle failed. GREEN automatic five /
+manual five in both, six observed source reads; unauthorized story was
+still specifically rejected. Explicit disabled-route controls restored
+20 (Realm) and 172 (ClientOwned) proofs versus enabled five each,
+preserving ordered findings and actual source reads. Four official actual
+browser phase descriptors 10/10, zero duplicate/skip/timeout, cleanup
+complete, runner wall 41.137 s. The earlier ordinary control DATA
+regression after Realm was 17/17, no skips/duplicates or timeout (29.799 s).
+No live elapsed claim yet.
+
+Next bottleneck is genuine original signed rollback cleanup. Actual
+isolated original browser restored-terminal fixture reproduced six
+separate trusted-local intent publications for six signed backup members,
+after identical current bytes and snapshot contents, all exact backups
+removed and restored receipt finalized. Only the causal group-work
+oracle failed; this proves that the existing cleanup already deletes
+the correct members but does so with individual expensive journals.
+Investigate a bounded batch through the already existing trusted-local
+multi-member publication, preserving the exact owner, original signed
+member set and fresh byte before images. A batching eligibility bound
+must not reject a large save or change the ordinary fallback.

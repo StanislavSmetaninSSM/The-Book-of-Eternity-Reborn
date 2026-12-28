@@ -78,7 +78,7 @@ public partial class ValidationService
     private bool _gameStateSourceReadActive, _gameStateSourceReadInvalidated;
 
     /// <summary>Runs only selected read-only source phases under their actual browser reservation.</summary>
-    /// <param name="phase">Exact CrossReferences, MetaMisc or RealmSegregation phase; arbitrary validators are never admitted.</param>
+    /// <param name="phase">Exact CrossReferences, MetaMisc, RealmSegregation or ordinary ClientOwnedControlFiles phase; arbitrary validators are never admitted.</param>
     /// <param name="issues">Destination receiving ordered findings only after successful physical closing.</param>
     private async Task RunReusableGameStateSourcePhaseAsync(GameStateValidationPhase phase, List<ValidationIssue> issues)
     {
@@ -167,9 +167,9 @@ public partial class ValidationService
     /// <param name="issues">Original ordered destination for unsupported reservation contexts.</param>
     private async Task RunOriginalGameStateSourcePhaseAsync(GameStateValidationPhase phase, List<ValidationIssue> issues)
     {
-        // Realm is already inside the original control DATA adapter, even when
-        // browser ownership makes that adapter fall back. Do not acquire it twice.
-        if (phase == GameStateValidationPhase.RealmSegregation ||
+        // The control phases are already inside the original control DATA adapter,
+        // even when browser ownership makes it fall back. Do not acquire it twice.
+        if (phase is GameStateValidationPhase.RealmSegregation or GameStateValidationPhase.ClientOwnedControlFiles ||
             _guardianMusingsPublication.Value is { Enabled: true, Completion: not null })
             await DispatchGameStateSourcePhaseAsync(phase, issues);
         else await _fs.ReadGameStateDataAsync(async () => { await DispatchGameStateSourcePhaseAsync(phase, issues); return true; });
@@ -184,6 +184,7 @@ public partial class ValidationService
         GameStateValidationPhase.CrossReferences => ValidateCrossReferences(issues),
         GameStateValidationPhase.MetaMiscStateFiles => ValidateMetaMiscStateFiles(issues),
         GameStateValidationPhase.RealmSegregation => ValidateRealmSegregationAsync(issues),
+        GameStateValidationPhase.ClientOwnedControlFiles => ValidateClientOwnedControlFilesAsync(issues),
         _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, "Unsupported game-state source phase.")
     };
 
@@ -477,10 +478,16 @@ public partial class ValidationService
             using var diagnosticPhase = _fs.BrowserDiagnosticLogical("ClientOwnedControlFiles", null);
 #endif
             using var innerTiming33 = _fs.MeasureOperation("GameState.ClientOwnedControlFiles");
-            await _fs.ReadControlGameStateDataAsync(realm: false,
-                originalOnly: jointStoryProof != null ||
-                    _guardianMusingsPublication.Value is { Enabled: true, Completion: not null },
-                () => ValidateClientOwnedControlFilesAsync(issues, acceptedStoryAppend, jointStoryProof));
+            var originalOnly = jointStoryProof != null ||
+                _guardianMusingsPublication.Value is { Enabled: true, Completion: not null };
+            // Accepted-story and joint proof consumers retain their existing
+            // original nested authority route, not this closed no-argument phase.
+            var useSourceReservation = !originalOnly && acceptedStoryAppend == null &&
+                _fs.ControlGameStateDataReuseEnabled;
+            await _fs.ReadControlGameStateDataAsync(realm: false, originalOnly: originalOnly,
+                () => useSourceReservation
+                    ? RunReusableGameStateSourcePhaseAsync(GameStateValidationPhase.ClientOwnedControlFiles, issues)
+                    : ValidateClientOwnedControlFilesAsync(issues, acceptedStoryAppend, jointStoryProof));
         }
         if (phases.Includes(GameStateValidationPhase.RealmSegregation))
         {

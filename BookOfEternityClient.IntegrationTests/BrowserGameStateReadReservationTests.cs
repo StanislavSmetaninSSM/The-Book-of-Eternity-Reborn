@@ -85,6 +85,72 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         });
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task ClientOwnedControlFilesRequiresOnePhaseReadReservation(bool controlFirst, bool foreignStory)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.WithOriginalAsync(async manifest =>
+        {
+            if (foreignStory)
+            {
+                var path = fixture.Files.ResolvePath("stories/foreign-gm.jsonl");
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, """{"test":"unauthorized new history"}""" + "\n");
+            }
+            var before = fixture.Tree();
+            Observation subject, control;
+            if (controlFirst)
+            {
+                control = await fixture.ValidateAsync(manifest, GameStateValidationPhase.ClientOwnedControlFiles, reserved: true);
+                subject = await fixture.ValidateAsync(manifest, GameStateValidationPhase.ClientOwnedControlFiles, reserved: false);
+            }
+            else
+            {
+                subject = await fixture.ValidateAsync(manifest, GameStateValidationPhase.ClientOwnedControlFiles, reserved: false);
+                control = await fixture.ValidateAsync(manifest, GameStateValidationPhase.ClientOwnedControlFiles, reserved: true);
+            }
+            Assert.Equal(before, fixture.Tree());
+            Assert.Equal(control.OrderedIssues, subject.OrderedIssues);
+            Assert.Equal(foreignStory, subject.OrderedIssues.Contains("client_owned_story_continuity_created_by_gm", StringComparison.Ordinal));
+            Assert.DoesNotContain("client_owned_pending_snapshot_manifest_modified", subject.OrderedIssues);
+            Assert.Contains(PendingTurnSnapshotAuthority.AuthorityPath, subject.SourceReads);
+            Assert.Equal(control.SourceReads, subject.SourceReads);
+            Assert.True(subject.PhysicalVerifications > 0 && control.PhysicalVerifications > 0);
+            Assert.Null(fixture.Files.BorrowWorldValidationRead());
+            output.WriteLine(JsonSerializer.Serialize(new { controlFirst, foreignStory, Subject = subject, Control = control }));
+            Assert.True(subject.PhysicalVerifications <= control.PhysicalVerifications,
+                $"Missing ClientOwnedControlFiles phase reservation: subject={subject.PhysicalVerifications}, control={control.PhysicalVerifications}.");
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BrowserControlSourceReservationDisabledPreservesOriginalRoute(bool clientOwned)
+    {
+        var phase = clientOwned ? GameStateValidationPhase.ClientOwnedControlFiles : GameStateValidationPhase.RealmSegregation;
+        await using var fixture = await Fixture.CreateAsync(realmSource: !clientOwned);
+        await fixture.WithOriginalAsync(async manifest =>
+        {
+            var before = fixture.Tree();
+            var enabled = await fixture.ValidateAsync(manifest, phase, reserved: false);
+            fixture.Files.ControlGameStateDataReuseEnabled = false;
+            try
+            {
+                var disabled = await fixture.ValidateAsync(manifest, phase, reserved: false);
+                Assert.Equal(enabled.OrderedIssues, disabled.OrderedIssues);
+                Assert.Equal(enabled.SourceReads, disabled.SourceReads);
+                Assert.Equal(before, fixture.Tree());
+                Assert.Null(fixture.Files.BorrowWorldValidationRead());
+                Assert.True(disabled.PhysicalVerifications > enabled.PhysicalVerifications);
+                output.WriteLine(JsonSerializer.Serialize(new { phase, Enabled = enabled, Disabled = disabled }));
+            }
+            finally { fixture.Files.ControlGameStateDataReuseEnabled = true; }
+        });
+    }
+
     private async Task ComparePhaseAsync(GameStateValidationPhase phase, bool controlFirst)
     {
         await using var fixture = await Fixture.CreateAsync();

@@ -14851,6 +14851,33 @@
       ]
     },
     {
+      "id": "browser-source-read-reservation-causal-client-control",
+      "responsibility": "#1516 actual no-special-story browser ClientOwnedControlFiles phase; independent manual versus automatic original reservation, clean and actual unauthorized new GM story, equal ordered issues, source reads, original file tree and fresh end/owner proof; physical verification work.",
+      "excludes": "Joint/accepted-story special proof route, Guardian completion, broad browser latency, cache of authority or verdict, native Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/Validation/ValidationService.ValidationPhases.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.WorldReadPhase.cs",
+        "BookOfEternityClient.IntegrationTests/BrowserGameStateReadReservationTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.ClientOwnedControlFilesRequiresOnePhaseReadReservation",
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.BrowserControlSourceReservationDisabledPreservesOriginalRoute"
+          ]
+        }
+      ]
+    },
+    {
       "id": "browser-source-read-reservation-causal-realm",
       "responsibility": "#1516 actual original Mortal RealmSegregation: same eligible browser read-only phase, independent manual reservation comparator, unchanged and forbidden changed guardian source, exact ordered issues, read paths, canonical bytes, fresh opening/end/debt/owner closure, and physical proof-work oracle.",
       "excludes": "No cached verdict/authority, other control phases, whole-game latency claim, acceptance under modified guard or native Windows qualification.",

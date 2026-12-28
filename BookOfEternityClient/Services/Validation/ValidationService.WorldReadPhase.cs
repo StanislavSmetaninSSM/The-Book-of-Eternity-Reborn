@@ -21,7 +21,7 @@ public partial class ValidationService
     /// <param name="metaReserved">
     /// Whether the browser Meta read phase is reserved.
     /// </param>
-    /// <param name="gameStateSourceReserved">Whether the two closed browser source phases reserve this instance.</param>
+    /// <param name="gameStateSourceReserved">Whether the selected closed browser source phases reserve this instance.</param>
     /// <param name="pendingReserved">
     /// Whether one console pending-snapshot invocation is reserved; defaults to false.
     /// </param>
@@ -54,7 +54,8 @@ public partial class ValidationService
     /// <returns>
     /// The invocation identity that must be released after its call.
     /// </returns>
-    private WorldValidationInvocation AdmitWorldValidation(bool gameState, GameStateValidationSelection? selection = null, bool completedLocation = false)
+    private WorldValidationInvocation AdmitWorldValidation(bool gameState, GameStateValidationSelection? selection = null,
+        bool completedLocation = false, bool clientControlSource = false)
     {
         _pendingSnapshotInvocation.Value?.RequireCurrent();
         if (completedLocation && !gameState)
@@ -72,7 +73,9 @@ public partial class ValidationService
                 (selection!.Phases.Includes(GameStateValidationPhase.CrossReferences) ||
                  selection.Phases.Includes(GameStateValidationPhase.MetaMiscStateFiles) ||
                  _fs.ControlGameStateDataReuseEnabled &&
-                 selection.Phases.Includes(GameStateValidationPhase.RealmSegregation));
+                 _guardianMusingsPublication.Value is not { Enabled: true, Completion: not null } &&
+                 (selection.Phases.Includes(GameStateValidationPhase.RealmSegregation) ||
+                  clientControlSource && selection.Phases.Includes(GameStateValidationPhase.ClientOwnedControlFiles)));
             var reserve = world || meta || source || completedLocation;
             if (reserve && (_worldValidationCalls != 0 || _worldOverrideMutations != 0))
                 throw new InvalidOperationException("World validation conflicts with an already admitted instance consumer.");
@@ -92,7 +95,8 @@ public partial class ValidationService
         CompletedLocationComparison? completedLocation = null)
     {
         ArgumentNullException.ThrowIfNull(selection);
-        var invocation = AdmitWorldValidation(true, selection, completedLocation is not null);
+        var invocation = AdmitWorldValidation(true, selection, completedLocation is not null,
+            clientControlSource: acceptedStoryAppend is null && jointStoryProof is null);
         var previous = _worldValidationInvocation.Value;
         _worldValidationInvocation.Value = invocation;
         try { return RunAdmittedGameStateAsync(selection, invocation, metaControlShapesOnly, acceptedStoryAppend, jointStoryProof, completedLocation); }
