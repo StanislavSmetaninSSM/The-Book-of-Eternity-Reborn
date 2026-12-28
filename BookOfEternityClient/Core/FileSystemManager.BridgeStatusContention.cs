@@ -62,6 +62,37 @@ public partial class FileSystemManager
         AcquireCanonicalWriteLeaseWithAmbientAsync(CanonicalWritePurpose.SessionMutation,cancellationToken,
             onBoundLaunchSharing:onOriginalWait);
 
+    // Ordinary independent remote operations also owe an original close.
+    // Their body has already returned (or failed). A visible earlier opening
+    // ticket cannot turn a known result into a continuation failure merely
+    // because the legacy physical budget expired. Reuse the existing exact
+    // closing admission wait; do not wait under a borrowed physical lease,
+    // create a new owner, or borrow another generation's close.
+    internal Task<CanonicalWriteLease> AcquireOriginalBoundFinalizationLeaseAsync(
+        string expectedGeneration,Func<Task>? explicitOriginalWait)
+    {
+        if(explicitOriginalWait!=null)
+            return AcquireParticipatingFinalizationWaitLeaseAsync(explicitOriginalWait);
+        var closing=MainAdmissions.Value;
+        if(closing!=null && closing.IsIssuedBy(this) && closing.RootIdentity==CanonicalRootAuthorityIdentity &&
+            closing.Acquired && closing.BoundClosing && !closing.PhysicalScope && !closing.MetadataOnly &&
+            closing.WasRemote && closing.ActiveGeneration==expectedGeneration &&
+            CanonicalRootAuthorityIdentity.WorkerContext==null && CanWaitForIndependentReplacementPhysicalScope(null))
+        {
+            for(var owner=closing;owner!=null;owner=owner.Parent)
+            {
+                if(owner.RootIdentity!=CanonicalRootAuthorityIdentity || !owner.Acquired ||
+                    !owner.OwnsRemote || !closing.SharesAccess(owner) || owner.ActiveGeneration!=expectedGeneration)
+                    continue;
+                // The existing callback path validates the actual acquired
+                // bound closing physical frame at every original wait. No
+                // cancellation of an already-established body's close.
+                return AcquireParticipatingFinalizationWaitLeaseAsync(()=>Task.CompletedTask);
+            }
+        }
+        return AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.SessionFinalization);
+    }
+
     // The explicit original close is already in its bound closing frame.
     // No new Ready, mutation, recovery or grant is issued during this wait.
     internal Task<CanonicalWriteLease> AcquireParticipatingFinalizationWaitLeaseAsync(Func<Task> onOriginalWait)

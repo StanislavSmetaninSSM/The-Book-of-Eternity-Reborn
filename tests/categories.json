@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "canonical-opening-original-finalization",
+      "responsibility": "#1516 actual established remote operation has no physical lease when a previously registered ordinary writer holds a live opening ticket; its original finalization survives the old finite budget and retires without body replay.",
+      "excludes": "Whole live game acceptance, native Windows or effects with uncertain outcome.",
+      "changeHints": ["BookOfEternityClient/Core/SessionOperationContext.cs", "BookOfEternityClient/Core/FileSystemManager.CanonicalOpeningGate.cs", "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.OpeningFinalization.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_AlreadyEstablishedFinalizationSurvivesVisibleOpeningWaiter"]}]
+    },
+    {
       "id": "canonical-opening-gate-fairness",
       "responsibility": "#1516 exact live z pre-physical wait: original remote participant is refused on the held opening gate itself; a later actual reader must not overtake the known waiting original.",
       "excludes": "Native Windows, whole-game acceptance, general FIFO order beyond original contention handoff.",

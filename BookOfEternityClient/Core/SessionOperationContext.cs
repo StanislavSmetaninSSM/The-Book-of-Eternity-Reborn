@@ -343,9 +343,8 @@ internal static class SessionOperationContext
                 {
                     await fileSystem.InvokeSessionOperationClosingHookAsync();
                     var originalFinalizationWait=getOriginalFinalizationWait?.Invoke();
-                    await using var finalizationLease = originalFinalizationWait==null
-                        ? await fileSystem.AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.SessionFinalization)
-                        : await fileSystem.AcquireParticipatingFinalizationWaitLeaseAsync(originalFinalizationWait);
+                    await using var finalizationLease = await fileSystem.AcquireOriginalBoundFinalizationLeaseAsync(
+                        state.ExpectedGeneration,originalFinalizationWait);
                     if (!fileSystem.IsCurrentSessionGeneration(
                             finalizationLease,
                             state.ExpectedGeneration))

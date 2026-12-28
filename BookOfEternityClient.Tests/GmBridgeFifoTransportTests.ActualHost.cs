@@ -30,6 +30,10 @@ public sealed partial class GmBridgeFifoTransportTests
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-opening-gate-two-waiters");
 
     [Fact]
+    public async Task ActualHost_AlreadyEstablishedFinalizationSurvivesVisibleOpeningWaiter()
+        => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-opening-finalization");
+
+    [Fact]
     public async Task ActualHost_BoundPublicSyncReadWaitsForExactPublicationReadLock()
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-read-quiescence");
 

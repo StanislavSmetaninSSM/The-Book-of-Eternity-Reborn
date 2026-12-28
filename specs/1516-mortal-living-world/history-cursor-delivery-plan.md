@@ -2619,3 +2619,61 @@ purposeful separate physical holds, not a new live GM acceptance.
 The prolonged original Ready success held 75.112 s without a body
 publication while occupied. Integration/browser live results remain
 pending. No hosted CI or native Windows qualification.
+
+### Retained closing operation under opening-ticket pressure (WIP)
+
+The following fresh native browser check on a5d12bc9 reached its launcher
+in 25.314 s and began the actual original terminal waiter, but reported
+a generic game-loop failure before the GM relay dispatched a request.
+One genuine player action, accepted 0, elapsed 154.662 s. No response
+or reviewer was published. The last original client physical
+SessionMutation released at 14:31:19.749 UTC, then no further client
+physical open before the failure approximately 10–11 seconds later;
+other reads continued. This localized the hypothesis but the actual
+game-loop exception was not captured. Neither replay nor an increase
+in the original game budget is justified.
+
+An actual neutral remote Main test isolated the common closing route:
+the body returned once, a distinct earlier writer had published its
+live opening ticket, and the physical opening gate and canonical lock
+were both otherwise free. The established operation's mandatory close
+failed after 10.590 s with MainOperationContinuationException over the
+actual sharing-derived CanonicalLockContention on the earlier owner
+file. The observed original close retained Completed but
+ClosingFailed=true; the writer completed, the body count remained 1,
+and no live ticket remained. The original native guardian cleaned
+without emergency. Official causal RED 1 expected FAIL, 36.041 s.
+
+The narrow correction reuses the existing participating finalization
+wait only when the exact original same-manager remote Main closing
+frame is already acquired, still bound to the expected generation,
+shares access with its retained original remote owner, and has no
+independent/ambient physical or worker scope. Explicit caller-supplied
+finalization progress retains its previous route. Ineligible local,
+nested/ambiguous or metadata-only paths retain their existing behavior.
+The earlier ticket retains queue priority; no closing mutation,
+recovery, new owner, body replay or after-effect cancellation is
+introduced. Existing exact finalization validator and generation
+verification still run on the original closing lease. Final runtime
+and fresh game evidence are pending. A fresh fixture will also enable
+the existing dedicated game-loop failure diagnostic, without changing
+the game budgets or prior original.
+
+The first correction run proved the original close waited 14.005 s,
+the actual writer opened first, and the closing original returned
+Completed without ClosingFailed, but its later writer's own close was
+still waiting when the neutral fixture's old 42-second deadline canceled
+the observation. That is partial evidence, not full PASS. The test-only
+fixture lifetime/deadline was increased to contain the intentionally
+held interval plus the existing exponential waits; no product or live
+game budget changed. The strengthened final native proof held the
+earlier visible ticket 14.007 s, both originals completed normally in
+physical writer → closing order, body count 1, no residual live ticket,
+exact same original Main bytes and both observed close identities.
+Guardian exit 0, ECHILD, zero emergency signals. Official 17/17
+targeted/adjacent closing and portable Save-bound tests passed,
+runner 119.978 s, no skips/duplicates/timeout or cleanup debt. Six
+previous queue-specific cases also passed on the unchanged product
+correction before fixture-only adjustment. Independent source review
+passed, with the stronger non-overtake oracle implemented. Full new
+browser game acceptance remains separate.
