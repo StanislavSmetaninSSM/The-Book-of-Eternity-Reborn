@@ -2099,3 +2099,36 @@ from a progressing original request. The fixture may observe further
 within the unchanged existing175s browser-submit envelope for diagnosis
 only, reporting the original45s miss separately, with no game budget
 change or automatic replay. Do not call this production startup fix.
+
+Diagnostic-only next fresh native run w, product unchanged, source
+checkpoint7ebb6f21. Exact new 8000 session, original45s still missed;
+real DOM said loading rather than refusal, only original game-screen GET
+pending. Main menu HTTP200 36.26s; game-screen HTTP200 61.846s; actual
+Continue appeared61.76s after navigation complete. No UI/action replay.
+Reviewer-only setting POST committed HTTP200 in0.608s, then existing
+frontend immediately issued a second six-request full shell refresh,
+including both costly inspections; actual new player POST once.
+Fresh current turn42 GM used actual history7998 and fragmented7999,
+13 writes/4 events; original relay execution exit0, child exited and
+I/O drained,191.541s (prior309s is not a matched speedup claim).
+Independent detached reviewer PASS23/23, four events/nine effects,
+current8000 and late fragments read, exact original receipt acknowledged
+once (no retry). Story appended exactly one actual player/GM row at
+10:36:27 UTC; history8001, final fingerprint
+sha256:90b411fd1927cdc7c54e6e196a5d829032b4912a271a2918b2271046b896f31e.
+Autosave completed at10:36:40 UTC; ZIP CRC no bad member,108 members,
+history35,470,693B and story exact live bytes, no pending runtime entries.
+But strict diagnostic FAIL673.886s (fresh cooperative player prompt
+timeout), acceptedGameTurns0 according to original terminal oracle;
+pending request/action/ready remain, shutdown UNKNOWN, guardian ECHILD
+19 reaped,13 emergency signals, no guardian deadline/failure. No replay,
+no claim of complete acceptance or cold Load. Exact source, logs and
+archive retained locally. Need improve avoidable browser/validation work,
+not increase game timers. Independent source review supports a narrow
+confirmed single reviewer-only settings response publishing only its
+confirmed bool into current shell state, no full refresh in uncontended
+success; preserve mixed/failure/warning and existing newer Load/turn/full
+publication ownership. In-flight stale full refresh requires explicit
+fence or reconciliation. Separately share one actual startup dashboard
+between menu and game presentation in one current admitted operation,
+not across HTTP requests, retain mirror refresh and draft visibility.
