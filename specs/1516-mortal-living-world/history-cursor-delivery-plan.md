@@ -1781,3 +1781,17 @@ not bypass guard or add a new cache. RED fixture uses actual browser original,
 same valid canonical resource-root reads and missing-money negative control,
 matched explicit physical reservation arm; compare exact source reads, issues,
 tree and proof count. Do not touch production until causal RED confirms.
+
+Causal RED on 553dbce9, official 0/2 PASS (2 expected FAIL only at budget
+assertion): actual direct RequiredFields 64 full proofs versus 5 under a
+manually opened existing World reservation, in both orderings, including
+missing-money. Each matched exactly nine source observations (three soul,
+player, NPC, definitions/state/history/owner authority), ordered issues
+(empty on valid, exact missing-money on negative), whole current tree and
+retained original. Build0 errors, runner26.251s, complete cleanup.
+WIP production uses existing closed phase reservation dispatch only for
+RequiredFields when existing browser/prevalidated and source eligibility
+allows it; original RequiredFields direct fallback retained for all unsupported
+or mutable-hook contexts (including console), existing owner/publication and
+fresh end/close logic unchanged. Added mutable-hook actual fallback control.
+No cache, authority or effect changes. GREEN and adjacent tests pending.

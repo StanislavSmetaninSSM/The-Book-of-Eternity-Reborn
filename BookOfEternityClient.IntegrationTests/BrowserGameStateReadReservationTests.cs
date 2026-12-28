@@ -398,6 +398,27 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         });
     }
 
+    [Fact]
+    public async Task RequiredFieldsMutableReadHookKeepsFreshOriginalRoute()
+    {
+        await using var fixture = await Fixture.CreateAsync(actorSource: true, saveSourceFileCount: 1, mutableMetaReadset: true);
+        Assert.False(fixture.Files.CanReuseCurrentSourceData);
+        await fixture.WithOriginalAsync(async manifest =>
+        {
+            var before = fixture.Tree();
+            var subject = await fixture.ValidateAsync(manifest, GameStateValidationPhase.RequiredFields, reserved: false);
+            var control = await fixture.ValidateAsync(manifest, GameStateValidationPhase.RequiredFields, reserved: true);
+            Assert.Equal(before, fixture.Tree());
+            Assert.Equal(control.OrderedIssues, subject.OrderedIssues);
+            Assert.Equal("[]", subject.OrderedIssues);
+            Assert.Equal(control.SourceReads, subject.SourceReads);
+            Assert.True(subject.PhysicalVerifications > control.PhysicalVerifications,
+                $"Mutable callback unexpectedly reused a phase: subject={subject.PhysicalVerifications}, control={control.PhysicalVerifications}.");
+            Assert.Null(fixture.Files.BorrowWorldValidationRead());
+            output.WriteLine(JsonSerializer.Serialize(new { Subject = subject, Control = control }));
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

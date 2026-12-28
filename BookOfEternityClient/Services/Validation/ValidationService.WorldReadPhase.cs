@@ -70,7 +70,8 @@ public partial class ValidationService
                 selection!.Phases.Includes(GameStateValidationPhase.MetaMiscStateFiles) &&
                 MetaControlShapeCurrentPaths.Any(selection.IncludesStateFile);
             var source = browser && _prevalidatedPendingTurnSnapshotOverride != null &&
-                (selection!.Phases.Includes(GameStateValidationPhase.CrossReferences) ||
+                (selection!.Phases.Includes(GameStateValidationPhase.RequiredFields) ||
+                 selection.Phases.Includes(GameStateValidationPhase.CrossReferences) ||
                  selection.Phases.Includes(GameStateValidationPhase.MetaMiscStateFiles) ||
                  _guardianMusingsPublication.Value is not { Enabled: true, Completion: not null } &&
                  (_fs.ActorGameStateSourceReadReuseEnabled && selection.Phases.Includes(ActorSourceReadPhases) ||

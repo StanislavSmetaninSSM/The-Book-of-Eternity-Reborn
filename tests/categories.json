@@ -22,7 +22,8 @@
         {
           "project": "integration",
           "tests": [
-            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.RequiredFieldsRequiresOnePhaseReadReservation"
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.RequiredFieldsRequiresOnePhaseReadReservation",
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.RequiredFieldsMutableReadHookKeepsFreshOriginalRoute"
           ]
         }
       ]

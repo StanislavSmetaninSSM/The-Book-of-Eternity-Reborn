@@ -99,7 +99,7 @@ public partial class ValidationService
         phases != GameStateValidationPhase.None && (phases & ~MaterializationSourceReadPhases) == 0;
 
     /// <summary>Runs only selected read-only source phases under their actual browser reservation.</summary>
-    /// <param name="phase">Exact CrossReferences, MetaMisc, RealmSegregation, ordinary ClientOwnedControlFiles, closed actor-source mask or closed accepted-materialization mask; arbitrary validators are never admitted.</param>
+    /// <param name="phase">Exact RequiredFields, CrossReferences, MetaMisc, RealmSegregation, ordinary ClientOwnedControlFiles, closed actor-source mask or closed accepted-materialization mask; arbitrary validators are never admitted.</param>
     /// <param name="issues">Destination receiving ordered findings only after successful physical closing.</param>
     private async Task RunReusableGameStateSourcePhaseAsync(GameStateValidationPhase phase, List<ValidationIssue> issues)
     {
@@ -197,9 +197,10 @@ public partial class ValidationService
     /// <param name="issues">Original ordered destination for unsupported reservation contexts.</param>
     private async Task RunOriginalGameStateSourcePhaseAsync(GameStateValidationPhase phase, List<ValidationIssue> issues)
     {
-        // The control phases are already inside the original control DATA adapter,
-        // even when browser ownership makes it fall back. Do not acquire it twice.
-        if (phase is GameStateValidationPhase.RealmSegregation or GameStateValidationPhase.ClientOwnedControlFiles ||
+        // RequiredFields retains its original direct read route outside an
+        // eligible browser reservation. Control phases are already inside their
+        // original DATA adapter; do not acquire it twice.
+        if (phase is GameStateValidationPhase.RequiredFields or GameStateValidationPhase.RealmSegregation or GameStateValidationPhase.ClientOwnedControlFiles ||
             IsActorSourceReadBlock(phase) || IsMaterializationSourceReadBlock(phase) ||
             _guardianMusingsPublication.Value is { Enabled: true, Completion: not null })
             await DispatchGameStateSourcePhaseAsync(phase, issues);
@@ -212,6 +213,7 @@ public partial class ValidationService
     /// <returns>The actual original validation work.</returns>
     private Task DispatchGameStateSourcePhaseAsync(GameStateValidationPhase phase, List<ValidationIssue> issues) => phase switch
     {
+        GameStateValidationPhase.RequiredFields => ValidateRequiredFields(issues),
         GameStateValidationPhase.CrossReferences => ValidateCrossReferences(issues),
         GameStateValidationPhase.MetaMiscStateFiles => ValidateMetaMiscStateFiles(issues),
         GameStateValidationPhase.RealmSegregation => ValidateRealmSegregationAsync(issues),
@@ -254,7 +256,7 @@ public partial class ValidationService
             using var diagnosticPhase = _fs.BrowserDiagnosticLogical("RequiredFields", null);
 #endif
             using var innerTiming4 = _fs.MeasureOperation("GameState.RequiredFields");
-            await ValidateRequiredFields(issues);
+            await RunReusableGameStateSourcePhaseAsync(GameStateValidationPhase.RequiredFields, issues);
         }
         if (phases.Includes(GameStateValidationPhase.LoreBootstrapRequiredFiles))
         {
