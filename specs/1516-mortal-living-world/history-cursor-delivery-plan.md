@@ -2856,8 +2856,21 @@ elapsed 121.353 s versus 134.223 s, 703 vs 717 acquisitions, 720 vs
 rows/windows; snapshot+rollback bytes 50,225,765,040 vs 54,062,456,975
 (3,836,691,935 fewer bytes). Physical verification raw wall work
 59.647 s versus 69.927 s. This is actual source-client fixture evidence,
-not native independent reviewer/whole game completion. Adjacent guards
-and precise held-read/FIFO timeout test execution still pending.
+not native independent reviewer/whole game completion. Adjacent eight original reservation guard categories 33/33 PASS.
+Precise native controls 2/2 PASS with compiled source PDB joins:
+(a) actual explicit PublicationReadQuiescence pre-grant original body
+held 75.000260941 s; four independent FIFO status responses
+0.075/0.055/0.070/0.064 s and shipped diagnostics while body pending,
+exact original read/close/Main, clean guardian zero emergencies;
+(b) actual ticket-only native endpoint with no peer, existing internal
+five-second cancellation settles within bound despite an outer 60 s
+request, exactly one atomic ticket, no application request or replay,
+exact local cleanup. These controls do not reproduce historical AD
+connector unknown; no change to FIFO behavior and no universal race
+claim. The next production-like comparison explicitly disables only
+optional high-volume synchronous physical trace, retaining original
+actual game/GM/reviewer/acceptance/owner/lifecycle/normal shutdown
+oracles and strict budgets; physical trace qualification is separate.
 Intermediate mixed-root collector packaging failure and stale source
 compile failures preserved; final compiled engine/support/fixture source
 hashes verified in PDBs. Independent final source review PASS. Raw
