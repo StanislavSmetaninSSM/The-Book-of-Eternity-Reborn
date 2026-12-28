@@ -63,12 +63,13 @@ public partial class FileSystemManager
         Func<Task>? onOriginalWait, Func<Task>? keepAlive, CancellationToken token)
     {
         var path = CanonicalOpeningLockPath;
-        var contention = new OrdinaryContentionWait();
+        var physicalContention = new OrdinaryContentionWait();
+        var schedulingContention = new OrdinaryContentionWait();
         var scope = new TrustedLocalFileScope([lockParentPath]);
         var original = new OrdinaryContentionWait.OriginalRead();
         CanonicalOpeningTicket? ticket=null;
         async Task WaitForOpeningAsync(int attempt,IOException contentionFailure,
-            TrustedLocalFileScope.OriginalReadIdentity? originalIdentity)
+            TrustedLocalFileScope.OriginalReadIdentity? originalIdentity,EarlierCanonicalOpeningTicket? earlierTicket=null)
         {
             if(tryOnce || onOriginalWait==null && attempt>=CanonicalWriteLockRetryCount-1)
                 throw new CanonicalLockContention(this,occurrence,contentionFailure);
@@ -79,8 +80,20 @@ public partial class FileSystemManager
             {
                 if(SupportsCanonicalOpeningTickets)
                     ticket??=PublishCanonicalOpeningTicket(lockParentPath,scope);
+                // Subscribe before the original progress callback; a ready
+                // marker can retire while that callback itself is waiting.
+                // Real gate sharing retains its separate ordinary cadence.
+                using var notification=earlierTicket!=null &&
+                    _hooks?.DisableCanonicalOpeningRetirementNotification!=true
+                    ? OpeningTicketRetirementNotification.TryCreate(this,scope,earlierTicket):null;
                 await onOriginalWait();
-                await contention.WaitAsync(token,keepAlive);
+                if(earlierTicket!=null && _hooks?.CanonicalOpeningEarlierTicketWaitAsync is { } observe)
+                    await observe();
+                if(notification!=null)
+                    await schedulingContention.WaitForSchedulingNotificationAsync(notification.Signal,
+                        notification.OriginalMarkerRetired,token,keepAlive);
+                else
+                    await (earlierTicket!=null?schedulingContention:physicalContention).WaitAsync(token,keepAlive);
             }
             else
                 await Task.Delay(TransientFileAccessRetryDelay,token);
@@ -95,7 +108,7 @@ public partial class FileSystemManager
                 _ = original.Observe(scope, path, out var before);
                 if(ObserveEarlierCanonicalOpeningTicket(lockParentPath,scope,ticket) is { } earlier)
                 {
-                    await WaitForOpeningAsync(attempt,earlier,before);
+                    await WaitForOpeningAsync(attempt,earlier.Sharing,before,earlierTicket:earlier);
                     continue;
                 }
                 var parent = EnsureStableRuntimeDirectory(lockParentPath);
@@ -133,7 +146,7 @@ public partial class FileSystemManager
                         // actual native open. Yield the gate before waiting.
                         var opened=TrustedLocalFileScope.ReadOpenedIdentity(stream.SafeFileHandle);
                         gate.Dispose();
-                        await WaitForOpeningAsync(attempt,overtook,opened);
+                        await WaitForOpeningAsync(attempt,overtook.Sharing,opened,earlierTicket:overtook);
                         continue;
                     }
                     // The ticket belongs to this original gate until the

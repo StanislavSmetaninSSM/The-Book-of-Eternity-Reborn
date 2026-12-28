@@ -150,7 +150,10 @@ public partial class FileSystemManager
     // The gate entrant repeats the observation under that gate to close the
     // publication race. Ordering starts at the visible ticket, not at an
     // unpublished concurrent arrival.
-    private IOException? ObserveEarlierCanonicalOpeningTicket(string parentPath,TrustedLocalFileScope scope,
+    private sealed record EarlierCanonicalOpeningTicket(IOException Sharing,string ReadyPath,
+        TrustedLocalFileScope.OriginalReadIdentity ReadyIdentity);
+
+    private EarlierCanonicalOpeningTicket? ObserveEarlierCanonicalOpeningTicket(string parentPath,TrustedLocalFileScope scope,
         CanonicalOpeningTicket? own)
     {
         if(!SupportsCanonicalOpeningTickets)return null;
@@ -193,7 +196,7 @@ public partial class FileSystemManager
                     DeleteRetiredOpeningTicketName(scope,readyPath,ready.Value);
                     continue;
                 }
-                return sharing; // exact live native constructor refusal, not a stale PID/file
+                return new EarlierCanonicalOpeningTicket(sharing,readyPath,ready.Value); // exact live native refusal
             }
             catch(FileNotFoundException)
             {
@@ -223,4 +226,94 @@ public partial class FileSystemManager
         }
         return null;
     }
+
+    // Non-authoritative, one-original-ready-name notification. A normal
+    // retirement can end a logical queue sleep while the next physical
+    // attempt must still perform all live identity and sharing checks.
+    // Directory notification failure never changes the actual wait policy.
+    private sealed class OpeningTicketRetirementNotification : IDisposable
+    {
+        private readonly FileSystemManager files;
+        private readonly TrustedLocalFileScope scope;
+        private readonly EarlierCanonicalOpeningTicket original;
+        private readonly FileSystemWatcher watcher;
+        private readonly TaskCompletionSource signal=new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        private OpeningTicketRetirementNotification(FileSystemManager files,TrustedLocalFileScope scope,
+            EarlierCanonicalOpeningTicket original,FileSystemWatcher watcher)
+        {
+            this.files=files;this.scope=scope;this.original=original;this.watcher=watcher;
+            watcher.Deleted+=OnDeleted;
+            watcher.Renamed+=OnRenamed;
+            // Errors/overflow do not signal retirement. The original common
+            // timer remains the authoritative fallback for missed events.
+        }
+
+        private void OnDeleted(object sender,FileSystemEventArgs args)
+        {
+            if(StringComparer.Ordinal.Equals(args.Name,Path.GetFileName(original.ReadyPath)))
+                signal.TrySetResult();
+        }
+
+        private void OnRenamed(object sender,RenamedEventArgs args)
+        {
+            if(StringComparer.Ordinal.Equals(args.OldName,Path.GetFileName(original.ReadyPath)))
+                signal.TrySetResult();
+        }
+
+        internal Task Signal=>signal.Task;
+
+        internal bool OriginalMarkerRetired()
+        {
+            files.EnsureRuntimePathIsSafe(original.ReadyPath);
+            _=scope.ValidateFileWithIdentity(original.ReadyPath,out var observed);
+            if(observed==null)return true;
+            if(observed!=original.ReadyIdentity)
+                throw new InvalidDataException("The notified original canonical opening marker changed identity.");
+            return false;
+        }
+
+        internal static OpeningTicketRetirementNotification? TryCreate(
+            FileSystemManager files,TrustedLocalFileScope scope,EarlierCanonicalOpeningTicket original)
+        {
+            FileSystemWatcher? watcher=null;
+            OpeningTicketRetirementNotification? subscription=null;
+            try
+            {
+                watcher=new FileSystemWatcher(Path.GetDirectoryName(original.ReadyPath)!,
+                    Path.GetFileName(original.ReadyPath))
+                {IncludeSubdirectories=false,NotifyFilter=NotifyFilters.FileName};
+                subscription=new(files,scope,original,watcher);
+                watcher.EnableRaisingEvents=true;
+            }
+            catch(Exception unavailable) when(unavailable is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+            {
+                // Optional notification only: unsupported/limited native
+                // watchers must not prevent the ordinary timer-based wait.
+                if(subscription!=null)subscription.Dispose();else watcher?.Dispose();
+                return null;
+            }
+            catch
+            {
+                if(subscription!=null)subscription.Dispose();else watcher?.Dispose();
+                throw;
+            }
+            try
+            {
+                // Cover a deletion between the original busy probe and
+                // subscription. A same-name replacement is never adopted.
+                if(subscription.OriginalMarkerRetired())subscription.signal.TrySetResult();
+                return subscription;
+            }
+            catch {subscription.Dispose();throw;}
+        }
+
+        public void Dispose()
+        {
+            watcher.Deleted-=OnDeleted;
+            watcher.Renamed-=OnRenamed;
+            watcher.Dispose();
+        }
+    }
+
 }

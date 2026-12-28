@@ -34,6 +34,14 @@ public sealed partial class GmBridgeFifoTransportTests
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-opening-finalization");
 
     [Fact]
+    public async Task ActualHost_OpeningTicketRetirementWakesNextOriginalWithoutTimerGap()
+        => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-opening-retirement-wake");
+
+    [Fact]
+    public async Task ActualHost_OpeningTicketRetirementWithNotificationUnavailableKeepsTimerFallback()
+        => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-opening-retirement-fallback");
+
+    [Fact]
     public async Task ActualHost_BoundPublicSyncReadWaitsForExactPublicationReadLock()
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-read-quiescence");
 

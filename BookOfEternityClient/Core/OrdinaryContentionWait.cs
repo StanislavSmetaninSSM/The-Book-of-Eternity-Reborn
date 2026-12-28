@@ -158,6 +158,51 @@ internal sealed class OrdinaryContentionWait
         token.ThrowIfCancellationRequested();
     }
 
+    // An exact logical queue retirement is a scheduling notification, not a
+    // physical sharing observation. Keep the existing timer and progress
+    // slices as fallback, but permit a verified retired-marker notification
+    // to end this scheduling sleep. Other physical waits never use this path.
+    internal async Task WaitForSchedulingNotificationAsync(Task notification,
+        Func<bool> originalMarkerRetired,CancellationToken token=default,Func<Task>? keepAlive=null)
+    {
+        token.ThrowIfCancellationRequested();
+        var delay=NextDelay();
+        var clock=System.Diagnostics.Stopwatch.StartNew();
+        var observeNotification=true;
+        while(true)
+        {
+            token.ThrowIfCancellationRequested();
+            if(observeNotification && notification.IsCompleted)
+            {
+                observeNotification=false;
+                if(originalMarkerRetired())
+                {
+                    token.ThrowIfCancellationRequested();
+                    return;
+                }
+                // A spurious/unchanged marker event is not a new access
+                // attempt. Finish the same timer without using that signal.
+            }
+            var remaining=delay-clock.Elapsed;
+            if(remaining<=TimeSpan.Zero)break;
+            var slice=keepAlive!=null && remaining>TimeSpan.FromSeconds(1)
+                ? TimeSpan.FromSeconds(1):remaining;
+            if(observeNotification)
+            {
+                try
+                {
+                    await notification.WaitAsync(slice,token);
+                    continue; // validate the exact marker at the loop head
+                }
+                catch(TimeoutException) { } // this original progress slice elapsed
+            }
+            else await Task.Delay(slice,token);
+            token.ThrowIfCancellationRequested();
+            if(clock.Elapsed<delay && keepAlive!=null)await keepAlive();
+        }
+        token.ThrowIfCancellationRequested();
+    }
+
     internal void Wait(CancellationToken token=default,Action? keepAlive=null)
     {
         token.ThrowIfCancellationRequested();

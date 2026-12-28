@@ -2677,3 +2677,55 @@ previous queue-specific cases also passed on the unchanged product
 correction before fixture-only adjustment. Independent source review
 passed, with the stronger non-overtake oracle implemented. Full new
 browser game acceptance remains separate.
+
+### Exact opening-ticket retirement wake (WIP)
+
+Fresh strict ab on c4fb59e3 passed original launcher at 26.594 s,
+read the 8,000-receipt GM history through the real cursor, and
+executed one actual GM response with exit 0, child exit and IO drained.
+The response child took 307.443 s. The 678.544-second overall fixture
+ended before accepted game turn or independent reviewer packet; the
+previous generic client failure did not recur (original failure
+diagnostic enabled). Cleanup remains unqualified. No replay or
+product deadline extension.
+
+The sealed physical trace identifies 17 original command helpers:
+active to first physical open 106.132 s aggregate (maximum 8.748),
+body physical disposal to finalization open 130.701 s aggregate
+(maximum 15.089), actual own physical holds 38.815 s. Of the 236.833 s
+wait intervals, 51.667 s overlap observed other canonical physical
+holders, leaving 185.166 s not covered by those observed holders.
+This is not an assertion the opening gate was continuously free,
+but it isolates substantial scheduling time rather than write work.
+
+The actual native two-ticket performance control held the first
+original callback, allowed the next to reach its fourth actual
+earlier-ticket scheduling refusal (not a keepalive pulse), then
+released the first. The retained first ticket retired, but the next
+opening-gate entry waited a further 6.985 s. Both exact original
+closes, first → next physical order, unchanged Main and no residual
+ticket were proved; guardian clean. Official expected RED 1/1 fail,
+47.831 s. This isolates the missed queue-retirement interval.
+
+The new optional native notification is restricted to the exact
+earlier live ready marker. It subscribes before the existing original
+callback, verifies the same marker identity after subscription and
+on notification, and wakes only for confirmed retirement. Event
+handlers signal scheduling DATA only; unrelated events, unchanged
+markers, missing notification support and overflow fall back to the
+same timer. Actual physical gate/canonical sharing still uses the
+unmodified 1/2/4/8/16/32/60-second retry cadence, independent of
+logical queue scheduling. No grant, new owner, physical lock retained
+across waiting, cached authority, effect replay or extra polling is
+introduced. Added exact first-retirement-to-next-gate timing,
+unrelated-deletion, forced timer fallback and cancellation controls.
+Official final Unit GREEN: 20/20 passing across four canonical
+opening categories (three new wake/fallback/cancellation cases,
+six queue-fairness cases, one original-finalization case and ten
+legacy opening cases), zero skipped/duplicate, complete owned-tree
+cleanup. Both independent native wake controls retained first → next
+physical order, exact original closes, unchanged Main and no live
+ticket. The exact observed retirement-to-next-gate gap was 0.000009 s
+with notification (not a general latency guarantee), compared to
+6.496 s forced timer fallback; unrelated deletion did not wake either.
+Build: 0 errors. Fresh actual game and native Windows remain pending.

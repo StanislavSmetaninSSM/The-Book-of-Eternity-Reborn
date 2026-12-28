@@ -306,6 +306,66 @@ public sealed class OrdinaryContentionWaitTests
     }
 
     [Fact]
+    public async Task CanonicalOpeningRetirementNotificationCancellationRetiresOnlyWaitingOriginal()
+    {
+        if(!OperatingSystem.IsLinux())return;
+        var folder=Directory.CreateTempSubdirectory("boe-canonical-opening-notification-cancel-");
+        try
+        {
+            var reached=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var files=new FileSystemManager(folder.FullName,NullLogger<FileSystemManager>.Instance,
+                PhysicalLoadTransactionOperations.Instance,new FileSystemManagerHooks
+                {
+                    CanonicalOpeningEarlierTicketWaitAsync=()=>{reached.TrySetResult();return Task.CompletedTask;}
+                });
+            files.EnsureDirectoryStructure();
+            await using(var seed=await files.AcquireCanonicalWriteLeaseAsync())
+                _=files.GetOrCreateSessionGeneration(seed);
+            var parent=Path.GetDirectoryName(files.CanonicalOpeningLockPath)!;
+            var stem=Path.Combine(parent,"canonical-opening-wait-"+Stopwatch.GetTimestamp().ToString("x16")+"-"+Guid.NewGuid().ToString("N"));
+            var start=new ProcessStartInfo("python3")
+            {UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};
+            foreach(var arg in new[]{"-c",
+                "import fcntl,sys,os; p=sys.argv[1]; f=open(p+'.owner','x+b'); fcntl.flock(f,fcntl.LOCK_EX); open(p+'.ready','xb').close(); print('live',flush=True); sys.stdin.readline(); os._exit(0)",stem})
+                start.ArgumentList.Add(arg);
+            using var holder=Process.Start(start)!;
+            var errors=holder.StandardError.ReadToEndAsync();
+            using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            Task? pending=null;
+            try
+            {
+                Assert.Equal("live",await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(4)));
+                var ownerIdentity=await LinuxFileIdentityAsync(stem+".owner");
+                var readyIdentity=await LinuxFileIdentityAsync(stem+".ready");
+                pending=Task.Run(async()=>
+                {
+                    await using var lease=await files.AcquireBoundLaunchWriteLeaseAsync(
+                        CanonicalWritePurpose.SessionMutation,()=>Task.CompletedTask,cancel.Token);
+                });
+                await reached.Task.WaitAsync(TimeSpan.FromSeconds(4));
+                Assert.Equal(2,Directory.GetFiles(parent,"canonical-opening-wait-*.ready").Length);
+                cancel.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>pending.WaitAsync(TimeSpan.FromSeconds(4)));
+                Assert.Equal(stem+".ready",Assert.Single(Directory.GetFiles(parent,"canonical-opening-wait-*.ready")));
+                Assert.Equal(readyIdentity,await LinuxFileIdentityAsync(stem+".ready"));
+                Assert.Equal(ownerIdentity,await LinuxFileIdentityAsync(stem+".owner"));
+                await holder.StandardInput.WriteLineAsync("exit");
+                await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
+                Assert.True(holder.ExitCode==0,await errors);
+                await using(var later=await files.AcquireIdleDaemonBootstrapLeaseAsync())Assert.True(later.IsActive);
+                Assert.Empty(Directory.GetFiles(parent,"canonical-opening-wait-*"));
+            }
+            finally
+            {
+                cancel.Cancel();
+                if(!holder.HasExited){holder.StandardInput.Close();await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));}
+                if(pending is {IsCompleted:false})await Record.ExceptionAsync(()=>pending.WaitAsync(TimeSpan.FromSeconds(4)));
+            }
+        }
+        finally{folder.Delete(true);}
+    }
+
+    [Fact]
     public async Task CanonicalOpeningOriginalTicketReplacementDoesNotDeleteReplacement()
     {
         if(!OperatingSystem.IsLinux())return;
