@@ -34,8 +34,17 @@ public sealed class BrowserGameScreenService
 
     private async Task<BrowserGameScreenDto> BuildCoreAsync()
     {
-        var (state, narrative, worldTime) = await CapturePresentationAsync();
+        var presentation = await CapturePresentationAsync();
         var lifecycle = await _lifecycle.BuildDashboardAsync();
+        return await BuildFromPresentationAsync(presentation, lifecycle);
+    }
+
+    // The original standalone route and the current joint startup owner share
+    // the exact projector. A later dashboard cannot recover a withheld draft.
+    internal async Task<BrowserGameScreenDto> BuildFromPresentationAsync(
+        BrowserGameScreenPresentation presentation, BrowserLifecycleDashboardDto lifecycle)
+    {
+        var (state, narrative, worldTime) = presentation;
         if (!HasPlayableSession(lifecycle))
         {
             throw new BrowserNoActiveSessionException(
@@ -133,9 +142,14 @@ public sealed class BrowserGameScreenService
     private static bool IsExpectedEmptySoulState(string readError) =>
         readError.Contains("отсутствует или пуст", StringComparison.OrdinalIgnoreCase);
 
-    private async Task<(AggregatedGameState State, BrowserGameScreenNarrativeDto Narrative, string WorldTime)> CapturePresentationAsync()
+    internal sealed record BrowserGameScreenPresentation(
+        AggregatedGameState State, BrowserGameScreenNarrativeDto Narrative, string WorldTime);
+
+    internal async Task<BrowserGameScreenPresentation> CapturePresentationAsync(
+        CancellationToken cancellationToken = default)
     {
-        var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
+        cancellationToken.ThrowIfCancellationRequested();
+        var lease = await _fs.AcquireCanonicalWriteLeaseAsync(cancellationToken: cancellationToken);
         CoordinatedStatePublicationUncertainException? uncertainty = null;
         try
         {
@@ -150,7 +164,7 @@ public sealed class BrowserGameScreenService
             var narrative = withholdMortalDraft
                 ? new BrowserGameScreenNarrativeDto(string.Empty, [], string.Empty, string.Empty)
                 : await BuildNarrativeAsync(lease, state, active);
-            return (state, narrative, withholdMortalDraft ? string.Empty : state.WorldTime);
+            return new(state, narrative, withholdMortalDraft ? string.Empty : state.WorldTime);
         }
         catch (CoordinatedStatePublicationUncertainException failure) { uncertainty = failure; throw; }
         finally { await CoordinatedStateWriteHelper.ReleaseOwnedLeaseAsync(_fs, lease, false, uncertainty); }

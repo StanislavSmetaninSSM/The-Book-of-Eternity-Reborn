@@ -66,6 +66,13 @@ export interface BrowserMainMenuDto {
   loadGeneration?: string | null;
 }
 
+/** Current ordinary presentation; null denotes an unavailable individual surface. */
+export interface BrowserStartupPresentationDto {
+  menu: BrowserMainMenuDto | null;
+  game: BrowserGameScreenDto | null;
+  noActiveSession: boolean;
+}
+
 export interface BrowserMainMenuSessionDto {
   gameSessionExists: boolean;
   hasReadableSoul: boolean;

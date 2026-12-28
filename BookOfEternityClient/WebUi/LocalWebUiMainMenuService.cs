@@ -40,6 +40,15 @@ public sealed partial class LocalWebUiMainMenuService
     {
         cancellationToken.ThrowIfCancellationRequested();
         var dashboard = await _lifecycle.BuildDashboardAsync();
+        return await BuildFromDashboardAsync(dashboard, cancellationToken);
+    }
+
+    // No new physical lease is held across menu archive enumeration. The
+    // same current-operation dashboard is detached presentation DATA only.
+    internal async Task<BrowserMainMenuDto> BuildFromDashboardAsync(
+        BrowserLifecycleDashboardDto dashboard, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         var terminalSoulDissipationMessage = await TryReadTerminalSoulDissipationMessageAsync();
         var saves = await BuildSaveSlotsAsync(cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();

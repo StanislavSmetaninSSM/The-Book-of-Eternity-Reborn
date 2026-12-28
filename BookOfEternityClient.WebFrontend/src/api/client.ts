@@ -20,6 +20,7 @@ import type {
   BrowserLoadStateRequest,
   BrowserLoadStateDto,
   BrowserMainMenuDto,
+  BrowserStartupPresentationDto,
   BrowserMediaGenerateRequest,
   BrowserMediaGenerateResult,
   BrowserPlayerActionRequest,
@@ -46,6 +47,7 @@ export interface BrowserApiClientOptions {
 
 export interface BrowserApiClient {
   getMainMenu(): Promise<BrowserApiResult<BrowserMainMenuDto>>;
+  getStartupPresentation?(): Promise<BrowserApiResult<BrowserStartupPresentationDto>>;
   getSessionStatus(signal?: AbortSignal): Promise<BrowserApiResult<LocalWebUiSessionStatus>>;
   getGameScreen(signal?: AbortSignal): Promise<BrowserApiResult<BrowserGameScreenDto>>;
   getAudioSettings(): Promise<BrowserApiResult<BrowserAudioSettingsDto>>;
@@ -83,6 +85,7 @@ export interface BrowserApiClient {
 
 export const browserApiEndpointDocs = [
   { id: 'main-menu', method: 'GET', path: '/api/main-menu', playerSurface: 'player-default', response: 'BrowserMainMenuDto' },
+  { id: 'startup-presentation', method: 'GET', path: '/api/startup-presentation', playerSurface: 'player-default', response: 'BrowserStartupPresentationDto' },
   { id: 'session-status', method: 'GET', path: '/api/session', playerSurface: 'shared', response: 'LocalWebUiSessionStatus' },
   { id: 'game-screen', method: 'GET', path: '/api/game-screen', playerSurface: 'player-default', response: 'BrowserGameScreenDto' },
   { id: 'audio-settings', method: 'GET', path: '/api/audio/settings', playerSurface: 'player-default', response: 'BrowserAudioSettingsDto' },
@@ -132,6 +135,7 @@ export function createBrowserApiClient(options: BrowserApiClientOptions = {}): B
 
   return {
     getMainMenu: () => requestJson<BrowserMainMenuDto>(fetcher, baseUrl, '/api/main-menu'),
+    getStartupPresentation: () => requestJson<BrowserStartupPresentationDto>(fetcher, baseUrl, '/api/startup-presentation'),
     getSessionStatus: signal => requestJson<LocalWebUiSessionStatus>(fetcher, baseUrl, '/api/session', { signal }),
     getGameScreen: signal => requestJson<BrowserGameScreenDto>(fetcher, baseUrl, '/api/game-screen', { signal }),
     getAudioSettings: () => requestJson<BrowserAudioSettingsDto>(fetcher, baseUrl, '/api/audio/settings'),

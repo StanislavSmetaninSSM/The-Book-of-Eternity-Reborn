@@ -11,9 +11,19 @@
       "timeoutMinutes": 3,
       "expectedSeconds": null,
       "selectors": [
-        {"project": "integration", "tests": ["BookOfEternityClient.Tests.LocalWebUiHostTests.StartupPresentationEndpoint_SharesOneValidationAndPreservesBothSurfaces", "BookOfEternityClient.Tests.LocalWebUiHostTests.StartupPresentationEndpoint_EmptyChapterRetainsMenuAndTypedGameAbsence"]},
-        {"project": "frontend", "runner": "vitest", "tests": ["BookOfEternityClient.WebFrontend/test/browserStartupPresentation.test.ts"]}
+        {"project": "integration", "tests": ["BookOfEternityClient.Tests.LocalWebUiHostTests.StartupPresentationEndpoint_SharesOneValidationAndPreservesBothSurfaces", "BookOfEternityClient.Tests.LocalWebUiHostTests.StartupPresentationEndpoint_EmptyChapterRetainsMenuAndTypedGameAbsence"]}
       ]
+    },
+    {
+      "id": "mortal-browser-startup-paired-ui",
+      "responsibility": "#1516 ordinary shell one paired menu/game request, current publication and partial/advanced/no-active semantics.",
+      "excludes": "No real browser pixels, native game acceptance, full Load lifecycle or external models.",
+      "changeHints": ["BookOfEternityClient.WebFrontend/src/hooks/loadShellState.ts", "BookOfEternityClient.WebFrontend/src/api/client.ts", "BookOfEternityClient.WebFrontend/src/api/contracts.ts"],
+      "related": [],
+      "requirements": {"frontendBuild": true, "exclusive": false, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [{"project": "frontend", "runner": "vitest", "tests": ["BookOfEternityClient.WebFrontend/test/browserStartupPresentation.test.ts"]}]
     },
     {
       "id": "canonical-opening-fairness",

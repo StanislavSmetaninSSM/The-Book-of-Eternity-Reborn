@@ -1,9 +1,24 @@
 import type { BrowserApiClient } from '../api/client.js';
+import type { BrowserApiFailure, BrowserApiResult, BrowserStartupPresentationDto } from '../api/contracts.js';
 import type { BrowserShellState } from '../context/ShellContext.js';
 import { settledToResult } from './shellStateResult.js';
 
 export interface ShellRefreshOwner { current: number }
 export type PublishShellState = (state: BrowserShellState | ((previous: BrowserShellState) => BrowserShellState)) => void;
+
+// Null surfaces are distinct from the transport result of the joint request.
+function startupSurface<K extends 'menu' | 'game'>(
+  result: BrowserApiResult<BrowserStartupPresentationDto>, surface: K
+): BrowserApiResult<NonNullable<BrowserStartupPresentationDto[K]>> {
+  if (!result.ok) return result;
+  const data = result.data?.[surface];
+  if (data != null) return { ok: true, status: result.status, data: data as NonNullable<BrowserStartupPresentationDto[K]> };
+  const noActive = surface === 'game' && result.data?.noActiveSession === true;
+  const message = noActive ? 'Активная глава не найдена.' : 'Не удалось подготовить состояние книги.';
+  const failure: BrowserApiFailure = { ok: false, status: noActive ? 404 : 500,
+    kind: noActive ? 'no-active-session' : 'http-error', message, playerMessage: message };
+  return failure;
+}
 
 // All settings/audio refreshes share publication ownership in their ShellProvider.
 export async function loadShellState(
@@ -19,10 +34,14 @@ export async function loadShellState(
   const isCurrent = () => publicationOwner.current === refresh && requestIsCurrent();
   setShellState((prev) => prev.status === 'ready' ? prev : { status: 'loading' });
 
+  // One ordinary current-generation presentation for the actual browser
+  // client; legacy/mock clients without the method retain their own routes.
+  // An issued joint request never falls back to repeat menu/game reads.
+  const startup = browserApi.getStartupPresentation?.();
   const results = await Promise.allSettled([
-    browserApi.getMainMenu(),
+    startup ? startup.then(result => startupSurface(result, 'menu')) : browserApi.getMainMenu(),
     browserApi.getSessionStatus(),
-    browserApi.getGameScreen(),
+    startup ? startup.then(result => startupSurface(result, 'game')) : browserApi.getGameScreen(),
     browserApi.getAudioSettings(),
     browserApi.getClientSettings(),
     browserApi.getCommandCoverage()

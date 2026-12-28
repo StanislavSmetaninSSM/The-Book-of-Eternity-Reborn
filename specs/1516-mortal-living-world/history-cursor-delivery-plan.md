@@ -2224,3 +2224,22 @@ RED checks actual loader joint one invocation, no individual duplicate
 requests, partial typed absence and game success on menu failure.
 No new implementation until exact RED. Full backend/frontend verification,
 new packaged dist pin and actual live strict gate follow.
+
+Exact startup backend causal RED2/2 failed at missing HTTP404 endpoint
+after successful existing seeded direct menu+game reads and actual
+baseline2 validation starts; empty chapter also expected missing route.
+Build0 errors/205 warnings. Mixed runner stopped prerequisite frontend
+when integration failed; split separately addressable backend and frontend
+categories. Exact frontend RED3/3 (joint called0 rather than1, and old
+separate menu incorrectly successful in intended partial pair case).
+Implementation now adds one ordinary local GET /api/startup-presentation
+under existing state admission and current-generation Main participant.
+Existing capture/projectors passed explicit detached dashboard once,
+no added broad physical lock, capture pending visibility before dashboard,
+menu retains existing refresh/archive, old parallel routes retained.
+Known parse/format projection failures permit other surface; cancellation,
+IO/ownership/continuation failures propagate rather than unsafe partial.
+No-active game remains typed. Frontend one issued joint promise split
+inside existing allSettled; no fallback duplicate after issue; separate
+settings/session/coverage/advanced and existing Save/Load behavior.
+Docs updated; final combined actual host and frontend tests pending.

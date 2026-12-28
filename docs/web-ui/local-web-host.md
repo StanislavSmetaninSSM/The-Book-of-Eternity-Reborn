@@ -192,6 +192,8 @@ pwsh -NoProfile -File ./scripts/test-csharp.ps1 -Category frontend-media-audio
 
 ## Current Browser MVP
 
+Ordinary player startup uses `GET /api/startup-presentation` for a single current-session menu and game presentation. The local handler retains the existing participating Main admission and short physical leases; one detached lifecycle dashboard is passed to both projectors, after the game presentation captured pending-turn visibility. The response contains `menu`, `game`, and `noActiveSession`. Recognized missing game sessions preserve the menu; unavailable detached presentation surfaces are represented as null. Authority, cancellation or publication failures still fail the request. No result is cached across requests, and no gameplay/GM approval is granted by the presentation. The separate menu/game routes and the exact Load continuation endpoint remain available. Ordinary shell refresh retains partial results and advanced diagnostics; Save still confirms its exact destination through the required refreshed surfaces.
+
 The local host exposes:
 
 ```text
@@ -199,6 +201,7 @@ GET /
 GET /api/health
 GET /api/session
 GET /api/game-screen
+GET /api/startup-presentation
 GET /api/lifecycle/dashboard
 POST /api/lifecycle/validate
 GET /api/explorer/command-coverage

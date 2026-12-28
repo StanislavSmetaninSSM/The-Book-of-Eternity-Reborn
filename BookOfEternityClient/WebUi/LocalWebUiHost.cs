@@ -82,6 +82,7 @@ public static class LocalWebUiHost
         builder.Services.AddSingleton<BrowserGameScreenService>();
         builder.Services.AddSingleton<BrowserLifecycleDashboardService>();
         builder.Services.AddSingleton<LocalWebUiMainMenuService>();
+        builder.Services.AddSingleton<BrowserStartupPresentationService>();
         builder.Services.AddSingleton<BrowserLoadStateService>();
         builder.Services.AddSingleton<ExplorerWebPromptSessionService>();
         builder.Services.AddSingleton<ExplorerWebCommandService>();
@@ -117,6 +118,8 @@ public static class LocalWebUiHost
         app.MapGet("/", () => ServeFrontendIndex(frontendAssets));
         stateApi.MapGet("/api/main-menu", async (LocalWebUiMainMenuService menu, HttpContext context) =>
             await menu.BuildAsync(context.RequestAborted));
+        stateApi.MapGet("/api/startup-presentation", async (BrowserStartupPresentationService presentation, HttpContext context) =>
+            await presentation.BuildAsync(context.RequestAborted));
         stateApi.MapPost("/api/saves/create", async (BrowserCreateSaveRequest request, LocalWebUiMainMenuService menu) =>
         {
             var result = await menu.CreateManualSaveAsync(request);

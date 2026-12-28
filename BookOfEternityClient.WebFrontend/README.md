@@ -204,3 +204,5 @@ npm ci --prefix BookOfEternityClient.WebFrontend
 - Do not copy old-project prompts or mortal-life-only mechanics into this workspace.
 - Keep default UI player-facing. Advanced diagnostics and raw slash commands require explicit opt-in.
 - Treat API DTO changes as a C# contract concern; update `src/api/contracts.ts`, `src/api/client.ts`, `contract-fixtures`, and `BrowserApiContractTests` evidence together.
+
+Ordinary shell refresh uses the local typed `GET /api/startup-presentation` response for one shared menu/game dashboard; the separate routes remain available. A missing active chapter is a typed game-only absence, while unrelated surfaces retain their usual partial result handling. The exact Save and Load publication contracts are unchanged. This is only local presentation, not a GM/provider API.
