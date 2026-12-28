@@ -134,7 +134,11 @@ For selective historical context in the maintained GM relay, use its active
 `relay_worker.py gm-page <active-GM-request-directory> <command.json>`.
 Start with {"command":"catalog"}; open by exact record ordinal or by exact
 turn/sessionId/requestId using section "original.history". Continue with
-{"command":"next","cursor":"<returned token>"}. These are original snapshot
+{"command":"next","cursor":"<returned token>"}. A large record is delivered as
+readable fragment.text with ordinal, offset, byteCount, index, count, totalBytes
+and exact digests. Follow next through all fragments in order, concatenate their
+exact UTF-8 text with no added delimiters; do not treat a partial record as
+complete. These are original snapshot
 records only; the current report is separate. If a source or page is refused,
 do not invent history. A new turn or repair needs a new catalogue/cursor.
 No history-reading command changes game state or issues a GM response.

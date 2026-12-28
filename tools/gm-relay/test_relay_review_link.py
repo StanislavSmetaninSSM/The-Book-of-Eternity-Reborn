@@ -20,8 +20,8 @@ class ReviewLinkTests(unittest.TestCase):
     def create(self,nonce=None):
         d=self.link/('exchange-'+self.req);d.mkdir();(d/'packet.json').write_bytes(self.packet);(d/'instructions.txt').write_bytes(self.instructions)
         (d/'request.json').write_text(json.dumps(dict(RequestId=self.req,PacketDigest=sha(self.packet),RunId=self.run,Generation=self.gen,LinkNonce=nonce or self.nonce,InstructionsSHA256=sha(self.instructions),RequestBytes=4096,VerdictBytes=1024)),encoding='utf8');return d
-    def _paged_create(self,attempt=1,required=3):
-        rows=[json.dumps(dict(turn=i,sessionId="s",requestId=f"r{i}",note="Лес"*4000),
+    def _paged_create(self,attempt=1,required=3,note_repeat=4000):
+        rows=[json.dumps(dict(turn=i,sessionId="s",requestId=f"r{i}",note="Лес"*note_repeat),
                          ensure_ascii=False,separators=(",",":")).encode() for i in range(4)]
         history=b'{"schemaVersion":2,"entries":['+b','.join(rows)+b']}'
         catalog=[dict(section=section,sourceFormat="canonical-history-v2",
@@ -65,6 +65,44 @@ class ReviewLinkTests(unittest.TestCase):
         self.assertFalse((directory/"started.json").exists())
         with self.assertRaises(RelayClosed):
             relay_review.publish_page_command(req,"readback.history",dict(command="open",section="readback.history",ordinal=3))
+
+    def test_required_fragment_is_not_covered_until_complete_real_read(self):
+        from relay_review import publish_page_command,read_page_reply
+        d=self._paged_create(note_repeat=12000);self.role.pump()
+        req=read_review(self.queue,self.queue/("review-"+self.req))
+        def page(section,body):
+            identity=publish_page_command(req,section,body);self.role.pump()
+            reply=read_page_reply(req,identity);self.assertEqual("ok",reply["Status"])
+            return json.loads(reply["Page"])
+        for section in ("original.history","readback.history"):
+            first=page(section,dict(command="open",section=section,ordinal=3))
+            self.assertIn("fragment",first)
+            self.assertEqual(0,first["fragment"]["index"])
+            self.assertFalse(self.role.active[2].complete)
+            # Repeated delivery of the first fragment is not completion.
+            self.assertEqual(first, page(section,dict(command="open",section=section,ordinal=3)))
+        publish_verdict(req,b'{}',adapter_id="independent")
+        self.role.pump()
+        self.assertFalse((req.directory/"review-received.json").exists())
+        self.assertEqual("refused",json.loads((d/"settled.json").read_bytes())["State"])
+
+    def test_all_required_fragments_allow_exact_role_verdict(self):
+        from relay_review import publish_page_command,read_page_reply
+        d=self._paged_create(note_repeat=12000);self.role.pump()
+        req=read_review(self.queue,self.queue/("review-"+self.req))
+        for section in ("original.history","readback.history"):
+            body=dict(command="open",section=section,ordinal=3)
+            while True:
+                identity=publish_page_command(req,section,body);self.role.pump()
+                reply=read_page_reply(req,identity);self.assertEqual("ok",reply["Status"])
+                part=json.loads(reply["Page"]);self.assertIn("fragment",part)
+                if part["next"] is None:break
+                body=dict(command="next",cursor=part["next"])
+        self.assertTrue(self.role.active[2].complete)
+        verdict=json.dumps(dict(findings=[dict(evidence=[dict(documentId="readback.history",
+            pointer="/entries/3/turn",value=3)])])).encode()
+        publish_verdict(req,verdict,adapter_id="independent");self.role.pump()
+        self.assertEqual(verdict,(d/"verdict.json").read_bytes())
 
     def test_worker_page_command_uses_actual_original_reviewer_link(self):
         d=self._paged_create();self.role.pump();directory=self.queue/("review-"+self.req)

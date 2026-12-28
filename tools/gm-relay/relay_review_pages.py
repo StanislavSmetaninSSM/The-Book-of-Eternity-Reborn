@@ -17,6 +17,7 @@ class ReviewPages:
         self.required={}
         self.covered=set()
         self.served={}
+        self.served_fragments={}
         scope=EvidenceScope("reviewer",owner.run_id,owner.generation,owner.request,owner.attempt)
         try:
             for catalog in catalogs:
@@ -38,6 +39,7 @@ class ReviewPages:
                                        source_format=catalog["sourceFormat"],section=section)
                     self.pagers[section]=pager
                     self.served[section]=set()
+                    self.served_fragments[section]={}
                     stream=None # pager owns it
                     actual=pager.catalog()
                     if actual!={k:v for k,v in catalog.items() if k!="requiredOrdinal"}:
@@ -78,6 +80,7 @@ class ReviewPages:
         self.required.clear()
         self.covered.clear()
         self.served.clear()
+        self.served_fragments.clear()
 
     def pump(self,request,*,cancelled=None):
         # At most one pending command per relay tick. The already served
@@ -100,16 +103,12 @@ class ReviewPages:
                         command["Section"] not in self.pagers or not isinstance(command["Command"],dict)):
                     raise RelayMismatch("Page command belongs to a different review source")
                 section=command["Section"]
-                covered=False
                 try:
                     page=self.pagers[section].command(_wire(command["Command"]))
                     decoded=json.loads(page)
-                    ordinal=self.required.get(section)
-                    covered=(ordinal is not None and decoded["firstOrdinal"]<=ordinal<
-                             decoded["firstOrdinal"]+len(decoded["records"]))
                     status="ok"
                 except EvidenceError as error:
-                    # Explicit refusal, no hidden partial record and no authority.
+                    # Explicit refusal; incomplete fragments never grant record coverage.
                     page=_wire(dict(error=str(error)))
                     status="refused"
                 envelope=_wire(dict(Role="reviewer",RequestId=request.request_id,PacketDigest=request.digest,
@@ -120,6 +119,16 @@ class ReviewPages:
                 if status=="ok":
                     self.served[section].update(range(decoded["firstOrdinal"],
                                       decoded["firstOrdinal"]+len(decoded["records"])))
-                    if covered:self.covered.add(section)
+                    fragment=decoded.get("fragment")
+                    if fragment is not None:
+                        ordinal=fragment["ordinal"]
+                        if ordinal not in self.served[section]:
+                            observed=self.served_fragments[section].setdefault(ordinal,set())
+                            observed.add(fragment["index"])
+                            if len(observed)==fragment["count"]:
+                                self.served[section].add(ordinal)
+                                del self.served_fragments[section][ordinal]
+                    if self.required.get(section) in self.served[section]:
+                        self.covered.add(section)
                 path.unlink()
                 return

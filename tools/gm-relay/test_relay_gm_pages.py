@@ -125,6 +125,35 @@ class GmHistoryPagesTests(unittest.TestCase):
             with self.assertRaises(RelayClosed):
                 publish_gm_page(request,dict(command="next",cursor=page["Data"]["next"]))
 
+    def test_original_gm_mailbox_serves_fragmented_canonical_record_then_next(self):
+        from relay_gm_pages import GmPageLink,publish_gm_page,read_gm_page_reply
+        big=json.dumps(dict(turn=99,sessionId="session",requestId="large",note="Лес 🌲"*140000),
+                       ensure_ascii=False,separators=(",",":")).encode()
+        self.assertGreater(len(big),1024*1024)
+        tail=json.dumps(dict(turn=100,sessionId="session",requestId="tail")).encode()
+        self.raw=b'{"schemaVersion":2,"entries":['+big+b','+tail+b']}'
+        self.source.write_bytes(self.raw)
+        request=self.make_request()
+        with GmPageLink(request,lambda req:self.bind()) as link:
+            def page(command):
+                identity=publish_gm_page(request,command);link.pump()
+                reply=read_gm_page_reply(request,identity)
+                self.assertEqual("ok",reply["Status"])
+                return reply["Data"]
+            command=dict(command="open",section="original.history",ordinal=0)
+            parts=[]
+            while True:
+                payload=page(command);f=payload["fragment"];chunk=f["text"].encode()
+                self.assertEqual(sha(chunk),f["chunkSHA256"]);parts.append(chunk)
+                self.assertFalse((request.directory/"reply.json").exists())
+                self.assertFalse((request.directory/"execution.json").exists())
+                command=dict(command="next",cursor=payload["next"])
+                if f["index"]+1==f["count"]:break
+            self.assertEqual(big,b"".join(parts))
+            self.assertEqual(100,page(command)["records"][0]["turn"])
+            (request.directory/"reply.json").write_bytes(b"{}");link.pump()
+            with self.assertRaises(RelayClosed):publish_gm_page(request,command)
+
     def test_answer_winning_during_source_bind_never_publishes_page(self):
         from relay_gm_pages import GmPageLink, publish_gm_page
         request=self.make_request()

@@ -778,3 +778,72 @@ over the former 1 MiB parser threshold prevented even catalog binding.
 Proceed to bounded exact readable continuation fragments with
 per-fragment verification and complete-record review coverage. This
 does not justify a global save size restriction.
+
+#### Oversized canonical receipt continuations (source and test proof)
+
+Causal RED: the former pager refused a valid canonical record larger
+than one page and refused catalogue binding beyond the legacy 1 MiB
+per-record threshold. Three exact direct controls reached
+record_too_large; a separate actual GM mailbox control failed as
+refused without executing a turn. Added readable canonical receipt
+fragments (legacy JSONL behavior unchanged). Normal complete-record
+page shape, 80-hex cursor, exact selected source byte checks and
+closed source/role/attempt/section ownership unchanged.
+
+Only an oversized canonical record gets an extra attempt-local index
+of exact UTF-8 byte offsets, sizes and SHA256 digests. No decoded
+record/chunk content, game authority or verdict is cached. Binding
+still validates the complete single record and does not impose a
+canonical receipt byte cap; allocation remains proportional to the
+largest individual record rather than the whole source. A fragment
+frame has empty records plus fragment.text, ordinal, index, count,
+offset, byteCount, totalBytes, recordSHA256, chunkSHA256. Continuation
+inside a record has a distinct 96-hex authenticated token; final
+fragment moves to the next normal record. Selected bytes must
+match their indexed exact digest. UTF-8 boundaries and actual string
+escaping keep each frame within its byte budget; exact offsets allow
+reconstruction without added delimiters. A plain Russian large-record
+packing RED (16,611 bytes in a 32,768 budget) was corrected by exact
+escape-byte accounting; now the ordinary non-final fragment fills
+nearly the entire frame. No extra physical read or digest on normal
+selected rows. The existing per-attempt source owner/close invalidates
+both token shapes.
+
+Actual review link RED: all fragments were served but the prior
+records-only coverage never marked the required ordinal as reviewed.
+Count only distinct actually published fragments with matching
+record/index in the current owner. Repeating the first fragment or
+citing an incomplete record cannot complete a required/cited ordinal.
+All complete fragments permit the same original verdict gate. A
+verdict cannot grant GM write authority. User-facing GM and reviewer
+instructions now explicitly explain readable continuation and complete
+coverage. No content assertion from partial or unavailable data.
+
+GREEN real repo Python unittest discovery: 55/55 (7.986s), including
+>1 MiB canonical raw record and next ordinary record, actual GM
+mailbox read/close (no response execution), actual reviewer-link
+partial/duplicate refusal and complete recorded verdict, UTF-8 exact
+joining/digests, role/section/attempt token rejection and mutated
+fragment refusal. Older JSONL bounds and ordinary exact page tests
+continue to pass. C# prompt-only RED 11 PASS/2 FAIL (missing new
+fragment.text instructions), not gameplay failures. Product/unit
+build zero errors 124.32s, Integration build zero errors 72.07s,
+official focused three categories 21/21 PASS, three descriptors,
+47.929s; complete cleanup, zero skip/duplicate/timeout. This includes
+the actually rendered daemon context and exact reviewer transport.
+Official run 20261227-223939-259-570-04a807c99d824d6da6236d114c8afde5-categories.
+
+Retest deterministic virtual canonical 1,085,148,034-byte source /
+36,000 rows: independent hash0.758s, bind9.259s, late anchor+next
+0.0008s, two reads/60,284 raw bytes, peak RSS35,072 KiB.
+No prior history reads on lookup and no materialized whole history
+cache; virtual source-only capacity is not full physical game or
+single 1 GiB receipt qualification. Separate fresh historical
+fixture contains 2,000 entries including a valid 58,798-byte last
+receipt (2 exact cursor fragments), full source13,246,164 B
+SHA256 724ae165dfd5c48c16ecc8203635c71409decac0f392f86f93e58020dbeeff52.
+The previous 1,999 synthetic entries are preserved exactly.
+Fragment raw SHA256 e027e9d889715d3c3c31812287a12a7d93bd472599e4933d26898f853dfb72ba.
+Actual live GM+independent reviewer with that fresh seed is next;
+prior three actual browser turns are the pre-fragment checkpoint,
+not claimed as live fragment proof.

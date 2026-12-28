@@ -5062,6 +5062,8 @@ public sealed class GmTurnHelperContractTests
             Assert.Contains("relay_worker.py gm-page", livingWorldText, StringComparison.Ordinal);
             Assert.Contains("original.history", livingWorldText, StringComparison.Ordinal);
             Assert.Contains("new catalogue/cursor", livingWorldText, StringComparison.Ordinal);
+            Assert.Contains("fragment.text", livingWorldText, StringComparison.Ordinal);
+            Assert.Contains("all fragments", livingWorldText, StringComparison.Ordinal);
             var livingWorldExample = Assert.Single(manifest.RootElement.GetProperty("docs").EnumerateArray(),
                 item => item.GetProperty("role").GetString() == "mortal_living_world_examples");
             Assert.Equal("Examples/E_CLI_Mortal_Living_World.txt", livingWorldExample.GetProperty("relativePath").GetString());

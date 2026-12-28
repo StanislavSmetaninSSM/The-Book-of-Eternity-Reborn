@@ -77,6 +77,9 @@ public sealed class MortalTurnAuditRelayTransportTests
         {
             Assert.Equal(p.HistorySources, r.HistorySources);
             Assert.Equal(MortalTurnAuditRelayTransport.PagedInstructions,r.Instructions);
+            Assert.Contains("fragment.text", r.Instructions, StringComparison.Ordinal);
+            Assert.Contains("all fragments", r.Instructions, StringComparison.Ordinal);
+            Assert.Contains("offset", r.Instructions, StringComparison.Ordinal);
             return Task.FromResult<MortalAuditRelayReply?>(Reply(r,Verdict(p)) with {HistoryCoverage=covered});
         });
         using var transport=Transport(channel);

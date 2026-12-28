@@ -56,6 +56,10 @@ internal sealed class MortalTurnAuditRelayTransport : IDisposable
         in reviewedDocuments exactly once. Read its requiredOrdinal (if non-null) using the
         reviewer role's review-page command, with section and {"command":"open","section":"SECTION","ordinal":N}.
         Use returned next cursor tokens with {"command":"next","cursor":"TOKEN"} for further records.
+        A large record is delivered as readable fragment.text with its ordinal, byte offset, byteCount,
+        index, count, totalBytes, recordSHA256 and chunkSHA256. Follow next through all fragments
+        in order; concatenate their exact UTF-8 text, without adding delimiters. A partial record
+        does not cover a required ordinal and cannot support a history citation.
         Never assert that unseen history was reviewed. Cite only actually served records using
         /entries/N or /entries/N/... with the section as documentId. Unavailable evidence is uncertain.
         """;

@@ -262,6 +262,15 @@ Use `{"command":"catalog"}` for the source catalogue, then
 `turn`, `sessionId` and `requestId` anchor instead of ordinal.
 Continue with `{"command":"next","cursor":"<returned token>"}`. The page
 reply includes `Status` and `Data`; refusal is not proof of absence.
+Normal complete records are in `records`; an individually oversized canonical
+receipt instead returns an empty `records` array and one readable `fragment`
+object. Use its `ordinal`, zero-based `index`, `count`, relative byte `offset`,
+`byteCount`, `totalBytes`, `recordSHA256`, `chunkSHA256`, and `text`.
+Follow the actual returned `next` cursor for all fragments of that ordinal.
+Concatenate exact UTF-8 text in byte-offset order, without separators: the
+record SHA-256 and total byte count must match. The next token after the final
+fragment advances to the next record (or null at EOF). No caller-supplied
+offset, other role's cursor or partial complete-record reply is accepted.
 The participating helper authenticates only the fixed original history
 coordinate, and the active relay indexes the exact physical bytes under
 the existing sharing wait. Per-page reads briefly share the same file;
@@ -309,7 +318,9 @@ or candidate history section, no arbitrary game path. The raw JSON page
 is inside the digest-bound reply's `Page` string; `Status: refused` is an
 explicit non-result. The existing relay owns the frozen source and retires
 its cursors on verdict, cancellation or role closure. An unread mandatory
-source record cannot be used to consume a verdict. Every cited history record
+source record cannot be used to consume a verdict. The same readable fragment
+format applies; all fragments for a required or cited ordinal must actually
+be served before that record counts as reviewed. Every cited history record
 must also have actually been served by this exchange. Use the section ID and
 a pointer of the form `/entries/N/field`; root or whole-array citations are
 not admitted. Inventory presence and physical digest remain visible even

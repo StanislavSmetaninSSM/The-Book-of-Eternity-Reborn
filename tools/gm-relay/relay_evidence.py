@@ -13,7 +13,7 @@ import secrets
 from typing import BinaryIO
 
 _MAX_COMMAND_BYTES = 4096
-_MAX_RECORD_BYTES = 1024 * 1024  # Detached record format, not a save-file limit.
+_MAX_RECORD_BYTES = 1024 * 1024  # Legacy JSONL row / maximum frame budget, not a canonical receipt limit.
 _PAGE_SUFFIX = b'],"next":'
 
 
@@ -36,6 +36,13 @@ class _Record:
     size: int  # exact original record extent, including LF for JSONL
     payload_size: int
     payload_end: int  # cumulative payload bytes in this index
+    digest: bytes
+
+
+@dataclass(frozen=True)
+class _Fragment:
+    offset: int  # relative to exact original record extent
+    size: int
     digest: bytes
 
 
@@ -123,7 +130,6 @@ class _CanonicalHistoryReader:
             raise EvidenceError("invalid_history")
         start = self.base + self.pos
         parts = []
-        total = 0
         stack = []
         quoted = False
         escaped_at = None
@@ -156,17 +162,11 @@ class _CanonicalHistoryReader:
                         raise EvidenceError("invalid_history")
                     if not stack:
                         self.pos = i + 1
-                        total += self.pos - begin
-                        if total > _MAX_RECORD_BYTES:
-                            raise EvidenceError("record_too_large")
                         parts.append(segment[begin:self.pos])
                         return start, b"".join(parts)
                 elif char == ord('\\'):
                     raise EvidenceError("invalid_history")
             part = segment[begin:]
-            total += len(part)
-            if total > _MAX_RECORD_BYTES:
-                raise EvidenceError("record_too_large")
             parts.append(part)
             self.pos = len(segment)
         raise EvidenceError("invalid_history")
@@ -230,6 +230,7 @@ class HistoryPager:
             raise EvidenceError("invalid_scope_or_budget")
         self._records: list[_Record] = []
         self._anchors: list[tuple[int, str, str, int]] = []
+        self._fragments: dict[int, tuple[_Fragment, ...]] = {}
         self._budget = page_bytes
         self._section = section
         self._source_format = source_format
@@ -266,6 +267,13 @@ class HistoryPager:
             previous_end = self._records[-1].payload_end if self._records else 0
             self._records.append(_Record(offset, len(raw), payload_size,
                                          previous_end + payload_size, sha256(raw).digest()))
+            ordinal = len(self._records)-1
+            if (source_format == "canonical-history-v2" and
+                    len(self._page_prefix(ordinal))+len(_PAGE_SUFFIX)+2+82+payload_size > self._budget):
+                # Only oversized receipt records get a secondary extent index.
+                # No fragment or decoded record content survives this bind.
+                self._fragments[ordinal] = self._fragment_index(ordinal, raw)
+            del obj, raw
         if digest.hexdigest() != expected_digest:
             raise EvidenceError("wrong_snapshot")
         self._anchors.sort()
@@ -290,6 +298,7 @@ class HistoryPager:
         source, self._source = self._source, None
         self._records.clear()
         self._anchors.clear()
+        self._fragments.clear()
         self._key = b""
         if source is not None:
             source.close()
@@ -341,30 +350,98 @@ class HistoryPager:
 
     def next(self, cursor: str) -> bytes:
         self._ensure_open()
-        if not isinstance(cursor, str) or len(cursor) != 80 or not cursor.isascii():
+        if not isinstance(cursor, str) or len(cursor) not in (80, 96) or not cursor.isascii():
             raise EvidenceError("invalid_cursor")
         try:
             position = int(cursor[:16], 16)
+            part = int(cursor[16:32], 16) if len(cursor)==96 else None
         except ValueError as ex:
             raise EvidenceError("invalid_cursor") from ex
-        if not 0 < position < len(self._records) or not hmac.compare_digest(cursor, self._cursor(position)):
+        if part is None:
+            if not 0 < position < len(self._records) or not hmac.compare_digest(cursor,self._cursor(position)):
+                raise EvidenceError("invalid_cursor")
+            return self._read_page(position)
+        if not (0 <= position < len(self._records) and position in self._fragments
+                and 0 < part < len(self._fragments[position])
+                and hmac.compare_digest(cursor,self._cursor(position,part))):
             raise EvidenceError("invalid_cursor")
-        return self._read_page(position)
+        return self._read_fragment(position,part)
 
     def _ensure_open(self):
         if self._source is None:
             raise EvidenceError("closed")
 
-    def _cursor(self, position: int) -> str:
+    def _cursor(self, position: int, part: int | None = None) -> str:
         raw = position.to_bytes(8, "big")
+        if part is not None:raw += part.to_bytes(8,"big")
         return (raw + hmac.digest(self._key, raw, "sha256")).hex()
+
+    def _page_prefix(self, start):
+        return b'{"section":"' + self._section.encode("ascii") + b'","firstOrdinal":' + str(start).encode("ascii") + b',"records":['
+
+    def _fragment_wire(self, ordinal, fields, next_cursor):
+        # Readable original UTF-8 substrings, not a model-unfriendly base64 dump.
+        return (json.dumps(dict(section=self._section,firstOrdinal=ordinal,records=[],
+                                     fragment=fields,next=next_cursor),
+                          ensure_ascii=False,separators=(",",":"))+"\n").encode("utf8")
+
+    def _fragment_index(self, ordinal, raw):
+        size=len(raw)
+        # Bound the worst wire overhead once: all numeric fields fit within
+        # the record's size digits and a fragment cursor is always 96 hex.
+        # Valid raw JSON UTF-8 expands at most 2x when escaped as a JSON string:
+        # quote/backslash and tab/LF/CR; Unicode remains literal.
+        overhead=len(self._fragment_wire(ordinal,dict(
+            ordinal=ordinal,offset=size,index=size,count=size,totalBytes=size,byteCount=size,
+            recordSHA256="0"*64,chunkSHA256="0"*64,text=""),"0"*96))
+        width=self._budget-overhead
+        if width<4:
+            return () # Configured frame too small for fragment metadata.
+        result=[]
+        start=0
+        while start<size:
+            end=min(start+width,size)
+            while end<size and raw[end]&0xc0==0x80:
+                end-=1
+            if end<=start:raise EvidenceError("invalid_scope_or_budget")
+            part=raw[start:end]
+            # Count exactly the extra bytes needed for JSON string escaping;
+            # Unicode remains literal. Shrinking by the excess is sufficient
+            # because each removed byte reduces the escaped length by >=1.
+            extra=sum(part.count(char) for char in (b'"',b'\\',b'\t',b'\r',b'\n'))
+            if len(part)+extra>width:
+                end-=len(part)+extra-width
+                while end<size and raw[end]&0xc0==0x80:
+                    end-=1
+                if end<=start:raise EvidenceError("invalid_scope_or_budget")
+                part=raw[start:end]
+            result.append(_Fragment(start,len(part),sha256(part).digest()))
+            start=end
+        return tuple(result)
+
+    def _read_fragment(self,ordinal,index):
+        chunks=self._fragments.get(ordinal,())
+        if not chunks:raise EvidenceError("invalid_scope_or_budget")
+        rec=self._records[ordinal];chunk=chunks[index]
+        self._source.seek(rec.offset+chunk.offset)
+        raw=self._source.read(chunk.size)
+        if len(raw)!=chunk.size or sha256(raw).digest()!=chunk.digest:
+            raise EvidenceError("changed_evidence")
+        if index+1<len(chunks):next_cursor=self._cursor(ordinal,index+1)
+        elif ordinal+1<len(self._records):next_cursor=self._cursor(ordinal+1)
+        else:next_cursor=None
+        page=self._fragment_wire(ordinal,dict(ordinal=ordinal,index=index,count=len(chunks),
+                 offset=chunk.offset,totalBytes=rec.payload_size,byteCount=chunk.size,
+                 recordSHA256=rec.digest.hex(),chunkSHA256=chunk.digest.hex(),text=raw.decode("utf8")),next_cursor)
+        if len(page)>self._budget:raise EvidenceError("invalid_scope_or_budget")
+        return page
 
     def _read_page(self, start: int) -> bytes:
         # Payload extents may have arbitrary whitespace between them in
         # canonical JSON. The cumulative payload length in the single record
         # index gives the complete EOF suffix in O(1). Otherwise every legal
         # prefix needs a quoted cursor.
-        prefix = b'{"section":"' + self._section.encode("ascii") + b'","firstOrdinal":' + str(start).encode("ascii") + b',"records":['
+        prefix = self._page_prefix(start)
         used = len(prefix) + len(_PAGE_SUFFIX) + len(b"}\n")
         previous_end = self._records[start - 1].payload_end if start else 0
         suffix_bytes = self._records[-1].payload_end - previous_end + len(self._records) - start - 1
@@ -378,6 +455,7 @@ class HistoryPager:
                     break
                 end = position + 1
         if end == start:
+            if self._source_format == "canonical-history-v2":return self._read_fragment(start,0)
             raise EvidenceError("record_too_large")
         rows = []
         for position in range(start, end):
