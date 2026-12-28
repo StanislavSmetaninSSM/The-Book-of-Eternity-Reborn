@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 import sys
 
-from relay_contract import RelayError, publish_response, read_bounded, read_request, request_close
-from relay_review import read_review, publish_verdict
+from relay_contract import RelayError, RelayPending, ContentionWait, publish_response, read_bounded, read_request, request_close
+from relay_review import read_review, publish_verdict, publish_page_command, read_page_reply, _json, PAGE_COMMAND_BYTES
 
 
 def output(value):
@@ -30,18 +30,37 @@ def main():
     review_answer.add_argument('request', type=Path)
     review_answer.add_argument('packet', type=Path)
     review_answer.add_argument('--adapter', required=True)
+    review_page = commands.add_parser('review-page')
+    review_page.add_argument('request',type=Path)
+    review_page.add_argument('section')
+    review_page.add_argument('read_command',type=Path)
     commands.add_parser('close').add_argument('queue', type=Path)
     args = parser.parse_args()
     try:
         if args.command == 'close':
             request_close(args.queue)
             output(dict(CloseRequested=True, ClosedObserved=False))
-        elif args.command in ('review-inspect','review-answer'):
+        elif args.command in ('review-inspect','review-answer','review-page'):
             directory = args.request.resolve()
             review = read_review(directory.parent,directory)
             if args.command == 'review-inspect':
                 output(dict(Request=json.loads(review.header),Packet=review.packet.decode('utf8'),
                             Instructions=review.instructions.decode('utf8')))
+            elif args.command == 'review-page':
+                body=_json(read_bounded(args.read_command,limit=PAGE_COMMAND_BYTES,label='Reviewer page command'))
+                identity=publish_page_command(review,args.section,body)
+                # Wait for this exact read-only reply. Never issue a second
+                # command on timeout or an uncertain publication.
+                wait=ContentionWait()
+                while True:
+                    try:
+                        output(read_page_reply(review,identity))
+                        break
+                    except RelayPending:
+                        wait.wait(lambda: (review.queue/'close-request.json').exists()
+                            or (review.queue/'closed.json').exists()
+                            or (review.directory/'review-cancelled.json').exists()
+                            or (review.directory/'review-reply.json').exists())
             else:
                 publish_verdict(review,read_bounded(args.packet,limit=review.verdict_bytes,label='Reviewer verdict'),adapter_id=args.adapter)
                 output(dict(Published=True,Executed=False,Accepted=False))

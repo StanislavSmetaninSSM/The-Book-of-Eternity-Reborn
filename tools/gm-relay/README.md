@@ -265,16 +265,35 @@ closure refuses a late response. The same stable queue gate arbitrates close,
 reply and consumption. The worker cannot use GM `inspect` or `answer` on the
 review directory, and no review operation invokes `relay-apply-response.ps1`.
 These commands do not themselves launch a reviewer, grant canonical write
-access, accept a turn, or establish independent model execution. Production
-bridge dispatch, detached cursor pages and menu activation are still pending;
-do not use this as a qualified gameplay route yet.
+access, accept a turn, or establish independent model execution. The version-1
+local Linux bridge role and actual browser menu have bounded two-turn live
+evidence in #1516; detached cursor production delivery remains in progress.
 
-For the next bridge integration, a maintained relay process admits a reviewer
+A version-2 detached packet with an original-role `historySources` catalogue
+can use an explicit read-only worker command:
+
+```sh
+python3 /absolute/relay/relay_worker.py review-page /absolute/queue/review-EXCHANGE_ID readback.history /absolute/page-command.json
+```
+
+For example, the command file can contain
+`{"command":"open","section":"readback.history","ordinal":12}`
+or `{"command":"open","section":"readback.history","turn":42,"sessionId":"exact-session","requestId":"exact-request"}`.
+To continue, use `{"command":"next","cursor":"the-exact-returned-token"}`
+with the same section. These commands accept only the catalogue's original
+or candidate history section, no arbitrary game path. The raw JSON page
+is inside the digest-bound reply's `Page` string; `Status: refused` is an
+explicit non-result. The existing relay owns the frozen source and retires
+its cursors on verdict, cancellation or role closure. An unread mandatory
+source record cannot be used to consume a verdict. The page route is tested
+against the maintained link and worker with a fixture source, but the
+production client streaming and live cursor exercise are still in progress.
+
+A maintained relay process admits a reviewer
 link only when all four original launch environment fields are set:
 `BOE_REVIEWER_LINK_ROOT`, `_RUN`, `_GENERATION`, `_NONCE` (all prefixed
 `BOE_REVIEWER_LINK`). The bridge must create a fresh run-specific link directory
 and authenticate the original ready receipt against that same terminal owner.
 The relay pumps only while the previous GM consumer is settled, and retires
 its pending role during original close. Do not set these fields from a GM or
-reviewer prompt; absent fields keep normal GM-only behavior. Bridge-side
-configuration and qualification remain pending.
+reviewer prompt; absent fields keep normal GM-only behavior. Production cursor source delivery remains pending.

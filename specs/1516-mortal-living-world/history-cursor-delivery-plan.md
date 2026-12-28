@@ -111,3 +111,24 @@ No cache of live authority or blind replay of unknown mutations; waits for
 actual file/command contention use existing common backoff. Keep
 generation, original/candidate source, role/attempt and final output hashes
 distinct; every stage must independently prove its exact claimed scope.
+
+### Current bounded progress (2026-12-28)
+
+The canonical raw record index and compact section catalogue tests are
+green. The maintained reviewer link now supports a version-2 catalogue
+when the original bridge supplies each named frozen source before its
+request header. It owns separate exact original/readback pagers until
+the active review is retired. The worker's explicit `review-page` command
+publishes a bounded read command to that original role and waits for its
+single digest-bound reply with the common backoff. No GM applier route.
+Actual maintained-link fixtures exercised late ordinal + continuation,
+foreign section cursor refusal, stale prior attempt even with identical
+bytes, changed selected source, and explicit refusal of a verdict which
+did not read required evidence. A controlled verdict racing the page
+poll initially exposed a coverage hole; the check now runs under the
+same final verdict-consumption gate, not from a stale outer hint.
+All 39 related Python cases pass. These are actual local relay link
+functions and worker CLI with a fixture-supplied bridge source, not yet
+production client-to-bridge streamed source or actual game cursor
+qualification. The indexed source digest and record metadata are
+retained as DATA only for that review; no per-page full-history parse.

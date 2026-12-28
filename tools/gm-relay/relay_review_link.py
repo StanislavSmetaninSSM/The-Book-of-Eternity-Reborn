@@ -9,7 +9,9 @@ validating live ownership and accepting the verdict at its engine fence.
 from pathlib import Path
 import json
 from relay_contract import RelayError, RelayGateCancelled, RelayPending, RelayMismatch, HEADER_BYTES, atomic_write_once, read_bounded, sha
-from relay_review import ReviewOwner, open_review, consume_verdict, cancel_review, _json, _hex, _budget, _wire
+from relay_review import ReviewOwner, open_review, consume_verdict, cancel_review, _json, _hex, _budget, _wire, _packet, history_catalogs, RelayMissingCoverage
+from relay_review_pages import ReviewPages
+from relay_evidence import EvidenceError
 
 
 class ReviewerLink:
@@ -41,7 +43,25 @@ class ReviewerLink:
         p=_json(packet)
         try:owner=ReviewOwner(self.run_id,self.generation,p['session'],p['request'],p['turn'],p['attempt'])
         except KeyError as ex:raise RelayMismatch('Missing reviewer attempt identity') from ex
-        return open_review(self.queue,owner,req,h['PacketDigest'],packet,instructions,request_bytes=limit,verdict_bytes=verdict_limit,cancelled=cancelled)
+        value=_packet(owner,h['PacketDigest'],packet,instructions,limit)
+        catalogs=history_catalogs(value)
+        pages=None
+        try:
+            # The exact compact packet, role and current attempt are already
+            # authenticated before opening the bridge-owned detached source.
+            if catalogs:pages=ReviewPages(d,owner,catalogs)
+            current=open_review(self.queue,owner,req,h['PacketDigest'],packet,instructions,
+                                request_bytes=limit,verdict_bytes=verdict_limit,cancelled=cancelled)
+            return current,pages
+        except BaseException:
+            if pages is not None:pages.close()
+            raise
+
+    def _retire_active(self):
+        if self.active is not None:
+            _,_,pages=self.active
+            self.active=None
+            if pages is not None:pages.close()
 
     def pump(self,cancelled=None):
         if self.closed:return
@@ -52,34 +72,44 @@ class ReviewerLink:
                 req=self._directory(d)
                 if (d/'settled.json').exists() or (d/'reply.json').exists() or not (d/'request.json').exists():continue
                 try:
-                    current=self._admit(d,cancelled)
-                    if current is not None:self.active=(d,current)
+                    admitted=self._admit(d,cancelled)
+                    if admitted is not None:self.active=(d,*admitted)
                 except (RelayPending,RelayGateCancelled):return
-                except (RelayError,OSError,UnicodeError):self._settle(d,'refused',req)
+                except (RelayError,OSError,UnicodeError,EvidenceError):self._settle(d,'refused',req)
                 break
         if self.active is None:return
-        d,current=self.active
+        d,current,pages=self.active
         if (d/'cancel.json').exists():
             try:cancel_review(current,cancelled=cancelled);self._settle(d,'cancelled',current.request_id)
             except (RelayError,OSError):self._settle(d,'uncertain',current.request_id)
-            self.active=None;return
-        try:verdict=consume_verdict(current,cancelled=cancelled)
+            self._retire_active();return
+        if pages is not None and not (current.directory/'review-reply.json').exists():
+            try:pages.pump(current,cancelled=cancelled)
+            except (RelayPending,RelayGateCancelled):return
+            except (RelayError,OSError):
+                self._settle(d,'uncertain',current.request_id);self._retire_active();return
+        try:verdict=consume_verdict(current,cancelled=cancelled,
+                                    page_coverage=(lambda:pages.complete) if pages is not None else None)
+        except RelayMissingCoverage:
+            try:cancel_review(current,cancelled=cancelled);self._settle(d,'refused',current.request_id)
+            except (RelayError,OSError):self._settle(d,'uncertain',current.request_id)
+            self._retire_active();return
         except (RelayPending,RelayGateCancelled):return
-        except (RelayError,OSError):self._settle(d,'uncertain',current.request_id);self.active=None;return
+        except (RelayError,OSError):self._settle(d,'uncertain',current.request_id);self._retire_active();return
         if (d/'cancel.json').exists():
-            self._settle(d,'uncertain',current.request_id);self.active=None;return
+            self._settle(d,'uncertain',current.request_id);self._retire_active();return
         try:
             atomic_write_once(d/'verdict.json',verdict)
             atomic_write_once(d/'reply.json',_wire(dict(Role='reviewer',RequestId=current.request_id,PacketDigest=current.digest,VerdictSHA256=sha(verdict),RunId=self.run_id,Generation=self.generation,LinkNonce=self.nonce)))
         except OSError:self._settle(d,'uncertain',current.request_id)
-        self.active=None
+        self._retire_active()
 
     def close(self,cancelled=None):
         if self.closed:return
         self.closed=True
         if self.active is not None:
-            d,request=self.active
+            d,request,_=self.active
             try:cancel_review(request,cancelled=cancelled);self._settle(d,'cancelled',request.request_id)
             except (RelayError,OSError):self._settle(d,'uncertain',request.request_id)
-            self.active=None
+            self._retire_active()
         atomic_write_once(self.root/'reviewer-closed.json',_wire(dict(Role='reviewer',RunId=self.run_id,Generation=self.generation,LinkNonce=self.nonce)))

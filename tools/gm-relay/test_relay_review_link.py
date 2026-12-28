@@ -20,6 +20,147 @@ class ReviewLinkTests(unittest.TestCase):
     def create(self,nonce=None):
         d=self.link/('exchange-'+self.req);d.mkdir();(d/'packet.json').write_bytes(self.packet);(d/'instructions.txt').write_bytes(self.instructions)
         (d/'request.json').write_text(json.dumps(dict(RequestId=self.req,PacketDigest=sha(self.packet),RunId=self.run,Generation=self.gen,LinkNonce=nonce or self.nonce,InstructionsSHA256=sha(self.instructions),RequestBytes=4096,VerdictBytes=1024)),encoding='utf8');return d
+    def _paged_create(self,attempt=1,required=3):
+        rows=[json.dumps(dict(turn=i,sessionId="s",requestId=f"r{i}",note="Лес"*4000),
+                         ensure_ascii=False,separators=(",",":")).encode() for i in range(4)]
+        history=b'{"schemaVersion":2,"entries":['+b','.join(rows)+b']}'
+        catalog=[dict(section=section,sourceFormat="canonical-history-v2",
+                      sourceSHA256=sha(history),sourceBytes=len(history),recordCount=len(rows),
+                      requiredOrdinal=required) for section in ("original.history","readback.history")]
+        self.packet=json.dumps(dict(schemaVersion=2,session="s",generation=self.gen,request="r",turn=42,
+                                    attempt=attempt,documents=[],historySources=catalog)).encode()
+        d=self.create()
+        for item in catalog:(d/(item["section"]+".json")).write_bytes(history)
+        return d
+
+    def test_actual_paged_review_link_serves_required_records_and_retires_cursors(self):
+        import relay_review
+        d=self._paged_create();self.role.pump()
+        directory=self.queue/("review-"+self.req)
+        self.assertTrue(directory.exists(),"actual maintained reviewer link did not bind paged source")
+        req=read_review(self.queue,directory)
+        def command(section,body):
+            identity=relay_review.publish_page_command(req,section,body)
+            self.role.pump()
+            return relay_review.read_page_reply(req,identity)
+        # Leave room for one bounded record per page and an explicit continuation.
+        first=command("original.history",dict(command="open",section="original.history",ordinal=2))
+        self.assertEqual("ok",first["Status"])
+        row=json.loads(first["Page"]);self.assertEqual(2,row["firstOrdinal"])
+        self.assertIsNotNone(row["next"])
+        wrong=command("readback.history",dict(command="next",cursor=row["next"]))
+        self.assertEqual("refused",wrong["Status"])
+        last=command("original.history",dict(command="next",cursor=row["next"]))
+        self.assertEqual("ok",last["Status"])
+        self.assertEqual(3,json.loads(last["Page"])["firstOrdinal"])
+        candidate=command("readback.history",dict(command="open",section="readback.history",ordinal=3))
+        self.assertEqual("ok",candidate["Status"])
+        self.assertEqual(3,json.loads(candidate["Page"])["firstOrdinal"])
+        publish_verdict(req,b'{}',adapter_id="independent")
+        self.role.pump()
+        self.assertEqual(b'{}',(d/"verdict.json").read_bytes())
+        self.assertFalse((directory/"executing-response.json").exists())
+        self.assertFalse((directory/"started.json").exists())
+        with self.assertRaises(RelayClosed):
+            relay_review.publish_page_command(req,"readback.history",dict(command="open",section="readback.history",ordinal=3))
+
+    def test_worker_page_command_uses_actual_original_reviewer_link(self):
+        d=self._paged_create();self.role.pump();directory=self.queue/("review-"+self.req)
+        self.assertTrue(directory.exists())
+        command=Path(self.tmp.name)/"page.json"
+        command.write_text('{"command":"open","section":"readback.history","ordinal":3}',encoding="utf8")
+        worker=Path(__file__).with_name("relay_worker.py")
+        call=[sys.executable,"-B",str(worker),"review-page",str(directory),"readback.history",str(command)]
+        child=subprocess.Popen(call,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        try:
+            deadline=time.monotonic()+5
+            while not list((directory/"page-commands").glob("*.json")) and child.poll() is None:
+                self.assertLess(time.monotonic(),deadline,"worker never published original page command")
+                time.sleep(.02)
+            self.role.pump()
+            stdout,stderr=child.communicate(timeout=5)
+            self.assertEqual(0,child.returncode,stderr.decode())
+            result=json.loads(stdout)
+            self.assertEqual("ok",result["Status"])
+            self.assertEqual(3,json.loads(result["Page"])["firstOrdinal"])
+            self.assertFalse((directory/"executing-response.json").exists())
+            self.role.close()
+            stale=subprocess.run(call,capture_output=True,timeout=3)
+            self.assertNotEqual(0,stale.returncode)
+        finally:
+            if child.poll() is None:child.terminate();child.wait(timeout=3)
+
+    def test_paged_review_cannot_consume_verdict_without_required_page(self):
+        d=self._paged_create();self.role.pump();directory=self.queue/("review-"+self.req)
+        self.assertTrue(directory.exists())
+        req=read_review(self.queue,directory)
+        publish_verdict(req,b'{}',adapter_id="independent")
+        self.role.pump()
+        self.assertFalse((d/"reply.json").exists())
+        self.assertFalse((directory/"review-received.json").exists())
+        self.assertEqual("refused",json.loads((d/"settled.json").read_bytes())["State"])
+
+    def test_actual_repair_exchange_cannot_use_previous_cursor_even_same_bytes(self):
+        from relay_review import publish_page_command,read_page_reply
+        d=self._paged_create();self.role.pump();directory=self.queue/("review-"+self.req)
+        old=read_review(self.queue,directory)
+        def page(request,section,body):
+            command_id=publish_page_command(request,section,body)
+            self.role.pump()
+            return read_page_reply(request,command_id)
+        first=page(old,"original.history",dict(command="open",section="original.history",ordinal=2))
+        cursor=json.loads(first["Page"])["next"]
+        self.assertIsNotNone(cursor)
+        (d/"cancel.json").write_text("{}")
+        self.role.pump()
+        with self.assertRaises(RelayClosed):
+            publish_page_command(old,"original.history",dict(command="next",cursor=cursor))
+        self.req="e"*32
+        d2=self._paged_create(attempt=2);self.role.pump()
+        new=read_review(self.queue,self.queue/("review-"+self.req))
+        self.assertNotEqual(old.request_id,new.request_id)
+        self.assertEqual(2,new.owner.attempt)
+        self.assertEqual("refused",page(new,"original.history",dict(command="next",cursor=cursor))["Status"])
+        fresh=page(new,"original.history",dict(command="open",section="original.history",ordinal=2))
+        self.assertEqual("ok",fresh["Status"])
+        self.assertNotEqual(cursor,json.loads(fresh["Page"])["next"])
+        self.assertFalse((d2/"reply.json").exists())
+        self.role.close()
+
+    def test_changed_paged_source_record_is_refused_without_coverage(self):
+        from relay_review import publish_page_command,read_page_reply
+        d=self._paged_create();self.role.pump();directory=self.queue/("review-"+self.req)
+        req=read_review(self.queue,directory);path=d/"readback.history.json"
+        raw=path.read_bytes();position=raw.index(b'"turn":3')
+        with path.open("r+b") as stream:
+            stream.seek(position);stream.write(b'"turn":9')
+        command_id=publish_page_command(req,"readback.history",dict(command="open",section="readback.history",ordinal=3))
+        self.role.pump()
+        result=read_page_reply(req,command_id)
+        self.assertEqual("refused",result["Status"])
+        self.assertEqual("changed_evidence",json.loads(result["Page"])["error"])
+        self.assertFalse(self.role.active[2].complete)
+        self.role.close()
+
+    def test_paged_verdict_racing_read_poll_still_requires_coverage(self):
+        from unittest.mock import patch
+        d=self._paged_create();self.role.pump();directory=self.queue/("review-"+self.req)
+        req=read_review(self.queue,directory)
+        # Actual verdict publication appears after the outer no-reply hint.
+        # No page read or proof occurred in this window.
+        with patch.object(self.role.active[2],"pump",side_effect=lambda *a,**k:
+                 publish_verdict(req,b'{}',adapter_id="independent")):
+            self.role.pump()
+        self.assertFalse((directory/"review-received.json").exists())
+        self.assertFalse((d/"reply.json").exists())
+        self.assertEqual("refused",json.loads((d/"settled.json").read_bytes())["State"])
+
+    def test_paged_review_refuses_foreign_source_digest_before_queue(self):
+        d=self._paged_create();(d/"readback.history.json").write_bytes(b"{}")
+        self.role.pump()
+        self.assertFalse((self.queue/("review-"+self.req)).exists())
+        self.assertEqual("refused",json.loads((d/"settled.json").read_bytes())["State"])
+
     def test_registered_link_delivers_only_original_verdict(self):
         ready=json.loads((self.link/'reviewer-ready.json').read_bytes());self.assertEqual(self.nonce,ready['LinkNonce']);self.assertEqual(self.run,ready['RunId'])
         d=self.create();self.role.pump(); original=read_review(self.queue,self.queue/('review-'+self.req));self.assertEqual('reviewer',json.loads(original.header)['Role'])

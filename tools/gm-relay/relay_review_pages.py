@@ -1,0 +1,101 @@
+"""One original review exchange's read-only frozen history sources."""
+import json
+import os
+import stat
+from pathlib import Path
+from relay_contract import RelayMismatch, RelayClosed, atomic_write_once, execution_gate, read_bounded, sha
+from relay_evidence import EvidenceError, EvidenceScope, HistoryPager
+from relay_review import _hex, _json, _wire, _page_open, PAGE_COMMAND_BYTES, PAGE_REPLY_BYTES
+
+
+class ReviewPages:
+    """The underlying streams and indexes are owned only until role retirement."""
+
+    def __init__(self, link_directory, owner, catalogs):
+        self.pagers={}
+        self.required={}
+        self.covered=set()
+        scope=EvidenceScope("reviewer",owner.run_id,owner.generation,owner.request,owner.attempt)
+        try:
+            for catalog in catalogs:
+                section=catalog["section"]
+                path=Path(link_directory)/(section+".json")
+                # The linked original bridge publishes this exact regular file
+                # before the request header. Never follow an adapter path.
+                if os.name!="posix" or not hasattr(os,"O_NOFOLLOW"):
+                    raise RelayMismatch("Paged original source route requires safe local open")
+                descriptor=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+                stream=None
+                try:
+                    metadata=os.fstat(descriptor)
+                    if not stat.S_ISREG(metadata.st_mode) or metadata.st_size!=catalog["sourceBytes"]:
+                        raise RelayMismatch("Original history source size or kind differs")
+                    stream=os.fdopen(descriptor,"rb")
+                    descriptor=None
+                    pager=HistoryPager(stream,scope,catalog["sourceSHA256"],
+                                       source_format=catalog["sourceFormat"],section=section)
+                    self.pagers[section]=pager
+                    stream=None # pager owns it
+                    actual=pager.catalog()
+                    if actual!={k:v for k,v in catalog.items() if k!="requiredOrdinal"}:
+                        raise RelayMismatch("Frozen source catalog differs")
+                    if catalog["requiredOrdinal"] is not None:
+                        self.required[section]=catalog["requiredOrdinal"]
+                finally:
+                    if descriptor is not None:os.close(descriptor)
+                    if stream is not None:stream.close()
+        except BaseException:
+            self.close()
+            raise
+
+    @property
+    def complete(self):
+        return self.covered==set(self.required)
+
+    def close(self):
+        for pager in self.pagers.values():pager.close()
+        self.pagers.clear()
+        self.required.clear()
+        self.covered.clear()
+
+    def pump(self,request,*,cancelled=None):
+        # At most one pending command per relay tick. The already served
+        # commands are not rescanned; original page replies are one-use files.
+        d=request.directory
+        with execution_gate(request.queue,cancelled=cancelled):
+            # A written verdict races only an optional read poll. The
+            # definitive coverage check belongs to verdict consumption.
+            if (d/'review-reply.json').exists():return
+            _page_open(request)
+            for path in sorted((d/'page-commands').glob('*.json')):
+                identity=path.stem
+                reply_path=d/'page-replies'/path.name
+                if not _hex(identity,32) or path.is_symlink() or reply_path.exists():
+                    raise RelayMismatch("Original page command identity or settlement differs")
+                command=_json(read_bounded(path,limit=PAGE_COMMAND_BYTES,label="Reviewer page command"))
+                if (set(command)!={"Role","RequestId","PacketDigest","CommandId","Section","Command"} or
+                        command["Role"]!="reviewer" or command["RequestId"]!=request.request_id or
+                        command["PacketDigest"]!=request.digest or command["CommandId"]!=identity or
+                        command["Section"] not in self.pagers or not isinstance(command["Command"],dict)):
+                    raise RelayMismatch("Page command belongs to a different review source")
+                section=command["Section"]
+                covered=False
+                try:
+                    page=self.pagers[section].command(_wire(command["Command"]))
+                    decoded=json.loads(page)
+                    ordinal=self.required.get(section)
+                    covered=(ordinal is not None and decoded["firstOrdinal"]<=ordinal<
+                             decoded["firstOrdinal"]+len(decoded["records"]))
+                    status="ok"
+                except EvidenceError as error:
+                    # Explicit refusal, no hidden partial record and no authority.
+                    page=_wire(dict(error=str(error)))
+                    status="refused"
+                envelope=_wire(dict(Role="reviewer",RequestId=request.request_id,PacketDigest=request.digest,
+                                    CommandId=identity,Status=status,Page=page.decode("utf8"),PageSHA256=sha(page)))
+                if len(envelope)>PAGE_REPLY_BYTES:
+                    raise RelayMismatch("Reviewer page reply exceeds its frame budget")
+                atomic_write_once(reply_path,envelope)
+                if covered:self.covered.add(section)
+                path.unlink()
+                return
