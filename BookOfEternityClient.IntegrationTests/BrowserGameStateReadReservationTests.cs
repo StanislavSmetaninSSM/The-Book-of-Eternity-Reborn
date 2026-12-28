@@ -358,6 +358,47 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task RequiredFieldsRequiresOnePhaseReadReservation(bool controlFirst, bool missingMoney)
+    {
+        const string playerPath = "game_state/core/player_status.json";
+        await using var fixture = await Fixture.CreateAsync(actorSource: true, saveSourceFileCount: 1);
+        await fixture.WithOriginalAsync(async manifest =>
+        {
+            Assert.Contains(playerPath, manifest.Files.Keys);
+            Assert.Contains(ResourceMaterializationContract.StatePath, manifest.Files.Keys);
+            if (missingMoney)
+                File.WriteAllText(fixture.Files.ResolvePath(playerPath), """{"currentCondition":"healthy"}""");
+            var before = fixture.Tree();
+            Observation subject, control;
+            if (controlFirst)
+            {
+                control = await fixture.ValidateAsync(manifest, GameStateValidationPhase.RequiredFields, reserved: true);
+                subject = await fixture.ValidateAsync(manifest, GameStateValidationPhase.RequiredFields, reserved: false);
+            }
+            else
+            {
+                subject = await fixture.ValidateAsync(manifest, GameStateValidationPhase.RequiredFields, reserved: false);
+                control = await fixture.ValidateAsync(manifest, GameStateValidationPhase.RequiredFields, reserved: true);
+            }
+            Assert.Equal(before, fixture.Tree());
+            Assert.Equal(control.OrderedIssues, subject.OrderedIssues);
+            Assert.Equal(missingMoney, subject.OrderedIssues.Contains("missing_required_top_level_field", StringComparison.Ordinal));
+            Assert.Contains(playerPath, subject.SourceReads);
+            Assert.Contains(ResourceMaterializationContract.DefinitionsPath, subject.SourceReads);
+            Assert.Contains(ResourceMaterializationContract.StatePath, subject.SourceReads);
+            Assert.Contains(ResourceMaterializationContract.HistoryPath, subject.SourceReads);
+            Assert.Equal(control.SourceReads, subject.SourceReads);
+            Assert.True(subject.PhysicalVerifications > 0 && control.PhysicalVerifications > 0);
+            Assert.Null(fixture.Files.BorrowWorldValidationRead());
+            output.WriteLine(JsonSerializer.Serialize(new { controlFirst, missingMoney, Subject = subject, Control = control }));
+            Assert.True(subject.PhysicalVerifications <= control.PhysicalVerifications,
+                $"RequiredFields repeated full proof: subject={subject.PhysicalVerifications}, control={control.PhysicalVerifications}.");
+        });
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public Task CrossReferencesRequiresOnePhaseReadReservation(bool controlFirst) =>

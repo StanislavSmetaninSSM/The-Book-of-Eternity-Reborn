@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "mortal-required-fields-browser-source-reservation",
+      "responsibility": "#1516 compare actual RequiredFields browser phase and same original physical reservation with valid/missing-money canonical candidate, exact ordered issues, source reads, tree and physical proof count.",
+      "excludes": "Other validation phases, full game/relay and altered resource authority.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/BrowserGameStateReadReservationTests.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.ValidationPhases.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.WorldReadPhase.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.RequiredFieldsRequiresOnePhaseReadReservation"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-ordinary-living-world-production-reader-profile",
       "responsibility": "#1516 paired 2,000 receipt browser client profile with the standard unhooked filesystem reader and one exact accepted turn, explicit fixture reviewer.",
       "excludes": "No independent detached role, full native bridge or 1 GiB qualification; no production changes.",

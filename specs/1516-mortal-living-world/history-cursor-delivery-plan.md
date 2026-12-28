@@ -1757,3 +1757,27 @@ optimize all read fences based on this fixture. WIP: compare the same 2,000
 input/fixture reviewer with the standard unhooked FileSystemManager, exact
 same journey/seed/oracles, separate category and existing scoped diagnostics.
 No change to production behaviour. Build/profile pending.
+
+Standard-reader matched 2,000 fixture on 09df1254: official 1/1 PASS
+1m05s, no skips/duplicates, exact released fence and accepted story.
+Capture complete, zero contention/drops/errors. 729 acquisitions, 821 full
+proofs, 47,618 snapshot hashes covering 7,259,205,647 bytes, terminal→accepted
+50.609s (hooked 150.494s); total actual action61.160s (hooked161.784s).
+Capture→audit begin 10.052s (hooked58.867s), audit original0.323s,
+packet1.215s, fixture callback0.693s, closing fence0.163s, close→story15.052s.
+Existing production reservations really work: each broad validation caller
+5,336 hashes, not the hooked 85k. No production speedup from test refactor.
+Remaining selected measured phase RequiredFields: 56 full proof invocations
+and 3,248 hashes/495,146,792B at 2,000, 5,488 hashes/2,142,097,888B at
+native 8,000, much higher than each already-reserved phase. Its current
+resource roots/composer, soul required fields/status checks only read current
+DATA; no mutators and no new authority. Candidate bounded reuse is existing
+WorldValidationReadScope for this exact phase under active browser original,
+prevalidated snapshot, same filesystem owner, original live phase tuple,
+generation, held read lease and no mutation/debt, with fresh entry/end/close.
+Never borrow across reviewer or another validation phase. Existing mutable
+read hooks/unsupported/console routes must retain the exact prior semantics,
+not bypass guard or add a new cache. RED fixture uses actual browser original,
+same valid canonical resource-root reads and missing-money negative control,
+matched explicit physical reservation arm; compare exact source reads, issues,
+tree and proof count. Do not touch production until causal RED confirms.
