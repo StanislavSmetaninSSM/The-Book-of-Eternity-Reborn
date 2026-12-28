@@ -398,6 +398,81 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         });
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task UpstreamRawReadPrefixPreservesIssuesAndFreshFallback(bool reservedFirst, bool mutableHook)
+    {
+        await using var fixture = await Fixture.CreateAsync(actorSource: true, mutableMetaReadset: mutableHook);
+        await fixture.WithOriginalAsync(async manifest =>
+        {
+            // A malformed candidate cannot be normalized away or accepted by
+            // the grouped read. It is deliberately present before either arm.
+            File.WriteAllText(fixture.Files.ResolvePath("game_state/npcs/npc_activities.json"),
+                "{\"NPCActivityUpdates\":[{}]}");
+            var before = fixture.Tree();
+            using var snapshot = fixture.Runtime.ValidationService.UsePrevalidatedPendingTurnSnapshotScope(manifest);
+            async Task<(string Issues, int Proofs, string[] Reads)> Observe(bool reserve)
+            {
+                fixture.Arm();
+                try
+                {
+                    var issues = await fixture.Runtime.Engine.CollectAcceptedTurnUpstreamRawReadPrefixAsync(reserve);
+                    return (JsonSerializer.Serialize(issues), fixture.PhysicalVerifications,
+                        fixture.ObservedReads.OrderBy(path => path, StringComparer.Ordinal).ToArray());
+                }
+                finally { fixture.Disarm(); }
+            }
+            var first = await Observe(reservedFirst);
+            var second = await Observe(!reservedFirst);
+            var reserved = reservedFirst ? first : second;
+            var scalar = reservedFirst ? second : first;
+            Assert.Equal(scalar.Issues, reserved.Issues);
+            Assert.Contains("npc_activity_update_missing_payload", reserved.Issues, StringComparison.Ordinal);
+            Assert.Equal(scalar.Reads, reserved.Reads);
+            Assert.Equal(before, fixture.Tree());
+            Assert.Null(fixture.Files.BorrowWorldValidationRead());
+            output.WriteLine(JsonSerializer.Serialize(new { reservedFirst, mutableHook, Reserved = reserved.Proofs, Scalar = scalar.Proofs }));
+            if (mutableHook) Assert.Equal(scalar.Proofs, reserved.Proofs);
+            else Assert.True(reserved.Proofs < scalar.Proofs,
+                $"Upstream source prefix repeated proofs: {reserved.Proofs} vs {scalar.Proofs}.");
+        });
+    }
+
+    [Fact]
+    public async Task UpstreamRawReadPrefixSnapshotReservationBlocksWithdrawalAndRejectsIssuePublication()
+    {
+        await using var fixture = await Fixture.CreateAsync(actorSource: true);
+        await fixture.WithOriginalAsync(manifest =>
+        {
+            var validator = fixture.Runtime.ValidationService;
+            using var snapshot = validator.UsePrevalidatedPendingTurnSnapshotScope(manifest);
+            using (var successful = Assert.IsType<ValidationService.UpstreamRawSourceValidationReservation>(
+                validator.TryReserveUpstreamRawSourceValidation()))
+            {
+                successful.RequireCurrent();
+                Assert.Throws<InvalidOperationException>(() => validator.TryReserveUpstreamRawSourceValidation());
+                successful.Complete();
+                Assert.Throws<IOException>(() => successful.RequireCurrent());
+            }
+            using (var scope = Assert.IsType<ValidationService.UpstreamRawSourceValidationReservation>(
+                validator.TryReserveUpstreamRawSourceValidation()))
+            {
+                scope.RequireCurrent();
+                Assert.Throws<InvalidOperationException>(() => validator.UsePrevalidatedPendingTurnSnapshotScope(null));
+                scope.RequireCurrent(); // refused replacement does not alter the original DATA
+                Assert.Throws<InvalidOperationException>(() => snapshot.Dispose());
+                Assert.Throws<IOException>(() => scope.RequireCurrent());
+                Assert.Throws<IOException>(() => scope.Complete());
+            }
+            snapshot.Dispose();
+            Assert.Null(validator.TryReserveUpstreamRawSourceValidation());
+            Assert.Null(fixture.Files.BorrowWorldValidationRead());
+            return Task.CompletedTask;
+        });
+    }
+
     [Fact]
     public async Task RequiredFieldsMutableReadHookKeepsFreshOriginalRoute()
     {

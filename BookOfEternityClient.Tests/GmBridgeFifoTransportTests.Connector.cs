@@ -54,6 +54,56 @@ public sealed partial class GmBridgeFifoTransportTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Fact]
+    public async Task PublicConnector_ActualTicketWithoutPeerSettlesOriginalHandshakeDeadline()
+    {
+        var root = Path.Combine(TestDiagnosticPaths.Root, "bridge-connector", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var parent = LinuxBridgeFifoNative.OpenDirectory(root);
+            var runId = Guid.NewGuid().ToString("N");
+            var runName = "boe-bridge-" + runId;
+            using var run = LinuxBridgeFifoNative.CreateDirectory(parent, runName);
+            var runIdentity = LinuxBridgeFifoNative.Stat(run);
+            var ticketIdentity = LinuxBridgeFifoNative.CreateFifo(run, "tickets");
+            try
+            {
+                // Deliberately stalled original handshake: real ticket endpoint
+                // exists, no peer is admitted. No app request or effect exists.
+                using var anchor = LinuxBridgeFifoNative.OpenFifo(run, "tickets", LinuxBridgeFifoNative.ReadWrite);
+                var status = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    transportEndpoint = new { version = 1, kind = "linux-fifo-v1", address = Path.Combine(root, runName), transportRun = runId }
+                });
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => BridgeTransportConnector.RequestAsync(
+                    status, "{\"command\":\"status\"}", 60000));
+                Assert.InRange(watch.Elapsed.TotalSeconds, 4, 12);
+                var bytes = new byte[256];
+                var count = LinuxBridgeFifoNative.Read(anchor, bytes, bytes.Length, out var error);
+                Assert.True(count > 0, $"Original ticket missing: errno={error}");
+                var ticket = System.Text.Encoding.ASCII.GetString(bytes, 0, count);
+                var parts = ticket.TrimEnd('\n').Split(' ');
+                Assert.Equal(4, parts.Length);
+                Assert.Equal(new[] { "TICKET", "1", runId }, parts.Take(3));
+                Assert.True(Guid.TryParseExact(parts[3], "N", out _));
+                Assert.Equal(ticket.TrimEnd('\n') + "\n", ticket);
+                Assert.Equal(-1, LinuxBridgeFifoNative.Read(anchor, bytes, bytes.Length, out var secondError));
+                Assert.Equal(11, secondError); // exact single ticket, no retry or application message
+                Assert.Empty(Directory.EnumerateDirectories(Path.Combine(root, runName)));
+            }
+            finally
+            {
+                LinuxBridgeFifoNative.RemoveFifo(run, "tickets", ticketIdentity);
+                run.Dispose();
+                LinuxBridgeFifoNative.RemoveDirectory(parent, runName, runIdentity);
+            }
+            Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [Theory]
     [InlineData(2, "linux-fifo-v1", "/tmp/boe-bridge-00000000000000000000000000000000", "00000000000000000000000000000000")]
     [InlineData(1, "unknown", "pipe", null)]

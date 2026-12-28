@@ -190,6 +190,84 @@ public partial class ValidationService
         }
     }
 
+    // The closed upstream raw read prefix shares the same prevalidated
+    // snapshot override and validator-instance fence as the established
+    // GameState read phases. No filesystem access or new authority is here.
+    internal UpstreamRawSourceValidationReservation? TryReserveUpstreamRawSourceValidation() =>
+        UpstreamRawSourceValidationReservation.TryReserve(this);
+
+    internal sealed class UpstreamRawSourceValidationReservation : IDisposable
+    {
+        private readonly ValidationService _service;
+        private readonly WorldValidationInvocation _invocation;
+        private readonly WorldValidationInvocation? _previous;
+        private readonly ValidationPendingTurnSnapshotManifest _manifest;
+        private bool _closed;
+
+        private UpstreamRawSourceValidationReservation(ValidationService service, WorldValidationInvocation invocation,
+            WorldValidationInvocation? previous, ValidationPendingTurnSnapshotManifest manifest)
+            => (_service, _invocation, _previous, _manifest) = (service, invocation, previous, manifest);
+
+        internal static UpstreamRawSourceValidationReservation? TryReserve(ValidationService service)
+        {
+            if (!service._fs.HasBrowserOriginalOperation || !service._fs.CanReuseCurrentSourceData || service._sameTurnOwnerInputs != null)
+                return null;
+            lock (service._worldReadGate)
+            {
+                if (service._worldReservation != null || service._worldValidationCalls != 0 || service._worldOverrideMutations != 0 ||
+                    service._gameStateSourceReadActive || service._worldReadPhase != null ||
+                    service._metaControlShapeReadPhase != null || service._pendingSnapshotReservation != null)
+                    throw new InvalidOperationException("Upstream raw source validation conflicts with an admitted validator consumer.");
+                if (service._prevalidatedPendingTurnSnapshotOverride == null) return null;
+                var previous = service._worldValidationInvocation.Value;
+                var invocation = new WorldValidationInvocation(false, false, gameStateSourceReserved: true);
+                service._worldReservation = invocation;
+                service._worldValidationInvocation.Value = invocation;
+                service._worldValidationCalls++;
+                service._gameStateSourceReadActive = true;
+                service._gameStateSourceReadInvalidated = false;
+                return new UpstreamRawSourceValidationReservation(service, invocation, previous,
+                    service._prevalidatedPendingTurnSnapshotOverride);
+            }
+        }
+
+        internal void RequireCurrent()
+        {
+            lock (_service._worldReadGate)
+                if (_closed || _invocation.Closed || !_service._gameStateSourceReadActive ||
+                    _service._gameStateSourceReadInvalidated ||
+                    !ReferenceEquals(_service._worldReservation, _invocation) ||
+                    !ReferenceEquals(_service._worldValidationInvocation.Value, _invocation) ||
+                    !ReferenceEquals(_service._prevalidatedPendingTurnSnapshotOverride, _manifest))
+                    throw new IOException("Original upstream raw snapshot changed before issue publication.");
+        }
+
+        internal void Complete()
+        {
+            // Validation and release are one logical boundary. A competing
+            // withdrawal before this boundary invalidates the issue list;
+            // one after it belongs to the following caller-owned work.
+            lock (_service._worldReadGate)
+            {
+                RequireCurrent();
+                Dispose();
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (_service._worldReadGate)
+            {
+                if (_closed) return;
+                _closed = true;
+                _service._gameStateSourceReadActive = false;
+                _service._gameStateSourceReadInvalidated = false;
+                _service.ReleaseWorldValidation(_invocation);
+                _service._worldValidationInvocation.Value = _previous;
+            }
+        }
+    }
+
     /// <summary>
     /// Admits override mutation only outside a conflicting validation reservation.
     /// </summary>

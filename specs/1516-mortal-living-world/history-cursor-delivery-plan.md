@@ -2786,3 +2786,79 @@ gaps 1.214/2.120/4.184 s versus RED 0.661/0.710/0.756, exact original
 error settlement/cleanup and deterministic 11 cases), plus 35/35
 terminal wait/diagnostic controls, zero skipped/duplicate/timeout and
 complete owned-tree cleanup. Build 0 errors. Fresh actual game pending.
+
+### AD live isolation and upstream raw source proof work (2026-12-28)
+
+Exact runtime `85272cd6`, new native Firefox original with the same
+8,000-receipt cursor input, one player submission and one actual GM
+response child exit zero/child and I/O closed in 150.655 s. Daemon
+observed terminal success. The strict native journey nevertheless
+failed after 653.062 s: original status RPC returned no connector
+completion/request-write marker before its outer 60 s observation
+expired. No independent-review queue or accepted story/autosave;
+candidate history 8,001, original terminalProcessing request/snapshot/
+authority/Ready remained. No replay or cold Load; guardian emergency
+cleanup does not qualify normal shutdown. The final sealed trace
+corrects the interim observation: the same original PublicationReadQuiescence
+lease 762 opened then was granted after 108.661 s, disposed normally;
+the next lease also granted/disposed. This is not a permanent lock
+and it does not prove the separate FIFO connection-delay cause.
+
+Isolated unhooked production reader 8,000-record browser-client fixture
+(no external GM/relay; fixture reviewer) passed with one accepted
+turn at 134.223 s, terminal→accepted 117.453 s; collector complete,
+717 acquisitions, zero contention, no dropped rows/windows or failed
+accounting. 775 full original physical proofs accounted for 69.927 s
+raw wall work: snapshot hash 27,031,411,000 bytes and rollback authority
+27,031,045,975 bytes, not unique data. Of 79.124 s inclusive preflight
+work, the selected upstream raw region had 88 physical proofs (22
+per original admission/recovery origin). The timing sums overlap; no
+claim that eliminating a count guarantees an equal end-to-end speedup.
+A separate real native FIFO control observed four independent status
+responses and separate shipped diagnostics during a 75 s held canonical
+original; no connector failure, exact original close/Main, no emergency.
+This rules out the simplest canonical-occupancy-only theory for that
+control, not the historical failure. The exact pre-grant PublicationReadQuiescence
+variant and deliberately absent-peer handshake control are separate
+qualification pending. Early fixture mode/admission failures preserved.
+
+Matched 2,000-receipt actual client baseline reached the same exact
+accepted story, receipt, reviewer fence and cleanup; only the declared
+proof limit failed (88 > 70, 66.174 s). The narrow upstream prefix
+combines exactly five existing pure read/issue validators: critical
+raw state, NPC core, NPC activities, faction core and raw faction
+materialization. Location accepted-plan allocations, item/spiritual
+registries, mutations, external reviewer and other effects remain out
+of this bounded read section. No new cache, source authority or lock
+class. Existing browser-processing World/GameState read reservation
+provides actual open, exact tuple/current owner, full end proof, debt
+checks and close, with ordered returned issues only after successful
+close and owner check. Existing borrowed lease/console/mutable-source
+hook paths remain scalar. The shared validator snapshot override uses
+the existing WorldValidationInvocation monitor and active guard;
+competing admitted routes refuse, an attempted withdrawal invalidates
+the result, final validation and release are atomic. No cache key,
+retention or invalidation outside this one actual owned read; no stale
+successful proof permits subsequent publication.
+
+Final exact source isolation 4/4 PASS with passive diagnostic counters:
+malformed NPC sidecar yields identical ordered issues, observed paths,
+original filesystem bytes and owner; both execution orders 88→5 full
+proofs within this prefix, mutable-hook fallback 88→88. The new
+validator guard refuses conflicting reservation/replacement and
+invalidated withdrawal at atomic completion, leaves no residual scope.
+Final official matching 2,000/8,000 unhooked standard reader profiles
+2/2 PASS, accepted story, receipt, exact original/fixture-reviewer
+fences and normal fixture cleanup. Full upstream raw proofs 88→33
+in each; 2,000 total 61.091 s versus baseline 66.174 s. Full 8,000
+elapsed 121.353 s versus 134.223 s, 703 vs 717 acquisitions, 720 vs
+775 complete physical proofs, no contention or dropped diagnostic
+rows/windows; snapshot+rollback bytes 50,225,765,040 vs 54,062,456,975
+(3,836,691,935 fewer bytes). Physical verification raw wall work
+59.647 s versus 69.927 s. This is actual source-client fixture evidence,
+not native independent reviewer/whole game completion. Adjacent guards
+and precise held-read/FIFO timeout test execution still pending.
+Intermediate mixed-root collector packaging failure and stale source
+compile failures preserved; final compiled engine/support/fixture source
+hashes verified in PDBs. Independent final source review PASS. Raw
+evidence remains private/local; no hosted CI dispatch.

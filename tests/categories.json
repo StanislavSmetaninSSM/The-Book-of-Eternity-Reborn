@@ -2,6 +2,61 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "mortal-upstream-raw-read-prefix-isolation",
+      "responsibility": "#1516 actual staged browser original raw prefix, exact malformed candidate issue ordering, source paths, bytes, read ownership, measured full proofs and mutable-hook scalar fallback.",
+      "excludes": "Independent GM/reviewer or whole game acceptance; no new authority or cache.",
+      "changeHints": ["BookOfEternityClient/Core/GameEngine/GameEngine.ValidationAndRepair.Part03.cs", "BookOfEternityClient.IntegrationTests/BrowserGameStateReadReservationTests.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [{"project": "integration", "tests": ["BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.UpstreamRawReadPrefixPreservesIssuesAndFreshFallback", "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.UpstreamRawReadPrefixSnapshotReservationBlocksWithdrawalAndRejectsIssuePublication"]}]
+    },
+    {
+      "id": "native-fifo-original-handshake-timeout",
+      "responsibility": "#1516 actual Linux FIFO ticket with a deliberately absent peer: original connector cancels its five-second handshake before application request or replay, exact local cleanup.",
+      "excludes": "No actual BridgeHost, game action, historical AD causal qualification, Windows or production change.",
+      "changeHints": ["BookOfEternityClient.Tests/GmBridgeFifoTransportTests.Connector.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmBridgeFifoTransportTests.PublicConnector_ActualTicketWithoutPeerSettlesOriginalHandshakeDeadline"]}]
+    },
+    {
+      "id": "mortal-ordinary-upstream-raw-read-prefix",
+      "responsibility": "#1516 actual browser original with 2,000 prior receipts, exact accepted turn and fixture reviewer; bound upper count of complete upstream raw physical proofs after all acceptance assertions.",
+      "excludes": "No external GM/reviewer, full native bridge, 1 GiB or authority cache.",
+      "changeHints": ["BookOfEternityClient/Core/GameEngine/GameEngine.ValidationAndRepair.Part03.cs", "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.OrdinaryAuditScale.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [{"project": "integration", "tests": ["BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_BrowserOriginalUpstreamRawReadPrefixAvoidsRepeatedProofs"]}]
+    },
+    {
+      "id": "native-original-status-during-held-read",
+      "responsibility": "#1516 actual native FIFO status and shipped diagnostics during a 75-second original publication-read physical-open before grant; exact original read and closure.",
+      "excludes": "No game action, production timing change, proof of historical AD cause or Windows qualification.",
+      "changeHints": ["BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.HeldReadStatus.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_StatusAndDiagnosticsRemainResponsiveDuringPreGrantOriginalRead"]}]
+    },
+    {
+      "id": "mortal-ordinary-living-world-large-production-reader-profile",
+      "responsibility": "#1516 actual browser original with 8,000 valid prior receipts, standard unhooked production reader, one exact accepted turn and explicit fixture reviewer; profile native client admission phases without external relay.",
+      "excludes": "No independent detached role, full Linux FIFO native bridge or 1 GiB qualification; no production behavior change.",
+      "changeHints": ["BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.OrdinaryAuditScale.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [{"project": "integration", "tests": ["BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_BrowserOriginalLargeHistoryProfilesProductionReaders"]}]
+    },
+    {
       "id": "browser-original-idle-inspection-pacing",
       "responsibility": "#1516 original staged browser turn checks actual terminal Ready through its exact original scope, with paced idle inspections and exact terminal error settlement.",
       "excludes": "No physical sharing backoff change, separate external worker, full live acceptance, or console pacing change.",

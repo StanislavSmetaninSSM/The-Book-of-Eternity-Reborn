@@ -42,6 +42,10 @@ public sealed partial class GmBridgeFifoTransportTests
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-opening-retirement-fallback");
 
     [Fact]
+    public async Task ActualHost_StatusAndDiagnosticsRemainResponsiveDuringPreGrantOriginalRead()
+        => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-status-during-held-read");
+
+    [Fact]
     public async Task ActualHost_BoundPublicSyncReadWaitsForExactPublicationReadLock()
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-read-quiescence");
 

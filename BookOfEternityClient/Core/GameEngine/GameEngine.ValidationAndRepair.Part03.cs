@@ -502,17 +502,70 @@ public partial class GameEngine
     private async Task<UpstreamAcceptedTurnValidation> CollectAcceptedTurnUpstreamRawStateIssuesCoreAsync(
         FileSystemManager.CanonicalWriteLease? ownedLease)
     {
-        var issues = await _criticalStateHealth.ValidateAcceptedTurnRawStateAsync();
-        issues.AddRange(await _validator.ValidateNpcCoreChangesBeforeNormalizationAsync());
-        issues.AddRange(await _validator.ValidateNpcActivitiesBeforeNormalizationAsync());
-        issues.AddRange(await _validator.ValidateFactionCoreChangesBeforeNormalizationAsync());
-        issues.AddRange(await _validator.ValidateAcceptedTurnRawFactionMaterializationAsync());
+        var issues = await CollectAcceptedTurnUpstreamRawReadPrefixAsync(allowReservation: ownedLease is null);
         issues.AddRange(await _validator.ValidateAcceptedTurnRawMortalLocationMaterializationAsync());
         var itemValidation = ownedLease is null
             ? await ValidateAcceptedTurnUpstreamRawItemsAsync()
             : await ValidateAcceptedTurnUpstreamRawItemsWithLeaseAsync(ownedLease);
         issues.AddRange(itemValidation.Issues);
         return new UpstreamAcceptedTurnValidation(issues, itemValidation.RejectSpiritualBoundary);
+    }
+
+    // These five upstream validators only read source/command DATA and
+    // return ordered issues. Location/item admissions may allocate identities
+    // or register plans and remain on their original distinct routes.
+    internal async Task<List<ValidationIssue>> CollectAcceptedTurnUpstreamRawReadPrefixAsync(bool allowReservation)
+    {
+        async Task<List<ValidationIssue>> ReadPrefixAsync()
+        {
+            var issues = await _criticalStateHealth.ValidateAcceptedTurnRawStateAsync();
+            issues.AddRange(await _validator.ValidateNpcCoreChangesBeforeNormalizationAsync());
+            issues.AddRange(await _validator.ValidateNpcActivitiesBeforeNormalizationAsync());
+            issues.AddRange(await _validator.ValidateFactionCoreChangesBeforeNormalizationAsync());
+            issues.AddRange(await _validator.ValidateAcceptedTurnRawFactionMaterializationAsync());
+            return issues;
+        }
+
+        // The existing reservation is available only under the actual
+        // processing browser original and when mutable source hooks permit
+        // reuse; the scalar and already-owned resume paths stay unchanged.
+        using var source = allowReservation ? _validator.TryReserveUpstreamRawSourceValidation() : null;
+        if (source is null) return await ReadPrefixAsync();
+        var physical = _fs.BeginGameStateSourceReadReservation();
+        if (physical is null)
+        {
+            source.Dispose();
+            return await ReadPrefixAsync();
+        }
+        List<ValidationIssue>? collected = null;
+        Exception? primary = null;
+        try
+        {
+            await physical.OpenAsync();
+            physical.RequireCurrent();
+            source.RequireCurrent();
+            physical.RequireNoPublicationDebt();
+            collected = await ReadPrefixAsync();
+            source.RequireCurrent();
+            physical.RequireFullEndProof();
+            physical.RequireNoPublicationDebt();
+        }
+        catch (Exception error) { primary = error; }
+        finally
+        {
+            try { await physical.DisposeAsync(); }
+            catch (Exception close)
+            {
+                if (primary is null) primary = close;
+                else try { primary.Data["UpstreamRawReadPrefix.CloseFailure"] = close; } catch { }
+            }
+        }
+        if (primary is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(primary).Throw();
+        // No issue list escapes until full fresh end verification and the
+        // original read lease actually close. There is no cache or later read.
+        physical.RequireOwnerAfterClose();
+        source.Complete();
+        return collected!;
     }
 
     private async Task<bool> HasExactMortalLocationRepairResubmissionAsync(

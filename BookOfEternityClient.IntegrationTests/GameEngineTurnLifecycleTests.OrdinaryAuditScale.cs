@@ -26,8 +26,42 @@ public sealed partial class GameEngineTurnLifecycleTests
     public Task OrdinaryAuditGate_BrowserOriginalModerateHistoryProfilesProductionReaders() =>
         ProfileOrdinaryAuditFenceAsync(2000, 8L * 1024 * 1024, 16L * 1024 * 1024, productionReaders: true);
 
+    [Fact]
+    public Task OrdinaryAuditGate_BrowserOriginalLargeHistoryProfilesProductionReaders() =>
+        ProfileOrdinaryAuditFenceAsync(8000, 32L * 1024 * 1024, 64L * 1024 * 1024, productionReaders: true);
+
+    [Fact]
+    public async Task OrdinaryAuditGate_BrowserOriginalUpstreamRawReadPrefixAvoidsRepeatedProofs()
+    {
+        const string directoryVariable = "BOE_TEST_BROWSER_ADMISSION_PROFILE_DIR";
+        const string nonceVariable = "BOE_TEST_BROWSER_ADMISSION_PROFILE_NONCE";
+        var oldDirectory = Environment.GetEnvironmentVariable(directoryVariable);
+        var oldNonce = Environment.GetEnvironmentVariable(nonceVariable);
+        var ownDirectory = oldDirectory is null || oldNonce is null
+            ? Path.Combine(Path.GetTempPath(), "boe-upstream-raw-profile-" + Guid.NewGuid().ToString("N")) : null;
+        try
+        {
+            if (ownDirectory is not null)
+            {
+                Directory.CreateDirectory(ownDirectory);
+                var nonce = Guid.NewGuid().ToString("N");
+                File.WriteAllText(Path.Combine(ownDirectory, "owner-nonce"), nonce);
+                Environment.SetEnvironmentVariable(directoryVariable, ownDirectory);
+                Environment.SetEnvironmentVariable(nonceVariable, nonce);
+            }
+            await ProfileOrdinaryAuditFenceAsync(2000, 8L * 1024 * 1024, 16L * 1024 * 1024,
+                productionReaders: true, maximumUpstreamPhysicalVerifications: 70);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(directoryVariable, oldDirectory);
+            Environment.SetEnvironmentVariable(nonceVariable, oldNonce);
+            if (ownDirectory is not null && Directory.Exists(ownDirectory)) Directory.Delete(ownDirectory, recursive: true);
+        }
+    }
+
     private async Task ProfileOrdinaryAuditFenceAsync(int priorCount, long minimumLength, long maximumLength,
-        bool productionReaders = false)
+        bool productionReaders = false, int? maximumUpstreamPhysicalVerifications = null)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         // Mutable read hooks intentionally require the fresh fallback. For the
@@ -146,7 +180,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         // The official runner can terminate a testhost during its process-exit
         // export. Check the completed actual window and export synchronously
         // when an explicitly owned diagnostic destination was configured.
-        if (priorCount == 2000 &&
+        if ((priorCount == 2000 || productionReaders) &&
             Environment.GetEnvironmentVariable("BOE_TEST_BROWSER_ADMISSION_PROFILE_DIR") is not null)
         {
             var collectorField = typeof(FileSystemManager).GetField("_browserAdmissionDiagnostic",
@@ -158,7 +192,8 @@ public sealed partial class GameEngineTurnLifecycleTests
             using var profile = JsonDocument.Parse((string)type.GetMethod("SnapshotJson", flags)!.Invoke(collector, null)!);
             var matching = profile.RootElement.GetProperty("Windows").EnumerateArray()
                 .Where(window => window.GetProperty("RequestId").GetString() == requestId);
-            var markers = Assert.Single(matching).GetProperty("Markers");
+            var window = Assert.Single(matching);
+            var markers = window.GetProperty("Markers");
             string[] expected = ["ordinary-audit-slice-captured", "ordinary-audit-original-fence-begun",
                 "ordinary-audit-original-fence-finished", "ordinary-audit-packet-begun",
                 "ordinary-audit-reviewer-begun", "ordinary-audit-reviewer-finished",
@@ -166,6 +201,18 @@ public sealed partial class GameEngineTurnLifecycleTests
             var times = expected.Select(marker => markers.GetProperty(marker).GetInt64()).ToArray();
             Assert.Equal(times.OrderBy(tick => tick), times);
             type.GetMethod("Export", flags)!.Invoke(collector, null);
+            if (maximumUpstreamPhysicalVerifications is int maximum)
+            {
+                var windowId = window.GetProperty("WindowId").GetString();
+                var actual = profile.RootElement.GetProperty("Rows").EnumerateArray()
+                    .Where(row => row.GetProperty("WindowId").GetString() == windowId &&
+                        row.GetProperty("EngineCaller").GetString() == "accepted-upstream-raw" &&
+                        row.GetProperty("Stage").GetString() == "physical-verification")
+                    .Sum(row => row.GetProperty("Count").GetInt64());
+                _directGachaOutput?.WriteLine($"Upstream raw exact original physical proofs={actual}, budget={maximum}");
+                Assert.True(actual > 0 && actual <= maximum,
+                    $"Repeated full original upstream proofs: {actual} > {maximum}.");
+            }
         }
 #endif
     }
