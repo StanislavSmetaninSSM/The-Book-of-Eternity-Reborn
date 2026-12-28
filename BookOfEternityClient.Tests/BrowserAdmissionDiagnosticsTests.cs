@@ -65,6 +65,35 @@ public sealed class BrowserAdmissionDiagnosticsTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AcceptedFinalizationMarkersDoNotClaimReceiptOrCloseWindow()
+    {
+        long ticks = 0;
+        var collector = Create(() => ticks);
+        string[] stages = ["mortal-progression-finished", "life-transition-finished",
+            "ascension-finished", "return-protection-finished", "qte-finished",
+            "autosave-finished", "incarnation-check-finished", "backup-cleanup-finished",
+            "terminal-artifacts-finished", "browser-recovery-classified"];
+        using (Window(collector))
+        {
+            foreach (var stage in stages)
+            {
+                ticks++;
+                Invoke(collector, "Mark", stage);
+            }
+            Invoke(collector, "Mark", "unknown-marker");
+            var window = Assert.Single(Snapshot(collector)["Windows"]!.AsArray())!;
+            Assert.Null(window["AcceptedTicks"]);
+            Assert.Equal("open", window["Outcome"]!.GetValue<string>());
+            for (var i = 0; i < stages.Length; i++)
+                Assert.Equal(i + 1L, window["Markers"]![stages[i]]!.GetValue<long>());
+            Assert.Null(window["Markers"]!["unknown-marker"]);
+            ticks++;
+            Invoke(collector, "Mark", "accepted-receipt-published");
+        }
+        Assert.Equal(ticks, Assert.Single(Snapshot(collector)["Windows"]!.AsArray())!["AcceptedTicks"]!.GetValue<long>());
+    }
+
+    [Fact]
     public void WindowSpansSeparateContainedCrossingAndLateWork()
     {
         long ticks = 0;
@@ -291,8 +320,10 @@ public sealed class BrowserAdmissionDiagnosticsTests(ITestOutputHelper output)
             var nullableCollector = Create(System.Diagnostics.Stopwatch.GetTimestamp);
             typeof(FileSystemManager).GetField("_browserAdmissionDiagnostic", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(nullableFiles, nullableCollector);
             var reader = typeof(FileSystemManager).GetMethods(BindingFlags.Instance | BindingFlags.NonPublic)
-                .Single(method => method.Name == "ReadOrdinaryFileSnapshotCore" && method.GetParameters().Length == 4);
-            object?[] arguments = ["followup.txt", null, null, true];
+                .Single(method => method.Name == "ReadOrdinaryFileSnapshotCore" && method.GetParameters().Length == 6);
+            // The current owner also takes optional batch and observation DATA.
+            // Neither is supplied here: preserve the original fresh nullable-reader control.
+            object?[] arguments = ["followup.txt", null, null, true, null, null];
             Assert.Null(reader.Invoke(nullableFiles, arguments));
             Assert.Same(original, Assert.IsType<System.Runtime.ExceptionServices.ExceptionDispatchInfo>(arguments[2]).SourceException);
             var data = Snapshot(nullableCollector)["ContentRows"]!.AsArray().Single()!["OutsideWindow"]!;

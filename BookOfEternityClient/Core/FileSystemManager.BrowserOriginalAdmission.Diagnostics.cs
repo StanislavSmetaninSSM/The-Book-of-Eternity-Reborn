@@ -323,8 +323,12 @@ internal sealed class BrowserAdmissionDiagnosticCollector
         {
             var tag = _logical.Value;
             if (tag?.Window == null) return;
-            if (marker is not ("processing-owner" or "story-published" or "accepted-artifact-cleanup-begun" or
-                "accepted-receipt-published" or "finalizer-failed")) return;
+            if (marker is not ("processing-owner" or "story-published" or "mortal-progression-finished" or
+                "life-transition-finished" or "ascension-finished" or "return-protection-finished" or
+                "qte-finished" or "autosave-finished" or "incarnation-check-finished" or
+                "accepted-artifact-cleanup-begun" or "backup-cleanup-finished" or
+                "terminal-artifacts-finished" or "accepted-receipt-published" or
+                "browser-recovery-classified" or "finalizer-failed")) return;
             lock (_gate)
             {
                 if (_captureSealed) return;

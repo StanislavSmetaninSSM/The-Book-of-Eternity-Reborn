@@ -370,3 +370,37 @@ path qualifies one actual console turn; browser terminal settlement
 remains a separate defect to diagnose with phase-level measurement,
 not an assertion of a contention race or a reason to relax acceptance.
 No hosted execution or raw diagnostics publication.
+
+#### Browser finalization diagnostic experiment (not a timeout fix)
+
+Both real long-history browser attempts ended after a story row appeared,
+without an accepted browser receipt or fresh player control. The second
+had an independently accepted reviewer verdict and preserved the previous
+receipt exactly. Its canonical lease trace continued after terminal
+handoff, but summed hold times do not identify wall-clock latency.
+Instrument the existing owned DEBUG browser-admission collector with
+finite milestones between story publication and original terminal cleanup:
+mortal progression, life/ascension, QTE, return protection, autosave,
+incarnation, backup cleanup, accepted terminal artifact cleanup, receipt
+and recovery classification. These markers have no production effect,
+do not close an acceptance window, and do not grant new authority. No
+new cache or retry behavior. Distinguish the warm path from actual late
+terminal handoff; a missing marker is not proof that an effect happened.
+A separate fixture-only native guardian profile route permits a protective
+observation budget of at most 1,020 seconds, preserving the ordinary
+750-second route and all original cleanup and acceptance checks. Use
+it only for a fresh disposable, measured diagnostic run with the original
+relay and reviewer; do not present a longer fixture budget as a gameplay
+fix or latency proof. The game/provider budget itself stays unchanged.
+
+Preflight evidence: deterministic new marker test first failed for absent
+markers on the original collector. An adjacent preexisting reflection
+control then exposed stale arity (four parameters instead of the current
+six); corrected test invocation passes explicit null for the optional
+batch/observation inputs, preserving the original IO-fault assertions.
+All 14 collector unit cases passed, zero skips; Debug build zero errors.
+Native guardian control: old binary rejected the new route; new binary
+accepted 1,000,000 ms, with normal ECHILD, driver exit zero, no emergency
+or deadline; ordinary route refused 1,000,000 and accepted 750,000;
+profile refused 1,020,001. These are instrumentation preflight checks,
+not an accepted in-game browser turn.

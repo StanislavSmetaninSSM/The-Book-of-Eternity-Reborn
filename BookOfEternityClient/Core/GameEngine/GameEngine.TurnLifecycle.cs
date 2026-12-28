@@ -1144,6 +1144,9 @@ public partial class GameEngine
 #endif
 
                     await ProcessMortalProgressionAfterAcceptedTurnAsync();
+#if DEBUG
+                    if (lateBrowserStaged != null) _fs.BrowserDiagnosticMark("mortal-progression-finished");
+#endif
                     var browserLifeHandoff = lateBrowserStaged != null && _fs.FileExists("game_state/control/life_transitions.json");
                     if (await CheckLifeTransitions(snapshotContext))
                     {
@@ -1154,10 +1157,16 @@ public partial class GameEngine
                     }
 
                     if (browserLifeHandoff) return true;
+#if DEBUG
+                    if (lateBrowserStaged != null) _fs.BrowserDiagnosticMark("life-transition-finished");
+#endif
 
                     var browserAscensionHandoff = lateBrowserStaged != null && _fs.FileExists("game_state/control/ascension.json");
                     await CheckAscensionTrigger();
                     if (browserAscensionHandoff) return true;
+#if DEBUG
+                    if (lateBrowserStaged != null) _fs.BrowserDiagnosticMark("ascension-finished");
+#endif
                     if (await HasPendingMemoryLegacyAwaitingConsumptionAsync())
                         await FinalizePendingMemoryLegacyConsumptionAsync();
 
@@ -1165,6 +1174,9 @@ public partial class GameEngine
                     var qteHandling = await HandleAcceptedQteOfferAsync(lateResponse, snapshotContext, lateStoryAppend);
                     if (qteHandling.AwaitingEffectResolution) return true;
                     if (lateBrowserStaged != null && (qteHandling.EarlyExit || browserQteHandoff)) return true;
+#if DEBUG
+                    if (lateBrowserStaged != null) _fs.BrowserDiagnosticMark("qte-finished");
+#endif
                     if (!qteHandling.EarlyExit)
                     {
                         _lastResponse = qteHandling.Response;
@@ -1180,12 +1192,18 @@ public partial class GameEngine
 
                     await ConsumeAfterlifeReturnProtectionIfNeededAsync(snapshotContext);
                     await ApplyPendingShiningBlessingRuntimeEffectsAsync(snapshotContext);
+#if DEBUG
+                    if (lateBrowserStaged != null) _fs.BrowserDiagnosticMark("return-protection-finished");
+#endif
 
                     if (_stateManager.Settings.AutosaveIntervalTurns > 0 &&
                         _gameLoop.TurnNumber % _stateManager.Settings.AutosaveIntervalTurns == 0)
                     {
                         await AutosaveAcceptedTurnAsync(sessionGeneration, rollbackSnapshot);
                     }
+#if DEBUG
+                    if (lateBrowserStaged != null) _fs.BrowserDiagnosticMark("autosave-finished");
+#endif
 
                     acceptedLateResponse = true;
                 }
@@ -1196,13 +1214,22 @@ public partial class GameEngine
                     if (!await CheckGmIncarnationTrigger(snapshotContext) && !browserIncarnationHandoff)
                     {
 #if DEBUG
+                        if (lateBrowserStaged != null) _fs.BrowserDiagnosticMark("incarnation-check-finished");
+#endif
+#if DEBUG
                         _fs.BrowserDiagnosticMark("accepted-artifact-cleanup-begun");
 #endif
                         await CleanupAcceptedTurnTerminalArtifactsAsync();
+#if DEBUG
+                        if (lateBrowserStaged != null) _fs.BrowserDiagnosticMark("terminal-artifacts-finished");
+#endif
                         if (lateBrowserStaged != null && lateBrowserStory != null)
                         {
                             await FinishAcceptedBrowserActionAsync(lateBrowserStaged, lateBrowserStory);
                             await ClassifyBrowserRecoveryAsync();
+#if DEBUG
+                            _fs.BrowserDiagnosticMark("browser-recovery-classified");
+#endif
                         }
                     }
                 }
@@ -2232,6 +2259,9 @@ public partial class GameEngine
             _fs.BrowserDiagnosticMark("story-published");
 #endif
             await ProcessMortalProgressionAfterAcceptedTurnAsync();
+#if DEBUG
+            if (browserStaged != null) _fs.BrowserDiagnosticMark("mortal-progression-finished");
+#endif
 
             // Check for GM-triggered life transitions
             var browserLifeHandoff = browserStaged != null && _fs.FileExists("game_state/control/life_transitions.json");
@@ -2241,11 +2271,20 @@ public partial class GameEngine
                 return;
             }
             if (browserLifeHandoff) return;
+#if DEBUG
+            if (browserStaged != null) _fs.BrowserDiagnosticMark("life-transition-finished");
+#endif
             var browserAscensionHandoff = browserStaged != null && _fs.FileExists("game_state/control/ascension.json");
             await CheckAscensionTrigger();
             if (browserAscensionHandoff) return;
+#if DEBUG
+            if (browserStaged != null) _fs.BrowserDiagnosticMark("ascension-finished");
+#endif
 
             await ConsumeAfterlifeReturnProtectionIfNeededAsync(activeSnapshotContext);
+#if DEBUG
+            if (browserStaged != null) _fs.BrowserDiagnosticMark("return-protection-finished");
+#endif
 
             var browserQteHandoff = browserStaged != null && _fs.FileExists(QteSceneService.QteOfferPath);
             var qteHandling = await HandleAcceptedQteOfferAsync(response, activeSnapshotContext, acceptedStoryAppend);
@@ -2255,6 +2294,9 @@ public partial class GameEngine
                 return;
             }
             if (browserQteHandoff) return;
+#if DEBUG
+            if (browserStaged != null) _fs.BrowserDiagnosticMark("qte-finished");
+#endif
 
             _lastResponse = qteHandling.Response;
             _pendingImagePrompt = qteHandling.Response?.ImagePrompt;
@@ -2266,6 +2308,9 @@ public partial class GameEngine
                 await AutosaveAcceptedTurnAsync(preparation.Generation, backedUpFiles);
             }
 
+#if DEBUG
+            if (browserStaged != null) _fs.BrowserDiagnosticMark("autosave-finished");
+#endif
             var browserIncarnationHandoff = browserStaged != null && _fs.FileExists("game_state/control/incarnation_trigger.json");
             if (await CheckGmIncarnationTrigger(activeSnapshotContext))
             {
@@ -2273,17 +2318,29 @@ public partial class GameEngine
                 return;
             }
             if (browserIncarnationHandoff) return;
+#if DEBUG
+            if (browserStaged != null) _fs.BrowserDiagnosticMark("incarnation-check-finished");
+#endif
         }
 
 #if DEBUG
         _fs.BrowserDiagnosticMark("accepted-artifact-cleanup-begun");
 #endif
         CleanupBackup(backedUpFiles);
+#if DEBUG
+        if (browserStaged != null) _fs.BrowserDiagnosticMark("backup-cleanup-finished");
+#endif
         await CleanupAcceptedTurnTerminalArtifactsAsync();
+#if DEBUG
+        if (browserStaged != null) _fs.BrowserDiagnosticMark("terminal-artifacts-finished");
+#endif
         if (browserStaged != null && browserStory != null)
         {
             await FinishAcceptedBrowserActionAsync(browserStaged, browserStory);
             await ClassifyBrowserRecoveryAsync();
+#if DEBUG
+            _fs.BrowserDiagnosticMark("browser-recovery-classified");
+#endif
         }
     }
 
