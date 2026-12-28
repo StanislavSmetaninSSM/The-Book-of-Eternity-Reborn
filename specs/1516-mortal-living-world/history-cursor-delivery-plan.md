@@ -3424,3 +3424,46 @@ or issue-wide closure. The earlier broad twelve-turn trajectory remains
 separate evidence. Next confirm one further actual due world cycle on
 this accepted trajectory; preserve the real accepted history and prior
 owners, no blind replay.
+
+### Subsequent retained turn 44: actual canonical finalization contention (OPEN)
+
+A fresh same-generation native owner admitted the exact settled turn-43
+world, and actual Firefox toggled independent review OFF→ON before a
+new four-hour player action. Actual request
+20f9c4c0f2024809a46e41b983d06f45 (SHA256
+6d4f2ff73898fec6d09c5fda5adba0f0613d6e471c5323fafdbc76f7fd785ab6).
+The GM used actual cursor catalogue 8,001 and exact prior receipt 42,
+then submitted one new answer for the newly due world cycle, no new
+faction cycle, with two events/four effects/nine writes. Relay answer
+SHA256 33e05588364016916d037352b6e9d6693a641fa1259773f9e86b4d525a545b2e
+executed once, child exit 0 and I/O drained. This is not acceptance or
+a validated semantic package.
+
+Actual client failure, not a hypothetical stress case: original
+terminal inspection established a result, then mandatory bound
+finalization threw
+`MainOperationContinuationException<Nullable<TerminalSignalWaitOutcome>>`
+with inner `FileSystemManager.CanonicalLockContention` and actual Linux
+IOException opening canonical-write.lock (FileSystemManager.cs 4880/4913;
+SessionOperationContext.cs 346/383; GameEngine.TurnLifecycle.cs 514).
+No detached independent-review exchange appeared. Genuine action 1,
+accepted turn 0, strict driver failed after 264.451 s. Client/bridge/
+daemon normal EOF, durable Stopped and logical cleanup were not proved.
+Guardian echild=true, driver 1, emergency 13, reaped 20: physical
+containment only, not qualified orderly shutdown. Pending exact request,
+Ready, snapshot and uncertain original owner preserved without replay.
+Previously accepted turn-43 autosave and cold Load evidence are separate
+and intact.
+
+The existing c4fb59e3 neutral remote finalization qualification targeted
+an earlier visible opening ticket. This later live failure reaches
+the actual staged browser terminal-signal close on direct canonical
+constructor contention. Investigate why the existing bound-finalization
+eligibility fell through to the legacy physical budget; do not assume
+the same admission shape or bypass original-owner/generation checks.
+First reproduce at the actual staged browser original inspection close
+using the existing native Bridge fixture and a separate process holding
+the physical canonical lock beyond its legacy budget. Preserve the
+established result exactly once, require truthful original close evidence
+and no new owner, and maintain negative/permanent/post-effect controls.
+No replay, arbitrary mode change, raw upload or hosted CI.
