@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSettingsComponentHarness, flushPromises, nodes } from './helpers/settingsComponentHarness';
+import { createSettingsComponentHarness, deferred, flushPromises, nodes, ok } from './helpers/settingsComponentHarness';
 
 describe('Mortal reviewer setting',()=>{
   it('does not display an uncommitted off choice when the player immediately leaves settings',async()=>{
@@ -64,5 +64,69 @@ describe('Mortal reviewer setting',()=>{
     const reopened=h.settings();
     expect(nodes(reopened.tree).find(node=>node.type==='input'&&node.props.id==='mortal-independent-reviewer')!.props.checked).toBe(false);
     expect(h.counts().settingsPosts).toBe(2);
+  });
+
+  it('reconciles an older already-started full settings read without cancelling its other surfaces',async()=>{
+    const h=createSettingsComponentHarness(), provider=h.provider();
+    await flushPromises();provider.render();Object.assign(h.shell,provider.tree.props.value);
+    const stale=deferred<any>();const before={...h.persistedSettings};
+    h.holdNextSettingsRead(stale.promise);
+    const refresh=h.shell.loadBrowserState();
+    await flushPromises();
+    const reads=h.counts().ordinaryReads;
+    const view=h.settings(),find=()=>nodes(view.tree).find(node=>node.props.id==='mortal-independent-reviewer')!;
+    find().props.onChange({target:{checked:true}});
+    await flushPromises();provider.render();Object.assign(h.shell,provider.tree.props.value);
+    expect(h.shell.readyState.settings.data.mortalIndependentReviewerEnabled).toBe(true);
+    expect(h.counts().ordinaryReads).toBe(reads);
+    stale.resolve(ok({...before,showGmThoughts:true}));await refresh;
+    provider.render();Object.assign(h.shell,provider.tree.props.value);
+    expect(h.shell.readyState.settings.data.mortalIndependentReviewerEnabled).toBe(true);
+    expect(h.shell.readyState.settings.data.showGmThoughts).toBe(true);
+    expect(h.counts().ordinaryReads).toBe(reads);
+    expect(h.counts().settingsPosts).toBe(1);
+  });
+
+  it('rejects a confirmed response belonging to a shell invalidated by Load',async()=>{
+    const h=createSettingsComponentHarness(),provider=h.provider();
+    await flushPromises();provider.render();Object.assign(h.shell,provider.tree.props.value);
+    const publish=h.shell.beginReviewerSettingPublication();
+    expect(publish).toBeTypeOf('function');
+    const owner=h.shell.beginLoad();expect(owner).not.toBeNull();
+    expect(publish(true,()=>true)).toBe(false);
+    h.shell.finishLoad(owner);
+    provider.render();Object.assign(h.shell,provider.tree.props.value);
+    expect(h.shell.readyState.settings.data.mortalIndependentReviewerEnabled).toBe(false);
+  });
+
+  it('does not overlay a confirmed old-generation setting on an externally replaced chapter',async()=>{
+    const h=createSettingsComponentHarness(),provider=h.provider();
+    await flushPromises();provider.render();Object.assign(h.shell,provider.tree.props.value);
+    const oldSettings={...h.persistedSettings}, held=deferred<any>();
+    h.holdNextSettingsRead(held.promise);
+    h.shell.menu={...h.shell.menu,loadGeneration:'replacement-generation'};
+    const refresh=h.shell.loadBrowserState();
+    await flushPromises();
+    const view=h.settings(),find=()=>nodes(view.tree).find(node=>node.props.id==='mortal-independent-reviewer')!;
+    find().props.onChange({target:{checked:true}});
+    await flushPromises();
+    held.resolve(ok(oldSettings));await refresh;
+    provider.render();Object.assign(h.shell,provider.tree.props.value);
+    expect(h.shell.readyState.menu.data.loadGeneration).toBe('replacement-generation');
+    expect(h.shell.readyState.settings.data.mortalIndependentReviewerEnabled).toBe(false);
+    expect(h.counts().settingsPosts).toBe(1);
+  });
+
+  it('retains full reconciliation when the dispatched reviewer patch also contains other settings',async()=>{
+    const h=createSettingsComponentHarness(),provider=h.provider();
+    await flushPromises();provider.render();Object.assign(h.shell,provider.tree.props.value);
+    const startupReads=h.counts().ordinaryReads,view=h.settings();
+    const language=nodes(view.tree).find(node=>node.type==='select'&&node.props.value==='ru')!;
+    expect(language).toBeDefined();
+    language.props.onChange({target:{value:'en'}});
+    nodes(view.tree).find(node=>node.props.id==='mortal-independent-reviewer')!.props.onChange({target:{checked:true}});
+    await flushPromises();provider.render();Object.assign(h.shell,provider.tree.props.value);
+    expect(h.settingsPatches().at(-1)).toEqual({language:'en',mortalIndependentReviewerEnabled:true});
+    expect(h.counts().ordinaryReads).toBe(startupReads+1);
   });
 });

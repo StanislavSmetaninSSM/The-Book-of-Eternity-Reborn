@@ -2144,3 +2144,24 @@ world state. Per-ShellProvider settings publication revision fences an
 older full refresh result; invalidate on replacement/load, preserve all
 other full publications and original failure/mixed/warning reconciliation.
 No new lock, external API/provider or game mechanics change.
+
+Initial frontend runner build passed and Vitest 2 existing passed/new1
+failed on missing controlled harness import (not causal); fixture now
+uses actual waitForBrowserTurnSettled helper. Corrected official causal
+RED: Vitest two existing passed, new real-provider test failed exactly
+expected one startup main-menu read vs two after confirmed reviewer-only
+toggle. No unrelated failure, runner cleanup complete. This is duplicate
+work rather than a source-integrity failure.
+Implementation is confined to the browser settings publication path.
+At actual dispatch capture current shell origin and narrow write identity.
+Only singleton boolean patch, saved response with matching returned bool,
+no persistence warning, can publish only confirmed flag locally without
+new full shell GET. Existing full-load owner is not advanced; revision
+fence merges only newer confirmed bool into older in-flight full
+publication within same epoch, preserving other fields and current
+turn/scene. Load and shell invalidation retire the old witness; stale
+response does not start another refresh into a replaced session.
+Other/mixed/failure/warning write reconciliation is unchanged. No
+game-state cache or new physical lock. Add exact stale read and Load
+refusal controls and retain current source guard tests on actual fenced
+shared owner. Build/verification/review pending.

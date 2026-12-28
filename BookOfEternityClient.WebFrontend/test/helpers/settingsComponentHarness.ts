@@ -63,12 +63,16 @@ export function createSettingsComponentHarness() {
   let navigation = 0;
   let saveLatch: any;
   let realRefreshClient: any;
+  let nextSettingsRead: Promise<any> | null = null;
   let realRefreshState: any = { status: 'loading' };
   const refreshOwner = { current: 0 };
   const api = {
     getMainMenu: async () => { ordinaryReads++; return ok(shell.menu); },
     getSessionStatus: async () => ok({}), getGameScreen: async () => ok({ theme: { key: 'mortal-world', label: 'Мир', icon: 'book', accent: '#fff' } }),
-    getAudioSettings: async () => ok(initialAudio), getClientSettings: async () => ok({ ...persistedSettings }),
+    getAudioSettings: async () => ok(initialAudio), getClientSettings: async () => {
+      const held = nextSettingsRead; nextSettingsRead = null;
+      return held ?? ok({ ...persistedSettings });
+    },
     getCommandCoverage: async () => ok({}),
     executeExplorerCommand: () => { commandPosts++; return command.promise; },
     submitPlayerAction: () => { actionPosts++; return action.promise; },
@@ -81,7 +85,7 @@ export function createSettingsComponentHarness() {
   };
   const shell: any = {
     readyState: { settings: ok(persistedSettings), audio: ok(initialAudio) },
-    menu: { session: { gameSessionExists: true, hasReadableSoul: true, canStartBrowserWrite: true }, saves: [{ saveId: 'save', displayName: 'save', description: '', scopeLabel: '', characterName: '', turnLabel: '' }] },
+    menu: { loadGeneration: 'fixture-generation', session: { gameSessionExists: true, hasReadableSoul: true, canStartBrowserWrite: true }, saves: [{ saveId: 'save', displayName: 'save', description: '', scopeLabel: '', characterName: '', turnLabel: '' }] },
     advancedEnabled: false, activeRoute: 'settings', setAdvancedEnabled() {},
     setActiveRoute(route: string) { navigations++; navigation++; shell.activeRoute = route; },
     beginLoad: () => {
@@ -188,6 +192,7 @@ export function createSettingsComponentHarness() {
       if (id.includes('shellStateResult')) return module('src/hooks/shellStateResult.ts');
       if (id.includes('loadShellState')) return module('src/hooks/loadShellState.ts');
       if (id.includes('useShellState')) return module('src/hooks/useShellState.ts');
+      if (id.includes('waitForBrowserTurnSettled')) return module('src/hooks/waitForBrowserTurnSettled.ts');
       if (id.includes('refreshShellAfterSave')) return module('src/hooks/refreshShellAfterSave.ts');
       if (id.includes('refreshShellAfterLoad')) return module('src/hooks/refreshShellAfterLoad.ts');
       if (id.includes('playerCopy')) return { toPlayerFacingText: (value: string, fallback: string) => value || fallback, sanitizeExplorerCommandResultForPlayer: (v: unknown) => v, playerLauncherAboutText: (v: string) => v };
@@ -218,6 +223,7 @@ export function createSettingsComponentHarness() {
   return { settings, launcher, provider, audio, shell, settingsPatches: () => settingsPatches, loadRequest: () => loadRequest, load, loadComplete, save, command, action, audioWrite, initialAudio, persistedSettings, timers,
     setRefreshFailure: () => { refreshFailure = true; },
     setRealRefreshClient: (client: unknown) => { realRefreshClient = client; },
+    holdNextSettingsRead: (request: Promise<any>) => { nextSettingsRead = request; },
     realRefreshState: () => realRefreshState,
     counts: () => ({ refreshes, settingsPosts, audioPosts, savePosts, loadPosts, loadCompletions, loadCancels, navigations, ordinaryReads, commandPosts, actionPosts }) };
 }

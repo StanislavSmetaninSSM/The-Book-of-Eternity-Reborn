@@ -83,6 +83,8 @@ export interface ShellContextValue {
   executeCommand: (command: string) => Promise<void>;
   clearCommandResult: () => void;
   loadBrowserState: (isCurrent?: () => boolean) => Promise<void>;
+  /** The originating shell may publish a confirmed reviewer-only setting without fetching game state. */
+  beginReviewerSettingPublication?: () => ((enabled: boolean, isCurrent: () => boolean) => boolean) | null | undefined;
   /** The real shell owns synchronous load admission and retained interruption evidence. */
   beginLoad?: () => BrowserLoadOwner | null;
   isLoadCurrent?: (owner: BrowserLoadOwner) => boolean;
@@ -172,7 +174,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   const turnRefreshEpoch = useRef(0);
   const followedTurnNotice = useRef<{ token: number; text: string } | null>(null);
   const { shellState, loadBrowserState: loadBrowserStateCore, refreshAfterSave: refreshAfterSaveCore,
-    refreshAfterLoad: refreshAfterLoadCore, refreshSettledTurn, invalidateRefresh } = useShellState(advancedEnabled);
+    refreshAfterLoad: refreshAfterLoadCore, refreshSettledTurn, invalidateRefresh, beginReviewerSettingPublication: beginReviewerSettingPublicationCore } = useShellState(advancedEnabled);
   const saveContinuationLatch = useRef(createSaveContinuationLatch());
   const [saveContinuationNotice, setSaveContinuationNotice] = useState<SavePersistenceNotice | null>(null);
   const blockSaveContinuation = useCallback((notice: SavePersistenceNotice) => {
@@ -210,6 +212,14 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     if (continuationBlocked()) return Promise.resolve(false);
     return refreshAfterLoadCore(generation, () => !continuationBlocked() && isCurrent(), allowNoActiveSession, state);
   }, [continuationBlocked, refreshAfterLoadCore]);
+  const beginReviewerSettingPublication = useCallback(() => {
+    if (continuationBlocked() || isLoadInProgress()) return null;
+    const epoch = operationEpoch.current;
+    const publish = beginReviewerSettingPublicationCore();
+    if (!publish) return undefined;
+    return (enabled: boolean, isCurrent: () => boolean) => publish(enabled,
+      () => operationEpoch.current === epoch && !continuationBlocked() && !isLoadInProgress() && isCurrent());
+  }, [beginReviewerSettingPublicationCore, continuationBlocked, isLoadInProgress]);
   const loadBrowserState = useCallback(async (isCurrent?: () => boolean) => {
     if (continuationBlocked() || isLoadInProgress()) return;
     await loadBrowserStateCore(() => !continuationBlocked() && !isLoadInProgress() && (isCurrent?.() ?? true));
@@ -400,6 +410,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     executeCommand,
     clearCommandResult,
     loadBrowserState,
+    beginReviewerSettingPublication,
     saveContinuationNotice,
     blockSaveContinuation,
     refreshAfterSave,
@@ -430,6 +441,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     executeCommand,
     clearCommandResult,
     loadBrowserState,
+    beginReviewerSettingPublication,
     saveContinuationNotice,
     blockSaveContinuation,
     refreshAfterSave,

@@ -21,7 +21,7 @@ function assert(condition: unknown, message: string) {
 
 const hook = readSrc('hooks/useShellState.ts');
 const loader = readSrc('hooks/loadShellState.ts');
-assert(hook.includes('return loadShellState(browserApi, setShellState, publicationOwner, advancedEnabled, isCurrent)'), 'useShellState should delegate to the owned settled loader.');
+assert(hook.includes('return loadShellState(browserApi, fenceFullPublication(), publicationOwner, advancedEnabled, isCurrent, preserveReadyOnFailure)'), 'useShellState should delegate to the owned settled loader.');
 assert(loader.includes('Promise.allSettled'), 'The shell loader should use Promise.allSettled.');
 assert(!/Promise\.all\(/.test(loader), 'The shell loader should not use Promise.all.');
 

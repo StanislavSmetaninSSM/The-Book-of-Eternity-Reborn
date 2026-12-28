@@ -9,7 +9,7 @@ import { executeBrowserLoad } from '../utils/loadPersistenceNotice';
 import { AudioPanel } from './AudioPanel';
 
 export function SettingsView() {
-  const { readyState, menu, advancedEnabled, setAdvancedEnabled, setActiveRoute, loadBrowserState, blockSaveContinuation, refreshAfterSave, beginLoad, isLoadCurrent, finishLoad, isLoadInProgress, refreshAfterLoad, blockLoadContinuation, reportLoadNotice } = useShell();
+  const { readyState, menu, advancedEnabled, setAdvancedEnabled, setActiveRoute, loadBrowserState, beginReviewerSettingPublication, blockSaveContinuation, refreshAfterSave, beginLoad, isLoadCurrent, finishLoad, isLoadInProgress, refreshAfterLoad, blockLoadContinuation, reportLoadNotice } = useShell();
   const [settings, setSettings] = useState<BrowserClientSettingsDto | null>(null);
   const [persistenceNotice, setPersistenceNotice] = useState<SettingsWriteNotice | null>(null);
   const [reviewerPending, setReviewerPending] = useState(false);
@@ -63,12 +63,24 @@ export function SettingsView() {
       // An already-sent request may still commit; response invalidation is not rollback.
       settingsWriteQueue.current = settingsWriteQueue.current.catch(() => undefined).then(() => {
         if (!persistenceTracker.current.canDispatch(request)) return;
+        const reviewerOnly = Object.keys(combined).length === 1 &&
+          typeof combined.mortalIndependentReviewerEnabled === 'boolean';
+        const reviewerPublication = reviewerOnly ? beginReviewerSettingPublication?.() : undefined;
         return browserApi.updateClientSettings(combined).then((result) => {
           persistenceTracker.current.resolve(request, result, (writeNotice) => {
             pendingUpdate.current = false;
             setReviewerPending(false);
             setPersistenceNotice(writeNotice);
             setSettings(result.ok ? result.data : null);
+            if (reviewerOnly && result.ok && writeNotice.kind === 'saved' &&
+                result.data.mortalIndependentReviewerEnabled === combined.mortalIndependentReviewerEnabled &&
+                reviewerPublication !== undefined) {
+              // A retired Load/shell origin must not start a new full refresh
+              // or republish an old setting into the new book.
+              reviewerPublication?.(result.data.mortalIndependentReviewerEnabled,
+                () => persistenceTracker.current.isCurrent(request));
+              return;
+            }
             void loadBrowserState(() => persistenceTracker.current.isCurrent(request));
           });
         }, () => {
@@ -84,7 +96,7 @@ export function SettingsView() {
     };
     if (immediate) dispatch();
     else updateQueue.current = setTimeout(dispatch, 500);
-  }, [loadBrowserState]);
+  }, [loadBrowserState, beginReviewerSettingPublication]);
 
   async function createManualSave() {
     if (saveContinuationBlocked.current || isLoadInProgress?.() || creatingSave || loadingSaveId !== null) return;
