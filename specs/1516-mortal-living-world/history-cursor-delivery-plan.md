@@ -2294,3 +2294,20 @@ success, committed bytes and lock absent. Rename explicit selector and add
 narrow Linux target; no production behavior change or external-process
 claim. Do not erase historical incomplete broad result. Verify fixture
 separately and continue actual startup qualification.
+Broad browser-api-host attempt exact older fixture aborted by runner at
+636.895s (exit124, owned cleanup complete, no completed descriptor/TRX;
+do not report zero failures as pass). Before self-held lock timeout,
+console reported five other direct coordinator legacy failures:
+kernel32.dll native Windows test on Linux; foreign rewrite expected
+InvalidDataException but got typed CoordinatedStatePublicationUncertain
+(inner expected-before-image mismatch); uninitialized browser generation;
+legacy manifest expected exception but none; durable before-image fixture
+expected singleton absent. Those direct rollback/legacy implementations
+were unchanged in the new startup/product diff. No historical baseline
+claim without rerun; no suppression or weakening here. Distinguish
+existing broader storage qualifications from this startup fix.
+Separate exact API fixture/contract category and held-lock and paired
+staged-audit tests, preserve broad incomplete evidence. Fresh full
+strict browser game takes priority after these targeted verifications;
+broader unrelated rollback failures remain open, never claim all host
+cases passed or native Windows qualified.

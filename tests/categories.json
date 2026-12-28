@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "mortal-browser-startup-api-contract",
+      "responsibility": "#1516 exact C# / TypeScript local startup pairing and existing browser API contract fixtures/documentation.",
+      "excludes": "Whole host/storage transaction regression, native Windows/browser qualification and actual game acceptance.",
+      "changeHints": ["BookOfEternityClient.Tests/BrowserApiContractTests.cs", "BookOfEternityClient.WebFrontend/src/api/contract-fixture-checks.ts", "BookOfEternityClient.WebFrontend/src/api/contract-fixtures/startup-presentation.json"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.BrowserApiContractTests.*", "BookOfEternityClient.Tests.LocalWebUiDocumentationTests.LocalWebHostDocs_DocumentTypedBrowserApiContractWorkflow"]}]
+    },
+    {
       "id": "ordinary-browser-committed-lock-release-wait",
       "responsibility": "#1596 ordinary committed browser UI-lock release waits for independently held descriptor, committed bytes and one mutation survive.",
       "excludes": "No external process identity claim, native Windows qualification, whole browser or live game acceptance.",
