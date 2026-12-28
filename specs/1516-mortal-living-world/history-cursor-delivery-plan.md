@@ -1737,3 +1737,23 @@ names. No fine-grained conclusion follows from that run. Retain the ordinary
 turn result; correct the DEBUG-only allow-list and explicitly snapshot/verify
 the ordered phase markers and export at the end of the moderate fixture while
 the owned testhost is still alive. No game change. Revised test pending.
+
+Corrected profile on 49507747: official 1/1 PASS, 2m46s, clean runner.
+Complete capture with zero drops/errors/active frames or content calls;
+1,420 acquisitions, zero contention. Terminal→accepted 150.494s.
+Capture→original audit fence begins 58.867s, original fence 0.257s,
+packet construction 0.989s, explicit fixture callback 0.471s, closing fence
+0.172s, closing fence→story 64.704s. Two whole GameState validations dominate:
+caller processing 85,028 full snapshot hashes/12,962,232,730 bytes,
+post-materialization 85,260 hashes/12,997,600,350 bytes. Total 3,573 full proof
+invocations/207,234 hashes/31,592,126,565 bytes. This does not establish a
+productive optimization target unconditionally: the general lifecycle test
+fixture always installs mutable source-read callbacks
+(AfterCanonicalReadInitialValidationAsync, AfterCanonicalReadAttemptAsync),
+so CanReuseCurrentSourceData correctly refuses the existing browser source
+reservations. Actual native 8,000 prior run had only 867 full proofs and 9,800
+hashes at each of these two validator callers. Do not remove hook fallback or
+optimize all read fences based on this fixture. WIP: compare the same 2,000
+input/fixture reviewer with the standard unhooked FileSystemManager, exact
+same journey/seed/oracles, separate category and existing scoped diagnostics.
+No change to production behaviour. Build/profile pending.

@@ -64,7 +64,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         Func<Task>? beforeAcceptedMaterialization = null,
         Func<Task>? beforeLateAcceptedMaterialization = null,
         Func<Task>? beforePostAcceptedValidation = null,
-        Func<MortalTurnAuditPacket, Task<MortalTurnAuditResult?>>? reviewAuditResult = null)
+        Func<MortalTurnAuditPacket, Task<MortalTurnAuditResult?>>? reviewAuditResult = null,
+        FileSystemManager? filesOverride = null)
     {
         if (reviewAudit is not null)
         {
@@ -73,9 +74,10 @@ public sealed partial class GameEngineTurnLifecycleTests
             reviewAuditResult = async packet => await reviewAudit(packet) is { } response
                 ? MortalTurnAuditContract.Validate(packet, response) : null;
         }
-        await MortalLiveSeedBuilder.PrepareAsync(_fs, TestRepoPaths.BaseSessionRoot, seed);
-        var input = inputOverride ?? new MortalLivingWorldJourneyInput(_fs);
-        var runtime = CreateGameEngineRuntime(_fs, input,
+        var files = filesOverride ?? _fs;
+        await MortalLiveSeedBuilder.PrepareAsync(files, TestRepoPaths.BaseSessionRoot, seed);
+        var input = inputOverride ?? new MortalLivingWorldJourneyInput(files);
+        var runtime = CreateGameEngineRuntime(files, input,
             settings => { InertRealmSettings(settings); settings.AutosaveIntervalTurns = 0; },
             logger: _journeyLogger, finalizationHooks: new GameEngineSessionFinalizationHooks { ObserveOrdinaryLivingWorldAuditSliceAsync = observeAuditSlice, ReviewOrdinaryLivingWorldAuditAsync = reviewAuditResult, AtCheckpointAsync = async checkpoint =>
             {
@@ -89,29 +91,32 @@ public sealed partial class GameEngineTurnLifecycleTests
                     beforePostAcceptedValidation is not null)
                     await beforePostAcceptedValidation();
                 if (checkpoint != SessionFinalizationCheckpoint.TerminalWaitStarted) return;
-                var request = JsonSerializer.Deserialize<TurnRequest>((await _fs.ReadFileAsync("input/turn_request.json"))!,
+                var request = JsonSerializer.Deserialize<TurnRequest>((await files.ReadFileAsync("input/turn_request.json"))!,
                     SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)!;
                 await author(request);
             }});
         runtime.GameLoop.SetSession("session_mortal_living_world_journey", 41);
-        await _fs.WriteFileAtomicAsync("game_state/history/chat_log.json", new JsonObject
+        await files.WriteFileAtomicAsync("game_state/history/chat_log.json", new JsonObject
             { ["sessionId"] = "session_mortal_living_world_journey", ["entries"] = new JsonArray() }.ToJsonString());
         await runtime.StateManager.RefreshGameStateAsync();
         return runtime;
     }
 
-    private async Task WriteMortalLivingWorldJourneyOutputAsync(TurnRequest request, string narrative, string[] changedPaths, string? actorReasoning = null, bool omitNoDueProgressionReport = false, string? authoredTimestamp = null, bool repair = false)
+    private async Task WriteMortalLivingWorldJourneyOutputAsync(TurnRequest request, string narrative, string[] changedPaths, string? actorReasoning = null, bool omitNoDueProgressionReport = false, string? authoredTimestamp = null, bool repair = false, FileSystemManager? filesOverride = null)
     {
+        var files = filesOverride ?? _fs;
+        Task WriteAsync(string path, object payload) => files.WriteFileAtomicAsync(path,
+            JsonSerializer.Serialize(payload, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
         var control = request.ProgressionControl!;
         if (omitNoDueProgressionReport)
         {
             Assert.Equal(0, control.WorldCyclesAlreadyPendingBeforeTurn);
             Assert.Equal(0, control.FactionCyclesAlreadyPendingBeforeTurn);
-            Assert.False(_fs.FileExists(ProgressionScheduleService.ReportPath));
+            Assert.False(files.FileExists(ProgressionScheduleService.ReportPath));
         }
         else
         {
-            await WriteJsonAsync(ProgressionScheduleService.ReportPath, new { progressionProcessingReport = new
+            await WriteAsync(ProgressionScheduleService.ReportPath, new { progressionProcessingReport = new
             {
                 sessionId = request.SessionId, requestId = request.RequestId, turnNumber = request.TurnNumber,
                 worldCyclesProcessed = control.WorldCyclesAlreadyPendingBeforeTurn,
@@ -122,12 +127,12 @@ public sealed partial class GameEngineTurnLifecycleTests
             changedPaths = changedPaths.Append(ProgressionScheduleService.ReportPath).ToArray();
         }
         var timestamp = authoredTimestamp ?? DateTime.UtcNow.ToString("o");
-        await WriteJsonAsync("output/narrative_response.json", new { response = narrative, timestamp });
-        await WriteJsonAsync("output/interface_updates.json", new { dialogueOptions = Array.Empty<object>(), timestamp });
-        await WriteJsonAsync("output/debug_logs.json", new { timestamp, npcSkillClaims = Array.Empty<object>(),
+        await WriteAsync("output/narrative_response.json", new { response = narrative, timestamp });
+        await WriteAsync("output/interface_updates.json", new { dialogueOptions = Array.Empty<object>(), timestamp });
+        await WriteAsync("output/debug_logs.json", new { timestamp, npcSkillClaims = Array.Empty<object>(),
             gm_thoughts_markdown = actorReasoning ?? "## NPC Scope\n- Mode: Scene-local\n- Relevant actors: нет\n- Why relevant: Ожидание в покоях.\n- Actors outside scope: нет\n- Why outside scope: Нет присутствующих NPC.\n\n## Reasoning\n- Проверен указанный период времени; навыки NPC не заявлены." });
         if (repair) return; // The repair author signals only validation_repair_ready.
-        await WriteJsonAsync("ready/turn_complete.json", new { sessionId = request.SessionId, requestId = request.RequestId,
+        await WriteAsync("ready/turn_complete.json", new { sessionId = request.SessionId, requestId = request.RequestId,
             turnNumber = request.TurnNumber, status = "success", timestamp,
             filesModified = changedPaths.Concat(new[] { "output/narrative_response.json", "output/interface_updates.json", "output/debug_logs.json" }).ToArray() });
     }

@@ -22,9 +22,20 @@ public sealed partial class GameEngineTurnLifecycleTests
     public Task OrdinaryAuditGate_BrowserOriginalModerateHistoryProfilesFence() =>
         ProfileOrdinaryAuditFenceAsync(2000, 8L * 1024 * 1024, 16L * 1024 * 1024);
 
-    private async Task ProfileOrdinaryAuditFenceAsync(int priorCount, long minimumLength, long maximumLength)
+    [Fact]
+    public Task OrdinaryAuditGate_BrowserOriginalModerateHistoryProfilesProductionReaders() =>
+        ProfileOrdinaryAuditFenceAsync(2000, 8L * 1024 * 1024, 16L * 1024 * 1024, productionReaders: true);
+
+    private async Task ProfileOrdinaryAuditFenceAsync(int priorCount, long minimumLength, long maximumLength,
+        bool productionReaders = false)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
+        // Mutable read hooks intentionally require the fresh fallback. For the
+        // paired production-reader profile, use exactly the standard manager
+        // instead of disabling its guard or treating hooks as passive.
+        var files = productionReaders
+            ? new FileSystemManager(_rootPath, Microsoft.Extensions.Logging.Abstractions.NullLogger<FileSystemManager>.Instance)
+            : _fs;
         const string storyPath = "stories/mortal_life_2.jsonl";
         const string narrative = "Прошло четыре часа. В покоях ничего не изменилось.";
         int gmCalls = 0, captures = 0, reviews = 0;
@@ -34,27 +45,27 @@ public sealed partial class GameEngineTurnLifecycleTests
         var runtime = await CreateMortalLivingWorldJourneyAsync(async request =>
         {
             gmCalls++; requestId = request.RequestId;
-            var time = JsonNode.Parse((await _fs.ReadFileAsync(MortalLivingWorldSource.WorldTimePath))!)!.AsObject();
+            var time = JsonNode.Parse((await files.ReadFileAsync(MortalLivingWorldSource.WorldTimePath))!)!.AsObject();
             var start = time["currentTimeInMinutes"]!.GetValue<long>();
             const int elapsed = 240;
             time["currentTimeInMinutes"] = start + elapsed;
             time["timeOfDay"] = "12:00";
-            await _fs.WriteFileAtomicAsync(MortalLivingWorldSource.WorldTimePath, time.ToJsonString());
+            await files.WriteFileAtomicAsync(MortalLivingWorldSource.WorldTimePath, time.ToJsonString());
             var control = request.ProgressionControl!;
             var from = start;
             if (start + elapsed - control.LastWorldSimulationTimeInMinutes >= control.WorldCycleMinutes)
                 from = Math.Min(from, control.LastWorldSimulationTimeInMinutes);
             if (start + elapsed - control.LastFactionSimulationTimeInMinutes >= control.FactionCycleMinutes)
                 from = Math.Min(from, control.LastFactionSimulationTimeInMinutes);
-            await WriteJsonAsync(MortalLivingWorldSource.ReportPath, new
+            await files.WriteFileAtomicAsync(MortalLivingWorldSource.ReportPath, JsonSerializer.Serialize(new
             {
                 schemaVersion = 1, sessionId = request.SessionId, requestId = request.RequestId, turn = request.TurnNumber,
                 fromMinute = from, toMinute = start + elapsed, resolution = "noSignificantChange",
                 audit = new[] { "npcs", "factions", "locations", "projects", "world" }.Select(scope => new { scope, reason = "Проверено: значимых изменений нет." }),
                 events = Array.Empty<object>()
-            });
+            }, BookOfEternityClient.Configuration.SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
             await WriteMortalLivingWorldJourneyOutputAsync(request, narrative,
-                [MortalLivingWorldSource.WorldTimePath, MortalLivingWorldSource.ReportPath]);
+                [MortalLivingWorldSource.WorldTimePath, MortalLivingWorldSource.ReportPath], filesOverride: files);
         }, seed: MortalLiveSeedBuilder.SeedOffscreenActorsAsync, observeAuditSlice: slice =>
         {
             captures++; captureMs = clock.ElapsedMilliseconds;
@@ -69,14 +80,14 @@ public sealed partial class GameEngineTurnLifecycleTests
         }, reviewAuditResult: async packet =>
         {
             reviews++; reviewerMs = clock.ElapsedMilliseconds;
-            Assert.False(_fs.FileExists(storyPath));
+            Assert.False(files.FileExists(storyPath));
             // Actual production fence reader must close its original lease
             // before requesting independent work; prove that a new read
             // lease can be acquired and disposed here, not merely mocked.
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            await using (var lease = await _fs.AcquireCanonicalWriteLeaseAsync(cancellationToken: timeout.Token))
+            await using (var lease = await files.AcquireCanonicalWriteLeaseAsync(cancellationToken: timeout.Token))
             {
-                var observed = await _fs.ReadFileBytesAsync(lease, MortalLivingWorldSource.HistoryPath);
+                var observed = await files.ReadFileBytesAsync(lease, MortalLivingWorldSource.HistoryPath);
                 Assert.NotNull(observed);
                 Assert.Equal(priorCount + 1,
                     MortalLivingWorldReceipt.PrepareOriginalHistory(observed).OriginalRecordCount);
@@ -84,8 +95,8 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.NotNull(Assert.Single(packet.Documents, d => d.Id == "original.history"));
             Assert.NotNull(Assert.Single(packet.Documents, d => d.Id == "readback.history"));
             return new MortalTurnAuditResult(MortalTurnAuditVerdict.Pass, packet.Digest, [], string.Empty);
-        });
-        var historyPath = _fs.ResolvePath(MortalLivingWorldSource.HistoryPath);
+        }, filesOverride: files);
+        var historyPath = files.ResolvePath(MortalLivingWorldSource.HistoryPath);
         Directory.CreateDirectory(Path.GetDirectoryName(historyPath)!);
         var options = new JsonSerializerOptions
         {
@@ -119,16 +130,16 @@ public sealed partial class GameEngineTurnLifecycleTests
         await using (var stream = File.OpenRead(historyPath))
             historyHash = Convert.ToHexString(await SHA256.HashDataAsync(stream));
         clock.Restart();
-        var binding = await QueueBrowserInputAsync(_fs);
+        var binding = await QueueBrowserInputAsync(files);
         await runtime.Engine.ProcessPlayerTurn(binding.Action, browserAction: binding);
         Assert.Equal(1, gmCalls);
         Assert.Equal(1, captures);
         Assert.Equal(1, reviews);
         Assert.Equal(42, runtime.GameLoop.TurnNumber);
         Assert.True(captureMs >= 0 && reviewerMs >= captureMs);
-        Assert.False(_fs.FileExists(PendingPlayerActionService.PendingPath));
-        Assert.False(_fs.FileExists(MortalLivingWorldSource.ReportPath));
-        var story = await _fs.ReadFileAsync(storyPath);
+        Assert.False(files.FileExists(PendingPlayerActionService.PendingPath));
+        Assert.False(files.FileExists(MortalLivingWorldSource.ReportPath));
+        var story = await files.ReadFileAsync(storyPath);
         Assert.Contains(narrative, Assert.Single(story!.Split('\n', StringSplitOptions.RemoveEmptyEntries)));
         _directGachaOutput?.WriteLine($"Large browser fence: capture={captureMs}ms reviewer={reviewerMs}ms elapsed={clock.ElapsedMilliseconds}ms");
 #if DEBUG
@@ -140,7 +151,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             var collectorField = typeof(FileSystemManager).GetField("_browserAdmissionDiagnostic",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-            var collector = collectorField.GetValue(_fs);
+            var collector = collectorField.GetValue(files);
             Assert.NotNull(collector);
             var type = collector.GetType();
             var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;

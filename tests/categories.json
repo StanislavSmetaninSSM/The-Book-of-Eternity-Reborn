@@ -2,6 +2,31 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "mortal-ordinary-living-world-production-reader-profile",
+      "responsibility": "#1516 paired 2,000 receipt browser client profile with the standard unhooked filesystem reader and one exact accepted turn, explicit fixture reviewer.",
+      "excludes": "No independent detached role, full native bridge or 1 GiB qualification; no production changes.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.OrdinaryAuditScale.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.MortalLivingWorldJourney.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_BrowserOriginalModerateHistoryProfilesProductionReaders"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-ordinary-living-world-moderate-browser-fence-profile",
       "responsibility": "#1516 isolate and profile actual browser original/canonical/review-fence with 2,000 valid prior receipts and one exact accepted turn, explicit fixture reviewer.",
       "excludes": "No independent detached reviewer, native bridge, heavy 8,000 or full 1 GiB qualification.",
