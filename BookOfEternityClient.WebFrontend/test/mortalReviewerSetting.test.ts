@@ -47,13 +47,14 @@ describe('Mortal reviewer setting',()=>{
     Object.assign(h.shell,provider.tree.props.value);
     expect(h.shell.readyState.settings.data.mortalIndependentReviewerEnabled).toBe(false);
     const menu=h.shell.readyState.menu, game=h.shell.readyState.game, session=h.shell.readyState.session;
-    const startupReads=h.counts().ordinaryReads;
+    const startupReads=h.counts().ordinaryReads, startupSettingsReads=h.counts().settingsReads;
     const view=h.settings();
     const find=()=>nodes(view.tree).find(node=>node.type==='input'&&node.props.id==='mortal-independent-reviewer')!;
     for(const checked of [true,false]) {
       find().props.onChange({target:{checked}});
       await flushPromises();provider.render();Object.assign(h.shell,provider.tree.props.value);view.render();
       expect(h.counts().ordinaryReads).toBe(startupReads);
+      expect(h.counts().settingsReads).toBe(startupSettingsReads);
       expect(h.shell.readyState.settings.data.mortalIndependentReviewerEnabled).toBe(checked);
       expect(h.shell.readyState.menu).toBe(menu);
       expect(h.shell.readyState.game).toBe(game);
@@ -128,5 +129,48 @@ describe('Mortal reviewer setting',()=>{
     await flushPromises();provider.render();Object.assign(h.shell,provider.tree.props.value);
     expect(h.settingsPatches().at(-1)).toEqual({language:'en',mortalIndependentReviewerEnabled:true});
     expect(h.counts().ordinaryReads).toBe(startupReads+1);
+  });
+
+  it('never displays a delayed old-generation confirmation as effective in the still-mounted settings of the new chapter',async()=>{
+    const h=createSettingsComponentHarness(),provider=h.provider();
+    await flushPromises();provider.render();Object.assign(h.shell,provider.tree.props.value);
+    const view=h.settings(),find=()=>nodes(view.tree).find(node=>node.props.id==='mortal-independent-reviewer')!;
+    const oldWrite=deferred<any>();h.holdNextSettingsWrite(oldWrite.promise);
+    find().props.onChange({target:{checked:true}});
+    await flushPromises();view.render();
+    expect(find().props.checked).toBe(false);
+    expect(find().props.disabled).toBe(true);
+    h.shell.menu={...h.shell.menu,loadGeneration:'new-chapter'};
+    await h.shell.loadBrowserState();provider.render();Object.assign(h.shell,provider.tree.props.value);
+    view.render();view.render();
+    expect(h.shell.readyState.menu.data.loadGeneration).toBe('new-chapter');
+    const reads=h.counts().ordinaryReads;
+    oldWrite.resolve(ok({...h.persistedSettings,mortalIndependentReviewerEnabled:true}));await flushPromises();
+    provider.render();Object.assign(h.shell,provider.tree.props.value);view.render();view.render();
+    expect(h.shell.readyState.settings.data.mortalIndependentReviewerEnabled).toBe(false);
+    expect(find().props.checked).toBe(false);
+    expect(find().props.disabled).toBe(false);
+    expect(h.counts().ordinaryReads).toBe(reads);
+  });
+
+  it('uses one narrow settings observation when an older full refresh disagrees with a confirmed setting',async()=>{
+    const h=createSettingsComponentHarness(),provider=h.provider();
+    await flushPromises();provider.render();Object.assign(h.shell,provider.tree.props.value);
+    const oldRead=deferred<any>();h.holdNextSettingsRead(oldRead.promise);
+    const refresh=h.shell.loadBrowserState();await flushPromises();
+    const menuReads=h.counts().ordinaryReads, settingsReads=h.counts().settingsReads;
+    const view=h.settings(),find=()=>nodes(view.tree).find(node=>node.props.id==='mortal-independent-reviewer')!;
+    find().props.onChange({target:{checked:true}});await flushPromises();
+    provider.render();Object.assign(h.shell,provider.tree.props.value);view.render();view.render();
+    expect(find().props.checked).toBe(true);
+    // A later same-generation local console write may be the reason an
+    // already-started full read returns false; do not permanently mask it.
+    h.persistedSettings.mortalIndependentReviewerEnabled=false;
+    oldRead.resolve(ok({...h.persistedSettings}));await refresh;await flushPromises();
+    provider.render();Object.assign(h.shell,provider.tree.props.value);view.render();view.render();
+    expect(find().props.checked).toBe(false);
+    expect(h.counts().settingsReads).toBe(settingsReads+1);
+    expect(h.counts().ordinaryReads).toBe(menuReads);
+    expect(h.counts().settingsPosts).toBe(1);
   });
 });

@@ -44,10 +44,13 @@ export function SettingsView() {
   }, [invalidatePendingSettings]);
 
   useEffect(() => {
-    if (!pendingUpdate.current && readyState && isSuccess(readyState.settings)) {
-      setSettings(readyState.settings.data);
+    if (!pendingUpdate.current && readyState) {
+      // A delayed narrow reply can be retired while this view stays mounted.
+      // Re-read the guarded shell when pending clears, even if its reference
+      // did not change after that refused publication.
+      setSettings(isSuccess(readyState.settings) ? readyState.settings.data : null);
     }
-  }, [readyState]);
+  }, [readyState, reviewerPending]);
 
   const debouncedUpdate = useCallback((patch: BrowserClientSettingsUpdateRequest, immediate = false) => {
     const request = persistenceTracker.current.begin();
@@ -71,16 +74,17 @@ export function SettingsView() {
             pendingUpdate.current = false;
             setReviewerPending(false);
             setPersistenceNotice(writeNotice);
-            setSettings(result.ok ? result.data : null);
             if (reviewerOnly && result.ok && writeNotice.kind === 'saved' &&
                 result.data.mortalIndependentReviewerEnabled === combined.mortalIndependentReviewerEnabled &&
                 reviewerPublication !== undefined) {
-              // A retired Load/shell origin must not start a new full refresh
-              // or republish an old setting into the new book.
+              // Effective local display follows the guarded shared shell,
+              // not an old-generation POST DTO. A retired origin must not
+              // start another full refresh into the new book.
               reviewerPublication?.(result.data.mortalIndependentReviewerEnabled,
                 () => persistenceTracker.current.isCurrent(request));
               return;
             }
+            setSettings(result.ok ? result.data : null);
             void loadBrowserState(() => persistenceTracker.current.isCurrent(request));
           });
         }, () => {

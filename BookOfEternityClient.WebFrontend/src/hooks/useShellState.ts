@@ -24,14 +24,42 @@ export function useShellState(advancedEnabled: boolean) {
     { epoch: 0, revision: 0, latestWrite: 0 });
   const fenceFullPublication = useCallback((): PublishShellState => {
     const { epoch, revision } = reviewerPublication.current;
-    return next => setShellState(previous => {
-      const state = typeof next === 'function' ? next(previous) : next;
+    return next => {
+      setShellState(previous => {
+        const state = typeof next === 'function' ? next(previous) : next;
+        const current = reviewerPublication.current;
+        return state !== previous && current.epoch === epoch && current.revision > revision &&
+            current.generation !== undefined && current.enabled !== undefined
+          ? withConfirmedReviewer(state, current.generation, current.enabled) : state;
+      });
+
+      // An overlapping full read's different flag could be stale, or could
+      // reflect a later console/independent same-generation write. Reconcile
+      // only that setting through one fresh settings read, not a whole shell.
       const current = reviewerPublication.current;
-      return state !== previous && current.epoch === epoch && current.revision > revision && current.generation !== undefined && current.enabled !== undefined
-        ? withConfirmedReviewer(state, current.generation, current.enabled) : state;
-    });
+      if (typeof next === 'function' || next.status !== 'ready' || !next.menu.ok || !next.settings.ok ||
+          current.epoch !== epoch || current.revision <= revision || current.generation === undefined ||
+          current.enabled === undefined || next.menu.data.loadGeneration !== current.generation ||
+          next.settings.data.mortalIndependentReviewerEnabled === current.enabled) return;
+      const { generation, revision: confirmedRevision, latestWrite } = current;
+      const owner = publicationOwner.current;
+      void browserApi.getClientSettings().then(result => {
+        const latest = reviewerPublication.current;
+        if (!result.ok || latest.epoch !== epoch || latest.revision !== confirmedRevision ||
+            latest.latestWrite !== latestWrite || latest.generation !== generation ||
+            publicationOwner.current !== owner) return;
+        latest.enabled = result.data.mortalIndependentReviewerEnabled;
+        const reconciledRevision = ++latest.revision;
+        const enabled = latest.enabled;
+        setShellState(previous => {
+          const observed = reviewerPublication.current;
+          return observed.epoch === epoch && observed.revision === reconciledRevision &&
+            publicationOwner.current === owner ? withConfirmedReviewer(previous, generation, enabled) : previous;
+        });
+      }, () => { /* Keep the last confirmed field if a narrow observation fails. */ });
+    };
   }, []);
-  const currentGeneration = shellState.status === 'ready' && shellState.menu.ok
+  const currentGeneration = shellState.status === 'ready' && shellState.menu.ok && shellState.settings.ok
     ? shellState.menu.data.loadGeneration : null;
   const beginReviewerSettingPublication = useCallback(() => {
     // An unknown/replaced external chapter cannot inherit this narrow result.

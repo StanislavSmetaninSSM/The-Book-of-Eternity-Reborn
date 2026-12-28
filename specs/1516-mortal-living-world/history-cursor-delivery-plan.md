@@ -2165,3 +2165,21 @@ Other/mixed/failure/warning write reconciliation is unchanged. No
 game-state cache or new physical lock. Add exact stale read and Load
 refusal controls and retain current source guard tests on actual fenced
 shared owner. Build/verification/review pending.
+
+First exact generation-bound implementation3a96f4b7: 7/7 target PASS
+(build/typecheck,14.660s runner) and 85/85 adjacent settings, Load and
+turn-refresh frontend checks PASS (21.817s), cleanup complete.
+Independent review found actual reverse-order external generation gap:
+the old POST DTO set SettingsView local even if shell rejected generation.
+New exact actual mounted component delayed-POST fixture RED (7 PASS,1
+FAIL: checkbox true, expected false under new generation). Fix: display
+effective narrow confirmation only from guarded shared shell, reconcile
+local view when pending clears even with unchanged shell reference.
+Known successful settings and menu generation required at dispatch.
+Additional review found possible later same-generation external write
+while older full fetch is pending; after a disagreement, perform one
+narrow settings GET with exact epoch/generation/revision/publication
+guards and merge only actual confirmed flag; never another six-read
+refresh. Normal confirmed pure success still zero extra GETs. Preserve
+other fields even if external read differs. New true/false external
+same-generation reconciliation and delayed-generation tests pending.

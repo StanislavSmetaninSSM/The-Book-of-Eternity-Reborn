@@ -50,6 +50,7 @@ export function createSettingsComponentHarness() {
     playlists: [], cues: [], autoplayGuidance: '', missingAssetsMessage: '' };
   let refreshes = 0;
   let settingsPosts = 0;
+  let settingsReads = 0;
   const settingsPatches: any[] = [];
   let audioPosts = 0;
   let refreshFailure = false;
@@ -64,19 +65,27 @@ export function createSettingsComponentHarness() {
   let saveLatch: any;
   let realRefreshClient: any;
   let nextSettingsRead: Promise<any> | null = null;
+  let nextSettingsWrite: Promise<any> | null = null;
   let realRefreshState: any = { status: 'loading' };
   const refreshOwner = { current: 0 };
   const api = {
     getMainMenu: async () => { ordinaryReads++; return ok(shell.menu); },
     getSessionStatus: async () => ok({}), getGameScreen: async () => ok({ theme: { key: 'mortal-world', label: 'Мир', icon: 'book', accent: '#fff' } }),
     getAudioSettings: async () => ok(initialAudio), getClientSettings: async () => {
+      settingsReads++;
       const held = nextSettingsRead; nextSettingsRead = null;
       return held ?? ok({ ...persistedSettings });
     },
     getCommandCoverage: async () => ok({}),
     executeExplorerCommand: () => { commandPosts++; return command.promise; },
     submitPlayerAction: () => { actionPosts++; return action.promise; },
-    updateClientSettings: async (patch: any) => { settingsPosts++; settingsPatches.push(patch); if(typeof patch?.mortalIndependentReviewerEnabled==='boolean') persistedSettings.mortalIndependentReviewerEnabled=patch.mortalIndependentReviewerEnabled; return ok(persistedSettings); },
+    updateClientSettings: async (patch: any) => {
+      settingsPosts++; settingsPatches.push(patch);
+      const held = nextSettingsWrite; nextSettingsWrite = null;
+      if (held) return held;
+      if(typeof patch?.mortalIndependentReviewerEnabled==='boolean') persistedSettings.mortalIndependentReviewerEnabled=patch.mortalIndependentReviewerEnabled;
+      return ok({...persistedSettings});
+    },
     loadSave: (request: any) => { loadRequest = request; loadPosts++; return load.promise; },
     completeLoad: () => { loadCompletions++; return loadComplete.promise; },
     cancelLoad: async () => { loadCancels++;return ok({}); },
@@ -224,6 +233,7 @@ export function createSettingsComponentHarness() {
     setRefreshFailure: () => { refreshFailure = true; },
     setRealRefreshClient: (client: unknown) => { realRefreshClient = client; },
     holdNextSettingsRead: (request: Promise<any>) => { nextSettingsRead = request; },
+    holdNextSettingsWrite: (request: Promise<any>) => { nextSettingsWrite = request; },
     realRefreshState: () => realRefreshState,
-    counts: () => ({ refreshes, settingsPosts, audioPosts, savePosts, loadPosts, loadCompletions, loadCancels, navigations, ordinaryReads, commandPosts, actionPosts }) };
+    counts: () => ({ refreshes, settingsPosts, settingsReads, audioPosts, savePosts, loadPosts, loadCompletions, loadCancels, navigations, ordinaryReads, commandPosts, actionPosts }) };
 }
