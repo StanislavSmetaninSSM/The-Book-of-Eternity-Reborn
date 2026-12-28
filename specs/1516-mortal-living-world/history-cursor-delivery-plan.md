@@ -90,18 +90,21 @@ canonical evidence and exact original request/attempt separately.
 
 ## Block D: joint qualification
 
-- [ ] Real multi-turn mortal game with the default-off console/browser
-  menu toggles, GM and distinct reviewer both using actual cursor route.
+- [x] Real multi-turn mortal game with default-off console/browser menu
+  toggles, GM and distinct reviewer using actual cursor route. Linux
+  console f57fedc3 and d36ab6e7; Firefox same-save turns42–44 on
+  1007f893 (ON/ON/OFF), actual current matched 7f76c5a (ON).
 - [ ] Long Russian history including late anchors and repeated reads;
   test size representative of 1 GiB or larger source without interpreting
   message budget as a save limit. Attribute time/memory separately to
   canonical capture, index bind, physical integrity reads and per-page
   lookup; do not count a previous full parse as free.
-- [ ] Verify current references, NPC goals/movement, threats affecting
+- [x] Verify current references, NPC goals/movement, threats affecting
   locations, faction projects, no fabricated consequence or public
-  discovery, exact final receipt and original normal lifecycle. Reconcile
-  scope with earlier accepted gameplay/repair results and remote
-  checkpoint. Task/main closure only when user explicitly directs it.
+  discovery, exact final receipt and original normal lifecycle. Reconciled
+  with earlier actual turns42–54, console repair and current three-phase
+  browser plus matched current live evidence below. Task/main closure
+  only when user explicitly directs it.
 
 ## Cross-cutting boundaries
 
@@ -1334,3 +1337,76 @@ The additional official mixed prompt-delivery/watcher run
 passed 39/39 (9 integration, 26 unit, 4 integration), with all three planned
 descriptors complete, no skips or duplicate IDs and complete owned-tree cleanup.
 This includes actual retry and original-terminal behavior.
+
+#### Fresh normal-budget browser match and independent cold Load
+
+Exact published runtime/source 7f76c5af54aeea7e21524aeefbeb165bcb5050c2,
+tree 434837ae390e9edcdcab2dca6727e6c5fdfc4482. Runtime manifest
+a4f6579fde6034ca7c57569c8ec7ff669409f73635994e5e67d7efb405168018
+pins 32,285 source and 1,059 output files. Same ordinary browser driver,
+same fixture history and original deadline; actual Firefox setting enabled
+and one genuine wait action. Session
+seeded_live_mortal_38a1e16acda5474da4f03b0d09245b02, request
+9deff597111e4f9ea313e4e1c97174d1, turn42.
+
+The live GM read actual normal late page and both fragments of ordinal1999
+(58,798 bytes, SHA256
+e027e9d889715d3c3c31812287a12a7d93bd472599e4933d26898f853dfb72ba).
+The actual response (13 writes, four events) executed once with exit0,
+child exited and IO drained. Native response interval 119.758 seconds
+versus the prior 232.036-second matched interval. The helper acquired
+77 exact same-operation PublicationReadQuiescence leases versus 321 in
+the prior interval; one lease begun before the new interval explains 78
+disposes. This compares real measured work, not hypothetical total speedup.
+
+Independent verdict PASS, 23/23 IDs, 15 findings, all nine canonical
+effects from four events; both original and readback prior ordinal1999
+reconstructed independently through the actual private role (two chunks
+32,250 + 26,548 bytes each), and current readback ordinal2000 normal.
+Packet digest 930efc28fad176bdc3712169aea21b56d702764ce3bb9c2684e1db40d9830885,
+verdict fb8e4742e916263fba7928ea21fc143923ad4944ed8c47dfcad73838f7413b1a
+published once and identical review-received. Captain progress, courier
+movement, forest threat, faction agenda/project confirmed with exact
+state and receipt evidence. Player remains in chambers, clock1921→1926,
+no invented road completion or public news revelation.
+
+Strict driver SUCCESS 519.369 seconds (prior matched autosave run:
+667.582-second strict timeout, not counted as driver success). One
+genuine action, one accepted turn42 and one appended story row, fresh
+browser composer and control. Browser sidecar/web host/client/RPC exits0,
+relay closed, EOF and terminal restoration, one shutdown, guardian ECHILD
+driver0 with no deadline, emergency or failure. Result SHA256
+f3e150ac46e54faaf4321cf65df7e762fb86dd0d48210d6ce8e1cc2b2c010bcb.
+Typed receipt2000→2001, fingerprint
+sha256:1708e57e801e6102bfd7c9f0f55495c4f3b767fb5165cc26a22d4a9be965e4b4,
+history SHA256 1bfff85033e52a4e0fb6b8a555b0e5f32adb9ffa1e485deae85d662502b02d5b.
+Complete profile, zero dropped or error counters, accepted218.301s and
+closed220.000s, autosave4.151s, 867 full proofs / 84,966 member hashes /
+13,906,875,075 bytes; six client acquisition contentions occurred and
+did not abort or duplicate the turn. This is not a claim that contention
+never occurs.
+
+Sole autosave SHA256 2aea792d8edb5250c2adbfbb24ae67375bece4cb7930d7557171b34698f26c2d.
+All 109 content manifest entries, exact 16,083,615 bytes, and ZIP CRCs
+verified; 110 ZIP entries including manifest. Fresh cold menu Load in a
+separate empty root with only copied config and archive, using exact pinned
+client DLL SHA256
+0f856f4608331ce3538f5d15ac3ac319cac28b7af17fc99c38a313326a776ac7.
+Original fixture initially selected Load under TERM=dumb, which cannot
+show its ANSI selection prompt; actual output demonstrated this, not a
+file contention or archive failure. Fresh independent ANSI-capable fixture
+(TERM=xterm-256color) passed with no further player action: exact 2,001
+history records and final receipt, story787 bytes and exact SHA, all world/
+NPC/faction pins and expected absence, same soul/realm, no pending input/
+Ready/authority, unchanged archive and restored current player prompt.
+Controlled fixture stop exit143 and restored terminal; not a normal
+cold-session exit claim. Cold result SHA256
+7ca89ebc7b522f3b6789f469d004e10609c7bc15ad8a92b88a6ca755cd832354.
+
+The bounded Linux console/browser real relay and independent reviewer
+requirements are reconciled with prior three consecutive browser phases and
+earlier living-world journey/repair. Physical full-game 1 GiB capture
+remains unqualified (the existing 1 GiB-scale pager proof is virtual,
+not a physical C# game/save acceptance). Native Windows and shared #1515
+independent audit are separate. No hosted execution, raw diagnostics upload,
+provider/API, save-file cap, merge or issue closure.
