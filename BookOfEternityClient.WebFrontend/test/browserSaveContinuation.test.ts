@@ -70,7 +70,7 @@ describe('actual browser save handler preserves outcomes and stops continuation'
       const harness = createSettingsComponentHarness(); const view = harness.settings();
       const client = createBrowserApiClient({ fetcher: async (url) => {
         if (failure === 'all-network') throw new Error('Real shell refresh network response lost.');
-        const failed = String(url).endsWith('/api/main-menu');
+        const failed = String(url).endsWith('/api/startup-presentation');
         return new Response(JSON.stringify(failed ? { error: 'The required save menu could not be read.' } : {}),
           { status: failed ? 503 : 200, headers: { 'Content-Type': 'application/json' } });
       } });
@@ -90,10 +90,10 @@ describe('actual browser save handler preserves outcomes and stops continuation'
     it(`uses real refreshed save identity to ${hasExactId ? 'confirm continuation' : 'stop continuation'}`, async () => {
       const harness = createSettingsComponentHarness(); const view = harness.settings();
       const client = createBrowserApiClient({ fetcher: async (url) => {
-        const isMenu = String(url).endsWith('/api/main-menu');
+        const isMenu = String(url).endsWith('/api/startup-presentation');
         // Optional diagnostic coverage failure does not hide confirmed required surfaces.
         const isCoverage = String(url).endsWith('/api/explorer/command-coverage');
-        const data = isMenu ? { saves: [{ saveId: hasExactId ? 'manual:exact-created.zip' : 'manual:other.zip' }] }
+        const data = isMenu ? { menu: { saves: [{ saveId: hasExactId ? 'manual:exact-created.zip' : 'manual:other.zip' }] }, game: {}, noActiveSession: false }
           : String(url).endsWith('/api/client/settings') ? harness.persistedSettings : {};
         return new Response(JSON.stringify(data),
           { status: isCoverage ? 503 : 200, headers: { 'Content-Type': 'application/json' } });

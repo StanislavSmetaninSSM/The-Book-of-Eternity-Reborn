@@ -58,6 +58,7 @@ public sealed class BrowserApiContractTests
 
         var contracts = File.ReadAllText(contractsPath);
         Assert.Contains("export interface BrowserMainMenuDto", contracts, StringComparison.Ordinal);
+        Assert.Contains("export interface BrowserStartupPresentationDto", contracts, StringComparison.Ordinal);
         Assert.Contains("export interface LocalWebUiSessionStatus", contracts, StringComparison.Ordinal);
         Assert.Contains("export interface BrowserGameScreenDto", contracts, StringComparison.Ordinal);
         Assert.Contains("export interface BrowserLifecycleDashboardDto", contracts, StringComparison.Ordinal);
@@ -143,6 +144,7 @@ public sealed class BrowserApiContractTests
             Assert.Contains($"./contract-fixtures/{fixtureName}", fixtureChecks, StringComparison.Ordinal);
 
         Assert.Contains("satisfies BrowserMainMenuDto", fixtureChecks, StringComparison.Ordinal);
+        Assert.Contains("satisfies BrowserStartupPresentationDto", fixtureChecks, StringComparison.Ordinal);
         Assert.Contains("satisfies LocalWebUiSessionStatus", fixtureChecks, StringComparison.Ordinal);
         Assert.Contains("satisfies BrowserGameScreenDto", fixtureChecks, StringComparison.Ordinal);
         Assert.Contains("satisfies BrowserLifecycleDashboardDto", fixtureChecks, StringComparison.Ordinal);
@@ -754,6 +756,7 @@ public sealed class BrowserApiContractTests
     public static IEnumerable<object[]> ContractFixtures()
     {
         yield return ["main-menu.json", BuildMainMenu()];
+        yield return ["startup-presentation.json", new BrowserStartupPresentationDto(BuildMainMenu(), null, false)];
         yield return ["session-status.json", BuildSessionStatus()];
         yield return ["game-screen.json", BuildGameScreen()];
         yield return ["lifecycle-dashboard.json", BuildLifecycleDashboard()];

@@ -8,7 +8,7 @@ import sys
 import time
 
 
-STATE_PATHS = ["/api/main-menu", "/api/session", "/api/game-screen", "/api/audio/settings",
+STATE_PATHS = ["/api/startup-presentation", "/api/session", "/api/audio/settings",
                "/api/client/settings", "/api/explorer/command-coverage"]
 READY_LAUNCHER = """() => {
   const shell = document.querySelector('main.browser-shell.is-launcher-route');
@@ -28,7 +28,7 @@ class FullC5LauncherPrerequisite:
         self.record = {"Name": name, "Ordinal": ordinal, "StartupSeconds": 60,
                        "ClickMilliseconds": 12000, "Anchor": "before initial page.goto",
                        "BeginMonotonic": self.start, "NormalClickInvoked": False, "NormalClickAPIReturned": False,
-                       "SixInitialGETs": [], "TrustedContinueEvents": self.trusted}
+                       "InitialGETs": [], "TrustedContinueEvents": self.trusted}
         result.setdefault("BrowserStartupPrerequisites", []).append(self.record)
 
         def request_started(request):
@@ -38,7 +38,7 @@ class FullC5LauncherPrerequisite:
                        "ObserverRequestSequence": len(self.requests) + 1,
                        "BeginMonotonic": time.monotonic(), "Status": None, "Terminal": None}
                 self.requests[request] = row
-                self.record["SixInitialGETs"].append(row)
+                self.record["InitialGETs"].append(row)
 
         def response_received(response):
             if response.request in self.requests:
@@ -83,7 +83,7 @@ class FullC5LauncherPrerequisite:
                 if elapsed > 60:
                     raise RuntimeError("Full C5 readiness proof exceeded its separate60s startup prerequisite")
                 self.collecting_initial = False
-                self.record["SixInitialGETs"] = initial
+                self.record["InitialGETs"] = initial
                 self.record.update(ReadyLauncher=True, ContinueVisible=True, ContinueEnabled=True,
                                    StartupElapsedSeconds=elapsed, ReadyMonotonic=time.monotonic())
                 return
@@ -129,8 +129,8 @@ class StartupProbe:
         # The writer may currently be appending its last row. Parse complete rows only.
         return [json.loads(line) for line in path.read_text().splitlines(keepends=True) if line.endswith("\n")]
 
-    def game_pending(self):
-        rows = [r for r in self.server_rows() if r.get("Path") == "/api/game-screen"
+    def presentation_pending(self):
+        rows = [r for r in self.server_rows() if r.get("Path") == "/api/startup-presentation"
                 and "Chrome/" in (r.get("UserAgent") or "")]
         return any(r["Event"].endswith("HttpRequestIn.Start") for r in rows) and not any(
             r["Event"].endswith("HttpRequestIn.Stop") for r in rows)
@@ -220,10 +220,10 @@ class StartupProbe:
             self.finish_stack()
             if now >= self.deadline:
                 self.trace.mark("StartupObservationDeadline", ElapsedSeconds=now - self.start,
-                                GameScreenPending=self.game_pending(), SixInitialGETs=self.state_outcomes(),
+                                StartupPresentationPending=self.presentation_pending(), InitialGETs=self.state_outcomes(),
                                 NormalClickInvoked=False)
                 raise RuntimeError("Actual ready launcher not observed within the separate60s startup budget")
-            if not self.stack_attempted and now >= self.start + 30 and self.game_pending():
+            if not self.stack_attempted and now >= self.start + 30 and self.presentation_pending():
                 self.start_stack()
             slice_end = self.deadline
             if not self.stack_attempted and now < self.start + 30:
@@ -241,13 +241,13 @@ class StartupProbe:
                 self.trace.mark("StartupObservationSliceElapsed", ElapsedSeconds=time.monotonic() - self.start,
                                 NormalClickInvoked=False)
         self.finish_stack(wait=True)
-        self.trace.mark("SixInitialGETOutcomes", Outcomes=state)
+        self.trace.mark("InitialGETOutcomes", Outcomes=state)
         if any(s["BrowserTerminal"] != "Network.loadingFinished" or s["BrowserStatus"] != 200 or s["ServerStatus"] != 200 for s in state):
             raise RuntimeError("Initial state GET did not complete successfully")
         if time.monotonic() > self.deadline:
             raise RuntimeError("Actual ready launcher proof exceeded the separate60s startup budget")
         result = {"ReadyLauncher": True, "ContinueVisible": True, "ContinueEnabled": True,
-                  "StartupElapsedSeconds": time.monotonic() - self.start, "SixInitialGETs": state,
+                  "StartupElapsedSeconds": time.monotonic() - self.start, "InitialGETs": state,
                   "ManagedStackReportAttempted": self.stack_attempted, "ClickMilliseconds": 12000}
         self.trace.mark("ActualReadyLauncher", Observation=result)
         return result

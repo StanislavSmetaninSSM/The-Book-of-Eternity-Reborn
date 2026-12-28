@@ -1,4 +1,5 @@
 import mainMenuFixture from './contract-fixtures/main-menu.json';
+import startupPresentationFixture from './contract-fixtures/startup-presentation.json';
 import sessionStatusFixture from './contract-fixtures/session-status.json';
 import gameScreenFixture from './contract-fixtures/game-screen.json';
 import lifecycleDashboardFixture from './contract-fixtures/lifecycle-dashboard.json';
@@ -19,6 +20,7 @@ import type {
   BrowserGameScreenDto,
   BrowserLifecycleDashboardDto,
   BrowserMainMenuDto,
+  BrowserStartupPresentationDto,
   ExplorerCommandResult,
   LocalWebUiSessionStatus,
   QtePracticeWebStateDto,
@@ -26,6 +28,7 @@ import type {
 } from './contracts';
 
 const mainMenuContract = mainMenuFixture satisfies BrowserMainMenuDto;
+const startupPresentationContract = startupPresentationFixture satisfies BrowserStartupPresentationDto;
 const sessionStatusContract = sessionStatusFixture satisfies LocalWebUiSessionStatus;
 const gameScreenContract = gameScreenFixture satisfies BrowserGameScreenDto;
 const lifecycleDashboardContract = lifecycleDashboardFixture satisfies BrowserLifecycleDashboardDto;
@@ -41,6 +44,7 @@ const apiErrorContract = apiErrorFixture satisfies BrowserApiErrorPayload;
 
 export const browserApiContractFixtures = {
   mainMenuContract,
+  startupPresentationContract,
   sessionStatusContract,
   gameScreenContract,
   lifecycleDashboardContract,

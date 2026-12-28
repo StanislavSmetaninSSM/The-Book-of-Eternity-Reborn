@@ -1,6 +1,6 @@
 import type {
   BrowserAudioSettingsDto, BrowserClientSettingsDto, BrowserCommandCoverageDto,
-  BrowserGameScreenDto, BrowserMainMenuDto, ExplorerCommandResult, LocalWebUiSessionStatus
+  BrowserStartupPresentationDto, ExplorerCommandResult, LocalWebUiSessionStatus
 } from '../../src/api/contracts';
 import { browserApiContractFixtures } from '../../src/api/contract-fixture-checks';
 import { woundCase } from './woundCommandFixtures';
@@ -8,9 +8,8 @@ import { createWoundHelpCoverage } from './woundHelpCoverage';
 
 export interface WoundActualShellPackets {
   bootstrap: {
-    '/api/main-menu': BrowserMainMenuDto;
+    '/api/startup-presentation': BrowserStartupPresentationDto;
     '/api/session': LocalWebUiSessionStatus;
-    '/api/game-screen': BrowserGameScreenDto;
     '/api/audio/settings': BrowserAudioSettingsDto;
     '/api/client/settings': BrowserClientSettingsDto;
     '/api/explorer/command-coverage': BrowserCommandCoverageDto;
@@ -32,9 +31,8 @@ export function createWoundActualShellPackets(): WoundActualShellPackets {
   });
   return {
     bootstrap: {
-      '/api/main-menu': structuredClone(browserApiContractFixtures.mainMenuContract),
+      '/api/startup-presentation': {menu: structuredClone(browserApiContractFixtures.mainMenuContract), game, noActiveSession: false},
       '/api/session': structuredClone(browserApiContractFixtures.sessionStatusContract),
-      '/api/game-screen': game,
       '/api/audio/settings': structuredClone(browserApiContractFixtures.audioSettingsContract),
       '/api/client/settings': structuredClone(browserApiContractFixtures.clientSettingsContract),
       '/api/explorer/command-coverage': createWoundHelpCoverage()

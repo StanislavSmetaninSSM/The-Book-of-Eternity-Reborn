@@ -92,7 +92,7 @@ async def main():
    await context.tracing.stop(path=str(d/'trace.zip'));await context.close();await browser.close()
 async def actual_shell():
  base='http://127.0.0.1:5177';frontend=r/'BookOfEternityClient.WebFrontend'
- get_paths={'/api/main-menu','/api/session','/api/game-screen','/api/audio/settings','/api/client/settings','/api/explorer/command-coverage'}
+ get_paths={'/api/startup-presentation','/api/session','/api/audio/settings','/api/client/settings','/api/explorer/command-coverage'}
  expected_commands=['/раны','/раны история','/раны']
  phase='bootstrap';packets=None;command_index=0;entries={};progress=asyncio.Event();packets_ready=asyncio.Event()
  violations=[];vite=None;browser=None;context=None;page=None;trace_started=False;body_passed=False
@@ -215,7 +215,7 @@ async def actual_shell():
     packets=await page.evaluate("async()=>{const module=await import('/test/helpers/woundActualShellFixtures.ts');return module.createWoundActualShellPackets();}")
     assert set(packets['bootstrap'])==get_paths
     assert [row['command'] for row in packets['commands']]==expected_commands
-    game=packets['bootstrap']['/api/game-screen']
+    game=packets['bootstrap']['/api/startup-presentation']['game']
     assert game['narrative']['imagePrompt']=='' and game['media']['sceneImagePrompt']=='' and game['media']['gallery']==[]
     coverage=packets['bootstrap']['/api/explorer/command-coverage']
     assert len(coverage['commands'])==1 and coverage['commands'][0]['handlerKind']=='Wounds'

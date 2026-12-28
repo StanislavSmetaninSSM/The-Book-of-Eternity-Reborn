@@ -2243,3 +2243,23 @@ No-active game remains typed. Frontend one issued joint promise split
 inside existing allSettled; no fallback duplicate after issue; separate
 settings/session/coverage/advanced and existing Save/Load behavior.
 Docs updated; final combined actual host and frontend tests pending.
+
+Exact product cb3032f6 combined official GREEN5/5 (actual hosted2 +
+frontend3, runner41.436s; Integration build0 errors/205 warnings,
+206.60s, actual frontend typecheck/build). Small warm hosted fixture
+same semantic menu/game and one actual validation vs separate2;
+actual canonical constructors381→194 (187 fewer, ~49%). This is measured
+small fixture, not claimed full live speedup. Independent review found
+old dependent fixtures still expected separate HTTP paths. Update
+wound actual shell allowlist/data, Save confirmation transport fixture,
+Linux startup/Continue observers to five actual GETs and paired route
+without changing deadlines or trusted-click/original response oracles,
+and representative partial startup DTO fixture + C#/TS type contract.
+No change to product source in this fixture block. Shared dashboard is
+not an atomic same-turn snapshot: original current-generation and draft
+capture/withholding/finalization retained; same-generation game changes
+may occur between display reads as in prior ordinary APIs. No gameplay
+authority conveyed; write admission remains independent and fresh.
+Dirty mirror repair can now precede the shared dashboard (game capture
+retains its existing repair); no skip of the menu refresh. Dependent
+frontend/unit verification and fresh strict actual packaged game follow.

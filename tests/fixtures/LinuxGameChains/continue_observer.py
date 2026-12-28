@@ -90,7 +90,7 @@ class ContinueObserver:
                 if payload["event"] == "click" and payload["isTrusted"]:
                     trusted.append(payload)
         server_rows = [json.loads(line) for line in server_path.read_text().splitlines()]
-        required = ["/api/main-menu", "/api/session", "/api/game-screen"]
+        required = ["/api/startup-presentation", "/api/session"]
         browser_responses = {path: [r for r in self.rows if r["Event"] == "Response"
                              and r["Url"].endswith(path) and r["Status"] == 200] for path in required}
         server_responses = {path: [r for r in server_rows if r["Path"] == path and r["Status"] == 200

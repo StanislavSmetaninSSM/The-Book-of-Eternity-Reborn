@@ -129,7 +129,7 @@ public sealed class LinuxGameChainTests(ITestOutputHelper output)
                 Assert.True(startup.GetProperty("ReadyLauncher").GetBoolean());
                 Assert.True(startup.GetProperty("ContinueVisible").GetBoolean());
                 Assert.True(startup.GetProperty("ContinueEnabled").GetBoolean());
-                Assert.Equal(6, startup.GetProperty("SixInitialGETs").GetArrayLength());
+                Assert.Equal(5, startup.GetProperty("InitialGETs").GetArrayLength());
                 Assert.True(startup.GetProperty("StartupElapsedSeconds").GetDouble() <= 60);
             }
             Assert.True(result.RootElement.GetProperty("ContinueOnly").GetBoolean());
@@ -161,8 +161,11 @@ public sealed class LinuxGameChainTests(ITestOutputHelper output)
                         Assert.True(startup.GetProperty("NormalClickAPIReturned").GetBoolean());
                         Assert.Equal(1, startup.GetProperty("TrustedContinueClicks").GetInt32());
                         Assert.True(startup.GetProperty("ComposerVisible").GetBoolean());
-                        var gets = startup.GetProperty("SixInitialGETs").EnumerateArray().ToArray();
-                        Assert.Equal(6, gets.Length);
+                        var gets = startup.GetProperty("InitialGETs").EnumerateArray().ToArray();
+                        Assert.Equal(5, gets.Length);
+                        Assert.Equal(new[] { "/api/audio/settings", "/api/client/settings",
+                            "/api/explorer/command-coverage", "/api/session", "/api/startup-presentation" },
+                            gets.Select(row => row.GetProperty("Path").GetString()).OrderBy(path => path, StringComparer.Ordinal));
                         Assert.All(gets, get =>
                         {
                             Assert.Equal("requestfinished", get.GetProperty("Terminal").GetString());
