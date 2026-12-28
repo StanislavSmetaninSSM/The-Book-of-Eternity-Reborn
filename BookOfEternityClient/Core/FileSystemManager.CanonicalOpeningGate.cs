@@ -12,6 +12,7 @@ public partial class FileSystemManager
         TrustedLocalFileScope scope, OrdinaryContentionWait.OriginalRead original, int legacyRetriesUsed) : IDisposable
     {
         private bool _closed;
+        internal CanonicalOpeningTicket? Ticket {get;set;}
 
         // Both physical names are one original finite admission, rather than
         // granting the second constructor a fresh retry allowance.
@@ -20,6 +21,7 @@ public partial class FileSystemManager
         internal void RequireCurrent()
         {
             ObjectDisposedException.ThrowIf(_closed, this);
+            Ticket?.RequireCurrent();
             files.EnsureRuntimePathIsSafe(path);
             PhysicalFileAuthority.EnsureHandleMatchesExpectedPath(stream.SafeFileHandle,
                 path, "Canonical opening lock");
@@ -43,7 +45,11 @@ public partial class FileSystemManager
             if (_closed) return;
             _closed = true;
             try { stream.Dispose(); }
-            finally { parent.Dispose(); }
+            finally
+            {
+                try { Ticket?.Dispose(); }
+                finally { parent.Dispose(); }
+            }
         }
     }
 
@@ -60,61 +66,90 @@ public partial class FileSystemManager
         var contention = new OrdinaryContentionWait();
         var scope = new TrustedLocalFileScope([lockParentPath]);
         var original = new OrdinaryContentionWait.OriginalRead();
-        for (var attempt = 0; ; attempt++)
+        CanonicalOpeningTicket? ticket=null;
+        async Task WaitForOpeningAsync(int attempt,IOException contentionFailure,
+            TrustedLocalFileScope.OriginalReadIdentity? originalIdentity)
         {
-            token.ThrowIfCancellationRequested();
-            EnsureRuntimePathIsSafe(path);
-            _ = original.Observe(scope, path, out var before);
-            var parent = EnsureStableRuntimeDirectory(lockParentPath);
-            FileStream stream;
-            try
+            if(tryOnce || onOriginalWait==null && attempt>=CanonicalWriteLockRetryCount-1)
+                throw new CanonicalLockContention(this,occurrence,contentionFailure);
+            // An actual sharing or live earlier-ticket refusal has occurred.
+            // Register only existing indefinite callback-authorized originals.
+            if(originalIdentity!=null)original.MarkBusy(originalIdentity);
+            if(onOriginalWait!=null)
             {
-                stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite,
-                    FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
+                if(SupportsCanonicalOpeningTickets)
+                    ticket??=PublishCanonicalOpeningTicket(lockParentPath,scope);
+                await onOriginalWait();
+                await contention.WaitAsync(token,keepAlive);
             }
-            catch (IOException failure) when (IsSupportedConstructorSharingFailure(failure))
-            {
-                parent.Dispose();
-                if (tryOnce || onOriginalWait == null && attempt >= CanonicalWriteLockRetryCount - 1)
-                    throw new CanonicalLockContention(this, occurrence, failure);
-                // The first process may have created the empty gate between
-                // an absent-name observation and the constructor. Once there
-                // is a known occupied identity, never adopt another one.
-                _ = original.Observe(scope, path, out var occupied);
-                if (before is not null && occupied != before)
-                    throw new InvalidDataException("The occupied canonical opening lock changed identity.");
-                original.MarkBusy(occupied);
-                if (onOriginalWait != null)
-                {
-                    await onOriginalWait();
-                    await contention.WaitAsync(token, keepAlive);
-                }
-                else
-                    // Preserve the original no-callback finite acquisition
-                    // contract; a gate does not grant permission to wait forever.
-                    await Task.Delay(TransientFileAccessRetryDelay, token);
-                continue;
-            }
-            catch
-            {
-                parent.Dispose();
-                throw;
-            }
+            else
+                await Task.Delay(TransientFileAccessRetryDelay,token);
+        }
 
-            var gate = new CanonicalOpeningGate(this, path, stream, parent, scope, original,
-                onOriginalWait == null ? attempt : 0);
-            try
+        try
+        {
+            for (var attempt = 0; ; attempt++)
             {
-                if (before is not null && TrustedLocalFileScope.ReadOpenedIdentity(stream.SafeFileHandle) != before)
-                    throw new InvalidDataException("The opened canonical opening lock changed identity.");
-                gate.RequireCurrent();
-                return gate;
+                token.ThrowIfCancellationRequested();
+                EnsureRuntimePathIsSafe(path);
+                _ = original.Observe(scope, path, out var before);
+                if(ObserveEarlierCanonicalOpeningTicket(lockParentPath,scope,ticket) is { } earlier)
+                {
+                    await WaitForOpeningAsync(attempt,earlier,before);
+                    continue;
+                }
+                var parent = EnsureStableRuntimeDirectory(lockParentPath);
+                FileStream stream;
+                try
+                {
+                    stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite,
+                        FileShare.None, bufferSize: 1, FileOptions.Asynchronous);
+                }
+                catch (IOException failure) when (IsSupportedConstructorSharingFailure(failure))
+                {
+                    parent.Dispose();
+                    if(tryOnce || onOriginalWait==null && attempt>=CanonicalWriteLockRetryCount-1)
+                        throw new CanonicalLockContention(this,occurrence,failure);
+                    // The original gate itself really is held.
+                    _ = original.Observe(scope,path,out var occupied);
+                    if(before!=null && occupied!=before)
+                        throw new InvalidDataException("The occupied canonical opening lock changed identity.");
+                    original.MarkBusy(occupied);
+                    await WaitForOpeningAsync(attempt,failure,occupied);
+                    continue;
+                }
+                catch { parent.Dispose(); throw; }
+
+                var gate = new CanonicalOpeningGate(this, path, stream, parent, scope, original,
+                    onOriginalWait == null ? attempt : 0);
+                try
+                {
+                    if (before is not null && TrustedLocalFileScope.ReadOpenedIdentity(stream.SafeFileHandle) != before)
+                        throw new InvalidDataException("The opened canonical opening lock changed identity.");
+                    gate.RequireCurrent();
+                    if(ObserveEarlierCanonicalOpeningTicket(lockParentPath,scope,ticket) is { } overtook)
+                    {
+                        // A ticket was published between the first scan and
+                        // actual native open. Yield the gate before waiting.
+                        var opened=TrustedLocalFileScope.ReadOpenedIdentity(stream.SafeFileHandle);
+                        gate.Dispose();
+                        await WaitForOpeningAsync(attempt,overtook,opened);
+                        continue;
+                    }
+                    // The ticket belongs to this original gate until the
+                    // canonical descriptor opens. Clear before any recovery.
+                    gate.Ticket=ticket;
+                    ticket=null;
+                    return gate;
+                }
+                catch { gate.Dispose(); throw; }
             }
-            catch
-            {
-                gate.Dispose();
-                throw;
-            }
+        }
+        catch(Exception failure)
+        {
+            try {ticket?.Dispose();}
+            catch(Exception cleanup){failure.Data["CanonicalOpeningTicketCleanupFailure"]=cleanup;}
+            throw;
         }
     }
 }

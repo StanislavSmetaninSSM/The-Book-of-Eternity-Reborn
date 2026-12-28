@@ -223,6 +223,158 @@ public sealed class OrdinaryContentionWaitTests
         finally { folder.Delete(true); }
     }
 
+    [Fact]
+    public async Task CanonicalOpeningQueuedOriginalCancellationRemovesOnlyItsTicket()
+    {
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows()) return;
+        var folder = Directory.CreateTempSubdirectory("boe-canonical-opening-ticket-cancel-");
+        try
+        {
+            var files = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            await using (var seed = await files.AcquireCanonicalWriteLeaseAsync())
+                _ = files.GetOrCreateSessionGeneration(seed);
+            var parent = Path.GetDirectoryName(files.CanonicalOpeningLockPath)!;
+            using var held = new FileStream(files.CanonicalOpeningLockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var sharing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var pending = Task.Run(async () =>
+            {
+                await using var lease = await files.AcquireBoundLaunchWriteLeaseAsync(
+                    CanonicalWritePurpose.SessionMutation,
+                    () => { sharing.TrySetResult(); return Task.CompletedTask; }, cancel.Token);
+            });
+            await sharing.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var ready=Assert.Single(Directory.GetFiles(parent,"canonical-opening-wait-*.ready"));
+            var owner=Path.ChangeExtension(ready,".owner");
+            var actual=Assert.ThrowsAny<IOException>(()=>
+            {using var probe=new FileStream(owner,FileMode.Open,FileAccess.ReadWrite,FileShare.None);});
+            Assert.True(OrdinaryContentionWait.IsSharingFailure(actual));
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>pending.WaitAsync(TimeSpan.FromSeconds(4)));
+            Assert.Empty(Directory.GetFiles(parent,"canonical-opening-wait-*"));
+            var gateStillHeld=Assert.ThrowsAny<IOException>(()=>
+            {using var probe=new FileStream(files.CanonicalOpeningLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);});
+            Assert.True(OrdinaryContentionWait.IsSharingFailure(gateStillHeld));
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
+    public async Task CanonicalOpeningOrphanTicketAfterIndependentProcessExitDoesNotBlockOneShot()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var folder=Directory.CreateTempSubdirectory("boe-canonical-opening-ticket-orphan-");
+        try
+        {
+            var files=new FileSystemManager(folder.FullName,NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            await using(var seed=await files.AcquireCanonicalWriteLeaseAsync())
+                _=files.GetOrCreateSessionGeneration(seed);
+            var parent=Path.GetDirectoryName(files.CanonicalOpeningLockPath)!;
+            var stem=Path.Combine(parent,"canonical-opening-wait-"+Stopwatch.GetTimestamp().ToString("x16")+"-"+Guid.NewGuid().ToString("N"));
+            var start=new ProcessStartInfo("python3")
+            {UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};
+            foreach(var arg in new[]{"-c",
+                "import fcntl,sys,os; p=sys.argv[1]; f=open(p+'.owner','x+b'); fcntl.flock(f,fcntl.LOCK_EX); open(p+'.ready','xb').close(); print('live',flush=True); sys.stdin.readline(); os._exit(0)",stem})
+                start.ArgumentList.Add(arg);
+            using var child=Process.Start(start)!;
+            var errors=child.StandardError.ReadToEndAsync();
+            try
+            {
+                Assert.Equal("live",await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(4)));
+                await Assert.ThrowsAsync<IdleDaemonBootstrapBusyException>(async ()=>
+                {await using var unintended=await files.AcquireIdleDaemonBootstrapLeaseAsync();});
+                // Only the ticket is busy; both canonical physical names are otherwise free.
+                using(var opening=new FileStream(files.CanonicalOpeningLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+                using(var canonical=new FileStream(files.CanonicalWriteLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None)) {}
+                await child.StandardInput.WriteLineAsync("exit");
+                await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
+                Assert.True(child.ExitCode==0,await errors);
+                Assert.True(File.Exists(stem+".ready")); // genuine orphan, not normal disposal
+                await using(var later=await files.AcquireIdleDaemonBootstrapLeaseAsync())
+                    Assert.True(later.IsActive);
+                Assert.Empty(Directory.GetFiles(parent,"canonical-opening-wait-*"));
+            }
+            finally
+            {
+                if(!child.HasExited)
+                {child.StandardInput.Close();await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));}
+            }
+        }
+        finally {folder.Delete(true);}
+    }
+
+    [Fact]
+    public async Task CanonicalOpeningOriginalTicketReplacementDoesNotDeleteReplacement()
+    {
+        if(!OperatingSystem.IsLinux())return;
+        var folder=Directory.CreateTempSubdirectory("boe-canonical-opening-ticket-replaced-");
+        try
+        {
+            var files=new FileSystemManager(folder.FullName,NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            await using(var seed=await files.AcquireCanonicalWriteLeaseAsync())
+                _=files.GetOrCreateSessionGeneration(seed);
+            var parent=Path.GetDirectoryName(files.CanonicalOpeningLockPath)!;
+            using var held=new FileStream(files.CanonicalOpeningLockPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+            var sharing=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var proceed=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(9));
+            var pending=Task.Run(async()=>
+            {
+                await using var lease=await files.AcquireBoundLaunchWriteLeaseAsync(
+                    CanonicalWritePurpose.SessionMutation,()=>{sharing.TrySetResult();return proceed.Task;},cancel.Token);
+            });
+            try
+            {
+                await sharing.Task.WaitAsync(TimeSpan.FromSeconds(4));
+                var ready=Assert.Single(Directory.GetFiles(parent,"canonical-opening-wait-*.ready"));
+                var retired=ready+".retired";
+                File.Move(ready,retired);
+                File.WriteAllText(ready,"replacement");
+                var replacement=await LinuxFileIdentityAsync(ready);
+                proceed.TrySetResult();
+                await Assert.ThrowsAsync<InvalidDataException>(()=>pending.WaitAsync(TimeSpan.FromSeconds(5)));
+                Assert.Equal(replacement,await LinuxFileIdentityAsync(ready));
+                Assert.Equal("replacement",File.ReadAllText(ready));
+                Assert.Equal(0,new FileInfo(retired).Length);
+                Assert.False(File.Exists(Path.ChangeExtension(ready,".owner")));
+            }
+            finally
+            {proceed.TrySetResult();cancel.Cancel();if(!pending.IsCompleted)await Record.ExceptionAsync(()=>pending.WaitAsync(TimeSpan.FromSeconds(4)));}
+        }
+        finally{folder.Delete(true);}
+    }
+
+    [Fact]
+    public async Task CanonicalOpeningTicketOwnerAliasIsRefusedWithoutDeletingCanonicalLock()
+    {
+        if(!OperatingSystem.IsLinux())return;
+        var folder=Directory.CreateTempSubdirectory("boe-canonical-opening-ticket-alias-");
+        try
+        {
+            var files=new FileSystemManager(folder.FullName,NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            await using(var seed=await files.AcquireCanonicalWriteLeaseAsync())
+                _=files.GetOrCreateSessionGeneration(seed);
+            var parent=Path.GetDirectoryName(files.CanonicalOpeningLockPath)!;
+            var stem=Path.Combine(parent,"canonical-opening-wait-"+Stopwatch.GetTimestamp().ToString("x16")+"-"+Guid.NewGuid().ToString("N"));
+            var original=await LinuxFileIdentityAsync(files.CanonicalWriteLockPath);
+            var start=new ProcessStartInfo("ln"){UseShellExecute=false,RedirectStandardError=true};
+            start.ArgumentList.Add(files.CanonicalWriteLockPath);start.ArgumentList.Add(stem+".owner");
+            using(var link=Process.Start(start)!)
+            {var error=link.StandardError.ReadToEndAsync();await link.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));Assert.True(link.ExitCode==0,await error);}
+            File.WriteAllText(stem+".ready","");
+            await Assert.ThrowsAsync<InvalidDataException>(async()=>
+            {await using var unintended=await files.AcquireIdleDaemonBootstrapLeaseAsync();});
+            Assert.Equal(original,await LinuxFileIdentityAsync(files.CanonicalWriteLockPath));
+            Assert.Equal(original,await LinuxFileIdentityAsync(stem+".owner"));
+            Assert.True(File.Exists(stem+".ready"));
+        }
+        finally{folder.Delete(true);}
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

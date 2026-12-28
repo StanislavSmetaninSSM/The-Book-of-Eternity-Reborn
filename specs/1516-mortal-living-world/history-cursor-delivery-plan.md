@@ -2520,3 +2520,87 @@ zero emergency signals, physical cleanup and original stopped true.
 Integration build: 0 errors, 205 warnings, 247.09 s. Independent source
 review passed. This qualifies the reproduced read-side cuts only; a new
 strict full game/browser run and normal shutdown/cold Load still remain.
+
+### New live gate-entrance starvation (WIP, 2026-12-28)
+
+The fresh strict 8,000-history native Firefox run on a43c0ead reached its
+first launcher in 33.415 s, toggled the independent reviewer, submitted
+one actual player action, and retrieved the final prior record through
+the real GM pager. The response was reserved/execution started exactly
+once, but the work budget ended before actual acceptance, independent
+reviewer publication or confirmed child/IO closure. Genuine 1, accepted
+0; elapsed 680.878 s. Guardian reaped 23 with emergency cleanup 14;
+normal shutdown remains unproved. Six initial HTTP completions were
+200; the action POST did not return, so no final browser observation
+qualification follows. Never replay this original action.
+
+Two actual GM mutation helper waits are isolated from the sealed
+physical index: PID 1832 remote Active to canonical physical open
+126.028 s, while 109 other processes' physical opens completed; PID
+2037 waited 125.117 s while 134 other opens completed. The last competing
+opens were approximately one second before the original acquired. The
+actual post-open recovery plus publication took only about two seconds
+in each case. This is not one long-held physical canonical descriptor:
+the earlier handoff protects the opened turnstile holder, but not the
+original already refused on the turnstile itself.
+
+A new real native owner scenario holds the *opening gate*, rather than
+the downstream canonical descriptor, and pauses the exact original
+sharing callback. Release the independent holder and admit a later
+reader; the original must physically open first. Preserve both exact
+remote close identities and unchanged original Main bytes. This is a
+test-only source hypothesis until executed.
+
+If causally reproduced, use visible per-occurrence scheduling intents
+for the existing callback-authorized indefinite gate wait. A live
+ticket requires its exact native owner-file descriptor and a separate
+closed ready marker, never PID/time/contents as ownership. New
+participants check the earliest eligible visible ticket before and
+after opening the physical gate; if it precedes them, release the gate
+before waiting. Hold the ticket only through original admission and
+release it before canonical recovery/effects. Do not wait under a
+queue-registration/probe lock; cancellation/process exit must unblock
+the queue without replaying effects. Preserve exact path/handle
+identity, existing 1/2/4/8/16/32/60-second cadence and existing finite
+budget/one-shot contracts. A failed permanent metadata/authority check
+is not a sharing retry. No new authority/cache, no new blocking gate
+with the same starvation, no game timeout increase. Guarantee order
+from visible ticket publication, not arbitrary strict fairness for
+unpublished simultaneous arrivals. Independent source design agrees.
+
+That targeted native RED completed with the *opening-gate* holder,
+actual original sharing, both exact positive operation closes and
+unchanged original Main; the observed order was reader → writer.
+The official runner recorded 1 expected FAIL, 40.502 s, complete
+owned-tree cleanup; guardian ECHILD, no emergencies. Thus the first
+turnstile can itself be overtaken before admission.
+
+The narrow queue implementation publishes an owner file with a held
+native exclusive handle and then a distinct closed ready marker using
+an occurrence-local monotonic sequence plus unique nonce. The fast
+uncontended path uses fresh small runtime-directory checks, not a cache.
+The actual sharing exception from a live earlier ticket is retained;
+normal retired metadata deletion never transfers authority. A waiting
+callback-authorized original holds its own ticket until canonical
+opening; later callers recheck the visual queue under the opened gate
+and yield the gate before waiting. Known retired-marker-only Windows
+sharing during optional deletion is not a live owner; permanent or
+identity failures remain refusals. A missing original owner with an
+unchanged ready marker is abandoned; a different non-null owner or
+replacement marker is never adopted. Added genuine multiple-waiter
+order, cancellation, independent orphan, replacement and alias checks.
+Final execution results are pending; no native Windows claim.
+
+Final narrow source and test build succeeded (0 errors, 99 warnings,
+217.58 s). Official `canonical-opening-gate-fairness` plus
+`canonical-opening-fairness` passed 16/16, no skips/duplicates/timeout,
+complete owned cleanup, runner 80.541 s. The actual previously failing
+opening-gate scenario now reports writer → reader; the separate native
+two-original scenario reports writer → second → reader. Both retain
+exact successful original closes and unchanged Main bytes; guardian
+ECHILD, zero emergencies. Original canonical-holder control and
+legacy/one-shot controls remain green. The cancellation/no-stale-name,
+independent-process orphan, ready replacement and alias checks also
+passed. Independent final source review found no concrete remaining
+normal retirement, cancellation or post-effect replay defect. Broad
+adjacent, prolonged and new full runtime outcomes remain separate.

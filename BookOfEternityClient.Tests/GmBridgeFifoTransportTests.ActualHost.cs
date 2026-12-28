@@ -22,6 +22,14 @@ public sealed partial class GmBridgeFifoTransportTests
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-canonical-fairness");
 
     [Fact]
+    public async Task ActualHost_BoundOpeningGateWaitDoesNotLetLaterReaderOvertake()
+        => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-opening-gate-fairness");
+
+    [Fact]
+    public async Task ActualHost_TwoBoundOpeningWaitersRetainVisibleOrder()
+        => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-opening-gate-two-waiters");
+
+    [Fact]
     public async Task ActualHost_BoundPublicSyncReadWaitsForExactPublicationReadLock()
         => await GmOwnedTerminalLinuxTests.RunAsync("terminal-main-bound-read-quiescence");
 

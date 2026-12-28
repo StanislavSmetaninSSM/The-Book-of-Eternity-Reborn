@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "canonical-opening-gate-fairness",
+      "responsibility": "#1516 exact live z pre-physical wait: original remote participant is refused on the held opening gate itself; a later actual reader must not overtake the known waiting original.",
+      "excludes": "Native Windows, whole-game acceptance, general FIFO order beyond original contention handoff.",
+      "changeHints": ["BookOfEternityClient/Core/FileSystemManager.CanonicalOpeningGate.cs", "BookOfEternityClient.TestSupport/GmBridgeConsumerScenarioDriver.CanonicalFairness.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_BoundOpeningGateWaitDoesNotLetLaterReaderOvertake", "BookOfEternityClient.Tests.GmBridgeFifoTransportTests.ActualHost_TwoBoundOpeningWaitersRetainVisibleOrder", "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningQueuedOriginalCancellationRemovesOnlyItsTicket", "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningOrphanTicketAfterIndependentProcessExitDoesNotBlockOneShot", "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningOriginalTicketReplacementDoesNotDeleteReplacement", "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningTicketOwnerAliasIsRefusedWithoutDeletingCanonicalLock"]}]
+    },
+    {
       "id": "mortal-browser-startup-api-contract",
       "responsibility": "#1516 exact C# / TypeScript local startup pairing and existing browser API contract fixtures/documentation.",
       "excludes": "Whole host/storage transaction regression, native Windows/browser qualification and actual game acceptance.",
