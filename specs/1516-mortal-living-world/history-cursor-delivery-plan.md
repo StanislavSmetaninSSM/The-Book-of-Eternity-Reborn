@@ -3925,3 +3925,57 @@ Together these are 33 passing exact targeted/neighboring controls,
 not a full live acceptance or whole suite. The owned-process sampler
 also distinguishes absent/invalid system counters from numeric OOM
 changes; no process attribution is inferred from a global counter.
+
+### Sequential native console comparison after resource recovery (2026-12-28 UTC)
+
+Exact runtime 7597b326 / checkpoint 16244d20; no concurrent build or
+Firefox/web host. Cold archive43 recovered 106 exact archived files plus
+the one explicitly retained local reviewer preference ON (archive OFF;
+all other config keys agreed). All eleven saved world pins, 8001 history
+records and prior story were exact. A prior console-only preflight with
+debug Main markers scrolling menu headings off refused before player input;
+no gameplay request or OOM was inferred from that preflight. Console
+toggle qualification remains separate; this comparison reused the
+previous actual browser-menu ON setting, not an external API.
+
+Fresh original turn44 request 1cce7df9767c48fb8f2a942a7a18266b,
+generation 9ae8b19790c145ecb3eff80a269da3be. Actual GM catalog and
+ordinal8000 retrieval through current FIFO/native-lineage relay;
+authored response executed exactly once with normal child exit0 and I/O
+drain. Independent reviewer exchange cbd5120c78e144d984f31aa1a0fc258e,
+digest 0f30ee7f37d81f38d58a3e858648af477fb064244c455121179005d9db7f2739:
+actual PASS published once, all 22 required document/section IDs,
+including both 8000/8001 records. Actual one accepted turn, one new
+story row, one canonical receipt append 8001→8002, one new autosave.
+Six-hour clock 1931→2291, one completed NPC captain activity with
+complication plus one journal note, threat activity completed and forest
+infection stage1→2; same player location, courier, road/faction, items
+and prior receipt; no hidden-event narrative leak or new external API.
+Receipt sha256:cc25382783762337abc5985937d2d8bcfd24412e636e981b69e66224f9e663d1.
+All original client/bridge/daemon processes exited 0, EOF and termios
+restore; one original owner stop, relay/daemon and helper settlement.
+Maintained relay_phase_cleanup_proved returned true on original raw.
+Derived console diagnostic erroneously retained a final browser-only
+composite predicate, so raw top-level Success=false / driverExitCode=1
+(316.118s) is preserved; no emergency signals, echild true, zero failures
+or deadline. This is bounded actual console acceptance and cleanup,
+not a whole-harness PASS. Corrected only that extra gate for future
+console comparisons, without rerunning the accepted request.
+Original probe SHA256 0701aa538713ddd4933f721da3523c97fe5c5f59051bcfc9f0691bcf688b92d5;
+guardian SHA256 5ffe5f42a2727df6ed9e2194ec51847282f15c5e307bb3c5f3bafe160b4e1eb0.
+Autosave44 SHA256 51b9f613590c30d2d13da32b4cdde46b8db15e88c022b3155c359c9d15f3c511:
+fresh actual cold menu Load on exact runtime verified all 109 members
+byte-for-byte, all world pins, 8002 receipts, story four rows, fresh player
+prompt, archive unchanged. Cold diagnostic proof SHA256
+e35c2782536a02285310304dfa75ee16e9a2358a5a6efc0f6012d8877a81d102;
+controlled fixture process stop after verification is separate from the
+original game's natural shutdown.
+
+62 sampled global OOM counters all 8 (unchanged), minimum system
+MemAvailable 2,253,128 KiB, original client measured peak RSS
+2,389,968 KiB/HWM 2,788,636 KiB, exact PID/start-time scope. No claim
+that prior live SIGKILL PID was proven OOM; isolated compiler OOM was
+confirmed and the sequential/memory housekeeping mitigation has now
+allowed actual bounded gameplay and cold Load. Long-history browser
+and full multi-turn qualification remain separate; no game/save cap,
+timeout relaxation, or raw diagnostic publication.
