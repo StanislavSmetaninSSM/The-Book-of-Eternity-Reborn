@@ -7,7 +7,7 @@ $ast=[Management.Automation.Language.Parser]::ParseFile(
 if($e.Count){throw $e[0]}
 if ($Scenario -ceq 'valid') {
     & (Join-Path $PSScriptRoot 'daemon-idle-observation-routing.ps1') -DaemonAst $ast
-    foreach ($mode in @('matched','wrong-action','wrong-generation','changed-owner','unconfirmed','ready-matched','ready-wrong-action','cohort-matched','cohort-wrong-generation','cohort-before-dispatch','cohort-source','cohort-post-signal','cohort-ready-error','cohort-close-failed','trajectory-matched','trajectory-wrong-generation','trajectory-close-failed','trajectory-after-write','selected-reentry')) {
+    foreach ($mode in @('matched','wrong-action','wrong-generation','changed-owner','unconfirmed','ready-matched','ready-wrong-action','cohort-matched','cohort-wrong-generation','cohort-before-dispatch','cohort-source','cohort-post-signal','cohort-ready-error','cohort-close-failed','trajectory-matched','trajectory-wrong-generation','trajectory-close-failed','trajectory-after-write','selected-reentry','watchdog-matched','watchdog-wrong-generation','watchdog-close-failed','watchdog-idle','watchdog-artifact','watchdog-post-effect')) {
         & (Join-Path $PSScriptRoot 'daemon-terminal-handoff.ps1') -RepoRoot $RepoRoot -Scenario $mode -DaemonAst $ast
     }
     foreach ($mode in @('preparing','terminalProcessing','wrong-action','wrong-generation','wrong-phase','unconfirmed','changed-owner','after-read')) {

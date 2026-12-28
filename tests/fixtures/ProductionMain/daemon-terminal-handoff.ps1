@@ -1,4 +1,4 @@
-param([string]$RepoRoot,[ValidateSet('matched','wrong-action','wrong-generation','changed-owner','unconfirmed','ready-matched','ready-wrong-action','cohort-matched','cohort-wrong-generation','cohort-before-dispatch','cohort-source','cohort-post-signal','cohort-ready-error','cohort-close-failed','trajectory-matched','trajectory-wrong-generation','trajectory-close-failed','trajectory-after-write','selected-reentry')][string]$Scenario,[Management.Automation.Language.ScriptBlockAst]$DaemonAst)
+param([string]$RepoRoot,[ValidateSet('matched','wrong-action','wrong-generation','changed-owner','unconfirmed','ready-matched','ready-wrong-action','cohort-matched','cohort-wrong-generation','cohort-before-dispatch','cohort-source','cohort-post-signal','cohort-ready-error','cohort-close-failed','trajectory-matched','trajectory-wrong-generation','trajectory-close-failed','trajectory-after-write','selected-reentry','watchdog-matched','watchdog-wrong-generation','watchdog-close-failed','watchdog-idle','watchdog-artifact','watchdog-post-effect')][string]$Scenario,[Management.Automation.Language.ScriptBlockAst]$DaemonAst)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $RepoRoot 'BookOfEternityClient/Launcher/gm_main_operation.ps1')
 $ast=$DaemonAst
@@ -22,11 +22,13 @@ $script:attempts=0
 $script:ObservedTerminalRequestKeys=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $script:ObservedTerminalGeneration=$generation
 $script:consumerCalls=0
+$script:dispatchCalls=0
 $script:reentry=$false
 $script:terminalPolls=0
 $script:ReadyRace=$Scenario.StartsWith('ready-')
 $script:CohortRace=$Scenario.StartsWith('cohort-')
 $script:TrajectoryRace=$Scenario.StartsWith('trajectory-')
+$script:WatchdogRace=$Scenario.StartsWith('watchdog-')
 $script:trajectoryWrites=0
 $script:cohortObservations=0
 $TurnTimeout=300
@@ -74,7 +76,7 @@ function Write-GmExperienceLessons {}
 function Get-GmExperiencePromptDigest {}
 function Get-FirstMortalBootstrapPrompt {}
 function New-GmDispatchDiagnostics { param($Status) return [pscustomobject]@{Status=$Status} }
-function Dispatch-WithRetry { return [pscustomobject]@{Status='sent'} }
+function Dispatch-WithRetry { $script:dispatchCalls++; return [pscustomobject]@{Status='sent'} }
 function Test-GmPromptDispatchPaused { return $false }
 function New-GmOutputWithoutTerminalWatchState { return @{} }
 function Throw-EligibleHandoff([string]$MemberPath) {
@@ -82,16 +84,17 @@ function Throw-EligibleHandoff([string]$MemberPath) {
     $failure=New-GmDaemonReadFailure 'Original admitted daemon read refused.' $null
     $failure.Data['GmTerminalProcessingHandoff']=[pscustomobject]@{
         actionId=$(if($Scenario -in @('wrong-action','ready-wrong-action')){$wrong}else{$action})
-        generation=$(if($Scenario -cin @('wrong-generation','cohort-wrong-generation','trajectory-wrong-generation')){$wrong}else{$generation})
+        generation=$(if($Scenario -cin @('wrong-generation','cohort-wrong-generation','trajectory-wrong-generation','watchdog-wrong-generation')){$wrong}else{$generation})
         memberPath=$MemberPath
     }
-    if($script:CohortRace -or $script:TrajectoryRace){
+    if($script:CohortRace -or $script:TrajectoryRace -or $script:WatchdogRace){
         $failure.Data['GmTerminalProcessingHandoff'].PSObject.Properties.Remove('memberPath')
         $failure.Data['GmTerminalProcessingHandoff'] | Add-Member -NotePropertyName scope -NotePropertyValue 'post-dispatch-snapshot'
     }
     throw $failure
 }
 function Get-CorrelatedTerminalSignal {
+    if($script:WatchdogRace){return $null}
     if($script:TrajectoryRace){
         $script:terminalPolls++
         if($script:terminalPolls -eq 1){return $null}
@@ -116,8 +119,40 @@ function Test-GmPromptSourceCurrent {
         if (!$gmTerminalWaitIdentity) {throw 'Missing dispatch-bound scope.'}
         Throw-EligibleHandoff 'input/turn_request.json'
     }
-    if($script:ReadyRace -or $script:CohortRace -or $script:TrajectoryRace){return $true}
+    if($script:ReadyRace -or $script:CohortRace -or $script:TrajectoryRace -or $script:WatchdogRace){return $true}
     Throw-EligibleHandoff 'input/turn_request.json'
+}
+function Throw-WatchdogReadRefusal {
+    # C# only emits an authenticated snapshot handoff for the bound original.
+    # An unbound watchdog yields the generic refusal observed in the live trace.
+    if(!$gmTerminalWaitIdentity -or $gmTerminalWaitIdentity.actionId -cne $action -or $gmTerminalWaitIdentity.generation -cne $generation){
+        $script:attempts++
+        throw (New-GmDaemonReadFailure 'Original admitted daemon read refused.' $null)
+    }
+    Throw-EligibleHandoff 'config.json'
+}
+function Test-GmBridgeReturnedIdleWithoutTerminalSignal {
+    param($ElapsedSeconds)
+    if($Scenario -ceq 'watchdog-idle' -and $ElapsedSeconds -eq 30){Throw-WatchdogReadRefusal}
+    return $false
+}
+function Test-GmOutputWithoutTerminalSignal {
+    param($ElapsedSeconds,$WatchState)
+    if(!$script:WatchdogRace){throw 'Unexpected watchdog invocation'}
+    if($ElapsedSeconds -ne 15){throw 'Expected first exact watchdog cut'}
+    if($Scenario -cin @('watchdog-idle','watchdog-artifact')){return $null}
+    if($Scenario -ceq 'watchdog-post-effect'){return [pscustomobject]@{isStalled=$true}}
+    Throw-WatchdogReadRefusal
+}
+function Test-GmBridgeArtifactWritingStall {
+    param($ElapsedSeconds,$WatchState)
+    if($Scenario -ceq 'watchdog-artifact'){Throw-WatchdogReadRefusal}
+    return $null
+}
+function Stop-GmBridgeAfterTurnTimeout {
+    if($Scenario -cne 'watchdog-post-effect' -or $gmTerminalWaitIdentity){throw 'Read handoff identity escaped into a watchdog effect.'}
+    $script:attempts++
+    throw (New-GmDaemonReadFailure 'After-effect diagnostic read refused.' $null)
 }
 function Write-DaemonStatus { $script:statusWrites++ }
 function Write-GmTrajectoryRecord { throw 'No accepted trajectory may be manufactured.' }
@@ -173,7 +208,7 @@ function Invoke-GmParticipatingConsumer {
         $_.Exception.Data['OriginalOperationCloseObserved']=($Scenario -cne 'unconfirmed')
         $_.Exception.Data['OriginalOperationTransportLost']=$false
         $_.Exception.Data['EstablishedOperationOutcome']=1
-        if($Scenario -cin @('cohort-close-failed','trajectory-close-failed')){$_.Exception.Data['MainOperationCloseFailure']=[IO.IOException]::new('Original continuation refused.')}
+        if($Scenario -cin @('cohort-close-failed','trajectory-close-failed','watchdog-close-failed')){$_.Exception.Data['MainOperationCloseFailure']=[IO.IOException]::new('Original continuation refused.')}
         throw
     } finally { $global:BoeMainOperationContext=$null }
 }
@@ -181,12 +216,19 @@ $failure=$null
 try { Process-Turn -RequestPath "$GameSessionPath/input/turn_request.json" }
 catch { $failure=$_ }
 if($script:attempts -ne 1 -or $script:IsProcessing){throw "Controlled handoff was not reached exactly once: $failure"}
-if($Scenario -in @('matched','ready-matched','cohort-matched','cohort-source','cohort-post-signal','cohort-ready-error','trajectory-matched','selected-reentry')) {
+if($Scenario -in @('matched','ready-matched','cohort-matched','cohort-source','cohort-post-signal','cohort-ready-error','trajectory-matched','selected-reentry','watchdog-matched','watchdog-idle','watchdog-artifact')) {
     if($failure -or $script:statusWrites -ne 0){throw "Same-action positively closed handoff did not yield: $failure; status writes $script:statusWrites"}
 } elseif(!$failure -or !(Test-GmDaemonReadFailure $failure)) {
     throw "Wrong or unconfirmed ownership was consumed as a known handoff: $Scenario"
 }
 
+if($Scenario -cin @('watchdog-matched','watchdog-idle','watchdog-artifact')){
+    if($script:dispatchCalls -ne 1 -or $script:ObservedTerminalGeneration -cne $generation -or
+        $script:ObservedTerminalRequestKeys.Count -ne 1 -or !$script:ObservedTerminalRequestKeys.Contains('world|action|2')){
+        throw 'The exact closed watchdog handoff must retain one original generation key and no redispatch.'
+    }
+}
+if($Scenario -ceq 'watchdog-post-effect' -and $failure.Exception.Message -cne 'After-effect diagnostic read refused.'){throw 'A watchdog effect must not inherit pre-effect handoff authority.'}
 if($Scenario -ceq 'trajectory-after-write' -and ($script:trajectoryWrites -ne 1 -or $failure.Exception.Message -cne 'After-publication diagnostic read refused.')){
     throw 'An actual ledger append must retire the optional prepublication read handoff identity.'
 }
@@ -208,4 +250,4 @@ if($Scenario -ceq 'selected-reentry'){
     catch { $notSuppressed=$_.Exception.Message -ceq 'Already handed-off request opened another participant' }
     if(!$notSuppressed -or $script:consumerCalls -ne 2){throw 'Replacement generation inherited an old handoff key.'}
 }
-if($Scenario -in @('wrong-action','wrong-generation','changed-owner','unconfirmed','ready-wrong-action','cohort-wrong-generation','cohort-before-dispatch','cohort-close-failed','trajectory-wrong-generation','trajectory-close-failed','trajectory-after-write') -and $script:ObservedTerminalRequestKeys.Count -ne 0){throw 'Unconfirmed handoff registered a volatile observed key.'}
+if($Scenario -in @('wrong-action','wrong-generation','changed-owner','unconfirmed','ready-wrong-action','cohort-wrong-generation','cohort-before-dispatch','cohort-close-failed','trajectory-wrong-generation','trajectory-close-failed','trajectory-after-write','watchdog-wrong-generation','watchdog-close-failed','watchdog-post-effect') -and $script:ObservedTerminalRequestKeys.Count -ne 0){throw 'Unconfirmed handoff registered a volatile observed key.'}

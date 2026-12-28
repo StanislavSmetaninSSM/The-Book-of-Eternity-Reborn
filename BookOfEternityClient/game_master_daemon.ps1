@@ -6352,8 +6352,9 @@ function Process-TurnCore {
     $script:IsProcessing = $true
     $turnProcessingStarted = $false
     $primaryDaemonReadFailure = $null
-    # Local dynamic scope is inherited only by the synchronous snapshot calls
-    # in this invocation; it is cleared before watchdog/status/mutation paths.
+    # Local dynamic scope is inherited only by synchronous read-only
+    # observations in this invocation, including the watchdog's exact
+    # pre-effect reads; it is cleared before effect/status publication.
     $gmTerminalWaitIdentity = $null
     $sentWaitIdentity = $null
     $checkingPostTerminalSource = $false
@@ -6560,8 +6561,20 @@ function Process-TurnCore {
             $checkingPostTerminalSource = $false
 
             $gmTerminalWaitIdentity = $null
-            if ($null -eq $terminalSignal -and $elapsed % 15 -eq 0 -and (Test-GmBridgeReturnedIdleWithoutTerminalSignal -ElapsedSeconds $elapsed)) {
+            # Watchdog snapshots are also pre-effect reads of the same sent
+            # original. If the browser has begun terminalProcessing between
+            # the terminal cohort and a diagnostic read, allow only the
+            # existing exact typed handoff. Never carry it into a mutation.
+            $idleReturned=$false
+            if ($null -eq $terminalSignal -and $elapsed % 15 -eq 0) {
+                $gmTerminalWaitIdentity = $sentWaitIdentity
+                $idleReturned=Test-GmBridgeReturnedIdleWithoutTerminalSignal -ElapsedSeconds $elapsed
+                $gmTerminalWaitIdentity = $null
+            }
+            if ($idleReturned) {
+                $gmTerminalWaitIdentity = $sentWaitIdentity
                 if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash)) { return }
+                $gmTerminalWaitIdentity = $null
                 $script:ErrorCount++
                 Write-Log "  GM bridge returned to idle without a correlated terminal signal; emitting daemon terminal error instead of waiting for full timeout." -Level "ERROR" -Color Red
                 $missingHarnessTool = "gm_bridge_idle_without_terminal_signal"
@@ -6584,8 +6597,10 @@ function Process-TurnCore {
             }
 
             if ($null -eq $terminalSignal -and $elapsed % 15 -eq 0) {
+                $gmTerminalWaitIdentity = $sentWaitIdentity
                 $payloadStall = Test-GmOutputWithoutTerminalSignal -ElapsedSeconds $elapsed -WatchState $outputWithoutTerminalWatchState
                 if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash)) { return }
+                $gmTerminalWaitIdentity = $null
                 if ($null -ne $payloadStall -and $payloadStall.isStalled) {
                     $script:ErrorCount++
                     Write-Log "  GM wrote turn payload files without a correlated terminal signal; emitting daemon terminal error before indefinite wait." -Level "ERROR" -Color Red
@@ -6614,8 +6629,10 @@ function Process-TurnCore {
                     break
                 }
 
+                $gmTerminalWaitIdentity = $sentWaitIdentity
                 $artifactStall = Test-GmBridgeArtifactWritingStall -ElapsedSeconds $elapsed -WatchState $artifactWriteStallWatchState
                 if (-not (Test-GmPromptSourceCurrent -Path $RequestPath -Hash $pendingSnapshot.Hash)) { return }
+                $gmTerminalWaitIdentity = $null
                 if ($null -ne $artifactStall -and $artifactStall.isStalled) {
                     $script:ErrorCount++
                     Write-Log "  GM bridge appears stalled while preparing turn artifacts; emitting daemon terminal error before full timeout." -Level "ERROR" -Color Red

@@ -628,6 +628,38 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.Equal(staged.Binding.Generation, handoff["generation"]!.GetValue<string>());
             }
         }
+        // The fixed progress observer is used before the watchdog's config
+        // snapshot. During real terminalProcessing it must return no DATA and
+        // annotate only the exact sent original, just like the bounded read cohort.
+        foreach (var (actionId, generation, scoped) in new (string?, string?, bool)[]
+        {
+            (null, null, false),
+            (Guid.Empty.ToString("N"), staged.Binding.Generation, false),
+            (staged.Binding.ActionId, Guid.Empty.ToString("N"), false),
+            (staged.Binding.ActionId, staged.Binding.Generation, true)
+        })
+        {
+            object progressRequest = actionId == null
+                ? new { action = "terminal-progress" }
+                : new { action = "terminal-progress", terminalWait = new { actionId, generation } };
+            var (progressReply, _) = await SnapshotAsync(requestPath, progressRequest);
+            batchSequences.Add(sequence);
+            Assert.False(progressReply["ok"]!.GetValue<bool>());
+            Assert.True(progressReply["daemonReadRefused"]!.GetValue<bool>());
+            Assert.Null(progressReply["publicationDisposition"]);
+            Assert.Null(progressReply["bytes"]);
+            Assert.Null(progressReply["length"]);
+            Assert.Null(progressReply["initialOwnerContention"]);
+            if (!scoped) Assert.Null(progressReply["terminalProcessingHandoff"]);
+            else
+            {
+                var markerProgress = progressReply["terminalProcessingHandoff"];
+                Assert.NotNull(markerProgress);
+                Assert.Equal("post-dispatch-snapshot", markerProgress!["scope"]!.GetValue<string>());
+                Assert.Equal(staged.Binding.ActionId, markerProgress["actionId"]!.GetValue<string>());
+                Assert.Equal(staged.Binding.Generation, markerProgress["generation"]!.GetValue<string>());
+            }
+        }
         var write = await WriteBrowserHeartbeatFrameAsync(daemon, ++sequence, PriorBrowserDaemonStatus, token);
         var writeSequence = sequence;
         Assert.False(write["ok"]!.GetValue<bool>());

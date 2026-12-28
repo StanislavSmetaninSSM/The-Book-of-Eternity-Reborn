@@ -2351,3 +2351,63 @@ terminal cohort, performs the existing source recheck, and releases the
 lease before sleep. No cache, retained authority or repeated command is
 introduced. The expected paced controls are 10/30 and 5/15 respectively;
 native performance and final acceptance require new evidence.
+
+### Fresh paced browser match, accepted history and watchdog handoff
+
+The deployed `fb9de2f3` package had exact source, runtime and browser
+asset pins. Real Linux native-lineage/FIFO Firefox launcher completed in
+25.829 seconds, with reviewer enabled once and one actual player submission.
+The original GM child completed once with exit 0 in 106.803 seconds
+(previous strict match 303.377 seconds). Independent detached review
+PASS covered all 23 sections, four events and nine actual effects; one
+verdict was published and received before acceptance. The client accepted
+exactly one action, appended one story row and receipt 8,001, displayed
+turn 42 and returned actual player control. Firefox exited 0.
+The daemon participating helper had 80 physical opens / 78 full recovery
+sequences versus 199 / 197 in the preceding match. The client had 13
+opens requiring more than one attempt versus 44; this is actual observed
+performance, not proof every possible race has vanished.
+
+The strict result remains incomplete because original daemon consumer
+return was not confirmed for shutdown: accepted 1 / genuine 1, elapsed
+689.029s, guardian ECHILD with 11 reaps and zero emergency signals, but
+no normal owner shutdown qualification. The browser network also recorded
+27 session HTTP 500s and one transient 500 each for joint startup,
+settings and audio, then fresh successful session/game and player control.
+The exact response bodies were not captured, so their cause is still
+separate to reproduce, not established by the daemon exception.
+
+The original autosave (2,179,148 bytes, 108 members) passed CRC, exact
+story/history and pending-marker absence, archive SHA
+817e598db0e07e933b3d3bcecfdbd948fdbc9c884259377a6954730a44c95c2d.
+A fresh isolated actual menu Load returned turn 42, clock 1,926 and
+player prompt. Post-run raw terminal/state verification matched all
+eleven world pins, story, history (8,001 receipts, exact original final
+fingerprint) and unchanged copied/original archive with no pending turn.
+The first cold fixture entered New Game rather than Load and proved
+nothing; the second automatic observer timed out on its selected-row
+label even though the actual save list/load/player prompt had occurred.
+The post-run proof retains that observer failure and controlled exit,
+not a strict harness PASS or normal cold shutdown.
+
+The exact original daemon phase failure was command sequence 500,
+`daemon-request-end`, BrowserOriginalPhaseRefusal in the ordinary
+payload watchdog's `Get-GameConfig` snapshot after the client had already
+entered terminal processing. Its optional status read/write also failed,
+but the original participating close was observed. The existing
+post-dispatch typed handoff requires the exact sent action/generation;
+the watchdog had cleared that identity before its read-only observation.
+A direct actual Process-Turn fixture reproduces the generic refusal
+and one redundant status write. The script now scopes that same identity
+to each pre-effect watchdog read and the exact source recheck only,
+clearing it before Stop, terminal publication, heartbeat or other effects.
+Six scoped/foreign/close/after-effect controls and exact positive observed-key
+checks passed. No new authority or mutation exception suppression.
+
+Independent source review identified another reachable fixed diagnostics
+route, terminal-progress, that does not forward the original wait
+identity. The actual remote terminalProcessing integration fixture now
+contains test-only matching/foreign/no-scope progress requests to prove
+that the precise optional metadata read handoff is not yet implemented.
+Do not treat these pending RED/GREEN checks or transient browser 500s
+as accepted until the exact native/current-source evidence is complete.
