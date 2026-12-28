@@ -185,6 +185,17 @@ If a future audit row regresses to `tracked-follow-up`, implement in the same or
 | ShiningAbode | 19 | #1125 closed |
 | UniversalMeta | 22 | #1122/#1126 plus training vitrines and advanced-only decisions |
 
+## Later command coverage metadata additions
+
+The following rows reflect the current C# coverage descriptors, not a new live browser parity qualification.
+
+| Command/subcommand | Mutation | Surface | Handler and descriptor evidence |
+| --- | --- | --- | --- |
+| `wounds` | ReadOnly | player-default / none | C# Wounds handler, typed command-result route; metadata marks ReadOnlyParity. |
+| `history` (under wounds) | ReadOnly | player-default / none | Canonical /раны история through the parent Wounds handler; metadata marks ReadOnlyParity. |
+| `wound_treatment` | LocalTurn | player-default / guided-form | C# Wounds handler; metadata marks MutatingParity. |
+| `elyara_visit` | LocalTurn | player-default / guided-form | C# Wounds handler; metadata marks MutatingParity. |
+
 ## Raw JSON And Advanced Diagnostics Policy
 
 Default player-facing browser output must not rely on raw JSON to understand an entity, action, status, or result. Raw payloads may remain available only as an explicit advanced/debug diagnostic surface. Rows marked `advanced-only` are not player-default parity gaps because the command itself is intentionally diagnostic.

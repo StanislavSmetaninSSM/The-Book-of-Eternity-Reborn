@@ -78,5 +78,6 @@
     "label": "Расширенный режим",
     "description": "Служебные сведения и перенесённые команды скрыты от обычного главного меню.",
     "initiallyExpanded": false
-  }
+  },
+  "loadGeneration": null
 }
