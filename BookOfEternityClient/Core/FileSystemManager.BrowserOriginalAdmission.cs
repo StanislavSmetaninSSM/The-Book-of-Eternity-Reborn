@@ -446,14 +446,24 @@ public partial class FileSystemManager
     }
     private byte[]? ReadOriginalBrowserBytes(string relative) => ReadOriginalBrowserBytes(relative,null,null);
     private byte[]? ReadOriginalBrowserBytes(string relative,TrustedLocalFileScope? scope,bool? held,
-        bool tagPendingBeforeAdmission=false,string? pendingForManifestWait=null)
+        bool tagPendingBeforeAdmission=false,string? pendingForManifestWait=null) =>
+        ReadOriginalBrowserBytesCore(relative,scope,held,tagPendingBeforeAdmission,pendingForManifestWait,null);
+
+    private byte[]? ReadOriginalBrowserBytesCore(string relative,TrustedLocalFileScope? scope,bool? held,
+        bool tagPendingBeforeAdmission,string? pendingForManifestWait,BrowserOriginalEvidenceWait? waitContext)
     {
         if(!PendingTurnSnapshotAuthority.IsSafeRelativePath(relative))throw BrowserOriginalMainCondition.Invalid();
         scope??=CreateOriginalBrowserFileScope(held);var path=scope.ValidateFile(ResolvePath(relative));
         if(!File.Exists(path))return null;
-        var validatedPath=scope.ValidateFile(path,false);
+        // Pending/manifest initial admission already has a distinct typed
+        // outer tuple-reselection route. Do not turn that into a held wait.
+        var deferOuter = tagPendingBeforeAdmission && relative==PendingPlayerActionService.PendingPath ||
+            pendingForManifestWait!=null && relative==BrowserManifestPath;
         FileStream opened;
-        try {opened=new FileStream(validatedPath,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);}
+        Action? requireWaitedCompletion=null;
+        try {opened=deferOuter
+            ?new FileStream(scope.ValidateFile(path,false),FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)
+            :OpenOriginalBrowserEvidenceFile(scope,path,out requireWaitedCompletion,waitContext);}
         catch(IOException failure) when(tagPendingBeforeAdmission && relative==PendingPlayerActionService.PendingPath &&
             IsSupportedConstructorSharingFailure(failure))
         {throw new BrowserPendingActionOpenBusy(this,failure);}
@@ -472,33 +482,40 @@ public partial class FileSystemManager
                 ? "snapshot" : relative.Contains(".rollback.", StringComparison.Ordinal) ? "rollback" : "other", length);
 #endif
         if(stream.ReadByte()!=-1)throw BrowserOriginalMainCondition.Invalid();
-        scope.ValidateFile(path,false);return bytes;
+        scope.ValidateFile(path,false);
+        requireWaitedCompletion?.Invoke();
+        return bytes;
     }
     // Completed receipt preflight must not enter a recovery-capable reader.
-    private bool? InspectOriginalBrowserHistory(string relative, Func<Stream, long, bool> verify)
+    private bool? InspectOriginalBrowserHistoryCore(string relative, Func<Stream, long, bool> verify,
+        BrowserOriginalEvidenceWait? waitContext)
     {
         if (!PendingTurnSnapshotAuthority.IsSafeRelativePath(relative)) throw BrowserOriginalMainCondition.Invalid();
         var scope = CreateOriginalBrowserFileScope();
         var path = scope.ValidateFile(ResolvePath(relative));
         if (!File.Exists(path)) return null;
-        using var stream = new FileStream(scope.ValidateFile(path, false), FileMode.Open, FileAccess.Read,
-            FileShare.ReadWrite | FileShare.Delete);
+        using var stream = OpenOriginalBrowserEvidenceFile(scope,path,out var requireWaitedCompletion,waitContext);
         var length = stream.Length;
         var matches = verify(stream, length);
         if (stream.Length != length) throw BrowserOriginalMainCondition.Invalid();
         scope.ValidateFile(path, false);
+        requireWaitedCompletion?.Invoke();
 #if DEBUG
         _browserAdmissionDiagnostic?.Read("other", stream.Position);
 #endif
         return matches;
     }
 
-    private string? HashOriginalBrowserRollback(string relative,TrustedLocalFileScope? scope,bool held,byte[] scratch)
+    private string? HashOriginalBrowserRollback(string relative,TrustedLocalFileScope? scope,bool held,byte[] scratch) =>
+        HashOriginalBrowserRollbackCore(relative,scope,held,scratch,null);
+
+    private string? HashOriginalBrowserRollbackCore(string relative,TrustedLocalFileScope? scope,bool held,byte[] scratch,
+        BrowserOriginalEvidenceWait? waitContext)
     {
         if(!PendingTurnSnapshotAuthority.IsSafeRelativePath(relative))throw BrowserOriginalMainCondition.Invalid();
         scope??=CreateOriginalBrowserFileScope(held);var path=scope.ValidateFile(ResolvePath(relative));
         if(!File.Exists(path))return null;
-        using var stream=new FileStream(scope.ValidateFile(path,false),FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+        using var stream=OpenOriginalBrowserEvidenceFile(scope,path,out var requireWaitedCompletion,waitContext);
         var length=stream.Length;
         if(length>Array.MaxLength)throw new IOException("Original browser file cannot be represented by the existing byte reader.");
         using var sha=SHA256.Create();
@@ -507,6 +524,7 @@ public partial class FileSystemManager
         _browserAdmissionDiagnostic?.Read(relative.Contains(".rollback.",StringComparison.Ordinal)?"rollback":"other",length);
 #endif
         scope.ValidateFile(path,false);
+        requireWaitedCompletion?.Invoke();
         sha.TransformFinalBlock(Array.Empty<byte>(),0,0);
         return Convert.ToHexString(sha.Hash!);
     }
@@ -526,28 +544,33 @@ public partial class FileSystemManager
     }
     private string? ReadOriginalBrowserText(string relative) => ReadOriginalBrowserText(relative,null,null);
     private string? ReadOriginalBrowserText(string relative,TrustedLocalFileScope? scope,bool? held,
-        bool tagPendingBeforeAdmission=false,string? pendingForManifestWait=null)
+        bool tagPendingBeforeAdmission=false,string? pendingForManifestWait=null,BrowserOriginalEvidenceWait? waitContext=null)
     {
-        var bytes=ReadOriginalBrowserBytes(relative,scope,held,tagPendingBeforeAdmission,pendingForManifestWait);if(bytes==null)return null;
+        var bytes=ReadOriginalBrowserBytesCore(relative,scope,held,tagPendingBeforeAdmission,pendingForManifestWait,waitContext);if(bytes==null)return null;
         using var stream=new MemoryStream(bytes,false);
         using var reader=new StreamReader(stream,Encoding.UTF8,detectEncodingFromByteOrderMarks:true);
         return reader.ReadToEnd();
     }
-    private void RequireOriginalSnapshotHash(string relative,string expected,TrustedLocalFileScope? scope,bool held)
+    private void RequireOriginalSnapshotHash(string relative,string expected,TrustedLocalFileScope? scope,bool held) =>
+        RequireOriginalSnapshotHashCore(relative,expected,scope,held,null);
+
+    private void RequireOriginalSnapshotHashCore(string relative,string expected,TrustedLocalFileScope? scope,bool held,
+        BrowserOriginalEvidenceWait? waitContext)
     {
         if(!PendingTurnSnapshotAuthority.IsSafeRelativePath(relative) ||
             !relative.StartsWith("game_state/control/pending_turn_snapshot/",StringComparison.Ordinal))throw BrowserOriginalMainCondition.Invalid();
         scope??=CreateOriginalBrowserFileScope(held);var path=scope.ValidateFile(ResolvePath(relative),false);
-        using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+        using var stream=OpenOriginalBrowserEvidenceFile(scope,path,out var requireWaitedCompletion,waitContext);
         var actualHash=Convert.ToHexString(SHA256.HashData(stream));
 #if DEBUG
         _browserAdmissionDiagnostic?.Read("snapshot-hash", stream.Position);
 #endif
         if(actualHash!=expected)throw BrowserOriginalMainCondition.Invalid();
         scope.ValidateFile(path,false);
+        requireWaitedCompletion?.Invoke();
     }
     private GameEngine.PendingTurnSnapshotManifest ValidateOriginalBrowserAdmission(PendingPlayerActionService.Staged staged,bool verifyPhysical,
-        CanonicalWriteLease? physicalLease=null)
+        CanonicalWriteLease? physicalLease=null,BrowserOriginalEvidenceWait? waitContext=null)
     {
 #if DEBUG
         using var diagnostic = BrowserDiagnosticContext(_browserAdmissionDiagnostic?.CurrentOrigin ?? "other", staged, physicalLease);
@@ -559,7 +582,11 @@ public partial class FileSystemManager
             manifest.BrowserOriginalMainCondition!.Validate(BasePath,staged.Binding.Generation);
         }
         if(!verifyPhysical)return manifest;
-        if(physicalLease!=null)EnsurePhysicalCanonicalWriteLease(physicalLease);
+        if(physicalLease!=null)
+        {
+            EnsurePhysicalCanonicalWriteLease(physicalLease);
+            waitContext ??= new BrowserOriginalEvidenceWait(physicalLease,CancellationToken.None,null);
+        }
         // The post-lock preflight runs before ambient activation. Its actual
         // same-filesystem physical lease is the diagnostic witness at that call.
         var held=physicalLease!=null || HasAmbientCanonicalLease();
@@ -570,23 +597,23 @@ public partial class FileSystemManager
         // Grants live only in this one held proof. Each reader still freshly
         // validates the complete ancestor/leaf path before and after its read.
         var fileScope=held?CreateOriginalBrowserFileScope(held):null;
-        if(ReadOriginalBrowserText("input/turn_request.json",fileScope,held)!=staged.RequestJson ||
-            ReadOriginalBrowserText(BrowserManifestPath,fileScope,held)!=staged.ManifestJson ||
-            ReadOriginalBrowserText(PendingTurnSnapshotAuthority.AuthorityPath,fileScope,held)!=staged.AuthorityJson)
+        if(ReadOriginalBrowserText("input/turn_request.json",fileScope,held,waitContext:waitContext)!=staged.RequestJson ||
+            ReadOriginalBrowserText(BrowserManifestPath,fileScope,held,waitContext:waitContext)!=staged.ManifestJson ||
+            ReadOriginalBrowserText(PendingTurnSnapshotAuthority.AuthorityPath,fileScope,held,waitContext:waitContext)!=staged.AuthorityJson)
             throw BrowserOriginalMainCondition.Invalid();
         PendingTurnSnapshotAuthority.PendingTurnSnapshotAuthorityPayload payload;
         byte[]? rollbackScratch=null; // One lazy buffer per proof, never retained across calls/leases.
         using(MeasureOriginalBrowserAdmission("authority-and-rollback-verification"))
             payload=GameEngine.ValidateOriginalBrowserAuthority(manifest,staged.AuthorityJson,
-                relative=>ReadOriginalBrowserBytes(relative,fileScope,held),
-                relative=>HashOriginalBrowserRollback(relative,fileScope,held,rollbackScratch??=new byte[65536]));
+                relative=>ReadOriginalBrowserBytesCore(relative,fileScope,held,false,null,waitContext),
+                relative=>HashOriginalBrowserRollbackCore(relative,fileScope,held,rollbackScratch??=new byte[65536],waitContext));
         if(payload.SnapshotHashMode!=PendingTurnSnapshotAuthority.ExactSnapshotHashMode ||
             payload.RollbackHashMode!=PendingTurnSnapshotAuthority.ExactRollbackHashMode ||
             !manifest.Files.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(manifest.SnapshotFileHashes.Keys))
             throw BrowserOriginalMainCondition.Invalid();
         PendingTurnSnapshotAuthority.RequireExactSignedPaths(manifest.Files.Keys.Concat(manifest.Files.Values));
         using(MeasureOriginalBrowserAdmission("snapshot-hash-verification"))
-            foreach(var (logical,path) in manifest.Files)RequireOriginalSnapshotHash(path,manifest.SnapshotFileHashes[logical],fileScope,held);
+            foreach(var (logical,path) in manifest.Files)RequireOriginalSnapshotHashCore(path,manifest.SnapshotFileHashes[logical],fileScope,held,waitContext);
         return manifest;
     }
 
@@ -639,8 +666,10 @@ public partial class FileSystemManager
 
     private BrowserOriginalMainCondition? PreflightBrowserOriginalAdmission(MainAdmission admission,CanonicalWriteLease? physicalLease=null,
         string diagnosticOrigin="other", BrowserPhaseCut cut=BrowserPhaseCut.Other,bool tagFinalRecordOpenBeforeAdmission=false,
-        bool requirePendingAfterWait=false,string? pendingBeforeManifestWait=null)
+        bool requirePendingAfterWait=false,string? pendingBeforeManifestWait=null,
+        CancellationToken evidenceCancellation=default,Func<Task>? evidencePulse=null)
     {
+        var waitContext=new BrowserOriginalEvidenceWait(physicalLease,evidenceCancellation,evidencePulse);
 #if DEBUG
         using var diagnostic = BrowserDiagnosticContext(diagnosticOrigin, lease: physicalLease);
 #endif
@@ -649,13 +678,14 @@ public partial class FileSystemManager
         var scope=CurrentBrowserOriginalScope();
         if(scope!=null)scope.ValidateOwner(admission);
         var pendingJson=ReadOriginalBrowserText(PendingPlayerActionService.PendingPath,null,null,
-            tagPendingBeforeAdmission:tagFinalRecordOpenBeforeAdmission && scope==null && cut==BrowserPhaseCut.InitialAdmission);
+            tagPendingBeforeAdmission:tagFinalRecordOpenBeforeAdmission && scope==null && cut==BrowserPhaseCut.InitialAdmission,
+            waitContext:waitContext);
         if(requirePendingAfterWait && pendingJson==null)throw BrowserOriginalMainCondition.Invalid();
         if(pendingBeforeManifestWait!=null && pendingJson!=pendingBeforeManifestWait)
             throw BrowserOriginalMainCondition.Invalid();
         var manifestJson=ReadOriginalBrowserText(BrowserManifestPath,null,null,
             pendingForManifestWait:tagFinalRecordOpenBeforeAdmission && scope==null && cut==BrowserPhaseCut.InitialAdmission
-                ? pendingJson : null);
+                ? pendingJson : null,waitContext:waitContext);
         if(pendingBeforeManifestWait!=null && manifestJson==null)throw BrowserOriginalMainCondition.Invalid();
         var raw=manifestJson==null || scope!=null && pendingJson!=null?null:StrictJsonAuthority.Deserialize<JsonObject>(manifestJson,
             new System.Text.Json.JsonSerializerOptions(),"original admission manifest classification");
@@ -686,7 +716,7 @@ public partial class FileSystemManager
                     {
                         // Under the real held lease, authenticate the unchanged
                         // signed original; retirement cannot mask source drift.
-                        ValidateOriginalBrowserAdmission(stagedSelection, verifyPhysical: true, physicalLease);
+                        ValidateOriginalBrowserAdmission(stagedSelection, verifyPhysical: true, physicalLease,waitContext);
                         throw new BrowserOriginalPhaseRefusal(this, cut, selected.Binding.Generation,
                             selected.Phase, selected.Binding.ActionId);
                     }
@@ -719,7 +749,7 @@ public partial class FileSystemManager
                 retained.AuthorityJson!=scope.Staged.AuthorityJson || retained.HistoryJson!=scope.Staged.HistoryJson ||
                 retained.SpiritualWoundRequestBytesBase64!=scope.Staged.SpiritualWoundRequestBytesBase64)
                 throw BrowserOriginalMainCondition.Invalid();
-            if(!scope.Cleanup)ValidateOriginalBrowserAdmission(retained,verifyPhysical:true,physicalLease);
+            if(!scope.Cleanup)ValidateOriginalBrowserAdmission(retained,verifyPhysical:true,physicalLease,waitContext);
             else scope.ValidateCleanupInventory();
             return scope.Condition;
         }
@@ -751,13 +781,15 @@ public partial class FileSystemManager
             }
         }
         var staged=PendingPlayerActionService.ReadStaged(state);
-        var original=ValidateOriginalBrowserAdmission(staged,verifyPhysical:state.Phase=="staged" || repairWait != null,physicalLease);
+        var original=ValidateOriginalBrowserAdmission(staged,verifyPhysical:state.Phase=="staged" || repairWait != null,physicalLease,waitContext);
         // Completed receipts retain their existing cleanup-only contract. Their
         // old run need not remain live; the original receipt validator still runs.
         if(state.Phase is "accepted" or "settled")
         {
-            GameEngine.ValidateCompletedBrowserReceipt(state,original,ReadOriginalBrowserBytes,
-                OriginalBrowserFileExists,EnumerateOriginalBrowserPhysicalFiles(), InspectOriginalBrowserHistory);
+            GameEngine.ValidateCompletedBrowserReceipt(state,original,
+                relative=>ReadOriginalBrowserBytesCore(relative,null,null,false,null,waitContext),
+                OriginalBrowserFileExists,EnumerateOriginalBrowserPhysicalFiles(),
+                (relative,verify)=>InspectOriginalBrowserHistoryCore(relative,verify,waitContext));
             RequireOriginalBrowserRecoverySafe(staged,original,physicalLease);
             return null;
         }

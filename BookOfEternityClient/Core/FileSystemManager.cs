@@ -4957,7 +4957,8 @@ public partial class FileSystemManager
                     writeLease.MainAdmission!.Validate(writeLease);MainOperationFailureDiagnostic.ReportPhysical(physicalObservation, "lease-granted", attempt + 1);return writeLease;
                 }
                 ObserveReadyBoundary("ready-canonical-before-recovery-check-enter");
-                EnsureMainBeforeRecovery(writeLease, "acquired-lock-before-recovery", BrowserPhaseCut.BeforeRecovery,deferBusyDiagnosticMainRecord);
+                EnsureMainBeforeRecovery(writeLease, "acquired-lock-before-recovery", BrowserPhaseCut.BeforeRecovery,
+                    deferBusyDiagnosticMainRecord,cancellationToken);
                 ObserveReadyBoundary("ready-canonical-before-recovery-check-return");
                 // Before-effect admission may observe its original token; the
                 // retained validation on the issued ordinary lease is not a new

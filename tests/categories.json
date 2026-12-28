@@ -55160,6 +55160,40 @@
       ]
     },
     {
+      "id": "browser-original-evidence-contention",
+      "responsibility": "#1516/#1596 actual raw original rollback, snapshot and byte proof readers under an occupied Linux original descriptor: common before-effect sharing wait, unchanged file release and same-name replacement refusal, exact content and owner.",
+      "excludes": "Unknown outcome replay, protection against player tampering, elapsed full-game claim, native Windows execution, unrelated UI/realm systems.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.BrowserOriginalEvidenceWait.cs",
+        "BookOfEternityClient/Core/FileSystemManager.BrowserOriginalAdmission.cs",
+        "BookOfEternityClient/Core/FileSystemManager.MainRunFence.cs",
+        "BookOfEternityClient.Tests/OriginalBrowserRollbackHashContractsTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.OriginalBrowserRollbackHashContractsTests.OriginalBrowserProofWaitsForExactOccupiedSource",
+            "BookOfEternityClient.Tests.OriginalBrowserRollbackHashContractsTests.OriginalBrowserHistoryWaitedReaderRejectsReplacementDuringVerification"
+          ]
+        },
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.BrowserOriginalRealmProofWaitsForIndependentSnapshotHolder"
+          ]
+        }
+      ]
+    },
+    {
       "id": "c5-original-rollback-streaming-contracts",
       "responsibility": "#1553 strict exact rollback streaming contracts: causal same-thread whole-proof allocation slope; actual checked file reader and production captured-length chunk core; verified exact/default/legacy callback dispatch and invalid digest refusal; original callback exception identity; fresh rollback drift refusal after success within the same physical lease. Five methods/eleven cases across unit and integration.",
       "excludes": "No elapsed-time or full-C5 speed claim, removed proof/path boundaries, cross-proof cache, general byte/snapshot reader or lease/journal/RNG change, production mutation hooks, broad recovery matrix or C5 execution.",

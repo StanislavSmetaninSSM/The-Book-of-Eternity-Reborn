@@ -151,6 +151,58 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         });
     }
 
+    [Fact]
+    public async Task BrowserOriginalRealmProofWaitsForIndependentSnapshotHolder()
+    {
+        Assert.True(OperatingSystem.IsLinux());
+        await using var fixture = await Fixture.CreateAsync(realmSource: true);
+        await fixture.WithOriginalAsync(async manifest =>
+        {
+            async Task<List<ValidationIssue>> Validate()
+            {
+                var validator = new ValidationService(fixture.Files, NullLogger<ValidationService>.Instance);
+                using var originalData = validator.UsePrevalidatedPendingTurnSnapshotScope(manifest);
+                return await validator.ValidateGameStateAsync(GameStateValidationPhase.RealmSegregation);
+            }
+            var expected = await Validate();
+            var before = fixture.Tree();
+            var path = fixture.Files.ResolvePath(manifest.Files["game_state/meta/soul_state.json"]);
+            var identity = TrustedLocalFileScope.ProbeWithIdentity(path).Identity;
+            Assert.NotNull(identity);
+            var start = new System.Diagnostics.ProcessStartInfo("python3")
+            {
+                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            start.ArgumentList.Add("-c");
+            start.ArgumentList.Add("import fcntl,sys,time\nwith open(sys.argv[1],'rb+') as f:\n fcntl.flock(f.fileno(),fcntl.LOCK_EX)\n print('ready',flush=True)\n time.sleep(5)\n");
+            start.ArgumentList.Add(path);
+            using var holder = System.Diagnostics.Process.Start(start)!;
+            try
+            {
+                Assert.Equal("ready", await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+                Assert.True(OrdinaryContentionWait.IsSharingFailure(Assert.ThrowsAny<IOException>(() =>
+                {
+                    using var competing = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                })));
+                var started = System.Diagnostics.Stopwatch.StartNew();
+                var actual = await Validate();
+                Assert.True(holder.HasExited, "The validation escaped while the independent process still held the signed snapshot.");
+                Assert.True(started.Elapsed >= TimeSpan.FromSeconds(4));
+                Assert.Equal(0, holder.ExitCode);
+                Assert.Equal(JsonSerializer.Serialize(expected), JsonSerializer.Serialize(actual));
+                Assert.Equal(before, fixture.Tree());
+                Assert.Equal(identity, TrustedLocalFileScope.ProbeWithIdentity(path).Identity);
+                Assert.Null(fixture.Files.BorrowWorldValidationRead());
+                output.WriteLine($"actual independent snapshot holder PID {holder.Id}, validator seconds {started.Elapsed.TotalSeconds:F3}");
+            }
+            finally
+            {
+                if (!holder.HasExited) holder.Kill(entireProcessTree: true);
+                await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            }
+        });
+    }
+
     private async Task ComparePhaseAsync(GameStateValidationPhase phase, bool controlFirst)
     {
         await using var fixture = await Fixture.CreateAsync();

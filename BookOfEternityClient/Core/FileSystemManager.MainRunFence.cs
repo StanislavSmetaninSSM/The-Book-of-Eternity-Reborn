@@ -209,7 +209,8 @@ public partial class FileSystemManager
                 {
                     browserOriginal = _files.PreflightBrowserOriginalAdmission(this, diagnosticOrigin: "main-admission-acquire",
                         cut: BrowserPhaseCut.InitialAdmission,tagFinalRecordOpenBeforeAdmission:canDeferTopLevelMainRead,
-                        requirePendingAfterWait:waitedForPendingBrowserFile,pendingBeforeManifestWait:pendingBeforeManifestWait);
+                        requirePendingAfterWait:waitedForPendingBrowserFile,pendingBeforeManifestWait:pendingBeforeManifestWait,
+                        evidenceCancellation:preSendToken,evidencePulse:onPreSendWait);
                     // A quiescent witness cannot become a new active grant while opening.
                     browserOriginal?.RequireCurrent(_files,canDeferTopLevelMainRead);
                     break;
@@ -1336,11 +1337,12 @@ public partial class FileSystemManager
     internal Task<CanonicalWriteLease> AcquireMainMetadataLeaseAsync()=>
         AcquireCanonicalWriteLeaseWithAmbientAsync(CanonicalWritePurpose.MainMetadata,CancellationToken.None);
     private void EnsureMainBeforeRecovery(CanonicalWriteLease lease,string diagnosticOrigin="other",BrowserPhaseCut cut=BrowserPhaseCut.Other,
-        bool deferBusyDiagnosticMainRecord=false)
+        bool deferBusyDiagnosticMainRecord=false,CancellationToken evidenceCancellation=default)
     {
         lease.MainAdmission!.Validate(lease,deferBusyDiagnosticMainRecord:deferBusyDiagnosticMainRecord);
         if(lease.MainAdmission.MetadataOnly)throw GmSessionRunPersistence.Invalid();
-        _ = PreflightBrowserOriginalAdmission(lease.MainAdmission,lease,diagnosticOrigin,cut);
+        _ = PreflightBrowserOriginalAdmission(lease.MainAdmission,lease,diagnosticOrigin,cut,
+            evidenceCancellation:evidenceCancellation);
         // Original active recovery must inspect generation-changing intent before
         // effects. The typed trusted-local reader handles in-generation journals.
         if(lease.MainAdmission.ActiveGeneration!=null)

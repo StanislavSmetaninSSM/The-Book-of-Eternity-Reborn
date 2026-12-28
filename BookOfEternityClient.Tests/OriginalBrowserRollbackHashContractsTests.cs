@@ -22,8 +22,8 @@ public sealed class OriginalBrowserRollbackHashContractsTests
             var read = typeof(FileSystemManager).GetMethod("HashOriginalBrowserRollback", BindingFlags.NonPublic | BindingFlags.Instance)!
                 .CreateDelegate<Func<string, TrustedLocalFileScope?, bool, byte[], string?>>(files);
             var bytes = typeof(FileSystemManager).GetMethod("ReadOriginalBrowserBytes", BindingFlags.NonPublic | BindingFlags.Instance,
-                null, [typeof(string), typeof(TrustedLocalFileScope), typeof(bool?)], null)!
-                .CreateDelegate<Func<string, TrustedLocalFileScope?, bool?, byte[]?>>(files);
+                null, [typeof(string), typeof(TrustedLocalFileScope), typeof(bool?), typeof(bool), typeof(string)], null)!
+                .CreateDelegate<Func<string, TrustedLocalFileScope?, bool?, bool, string?, byte[]?>>(files);
             var append = typeof(FileSystemManager).GetMethod("AppendOriginalBrowserInitialBytes", BindingFlags.NonPublic | BindingFlags.Static)!
                 .CreateDelegate<Action<Stream, long, byte[], HashAlgorithm>>();
             await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
@@ -54,7 +54,7 @@ public sealed class OriginalBrowserRollbackHashContractsTests
             Assert.Null(read("controls/missing.rollback.test", scope, true, scratch));
             using (var sparse = File.Open(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
                 sparse.SetLength((long)Array.MaxLength + 1);
-            Assert.Equal(Assert.Throws<IOException>(() => bytes(relative, scope, true)).Message,
+            Assert.Equal(Assert.Throws<IOException>(() => bytes(relative, scope, true, false, null)).Message,
                 Assert.Throws<IOException>(() => read(relative, scope, true, scratch)).Message);
             Assert.Throws<InvalidDataException>(() => read("../outside", scope, true, scratch));
             File.Delete(path); Directory.CreateDirectory(path);
@@ -88,6 +88,175 @@ public sealed class OriginalBrowserRollbackHashContractsTests
             Assert.True(lease.IsActive);
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("rollback", false)]
+    [InlineData("snapshot", false)]
+    [InlineData("bytes", false)]
+    [InlineData("rollback", true)]
+    [InlineData("snapshot", true)]
+    [InlineData("bytes", true)]
+    public async Task OriginalBrowserProofWaitsForExactOccupiedSource(string readerKind, bool replace)
+    {
+        Assert.True(OperatingSystem.IsLinux());
+        var root = Directory.CreateTempSubdirectory("boe-browser-occupied-proof-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root.FullName, "game_session"));
+            var files = new FileSystemManager(root.FullName, NullLogger<FileSystemManager>.Instance);
+            var type = typeof(FileSystemManager);
+            var hash = type.GetMethod("HashOriginalBrowserRollback", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .CreateDelegate<Func<string, TrustedLocalFileScope?, bool, byte[], string?>>(files);
+            var bytes = type.GetMethod("ReadOriginalBrowserBytes", BindingFlags.NonPublic | BindingFlags.Instance,
+                null, [typeof(string), typeof(TrustedLocalFileScope), typeof(bool?), typeof(bool), typeof(string)], null)!
+                .CreateDelegate<Func<string, TrustedLocalFileScope?, bool?, bool, string?, byte[]?>>(files);
+            var snapshot = type.GetMethod("RequireOriginalSnapshotHash", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .CreateDelegate<Action<string, string, TrustedLocalFileScope?, bool>>(files);
+            await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
+            var scope = new TrustedLocalFileScope([files.BasePath]);
+            var relative = readerKind == "snapshot" ? "game_state/control/pending_turn_snapshot/member.json" : "controls/member.rollback.test";
+            var path = files.ResolvePath(relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var content = new byte[] { 7, 4, 1, 3 };
+            File.WriteAllBytes(path, content);
+            var identity = TrustedLocalFileScope.ProbeWithIdentity(path).Identity;
+            Assert.NotNull(identity);
+            var held = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var displaced = path + ".test-original";
+            Task? release = null;
+            long releasedAt = 0;
+            try
+            {
+                var conflict = Assert.ThrowsAny<IOException>(() =>
+                {
+                    using var competing = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                });
+                Assert.True(OrdinaryContentionWait.IsSharingFailure(conflict));
+                using (ExecutionContext.SuppressFlow())
+                    release = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            await Task.Delay(TimeSpan.FromMilliseconds(1600));
+                            if (replace)
+                            {
+                                File.Move(path, displaced);
+                                File.WriteAllBytes(path, content);
+                            }
+                        }
+                        finally
+                        {
+                            held.Dispose();
+                            Interlocked.Exchange(ref releasedAt, System.Diagnostics.Stopwatch.GetTimestamp());
+                        }
+                    });
+                var expected = Convert.ToHexString(SHA256.HashData(content));
+                string? actual = null;
+                var failure = Record.Exception(() =>
+                {
+                    if (readerKind == "snapshot") { snapshot(relative, expected, scope, true); actual = expected; }
+                    else if (readerKind == "bytes") actual = Convert.ToHexString(SHA256.HashData(bytes(relative, scope, true, false, null)!));
+                    else actual = hash(relative, scope, true, new byte[65536]);
+                });
+                var finishedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+                await release;
+                if (!replace)
+                {
+                    Assert.Null(failure);
+                    Assert.Equal(expected, actual);
+                    Assert.Equal(identity, TrustedLocalFileScope.ProbeWithIdentity(path).Identity);
+                    Assert.True(releasedAt != 0 && finishedAt >= releasedAt);
+                }
+                else
+                {
+                    Assert.IsType<InvalidDataException>(failure);
+                    Assert.Null(actual);
+                    Assert.Equal(identity, TrustedLocalFileScope.ProbeWithIdentity(displaced).Identity);
+                    Assert.NotEqual(identity, TrustedLocalFileScope.ProbeWithIdentity(path).Identity);
+                }
+                Assert.Equal(content, File.ReadAllBytes(path));
+                Assert.True(lease.IsActive);
+            }
+            finally
+            {
+                held.Dispose();
+                if (release != null) await release;
+            }
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public async Task OriginalBrowserHistoryWaitedReaderRejectsReplacementDuringVerification()
+    {
+        Assert.True(OperatingSystem.IsLinux());
+        var root = Directory.CreateTempSubdirectory("boe-browser-proof-completion-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root.FullName, "game_session"));
+            var files = new FileSystemManager(root.FullName, NullLogger<FileSystemManager>.Instance);
+            var inspect = typeof(FileSystemManager).GetMethod("InspectOriginalBrowserHistoryCore",
+                BindingFlags.NonPublic | BindingFlags.Instance)!;
+            await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
+            const string relative = "stories/test.jsonl";
+            var path = files.ResolvePath(relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var content = new byte[] { 5, 1, 4 };
+            File.WriteAllBytes(path, content);
+            var identity = TrustedLocalFileScope.ProbeWithIdentity(path).Identity;
+            Assert.NotNull(identity);
+            var displaced = path + ".test-original";
+            var held = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            Task? release = null;
+            long releasedAt = 0;
+            var reached = 0;
+            try
+            {
+                Assert.True(OrdinaryContentionWait.IsSharingFailure(Assert.ThrowsAny<IOException>(() =>
+                {
+                    using var competing = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                })));
+                using (ExecutionContext.SuppressFlow())
+                    release = Task.Run(async () =>
+                    {
+                        try { await Task.Delay(TimeSpan.FromMilliseconds(1500)); }
+                        finally
+                        {
+                            held.Dispose();
+                            Interlocked.Exchange(ref releasedAt, System.Diagnostics.Stopwatch.GetTimestamp());
+                        }
+                    });
+                Func<Stream, long, bool> verify = (stream, length) =>
+                {
+                    reached++;
+                    Assert.True(releasedAt != 0);
+                    Assert.Equal(content.LongLength, length);
+                    var readback = new byte[content.Length];
+                    stream.ReadExactly(readback);
+                    Assert.Equal(content, readback);
+                    File.Move(path, displaced);
+                    File.WriteAllBytes(path, content);
+                    return true;
+                };
+                object? result = null;
+                var failure = Record.Exception(() => result = inspect.Invoke(files, [relative, verify, null]));
+                await release;
+                Assert.Equal(1, reached);
+                Assert.Equal(identity, TrustedLocalFileScope.ProbeWithIdentity(displaced).Identity);
+                Assert.NotEqual(identity, TrustedLocalFileScope.ProbeWithIdentity(path).Identity);
+                Assert.Equal(content, File.ReadAllBytes(path));
+                Assert.IsType<InvalidDataException>(Assert.IsType<TargetInvocationException>(failure).InnerException);
+                Assert.Null(result);
+                Assert.True(lease.IsActive);
+            }
+            finally
+            {
+                held.Dispose();
+                if (release != null) await release;
+            }
+        }
+        finally { root.Delete(true); }
     }
 
     private sealed class FinalizationWitnessHash : HashAlgorithm

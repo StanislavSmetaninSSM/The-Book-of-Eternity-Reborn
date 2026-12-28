@@ -572,3 +572,43 @@ A further real oversize-member (>64 MiB valid data) fallback fixture
 has been authored but is not yet compiled/executed in this checkpoint;
 its purpose is explicitly to prove the batching selection does not reject
 a larger original file. Fresh living-world browser replay remains next.
+
+#### Causal original-evidence sharing and completion checks
+
+The follow-up uncovered actual constructor sharing failures in three
+existing raw browser proof readers (rollback stream, signed snapshot
+hash, raw bytes). Six Linux controls first failed: on an occupied
+original the three readers immediately threw rather than waiting; after
+same-name replacement they also threw the original sharing error
+instead of refusing the replacement. No game/command effect was
+replayed. A single common raw proof open helper now uses the existing
+ordinary contention wait and exact original identity, only retrying
+the actual sharing-tagged constructor. Preserve the original special
+pending/manifest before-admission typed tuple-reselection routes.
+Before-send cancellation/progress and the actual held lease/owner
+checks are forwarded; the original reader body and validation errors
+are never retried. Other direct original history proof reading uses
+the same helper. The existing path and signed hash checks remain.
+
+GREEN first 31/31 unit tests including all six actual occupied original
+controls, unchanged release and replacement refusal. Additional
+completion causal RED: the real accepted-history physical stream
+waited for its occupied original, then the verification callback
+renamed that opened member and installed the same bytes at its name;
+the old helper returned the callback's true result. Now the waited
+open retains a final exact original identity/owner completion check
+after the actual byte/hash/history body, before returning its result.
+Normal no-wait reader body remains unchanged; no retry after a read
+or proof has executed. Final direct unit scope 32/32, zero skips,
+including the reached same-byte replacement during verification and
+ordinary contention/strict rollback classifier controls, 106 s.
+The older reflection control was updated to the current actual
+five-argument byte-reader signature; its original length/fault rules
+are unchanged.
+
+A genuine separate Linux process holding an original signed snapshot
+during the actual browser Realm validation, and the >64 MiB rollback
+member fallback, are additional integration fixtures pending their
+current owning build/run. The latest verified unit/earlier integration
+results do not claim those unexecuted controls. Fresh actual normal-
+budget round trip on the optimized browser version remains open.
