@@ -9,6 +9,88 @@ namespace BookOfEternityClient.Tests;
 public sealed class OrdinaryContentionWaitTests
 {
     [Fact]
+    public async Task CanonicalOpeningWaitDoesNotLetLaterReaderOvertakeOriginalWriter()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var folder = Directory.CreateTempSubdirectory("boe-canonical-opening-fairness-");
+        try
+        {
+            var seed = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance);
+            seed.EnsureDirectoryStructure();
+            await using (var lease = await seed.AcquireCanonicalWriteLeaseAsync())
+                _ = seed.GetOrCreateSessionGeneration(lease);
+            var path = seed.CanonicalWriteLockPath;
+            var start = new ProcessStartInfo("python3")
+            {
+                UseShellExecute = false, RedirectStandardInput = true,
+                RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            foreach (var arg in new[] { "-c",
+                "import fcntl,sys; f=open(sys.argv[1],'r+b'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); sys.stdin.readline(); f.close()",
+                path }) start.ArgumentList.Add(arg);
+            using var holder = Process.Start(start)!;
+            var errors = holder.StandardError.ReadToEndAsync();
+            var conflict = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var continueOriginalWait = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var readerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var order = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            var writer = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance);
+            var reader = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance);
+            Task? writing = null, reading = null;
+            try
+            {
+                Assert.Equal("held", await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(4)));
+                writing = Task.Run(async () =>
+                {
+                    await using var lease = await writer.AcquireBoundLaunchWriteLeaseAsync(
+                        CanonicalWritePurpose.SessionMutation, () =>
+                        {
+                            conflict.TrySetResult();
+                            return continueOriginalWait.Task;
+                        }, cancellation.Token);
+                    order.Enqueue("writer");
+                    Assert.True(lease.IsActive);
+                });
+                await conflict.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.False(writing.IsCompleted);
+                // Free the exact held lock after the original's real sharing
+                // refusal. A later normal reader must not overtake the original
+                // just because the original is waiting before its next open.
+                await holder.StandardInput.WriteLineAsync("release");
+                await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
+                Assert.True(holder.ExitCode == 0, await errors);
+                reading = Task.Run(async () =>
+                {
+                    readerStarted.TrySetResult();
+                    await using var lease = await reader.AcquireCanonicalWriteLeaseAsync(
+                        CanonicalWritePurpose.PublicationReadQuiescence, cancellation.Token);
+                    order.Enqueue("reader");
+                    Assert.True(lease.IsActive);
+                });
+                await readerStarted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                await Task.WhenAny(reading, Task.Delay(TimeSpan.FromSeconds(2)));
+                continueOriginalWait.TrySetResult();
+                await Task.WhenAll(writing, reading).WaitAsync(TimeSpan.FromSeconds(10));
+                Assert.Equal(new[] { "writer", "reader" }, order.ToArray());
+            }
+            finally
+            {
+                continueOriginalWait.TrySetResult();
+                cancellation.Cancel();
+                if (!holder.HasExited)
+                {
+                    holder.StandardInput.Close();
+                    await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
+                }
+                if (writing is { IsCompleted: false }) await Record.ExceptionAsync(() => writing.WaitAsync(TimeSpan.FromSeconds(4)));
+                if (reading is { IsCompleted: false }) await Record.ExceptionAsync(() => reading.WaitAsync(TimeSpan.FromSeconds(4)));
+            }
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
     public void ScheduleIncreasesAndSaturatesPerOriginalWait()
     {
         var wait=new OrdinaryContentionWait();

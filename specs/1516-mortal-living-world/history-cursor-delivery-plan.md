@@ -1872,3 +1872,13 @@ owner/callback/generation, no retained publication authority, cancellation,
 process exit, permanent errors, old user backoff, no unrelated lock waits.
 No game/engine fairness change until RED proves specific mechanism;
 this failure is separate from previous status RPC unknown.
+
+WIP causal fairness control: independent Linux Python holder holds the exact
+canonical lock; actual bound-wait writer receives constructor sharing refusal
+and its first legitimate waiting callback. Release only this holder, and
+start a later genuine PublicationReadQuiescence acquisition while the original
+writer is still at its controlled wait. Confirm both live acquisitions settle
+and observe order, not a stopwatch claim. The cold local Main fixture is
+only a minimal first test; if Main already serializes, use exact native
+participating owner control. Do not assume new queue/turnstile implementation
+before this. Production unchanged; build and run pending.

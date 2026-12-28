@@ -2,6 +2,31 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "canonical-opening-fairness",
+      "responsibility": "#1516 canonical opening contention: a real independent physical holder, original mutation refusal and later actual read cannot overtake the original waiting writer.",
+      "excludes": "Remote Main, native Windows, full game or general FIFO fairness; initial cold-root mechanism test.",
+      "changeHints": [
+        "BookOfEternityClient.Tests/OrdinaryContentionWaitTests.cs",
+        "BookOfEternityClient/Core/FileSystemManager.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningWaitDoesNotLetLaterReaderOvertakeOriginalWriter"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-required-fields-browser-source-reservation",
       "responsibility": "#1516 compare actual RequiredFields browser phase and same original physical reservation with valid/missing-money canonical candidate, exact ordered issues, source reads, tree and physical proof count.",
       "excludes": "Other validation phases, full game/relay and altered resource authority.",
