@@ -2051,3 +2051,13 @@ Ordinary policy 33/33 (133s); real Main/canonical original overlap 1/1
 75-second-hold positive and cancellation cases (136.898s / 135.485s).
 This is not a whole live game or a completion of #1516; current full
 browser/relay/reviewer qualification is still pending. No Windows claim.
+
+Final same-product affected integration and unit selection (12 categories,
+13 descriptors) PASS 86/86; 238.286s wall, all planned rows completed,
+no skip/duplicate/timeout; owned cleanup complete. Integration build
+0 errors / 205 warnings (202.68s). Exact source checkpoint 37ce0d78
+pinned32,293 tracked files and1,059 output files. Fresh real 8000-history
+native package staged, original session/GM request are new, terminal/relay
+preflights and source/output integrity passed. This is a new one-action
+actual Firefox and independent reviewer run with original fixed budgets;
+results currently UNRUN/awaited, no previous action replay, no main merge.
