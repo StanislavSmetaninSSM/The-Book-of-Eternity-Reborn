@@ -420,3 +420,58 @@ trailing newline in the action file, before any game process or action
 queue was started; guardian ECHILD with driver exit 1. Removed the lone
 control byte, preserved refusal evidence and started the actual fresh
 phase once. This is not a replay of an accepted or uncertain action.
+
+#### Actual diagnostic Firefox turn 42: complete acceptance, measured bottlenecks
+
+Fresh seeded game with the original 2,000-record / 13,193,964-byte
+source and exact runtime e03d7f35. Original request
+2d1a4b6cefd24d2a92a9d5492efda0e4, session
+seeded_live_mortal_b4f834cde8114dbbbf9eef1e1b4046ea. Firefox actually
+enabled reviewer (false→true), submitted exactly one player action.
+GM real catalogue/open/next returned ordinals 1994–1999, authored
+13 writes / four hidden due events. Relay execution exit zero, child
+exited and IO drained. The independent role returned PASS with all
+23 exact document IDs, ten findings, nine effects and source ordinals
+1999/2000 plus unchanged original 1999 in readback. Packet SHA256
+a9f1bff3535ff66d9b1e43fa7b5840f7eb54ae2a1396b0ba549362bf5258302f,
+verdict SHA256 dff79d2cc4f840124fc6f6965b3959c0885151656945aee3f64be5453e6b0b5b,
+received once. Strict result Success=true; one genuine action, one
+accepted turn, actual browser fresh composer/narrative, one shutdown,
+client/bridge/daemon exit 0, terminal EOF/restoration, RPC 0/EOF,
+guardian ECHILD and driver exit 0 with no failure/emergency/deadline.
+Typed original count 2,000→2,001, final source SHA256
+a1e7f3a53fde7c7fb4bc098d79603faf50f514e92ebb0f32596d7d870129b569,
+receipt sha256:e337fcae8c6705042ea2cf0a99b87243e127c7313db8c9ed945861f781d2b6e9.
+Ordinary protective fixture budget would have cut this slow run; the
+diagnostic-only elapsed 745.856 s is not a performance fix or qualification
+under the original 720 s fixture. Production game timeout unchanged.
+
+Exact client DEBUG collector completed, one accepted window from
+terminal-wait-returned to accepted receipt 400.648 s, closed 401.854 s,
+zero dropped stages/rows/windows, accounting/diagnostic/export errors or
+active frames. Physical acquisitions 1,510, contention one. Markers:
+processing owner 0.275 s; story published 262.123; progression +2.448,
+life +0.511, ascension +0.201, protection +0.002, QTE +0.422, autosave
++23.530, incarnation +0.573; backup cleanup 91.201; terminal artifact
+cleanup 19.014; receipt +0.625 and final classification +1.186 s.
+Stage aggregate self wall work in that window: authority/rollback proof
+81.059 s, snapshot hash 78.746 s, physical inventory walk 56.027 s;
+3,281 snapshot-hash stage invocations, 321,538 member hashes, repeated
+observed hash input 52,454,872,665 bytes across the same signed snapshot
+set (not unique bytes or overall latency). Read-only RealmSegregation
+and ClientOwnedControlFiles had 45.796/26.493 s aggregate self;
+existing reserved Meta/CrossReferences much smaller (.742/.456 s).
+Completed helper profiles had already hashed ~16 GB of repeated inputs.
+Earlier matched physical trace also showed browser client 1,167
+PublicationReadQuiescence open→grant intervals totaling 109.554 s vs
+console client 322 / 2.577 s; intervals are not a matched whole-game
+speed comparison. No evidence of a new sharing crash.
+
+Next: remove avoidable repeated physical work using existing same-owner,
+same-lease read/proof scopes and bounded cleanup batches. Preserve current
+tuple/generation checks, actual target-by-target identity, fresh opening
+and closing proofs, refusal on drift, cancellation, no replay of an
+uncertain effect. Do not reuse authority across leases, suppress IO
+failures or change ordinary game acceptance/timeout. Validate expensive
+groups independently, then repeat actual console and browser in a fresh
+long-history world with separate reviewer. Raw captures remain private.
