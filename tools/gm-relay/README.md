@@ -247,6 +247,30 @@ affected `gm-relay-transport`/`gm-relay-repair`. Native Windows qualification is
 tracked in [#1578](https://github.com/StanislavSmetaninSSM/The-Book-of-Eternity-Reborn/issues/1578);
 systemd S2/S3/real manager and future provider adapters remain separate.
 
+### Original GM history pages (#1516)
+
+The active GM request can explicitly inspect the authenticated original
+Mortal living-world history without pasting it into a prompt. There is no
+state write or game response attached to these commands:
+
+```sh
+python3 /absolute/relay/relay_worker.py gm-page /absolute/queue/request-N-UUID /absolute/command.json
+```
+
+Use `{"command":"catalog"}` for the source catalogue, then
+`{"command":"open","section":"original.history","ordinal":123}` or the exact
+`turn`, `sessionId` and `requestId` anchor instead of ordinal.
+Continue with `{"command":"next","cursor":"<returned token>"}`. The page
+reply includes `Status` and `Data`; refusal is not proof of absence.
+The participating helper authenticates only the fixed original history
+coordinate, and the active relay indexes the exact physical bytes under
+the existing sharing wait. Per-page reads briefly share the same file;
+there is no canonical lease held during model deliberation. GM answer,
+repair and close retire this role and its tokens. No review-role command
+or raw model-selected path is accepted. This route is separate from the
+GM response and independent review exchanges. Actual live cursor
+qualification is still required.
+
 ### Detached independent reviewer role (#1516, work in progress)
 
 A role-specific queue contract is under development. `review-<exchange-id>/`

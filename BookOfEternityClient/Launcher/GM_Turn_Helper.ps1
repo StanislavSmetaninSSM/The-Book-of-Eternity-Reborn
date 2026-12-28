@@ -37,6 +37,15 @@ function Resolve-BoeSessionPath {
     return [IO.Path]::GetFullPath(([IO.Path]::Combine($script:BoeGameSessionPath,$relative.Replace('/',[IO.Path]::DirectorySeparatorChar))))
 }
 
+# Detached, read-only coordinate from the authenticated original manifest.
+# Never returns full history; the relay separately verifies and pages its bytes.
+function Get-BoeMortalHistorySource {
+    if(-not $script:BoeHelperScope){
+        return Invoke-BoeHelperScope -Mode 'read' -Body { Get-BoeMortalHistorySource }
+    }
+    return Invoke-BoeHelperRequest @{action='mortal-history-source';path='game_state/world/mortal_living_world_history.json'}
+}
+
 function Read-BoeJson {
     param(
         [Parameter(Mandatory = $true)]

@@ -2,6 +2,31 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "mortal-gm-history-original-coordinate",
+      "responsibility": "#1516 authenticated current initial history presence and physical hash as detached GM source metadata, no new selected-byte authority.",
+      "excludes": "No actual relay source transport, page commands or full game capacity.",
+      "changeHints": [
+        "BookOfEternityClient/Services/PendingTurnSnapshotReader.cs",
+        "BookOfEternityClient.Tests/PendingTurnSnapshotReaderTests.GmHistorySource.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.PendingTurnSnapshotReaderTests.GmHistorySourceCoordinateUsesSignedPresenceAndHashWithoutSelectingHistory"
+          ]
+        }
+      ]
+    },
+    {
       "id": "browser-player-item-bond-contention",
       "responsibility": "#1596 actual browser original PlayerStateFiles validation retains the same-turn Common item bond rejection while its inventory file is held; direct original read waits or refuses replaced/missing occupied leaf and waits on Main held during generation observation.",
       "excludes": "No whole-world/browser gameplay qualification, unrelated owner paths, or native Windows execution.",
@@ -2568,11 +2593,12 @@
     },
     {
       "id": "mortal-live-preparation-data",
-      "responsibility": "#1515 T028 twenty prepare-only input/inventory/stage-failure/socket DATA contracts.",
+      "responsibility": "#1515 T028 / #1516 twenty-two prepare-only input/inventory/stage-failure/socket and explicit synthetic prior-history DATA contracts.",
       "excludes": "No real build, native execution, publication, seed export, prepared-world qualification or live launch.",
       "changeHints": [
         "tests/fixtures/ProductionMain/prepare-mortal-live.py",
-        "tests/fixtures/ProductionMain/test-mortal-preparation.py"
+        "tests/fixtures/ProductionMain/test-mortal-preparation.py",
+        "tests/fixtures/ProductionMain/seed-long-mortal-history.py"
       ],
       "related": [],
       "requirements": {

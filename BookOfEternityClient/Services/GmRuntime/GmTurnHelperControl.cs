@@ -229,6 +229,14 @@ internal static class GmTurnHelperControl
                                     case "normalize": payload=scope.Normalize(path);break;
                                     case "kind": payload=scope.Kind(path).ToString();break;
                                     case "read": payload=new {bytes=await scope.ReadAsync(path)};break;
+                                    case "mortal-history-source":
+                                        if(path!=MortalLivingWorldSource.HistoryPath)
+                                            throw new InvalidDataException("Only the fixed Mortal history source is supported.");
+                                        var snapshot=scope.ReadMortalHistorySource();
+                                        var history=snapshot.MortalHistorySource!;
+                                        payload=new {sessionId=snapshot.SessionId,requestId=snapshot.RequestId,turnNumber=snapshot.TurnNumber,
+                                            generation,present=history.Present,sourceSHA256=history.SourceSHA256};
+                                        break;
                                     case "list": payload=scope.List(path);break;
                                     case "publish":
                                         publication=await scope.PublishAsync(path,Convert.FromBase64String(request.Bytes??throw new InvalidDataException()),request.Expected??new());

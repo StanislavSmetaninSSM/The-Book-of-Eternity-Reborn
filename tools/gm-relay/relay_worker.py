@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 
 from relay_contract import RelayError, RelayPending, ContentionWait, publish_response, read_bounded, read_request, request_close
+from relay_gm_pages import publish_gm_page, read_gm_page_reply, _closed as gm_page_closed, COMMAND_BYTES as GM_PAGE_COMMAND_BYTES
 from relay_review import read_review, publish_verdict, publish_page_command, read_page_reply, _json, PAGE_COMMAND_BYTES
 
 
@@ -21,6 +22,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('inspect').add_argument('request', type=Path)
+    gm_page=commands.add_parser('gm-page')
+    gm_page.add_argument('request',type=Path)
+    gm_page.add_argument('read_command',type=Path)
     answer = commands.add_parser('answer')
     answer.add_argument('request', type=Path)
     answer.add_argument('packet', type=Path)
@@ -67,7 +71,16 @@ def main():
         else:
             directory = args.request.resolve()
             request = read_request(directory.parent, directory)
-            if args.command == 'inspect':
+            if args.command == 'gm-page':
+                body=_json(read_bounded(args.read_command,limit=GM_PAGE_COMMAND_BYTES,label='GM page command'))
+                identity=publish_gm_page(request,body)
+                wait=ContentionWait()
+                while True:
+                    try:
+                        output(read_gm_page_reply(request,identity));break
+                    except RelayPending:
+                        wait.wait(lambda:gm_page_closed(request))
+            elif args.command == 'inspect':
                 header = json.loads(request.header_bytes)
                 output(dict(Request=header, Prompt=request.prompt.decode('utf8'),
                             GameRequest=request.game_request.decode('utf8')))

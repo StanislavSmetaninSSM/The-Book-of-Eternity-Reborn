@@ -5,9 +5,10 @@ This process and its fixed helper child are owned by the original M1 terminal.
 """
 import argparse,hashlib,json,os,signal,subprocess,sys,time,uuid
 from pathlib import Path
-from relay_contract import RelayLimits, atomic_write_once, execution_gate, RelayGateCancelled, RelayGateUnavailable, read_bounded as read_contract_bounded, read_original_witness_bounded
+from relay_contract import RelayLimits, atomic_write_once, execution_gate, RelayClosed, RelayError, RelayGateCancelled, RelayGateUnavailable, read_request, read_bounded as read_contract_bounded, read_original_witness_bounded
 from relay_platform import Terminal, poll_child_output
 from relay_review_link import ReviewerLink
+from relay_gm_pages import GmPageLink, bind_original_gm_history
 def sha(data):return hashlib.sha256(data).hexdigest()
 def write_once(path,data):
     atomic_write_once(path,data)
@@ -30,7 +31,7 @@ def main():
     link_values=[os.environ.get(name) for name in ('BOE_REVIEWER_LINK_ROOT','BOE_REVIEWER_LINK_RUN','BOE_REVIEWER_LINK_GENERATION','BOE_REVIEWER_LINK_NONCE')]
     if any(link_values) and not all(link_values):raise ValueError('Incomplete original reviewer link')
     reviewer=ReviewerLink(link_values[0],queue,*link_values[1:]) if all(link_values) else None
-    reviewer_due=time.monotonic()
+    reviewer_due=time.monotonic();gm_page_due=reviewer_due;gm_pages=None
     terminal=Terminal(sys.stdin.fileno(),sys.stdout.fileno())
     stop=False;closing=False;active=None;child=None;output=bytearray();draft=bytearray();paste=None;escape=bytearray();ordinal=0;metadata_error=None
     def stopped(*unused):
@@ -40,8 +41,12 @@ def main():
         terminal.write(b'\x1b[2J\x1b[H'+state.encode()+b'\r\nRELAY> '+text.replace(b'\n',b'\r\n')+b'\r\n')
     def close_ack():
         if not (queue/'closed.json').exists():save(queue/'closed.json',dict(ExecutionDisabled=True,ChildExited=True,IoDrained=True,RelayPid=os.getpid()))
+    def retire_gm_pages():
+        nonlocal gm_pages
+        if gm_pages is not None:gm_pages.close();gm_pages=None
     def record_execution(value):
         nonlocal active
+        retire_gm_pages()
         save(active/'execution.json',value);active=None
     def closing_requested():
         return stop or (queue/'close-request.json').exists() or (queue/'closed.json').exists()
@@ -96,12 +101,14 @@ def main():
                         if code or metadata_error:render('RELAY ERROR')
                         elif not closing:render()
             if closing and child is None:
+                retire_gm_pages()
                 if reviewer is not None:reviewer.close(cancelled=lambda:stop)
                 close_ack();render('RELAY CLOSED')
                 # Execution disabled permanently; a late response stays inert.
                 while not stop:time.sleep(.02)
                 break
             if active is not None and child is None and (active/'reply.json').exists():
+                retire_gm_pages()
                 try:
                     req=json.loads(read_bounded(active/'request.json',limits.PacketBytes));reply=json.loads(read_bounded(active/'reply.json',limits.PacketBytes));packet=read_bounded(active/'response.json',limits.PacketBytes)
                     for key in ['QueueId','PromptSHA256','RequestSHA256','TurnRequestSHA256']:
@@ -131,6 +138,32 @@ def main():
                     if child is None:record_execution(dict(Executed=False,Failure=failure))
                     else:metadata_error=failure # Popen succeeded; retain active/child until actual exit/I-O.
                     render('RELAY ERROR')
+            # Bind only on an explicit read command for the active original
+            # GM request. No history scan for GM turns that do not need it.
+            if (active is not None and child is None and not closing and
+                    (active/'gm-page-commands').exists() and not (active/'gm-page-closed.json').exists()
+                    and time.monotonic()>=gm_page_due):
+                try:
+                    if gm_pages is None:
+                        request=read_request(queue,active)
+                        gm_pages=GmPageLink(request,lambda req:bind_original_gm_history(
+                            req,session,ordinal,cancelled=closing_requested))
+                    gm_pages.pump(cancelled=closing_requested)
+                except (RelayClosed,RelayGateCancelled):
+                    retire_gm_pages()
+                except RelayGateUnavailable:
+                    raise
+                except (RelayError,OSError,UnicodeError) as failure:
+                    # Retire this read role without pretending source absence
+                    # or creating a GM response. The ordinary response path
+                    # retains its own exact original witness validation.
+                    retire_gm_pages()
+                    if not (active/'gm-page-closed.json').exists():
+                        try:
+                            with execution_gate(queue,cancelled=closing_requested):
+                                save(active/'gm-page-closed.json',dict(Failure=type(failure).__name__))
+                        except RelayGateCancelled:pass
+                gm_page_due=time.monotonic()+1.0
             # Read the separate role inbox only while the original GM consumer
             # is settled. Backoff/closure retain the original queue gate, and
             # review never uses terminal paste or the GM applier.
@@ -178,6 +211,7 @@ def main():
                 child.stdout.close()
             except subprocess.TimeoutExpired:pass
         try:
+            retire_gm_pages()
             if reviewer is not None:reviewer.close(cancelled=lambda:stop)
         finally:terminal.close()
     return 0

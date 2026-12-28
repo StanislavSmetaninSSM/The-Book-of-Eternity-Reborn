@@ -253,10 +253,29 @@ def private_tree(root):
         path.chmod(0o700 if path.is_dir() or path.stat().st_mode & 0o111 else 0o600)
 
 
-def prepare(repo, destination, build_manifest, seed_scenario="scout"):
+def install_fixture_prior_history(source,session):
+    """Copy only into an absent history path in an already owned test session."""
+    source=Path(source);target=Path(session)/'game_state/world/mortal_living_world_history.json'
+    if not source.is_file() or source.is_symlink():raise ValueError('Invalid prior fixture source')
+    with source.open('rb') as source_stream,target.open('xb') as output_stream:
+        shutil.copyfileobj(source_stream,output_stream,65536)
+    def physical(path):
+        with path.open('rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()
+    expected=physical(source)
+    if physical(target)!=expected:raise ValueError('Fixture prior history copy mismatch')
+    return {'sourceSHA256':expected,'sourceBytes':target.stat().st_size,
+            'path':'game_state/world/mortal_living_world_history.json','syntheticPriorDataOnly':True}
+
+
+def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture_prior_history=None):
     """Coordinate real publication/export once; write final readiness only after joins."""
     repo=Path(repo).absolute();dest=Path(destination).absolute();build_path=Path(build_manifest).absolute()
     if seed_scenario not in SEED_EXPORTS:raise ValueError('Unknown Mortal setup scenario')
+    if fixture_prior_history is not None:
+        prior_history=Path(fixture_prior_history).absolute()
+        if seed_scenario!="offscreen-dual-due" or not prior_history.is_file() or prior_history.is_symlink():
+            raise ValueError('Explicit prior history is limited to a fresh offscreen-dual-due fixture')
+    else:prior_history=None
     build_raw=build_path.read_bytes();build=strict_settings(build_raw)
     if build.get('configuration')!='Debug' or build.get('framework')!='net8.0' or not build.get('toolVersions'):
         raise ValueError('Owning build configuration/tool versions required')
@@ -307,6 +326,11 @@ def prepare(repo, destination, build_manifest, seed_scenario="scout"):
                     seed=strict_settings(seed_path.read_bytes())
                     if seed.get('acceptedGmTurn') is not False or seed.get('validationIssues')!=0 or seed.get('setupTurn')!=41:raise ValueError('Seed export contract')
                     if (session/'_runtime').exists():raise ValueError('Unexpected pre-deploy runtime')
+                    if prior_history is not None:
+                        # This is synthetic prior DATA in a newly owned test
+                        # session, not a native accepted turn. Record exact
+                        # bytes before the ordinary client later validates it.
+                        verified['fixturePriorHistory']=install_fixture_prior_history(prior_history,session)
                     shutil.copytree(package,session/'_runtime');shutil.copytree(repo/'tools/gm-relay',phase/'relay')
                     (phase/'empty-user.npmrc').write_bytes(b'');(phase/'empty-global.npmrc').write_bytes(b'')
                     private_tree(dest)
@@ -367,4 +391,5 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repo',required=True);parser.add_argument('--destination',required=True);parser.add_argument('--build-manifest',required=True)
     parser.add_argument('--seed-scenario', choices=SEED_EXPORTS, default='scout')
-    args=parser.parse_args();prepare(args.repo,args.destination,args.build_manifest,args.seed_scenario)
+    parser.add_argument('--fixture-prior-history',help='Synthetic prior receipt file for a fresh offscreen-dual-due test only')
+    args=parser.parse_args();prepare(args.repo,args.destination,args.build_manifest,args.seed_scenario,fixture_prior_history=args.fixture_prior_history)

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using BookOfEternityClient.Services;
 
 namespace BookOfEternityClient.Core;
 
@@ -45,6 +46,18 @@ internal sealed class GmHelperCanonicalScope
         var bytes=await _files.ReadFileBytesAsync(_lease,path);
         _reads.TryAdd(path,Hash(bytes));
         return bytes;
+    }
+
+    internal PendingTurnSnapshotReadAuthority ReadMortalHistorySource()
+    {
+        _files.VerifyCurrentSessionOperation(_lease);
+        using var fresh = FileSystemManager.SuppressValidationReuse();
+        using var recovery = _files.ForceFreshRecoveryValidation();
+        var original = PendingTurnSnapshotReader.ReadCurrent(_files, _lease, ["game_state/meta/soul_state.json"]);
+        if (!original.Success || original.Snapshot is not { Realm: "mortal_world", MortalHistorySource: not null } snapshot)
+            throw new InvalidDataException("Original Mortal history source is unavailable.");
+        _files.VerifyCurrentSessionOperation(_lease);
+        return snapshot;
     }
 
     internal TrustedLocalNamespaceKind Kind(string path)

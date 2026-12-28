@@ -284,6 +284,19 @@ def read_original_witness_bounded(path, *, limit=DEFAULT_PACKET_BYTES, label='Wi
     during the read, and never wait with a queue/reservation lock. A missing or
     replaced held input is not a new source even if its bytes are identical.
     """
+    data = consume_original_witness(path, lambda stream:stream.read(limit + 1),
+                                    cancelled=cancelled, on_busy=on_busy)
+    if len(data) > limit:
+        raise RelayMismatch(f'{label} exceeded {limit} bytes')
+    return data
+
+
+def consume_original_witness(path, consume, *, cancelled=None, on_busy=None):
+    """Apply a read-only consumer under the same original source sharing wait.
+
+    The callback borrows the exact shared stream only for its read operation;
+    the descriptor and lock are always released before returning.
+    """
     path = Path(path)
     contention = ContentionWait()
     occupied = None
@@ -331,11 +344,9 @@ def read_original_witness_bounded(path, *, limit=DEFAULT_PACKET_BYTES, label='Wi
                 if not busy:
                     observed(actual)
                     check_cancel()
-                    data = stream.read(limit + 1)
+                    data = consume(stream)
                     observed(actual)
                     check_cancel()
-                    if len(data) > limit:
-                        raise RelayMismatch(f'{label} exceeded {limit} bytes')
                     return data
         # At this point no original descriptor, payload or gate is retained.
         # Mark the exact busy source before advancing the common schedule.

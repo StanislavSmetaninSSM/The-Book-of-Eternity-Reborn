@@ -28,6 +28,19 @@ class PreparationTests(unittest.TestCase):
             prep.prepare(self.source,self.dest,self.root/'unread-manifest','other')
         self.assertFalse(self.dest.exists())
 
+    def test_synthetic_prior_history_copy_is_explicit_exact_and_no_overwrite(self):
+        source=self.source/'prior.json';source.write_bytes(b'{"schemaVersion":2,"entries":[]}')
+        with self.assertRaisesRegex(ValueError,'Explicit prior history'):
+            prep.prepare(self.source,self.dest,self.root/'unread-manifest','scout',fixture_prior_history=source)
+        self.assertFalse(self.dest.exists())
+        session=self.root/'isolated-fixture';(session/'game_state/world').mkdir(parents=True)
+        result=prep.install_fixture_prior_history(source,session)
+        target=session/result['path']
+        self.assertEqual(source.read_bytes(),target.read_bytes())
+        self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(),result['sourceSHA256'])
+        self.assertTrue(result['syntheticPriorDataOnly'])
+        with self.assertRaises(FileExistsError):prep.install_fixture_prior_history(source,session)
+
     def test_exact_fresh_input_admission_does_not_create_destination(self):
         result=self.admission()
         self.assertFalse(self.dest.exists());self.assertEqual(result,{'admitted':True,'reason':None})
@@ -199,6 +212,6 @@ class PreparationTests(unittest.TestCase):
 
 if __name__=='__main__':
     suite=unittest.defaultTestLoader.loadTestsFromTestCase(PreparationTests)
-    if suite.countTestCases()!=21:raise SystemExit('Expected exactly twenty-one preparation DATA methods')
+    if suite.countTestCases()!=22:raise SystemExit('Expected exactly twenty-two preparation DATA methods')
     result=unittest.TextTestRunner(verbosity=2).run(suite)
-    raise SystemExit(0 if result.testsRun==21 and result.wasSuccessful() and not result.skipped else 1)
+    raise SystemExit(0 if result.testsRun==22 and result.wasSuccessful() and not result.skipped else 1)

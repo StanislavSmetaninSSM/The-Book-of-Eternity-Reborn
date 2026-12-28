@@ -179,3 +179,37 @@ This removes full history from the model packet but does not remove the
 existing canonical publication/validation allocation costs, nor limit
 total save size. Actual normal game, distinct GM cursor and representative
 large native history qualification remain outstanding.
+
+The compact ordinary reviewer block is saved at f44b6cfa: focused
+packet/contract/transport/link 69/69, native exchange and partial/lost
+reply 2/2, actual publisher slice 3/3 with exact compiled source pin,
+and maintained Python reviewer/pager 40/40. This is not a live full
+game cursor result.
+
+For the GM route, a read-only dedicated helper now projects only the
+current authenticated Mortal history presence and exact byte hash from
+the signed manifest. The coordinate is not selected history bytes and
+does not grant canonical read/write authority. Missing signed presence
+is unavailable, never invented absence. An explicit active GM relay
+`gm-page` command lazily opens the fixed original snapshot coordinate
+under the existing common sharing wait, verifies its physical digest and
+indexes its raw records. It uses a short borrowed shared descriptor for
+each page as well; no file descriptor, shared lock or canonical lease
+remains across model deliberation. The GM mailbox is separate from the
+reviewer and mutation response routes. The original answer, closure or
+repair retires the page role; an answer winning during source bind cannot
+publish a late page. A fresh repair must bind fresh cursors.
+
+The current focused native metadata tests prove present and signed
+absent original history without selecting its bytes, including original
+helper scope read. Two initial RED tests identified the missing metadata;
+a subsequent fixture-only failure exposed an attempt to read its own
+held canonical lock while taking a whole-tree snapshot. It was corrected
+to close the test's actual scope before examining filesystem bytes; the
+final two cases pass, not a production lock retry. Python role/witness
+tests prove exact late reads, continuation/foreign role refusal, wrong
+digest, source drift, both initial and later page contention with the
+existing one-second start, actual worker mailbox and answer-bind race.
+Separate synthetic prior-history generation and explicit copy into a
+newly owned live seed are test DATA only. The actual browser/relay
+multi-turn and long-history exercise remains outstanding.

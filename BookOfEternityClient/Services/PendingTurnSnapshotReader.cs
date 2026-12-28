@@ -488,7 +488,8 @@ internal static partial class PendingTurnSnapshotReader
                 bytesByPath,
                 absentLogicalPaths,
                 manifest.Files.Keys,
-                manifest.ProgressionControl is null ? null : JsonSerializer.SerializeToNode(manifest.ProgressionControl)?.AsObject()),
+                manifest.ProgressionControl is null ? null : JsonSerializer.SerializeToNode(manifest.ProgressionControl)?.AsObject(),
+                MortalHistoryCoordinate(realm, manifest)),
             Array.Empty<ValidationIssue>());
     }
 
@@ -998,6 +999,24 @@ internal static partial class PendingTurnSnapshotReader
             manifest.RequestId,
             context.RequestId);
 
+    // Fixed original history address, not selection of its actual bytes.
+    // The caller must separately verify the exact digest when opening the
+    // source. Missing signed presence never becomes inferred absence.
+    private static MortalHistorySnapshotCoordinate? MortalHistoryCoordinate(string realm, LiveTurnPendingSnapshotManifest manifest)
+    {
+        const string path = MortalLivingWorldSource.HistoryPath;
+        if (realm != "mortal_world" || manifest.OriginalPathPresenceV1 is null ||
+            !manifest.OriginalPathPresenceV1.TryGetValue(path, out var present))
+            return null;
+        if (!present) return new(false, null);
+        if (!manifest.Files.TryGetValue(path, out var address) ||
+            !string.Equals(address, LiveTurnPreparationService.PendingTurnSnapshotDirectory + "/" + path, StringComparison.Ordinal) ||
+            !manifest.SnapshotFileHashes.TryGetValue(path, out var hash) ||
+            !ReviewerBridgeWire.IsHex(hash.ToLowerInvariant(), 64))
+            return null;
+        return new(true, hash.ToLowerInvariant());
+    }
+
     private static string NormalizeRealm(string? value) => value switch
     {
         "Mortal World" or "mortal_world" => "mortal_world",
@@ -1112,8 +1131,10 @@ internal sealed class PendingTurnSnapshotReadAuthority
         IReadOnlyDictionary<string, byte[]> bytesByPath,
         IReadOnlyList<string> absentLogicalPaths,
         IEnumerable<string>? declaredOriginalLogicalPaths = null,
-        JsonObject? originalControl = null)
+        JsonObject? originalControl = null,
+        MortalHistorySnapshotCoordinate? mortalHistorySource = null)
     {
+        MortalHistorySource = mortalHistorySource;
         _originalControl = originalControl?.ToJsonString();
         SessionId = sessionId;
         RequestId = requestId;
@@ -1142,6 +1163,7 @@ internal sealed class PendingTurnSnapshotReadAuthority
     public int TurnNumber { get; }
     public string Realm { get; }
 
+    internal MortalHistorySnapshotCoordinate? MortalHistorySource { get; }
     internal IReadOnlyList<int> AcceptedD20EventValues => _acceptedD20EventValues;
     internal IReadOnlyList<string> CoveredLogicalPaths => _coveredLogicalPaths;
     internal IReadOnlyList<string> AbsentLogicalPaths => _absentLogicalPaths;
@@ -1158,6 +1180,10 @@ internal sealed class PendingTurnSnapshotReadAuthority
         return bytes.ToArray();
     }
 }
+
+// Authenticated manifest DATA only. Physical source still needs a fresh read
+// and exact digest match; no filesystem path or write/canonical permission.
+internal sealed record MortalHistorySnapshotCoordinate(bool Present, string? SourceSHA256);
 
 internal sealed record PendingTurnSnapshotReadResult(
     bool Success,
