@@ -3776,3 +3776,152 @@ cleanup, zero skip/duplicate/timeout. No whole live session or
 native Windows claim. Return to actual fresh historical world
 Load + long-history GM/reviewer continuation to detect genuine
 remaining contention under normal game routes.
+
+### Current native browser continuation and memory investigation (2026-12-28)
+
+Fresh actual cold Load of accepted autosave43 on runtime 1388e75f…
+(source 204a94b1) proved all 107 archive member bytes, all eleven
+world pins (including absence), 8,001 exact history receipts and
+story 235b37b7…, archive SHA22a72fbd… unchanged. Separate
+observed menu/selected archive confirmations only; no gameplay
+input. The existing pinned xterm-headless terminal answered actual
+cursor queries, closed normally, termios restored; fixture client
+controlled stop 143 is not natural gameplay shutdown. Prior cold
+fixture failures were numeric selection without activation, ANSI
+capability, raw un-emulated PTY, and compact footer mismatch (zero
+game action; archives unchanged). Runtime test package was restored
+after Load and matched 707 runtime/19 relay/361 helper file pins.
+Descriptor/terminator/package preflights had no started game child.
+
+Actual new Firefox: independent reviewer setting OFF→ON, one genuine
+six-hour action from 1931→2291. Request
+995f7e1b50e4424fb8517c84f4d17832,
+game request SHA256 f364ae9660d037df13ca0da71a2d50af53655ee35d13fe4b23376713a02ce34c.
+Current GM role catalog and page ordinal8000 both succeeded on
+the actual current queue, 35,470,693 bytes / 8,001 records,
+source SHA256 b9c01bad1f84732f85285c7110637f71f6a90f793ff956334637f0e9bfe79a51,
+last prior42 receipt confirmed. No prior page substitution. New
+GM packet SHA256 80cf4b41e23a0066bf5c408b3ee0b3659cc56d60d480d134b850c4669a8a6cec
+(2 events / 4 canonical effects / 8 writes) submitted and executed
+once, exit0, child exited / I/O drained. Captain completed ongoing
+comparison with complication; spores completed ongoing activity and
+forest infection stage 1→2. Courier/faction effects not repeated.
+Authentic pre-request scheduler debt zero/zero, so no
+progression_report authored; newly due living cycle remains distinct.
+Terminal success and processing owner observed 22:47:03–04 UTC.
+
+Client PID32/start10632265 unexpectedly exited -9 before audit
+or next finalization marker and before original deadline. Strict
+1 action / 0 accepted, 371.431s, reviewer queue absent (independent
+observer confirmed), original queue closed and child settled, but
+client logical shutdown UNKNOWN, guardian echild=true/emergency13/
+deadline=false/driver1. Old autosave intact, no original resend.
+No full live acceptance or causal contention failure claimed.
+
+The 72 owned numeric samples show the same client RSS 228104KiB
+at292.3s, 568568 at317.4s, 1101408 at322.4s, 1962640 at333.805s;
+last live at356.018s RSS/HWM1966688KiB, anonymous1888892KiB,
+system available1272288KiB. First observed exit -9 at356.078s,
+system available2971932KiB. No swap, and visible kernel-wide
+/proc/vmstat oom_kill=6 on subsequent read, but no previous
+counter sample, PID attribution, cgroup-v2 mount or readable
+kernel log. Earlier separate client stayed alive at >2.13GiB
+for sustained interval; no fixed per-process 2GB cap proven.
+OOM is a serious hypothesis, not established cause. Raw evidence
+archived externally to repository and verified; no raw upload.
+
+Next live driver samples the numeric **global** oom_kill counter
+before/during/after the original owned process; missing, malformed
+or ambiguous values are UNKNOWN, not zero. Inert source fixture
+explicit 6→7 plus duplicate/malformed/absent: RED absent field,
+GREEN all checks without starting processes. No system resource
+stress or intentional OOM. User permits adjusting separate heavy
+verification passes if the cloud environment limit is confirmed;
+do not claim full game qualification from a reduced workload.
+
+Causal actual staged browser pending-context allocation control
+on unchanged source 204a94b1: one genuine owned context measured
+64B vs 8,388,608B exact rollback member, 299,576 vs 17,204,592
+managed allocated bytes, growth16,905,016 (budget1,048,576).
+Same-length drift refusal and restoration pass. Official expected
+FAIL,25.325s, complete cleanup. The first fixture version used
+the non-null reflection helper at a valid refusal; fixed only
+that fixture assertion before actual allocation RED. This
+establishes avoidable whole-content allocation, not the cause
+of the actual SIGKILL.
+
+Correction reuses one short actual original browser physical
+lease while authenticating the staged context, uses existing
+original exact rollback streaming with 64KiB scratch and
+exact signed coordinates; every digest freshly validates
+live owner, scope and lease, no cached hash or authority.
+Release before finalizer/review/materialization; preparing,
+cleanup, nonbrowser and other existing paths retain their
+admission. Test allocation slope and changed exact backing
+bytes before considering any further live run.
+
+At 23:02 UTC the environment's global oom_kill count advanced
+6→7 during the subsequent sequential full C# build. Roslyn
+integration compiler exited 137 (csc, MSB6006) in that interval,
+1,214,836KiB available sampled shortly beforehand and 4,596,256KiB
+after. This is strong corroborating evidence that the managed
+environment kills resource-heavy workloads; the earlier game's
+-9 still lacks contemporaneous PID-linked kernel evidence.
+Production client/bridge/TestSupport had built before the compiler
+failure; do not classify the interrupted integration build as a
+code failure or success. Reuse only the exact PDB-proven owning
+outputs and build integration separately without rebuilding
+references (-p:BuildProjectReferences=false); do not overlap native
+and build phases. User agrees to separate high-load verification
+if environment capacity limits it.
+
+Following compiler resource termination, isolated integration build
+with exact already PDB-joined dependencies passed (87.75s; global
+oom_kill remained7). Candidate allocation control passed with
+64B/8,388,608B inputs allocating 4,455,832/4,452,744 bytes
+(growth -3,088; fixed whole proof cost retained). A second actual
+same-flow held original test exposed that the unguarded candidate
+attempted another physical lease 200 times and failed on its own
+lock. Official candidate selection 1 PASS/1 causal FAIL,36.585s,
+complete cleanup; no additional OOM. Selection now also requires
+independent physical acquisition (no active ambient or inherited
+physical owner). Already-held entry stays its existing path;
+the explicitly declared exact lease can still use the scoped
+digest reader. No nested lease or changed bounded self-flow
+semantics. Both controls must pass on final runtime.
+
+Final isolated integration build again reproduced environment termination:
+csc exited 137/MSB6006 at 23:09 UTC and global oom_kill advanced 7→8.
+The temporary mount is memory-backed (4.6 GiB occupied out of 9.73 GiB
+host RAM, no swap). Compacting eleven superseded run archives removed
+rebuildable runtime/package copies and browser caches, retaining and
+rereading 58,802 archive members, exact original/compact SHA256 and
+omitted-member manifests locally. Freed 1,393.53 MiB; current failed
+live evidence retained untouched. MemAvailable before subsequent build
+5,959,912 KiB. Sequential exact final integration build then passed
+(100.86s, 0 errors, 157 warnings), oom_kill remained 8 throughout.
+Owning client and integration runtime match SHA256
+7597b326ba7e4763cdb6b8a160a64383a69bdbe05a1e3de12fa64245ce0041a8;
+integration PDB has exact allocation test source checksum.
+Official categories browser-original-pending-context-allocation and
+gm-browser-original-inspection-close-held: 4/4 passed, no skipped,
+duplicate or timeout, owned-tree cleanup complete, 88.3037273s.
+Final 64-byte/8,388,608-byte signed rollback allocation was
+4,456,672/4,453,344 bytes (growth -3,328, 1 MiB allowed), including
+same-length drift rejection and restoration, plus existing held
+scope without reacquisition and the two real close-wait variants.
+The long-history production browser outcome is not qualified by
+these tests. No game/save cap or timeout change; future native
+comparison will run without overlapping builds and with memory
+telemetry including exact global OOM counter when available.
+Sequential isolated unit build also passed (54.81s, 0 errors, 48 warnings)
+with the same client SHA256. Official neighboring categories
+c5-original-rollback-streaming-contracts,
+portable-signed-snapshot-authority-neighbors and
+canonical-bound-quiescent-finalization-held: 29/29 passed, 4/4
+descriptors, zero skipped, duplicate or timeout, complete owned cleanup,
+110.5808343s. Global oom_kill stayed 8 through the entire sequence.
+Together these are 33 passing exact targeted/neighboring controls,
+not a full live acceptance or whole suite. The owned-process sampler
+also distinguishes absent/invalid system counters from numeric OOM
+changes; no process attribution is inferred from a global counter.

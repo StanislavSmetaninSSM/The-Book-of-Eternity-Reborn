@@ -380,6 +380,48 @@ public partial class FileSystemManager
 
     internal bool HasBrowserOriginalOperation=>CurrentBrowserOriginalScope()!=null;
 
+    // Selection only. The actual reader below still authenticates the
+    // retained scope, exact manifest and physical lease before every digest.
+    internal bool HasStagedOriginalBrowserSnapshotContext =>
+        CurrentBrowserOriginalScope() is { Staged: not null, Cleanup: false };
+
+    internal bool CanAcquireStagedOriginalBrowserSnapshotContext =>
+        HasStagedOriginalBrowserSnapshotContext &&
+        CanWaitForIndependentReplacementPhysicalScope(null);
+
+    internal Func<string,string?> CreateOriginalBrowserRollbackContextReader(
+        CanonicalWriteLease lease, GameEngine.PendingTurnSnapshotManifest manifest)
+    {
+        EnsureValidCanonicalWriteLease(lease);
+        var original=CurrentBrowserOriginalScope()??throw BrowserOriginalMainCondition.Invalid();
+        original.ValidateOwner(lease.MainAdmission);
+        if(original is not { Staged: { } staged, Cleanup: false })
+            throw BrowserOriginalMainCondition.Invalid();
+        var signed=GameEngine.ValidateDetachedBrowserBinding(staged);
+        if (signed.SessionId!=manifest.SessionId || signed.RequestId!=manifest.RequestId ||
+            signed.TurnNumber!=manifest.TurnNumber || signed.ManifestPayloadHash!=manifest.ManifestPayloadHash ||
+            signed.BrowserActionId!=manifest.BrowserActionId ||
+            signed.BrowserSessionGeneration!=manifest.BrowserSessionGeneration ||
+            manifest.BrowserOriginalMainCondition!=original.Condition)
+            throw BrowserOriginalMainCondition.Invalid();
+        var allowed=PendingTurnSnapshotAuthority.CopyNormalizedRollbackCoordinates(signed.RollbackBackups)
+            .Select(static coordinate=>coordinate.Value).ToHashSet(StringComparer.Ordinal);
+        var scope=CreateOriginalBrowserFileScope(true);
+        var waitContext=new BrowserOriginalEvidenceWait(lease,CancellationToken.None,null);
+        byte[]? scratch=null;
+        // Data-only coordinates and a scratch buffer live only within this
+        // original context read. Nothing caches a hash or a successful proof.
+        return relative =>
+        {
+            EnsureValidCanonicalWriteLease(lease);
+            if (!ReferenceEquals(original,CurrentBrowserOriginalScope()) || original.Cleanup ||
+                !allowed.Contains(relative))
+                throw BrowserOriginalMainCondition.Invalid();
+            original.ValidateOwner(lease.MainAdmission);
+            return HashOriginalBrowserRollbackCore(relative,scope,true,scratch??=new byte[65536],waitContext);
+        };
+    }
+
     /// <summary>Authenticates the exact preparing browser original before inspecting settled canonical DATA.
     /// A staged, processing, replaced or orphaned original cannot use this entry.</summary>
     internal void RequireBrowserPreparingCanonicalState()

@@ -1381,7 +1381,19 @@ public partial class GameEngine
     private Task<ValidatedPendingTurnSnapshotContext?> LoadValidatedPendingTurnSnapshotContextAsync(
         PendingTurnSnapshotManifest? manifest,
         bool requireCurrentContext = true) =>
-        LoadValidatedPendingTurnSnapshotContextCoreAsync(manifest, requireCurrentContext, writeLease: null);
+        manifest?.BrowserActionId is not null && _fs.CanAcquireStagedOriginalBrowserSnapshotContext
+            ? LoadOriginalBrowserPendingTurnSnapshotContextAsync(manifest,requireCurrentContext)
+            : LoadValidatedPendingTurnSnapshotContextCoreAsync(manifest, requireCurrentContext, writeLease: null);
+
+    private async Task<ValidatedPendingTurnSnapshotContext?> LoadOriginalBrowserPendingTurnSnapshotContextAsync(
+        PendingTurnSnapshotManifest manifest,bool requireCurrentContext)
+    {
+        // The short actual original browser proof owns one physical read
+        // scope instead of materializing each signed rollback member. Release
+        // this lease before the subsequent finalizer, review or publication.
+        await using var lease=await _fs.AcquireCanonicalWriteLeaseAsync();
+        return await LoadValidatedPendingTurnSnapshotContextCoreAsync(manifest,requireCurrentContext,lease);
+    }
 
     /// <summary>
     /// Authenticates snapshot authority, source bytes and any required current context in one read-admission mode.
@@ -1413,6 +1425,9 @@ public partial class GameEngine
         var authorityJson = writeLease is null
             ? await _fs.ReadFileAsync(PendingTurnSnapshotAuthority.AuthorityPath)
             : await _fs.ReadFileAsync(writeLease, PendingTurnSnapshotAuthority.AuthorityPath);
+        var browserRollbackReader = writeLease is not null && manifest.BrowserActionId is not null &&
+            _fs.HasStagedOriginalBrowserSnapshotContext
+                ? _fs.CreateOriginalBrowserRollbackContextReader(writeLease,manifest) : null;
         var streamedRollbackPaths = manifest.BrowserActionId is null && manifest.BrowserSessionGeneration is null &&
                                     manifest.BrowserOriginalMainCondition is null && writeLease?.BrowserLocalAccess is null
             ? PendingTurnSnapshotAuthority.CopyNormalizedRollbackCoordinates(manifest.RollbackBackups)
@@ -1428,6 +1443,8 @@ public partial class GameEngine
         {
             try
             {
+                if (browserRollbackReader != null)
+                    return browserRollbackReader(path);
                 if (streamedRollbackPaths!.Contains(path))
                     return _fs.ReadExactOrdinarySha256Async(writeLease, path).GetAwaiter().GetResult();
                 var bytes = ReadBytes(path);
@@ -1457,7 +1474,8 @@ public partial class GameEngine
                 ReadBytes,
                 out var payload,
                 out _,
-                exactRollbackHash: streamedRollbackPaths is { Count: > 0 } ? ReadExactHash : null))
+                exactRollbackHash: browserRollbackReader != null || streamedRollbackPaths is { Count: > 0 }
+                    ? ReadExactHash : null))
         {
             return null;
         }

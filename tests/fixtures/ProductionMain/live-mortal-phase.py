@@ -64,6 +64,19 @@ class OwnedProcessSnapshots:
                 if match and match[1] in fields:values[match[1]]=int(match[2])
             return values or None
         except (OSError, ValueError):return None
+    def _system_oom_kills(self):
+        # Kernel-wide cumulative observation (not an attribution to any
+        # particular process or cgroup). Missing/malformed/duplicate = unknown.
+        try:
+            counts=[]
+            for line in (self.proc/'vmstat').read_text().splitlines():
+                if line.split(maxsplit=1)[:1]!=['oom_kill']:continue
+                match=re.fullmatch(r'oom_kill[ \t]+([0-9]+)',line)
+                if not match:return None
+                counts.append(int(match[1]))
+            return counts[0] if len(counts)==1 else None
+        except (OSError, ValueError):return None
+
     def _cgroup_memory(self, pid):
         # Optional cgroup-v2 group counters, not process-specific proof of OOM.
         # Use only the current visible mount namespace; never traverse a target root.
@@ -126,7 +139,8 @@ class OwnedProcessSnapshots:
         except (OSError,ValueError,IndexError):return {'Pid':pid,'StartTicks':None}
     def collect(self, roots):
         result={'Processes':[],'Unavailable':[],'Incomplete':False,
-            'SystemMemoryKiB':self._selected_kib(self.proc/'meminfo',{'MemTotal','MemAvailable','SwapFree'})}
+            'SystemMemoryKiB':self._selected_kib(self.proc/'meminfo',{'MemTotal','MemAvailable','SwapFree'}),
+            'SystemOOMKills':self._system_oom_kills()}
         pending=list(roots);seen=set()
         def unavailable(identity,reason):
             result['Incomplete']=True;result['Unavailable'].append(dict(identity,Reason=reason))
@@ -196,6 +210,7 @@ if len(sys.argv)==2 and sys.argv[1] in ('--check-incremental-evidence','--check-
                 (target/'task'/str(pid)/'children').write_text(children)
             proc(10,1,100,'11 12');proc(11,10,110,'13');proc(12,99,120);proc(13,11,130)
             (root/'meminfo').write_text('MemTotal: 1000 kB\nMemAvailable: 333 kB\nSwapFree: 0 kB\n')
+            (root/'vmstat').write_text('pgfault 123\noom_kill 6\npgmajfault 2\n')
             (root/'11'/'status').unlink()
             (root/'13'/'status').write_text('VmRSS: invalid kB\nVmHWM: 17 kB\n')
             snapshot=OwnedProcessSnapshots(root);identity=snapshot.register(10)
@@ -207,6 +222,15 @@ if len(sys.argv)==2 and sys.argv[1] in ('--check-incremental-evidence','--check-
             assert observed['Processes'][1]['MemoryKiB'] is None
             assert observed['Processes'][2]['MemoryKiB']=={'VmHWM':17}
             assert observed['SystemMemoryKiB']=={'MemTotal':1000,'MemAvailable':333,'SwapFree':0}
+            assert observed['SystemOOMKills']==6
+            (root/'vmstat').write_text('oom_kill 7\n')
+            assert snapshot.collect([identity])['SystemOOMKills']==7
+            (root/'vmstat').write_text('oom_kill 7\noom_kill 8\n')
+            assert snapshot.collect([identity])['SystemOOMKills'] is None
+            (root/'vmstat').write_text('oom_kill invalid\n')
+            assert snapshot.collect([identity])['SystemOOMKills'] is None
+            (root/'vmstat').unlink()
+            assert snapshot.collect([identity])['SystemOOMKills'] is None
             assert observed['Processes'][0]['CgroupMemory'] is None
             group_mount=root/'cg';group_mount.mkdir();(group_mount/'game').mkdir()
             group=group_mount/'game'

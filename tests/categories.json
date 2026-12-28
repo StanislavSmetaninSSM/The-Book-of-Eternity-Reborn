@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "browser-original-pending-context-allocation",
+      "responsibility": "Actual staged browser original pending context read, exact rollback byte growth allocation slope and same-length changed backing member refusal.",
+      "excludes": "No live GM acceptance, universal memory bound, OOM attribution or Windows execution.",
+      "changeHints": ["BookOfEternityClient/Core/GameEngine/GameEngine.SessionAndSnapshots.cs", "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserRollbackAllocationBudget.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [{"project": "integration", "tests": ["BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalPendingContext_RollbackGrowthKeepsBoundedAllocationAndFreshAuthority", "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalPendingContext_ExistingPhysicalLeaseDoesNotReacquire"]}]
+    },
+    {
       "id": "main-lifecycle-original-lock-identity",
       "responsibility": "Actual independent Main-owner or session lifecycle physical holder with same-name replacement across exact original sharing, both ordinary and legacy bounded admission.",
       "excludes": "No hostile save tamper protection, whole game or Windows qualification.",
