@@ -75,5 +75,5 @@ public sealed partial class GameEngineTurnLifecycleTests
         PendingPlayerActionService.Staged staged, FileSystemManager.CanonicalWriteLease lease) =>
         (GameEngine.PendingTurnSnapshotManifest)typeof(FileSystemManager)
             .GetMethod("ValidateOriginalBrowserAdmission", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(files, [staged, true, lease])!;
+            .Invoke(files, [staged, true, lease, null])!;
 }

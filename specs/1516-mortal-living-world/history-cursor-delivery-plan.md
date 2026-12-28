@@ -612,3 +612,33 @@ member fallback, are additional integration fixtures pending their
 current owning build/run. The latest verified unit/earlier integration
 results do not claim those unexecuted controls. Fresh actual normal-
 budget round trip on the optimized browser version remains open.
+
+#### Integration qualification of the original-evidence and cleanup controls
+
+The planned official selection was 42 cases across eight descriptors.
+First run completed 26 PASS and stopped on two test-only failures:
+the held-proof scope fixture invoked the private four-argument method
+with its historic three arguments. No product proof was reached in
+those two failed fixtures. Updated only the invocation to supply the
+explicit null optional wait context; original assertions unchanged.
+The remaining four-descriptor run (including those two) passed 16/16.
+Together all 42 distinct selected cases have a current PASS; the first
+report remains a FAIL, not retroactively rewritten. Both runners had
+complete owned-tree cleanup; no skip, duplicate or timeout. Integration
+rebuild after the test correction: zero errors, 79.32 s. Final runner
+57.428 s (15-minute category budget).
+
+Actual independent-process signed snapshot hold during Realm
+validation passed (8.794 s including a five-second hold); exact original
+read completed after release. The existing valid >64 MiB rollback
+member remained on the original writer and passed (23.991 s). The
+cleanup grouping and late-cut rollback controls also passed. The
+current streaming and held-proof budget checks retained their exact
+assertions. These are focused integration and unit results, not yet a
+fresh ordinary-budget live Firefox turn.
+
+Evidence runs:
+20261227-220155-946-97-684eae8165e74d21855dc7417f37087c-categories
+(first run, 26 PASS/2 fixture failures);
+20261227-220651-426-134-a0e41d670e7849d7b82f49811c3e27f8-categories
+(16 PASS). Raw diagnostics remain local.
