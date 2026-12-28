@@ -1966,3 +1966,16 @@ existing fresh OriginalReadIdentity and OriginalRead sharing provenance
 for gate identity, no new authority framework. Verify both old and current
 regular lock identities before any canonical physical promotion; no gate
 adoption after occupied-name replacement.
+
+Independent-review RED 97e9c835: official5/8 PASS, exactly three new controls
+FAIL. Both Linux same-name replacement cuts unexpectedly granted the
+canonical lease instead of pre-effect InvalidDataException; no-callback
+gate acquisition still pending at 18s rather than previous finite refusal.
+WIP corrected gate now keeps existing OriginalRead acquisition identity and
+fresh opened/current identity comparison, also recognizes first absent gate
+created by another owner without adopting a changed known occupied identity.
+This is runtime coordination, not save tamper protection. Gate callback
+paths retain original progressive wait; no-callback legacy retains its
+previous finite constructor threshold, one-shot unchanged. No original
+canonical recovery/authority changes. Reverify all eight and related
+native/canonical/control/integration cases; independent re-review.

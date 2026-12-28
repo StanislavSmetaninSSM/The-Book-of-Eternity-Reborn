@@ -4740,7 +4740,6 @@ public partial class FileSystemManager
     {
         // Select before installing the new frame. Inherited physical owners may
         // be waiting for this caller; retain their existing bounded semantics.
-        var independentOpeningWait = CanWaitForIndependentReplacementPhysicalScope(null);
         var ordinaryWait=waitForIndependentOrdinarySharing && workerPurpose==null &&
             (purpose==CanonicalWritePurpose.SessionMutation ||
              (purpose==CanonicalWritePurpose.PublicationReadQuiescence && onOriginalCommandSharing!=null &&
@@ -4782,14 +4781,14 @@ public partial class FileSystemManager
         return CompleteCanonicalWriteLeaseAcquisitionAsync(
             registration,
             purpose,
-            cancellationToken, workerPurpose, mainAdmission, acquisitionOccurrence ?? new object(), tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord,validateReplacementLifecycle,ordinaryWait,onOriginalCommandSharing,validateOriginalCommandWait,independentOpeningWait);
+            cancellationToken, workerPurpose, mainAdmission, acquisitionOccurrence ?? new object(), tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord,validateReplacementLifecycle,ordinaryWait,onOriginalCommandSharing,validateOriginalCommandWait);
     }
 
     private async Task<CanonicalWriteLease>
         CompleteCanonicalWriteLeaseAcquisitionAsync(
             AmbientCanonicalLeaseRegistration registration,
             CanonicalWritePurpose purpose,
-        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, MainAdmission mainAdmission, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord,Action? validateReplacementLifecycle,bool ordinaryWait,Func<Task>? onOriginalCommandSharing,Action? validateOriginalCommandWait,bool independentOpeningWait)
+        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, MainAdmission mainAdmission, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord,Action? validateReplacementLifecycle,bool ordinaryWait,Func<Task>? onOriginalCommandSharing,Action? validateOriginalCommandWait)
     {
         try
         {
@@ -4804,7 +4803,7 @@ public partial class FileSystemManager
                 ordinaryWait&&!mainAdmission.WasRemote&&mainAdmission.ActiveGeneration==null&&CanonicalRootAuthorityIdentity.WorkerContext==null&&
                 !HasBrowserOriginalOperation&&!SessionOperationContext.TryGetExpectedGeneration(_basePath,out _),
                 onOriginalCommandSharing,validateOriginalCommandWait,
-                ordinaryWait||purpose==CanonicalWritePurpose.PublicationReadQuiescence,independentOpeningWait);
+                ordinaryWait||purpose==CanonicalWritePurpose.PublicationReadQuiescence);
             writeLease.MainAdmission=mainAdmission;
             registration.Activate();
             writeLease.AmbientRegistration = registration;
@@ -4837,7 +4836,7 @@ public partial class FileSystemManager
     private async Task<CanonicalWriteLease> AcquireCanonicalWriteLeaseCoreAsync(
         CanonicalWritePurpose purpose,
         CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord,Action? validateReplacementLifecycle,bool waitForColdOrdinarySharing,Func<Task>? onOriginalCommandSharing,Action? validateOriginalCommandWait,
-        bool separateCommandProgress,bool independentOpeningWait)
+        bool separateCommandProgress)
     {
         EnsureCanonicalSessionRootIsNotReparsePoint();
         var lockPath = CanonicalWriteLockPath;
@@ -4857,7 +4856,7 @@ public partial class FileSystemManager
         // Narrow physical opening handoff: the current canonical holder can
         // always finish. Do not retain the turnstile across recovery or effects.
         using var openingGate = await AcquireCanonicalOpeningGateAsync(lockParentPath, acquisitionOccurrence,
-            tryPhysicalLockOnce, independentOpeningWait, onBoundLaunchSharing,
+            tryPhysicalLockOnce, onBoundLaunchSharing,
             separateCommandProgress ? onOriginalCommandSharing : onBoundLaunchSharing, cancellationToken);
         for (var attempt = 0; attempt < CanonicalWriteLockRetryCount; attempt++)
         {

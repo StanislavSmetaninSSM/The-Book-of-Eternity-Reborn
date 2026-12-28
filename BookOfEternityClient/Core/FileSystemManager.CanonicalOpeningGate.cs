@@ -8,7 +8,8 @@ public partial class FileSystemManager
         Path.Combine(RuntimeRootPath, "locks", "canonical-opening.lock");
 
     private sealed class CanonicalOpeningGate(FileSystemManager files, string path,
-        FileStream stream, PhysicalFileAuthority.StableDirectory parent) : IDisposable
+        FileStream stream, PhysicalFileAuthority.StableDirectory parent,
+        TrustedLocalFileScope scope, OrdinaryContentionWait.OriginalRead original) : IDisposable
     {
         private bool _closed;
 
@@ -18,6 +19,11 @@ public partial class FileSystemManager
             files.EnsureRuntimePathIsSafe(path);
             PhysicalFileAuthority.EnsureHandleMatchesExpectedPath(stream.SafeFileHandle,
                 path, "Canonical opening lock");
+            // The Windows handle-name comparison alone is not an inode test
+            // on Linux. A same-name replacement must never split an opening
+            // handoff into two independently held physical descriptors.
+            if (OperatingSystem.IsLinux() || OperatingSystem.IsWindows())
+                original.VerifyOpened(scope, path, stream, requireCurrentMatch: true);
         }
 
         public void Dispose()
@@ -35,15 +41,18 @@ public partial class FileSystemManager
     /// later contenders cannot win the canonical free interval before it.
     /// </summary>
     private async Task<CanonicalOpeningGate> AcquireCanonicalOpeningGateAsync(
-        string lockParentPath, object occurrence, bool tryOnce, bool independentWait,
+        string lockParentPath, object occurrence, bool tryOnce,
         Func<Task>? onOriginalWait, Func<Task>? keepAlive, CancellationToken token)
     {
         var path = CanonicalOpeningLockPath;
         var contention = new OrdinaryContentionWait();
+        var scope = new TrustedLocalFileScope([lockParentPath]);
+        var original = new OrdinaryContentionWait.OriginalRead();
         for (var attempt = 0; ; attempt++)
         {
             token.ThrowIfCancellationRequested();
             EnsureRuntimePathIsSafe(path);
+            _ = original.Observe(scope, path, out var before);
             var parent = EnsureStableRuntimeDirectory(lockParentPath);
             FileStream stream;
             try
@@ -54,16 +63,23 @@ public partial class FileSystemManager
             catch (IOException failure) when (IsSupportedConstructorSharingFailure(failure))
             {
                 parent.Dispose();
-                if (tryOnce || onOriginalWait == null && !independentWait && attempt >= CanonicalWriteLockRetryCount - 1)
+                if (tryOnce || onOriginalWait == null && attempt >= CanonicalWriteLockRetryCount - 1)
                     throw new CanonicalLockContention(this, occurrence, failure);
+                // The first process may have created the empty gate between
+                // an absent-name observation and the constructor. Once there
+                // is a known occupied identity, never adopt another one.
+                _ = original.Observe(scope, path, out var occupied);
+                if (before is not null && occupied != before)
+                    throw new InvalidDataException("The occupied canonical opening lock changed identity.");
+                original.MarkBusy(occupied);
                 if (onOriginalWait != null)
                 {
                     await onOriginalWait();
                     await contention.WaitAsync(token, keepAlive);
                 }
-                else if (independentWait)
-                    await contention.WaitAsync(token, keepAlive);
                 else
+                    // Preserve the original no-callback finite acquisition
+                    // contract; a gate does not grant permission to wait forever.
                     await Task.Delay(TransientFileAccessRetryDelay, token);
                 continue;
             }
@@ -73,9 +89,11 @@ public partial class FileSystemManager
                 throw;
             }
 
-            var gate = new CanonicalOpeningGate(this, path, stream, parent);
+            var gate = new CanonicalOpeningGate(this, path, stream, parent, scope, original);
             try
             {
+                if (before is not null && TrustedLocalFileScope.ReadOpenedIdentity(stream.SafeFileHandle) != before)
+                    throw new InvalidDataException("The opened canonical opening lock changed identity.");
                 gate.RequireCurrent();
                 return gate;
             }
