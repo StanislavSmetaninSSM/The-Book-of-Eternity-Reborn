@@ -36,7 +36,7 @@ public sealed class GmReviewerLinkExchangeTests
                 sourceSHA256=Digest(source), sourceBytes=(long)source.Length, recordCount=1, requiredOrdinal=0 } }
         });
         return new(Guid.NewGuid().ToString("N"),Digest(packet),Encoding.UTF8.GetString(packet),
-            MortalTurnAuditRelayTransport.Instructions);
+            MortalTurnAuditRelayTransport.PagedInstructions);
     }
 
     [Fact]

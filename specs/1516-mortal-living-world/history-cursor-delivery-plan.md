@@ -158,3 +158,24 @@ native client-to-bridge-to-role data path using controlled receipt
 records, not a normal accepted game cursor path yet. Next join the
 compact packet to the genuine authenticated game history capture and
 validate paged citations against the actual records served.
+
+The ordinary runtime's persisted reviewer setting now selects a compact
+packet (v2 when at least one genuinely present detached history source
+exists). The isolated pilot remains inline v1. The ordinary publisher
+records exact original/candidate history counts from its validated history
+and receipt append, preserves presence and physical byte hash in the
+inventory, and omits full history text from the model envelope. Each
+present source has an independent required last ordinal when nonempty.
+The original bridge streams those immutable captured bytes, and the
+transport requires a positive history-coverage marker from that exchange
+before accepting its result. The relay's final verdict-consumption gate
+also checks every cited optional history ordinal was actually served.
+The client checks exact cited JSON values using one forward native scan
+per cited source, retaining only selected records. Whole-array and root
+history citations, leading-zero or out-of-range ordinals, foreign values,
+and unserved optional citations do not provide valid evidence. Ordinary
+reviewed-document inventory still includes the detached section IDs.
+This removes full history from the model packet but does not remove the
+existing canonical publication/validation allocation costs, nor limit
+total save size. Actual normal game, distinct GM cursor and representative
+large native history qualification remain outstanding.

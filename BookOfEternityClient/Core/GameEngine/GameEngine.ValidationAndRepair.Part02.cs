@@ -38,7 +38,7 @@ public partial class GameEngine
             !SameMortalJointOriginalFrame(detachedFrame, activeSnapshotContext, expectedTurn))
             _mortalJointRepairCanonicalRefresh = null; // bookkeeping only; no physical signal/source cleanup
         MortalQteDecisionPublication.CurrentPublicationInspection entry;
-        Func<MortalTurnAuditPacket,Task<MortalTurnAuditResult?>>? ordinaryReviewer;
+        OrdinaryAuditReviewer? ordinaryReviewer;
         await using (var lease = await _fs.AcquireCanonicalWriteLeaseAsync())
         {
             entry = activeSnapshotContext is null && !_fs.FileExists(lease, MortalQteDecisionPublication.StatePath)
@@ -141,7 +141,7 @@ public partial class GameEngine
         string source, ValidatedPendingTurnSnapshotContext? activeSnapshotContext, RollbackSnapshot? rollbackSnapshot,
         int expectedTurn, ProgressionControl? progressionControl, Func<Task> beforeDestructiveRefusal,
         Action<OrdinaryAuditPresentation>? onOrdinaryPresentationAccepted,
-        Func<MortalTurnAuditPacket,Task<MortalTurnAuditResult?>>? ordinaryReviewer)
+        OrdinaryAuditReviewer? ordinaryReviewer)
     {
         using var coreTiming = _fs.MeasureOperation("PlayerTurn.AcceptedValidation.Core");
         _acceptedTurnWoundNotifications = Array.Empty<WoundPlayerNotification>();

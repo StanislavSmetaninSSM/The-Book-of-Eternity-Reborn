@@ -43,7 +43,7 @@ internal static partial class OwnedTerminalScenarioDriver
                 generation=record.Identity.GenerationId,request="game-request",turn=42,attempt,
                 documents=Array.Empty<object>(),historySources=sources.Select(x=>x.Descriptor.ToWire())});
             return new(Guid.NewGuid().ToString("N"),ReviewerBridgeWire.Sha(packet),
-                Encoding.UTF8.GetString(packet),MortalTurnAuditRelayTransport.Instructions){HistorySources=sources};
+                Encoding.UTF8.GetString(packet),MortalTurnAuditRelayTransport.PagedInstructions){HistorySources=sources};
         }
         async Task AwaitFile(string path)
         {while(!File.Exists(path))await Task.Delay(100,token);}
@@ -197,7 +197,7 @@ internal static partial class OwnedTerminalScenarioDriver
                 Require((await Worker("review-answer",pagedDir,answer,"--adapter","independent-paged-fixture")).Exit==0,
                     "Actual paged role answer failed.");
                 var returned=await streamed;
-                Require(returned!=null&&returned.RequestId==paged.RequestId&&returned.PacketDigest==paged.PacketDigest,
+                Require(returned!=null&&returned.RequestId==paged.RequestId&&returned.PacketDigest==paged.PacketDigest&&returned.HistoryCoverage,
                     "Original paged role reply not bound.");
                 using(var body=returned!.Body)using(var resultBytes=new MemoryStream())
                 {await body.CopyToAsync(resultBytes,token);Require(resultBytes.ToArray().SequenceEqual(verdict),"Paged raw verdict differs.");}

@@ -52,6 +52,63 @@ public sealed class MortalOrdinaryLivingWorldAuditPacketTests
     }
 
     [Fact]
+    public void PagedHistoryModeDoesNotSerializeEntireCanonicalHistory()
+    {
+        var longNote = new string('z', 100000);
+        var prior = Bytes("{\"schemaVersion\":2,\"entries\":[{\"turn\":41,\"note\":\"" + longNote + "\"}]}");
+        var next = Bytes("{\"schemaVersion\":2,\"entries\":[{\"turn\":41,\"note\":\"" + longNote + "\"},{\"turn\":42,\"report\":{\"result\":7}}]}");
+        var slice = new MortalOrdinaryLivingWorldAuditSlice("generation", "snapshot",
+            new("s", "request", 42, 480, 485, 480, 480, 240, 1440),
+            Bytes("{}"), Bytes("{}"), Bytes("{}"), Bytes("{}"), prior, next, null, null,
+            OriginalHistoryRecordCount: 1, CandidateHistoryRecordCount: 2);
+        var prose = new[] { new MortalTurnAuditDocument("rendered", "narrative", "output", "Событие произошло.") };
+        var packet = MortalOrdinaryLivingWorldAuditPacket.Create(slice, 1, prose, pagedHistory: true);
+        Assert.DoesNotContain(longNote, packet.InputJson);
+        Assert.DoesNotContain(packet.Documents, d => d.Id.EndsWith(".history"));
+        Assert.Equal(2, JsonNode.Parse(packet.InputJson)!["schemaVersion"]!.GetValue<int>());
+        Assert.Equal(new[] { "original.history", "readback.history" }, packet.HistorySources.Select(s => s.Descriptor.Section));
+        var original = packet.HistorySources[0];
+        var candidate = packet.HistorySources[1];
+        Assert.Equal(prior, original.Bytes);
+        Assert.Equal(next, candidate.Bytes);
+        Assert.Equal(prior.Length, original.Descriptor.SourceBytes);
+        Assert.Equal(0, original.Descriptor.RequiredOrdinal);
+        Assert.Equal(1, candidate.Descriptor.RequiredOrdinal);
+        Assert.Equal(ReviewerBridgeWire.Sha(next.ToArray()), candidate.Descriptor.SourceSHA256);
+        Assert.Equal(MortalTurnAuditVerdict.Pass, Reply(packet).Verdict);
+        Assert.Equal(MortalTurnAuditVerdict.Pass, Cite("/entries/1/report/result", 7).Verdict);
+        Assert.Equal(MortalTurnAuditVerdict.Invalid, Cite("/entries/1/report/result", 8).Verdict);
+        Assert.Equal(MortalTurnAuditVerdict.Invalid, Cite("/entries/01/report/result", 7).Verdict);
+        Assert.Equal(MortalTurnAuditVerdict.Invalid, Cite("/entries", 7).Verdict);
+        Assert.Equal(MortalTurnAuditVerdict.Invalid, Cite("/entries/2/report/result", 7).Verdict);
+        var malformed = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1, packetDigest = packet.Digest, verdict = "pass",
+            reviewedDocuments = packet.Documents.Select(d => d.Id).Concat(packet.HistorySources.Select(x => x.Descriptor.Section)),
+            findings = new[] { new { direction = "narrativeToState" } }
+        });
+        Assert.Equal(MortalTurnAuditVerdict.Invalid, MortalTurnAuditContract.Validate(packet, malformed).Verdict);
+        var legacy = MortalOrdinaryLivingWorldAuditPacket.Create(slice, 1, prose);
+        Assert.Contains(longNote, legacy.InputJson);
+        Assert.Empty(legacy.HistorySources);
+        Assert.Throws<ArgumentException>(() => MortalOrdinaryLivingWorldAuditPacket.Create(
+            slice with { OriginalHistoryRecordCount = null }, 1, prose, pagedHistory: true));
+
+        MortalTurnAuditResult Cite(string pointer, int value)
+        {
+            var finding = new { direction = "narrativeToState", quoteDocumentId = "rendered", quote = "Событие произошло.",
+                assessment = "supported", reason = "report evidence", evidence = new[] {
+                    new { documentId = "readback.history", pointer, value } } };
+            return MortalTurnAuditContract.Validate(packet, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1, packetDigest = packet.Digest, verdict = "pass",
+                reviewedDocuments = packet.Documents.Select(d => d.Id).Concat(packet.HistorySources.Select(x => x.Descriptor.Section)),
+                findings = new[] { finding }
+            }));
+        }
+    }
+
+    [Fact]
     public void CurrentLocationEvidenceDistinguishesExactOriginalCandidateAndUnobserved()
     {
         const string path = MortalLocationMaterializationContract.CurrentLocationPath;
@@ -87,7 +144,8 @@ public sealed class MortalOrdinaryLivingWorldAuditPacketTests
             ["schemaVersion"] = 1, ["packetDigest"] = packet.Digest, ["verdict"] = "pass",
             ["reviewedDocuments"] = new JsonArray(packet.Documents
                 .Where(x => includeInventory || x.Id != MortalOrdinaryLivingWorldAuditPacket.InventoryId)
-                .Select(x => (JsonNode?)JsonValue.Create(x.Id)).ToArray()),
+                .Select(x => x.Id).Concat(packet.HistorySources.Select(x => x.Descriptor.Section))
+                .Select(x => (JsonNode?)JsonValue.Create(x)).ToArray()),
             ["findings"] = new JsonArray()
         };
         return MortalTurnAuditContract.Validate(packet, result.ToJsonString());

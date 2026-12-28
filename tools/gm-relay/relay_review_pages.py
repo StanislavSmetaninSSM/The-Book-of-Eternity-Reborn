@@ -1,6 +1,7 @@
 """One original review exchange's read-only frozen history sources."""
 import json
 import os
+import re
 import stat
 from pathlib import Path
 from relay_contract import RelayMismatch, RelayClosed, atomic_write_once, execution_gate, read_bounded, sha
@@ -15,6 +16,7 @@ class ReviewPages:
         self.pagers={}
         self.required={}
         self.covered=set()
+        self.served={}
         scope=EvidenceScope("reviewer",owner.run_id,owner.generation,owner.request,owner.attempt)
         try:
             for catalog in catalogs:
@@ -35,6 +37,7 @@ class ReviewPages:
                     pager=HistoryPager(stream,scope,catalog["sourceSHA256"],
                                        source_format=catalog["sourceFormat"],section=section)
                     self.pagers[section]=pager
+                    self.served[section]=set()
                     stream=None # pager owns it
                     actual=pager.catalog()
                     if actual!={k:v for k,v in catalog.items() if k!="requiredOrdinal"}:
@@ -52,11 +55,29 @@ class ReviewPages:
     def complete(self):
         return self.covered==set(self.required)
 
+    def covers_verdict(self,raw):
+        if not self.complete:return False
+        try:findings=_json(raw).get("findings",[])
+        except RelayMismatch:return False
+        if not isinstance(findings,list):return False
+        for finding in findings:
+            if not isinstance(finding,dict) or not isinstance(finding.get("evidence"),list):return False
+            for evidence in finding["evidence"]:
+                if not isinstance(evidence,dict):return False
+                section=evidence.get("documentId")
+                if not isinstance(section,str):return False
+                if section not in self.served:continue
+                pointer=evidence.get("pointer")
+                match=re.fullmatch(r"/entries/(0|[1-9][0-9]{0,9})(?:/.*)?",pointer) if isinstance(pointer,str) else None
+                if match is None or int(match[1]) not in self.served[section]:return False
+        return True
+
     def close(self):
         for pager in self.pagers.values():pager.close()
         self.pagers.clear()
         self.required.clear()
         self.covered.clear()
+        self.served.clear()
 
     def pump(self,request,*,cancelled=None):
         # At most one pending command per relay tick. The already served
@@ -96,6 +117,9 @@ class ReviewPages:
                 if len(envelope)>PAGE_REPLY_BYTES:
                     raise RelayMismatch("Reviewer page reply exceeds its frame budget")
                 atomic_write_once(reply_path,envelope)
-                if covered:self.covered.add(section)
+                if status=="ok":
+                    self.served[section].update(range(decoded["firstOrdinal"],
+                                      decoded["firstOrdinal"]+len(decoded["records"])))
+                    if covered:self.covered.add(section)
                 path.unlink()
                 return

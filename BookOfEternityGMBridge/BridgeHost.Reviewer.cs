@@ -66,7 +66,10 @@ internal sealed partial class BridgeHost
                     await MainOperationReader.WriteAsync(stream,new ReviewerBridgeReply("grant",begin.RequestId,begin.PacketDigest,link.Identity.RunId),transfer.Token);
                     var packet=await reader.ReadPayloadAsync(begin.PacketBytes,ReviewerBridgeWire.RequestBudget,transfer.Token);
                     var text=new UTF8Encoding(false,true).GetString(packet);
-                    var request=new MortalAuditRelayRequest(begin.RequestId,begin.PacketDigest,text,MortalTurnAuditRelayTransport.Instructions);
+                    bool paged;
+                    using(var parsed=JsonDocument.Parse(packet))
+                        paged=ReviewerHistoryWire.ReadDescriptors(parsed.RootElement).Count!=0;
+                    var request=new MortalAuditRelayRequest(begin.RequestId,begin.PacketDigest,text,MortalTurnAuditRelayTransport.InstructionsFor(paged));
                     // The original reader must complete the compact body and
                     // any exact streamed sources before observing EOF. A
                     // disconnect is role cancellation, never a replay.
@@ -83,7 +86,7 @@ internal sealed partial class BridgeHost
                         replyBudget.CancelAfter(TimeSpan.FromSeconds(30));
                         replyStarted=true;
                         await MainOperationReader.WriteAsync(stream,new ReviewerBridgeReply("reply",begin.RequestId,begin.PacketDigest,
-                            link.Identity.RunId,raw.Length,ReviewerBridgeWire.Sha(raw)),replyBudget.Token);
+                            link.Identity.RunId,raw.Length,ReviewerBridgeWire.Sha(raw),paged),replyBudget.Token);
                         await stream.WriteAsync(raw,replyBudget.Token);await stream.FlushAsync(replyBudget.Token);
                     }
                     finally

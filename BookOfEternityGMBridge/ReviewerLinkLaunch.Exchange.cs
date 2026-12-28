@@ -47,8 +47,7 @@ internal sealed partial class ReviewerLinkLaunch
                 _unsettled=null;
             }
             if(!IsId(request.RequestId)||request.PacketDigest.Length!=64||
-                !request.PacketDigest.All(c=>c is >= '0' and <= '9' or >= 'a' and <= 'f')||
-                request.Instructions!=MortalTurnAuditRelayTransport.Instructions)
+                !request.PacketDigest.All(c=>c is >= '0' and <= '9' or >= 'a' and <= 'f'))
                 throw new InvalidDataException("Invalid original reviewer request.");
             var packet=StrictUtf8.GetBytes(request.PacketJson);var instructions=StrictUtf8.GetBytes(request.Instructions);
             if((long)packet.Length+instructions.Length>RequestBudget || Sha(packet)!=request.PacketDigest)
@@ -61,6 +60,8 @@ internal sealed partial class ReviewerLinkLaunch
                     throw new InvalidDataException("Reviewer packet belongs to another generation.");
                 histories=ReviewerHistoryWire.ReadDescriptors(parsed.RootElement);
             }
+            if(request.Instructions!=MortalTurnAuditRelayTransport.InstructionsFor(histories.Count!=0))
+                throw new InvalidDataException("Reviewer instructions differ from the original packet protocol.");
             if(histories.Count!=0 && transferHistory==null)
                 throw new InvalidDataException("Original reviewer history source transfer is missing.");
             var directory=Path.Combine(Root,"exchange-"+request.RequestId);

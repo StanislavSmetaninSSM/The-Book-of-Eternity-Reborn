@@ -24,21 +24,23 @@ public partial class GameEngine
     // Resolve once at the original accepted-turn admission, using the existing
     // local config file (the same persisted setting as both player menus).
     // A later toggle must not change the reviewer for an in-flight repair.
-    private async Task<Func<MortalTurnAuditPacket,Task<MortalTurnAuditResult?>>?> ResolveOrdinaryLivingWorldReviewerAsync(
+    private sealed record OrdinaryAuditReviewer(Func<MortalTurnAuditPacket,Task<MortalTurnAuditResult?>> Review, bool PagedHistory);
+
+    private async Task<OrdinaryAuditReviewer?> ResolveOrdinaryLivingWorldReviewerAsync(
         FileSystemManager.CanonicalWriteLease lease,ValidatedPendingTurnSnapshotContext? context)
     {
         if(!RealmSemantics.IsMortalRealm(context?.ProgressionControl?.CurrentRealm))return null;
-        if(ExplicitOrdinaryLivingWorldReviewer is { } explicitReviewer)return explicitReviewer;
+        if(ExplicitOrdinaryLivingWorldReviewer is { } explicitReviewer)return new(explicitReviewer,false);
         var settings=StateManager.PrepareLocalLoadSettings(await _fs.ReadLocalFileBytesAsync(lease,"config.json"));
         if(!settings.MortalIndependentReviewerEnabled)return null;
         var timeout=TimeSpan.FromSeconds(Math.Clamp(settings.GmTimeoutSeconds,1,int.MaxValue/1000));
-        return async packet=>
+        return new(async packet=>
         {
             using var reviewer=new MortalTurnAuditRelayTransport(new MortalAuditBridgeChannel(_fs),timeout,
                 ReviewerBridgeWire.RequestBudget,ReviewerBridgeWire.VerdictBudget);
             var attempt=await reviewer.ReviewAsync(packet,CancellationToken.None);
             return attempt.Status==MortalAuditTransportStatus.Received?attempt.Verdict:null;
-        };
+        },true);
     }
 
     /// <summary>
@@ -61,7 +63,7 @@ public partial class GameEngine
 
     private sealed record OrdinaryAuditPresentation(string Narrative, byte[] NarrativeBytes, byte[]? InterfaceBytes,
         MortalOrdinaryLivingWorldAuditSlice Slice, int Attempt, IReadOnlyDictionary<string, byte[]?> ApprovedFiles,
-        Func<MortalTurnAuditPacket,Task<MortalTurnAuditResult?>> Reviewer,
+        OrdinaryAuditReviewer Reviewer,
         ProgressionScheduleService.AcceptedProgressionReadback? ProgressionReadback = null);
 
     private sealed record OrdinaryAuditDecision(bool Accepted, List<ValidationIssue>? Disagreements = null,
@@ -181,7 +183,7 @@ public partial class GameEngine
 
     private async Task<OrdinaryAuditPresentation?> TryReauditSettledReportsAsync(
         OrdinaryAuditPresentation prior, IReadOnlyDictionary<string, byte[]?> current,
-        Func<MortalTurnAuditPacket, Task<MortalTurnAuditResult?>> review)
+        OrdinaryAuditReviewer review)
     {
         if (prior.ProgressionReadback is not { } settled ||
             settled.ReportAfter.Existed ||
@@ -276,7 +278,7 @@ public partial class GameEngine
 
     // Test-configured bounded acceptance probe. No provider or full presentation/rules inventory.
     private async Task<OrdinaryAuditDecision> CheckOrdinaryLivingWorldAuditAsync(MortalOrdinaryLivingWorldAuditSlice? slice,
-        Func<MortalTurnAuditPacket, Task<MortalTurnAuditResult?>> review, int attempt,
+        OrdinaryAuditReviewer review, int attempt,
         IReadOnlyDictionary<string, byte[]?>? expectedFence = null, byte[]? settledProgressionSchedule = null)
     {
         if (slice is null)
@@ -299,9 +301,9 @@ public partial class GameEngine
             };
             AddOrdinaryDialoguePresentation(presentation, original[OrdinaryAuditInterfacePath]);
             var packet = MortalOrdinaryLivingWorldAuditPacket.Create(slice, attempt, presentation,
-                settledProgressionSchedule?.ToImmutableArray());
+                settledProgressionSchedule?.ToImmutableArray(), pagedHistory: review.PagedHistory);
             // The capture lease is closed before invoking the reviewer.
-            var validation = await review(packet);
+            var validation = await review.Review(packet);
             var closing = await ReadOrdinaryLivingWorldAuditFenceAsync(slice);
             if (!original.All(pair => AuditBytesEqual(pair.Value, closing[pair.Key])) ||
                 validation is null || !string.Equals(validation.PacketDigest, packet.Digest, StringComparison.Ordinal))

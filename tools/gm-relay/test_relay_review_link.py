@@ -56,9 +56,11 @@ class ReviewLinkTests(unittest.TestCase):
         candidate=command("readback.history",dict(command="open",section="readback.history",ordinal=3))
         self.assertEqual("ok",candidate["Status"])
         self.assertEqual(3,json.loads(candidate["Page"])["firstOrdinal"])
-        publish_verdict(req,b'{}',adapter_id="independent")
+        verdict=json.dumps(dict(findings=[dict(evidence=[dict(documentId="readback.history",
+            pointer="/entries/3/turn",value=3)])])).encode()
+        publish_verdict(req,verdict,adapter_id="independent")
         self.role.pump()
-        self.assertEqual(b'{}',(d/"verdict.json").read_bytes())
+        self.assertEqual(verdict,(d/"verdict.json").read_bytes())
         self.assertFalse((directory/"executing-response.json").exists())
         self.assertFalse((directory/"started.json").exists())
         with self.assertRaises(RelayClosed):
@@ -126,6 +128,21 @@ class ReviewLinkTests(unittest.TestCase):
         self.assertNotEqual(cursor,json.loads(fresh["Page"])["next"])
         self.assertFalse((d2/"reply.json").exists())
         self.role.close()
+
+    def test_verdict_cannot_cite_unserved_optional_history_record(self):
+        from relay_review import publish_page_command,read_page_reply
+        d=self._paged_create();self.role.pump();req=read_review(self.queue,self.queue/("review-"+self.req))
+        for section in ("original.history","readback.history"):
+            command_id=publish_page_command(req,section,dict(command="open",section=section,ordinal=3))
+            self.role.pump();self.assertEqual("ok",read_page_reply(req,command_id)["Status"])
+        # The required records were served, but the purported evidence from
+        # an earlier record was never delivered through this exact role.
+        verdict=json.dumps(dict(findings=[dict(evidence=[dict(documentId="original.history",
+            pointer="/entries/0/turn",value=0)])])).encode()
+        publish_verdict(req,verdict,adapter_id="independent")
+        self.role.pump()
+        self.assertFalse((req.directory/"review-received.json").exists())
+        self.assertEqual("refused",json.loads((d/"settled.json").read_bytes())["State"])
 
     def test_changed_paged_source_record_is_refused_without_coverage(self):
         from relay_review import publish_page_command,read_page_reply

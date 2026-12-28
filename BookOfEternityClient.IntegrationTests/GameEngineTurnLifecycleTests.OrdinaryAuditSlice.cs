@@ -125,6 +125,16 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.Equal(await _fs.ReadFileBytesAsync(MortalLivingWorldSource.WorldTimePath), captured.CandidateClock.ToArray());
         Assert.Equal(historyBefore, captured.OriginalHistory?.ToArray());
         Assert.Equal(await _fs.ReadFileBytesAsync(MortalLivingWorldSource.HistoryPath), captured.CandidateHistory?.ToArray());
+        // Counts used by the compact production reviewer must come from the
+        // real publisher, not a filename or a caller-supplied model catalogue.
+        static int? RecordCount(byte[]? bytes) => bytes is null ? null :
+            JsonNode.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(bytes))!["entries"]!.AsArray().Count;
+        Assert.Equal(RecordCount(historyBefore), captured.OriginalHistoryRecordCount);
+        Assert.Equal(RecordCount(captured.CandidateHistory?.ToArray()), captured.CandidateHistoryRecordCount);
+        var compact = MortalOrdinaryLivingWorldAuditPacket.Create(captured, 1,
+            [new("rendered", "narrative", narrativePath, prose)], pagedHistory: true);
+        Assert.Equal(new[] { captured.OriginalHistory, captured.CandidateHistory }.Count(bytes => bytes.HasValue), compact.HistorySources.Count);
+        Assert.DoesNotContain(compact.Documents, d => d.Id is "original.history" or "readback.history");
         Assert.Equal(authoredLiving, captured.SubmittedLivingWorldReport?.ToArray());
         Assert.Equal(authoredProcessing, captured.SubmittedProgressionReport?.ToArray());
         Assert.False(_fs.FileExists(MortalLivingWorldSource.ReportPath));

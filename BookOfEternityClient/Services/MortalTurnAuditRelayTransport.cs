@@ -11,7 +11,7 @@ internal sealed record MortalAuditRelayRequest(string RequestId,string PacketDig
     internal string Role=>"reviewer";
     internal IReadOnlyList<ReviewerHistorySource> HistorySources { get; init; } = [];
 }
-internal sealed record MortalAuditRelayReply(string RequestId,string PacketDigest,Stream Body);
+internal sealed record MortalAuditRelayReply(string RequestId,string PacketDigest,Stream Body,bool HistoryCoverage=false);
 
 // One original independent review exchange. The channel owns its original
 // role lifetime and must settle it on cancellation before it returns. It can
@@ -50,6 +50,18 @@ internal sealed class MortalTurnAuditRelayTransport : IDisposable
         Review all documents; never report pass for a discrepancy or uncertainty.
         """;
 
+    internal const string PagedInstructions = Instructions + """
+
+        The historySources catalogue replaces inline history documents. Include each section ID
+        in reviewedDocuments exactly once. Read its requiredOrdinal (if non-null) using the
+        reviewer role's review-page command, with section and {"command":"open","section":"SECTION","ordinal":N}.
+        Use returned next cursor tokens with {"command":"next","cursor":"TOKEN"} for further records.
+        Never assert that unseen history was reviewed. Cite only actually served records using
+        /entries/N or /entries/N/... with the section as documentId. Unavailable evidence is uncertain.
+        """;
+
+    internal static string InstructionsFor(bool paged) => paged ? PagedInstructions : Instructions;
+
     internal MortalTurnAuditRelayTransport(IMortalAuditRelayChannel channel,TimeSpan deadline,int maxRequestBytes,int maxResponseBytes)
     {
         ArgumentNullException.ThrowIfNull(channel);
@@ -69,15 +81,16 @@ internal sealed class MortalTurnAuditRelayTransport : IDisposable
         try
         {
             // Bound only the transitional inline request, never the save itself.
-            if((long)StrictUtf8.GetByteCount(packet.InputJson)+StrictUtf8.GetByteCount(Instructions)>_maxRequestBytes)
+            var instructions=InstructionsFor(packet.HistorySources.Count!=0);
+            if((long)StrictUtf8.GetByteCount(packet.InputJson)+StrictUtf8.GetByteCount(instructions)>_maxRequestBytes)
                 return new(MortalAuditTransportStatus.InputTooLarge,null,null);
             token.ThrowIfCancellationRequested();
             id=Guid.NewGuid().ToString("N");
-            var reply=await _channel.ExchangeAsync(new(id,packet.Digest,packet.InputJson,Instructions),token).ConfigureAwait(false);
+            var reply=await _channel.ExchangeAsync(new(id,packet.Digest,packet.InputJson,instructions){HistorySources=packet.HistorySources},token).ConfigureAwait(false);
             if(reply is null)return new(MortalAuditTransportStatus.Unavailable,id,null);
             using var body=reply.Body;
             token.ThrowIfCancellationRequested();
-            if(reply.RequestId!=id||reply.PacketDigest!=packet.Digest||body is null)
+            if(reply.RequestId!=id||reply.PacketDigest!=packet.Digest||body is null||reply.HistoryCoverage!=(packet.HistorySources.Count!=0))
                 return new(MortalAuditTransportStatus.Unavailable,id,null);
             var raw=await ReadResponseAsync(body,token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();

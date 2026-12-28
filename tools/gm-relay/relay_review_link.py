@@ -89,7 +89,7 @@ class ReviewerLink:
             except (RelayError,OSError):
                 self._settle(d,'uncertain',current.request_id);self._retire_active();return
         try:verdict=consume_verdict(current,cancelled=cancelled,
-                                    page_coverage=(lambda:pages.complete) if pages is not None else None)
+                                    page_coverage=pages.covers_verdict if pages is not None else None)
         except RelayMissingCoverage:
             try:cancel_review(current,cancelled=cancelled);self._settle(d,'refused',current.request_id)
             except (RelayError,OSError):self._settle(d,'uncertain',current.request_id)

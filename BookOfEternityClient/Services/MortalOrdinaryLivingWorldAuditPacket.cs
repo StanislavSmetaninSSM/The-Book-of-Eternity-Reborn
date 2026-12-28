@@ -11,7 +11,7 @@ internal static class MortalOrdinaryLivingWorldAuditPacket
 
     internal static MortalTurnAuditPacket Create(MortalOrdinaryLivingWorldAuditSlice slice,
         int attempt, IEnumerable<MortalTurnAuditDocument> presentation,
-        ImmutableArray<byte>? settledProgressionSchedule = null)
+        ImmutableArray<byte>? settledProgressionSchedule = null, bool pagedHistory = false)
     {
         ArgumentNullException.ThrowIfNull(slice);
         ArgumentNullException.ThrowIfNull(presentation);
@@ -20,14 +20,15 @@ internal static class MortalOrdinaryLivingWorldAuditPacket
             documents.Any(x => x.Role is not ("narrative" or "rules")))
             throw new ArgumentException("Only bound narrative and rules supplement the living-world slice.", nameof(presentation));
 
+        var sources = new List<ReviewerHistorySource>();
         var entries = new SortedDictionary<string, object>(StringComparer.Ordinal);
         const string map = MortalLocationMaterializationContract.WorldMapPath;
         Add("original.map", "original", "authenticated-original", map, slice.OriginalMap);
         Add("readback.map", "candidate", "canonical-readback", map, slice.CandidateMap);
         Add("original.clock", "original", "authenticated-original", MortalLivingWorldSource.WorldTimePath, slice.OriginalClock);
         Add("readback.clock", "candidate", "canonical-readback", MortalLivingWorldSource.WorldTimePath, slice.CandidateClock);
-        Add("original.history", "original", "authenticated-original", MortalLivingWorldSource.HistoryPath, slice.OriginalHistory);
-        Add("readback.history", "candidate", "canonical-readback", MortalLivingWorldSource.HistoryPath, slice.CandidateHistory);
+        AddHistory("original.history", "original", "authenticated-original", slice.OriginalHistory, slice.OriginalHistoryRecordCount);
+        AddHistory("readback.history", "candidate", "canonical-readback", slice.CandidateHistory, slice.CandidateHistoryRecordCount);
         if (!slice.DomainImages.IsDefault)
             foreach (var domain in slice.DomainImages)
             {
@@ -69,7 +70,25 @@ internal static class MortalOrdinaryLivingWorldAuditPacket
                 files = entries
             })));
         var context = slice.Context;
-        return new(context.SessionId, slice.Generation, context.RequestId, context.Turn, attempt, documents);
+        return new(context.SessionId, slice.Generation, context.RequestId, context.Turn, attempt, documents, sources);
+
+        void AddHistory(string id, string role, string phase, ImmutableArray<byte>? bytes, int? count)
+        {
+            if (!pagedHistory)
+            {
+                Add(id, role, phase, MortalLivingWorldSource.HistoryPath, bytes);
+                return;
+            }
+            if (bytes.HasValue != count.HasValue || count < 0)
+                throw new ArgumentException("History source count must describe its exact captured presence.", nameof(slice));
+            string? sha256 = null;
+            if (bytes is { } raw)
+            {
+                sha256 = Convert.ToHexString(SHA256.HashData(raw.AsSpan())).ToLowerInvariant();
+                sources.Add(new(new(id, sha256, raw.Length, count!.Value, count.Value > 0 ? count.Value - 1 : null), raw));
+            }
+            entries.Add(id, new { path = MortalLivingWorldSource.HistoryPath, phase, present = bytes.HasValue, sha256 });
+        }
 
         void Add(string id, string role, string phase, string path, ImmutableArray<byte>? bytes)
         {

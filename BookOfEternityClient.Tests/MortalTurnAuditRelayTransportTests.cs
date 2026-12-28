@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
 using BookOfEternityClient.Services;
@@ -11,7 +12,7 @@ public sealed class MortalTurnAuditRelayTransportTests
          new("story", "narrative", "output/story", "Someone dreams of a new crossing.")]);
     private static MortalTurnAuditRelayTransport Transport(Channel channel, TimeSpan? timeout=null,
         int maxRequestBytes=16_384,int maxResponseBytes=16_384) => new(channel,timeout??TimeSpan.FromSeconds(5),maxRequestBytes,maxResponseBytes);
-    private static string Verdict(MortalTurnAuditPacket packet)=>JsonSerializer.Serialize(new {schemaVersion=1,packetDigest=packet.Digest,verdict="pass",reviewedDocuments=packet.Documents.Select(d=>d.Id),findings=Array.Empty<object>()});
+    private static string Verdict(MortalTurnAuditPacket packet)=>JsonSerializer.Serialize(new {schemaVersion=1,packetDigest=packet.Digest,verdict="pass",reviewedDocuments=packet.Documents.Select(d=>d.Id).Concat(packet.HistorySources.Select(s=>s.Descriptor.Section)),findings=Array.Empty<object>()});
     private static MortalAuditRelayReply Reply(MortalAuditRelayRequest r,string text)=>new(r.RequestId,r.PacketDigest,new MemoryStream(Encoding.UTF8.GetBytes(text)));
 
     [Theory]
@@ -64,6 +65,25 @@ public sealed class MortalTurnAuditRelayTransportTests
         var packet=Packet();var channel=new Channel((r,_)=>{Assert.Equal("reviewer",r.Role);Assert.Equal(packet.InputJson,r.PacketJson);Assert.Equal(packet.Digest,r.PacketDigest);Assert.DoesNotContain(packet.Documents.Single(d=>d.Id=="story").Text,r.Instructions);return Task.FromResult<MortalAuditRelayReply?>(Reply(r,Verdict(packet)));});
         using(var t=Transport(channel)) {var a=await t.ReviewAsync(packet,CancellationToken.None);var b=await t.ReviewAsync(packet,CancellationToken.None);Assert.True(a.Verdict!.IsConsistent);Assert.True(b.Verdict!.IsConsistent);Assert.NotEqual(a.ClientRequestId,b.ClientRequestId);Assert.Equal(2,channel.Sends);}
         Assert.Equal(1,channel.Disposals);
+    }
+    [Theory]
+    [InlineData(false)][InlineData(true)]
+    public async Task PagedVerdictRequiresOriginalRoleCoverage(bool covered)
+    {
+        var raw = Encoding.UTF8.GetBytes("""{"schemaVersion":2,"entries":[{"turn":42}]}""");
+        var p = new MortalTurnAuditPacket("s","g","r",42,1,Packet().Documents,
+            [new(new("readback.history",ReviewerBridgeWire.Sha(raw),raw.Length,1,0),raw.ToImmutableArray())]);
+        var channel = new Channel((r,_) =>
+        {
+            Assert.Equal(p.HistorySources, r.HistorySources);
+            Assert.Equal(MortalTurnAuditRelayTransport.PagedInstructions,r.Instructions);
+            return Task.FromResult<MortalAuditRelayReply?>(Reply(r,Verdict(p)) with {HistoryCoverage=covered});
+        });
+        using var transport=Transport(channel);
+        var result=await transport.ReviewAsync(p,CancellationToken.None);
+        Assert.Equal(1,channel.Sends);
+        Assert.Equal(covered?MortalAuditTransportStatus.Received:MortalAuditTransportStatus.Unavailable,result.Status);
+        Assert.Equal(covered,result.Verdict?.IsConsistent==true);
     }
     [Fact]
     public async Task ProviderEnvelopeIsNotARawVerdict()

@@ -191,7 +191,9 @@ internal sealed class MortalLivingWorldPublication
             _reportBefore?.ToImmutableArray(), _submittedProgressionReport?.ToImmutableArray(),
             _source.Domains.Where(path => path != mapPath)
                 .Select(path => new OrdinaryAuditDomainImage(path, _source.ReadOriginalEvidence(path),
-                    _finalImages![path]?.ToImmutableArray())).ToImmutableArray());
+                    _finalImages![path]?.ToImmutableArray())).ToImmutableArray(),
+            _history?["entries"]?.AsArray().Count,
+            _published ? (_history?["entries"]?.AsArray().Count ?? 0) + 1 : _history?["entries"]?.AsArray().Count);
     }
 
     private async Task RequireFinalInputsAsync(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease)

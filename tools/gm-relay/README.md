@@ -267,7 +267,7 @@ review directory, and no review operation invokes `relay-apply-response.ps1`.
 These commands do not themselves launch a reviewer, grant canonical write
 access, accept a turn, or establish independent model execution. The version-1
 local Linux bridge role and actual browser menu have bounded two-turn live
-evidence in #1516; detached cursor production delivery remains in progress.
+evidence in #1516; detached cursor qualification of a normal game remains in progress.
 
 A version-2 detached packet with an original-role `historySources` catalogue
 can use an explicit read-only worker command:
@@ -285,9 +285,14 @@ or candidate history section, no arbitrary game path. The raw JSON page
 is inside the digest-bound reply's `Page` string; `Status: refused` is an
 explicit non-result. The existing relay owns the frozen source and retires
 its cursors on verdict, cancellation or role closure. An unread mandatory
-source record cannot be used to consume a verdict. The page route is tested
-against the maintained link and worker with a fixture source, but the
-production client streaming and live cursor exercise are still in progress.
+source record cannot be used to consume a verdict. Every cited history record
+must also have actually been served by this exchange. Use the section ID and
+a pointer of the form `/entries/N/field`; root or whole-array citations are
+not admitted. Inventory presence and physical digest remain visible even
+when history text is detached. The production native bridge streams exact
+original/readback history separately in bounded chunks; the ordinary reviewer
+uses compact v2 when present sources are captured. This does not qualify the
+actual game cursor route until its live exercise passes.
 
 A maintained relay process admits a reviewer
 link only when all four original launch environment fields are set:
@@ -296,4 +301,4 @@ link only when all four original launch environment fields are set:
 and authenticate the original ready receipt against that same terminal owner.
 The relay pumps only while the previous GM consumer is settled, and retires
 its pending role during original close. Do not set these fields from a GM or
-reviewer prompt; absent fields keep normal GM-only behavior. Production cursor source delivery remains pending.
+reviewer prompt; absent fields keep normal GM-only behavior. Normal-game cursor qualification remains pending.

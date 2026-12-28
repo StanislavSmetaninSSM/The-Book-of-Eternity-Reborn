@@ -18,4 +18,5 @@ internal sealed record MortalOrdinaryLivingWorldAuditSlice(
     ImmutableArray<byte>? CandidateHistory,
     ImmutableArray<byte>? SubmittedLivingWorldReport,
     ImmutableArray<byte>? SubmittedProgressionReport,
-    ImmutableArray<OrdinaryAuditDomainImage> DomainImages = default);
+    ImmutableArray<OrdinaryAuditDomainImage> DomainImages = default,
+    int? OriginalHistoryRecordCount = null, int? CandidateHistoryRecordCount = null);

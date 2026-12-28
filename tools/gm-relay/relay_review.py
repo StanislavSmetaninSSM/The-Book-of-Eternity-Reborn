@@ -230,10 +230,10 @@ def consume_verdict(request,*,cancelled=None,page_coverage=None):
         # Fresh owner, original packet and instructions must still agree under
         # this same gate before any actual verdict may be consumed.
         _current(request)
-        if history_catalogs(_json(request.packet)) and (page_coverage is None or not page_coverage()):
-            raise RelayMissingCoverage("Required history evidence not served by this original review")
         verdict=read_bounded(d/'review-verdict.json',pending=True,limit=request.verdict_bytes,label='Reviewer verdict')
         if not verdict or h['VerdictSHA256']!=sha(verdict):raise RelayMismatch('Reviewer verdict bytes changed')
+        if history_catalogs(_json(request.packet)) and (page_coverage is None or not page_coverage(verdict)):
+            raise RelayMissingCoverage("Required or cited history evidence not served by this original review")
         atomic_write_once(d/'review-received.json',_wire(dict(RequestId=request.request_id,PacketDigest=request.digest,VerdictSHA256=h['VerdictSHA256'])))
         return verdict
 

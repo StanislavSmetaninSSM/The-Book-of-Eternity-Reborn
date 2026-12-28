@@ -17,11 +17,12 @@ internal sealed record MortalTurnAuditDocument(string Id, string Role, string Pa
 internal sealed class MortalTurnAuditPacket
 {
     internal IReadOnlyList<MortalTurnAuditDocument> Documents { get; }
+    internal IReadOnlyList<ReviewerHistorySource> HistorySources { get; }
     internal string InputJson { get; }
     internal string Digest { get; }
 
     internal MortalTurnAuditPacket(string session, string generation, string request, int turn, int attempt,
-        IEnumerable<MortalTurnAuditDocument> documents)
+        IEnumerable<MortalTurnAuditDocument> documents, IEnumerable<ReviewerHistorySource>? historySources = null)
     {
         if (new[] { session, generation, request }.Any(string.IsNullOrWhiteSpace) || turn < 0 || attempt < 1)
             throw new ArgumentException("Audit requires an exact session, generation, request, turn and attempt.");
@@ -48,11 +49,27 @@ internal sealed class MortalTurnAuditPacket
         Documents = new ReadOnlyCollection<MortalTurnAuditDocument>(copies);
         // Ordered document identities make collection order irrelevant, but preserve
         // every text byte represented by the .NET string, role and source coordinate.
-        InputJson = JsonSerializer.Serialize(new
+        var sources = (historySources ?? []).OrderBy(source => source.Descriptor.Section, StringComparer.Ordinal).ToArray();
+        if (sources.Any(source => source.Bytes.IsDefault || source.Bytes.Length != source.Descriptor.SourceBytes ||
+                copies.Any(document => document.Id == source.Descriptor.Section)))
+            throw new ArgumentException("Invalid detached history source.", nameof(historySources));
+        HistorySources = Array.AsReadOnly(sources);
+        InputJson = sources.Length == 0 ? JsonSerializer.Serialize(new
         {
             schemaVersion = 1, session, generation, request, turn, attempt,
             documents = copies.Select(d => new { id = d.Id, role = d.Role, path = d.Path, text = d.Text })
+        }) : JsonSerializer.Serialize(new
+        {
+            schemaVersion = 2, session, generation, request, turn, attempt,
+            documents = copies.Select(d => new { id = d.Id, role = d.Role, path = d.Path, text = d.Text }),
+            historySources = sources.Select(source => source.Descriptor.ToWire())
         });
+        if (sources.Length != 0)
+        {
+            using var parsed = JsonDocument.Parse(InputJson);
+            if (!ReviewerHistoryWire.ReadDescriptors(parsed.RootElement).SequenceEqual(sources.Select(source => source.Descriptor)))
+                throw new ArgumentException("Invalid detached history catalogue.", nameof(historySources));
+        }
         Digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(InputJson))).ToLowerInvariant();
     }
 }
@@ -89,9 +106,10 @@ internal static class MortalTurnAuditContract
             if (verdict is not ("pass" or "fail" or "uncertain"))
                 return Hold("Unknown audit verdict.");
             var reviewed = root.GetProperty("reviewedDocuments").EnumerateArray().Select(x => x.GetString()).ToArray();
-            if (reviewed.Length != packet.Documents.Count ||
+            var expectedIds = packet.Documents.Select(d => d.Id).Concat(packet.HistorySources.Select(s => s.Descriptor.Section)).ToArray();
+            if (reviewed.Length != expectedIds.Length ||
                 reviewed.Distinct(StringComparer.Ordinal).Count() != reviewed.Length ||
-                packet.Documents.Any(d => !reviewed.Contains(d.Id, StringComparer.Ordinal)))
+                expectedIds.Any(id => !reviewed.Contains(id, StringComparer.Ordinal)))
                 return Hold("Audit did not review the complete packet.");
 
             // Parse each supplied state document once per response. This is a local
@@ -102,6 +120,28 @@ internal static class MortalTurnAuditContract
                 using var json = JsonDocument.Parse(document.Text);
                 NoDuplicates(json.RootElement);
                 state.Add(document.Id, json.RootElement.Clone());
+            }
+            var history = new Dictionary<string, Dictionary<int, JsonElement>>(StringComparer.Ordinal);
+            foreach (var source in packet.HistorySources)
+            {
+                var ordinals = new HashSet<int>();
+                foreach (var finding in root.GetProperty("findings").EnumerateArray())
+                {
+                    Shape(finding, "direction", "quoteDocumentId", "quote", "assessment", "reason", "evidence");
+                    foreach (var evidence in finding.GetProperty("evidence").EnumerateArray())
+                    {
+                        Shape(evidence, "documentId", "pointer", "value");
+                        if (Text(evidence, "documentId") == source.Descriptor.Section)
+                        {
+                            if (!TryHistoryPointer(evidence.GetProperty("pointer").GetString(), out var ordinal, out _) ||
+                                ordinal >= source.Descriptor.RecordCount)
+                                return Hold("History evidence must name an exact record.");
+                            ordinals.Add(ordinal);
+                        }
+                    }
+                }
+                if (ordinals.Count != 0)
+                    history.Add(source.Descriptor.Section, ReadHistoryRecords(source, ordinals));
             }
             var findings = new List<MortalTurnAuditFinding>();
             foreach (var finding in root.GetProperty("findings").EnumerateArray())
@@ -128,8 +168,7 @@ internal static class MortalTurnAuditContract
                     Shape(evidence, "documentId", "pointer", "value");
                     var id = Text(evidence, "documentId");
                     var pointer = evidence.GetProperty("pointer").GetString();
-                    if (pointer is null || !state.TryGetValue(id, out var document) ||
-                        !TryResolve(document, pointer, out var actual) ||
+                    if (pointer is null || !TryResolveEvidence(id, pointer, state, history, out var actual) ||
                         !JsonNode.DeepEquals(JsonNode.Parse(actual.GetRawText()), JsonNode.Parse(evidence.GetProperty("value").GetRawText())))
                         return Hold("Audit evidence does not resolve to the exact packet state.");
                     evidenceData.Add(new(id, pointer, evidence.GetProperty("value").Clone()));
@@ -196,6 +235,68 @@ internal static class MortalTurnAuditContract
         }
         else if (value.ValueKind == JsonValueKind.Array)
             foreach (var child in value.EnumerateArray()) NoDuplicates(child);
+    }
+
+    private static bool TryHistoryPointer(string? pointer, out int ordinal, out string rest)
+    {
+        ordinal = -1;
+        rest = "";
+        const string prefix = "/entries/";
+        if (pointer is null || !pointer.StartsWith(prefix, StringComparison.Ordinal)) return false;
+        var tail = pointer[prefix.Length..];
+        var slash = tail.IndexOf('/');
+        var number = slash < 0 ? tail : tail[..slash];
+        if (number.Length == 0 || number.Length > 1 && number[0] == '0' ||
+            !int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out ordinal) || ordinal < 0)
+            return false;
+        rest = slash < 0 ? "" : tail[slash..];
+        return true;
+    }
+
+    private static bool TryResolveEvidence(string id, string pointer,
+        Dictionary<string, JsonElement> state, Dictionary<string, Dictionary<int, JsonElement>> history,
+        out JsonElement actual)
+    {
+        actual = default;
+        if (state.TryGetValue(id, out var document)) return TryResolve(document, pointer, out actual);
+        return history.TryGetValue(id, out var records) && TryHistoryPointer(pointer, out var ordinal, out var tail) &&
+            records.TryGetValue(ordinal, out var record) && TryResolve(record, tail, out actual);
+    }
+
+    private static Dictionary<int, JsonElement> ReadHistoryRecords(ReviewerHistorySource source, HashSet<int> ordinals)
+    {
+        var bytes = source.Bytes.AsSpan();
+        if (bytes.StartsWith(new byte[] { 0xef, 0xbb, 0xbf })) bytes = bytes[3..];
+        var reader = new Utf8JsonReader(bytes);
+        var records = new Dictionary<int, JsonElement>();
+        bool found = false;
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) throw new JsonException("Invalid history root.");
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+        {
+            if (reader.TokenType != JsonTokenType.PropertyName) throw new JsonException("Invalid history member.");
+            var entries = reader.ValueTextEquals("entries"u8);
+            if (!reader.Read()) throw new JsonException("Truncated history.");
+            if (!entries) { reader.Skip(); continue; }
+            if (found || reader.TokenType != JsonTokenType.StartArray) throw new JsonException("Invalid history array.");
+            found = true;
+            int index = 0;
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+            {
+                if (ordinals.Contains(index))
+                {
+                    using var selected = JsonDocument.ParseValue(ref reader);
+                    NoDuplicates(selected.RootElement);
+                    records.Add(index, selected.RootElement.Clone());
+                }
+                else reader.Skip();
+                index++;
+            }
+            if (reader.TokenType != JsonTokenType.EndArray || index != source.Descriptor.RecordCount)
+                throw new JsonException("History count changed.");
+        }
+        if (!found || reader.TokenType != JsonTokenType.EndObject || reader.Read() || records.Count != ordinals.Count)
+            throw new JsonException("Incomplete history evidence.");
+        return records;
     }
 
     private static bool TryResolve(JsonElement root, string pointer, out JsonElement value)

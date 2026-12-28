@@ -8,7 +8,7 @@ namespace BookOfEternityClient.Services;
 
 internal sealed record ReviewerBridgeBegin(string RequestId,string PacketDigest,int PacketBytes);
 internal sealed record ReviewerBridgeReply(string State,string RequestId,string PacketDigest,string RunId,
-    int VerdictBytes=0,string? VerdictSHA256=null);
+    int VerdictBytes=0,string? VerdictSHA256=null,bool HistoryCoverage=false);
 internal static class ReviewerBridgeWire
 {
     internal const int RequestBudget=256*1024*1024;
@@ -32,14 +32,15 @@ internal sealed class MortalAuditBridgeChannel(FileSystemManager files) : IMorta
         ObjectDisposedException.ThrowIf(_disposed,this);
         using var lifetime=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken,_lifetime.Token);
         var token=lifetime.Token;
-        if(!OperatingSystem.IsLinux()||request.Instructions!=MortalTurnAuditRelayTransport.Instructions||
+        if(!OperatingSystem.IsLinux()||
             !ReviewerBridgeWire.IsHex(request.RequestId,32)||!ReviewerBridgeWire.IsHex(request.PacketDigest,64))return null;
         var packet=Utf8.GetBytes(request.PacketJson);
         if((long)packet.Length+Utf8.GetByteCount(request.Instructions)>ReviewerBridgeWire.RequestBudget)return null;
         IReadOnlyList<ReviewerHistoryDescriptor> descriptors;
         using(var parsed=JsonDocument.Parse(packet))
             descriptors=ReviewerHistoryWire.ReadDescriptors(parsed.RootElement);
-        if(!descriptors.SequenceEqual(request.HistorySources.Select(source=>source.Descriptor)) ||
+        if(request.Instructions!=MortalTurnAuditRelayTransport.InstructionsFor(descriptors.Count!=0)||
+            !descriptors.SequenceEqual(request.HistorySources.Select(source=>source.Descriptor)) ||
             request.HistorySources.Any(source=>source.Bytes.IsDefault || source.Bytes.Length!=source.Descriptor.SourceBytes))
             return null;
         var original=await GmSessionRunPersistence.ReadBeforeSendAsync(files.BasePath,token);
@@ -80,14 +81,14 @@ internal sealed class MortalAuditBridgeChannel(FileSystemManager files) : IMorta
         await peer.FlushAsync(token);
         var reply=await reader.ReadAsync<ReviewerBridgeReply>(token);
         if(reply==null||reply.State!="reply"||reply.RequestId!=request.RequestId||reply.PacketDigest!=request.PacketDigest||
-            reply.RunId!=owner.Identity.RunId||reply.VerdictBytes<=0||reply.VerdictBytes>ReviewerBridgeWire.VerdictBudget||
+            reply.RunId!=owner.Identity.RunId||reply.HistoryCoverage!=(descriptors.Count!=0)||reply.VerdictBytes<=0||reply.VerdictBytes>ReviewerBridgeWire.VerdictBudget||
             !ReviewerBridgeWire.IsHex(reply.VerdictSHA256!,64))return null;
         var raw=await reader.ReadPayloadAsync(reply.VerdictBytes,ReviewerBridgeWire.VerdictBudget,token);
         if(ReviewerBridgeWire.Sha(raw)!=reply.VerdictSHA256)return null;
         var current=await GmSessionRunPersistence.ReadBeforeSendAsync(files.BasePath,token);
         if(current==null||!current.AsSpan().SequenceEqual(original))return null;
         token.ThrowIfCancellationRequested();
-        return new(request.RequestId,request.PacketDigest,new MemoryStream(raw,writable:false));
+        return new(request.RequestId,request.PacketDigest,new MemoryStream(raw,writable:false),reply.HistoryCoverage);
     }
 
     public void Dispose()
