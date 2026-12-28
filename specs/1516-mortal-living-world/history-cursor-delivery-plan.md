@@ -3206,3 +3206,42 @@ attribute; test-only console=None restored it, all adjacent inert
 controls pass. No product behavior, guard, timeout or replay change.
 Next fresh AI native comparison only on exact green remote; no earlier
 request reuse or claim of whole feature acceptance.
+
+### AI native memory sample — 2026-12-28
+
+Fresh exact fb5910db diagnostic-only source, 32,303/1,059 pins and real
+Firefox/FIFO. Current request `eeec1ecafda7428182d03ee001876bc4` in
+`seeded_live_mortal_4685fbabee6a4dbbbe4a2790f67d82b3`; actual GM cursor
+8,000 entries, required fragments exact, one response (13 writes, four
+events, nine effects), executed once exit0 with I/O drained. Native
+terminal wait At305.92, processing owner306.92, ordinary audit slice353.34.
+No audit original-fence entry or actual reviewer packet appeared. Client
+remained alive through At622.974. Strict failure626.863 s: status RPC
+c634f7e9... began At539.315, reported unknown at599.825, no replay or
+normal owner closure/accepted prompt/Load. Original consumer still
+owned on cleanup; guardian emergency13, echild=true/driverExit1, its
+own deadline=false. Candidate history8,001, story41 only, no autosave,
+97 rollback/98 snapshot retained. Progression schedule still equals
+signed original, report remains. This is an earlier stall than AH.
+
+Actual original client PID20/start9627367 sampled HWM2,234,020 KiB,
+RSS max2,232,936 KiB, RssAnon max2,155,420 KiB. RSS increased from
+503,612 KiB at307.690 to ~2.1 GiB at352.834 and remained near this
+level through last original sample622.974 while system MemAvailable
+was roughly1.28–1.34 GiB with zero swap. Visible cgroup event counters
+unavailable; no process-specific OOM kill evidence. Earlier status
+helper phases took 0.05 s, then 5.715/31.457 s; the final status read
+completed in3.04 s, connector began at4.362, connect began7.572 after
+the initial phase and there was no connect-finished. This is an original
+observed transport uncertainty and multi-phase slowdown, not proof of
+a new sharing violation. Raw evidence and exact resource summary local,
+2,597 regular archive members verified, no raw upload.
+
+Next: no blind repeat. Use already completed exact 8k profile to isolate
+high byte-read/self timing phases; add bounded managed-heap/CPU and
+pre-review validation phase measurements under the same owned diagnostic
+scope, then a focused real client fixture with controlled memory pressure
+and exact no-contention/authority evidence if appropriate. Preserve every
+fresh signed proof; reduce provably repeated stable DATA/allocation only
+once measured. Distinguish host resource pressure, expensive validation,
+and logical/physical wait before changing retry or runtime behavior.
