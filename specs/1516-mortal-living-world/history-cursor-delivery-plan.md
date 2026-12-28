@@ -2411,3 +2411,23 @@ contains test-only matching/foreign/no-scope progress requests to prove
 that the precise optional metadata read handoff is not yet implemented.
 Do not treat these pending RED/GREEN checks or transient browser 500s
 as accepted until the exact native/current-source evidence is complete.
+
+The fixed terminal-progress route's real remote terminalProcessing RED was
+2/3 (matching scoped metadata response had a null handoff at the actual
+child assertion; the two existing cases passed). The old PowerShell fixed
+request likewise failed the exact scoped forwarding fixture. The narrow
+correction accepts the original fixed action-only shape or an optional
+closed exact canonical action/generation identity. No selectors, extra,
+duplicate, null or foreign schema fields are accepted. Its before-effect
+terminalProcessing refusal uses the same bound identity predicate as
+ordinary snapshot refusal; no DATA, mutation decision or authority is
+returned on refusal. PowerShell attaches only its current dynamic
+post-dispatch read identity and the existing response reader validates it.
+The scoped direct test passed, and the actual original remote phase
+category passed 3/3 including real preparing, exact terminalProcessing,
+foreign action/generation and closed original evidence. The second
+independent source review found no remaining fixed watchdog read path;
+explicit Stop/report/publication/status paths remain unscoped. Current
+focused unit metadata, malformed-packet and paced-iteration retest is
+separate from this native proof; a final real game run and browser
+read-side failure qualification remain open.

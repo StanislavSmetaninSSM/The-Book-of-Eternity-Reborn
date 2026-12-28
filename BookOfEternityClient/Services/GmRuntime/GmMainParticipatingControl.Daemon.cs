@@ -89,9 +89,7 @@ internal static partial class GmMainParticipatingControl
                                         if (request.Trees.Length == 0 &&
                                             (request.Paths.Length != 0 || request.DigestPaths.Length != 0) &&
                                             (request.Generation == null || request.Generation == wait.Generation) &&
-                                            wait.ActionId == handoff.ActionId && wait.Generation == handoff.Generation &&
-                                            SessionOperationContext.TryGetExpectedGeneration(files.BasePath, out var bound) &&
-                                            bound == wait.Generation)
+                                            MatchesOriginalTerminalWait(files,wait,handoff))
                                             result.TerminalProcessingRefusal = (handoff.ActionId, handoff.Generation, null);
                                     }
                                     else if (request.Paths is [var memberPath] &&
@@ -123,14 +121,22 @@ internal static partial class GmMainParticipatingControl
                         {
                             try
                             {
-                                using var doc=JsonDocument.Parse(bytes);
-                                var fields=doc.RootElement.EnumerateObject();
-                                if(!fields.MoveNext() || !fields.Current.NameEquals("action") ||
-                                    fields.Current.Value.GetString()!="terminal-progress" || fields.MoveNext())
-                                    throw new InvalidDataException("Terminal progress accepts only its fixed action.");
+                                ValidateTerminalProgressRequest(bytes,request.TerminalWait);
                                 payload=await ObserveTerminalProgressAsync(files,onOriginalSharing,validateOriginalWait);
                             }
-                            catch {result.ReadRefused=true;throw;}
+                            catch(Exception failure)
+                            {
+                                result.ReadRefused=true;
+                                // Read-only metadata has no DATA/authority on a
+                                // refusal. Only the already dispatched original's
+                                // exact pre-effect terminalProcessing handoff can
+                                // be reported, using the same cohort predicate.
+                                if(request.TerminalWait is { } wait &&
+                                    files.ObserveTerminalProcessingRefusal(failure) is { } handoff &&
+                                    MatchesOriginalTerminalWait(files,wait,handoff))
+                                    result.TerminalProcessingRefusal=(handoff.ActionId,handoff.Generation,null);
+                                throw;
+                            }
                         }
                         else if(request.Action is "write-if-current" or "delete-if-current")payload=await ConditionalAsync(files,request,result,onOriginalSharing,validateOriginalWait);
                         else throw new InvalidDataException("Unknown daemon request.");
@@ -221,6 +227,35 @@ internal static partial class GmMainParticipatingControl
             if(!await MatchesAsync(files,lease,scope,request.Expected))return new {matches=false};
             files.VerifyCurrentSessionOperation(lease);
             return new {matches=true,generation=files.ReadLocalGenerationSnapshot(lease).Binding.Id,files=observations,trees};
+        }
+
+        private static bool MatchesOriginalTerminalWait(FileSystemManager files,TerminalWaitIdentity wait,
+            (string ActionId,string Generation) handoff) =>
+            wait.ActionId==handoff.ActionId && wait.Generation==handoff.Generation &&
+            SessionOperationContext.TryGetExpectedGeneration(files.BasePath,out var bound) && bound==wait.Generation;
+
+        private static void ValidateTerminalProgressRequest(byte[] bytes,TerminalWaitIdentity? wait)
+        {
+            using var doc=JsonDocument.Parse(bytes);
+            var fields=doc.RootElement.EnumerateObject().ToArray();
+            if(fields.Length is <1 or >2 || fields.Count(f=>f.NameEquals("action"))!=1 ||
+                fields.Any(f=>!f.NameEquals("action")&&!f.NameEquals("terminalWait")) ||
+                fields.Single(f=>f.NameEquals("action")).Value.GetString()!="terminal-progress")
+                throw new InvalidDataException("Terminal progress accepts only its fixed action and optional original wait.");
+            if(fields.Length==1)
+            {
+                if(wait!=null)throw new InvalidDataException("Unexpected terminal progress wait.");
+                return;
+            }
+            var identity=fields.Single(f=>f.NameEquals("terminalWait")).Value;
+            if(wait==null || identity.ValueKind!=JsonValueKind.Object)
+                throw new InvalidDataException("Invalid original terminal progress wait.");
+            var members=identity.EnumerateObject().ToArray();
+            if(members.Length!=2 || members.Count(f=>f.NameEquals("actionId"))!=1 ||
+                members.Count(f=>f.NameEquals("generation"))!=1 ||
+                !Guid.TryParseExact(wait.ActionId,"N",out var action) || action.ToString("N")!=wait.ActionId ||
+                !Guid.TryParseExact(wait.Generation,"N",out var generation) || generation.ToString("N")!=wait.Generation)
+                throw new InvalidDataException("Invalid exact original terminal progress wait.");
         }
 
         private sealed record TerminalProgressFile(string Path,long Length,long LastWriteUtcTicks);

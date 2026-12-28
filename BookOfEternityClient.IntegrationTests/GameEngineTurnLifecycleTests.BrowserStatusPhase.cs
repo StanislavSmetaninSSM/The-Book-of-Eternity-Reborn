@@ -451,7 +451,46 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.Null(refusal["publicationDisposition"]);
         Assert.Equal(PriorBrowserDaemonStatus, await File.ReadAllBytesAsync(canonical, token));
 
-        await alreadyAdmitted.StandardInput.WriteLineAsync("""{"sequence":3,"action":"close","outcome":1}""");
+        // The precise same action/generation is still not terminalProcessing
+        // at this cut. A scoped fixed metadata read must refuse without handoff.
+        var preparing = JsonNode.Parse(Encoding.UTF8.GetString(pending).TrimStart('\uFEFF'))!;
+        var progressBytes = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            action = "terminal-progress",
+            terminalWait = new
+            {
+                actionId = preparing["actionId"]!.GetValue<string>(),
+                generation = preparing["sessionGeneration"]!.GetValue<string>()
+            }
+        });
+        var progressTransfer = Guid.NewGuid().ToString("N");
+        await alreadyAdmitted.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new
+        {
+            sequence = 3, action = "daemon-request-begin", transfer = progressTransfer,
+            length = progressBytes.Length, hash = Convert.ToHexString(SHA256.HashData(progressBytes)).ToLowerInvariant()
+        }));
+        await alreadyAdmitted.StandardInput.FlushAsync(token);
+        Assert.True((await ReadHeartbeatReplyAsync(alreadyAdmitted, token))["ok"]!.GetValue<bool>());
+        await alreadyAdmitted.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new
+        {
+            sequence = 4, action = "daemon-request-chunk", transfer = progressTransfer, offset = 0,
+            bytes = Convert.ToBase64String(progressBytes)
+        }));
+        await alreadyAdmitted.StandardInput.FlushAsync(token);
+        Assert.True((await ReadHeartbeatReplyAsync(alreadyAdmitted, token))["ok"]!.GetValue<bool>());
+        await alreadyAdmitted.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new
+        {
+            sequence = 5, action = "daemon-request-end", transfer = progressTransfer
+        }));
+        await alreadyAdmitted.StandardInput.FlushAsync(token);
+        var progressRefusal = await ReadHeartbeatReplyAsync(alreadyAdmitted, token);
+        Assert.False(progressRefusal["ok"]!.GetValue<bool>());
+        Assert.True(progressRefusal["daemonReadRefused"]!.GetValue<bool>());
+        Assert.Null(progressRefusal["terminalProcessingHandoff"]);
+        Assert.Null(progressRefusal["publicationDisposition"]);
+        Assert.Null(progressRefusal["length"]);
+
+        await alreadyAdmitted.StandardInput.WriteLineAsync("""{"sequence":6,"action":"close","outcome":1}""");
         await alreadyAdmitted.StandardInput.FlushAsync(token);
         var reply = await ReadHeartbeatReplyAsync(alreadyAdmitted, token);
         var close = reply["terminalClose"]!;
@@ -464,7 +503,9 @@ public sealed partial class GameEngineTurnLifecycleTests
         alreadyAdmitted.StandardInput.Close();
         await alreadyAdmitted.WaitForExitAsync(token);
         Assert.Equal(0, alreadyAdmitted.ExitCode);
-        AssertTypedDaemonRefusal(await errors.WaitAsync(token), stage: "command", sequence: 2);
+        var priorDiagnostics=await errors.WaitAsync(token);
+        AssertTypedDaemonRefusal(priorDiagnostics, stage: "command", sequence: 2);
+        AssertTypedDaemonRefusal(priorDiagnostics, stage: "command", sequence: 5);
 
         using var newHelper = StartBrowserHeartbeatHelper(root, configuration);
         newHelper.StandardInput.Close();

@@ -42,6 +42,20 @@ public sealed class GmDaemonTerminalProgressTests
             Assert.Equal(length, rows[1].GetProperty("length").GetInt64());
             var oldTime = File.GetLastWriteTimeUtc(payload);
             Assert.Equal(oldTime.Ticks, rows[1].GetProperty("lastWriteUtcTicks").GetInt64());
+            if (length == 4097)
+            {
+                var scoped = await RequestAsync(files, JsonSerializer.Serialize(new
+                {
+                    action = "terminal-progress",
+                    terminalWait = new { actionId = Guid.NewGuid().ToString("N"),
+                        generation = first.GetProperty("generation").GetString() }
+                }), expectSuccess: true);
+                // The optional identity is refusal annotation, not authority or
+                // a selector. Outside terminalProcessing it projects the very
+                // same already-admitted fresh metadata as the fixed request.
+                Assert.Equal(first.GetProperty("generation").GetString(), scoped.GetProperty("generation").GetString());
+                Assert.Equal(first.GetProperty("files").GetRawText(), scoped.GetProperty("files").GetRawText());
+            }
 
             // A same-length write-time change must be observed without rereading its content.
             File.SetLastWriteTimeUtc(payload, oldTime.AddMinutes(1));
@@ -168,6 +182,12 @@ public sealed class GmDaemonTerminalProgressTests
     [InlineData("""{"action":"terminal-progress","bytes":"AA=="}""")]
     [InlineData("""{"action":"terminal-progress","generation":"deadbeef"}""")]
     [InlineData("""{"action":"terminal-progress","action":"terminal-progress"}""")]
+    [InlineData("""{"action":"terminal-progress","terminalWait":null}""")]
+    [InlineData("""{"action":"terminal-progress","terminalWait":null,"terminalWait":null}""")]
+    [InlineData("""{"action":"terminal-progress","TerminalWait":{"actionId":"1bc935c29a674170a17ac395ebe74a2a","generation":"51991a122662438794e0ece790a3faba"}}""")]
+    [InlineData("""{"action":"terminal-progress","terminalWait":{"actionId":"1bc935c29a674170a17ac395ebe74a2a","generation":"51991a122662438794e0ece790a3faba","paths":["lore"]}}""")]
+    [InlineData("""{"action":"terminal-progress","terminalWait":{"actionId":"1bc935c29a674170a17ac395ebe74a2a","actionId":"1bc935c29a674170a17ac395ebe74a2a","generation":"51991a122662438794e0ece790a3faba"}}""")]
+    [InlineData("""{"action":"terminal-progress","terminalWait":{"actionId":"invalid","generation":"51991a122662438794e0ece790a3faba"}}""")]
     [InlineData("""{"action":"repair-marker","paths":["lore/wrong.json"]}""")]
     [InlineData("""{"action":"repair-marker","generation":"foreign"}""")]
     [InlineData("""{"action":"repair-marker","action":"repair-marker"}""")]
@@ -188,6 +208,7 @@ public sealed class GmDaemonTerminalProgressTests
 
     [Theory]
     [InlineData("valid")]
+    [InlineData("scoped")]
     [InlineData("control")]
     [InlineData("length")]
     [InlineData("temp")]

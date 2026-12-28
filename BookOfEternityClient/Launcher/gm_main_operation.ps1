@@ -900,7 +900,9 @@ function Get-GmDaemonRepairMarkerProbe {
 }
 function Get-GmDaemonTerminalProgress {
     try {
-        $payload=Invoke-GmParticipatingConsumer $GameSessionPath {Invoke-GmDaemonStorageRequest @{action='terminal-progress'}}
+        $request=@{action='terminal-progress'}
+        if($gmTerminalWaitIdentity){$request.terminalWait=$gmTerminalWaitIdentity}
+        $payload=Invoke-GmParticipatingConsumer $GameSessionPath {Invoke-GmDaemonStorageRequest $request}
         if($payload.matches -isnot [bool] -or -not $payload.matches -or
             $payload.generation -cnotmatch '^[0-9a-f]{32}$' -or $payload.files -isnot [array]){
             throw 'Invalid terminal progress snapshot.'

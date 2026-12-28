@@ -39,7 +39,10 @@ function Invoke-GmParticipatingConsumer {
 }
 function Invoke-GmDaemonStorageRequest {
     param($Request)
-    if($Request.Count -ne 1 -or $Request.action -cne 'terminal-progress'){throw 'The watcher used a payload-bearing or non-original request.'}
+    $expectedCount=if($Scenario -ceq 'scoped'){2}else{1}
+    if($Request.Count -ne $expectedCount -or $Request.action -cne 'terminal-progress'){throw 'The watcher used a payload-bearing or non-original request.'}
+    if($Scenario -ceq 'scoped' -and (!$Request.terminalWait -or $Request.terminalWait.actionId -cne $gmTerminalWaitIdentity.actionId -or
+        $Request.terminalWait.generation -cne $gmTerminalWaitIdentity.generation)){throw 'Fixed progress read dropped its exact original terminal wait identity.'}
     $script:requestCount++
     if($Scenario -ceq 'lost'){throw 'Connection lost; no replay.'}
     $rows=@($script:row)
@@ -48,6 +51,12 @@ function Invoke-GmDaemonStorageRequest {
 }
 function Get-GmBridgeDiagnosticsSnapshot { return $null }
 
+if($Scenario -ceq 'scoped'){
+    $gmTerminalWaitIdentity=@{actionId='1bc935c29a674170a17ac395ebe74a2a';generation='51991a122662438794e0ece790a3faba'}
+    $snapshot=Get-GmTerminalPayloadFileSnapshot
+    if($snapshot[$script:row.path] -cne '639284700000000000:1073741825' -or $script:requestCount -ne 1){throw 'Scoped progress observation changed DATA or retried.'}
+    exit 0
+}
 if($Scenario -ceq 'valid'){
     $watch=New-GmOutputWithoutTerminalWatchState
     if($watch.baseline[$script:row.path] -cne '639284700000000000:1073741825'){throw 'Original timestamp/length signature changed.'}
