@@ -62,7 +62,7 @@ public partial class FileSystemManager
         AcquireCanonicalWriteLeaseWithAmbientAsync(CanonicalWritePurpose.SessionMutation,cancellationToken,
             onBoundLaunchSharing:onOriginalWait);
 
-    // Ordinary independent remote operations also owe an original close.
+    // Ordinary independent bound operations owe their original close.
     // Their body has already returned (or failed). A visible earlier opening
     // ticket cannot turn a known result into a continuation failure merely
     // because the legacy physical budget expired. Reuse the existing exact
@@ -76,17 +76,24 @@ public partial class FileSystemManager
         var closing=MainAdmissions.Value;
         if(closing!=null && closing.IsIssuedBy(this) && closing.RootIdentity==CanonicalRootAuthorityIdentity &&
             closing.Acquired && closing.BoundClosing && !closing.PhysicalScope && !closing.MetadataOnly &&
-            closing.WasRemote && closing.ActiveGeneration==expectedGeneration &&
             CanonicalRootAuthorityIdentity.WorkerContext==null && CanWaitForIndependentReplacementPhysicalScope(null))
         {
             for(var owner=closing;owner!=null;owner=owner.Parent)
             {
                 if(owner.RootIdentity!=CanonicalRootAuthorityIdentity || !owner.Acquired ||
-                    !owner.OwnsRemote || !closing.SharesAccess(owner) || owner.ActiveGeneration!=expectedGeneration)
-                    continue;
-                // The existing callback path validates the actual acquired
-                // bound closing physical frame at every original wait. No
-                // cancellation of an already-established body's close.
+                    !closing.SharesAccess(owner))continue;
+                var originalRemote=closing.WasRemote && owner.OwnsRemote &&
+                    closing.ActiveGeneration==expectedGeneration && owner.ActiveGeneration==expectedGeneration;
+                var originalQuiescent= !closing.WasRemote && closing.ActiveGeneration==null &&
+                    owner.IsIssuedBy(this) && owner.OwnsQuiescentLocalGuard &&
+                    Guid.TryParseExact(expectedGeneration,"N",out var generation) && generation.ToString("N")==expectedGeneration;
+                if(!originalRemote && !originalQuiescent)continue;
+                // The existing callback validates the acquired closing
+                // physical frame (including its original guard or remote
+                // grant) on each exact sharing wait. Local generation is
+                // still checked under the actual finalization lease by
+                // RunBoundBodyAsync. No new guard/grant, recovery, body
+                // replay or cancellation of an established result.
                 return AcquireParticipatingFinalizationWaitLeaseAsync(()=>Task.CompletedTask);
             }
         }

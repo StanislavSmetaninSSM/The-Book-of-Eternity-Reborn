@@ -165,6 +165,11 @@ public partial class FileSystemManager
             _participatingRecordWaitScope is {Active:true} scope ? scope.Current : null;
         internal bool WasRemote {get;private set;}
         internal bool OwnsRemote=>_ownsRemote;
+        // The original independent, quiescent Main guard may be borrowed
+        // by a closing frame without a remote run or worker authority.
+        // This predicate identifies the actual retained guard owner only.
+        internal bool OwnsQuiescentLocalGuard => Acquired && _access is { Guard:not null, Remote:null, Original:null,
+            Workers:null, WorkerObservationRequired:false } access && access.IsInitialOwner(this);
         internal MainOperationClose? TerminalClose=>_retainedRemote?.TerminalClose;
         internal bool CloseObserved=>_retainedRemote?.CloseObserved==true;
         internal MainOperationClose? DescribeClose(MainOperationOutcome outcome,bool closingFailed)=>_retainedRemote?.DescribeClose(outcome,closingFailed);
@@ -1272,6 +1277,7 @@ public partial class FileSystemManager
         }
         internal GmWorkerRootContext? Workers;
         internal bool WorkerObservationRequired=>workerObservationRequired;
+        internal bool IsInitialOwner(MainAdmission admission)=>ReferenceEquals(owner,admission);
         internal GmMainOperationClient? Remote=>remote;
         internal GmMainOwnerGuard? Guard=>guard;
         internal GmSessionRunCoordinator.Access? Original=>original;

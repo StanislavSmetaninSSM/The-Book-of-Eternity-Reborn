@@ -372,6 +372,89 @@ public sealed class SessionOperationContextTests : IDisposable
         Assert.False(hookedFs.FileExists("game_state/world/closing-race.json"));
     }
 
+    [Fact]
+    public async Task BoundQuiescentOperation_EstablishedResultWaitsForIndependentCanonicalHolder()
+    {
+        Assert.True(OperatingSystem.IsLinux(), "Actual independent flock control requires Linux.");
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bodyCount = 0;
+        var closeCount = 0;
+        var attemptsWhileHeld = 0;
+        var released = false;
+        System.Diagnostics.Process? holder = null;
+        Task<string>? holderError = null;
+        FileSystemManager? files = null;
+        var hooks = new FileSystemManagerHooks
+        {
+            SessionOperationClosingAsync = async () =>
+            {
+                Assert.Equal(1, Interlocked.Increment(ref closeCount));
+                var start = new System.Diagnostics.ProcessStartInfo("python3")
+                { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                foreach (var arg in new[] { "-c",
+                    "import fcntl,sys; f=open(sys.argv[1],'r+b'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); sys.stdin.readline(); f.close()",
+                    files!.CanonicalWriteLockPath }) start.ArgumentList.Add(arg);
+                holder = System.Diagnostics.Process.Start(start) ?? throw new IOException("Independent holder did not start.");
+                holderError = holder.StandardError.ReadToEndAsync();
+                Assert.Equal("held", await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(8)));
+                entered.TrySetResult();
+            },
+            BeforeCanonicalWriteLockOpenAsync = () =>
+            {
+                if (entered.Task.IsCompletedSuccessfully && !Volatile.Read(ref released))
+                    Interlocked.Increment(ref attemptsWhileHeld);
+                return Task.CompletedTask;
+            }
+        };
+        files = new FileSystemManager(_rootPath, NullLogger<FileSystemManager>.Instance,
+            PhysicalLoadTransactionOperations.Instance, hooks);
+        var generation = await GetOrCreateSessionGenerationAsync(_fs);
+        const string sentinel = "game_state/world/finalization-witness.json";
+        await _fs.WriteFileAtomicAsync(sentinel, "{\"owner\":\"original\"}");
+        var original = File.ReadAllBytes(_fs.ResolvePath(sentinel));
+        var generationBytes = File.ReadAllBytes(_fs.SessionGenerationPath);
+        var operation = SessionOperationContext.RunBoundAsync(files, generation, () =>
+        {
+            Interlocked.Increment(ref bodyCount);
+            return Task.FromResult(71);
+        });
+        bool early = false;
+        double heldSeconds = 0;
+        Exception? failure = null;
+        int? result = null;
+        try
+        {
+            Assert.Same(entered.Task, await Task.WhenAny(entered.Task, operation).WaitAsync(TimeSpan.FromSeconds(10)));
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            await Task.WhenAny(operation, Task.Delay(TimeSpan.FromSeconds(14)));
+            heldSeconds = timer.Elapsed.TotalSeconds;
+            early = operation.IsCompleted;
+        }
+        finally
+        {
+            Volatile.Write(ref released, true);
+            if (holder is { HasExited: false }) await holder.StandardInput.WriteLineAsync("release");
+            if (holder != null)
+            {
+                await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.True(holder.ExitCode == 0, await holderError!);
+                holder.Dispose();
+            }
+            try { result = await operation.WaitAsync(TimeSpan.FromSeconds(25)); }
+            catch (Exception error) { failure = error; }
+        }
+        Assert.Equal(original, File.ReadAllBytes(_fs.ResolvePath(sentinel)));
+        Assert.Equal(generationBytes, File.ReadAllBytes(_fs.SessionGenerationPath));
+        Assert.Equal(1, bodyCount);
+        Assert.Equal(1, closeCount);
+        Assert.True(attemptsWhileHeld >= 2);
+        Assert.True(!early && heldSeconds >= 13.8 && failure == null,
+            $"Established local close ended before release={early}, held {heldSeconds:F3}s, attempts {attemptsWhileHeld}; {failure}");
+        Assert.Equal(71, result);
+        await using var fresh = await _fs.AcquireCanonicalWriteLeaseAsync();
+        Assert.True(fresh.IsActive);
+    }
+
     private static async Task<string> GetOrCreateSessionGenerationAsync(FileSystemManager fs)
     {
         await using var writeLease = await fs.AcquireCanonicalWriteLeaseAsync();

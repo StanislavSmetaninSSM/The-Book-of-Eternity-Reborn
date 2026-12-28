@@ -3572,3 +3572,42 @@ A holder must actually own the canonical file beyond the old budget;
 retain body/generation/owner, classify only transient constructor
 sharing, do not wait under incompatible inherited physical scope, and
 never repeat a result or effect. No cache of the fresh authority.
+
+### Causal common independent quiescent bound close correction (WIP)
+
+The diagnostic startup confirmed real independent locally guarded bound
+closes still selected the finite fallback. New causal official local
+control held the actual canonical lock in a separate Linux process
+after an original bound operation established its result. RED: returned
+early after 10.473 s/200 constructor attempts with the same typed
+MainOperationContinuationException over CanonicalLockContention;
+exact body/close count one, generation and sentinel bytes preserved;
+official 1/1 expected FAIL, 25.630 s runner and complete owned cleanup.
+This establishes the local defect, not the specific live p04 remote
+eligibility difference.
+
+The common original finalization entry now also selects the existing
+participating close wait for the exact independently retained local
+quiescent Main guard: current acquired, bound-closing same-manager
+nonphysical/nonmetadata frame, same shared access and original guard
+owner by reference (no Remote, coordinator Original, worker or worker
+observation), normalized expected generation, no inherited physical/
+ambient/worker scope. Original guard and physical closing validation
+remain authoritative; the existing exact generation verification
+occurs under the final lease. The prior exact remote route remains
+unchanged. No new guard/grant, recovery, cache, body replay, retry of
+permanent or uncertain effects, or cancellation of an established
+close. Actual raw holder must be independent of the closer.
+
+GREEN on runtime 31a97a4a265072f9dad30d95dd0a6aa571c62776541c459e890fc27c88dd8791:
+the same controlled holder survived the old finite budget with original
+result and one body execution, unchanged generation/sentinel. Exact
+unit/PDB source checks for finalization entry, Main admission predicate
+and actual test passed. Official local causal + original remote opening
+ticket + ordinary portable Save/closing/replacement controls 12/12
+PASS, 68.444 s runner, zero duplicates/skips/timeout and complete
+cleanup; independent source review PASS. This proves the local route
+and preserves the former remote route, not that the full live p04
+failure is eliminated. Further direct stale disposed-head and
+delayed-generation/physical owner controls are next; preserve the
+original close and no new authority. No raw upload or hosted CI.

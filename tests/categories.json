@@ -2,6 +2,31 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "canonical-bound-quiescent-finalization-held",
+      "responsibility": "Exact established ordinary quiescent bound finalization with a separate physical canonical holder: wait beyond legacy budget without body replay.",
+      "excludes": "No active Main, arbitrary worker or lifecycle owner, browser feature, or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/FileSystemManager.BridgeStatusContention.cs",
+        "BookOfEternityClient.Tests/SessionOperationContextTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.SessionOperationContextTests.BoundQuiescentOperation_EstablishedResultWaitsForIndependentCanonicalHolder"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-browser-original-inspection-close-held",
       "responsibility": "#1516 real staged browser signal inspection and its original bound finalization while an independent process holds the canonical lock beyond the old budget.",
       "excludes": "No full game acceptance, hosted CI, or native Windows qualification.",
