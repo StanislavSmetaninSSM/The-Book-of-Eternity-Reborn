@@ -14,6 +14,329 @@ namespace BookOfEternityClient.Tests;
 public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper output)
 {
     [Fact]
+    public async Task BrowserTurnAutosavePreparationDoesNotRepeatFullProofPerArchiveMember()
+    {
+        async Task<(int Verifications, int ManifestEntries)> ObserveAsync(int loreCount)
+        {
+            await using var fixture = await Fixture.CreateAsync(saveSourceFileCount: loreCount);
+            int verifications = 0, manifestEntries = 0;
+            await fixture.WithOriginalAsync(async manifest =>
+            {
+                var before = fixture.Tree();
+                await using var lease = await fixture.Files.AcquireCanonicalWriteLeaseAsync();
+                var rollback = new TurnAutosaveRollbackScope(
+                    fixture.Files.ReadLocalGenerationSnapshot(lease).Binding.Id,
+                    manifest.RollbackBackups.Values.ToArray());
+                fixture.Arm();
+                try
+                {
+                    await using var candidate = await fixture.Runtime.SaveLoad.PrepareSaveArchiveAsync(
+                        lease, "browser-source-test", "Original held autosave fixture",
+                        "saves/autosaves", turnNumber: 1, rollbackScope: rollback);
+                    var change = candidate.Admit(fixture.Files, lease);
+                    Assert.True(change.After.Exists);
+                    using var source = change.After.OpenRead();
+                    using var archive = new System.IO.Compression.ZipArchive(source,
+                        System.IO.Compression.ZipArchiveMode.Read);
+                    var inventoryEntry = Assert.IsType<System.IO.Compression.ZipArchiveEntry>(
+                        archive.GetEntry("save_manifest.json"));
+                    using var inventoryStream = inventoryEntry.Open();
+                    using var inventory = await JsonDocument.ParseAsync(inventoryStream);
+                    var entries = inventory.RootElement.GetProperty("entries").EnumerateArray().ToArray();
+                    manifestEntries = entries.Length;
+                    Assert.Equal(entries.Length + 1, archive.Entries.Count);
+                    foreach (var member in entries)
+                    {
+                        var path = member.GetProperty("path").GetString()!;
+                        var entry = Assert.IsType<System.IO.Compression.ZipArchiveEntry>(archive.GetEntry(path));
+                        using var bytes = entry.Open();
+                        using var copy = new MemoryStream();
+                        await bytes.CopyToAsync(copy);
+                        Assert.Equal(member.GetProperty("length").GetInt64(), copy.Length);
+                        Assert.Equal(member.GetProperty("sha256").GetString(),
+                            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(copy.ToArray())));
+                    }
+                    for (var i = 0; i < loreCount; i++)
+                    {
+                        var relative = $"lore/fixture/part-{i:D2}.txt";
+                        var entry = Assert.IsType<System.IO.Compression.ZipArchiveEntry>(archive.GetEntry(relative));
+                        using var content = entry.Open();
+                        using var copy = new MemoryStream();
+                        await content.CopyToAsync(copy);
+                        Assert.Equal(File.ReadAllBytes(fixture.Files.ResolvePath(relative)), copy.ToArray());
+                    }
+                    Assert.False(File.Exists(fixture.Files.ResolvePath(candidate.DestinationRelativePath)));
+                }
+                finally
+                {
+                    verifications = fixture.PhysicalVerifications;
+                    fixture.Disarm();
+                }
+                Assert.Equal(before, fixture.Tree());
+            });
+            return (verifications, manifestEntries);
+        }
+        var small = await ObserveAsync(2);
+        var large = await ObserveAsync(14);
+        output.WriteLine($"small={small}, large={large}");
+        Assert.Equal(12, large.ManifestEntries - small.ManifestEntries);
+        Assert.True(small.Verifications > 0 && large.Verifications > 0);
+        Assert.True(large.Verifications <= small.Verifications + 2,
+            $"Repeated full proof per archive member: small={small.Verifications}, large={large.Verifications}.");
+    }
+
+    [Fact]
+    public async Task BrowserAutosaveSourceScopePreservesOrdinaryArchiveBytesAndFallback()
+    {
+        await using var fixture = await Fixture.CreateAsync(saveSourceFileCount: 6);
+        await fixture.WithOriginalAsync(async manifest =>
+        {
+            var before = fixture.Tree();
+            await using var lease = await fixture.Files.AcquireCanonicalWriteLeaseAsync();
+            var generation = fixture.Files.ReadLocalGenerationSnapshot(lease).Binding;
+            var rollback = new TurnAutosaveRollbackScope(generation.Id, manifest.RollbackBackups.Values.ToArray());
+            async Task<(string[] Members, int Verifications)> Capture(bool enabled)
+            {
+                fixture.Files.BrowserSaveArchiveSourceReadReuseEnabled = enabled;
+                fixture.Arm();
+                try
+                {
+                    await using var candidate = await fixture.Runtime.SaveLoad.PrepareSaveArchiveAsync(
+                        lease, "same-archive", "same snapshot", "saves/autosaves", 1, rollback);
+                    using var source = candidate.Admit(fixture.Files, lease).After.OpenRead();
+                    using var archive = new System.IO.Compression.ZipArchive(source, System.IO.Compression.ZipArchiveMode.Read);
+                    var members = new List<string>();
+                    foreach (var entry in archive.Entries.Where(e =>
+                        e.FullName is not ("save_metadata.json" or "save_manifest.json")))
+                    {
+                        using var content = entry.Open();
+                        using var bytes = new MemoryStream();
+                        await content.CopyToAsync(bytes);
+                        members.Add(entry.FullName + ":" + Convert.ToBase64String(bytes.ToArray()));
+                    }
+                    return (members.OrderBy(p => p, StringComparer.Ordinal).ToArray(), fixture.PhysicalVerifications);
+                }
+                finally
+                {
+                    fixture.Disarm();
+                    fixture.Files.BrowserSaveArchiveSourceReadReuseEnabled = true;
+                }
+            }
+            var optimized = await Capture(true);
+            var ordinary = await Capture(false);
+            Assert.Equal(ordinary.Members, optimized.Members);
+            Assert.True(optimized.Verifications < ordinary.Verifications,
+                $"No proof reduction: optimized={optimized.Verifications}, ordinary={ordinary.Verifications}");
+            Assert.Equal(before, fixture.Tree());
+            output.WriteLine($"optimized={optimized.Verifications}, ordinary={ordinary.Verifications}");
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BrowserAutosaveSourceScopeRefusesNewPublicationDebtWithoutRecovery(bool legacy)
+    {
+        await using var fixture = await Fixture.CreateAsync(saveSourceFileCount: 2);
+        await fixture.WithOriginalAsync(async _ =>
+        {
+            var before = fixture.Tree();
+            await using var lease = await fixture.Files.AcquireCanonicalWriteLeaseAsync();
+            var generation = fixture.Files.ReadLocalGenerationSnapshot(lease).Binding;
+            using var scope = Assert.IsType<FileSystemManager.SaveArchiveSourceReadScope>(
+                fixture.Files.BeginBrowserSaveArchiveSourceRead(lease, generation));
+            // Reach and complete an ordinary member before introducing the
+            // new evidence. The real original remains continuously held.
+            await using (var source = Assert.IsType<FileSystemManager.OrdinaryReadFile>(
+                await scope.OpenAsync("lore/fixture/part-00.txt")))
+            {
+                using var bytes = new MemoryStream();
+                await source.Stream.CopyToAsync(bytes);
+                source.Complete();
+                Assert.Equal(File.ReadAllBytes(fixture.Files.ResolvePath("lore/fixture/part-00.txt")), bytes.ToArray());
+            }
+            var root = legacy ? fixture.Files.PhysicalPublicationTransactionsRootPath :
+                Path.Combine(fixture.Files.RuntimeRootPath, "trusted-local-publication-v1");
+            Directory.CreateDirectory(root);
+            var evidence = Path.Combine(root, "test-new-evidence");
+            Assert.False(File.Exists(evidence));
+            var exact = System.Text.Encoding.UTF8.GetBytes("retained new evidence");
+            File.WriteAllBytes(evidence, exact);
+            try
+            {
+                if (legacy) Assert.Throws<InvalidDataException>(scope.Complete);
+                else Assert.Throws<CoordinatedStatePublicationUncertainException>(scope.Complete);
+                Assert.Equal(exact, File.ReadAllBytes(evidence));
+                Assert.Equal(before, fixture.Tree());
+            }
+            finally { File.Delete(evidence); }
+        });
+    }
+
+    [Fact]
+    public async Task BrowserAutosaveSourceScopeWaitsForIndependentOccupiedMember()
+    {
+        Assert.True(OperatingSystem.IsLinux());
+        await using var fixture = await Fixture.CreateAsync(saveSourceFileCount: 2);
+        await fixture.WithOriginalAsync(async _ =>
+        {
+            var before = fixture.Tree();
+            await using var lease = await fixture.Files.AcquireCanonicalWriteLeaseAsync();
+            var generation = fixture.Files.ReadLocalGenerationSnapshot(lease).Binding;
+            using var scope = Assert.IsType<FileSystemManager.SaveArchiveSourceReadScope>(
+                fixture.Files.BeginBrowserSaveArchiveSourceRead(lease, generation));
+            const string relative = "lore/fixture/part-00.txt";
+            var path = fixture.Files.ResolvePath(relative);
+            var exact = File.ReadAllBytes(path);
+            var identity = TrustedLocalFileScope.ProbeWithIdentity(path).Identity;
+            Assert.NotNull(identity);
+            var start = new System.Diagnostics.ProcessStartInfo("python3")
+            {
+                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            start.ArgumentList.Add("-c");
+            start.ArgumentList.Add("import fcntl,sys,time\nwith open(sys.argv[1],'rb+') as f:\n fcntl.flock(f.fileno(),fcntl.LOCK_EX)\n print('ready',flush=True)\n time.sleep(5)\n");
+            start.ArgumentList.Add(path);
+            using var holder = System.Diagnostics.Process.Start(start)!;
+            try
+            {
+                Assert.Equal("ready", await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+                Assert.True(OrdinaryContentionWait.IsSharingFailure(Assert.Throws<IOException>(() =>
+                {
+                    using var refused = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                })));
+                var timer = System.Diagnostics.Stopwatch.StartNew();
+                await using (var source = Assert.IsType<FileSystemManager.OrdinaryReadFile>(await scope.OpenAsync(relative)))
+                {
+                    scope.RequireCurrent();
+                    using var bytes = new MemoryStream();
+                    await source.Stream.CopyToAsync(bytes);
+                    source.Complete();
+                    scope.RequireCurrent();
+                    Assert.Equal(exact, bytes.ToArray());
+                }
+                Assert.True(holder.HasExited, "Ordinary archive reader returned before the independent holder released.");
+                Assert.True(timer.Elapsed >= TimeSpan.FromSeconds(4));
+                Assert.Equal(0, holder.ExitCode);
+                Assert.Equal(identity, TrustedLocalFileScope.ProbeWithIdentity(path).Identity);
+                scope.Complete();
+                Assert.Equal(before, fixture.Tree());
+                output.WriteLine($"Independent holder PID {holder.Id}, source seconds {timer.Elapsed.TotalSeconds:F3}");
+            }
+            finally
+            {
+                if (!holder.HasExited) holder.Kill(entireProcessTree: true);
+                await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BrowserAutosaveSourceScopeRefusesDisplacedOccupiedMember(bool replace)
+    {
+        Assert.True(OperatingSystem.IsLinux());
+        await using var fixture = await Fixture.CreateAsync(saveSourceFileCount: 2);
+        await fixture.WithOriginalAsync(async _ =>
+        {
+            var before = fixture.Tree();
+            await using var lease = await fixture.Files.AcquireCanonicalWriteLeaseAsync();
+            var generation = fixture.Files.ReadLocalGenerationSnapshot(lease).Binding;
+            using var scope = Assert.IsType<FileSystemManager.SaveArchiveSourceReadScope>(
+                fixture.Files.BeginBrowserSaveArchiveSourceRead(lease, generation));
+            const string relative = "lore/fixture/part-00.txt";
+            var path = fixture.Files.ResolvePath(relative);
+            var displaced = path + ".occupied-archive-original";
+            Assert.False(File.Exists(displaced));
+            var exact = File.ReadAllBytes(path);
+            var identity = TrustedLocalFileScope.ProbeWithIdentity(path).Identity;
+            Assert.NotNull(identity);
+            var start = new System.Diagnostics.ProcessStartInfo("python3")
+            {
+                UseShellExecute = false, RedirectStandardInput = true,
+                RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            start.ArgumentList.Add("-c");
+            start.ArgumentList.Add("import fcntl,os,sys\np=sys.argv[1]\nwith open(p,'rb+') as f:\n fcntl.flock(f.fileno(),fcntl.LOCK_EX)\n data=f.read()\n print('ready',flush=True)\n assert sys.stdin.readline().strip()=='displace'\n os.rename(p,sys.argv[2])\n if sys.argv[3]=='replace':\n  with open(p,'xb') as replacement: replacement.write(data)\n print('displaced',flush=True)\n");
+            start.ArgumentList.Add(path);
+            start.ArgumentList.Add(displaced);
+            start.ArgumentList.Add(replace ? "replace" : "missing");
+            using var holder = System.Diagnostics.Process.Start(start)!;
+            Task<FileSystemManager.OrdinaryReadFile?>? pending = null;
+            try
+            {
+                Assert.Equal("ready", await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+                // OpenAsync runs synchronously through the first actual
+                // constructor attempt until the exact sharing delay. Do not
+                // replace the name until that attempt is observed pending.
+                pending = scope.OpenAsync(relative);
+                Assert.False(pending.IsCompleted);
+                await holder.StandardInput.WriteLineAsync("displace");
+                await holder.StandardInput.FlushAsync();
+                Assert.Equal("displaced", await holder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+                await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                var failure = await Assert.ThrowsAsync<InvalidDataException>(async () => await pending);
+                Assert.Contains("occupied original", failure.Message, StringComparison.OrdinalIgnoreCase);
+                Assert.Equal(0, holder.ExitCode);
+                Assert.Equal(exact, File.ReadAllBytes(displaced));
+                Assert.Equal(identity, TrustedLocalFileScope.ProbeWithIdentity(displaced).Identity);
+                if (replace)
+                {
+                    Assert.Equal(exact, File.ReadAllBytes(path));
+                    Assert.NotEqual(identity, TrustedLocalFileScope.ProbeWithIdentity(path).Identity);
+                    File.Delete(path);
+                }
+                else Assert.False(File.Exists(path));
+                File.Move(displaced, path);
+                Assert.Equal(identity, TrustedLocalFileScope.ProbeWithIdentity(path).Identity);
+                Assert.Equal(before, fixture.Tree());
+            }
+            finally
+            {
+                if (!holder.HasExited) holder.Kill(entireProcessTree: true);
+                await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                if (pending != null && !pending.IsCompleted)
+                    try { await pending.WaitAsync(TimeSpan.FromSeconds(10)); } catch { }
+                if (pending?.Status == TaskStatus.RanToCompletion && pending.Result is { } unexpected)
+                {
+                    unexpected.Abandon();
+                    await unexpected.DisposeAsync();
+                }
+                if (File.Exists(displaced))
+                {
+                    if (File.Exists(path)) File.Delete(path);
+                    File.Move(displaced, path);
+                }
+            }
+        });
+    }
+
+    [Fact]
+    public async Task BrowserAutosaveSourceScopeKeepsMutableSourceHookOnOriginalRoute()
+    {
+        await using var fixture = await Fixture.CreateAsync(initialReadScheduling: true, saveSourceFileCount: 2);
+        await fixture.WithOriginalAsync(async manifest =>
+        {
+            var before = fixture.Tree();
+            await using var lease = await fixture.Files.AcquireCanonicalWriteLeaseAsync();
+            var generation = fixture.Files.ReadLocalGenerationSnapshot(lease).Binding;
+            Assert.Null(fixture.Files.BeginBrowserSaveArchiveSourceRead(lease, generation));
+            fixture.Arm();
+            try
+            {
+                var rollback = new TurnAutosaveRollbackScope(generation.Id, manifest.RollbackBackups.Values.ToArray());
+                await using var archive = await fixture.Runtime.SaveLoad.PrepareSaveArchiveAsync(
+                    lease, "mutable-source", "original route", "saves/autosaves", 1, rollback);
+                Assert.True(archive.Admit(fixture.Files, lease).After.Exists);
+                Assert.True(fixture.PhysicalVerifications > 4);
+            }
+            finally { fixture.Disarm(); }
+            Assert.Equal(before, fixture.Tree());
+        });
+    }
+
+    [Fact]
     public async Task CompletedLocationComparisonCannotEnterActualBrowserOriginal()
     {
         var published = await MortalLivingWorldPublicationTests.PublishLocationComparisonFixtureAsync();
@@ -1253,7 +1576,9 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         private readonly bool _realmSource;
         private readonly bool _actorSource;
         private readonly bool _materializationSource;
+        private readonly int _saveSourceFileCount;
         internal int MetaAttempts { get; private set; }
+        internal int PhysicalVerifications => _physicalVerifications;
         internal Action<int>? AfterMetaRead;
         internal Func<Task>? BeforeBorrow;
         internal Func<string, Task>? AfterInitialRead;
@@ -1264,13 +1589,14 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         internal FileSystemManager.BrowserOriginalOperationScope Original { get; private set; } = null!;
         private PendingPlayerActionService.Staged _staged = null!;
 
-        private Fixture(bool mutableMetaReadset, bool admissionScheduling, bool initialReadScheduling, bool stoppedBrowserMain, bool realmSource, bool actorSource, bool materializationSource)
+        private Fixture(bool mutableMetaReadset, bool admissionScheduling, bool initialReadScheduling, bool stoppedBrowserMain, bool realmSource, bool actorSource, bool materializationSource, int saveSourceFileCount)
         {
             _initialReadScheduling = initialReadScheduling;
             _stoppedBrowserMain = stoppedBrowserMain;
             _realmSource = realmSource;
             _actorSource = actorSource;
             _materializationSource = materializationSource;
+            _saveSourceFileCount = saveSourceFileCount;
             Files = new FileSystemManager(_root, NullLogger<FileSystemManager>.Instance,
                 PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
                 {
@@ -1297,9 +1623,9 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
             Assert.Equal(!mutableMetaReadset && !initialReadScheduling, Files.CanReuseCurrentSourceData);
         }
 
-        internal static async Task<Fixture> CreateAsync(bool mutableMetaReadset = false, bool admissionScheduling = false, bool initialReadScheduling = false, bool stoppedBrowserMain = false, bool realmSource = false, bool actorSource = false, bool materializationSource = false)
+        internal static async Task<Fixture> CreateAsync(bool mutableMetaReadset = false, bool admissionScheduling = false, bool initialReadScheduling = false, bool stoppedBrowserMain = false, bool realmSource = false, bool actorSource = false, bool materializationSource = false, int saveSourceFileCount = 0)
         {
-            var fixture = new Fixture(mutableMetaReadset, admissionScheduling, initialReadScheduling, stoppedBrowserMain, realmSource, actorSource, materializationSource);
+            var fixture = new Fixture(mutableMetaReadset, admissionScheduling, initialReadScheduling, stoppedBrowserMain, realmSource, actorSource, materializationSource, saveSourceFileCount);
             try { await fixture.PrepareAsync(); return fixture; }
             catch { await fixture.DisposeAsync(); throw; }
         }
@@ -1316,6 +1642,18 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
                 "{\"soulName\":\"Проверочная душа\",\"sessionId\":\"browser-source-session\",\"currentRealm\":\"Mortal World\",\"currentIncarnation\":1}");
             await Files.WriteFileAtomicAsync("game_state/factions/faction_core.json",
                 "{\"factions\":[{\"factionId\":\"faction_present\",\"name\":\"Present faction\",\"relations\":[{\"targetFactionId\":\"faction_missing\"}]}]}");
+            if (_saveSourceFileCount > 0)
+            {
+                var resources = ResourceBootstrapStateBuilder.BuildPristine();
+                Assert.True(resources.IsValid);
+                await Files.WriteFileAtomicAsync(ResourceMaterializationContract.DefinitionsPath, resources.Definitions!.ToCanonicalJson());
+                await Files.WriteFileAtomicAsync(ResourceMaterializationContract.StatePath, resources.State!.ToCanonicalJson());
+                await Files.WriteFileAtomicAsync(ResourceMaterializationContract.HistoryPath, resources.History!.ToCanonicalJson());
+                await Files.WriteFileAtomicAsync(CanonicalResourceOwnerAuthorityComposer.AuthorityPath,
+                    """{"schemaVersion":1,"historicalOwners":[],"capacityDrafts":[]}""");
+                for (var i = 0; i < _saveSourceFileCount; i++)
+                    await Files.WriteFileAtomicAsync($"lore/fixture/part-{i:D2}.txt", $"Точная запись источника {i:D2}.");
+            }
             if (_realmSource)
                 await Files.WriteFileAtomicAsync("game_state/meta/guardians.json", """{"guardians":[]}""");
             if (_actorSource)
@@ -1375,6 +1713,21 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
                 using var original = Files.BeginBrowserOriginalOperation(_staged.Binding, _staged);
                 Original = original;
                 Files.BeginBrowserOriginalProcessing(_staged);
+                if (_saveSourceFileCount > 0)
+                {
+                    // The actual autosave producer runs after the real terminal
+                    // processing phase publication; validation-only fixtures
+                    // intentionally retain their previous staged phase.
+                    await using var lease = await Files.AcquireCanonicalWriteLeaseAsync();
+                    var state = await PendingPlayerActionService.ReadAsync(Files, lease);
+                    Assert.NotNull(state);
+                    Assert.Equal("staged", state.Phase);
+                    Assert.Equal(_staged.Json, state.Json);
+                    var processing = PendingPlayerActionService.CreatePhase(state, "terminalProcessing",
+                        PendingPlayerActionService.StagingProof(_staged));
+                    await PendingPlayerActionService.PublishAsync(Files, lease, state.Json, processing);
+                    Assert.Equal("terminalProcessing", (await PendingPlayerActionService.ReadAsync(Files, lease))?.Phase);
+                }
                 // Produced manifest is DATA only. Both arms authenticate with the actual original/World scope.
                 var manifest = JsonSerializer.Deserialize<GameEngine.PendingTurnSnapshotManifest>(
                     _staged.ManifestJson, LiveTurnPreparationService.ManifestJsonOptions)!;

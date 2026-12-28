@@ -418,7 +418,12 @@ public sealed class SaveLoadServiceTests : IDisposable
     public async Task AutosaveAsync_LargeAcceptedTurnExcludesOnlyCurrentRollbackCopies()
     {
         const string lore = "lore/scale.bin";
-        const string unrelated = "lore/scale.bin.rollback.unenrolled";
+        // Current T016 reserves rollback filenames in lore/game_state/output.
+        // An identical marker in player-authored mods is durable, and ordinary
+        // un-enrolled lore without that reserved marker remains durable too.
+        const string unrelated = "lore/scale.bin.unenrolled";
+        const string reserved = "lore/scale.bin.rollback.unenrolled";
+        const string modLookalike = "mods/scale.bin.rollback.unenrolled";
         const string autosaves = "saves/autosaves";
         const long length = 64L * 1024 * 1024 + 1;
         var settings = new GameSettings { GmBridgeEnabled = false };
@@ -431,12 +436,18 @@ public sealed class SaveLoadServiceTests : IDisposable
             file.WriteByte(147);
         }
         await _fs.WriteFileAtomicAsync(unrelated, "Не копия отката.");
+        await _fs.WriteFileAtomicAsync(reserved, "Зарезервированное имя живого восстановления.");
+        await _fs.WriteFileAtomicAsync(modLookalike, "Файл игрока вне служебной области.");
         var loreHash = await HashAsync(File.OpenRead(_fs.ResolvePath(lore)));
         var unrelatedHash = await HashAsync(File.OpenRead(_fs.ResolvePath(unrelated)));
+        var reservedHash = await HashAsync(File.OpenRead(_fs.ResolvePath(reserved)));
+        var modHash = await HashAsync(File.OpenRead(_fs.ResolvePath(modLookalike)));
         var engine = ProductionLoadGameEngine.Create(_fs, settings);
         var backup = await engine.CaptureOriginalRollbackAsync("autosave-scale");
         var backupPaths = backup.BackupFiles.Values.ToArray();
         Assert.DoesNotContain(unrelated, backupPaths);
+        Assert.DoesNotContain(reserved, backupPaths);
+        Assert.DoesNotContain(modLookalike, backupPaths);
         var stale = await _service.CreateAutosaveAsync(40,
             new TurnAutosaveRollbackScope("stale-generation", backupPaths));
         Assert.Equal(SaveCreationDisposition.NotCreated, stale.Disposition);
@@ -464,7 +475,10 @@ public sealed class SaveLoadServiceTests : IDisposable
             var excluded = backupPaths.ToHashSet(StringComparer.Ordinal);
             Assert.DoesNotContain(zip.Entries, entry => excluded.Contains(entry.FullName));
             Assert.DoesNotContain(rows, row => excluded.Contains(row.GetProperty("path").GetString()!));
-            foreach (var (path, hash) in new[] { (lore, loreHash), (unrelated, unrelatedHash) })
+            Assert.DoesNotContain(zip.Entries, entry => entry.FullName == reserved);
+            Assert.DoesNotContain(rows, row => row.GetProperty("path").GetString() == reserved);
+            Assert.Equal(reservedHash, await HashAsync(File.OpenRead(_fs.ResolvePath(reserved))));
+            foreach (var (path, hash) in new[] { (lore, loreHash), (unrelated, unrelatedHash), (modLookalike, modHash) })
             {
                 var member = Assert.Single(zip.Entries, entry => entry.FullName == path);
                 var row = Assert.Single(rows, entry => entry.GetProperty("path").GetString() == path);
@@ -484,6 +498,8 @@ public sealed class SaveLoadServiceTests : IDisposable
         Assert.Null(loaded.Failure);
         Assert.Equal(loreHash, await HashAsync(File.OpenRead(freshFiles.ResolvePath(lore))));
         Assert.Equal(unrelatedHash, await HashAsync(File.OpenRead(freshFiles.ResolvePath(unrelated))));
+        Assert.Equal(modHash, await HashAsync(File.OpenRead(freshFiles.ResolvePath(modLookalike))));
+        Assert.False(freshFiles.FileExists(reserved));
         Assert.All(backupPaths, path => Assert.False(freshFiles.FileExists(path)));
 
         static async Task<string> HashAsync(Stream stream)
@@ -542,6 +558,9 @@ public sealed class SaveLoadServiceTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var content = Encoding.UTF8.GetBytes("Точные байты после временной блокировки.");
         await File.WriteAllBytesAsync(path, content);
+        var displaced = path + ".occupied-original";
+        Assert.False(File.Exists(displaced));
+        var identity = TrustedLocalFileScope.ProbeWithIdentity(path).Identity;
         FileStream? blocker = null;
         var opens = 0;
         var raceFs = new FileSystemManager(
@@ -554,8 +573,19 @@ public sealed class SaveLoadServiceTests : IDisposable
                     {
                         if (++opens == 1)
                             blocker = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
-                        else if (opens == 2 && releaseOnRetry)
+                        else if (opens == 2)
+                        {
+                            // Current exact-sharing policy waits until the
+                            // original is free; it does not exhaust a finite
+                            // retry budget. The negative case displaces it
+                            // instead of leaving a deliberately eternal lock.
                             blocker!.Dispose();
+                            if (!releaseOnRetry)
+                            {
+                                File.Move(path, displaced);
+                                File.WriteAllBytes(path, content);
+                            }
+                        }
                     }
                     return Task.CompletedTask;
                 }
@@ -566,7 +596,7 @@ public sealed class SaveLoadServiceTests : IDisposable
         try
         {
             var saved = await save.SaveGameAsync("transient_member_share", "open retry");
-            Assert.True(opens > 1);
+            Assert.Equal(2, opens);
             Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(raceFs.RuntimeRootPath, "save-staging")));
             var saveRoot = _fs.ResolvePath("saves/manual_saves");
             var archives = Directory.Exists(saveRoot) ? Directory.GetFiles(saveRoot, "*.zip") : [];
@@ -574,9 +604,18 @@ public sealed class SaveLoadServiceTests : IDisposable
             if (!releaseOnRetry)
             {
                 Assert.Empty(archives);
+                Assert.Equal(content, File.ReadAllBytes(path));
+                Assert.Equal(content, File.ReadAllBytes(displaced));
+                if (identity != null)
+                {
+                    Assert.Equal(identity, TrustedLocalFileScope.ProbeWithIdentity(displaced).Identity);
+                    Assert.NotEqual(identity, TrustedLocalFileScope.ProbeWithIdentity(path).Identity);
+                }
                 return;
             }
-            Assert.Equal(2, opens);
+            Assert.Equal(content, File.ReadAllBytes(path));
+            Assert.False(File.Exists(displaced));
+            if (identity != null) Assert.Equal(identity, TrustedLocalFileScope.ProbeWithIdentity(path).Identity);
             var zip = Assert.Single(archives);
             using var archive = ZipFile.OpenRead(zip);
             var entry = Assert.Single(archive.Entries, member => member.FullName == relative);

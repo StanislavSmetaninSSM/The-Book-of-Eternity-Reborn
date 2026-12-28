@@ -1117,3 +1117,89 @@ fallback, actual generation/owner, exact wait and immutable archive
 candidate contract; no weakening of original full proof on initial,
 final or actual admission boundaries. No source implementation claimed.
 Raw diagnostics remain local; no hosted CI.
+
+## Bounded held autosave source proof, 2026-12-28
+
+Measured prior genuine browser capture had 466 full proofs at the held
+terminalProcessing / SessionMutation / trusted-local-recovery-wrapper
+origin in finalization (two more during staged); this identifies a cost
+to isolate, not a complete attribution to autosave. The actual private
+save producer causal RED prepared and admitted a valid candidate ZIP
+without publishing it: 2 -> 14 lore members, 9 -> 21 manifested entries,
+26 -> 74 full original proofs, exact byte/hash/inventory and unchanged
+session tree. The original validation fixture's explicit processing
+owner initially retained the on-disk staged phase; the optimization
+intentionally did not select it (5/5 initial causal controls failed
+because it fell back). Corrected the save-only fixture to publish the
+real terminalProcessing phase through PendingPlayerActionService under
+the same actual lease; prior fixtures are unchanged. This establishes
+the actual held terminal phase rather than broadening eligibility.
+
+The bounded explicit SaveArchiveSourceReadScope belongs to the actual
+browser terminalProcessing autosave's held SessionMutation lease,
+original scope identity, unchanged staged request/manifest/authority and
+pending phase, same generation and no active worker, local decision,
+legacy mutation recorder, external publication or mutable source hooks.
+It is only entered when a real rollback scope is supplied. Existing
+initial recovery remains; fresh full original proof on entry and close,
+current generation and actual owner, exact phase tuple and freshly
+checked trusted/legacy publication evidence at each source member
+boundary. A newly appeared journal refuses the private candidate and
+preserves recovery evidence, with existing uncertainty classification
+for trusted debt. No source DATA/authority cache, new ownership, bypass
+of sharing wait, replay, or in-window recovery. The ordinary validated
+read-only stream retains its existing path, open/length, exact
+sharing/backoff and original occupied identity completion checks;
+candidate ZIP manifest byte/hash checks, private staging, resource/skill/
+soul/config, full candidate admission, publication and error outcomes
+remain unchanged. Ordinary/manual, disabled, mutable-hook and unsupported
+access use the prior independently recovering reader. Explicit lifetime
+closes before the staged candidate is returned, also on failure.
+
+Actual terminal fixture GREEN: 4 -> 4 full proofs for 9 -> 21 manifested
+members; independent same-original enabled/disabled comparison 4 vs 42,
+all nonmetadata bytes identical. Eight causal cases PASS including
+5-second independent native Linux holder (7.105s read, same inode/bytes),
+same-byte displacement and absent occupied original refusal and exact
+preservation, separate trusted and legacy evidence refusal without
+recovery, and mutable-hook fallback. Official 8/8, complete cleanup,
+no duplicate/skip, `20261228-001430-039-7-807368b96a684843ad3b261fcc56bd91-categories`
+(first descriptor; aggregate stopped at two old engine failures).
+
+The prior 1516 spec already recorded six old engine autosave fixture
+failures before publication, independent of the former T016 correction.
+Confirmed all six on the pinned preactor 1007f893 product/support
+(0/6, player request absent, waiting and late observer not reached).
+Test-only correction uses current genuine Mortal seed and actual
+ProcessPlayerTurn with one correlated current GM answer; for waiting
+and late, interruption preserves the same actual Ready and original
+snapshot before calling the real recovered and late consumers.
+All six reached their intended real uncertain/committed archive
+publication cut, preserving accepted soul/story, original terminal
+evidence and changed archive bytes. No uncorrelated private baseline
+or old synthetic response. Corrected older large autosave fixture to
+match already specified T016 reserved rollback filenames in lore/state/
+output (live bytes preserved until Load), durable nonreserved lore and
+player-owned mod lookalike preserved, stale generation refusal and
+exact cold Load remain. Both corrected groups also PASS 7/7 on exact
+pinned earlier DEBUG product/support, independent direct baseline
+`autosave-preactor-corrected-fixtures.trx`. No product behavior change
+to T016 or those fault contracts. Current official engine 6/6 and
+large autosave/ordinary member 2/2 in
+`20261228-002046-185-7-73913e55c2c64d7783afc4f3f6903d77-categories`;
+the last old sharing fixture then timed out (permanently held file,
+obsolete finite-exhaustion oracle; cleanup complete exit124).
+Corrected that test-only negative control to replace the actually
+occupied original with same bytes on the next attempt, not leave an
+eternal synthetic lock. Original release archives exact bytes once;
+replacement preserves both originals and refuses archive/staging.
+2/2 PASS, 20.735s runner, complete cleanup
+`20261228-002704-491-7-e980e3281b95400da7867d8aa2751e14-categories`.
+Existing pending-authority archive/Load group 5/5 PASS
+`20261228-001659-287-7-2a5477efbcea4dfb80077a79dbd298de-categories`
+(first descriptor). Total 23 distinct successful bounded integration
+cases across these selections, historical incomplete/failed runs retained,
+not a complete suite. Final integration build 0 errors (154 warnings).
+Further focused common ordinary reader and save outcome controls and
+a fresh matched live browser test remain separate. No main merge, full
+issue qualification, Windows or whole 1GiB claim. Raw diagnostics local.

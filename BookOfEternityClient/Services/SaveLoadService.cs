@@ -205,6 +205,8 @@ public partial class SaveLoadService
             stagingRoot = _fs.CreateRuntimeSaveStagingRoot();
             temporaryPath = Path.Combine(stagingRoot, "save.zip");
             stagedFile = await _fs.CreateRuntimeStagedFileAsync(temporaryPath);
+            using var archiveSources = rollbackScope == null ? null :
+                _fs.BeginBrowserSaveArchiveSourceRead(canonicalSnapshotLease, generation);
 
             using (var archive = new ZipArchive(
                        stagedFile.Stream,
@@ -220,7 +222,7 @@ public partial class SaveLoadService
                     archive,
                     _fs.ResolvePath(GameStateDirectory),
                     GameStateDirectory,
-                    manifestEntries, rollbackPaths);
+                    manifestEntries, rollbackPaths, archiveSources);
                 if (gameStateEntryCount == 0)
                 {
                     throw new InvalidDataException(
@@ -244,7 +246,7 @@ public partial class SaveLoadService
                     archive,
                     _fs.ResolvePath("lore"),
                     "lore",
-                    manifestEntries, rollbackPaths);
+                    manifestEntries, rollbackPaths, archiveSources);
 
                 // Add player-authored source layers that affect rules/world setup
                 await AddDirectoryToArchive(
@@ -252,13 +254,13 @@ public partial class SaveLoadService
                     archive,
                     _fs.ResolvePath("mods"),
                     "mods",
-                    manifestEntries);
+                    manifestEntries, archiveSources: archiveSources);
                 await AddDirectoryToArchive(
                     canonicalSnapshotLease,
                     archive,
                     _fs.ResolvePath("world_profiles"),
                     "world_profiles",
-                    manifestEntries);
+                    manifestEntries, archiveSources: archiveSources);
 
                 // Add stories (persistent conversation history)
                 await AddDirectoryToArchive(
@@ -266,7 +268,7 @@ public partial class SaveLoadService
                     archive,
                     _fs.ResolvePath("stories"),
                     "stories",
-                    manifestEntries);
+                    manifestEntries, archiveSources: archiveSources);
 
                 // Add entity images (NPCs, items, locations, player — NOT scenes)
                 var imagesPath = Path.Combine(_fs.GameSessionPath, "images");
@@ -282,7 +284,7 @@ public partial class SaveLoadService
                             archive,
                             subDir,
                             $"images/{dirName}",
-                            manifestEntries);
+                            manifestEntries, archiveSources: archiveSources);
                     }
                 }
 
@@ -292,7 +294,7 @@ public partial class SaveLoadService
                     archive,
                     _fs.ResolvePath("output"),
                     "output",
-                    manifestEntries, rollbackPaths);
+                    manifestEntries, rollbackPaths, archiveSources);
 
                 // Add config
                 var configBytes = await _fs.ReadFileBytesAsync(
@@ -345,6 +347,7 @@ public partial class SaveLoadService
                             manifest,
                             SaveManifestJsonOptions)));
             }
+            archiveSources?.Complete();
             await stagedFile.Stream.FlushAsync();
             stagedFile.Stream.Flush(flushToDisk: true);
             await stagedFile.DisposeAsync();
@@ -547,7 +550,8 @@ public partial class SaveLoadService
         string sourceDir,
         string entryPrefix,
         List<SaveIntegrityManifestEntry> manifestEntries,
-        IReadOnlySet<string>? excludedRollbackPaths = null)
+        IReadOnlySet<string>? excludedRollbackPaths = null,
+        FileSystemManager.SaveArchiveSourceReadScope? archiveSources = null)
     {
         if (!Directory.Exists(sourceDir) || FileSystemManager.IsReparsePoint(sourceDir))
             return 0;
@@ -571,7 +575,7 @@ public partial class SaveLoadService
             if (!isSoulState && _fs.UsesTrustedLocalWriter(canonicalSnapshotLease, canonicalRelativePath))
             {
                 await AddOrdinaryFileToArchiveAsync(
-                    canonicalSnapshotLease, archive, canonicalRelativePath, entryPath, manifestEntries);
+                    canonicalSnapshotLease, archive, canonicalRelativePath, entryPath, manifestEntries, archiveSources);
             }
             else
             {
@@ -596,15 +600,19 @@ public partial class SaveLoadService
         ZipArchive archive,
         string canonicalRelativePath,
         string entryPath,
-        List<SaveIntegrityManifestEntry> manifestEntries)
+        List<SaveIntegrityManifestEntry> manifestEntries,
+        FileSystemManager.SaveArchiveSourceReadScope? archiveSources)
     {
         var normalizedPath = RequireUnclaimedArchivePath(entryPath, manifestEntries);
-        await using var source = await _fs.OpenOrdinaryReadFileAsync(
-            canonicalSnapshotLease,canonicalRelativePath,retryTransientOpen:true,waitForExactSharing:true)
+        await using var source = (archiveSources != null
+            ? await archiveSources.OpenAsync(canonicalRelativePath)
+            : await _fs.OpenOrdinaryReadFileAsync(
+                canonicalSnapshotLease,canonicalRelativePath,retryTransientOpen:true,waitForExactSharing:true))
             ?? throw new FileNotFoundException(
                 "Canonical save-snapshot file disappeared before verified read.", canonicalRelativePath);
         try
         {
+            archiveSources?.RequireCurrent();
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var buffer = ArrayPool<byte>.Shared.Rent(TrustedLocalFileImage.CopyBufferSize);
             long count = 0;
@@ -630,6 +638,7 @@ public partial class SaveLoadService
                 ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
             }
             source.Complete();
+            archiveSources?.RequireCurrent();
             manifestEntries.Add(new(normalizedPath, count, Convert.ToHexString(hash.GetHashAndReset())));
         }
         catch

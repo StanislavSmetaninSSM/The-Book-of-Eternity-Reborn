@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Diagnostics;
 using BookOfEternityClient.AgentConsole;
 using BookOfEternityClient.Core;
+using BookOfEternityClient.Configuration;
 using BookOfEternityClient.Models;
 using BookOfEternityClient.Services;
 using BookOfEternityClient.UI;
@@ -175,7 +176,10 @@ public sealed partial class GameEngineTurnLifecycleTests
     {
         var timer = Stopwatch.StartNew();
         var timings = new List<string>();
-        CopyDirectory(TestRepoPaths.BaseSessionRoot, _fs.GameSessionPath);
+        // The retained example by itself predates current Mortal resources,
+        // storage and progression contracts. Reuse the same canonical fresh
+        // seed used by the real accepted Mortal journey, not a partial request.
+        await MortalLiveSeedBuilder.PrepareAsync(_fs, TestRepoPaths.BaseSessionRoot, seed: null);
         timings.Add($"template-copy={timer.Elapsed}");
         using var soul = JsonDocument.Parse(File.ReadAllBytes(_fs.ResolvePath("game_state/meta/soul_state.json")));
         var storyPath = StoryService.GetStoryPath(soul.RootElement.GetProperty("currentRealm").GetString()!,
@@ -191,7 +195,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 {
                     if (committed ? phase != TrustedLocalPublicationPhase.Committed :
                         phase != TrustedLocalPublicationPhase.MemberPublished || index != 0) return;
-                    var archive = ReadPortableEngineSaveJournalTarget(files!);
+                    var archive = ReadPortableEngineSaveJournalTarget(files!, expectedTurn: 42);
                     if (archive == null) return; // Earlier accepted-state publications are outside this save decision.
                     reached++;
                     timings.Add($"save-cut={timer.Elapsed}");
@@ -201,51 +205,58 @@ public sealed partial class GameEngineTurnLifecycleTests
                     throw new InvalidDataException("synthetic autosave decision conflict");
                 }
             });
-        var engine = CreateGameEngine(new QueuedConsoleInputSource([]), settings => settings.AutosaveIntervalTurns = 1,
-            fileSystem: files);
-        await InvokePrivateTaskAsync(engine, "RefreshRuntimeStateAsync");
+        var logger = new SpiritualLifecycleTestLogger();
+        var interruption = new OperationCanceledException("Pause after genuine Ready to exercise recovered/late autosave caller.");
+        var authored = 0;
+        var runtime = CreateGameEngineRuntime(files, new MortalLivingWorldJourneyInput(files),
+            settings => { InertRealmSettings(settings); settings.AutosaveIntervalTurns = 1; },
+            logger: logger, finalizationHooks: new GameEngineSessionFinalizationHooks
+            {
+                AtCheckpointAsync = async checkpoint =>
+                {
+                    if (checkpoint != SessionFinalizationCheckpoint.TerminalWaitStarted || authored != 0) return;
+                    var request = JsonSerializer.Deserialize<TurnRequest>(
+                        (await files.ReadFileAsync("input/turn_request.json"))!, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)!;
+                    Assert.Equal("portable-save-engine-session", request.SessionId);
+                    Assert.Equal(42, request.TurnNumber);
+                    authored++;
+                    await WriteMortalLivingWorldJourneyOutputAsync(request,
+                        "Синтетический ответ принятого хода.", [], omitNoDueProgressionReport: true);
+                    timings.Add($"actual-ready-authored={timer.Elapsed}");
+                    if (entry != "player") throw interruption;
+                }
+            });
+        var gameLoop = runtime.GameLoop;
+        gameLoop.SetSession("portable-save-engine-session", 41);
+        await files.WriteFileAtomicAsync("game_state/history/chat_log.json",
+            "{\"sessionId\":\"portable-save-engine-session\",\"entries\":[]}");
+        await runtime.StateManager.RefreshGameStateAsync();
         timings.Add($"runtime-refresh={timer.Elapsed}");
-        await InvokePrivateTaskAsync(engine, "EnsureClientOwnedSystemFilesHealthyAsync");
-        timings.Add($"client-health={timer.Elapsed}");
-        var gameLoop = GetPrivateField<GameLoop>(engine, "_gameLoop");
-        gameLoop.SetSession("portable-save-engine-session", 0);
         Task operation;
         if (entry == "player")
-        {
-            operation = InvokePrivateTaskAsync(engine, "ProcessPlayerTurn", "Синтетический принятый ход перед сохранением.", null);
-            var request = await WaitForTurnRequestAsync();
-            timings.Add($"player-request-staged={timer.Elapsed}");
-            await WritePortableSaveEngineReplyAsync(request);
-        }
+            operation = runtime.Engine.ProcessPlayerTurn("Синтетический принятый ход перед сохранением.");
         else
         {
-            var request = new TurnRequest
-            {
-                SessionId = gameLoop.SessionId,
-                RequestId = "portable-save-engine-request",
-                TurnNumber = 1,
-                PlayerAction = "Синтетический принятый ход перед сохранением.",
-                Timestamp = DateTime.UtcNow.ToString("O")
-            };
-            request.ProgressionControl = await new ProgressionScheduleService(files,
-                NullLogger<ProgressionScheduleService>.Instance).BuildControlForNextTurnAsync();
-            var backup = await InvokePrivateTaskResultAsync(engine, "CreatePreTurnBackup", "portable-save-engine");
-            timings.Add($"backup-created={timer.Elapsed}");
-            await InvokePrivateTaskResultAsync(engine, "CreateCanonicalBaselineSnapshotAsync", request, backup, "portable-save-engine");
-            timings.Add($"baseline-snapshot-created={timer.Elapsed}");
-            await WriteJsonAsync("input/turn_request.json", request);
-            await WritePortableSaveEngineReplyAsync(request);
-            operation = InvokePrivateTaskAsync(engine, entry == "waiting" ? "WaitForGmResponse" :
-                "ProcessLateTerminalAndIdleTransitionsForCurrentSessionAsync");
+            var paused = await Record.ExceptionAsync(() =>
+                runtime.Engine.ProcessPlayerTurn("Синтетический принятый ход перед сохранением."));
+            Assert.True(ReferenceEquals(interruption, paused), logger.Describe() + "\n" + paused);
+            Assert.Equal(1, authored);
+            Assert.Equal(41, gameLoop.TurnNumber);
+            Assert.True(files.FileExists("ready/turn_complete.json"));
+            Assert.True(files.FileExists("game_state/control/pending_turn_snapshot.json"));
+            timings.Add($"original-ready-retained={timer.Elapsed}");
+            operation = entry == "waiting" ? runtime.Engine.WaitForGmResponse() :
+                runtime.Engine.ProcessLateTerminalAndIdleTransitionsForCurrentSessionAsync();
         }
 
         var error = await Record.ExceptionAsync(() => operation.WaitAsync(TimeSpan.FromMinutes(2)));
         timings.Add($"operation-stopped={timer.Elapsed}");
-        var diagnostic = $"Entry={entry}; committed={committed}; {string.Join("; ", timings)}\n{error}";
+        var diagnostic = $"Entry={entry}; committed={committed}; {string.Join("; ", timings)}\n{error}\n{logger.Describe()}";
+        Assert.Equal(1, authored);
         Assert.True(reached == 1, $"Expected one actual save cut, reached {reached}. {diagnostic}");
         var expected = committed ? typeof(CommittedSaveContinuationException) : typeof(CoordinatedStatePublicationUncertainException);
         Assert.True(error?.GetType() == expected, $"Expected {expected}. {diagnostic}");
-        Assert.Equal(1, gameLoop.TurnNumber);
+        Assert.Equal(42, gameLoop.TurnNumber);
         Assert.NotNull(acceptedSoul);
         Assert.NotNull(acceptedStory);
         Assert.Equal(acceptedSoul, File.ReadAllBytes(files.ResolvePath("game_state/meta/soul_state.json")));
@@ -267,7 +278,7 @@ public sealed partial class GameEngineTurnLifecycleTests
     /// <returns>
     /// The exact declared autosave destination, or null for a different publication.
     /// </returns>
-    private static string? ReadPortableEngineSaveJournalTarget(FileSystemManager files)
+    private static string? ReadPortableEngineSaveJournalTarget(FileSystemManager files, int expectedTurn)
     {
         var journal = Path.Combine(files.RuntimeRootPath, "trusted-local-publication-v1/active.json");
         using var input = File.OpenRead(journal);
@@ -285,41 +296,10 @@ public sealed partial class GameEngineTurnLifecycleTests
         var path = member.GetProperty("Path").GetString()!;
         if (!string.Equals(Path.GetDirectoryName(path), files.ResolvePath("saves/autosaves"),
                 OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) ||
-            !Path.GetFileName(path).StartsWith("autosave_turn1_", StringComparison.Ordinal)) return null;
+            !Path.GetFileName(path).StartsWith($"autosave_turn{expectedTurn}_", StringComparison.Ordinal)) return null;
         Assert.False(member.GetProperty("Before").GetProperty("Exists").GetBoolean());
         Assert.True(member.GetProperty("After").GetProperty("Exists").GetBoolean());
         return path;
     }
 
-    /// <summary>
-    /// Authors a minimal correlated, actor-free GM reply in the independently owned test session.
-    /// </summary>
-    /// <param name="request">
-    /// The actual engine request whose correlation is used by the terminal signal.
-    /// </param>
-    /// <returns>
-    /// A task completing once all output files and the final signal are present.
-    /// </returns>
-    private async Task WritePortableSaveEngineReplyAsync(TurnRequest request)
-    {
-        var timestamp = DateTime.UtcNow.ToString("O");
-        await WriteJsonAsync("output/narrative_response.json", new { response = "Синтетический ответ принятого хода.", timestamp });
-        await WriteJsonAsync("output/interface_updates.json", new
-        {
-            dialogueOptions = new[] { new { text = "Продолжить.", category = "neutral" } }, timestamp
-        });
-        await WriteJsonAsync("output/debug_logs.json", new
-        {
-            timestamp,
-            gm_thoughts_markdown = "## NPC Scope\n- Mode: Scene-local\n- Relevant actors: нет\n- Why relevant: Синтетический ход без акторов.\n- Actors outside scope: нет\n- Why outside scope: Структурные акторы не меняются.\n\n## Reasoning\n- Verify accepted state survives save uncertainty."
-        });
-        await WriteJsonAsync("ready/turn_complete.json", new
-        {
-            sessionId = request.SessionId, requestId = request.RequestId, turnNumber = request.TurnNumber,
-            timestamp, status = "success", filesModified = new[]
-            {
-                "output/narrative_response.json", "output/interface_updates.json", "output/debug_logs.json"
-            }
-        });
-    }
 }
