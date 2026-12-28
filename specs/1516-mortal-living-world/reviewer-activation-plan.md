@@ -1687,3 +1687,43 @@ seconds including complete cleanup. No claim of faster wall time.
 The actual same-save second phase has started; it is not yet qualified.
 The next T024b delivery blocks and explicit role boundaries are in
 [history-cursor-delivery-plan.md](history-cursor-delivery-plan.md).
+
+The same exact ce3d9344 save completed turn43 with full native Success:
+one genuine additional action, time 1926→1931, same player location,
+original nine world effects and prior receipt preserved, exactly one
+new noSignificantChange receipt (prior 1/current 2). Independent
+23/23 documents PASS through actual reviewer relay, three future
+options nonasserted, no uncertainty. Browser fresh controls, same
+session/generation, clean client terminal EOF/termios, cooperative
+daemon settlement and single original Main shutdown, daemon Turns 1 /
+Errors 0, guardian driver 0, ECHILD, no emergency/deadline, elapsed
+408.833 seconds. Both phases in the same save now strictly qualified
+for their bounded dual-due/repair/next-turn criteria. No repeated
+action or test-only Ready, no external provider. This is not the
+long-history cursor production qualification.
+
+T024b initial canonical source index: the existing HistoryPager now
+accepts an explicit canonical revision-2 object source alongside the
+standalone JSONL format. One forward 64 KiB chunked read validates
+closed root, exact source digest, raw receipt boundaries and unique
+anchor identities. Raw selected record bytes are emitted without
+reserialization. Exact production generation string and distinct
+original.history/readback.history catalogues share no cursor; the
+scope closes and clears its one per-attempt index. Cumulative payload
+length is in the record index for O(1) EOF budget; selected records
+verify their exact stored digest. Closed shape, cross-chunk escaped
+Unicode/punctuation, wrong digest, source mutation, late open/next and
+role/section retirement controls: 18/18 pager; 32/32 related relay
+Python tests. Earlier RED first lacked explicit canonical mode; the
+new section-specific catalog RED also failed before implementation.
+No global cache or full source-size cap; the current per-record
+maximum remains explicit and oversized domain subrecords remain open.
+
+Separate deterministic virtual canonical DATA capacity probe:
+1,085,148,034 source bytes, 36,000 records, exact source digest computed
+in 0.781 s independently, one bind 9.899 s, peak process RSS 35,048 KiB.
+Two exact late page/next reads 60,284 raw bytes, 0.0005 s; no preceding
+history reads. This is a virtual source-only measurement, not actual
+physical save capture, production role transport, or whole-turn
+performance. Wire/owner/required record coverage and actual GM/reviewer
+read commands still need the implementation in the delivery plan.

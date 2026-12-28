@@ -1,6 +1,7 @@
 """Run with python3 -B -m unittest discover -s tools/gm-relay -p test_relay_evidence.py."""
 import hashlib
 import io
+import inspect
 import json
 import unittest
 
@@ -36,6 +37,113 @@ class HistoryPagerTests(unittest.TestCase):
         source.reads = []
         source.line_reads = []
         return pager, source
+
+    def test_actual_revision_two_source_pages_only_selected_raw_receipts(self):
+        self.assertIn("source_format", inspect.signature(HistoryPager).parameters)
+        # Canonical receipt history is an object, not a JSONL save.
+        # Historical records include the exact UTF-8 content and raw pretty
+        # whitespace; punctuation inside a string cannot alter entry boundaries.
+        rows = [json.dumps(dict(turn=i, sessionId="сессия", requestId=f"req-{i}",
+                               note='Лес [ { } ] \" \n 🌲' * 3),
+                           ensure_ascii=False, indent=1).encode("utf8") for i in range(2000)]
+        prefix = b'\xef\xbb\xbf{ "schemaVersion": 2, "entries": [\n '
+        data = prefix + b',\n '.join(rows) + b'\n ] }\n'
+        source = TrackedFile(data)
+        self.addCleanup(source.close)
+        scope = EvidenceScope("reviewer", "41db7746c1b249b38d4637c589ae6e5b",
+                              "ec7dcbf3b1574b0886353befcab8966e", "current-request", 2)
+        pager = HistoryPager(source, scope, hashlib.sha256(data).hexdigest(),
+                             page_bytes=350, source_format="canonical-history-v2")
+        self.addCleanup(pager.close)
+        # The raw bytes, not a reserialized object, appear in the bounded page.
+        source.reads, source.line_reads = [], []
+        first = pager.command(b'{"command":"open","section":"history","ordinal":1997}')
+        first_data = json.loads(first)
+        self.assertEqual(1997, first_data["firstOrdinal"])
+        self.assertIn(rows[1997], first)
+        self.assertEqual([dict(turn=1997, sessionId="сессия", requestId="req-1997",
+                               note=json.loads(rows[1997])["note"])], first_data["records"])
+        self.assertEqual([(data.index(rows[1997]), len(rows[1997]))], source.reads)
+        next_page = pager.command(json.dumps(dict(command="next", cursor=first_data["next"])).encode())
+        self.assertIn(rows[1998], next_page)
+        self.assertEqual(1998,json.loads(next_page)["firstOrdinal"])
+        self.assertEqual([(data.index(rows[i]), len(rows[i])) for i in (1997,1998)], source.reads)
+        self.assertEqual([],source.line_reads)
+        same = pager.open_at(1997, session="сессия", request="req-1997")
+        self.assertEqual(first,same)
+        gm_source = TrackedFile(data)
+        self.addCleanup(gm_source.close)
+        gm = HistoryPager(gm_source, EvidenceScope("gm",scope.owner,scope.generation,scope.request,scope.attempt),
+                          hashlib.sha256(data).hexdigest(), page_bytes=350,source_format="canonical-history-v2")
+        self.addCleanup(gm.close)
+        with self.assertRaisesRegex(EvidenceError,"invalid_cursor"):
+            gm.next(first_data["next"])
+
+    def test_distinct_history_sections_catalogue_and_cursors(self):
+        self.assertIn("section", inspect.signature(HistoryPager).parameters)
+        records = [record(i, "я" * 70)[:-1] for i in (1,2)]
+        data = b'{"entries":[' + b', '.join(records) + b'],"schemaVersion":2}'
+        scope = EvidenceScope("reviewer","owner", "ec7dcbf3b1574b0886353befcab8966e", "request", 1)
+        digest = hashlib.sha256(data).hexdigest()
+        original = HistoryPager(io.BytesIO(data),scope,digest,page_bytes=350,
+                                source_format="canonical-history-v2",section="original.history")
+        candidate = HistoryPager(io.BytesIO(data),scope,digest,page_bytes=350,
+                                 source_format="canonical-history-v2",section="readback.history")
+        self.addCleanup(original.close); self.addCleanup(candidate.close)
+        self.assertEqual(dict(section="original.history", sourceFormat="canonical-history-v2",
+                              sourceSHA256=digest, sourceBytes=len(data), recordCount=2), original.catalog())
+        self.assertEqual("readback.history",candidate.catalog()["section"])
+        before = json.loads(original.command(b'{"command":"open","section":"original.history","ordinal":0}'))
+        self.assertEqual("original.history",before["section"])
+        with self.assertRaisesRegex(EvidenceError,"invalid_cursor"):
+            candidate.next(before["next"])
+        with self.assertRaisesRegex(EvidenceError,"invalid_command"):
+            original.command(b'{"command":"open","section":"readback.history","ordinal":0}')
+        original.close()
+        with self.assertRaisesRegex(EvidenceError,"closed"):
+            original.catalog()
+
+    def test_canonical_chunk_boundary_escape_and_changed_selected_bytes(self):
+        prefix = b'{"entries":['
+        begin = b'{"turn":1,"sessionId":"s","requestId":"r","note":"'
+        padding = b"x" * (65535 - len(prefix) - len(begin))
+        first = begin + padding + b'\\"brace { [ } ]","second":"ok"}'
+        # The escape backslash is byte 65535; its escaped quote is
+        # the first byte of the next source chunk.
+        self.assertEqual(b'\\"', (prefix+first)[65535:65537])
+        last = record(9)[:-1]
+        data = prefix + first + b',  ' + last + b'],"schemaVersion":2}'
+        src = TrackedFile(data)
+        self.addCleanup(src.close)
+        scope = EvidenceScope("reviewer", "owner", "ec7dcbf3b1574b0886353befcab8966e", "request", 1)
+        pager = HistoryPager(src,scope,hashlib.sha256(data).hexdigest(),
+                             page_bytes=131072,source_format="canonical-history-v2")
+        self.addCleanup(pager.close)
+        self.assertTrue(json.loads(pager.open_at(1))["records"][0]["note"].endswith('"brace { [ } ]'))
+        src.seek(data.index(last));src.write(b'[')
+        with self.assertRaisesRegex(EvidenceError,"changed_evidence"):
+            pager.open_at(9)
+
+    def test_canonical_history_source_requires_closed_root_and_exact_digest(self):
+        self.assertIn("source_format", inspect.signature(HistoryPager).parameters)
+        raw = record(1)[:-1]
+        valid = b'{"entries":['+raw+b'],"schemaVersion":2}'
+        scope = EvidenceScope("reviewer","owner", "ec7dcbf3b1574b0886353befcab8966e", "request",1)
+        for data in (b'{"entries":['+raw+b'],"schemaVersion":1}',
+                     b'{"entries":['+raw+b'],"schemaVersion":2,"extra":0}',
+                     b'{"entries":['+raw+b'],"schemaVersion":2,"schemaVersion":2}',
+                     b'{"entries":['+raw+b',],"schemaVersion":2}',
+                     valid+b'{}', b'{"entries":[1],"schemaVersion":2}'):
+            with self.subTest(data=data):
+                with self.assertRaisesRegex(EvidenceError,"invalid_history"):
+                    HistoryPager(io.BytesIO(data),scope,hashlib.sha256(data).hexdigest(),
+                                 source_format="canonical-history-v2")
+        with self.assertRaisesRegex(EvidenceError,"wrong_snapshot"):
+            HistoryPager(io.BytesIO(valid),scope,"0"*64,source_format="canonical-history-v2")
+        pager = HistoryPager(io.BytesIO(valid),scope,hashlib.sha256(valid).hexdigest(),
+                             source_format="canonical-history-v2")
+        self.addCleanup(pager.close)
+        self.assertEqual(1,json.loads(pager.open_at(1))["records"][0]["turn"])
 
     def test_late_exact_lookup_and_continuation_read_only_selected_records(self):
         early = b"".join(record(i) for i in range(1, 4500))
