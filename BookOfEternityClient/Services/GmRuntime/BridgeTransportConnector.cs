@@ -74,10 +74,26 @@ public static class BridgeTransportConnector
         var endpoint = DecodeStatus(statusJson);
         using var request = JsonDocument.Parse(requestJson);
         if (request.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Bridge request must be an object.");
+#if DEBUG
+        // Explicit process-local qualification only. The fixture owns stderr
+        // and sets a fresh correlation ID; no payload or endpoint is recorded.
+        var traceId = request.RootElement.TryGetProperty("command", out var traceCommand) &&
+            traceCommand.ValueKind == JsonValueKind.String &&
+            traceCommand.GetString() is "status" or "diagnostics"
+            ? Environment.GetEnvironmentVariable("BOE_TEST_SHIPPED_RPC_PHASE_ID") : null;
+        if (!Guid.TryParseExact(traceId, "N", out _)) traceId = null;
+        TraceRequestPhase(traceId, "connect-begun");
+#endif
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(timeoutMilliseconds);
         await using var stream = await ConnectAsync(endpoint, deadline.Token).ConfigureAwait(false);
+#if DEBUG
+        TraceRequestPhase(traceId, "connect-finished");
+#endif
         await MainOperationReader.WriteAsync(stream, request.RootElement, deadline.Token, int.MaxValue).ConfigureAwait(false);
+#if DEBUG
+        TraceRequestPhase(traceId, "request-written");
+#endif
         var reader=new MainOperationReader(stream);
         var body=request.RootElement;
         var scopedWait=body.TryGetProperty("command",out var command) && command.ValueKind==JsonValueKind.String &&
@@ -89,8 +105,23 @@ public static class BridgeTransportConnector
         var response=scopedWait==null
             ? await reader.ReadAsync<JsonElement?>(deadline.Token,int.MaxValue).ConfigureAwait(false)
             : await reader.ReadOriginalWithWaitAsync(scopedWait,TimeSpan.FromMilliseconds(timeoutMilliseconds),token,int.MaxValue).ConfigureAwait(false);
+#if DEBUG
+        TraceRequestPhase(traceId, "response-read");
+#endif
         return response?.GetRawText() ?? throw new IOException("Bridge returned an empty response.");
     }
+
+#if DEBUG
+    private static void TraceRequestPhase(string? id, string phase)
+    {
+        if (id is null) return;
+        try
+        {
+            Console.Error.WriteLine($"BOE_RPC_PHASE {id} {phase} {System.Diagnostics.Stopwatch.GetTimestamp()}");
+        }
+        catch (Exception) { /* An optional observer cannot alter original transport settlement. */ }
+    }
+#endif
 
     public static async Task<Stream> ConnectAsync(BridgeTransportEndpoint endpoint, CancellationToken token = default)
     {

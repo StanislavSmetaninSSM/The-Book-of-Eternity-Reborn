@@ -19,6 +19,18 @@ function Resolve-FixtureRequestTimeout {
     }
     return [int]$value
 }
+# The owning live driver captures this stderr independently. No payload,
+# status bytes, paths or provider data are emitted; disabled outside that fixture.
+function Write-FixtureRpcPhase {
+    param([string]$Id,[string]$Phase)
+    $parsed = [Guid]::Empty
+    if ($env:BOE_TEST_SHIPPED_RPC_PHASES -cne '1' -or
+        -not [Guid]::TryParseExact($Id,'N',[ref]$parsed)) { return }
+    try {
+        [Console]::Error.WriteLine("BOE_RPC_PHASE $Id $Phase $([Diagnostics.Stopwatch]::GetTimestamp())")
+        [Console]::Error.Flush()
+    } catch { }
+}
 $assembly = [IO.Path]::GetFullPath($ClientAssembly)
 if ([IO.Path]::GetFileName($assembly) -cne 'BookOfEternityClient.dll' -or -not [IO.File]::Exists($assembly)) {
     throw 'Explicit shipped client assembly is unavailable.'
@@ -34,13 +46,29 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         $frame = $line | ConvertFrom-Json -ErrorAction Stop
         $id = [string]$frame.id
         $timeout = Resolve-FixtureRequestTimeout $frame
+        Write-FixtureRpcPhase $id 'status-read-begun'
         $status = [IO.File]::ReadAllText([IO.Path]::GetFullPath($StatusPath))
+        Write-FixtureRpcPhase $id 'status-read-finished'
+        if ($env:BOE_TEST_SHIPPED_RPC_PHASES -ceq '1') {
+            $env:BOE_TEST_SHIPPED_RPC_PHASE_ID = $id
+        }
+        Write-FixtureRpcPhase $id 'connector-begun'
         $response = [BookOfEternityClient.Services.GmRuntime.BridgeTransportConnector]::RequestAsync(
             $status, [string]$frame.payload, $timeout, [Threading.CancellationToken]::None
         ).GetAwaiter().GetResult()
+        Write-FixtureRpcPhase $id 'connector-finished'
         $reply = @{ id = $id; ok = $true; response = $response }
     }
-    catch { $reply = @{ id = $id; ok = $false; error = $_.Exception.ToString() } }
+    catch {
+        Write-FixtureRpcPhase $id 'original-failure'
+        $reply = @{ id = $id; ok = $false; error = $_.Exception.ToString() }
+    }
+    finally {
+        if ($env:BOE_TEST_SHIPPED_RPC_PHASES -ceq '1') {
+            $env:BOE_TEST_SHIPPED_RPC_PHASE_ID = $null
+        }
+    }
     [Console]::Out.WriteLine(($reply | ConvertTo-Json -Depth 5 -Compress))
     [Console]::Out.Flush()
+    Write-FixtureRpcPhase $id 'reply-flushed'
 }

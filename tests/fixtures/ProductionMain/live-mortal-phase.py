@@ -1064,7 +1064,8 @@ class ShippedRpc:
         self.logs={}
         try:
             for kind in ['stdout','stderr']:self.logs[kind]=(out/('rpc-helper.'+kind+'.log')).open('wb')
-            self.process=subprocess.Popen(args,cwd=ship,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            rpc_env={**env,'BOE_TEST_SHIPPED_RPC_PHASES':'1'}
+            self.process=subprocess.Popen(args,cwd=ship,env=rpc_env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         except BaseException:
             for log in self.logs.values():log.close()
             raise

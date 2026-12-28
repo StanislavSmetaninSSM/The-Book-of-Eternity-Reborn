@@ -1812,3 +1812,20 @@ caller proof counts unchanged. No changes to original phase authority,
 receipt/history, retry or resource rules. The prevailing actual large
 cost is outside this phase. Keep native status transport unknown issue
 separate; full 8,000 independent native and game-scale 1GiB remain open.
+
+### WIP: correlate the unresolved original diagnostic RPC (2026-12-28 08:36 UTC)
+
+The prior 8,000 native run m15t had successful status at 385.185s and another
+original status attempt at 401.216s without a reply by 461.722s. There is
+no proof which part of the request was blocked or which file/owner caused it.
+Do not replay or extend the deadline. Next fresh live probe enables strictly
+fixture-child stderr milestones: validated original request ID, status read
+begin/end, connector begin/finish, original failure and reply flush, plus
+DEBUG-only existing shipped connector milestones connect begin/finish, frame
+written and response read. No request/status bytes, endpoint, path or game
+contents emitted. Fixture passes ID to this process only during the exact
+request, existing id/response unchanged; no new commands, protocol, retries,
+effects, APIs or budgets. A future stuck request must be assigned to the
+observed boundary only, not presumed to be a lock or an accepted action.
+The fixture budget script passed before build. Normal transport controls
+and current actual live verification pending.
