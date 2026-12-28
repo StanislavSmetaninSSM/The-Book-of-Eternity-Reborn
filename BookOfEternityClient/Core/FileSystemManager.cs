@@ -61,6 +61,8 @@ internal sealed class FileSystemManagerHooks
     internal Func<Task>? CanonicalWriteLockContendedAsync { get; init; }
     internal Func<Task>? BeforeMainBorrowRetainAsync { get; init; }
     internal Func<Task>? AfterBrowserOriginalPreflightAsync { get; init; }
+    /// <summary>Test-only observation of an exact refused read admission before its ordinary wait; no lease has been acquired.</summary>
+    internal Func<CancellationToken,Task>? BrowserReadPhaseWaitAsync { get; init; }
     /// <summary>
     /// Test-only scheduling observation after browser recovery selects an existing
     /// journal name and before its fresh validation. Null leaves preflight unchanged.

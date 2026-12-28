@@ -200,6 +200,11 @@ public partial class FileSystemManager
             byte[]? quiescentOriginal=null;
             var canDeferTopLevelMainRead=(_participating||waitForQuiescentOwnerSharing) &&
                 !closing && CanWaitForBrowserIntentWithoutAdmission();
+            var browserReadWait=canDeferTopLevelMainRead && !deferBrowserIntentSharing
+                ? _files.CurrentBrowserReadAdmissionWait:null;
+            using var browserReadCancellation=browserReadWait?.Cancellation.CanBeCanceled==true
+                ? CancellationTokenSource.CreateLinkedTokenSource(preSendToken,browserReadWait.Cancellation):null;
+            if(browserReadCancellation!=null)preSendToken=browserReadCancellation.Token;
         RetryBeforeAdmission:
             BrowserOriginalMainCondition? browserOriginal = null;
             while (!closing)
@@ -213,7 +218,18 @@ public partial class FileSystemManager
                         evidenceCancellation:preSendToken,evidencePulse:onPreSendWait);
                     // A quiescent witness cannot become a new active grant while opening.
                     browserOriginal?.RequireCurrent(_files,canDeferTopLevelMainRead);
+                    if(browserReadWait?.Generation!=null && browserOriginal!=null)
+                        browserReadWait.RequireGeneration(browserOriginal.Generation);
                     break;
+                }
+                catch (BrowserOriginalPhaseRefusal refusal) when (browserReadWait!=null &&
+                    ReferenceEquals(refusal.Files,_files) && refusal.Cut==BrowserPhaseCut.InitialAdmission &&
+                    refusal.Phase is "preparing" or "terminalProcessing")
+                {
+                    // Before this participant has acquired any Main/physical
+                    // access. Wait for the exact original owner to release;
+                    // never repeat a browser endpoint or already-admitted body.
+                    await browserReadWait.WaitAsync(refusal,preSendToken);
                 }
                 catch (GmSessionRunPersistence.MetadataPublicationBusy busy) when (
                     canDeferTopLevelMainRead && !deferBrowserIntentSharing)

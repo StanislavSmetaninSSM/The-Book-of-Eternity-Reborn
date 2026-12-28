@@ -117,9 +117,9 @@ public static class LocalWebUiHost
             .AddEndpointFilter(app.Services.GetRequiredService<BrowserRequestAdmission>());
         app.MapGet("/", () => ServeFrontendIndex(frontendAssets));
         stateApi.MapGet("/api/main-menu", async (LocalWebUiMainMenuService menu, HttpContext context) =>
-            await menu.BuildAsync(context.RequestAborted));
+            await menu.BuildAsync(context.RequestAborted)).WithMetadata(BrowserRequestAdmission.ReadObservation);
         stateApi.MapGet("/api/startup-presentation", async (BrowserStartupPresentationService presentation, HttpContext context) =>
-            await presentation.BuildAsync(context.RequestAborted));
+            await presentation.BuildAsync(context.RequestAborted)).WithMetadata(BrowserRequestAdmission.ReadObservation);
         stateApi.MapPost("/api/saves/create", async (BrowserCreateSaveRequest request, LocalWebUiMainMenuService menu) =>
         {
             var result = await menu.CreateManualSaveAsync(request);
@@ -148,8 +148,8 @@ public static class LocalWebUiHost
         // map_viewer.html and the Vite React client, so all three surfaces stay
         // in lockstep. The local web UI shell calls window.BookOfEternityMap.mount.
         app.MapGet("/assets/map-viewer.js", () => Results.Content(LocalMapViewerAssets.Bundle, "application/javascript; charset=utf-8"));
-        stateApi.MapGet("/api/health", async (LocalWebUiSessionStatusService status) => await status.BuildStatusAsync());
-        stateApi.MapGet("/api/session", async (LocalWebUiSessionStatusService status) => await status.BuildStatusAsync());
+        stateApi.MapGet("/api/health", async (LocalWebUiSessionStatusService status) => await status.BuildStatusAsync()).WithMetadata(BrowserRequestAdmission.ReadObservation);
+        stateApi.MapGet("/api/session", async (LocalWebUiSessionStatusService status) => await status.BuildStatusAsync()).WithMetadata(BrowserRequestAdmission.ReadObservation);
         stateApi.MapGet("/api/game-screen", async (BrowserGameScreenService gameScreen) =>
         {
             try
@@ -160,7 +160,7 @@ public static class LocalWebUiHost
             {
                 return Results.Json(new { error = ex.Message }, WebJsonOptions, statusCode: StatusCodes.Status404NotFound);
             }
-        });
+        }).WithMetadata(BrowserRequestAdmission.ReadObservation);
         stateApi.MapGet("/api/client/settings", async Task<IResult> (BrowserClientSettingsService settings) =>
         {
             try { return Results.Json(await settings.BuildAsync(), WebJsonOptions); }
@@ -168,7 +168,7 @@ public static class LocalWebUiHost
             {
                 return Results.Conflict(new { error = "Не удалось безопасно прочитать настройки. Сохранённое состояние требует проверки.", persistenceStatus = "blocked" });
             }
-        });
+        }).WithMetadata(BrowserRequestAdmission.ReadObservation);
         stateApi.MapPost("/api/client/settings", async (BrowserClientSettingsUpdateRequest request, BrowserClientSettingsService settings) =>
         {
             var result = await settings.UpdateAsync(request);
@@ -183,7 +183,7 @@ public static class LocalWebUiHost
             {
                 return Results.Conflict(new { error = "Не удалось безопасно прочитать настройки. Сохранённое состояние требует проверки.", persistenceStatus = "blocked" });
             }
-        });
+        }).WithMetadata(BrowserRequestAdmission.ReadObservation);
         stateApi.MapPost("/api/audio/settings", async Task<IResult> (BrowserAudioSettingsUpdateRequest request, BrowserAudioService audio) =>
         {
             try { return Results.Json(await audio.UpdateSettingsAsync(request), WebJsonOptions); }

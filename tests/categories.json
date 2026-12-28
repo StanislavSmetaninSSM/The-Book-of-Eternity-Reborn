@@ -235,6 +235,32 @@
       ]
     },
     {
+      "id": "browser-original-phase-read-wait",
+      "responsibility": "#1516 real local HTTP observation during the exact original browser terminalProcessing owner; wait before effects and return fresh session status after original restoration.",
+      "excludes": "No blanket retry of mutation, ambiguous command, changed generation, or protection against player-edited saves.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserObservationWait.cs",
+        "BookOfEternityClient/WebUi/BrowserRequestAdmission.cs",
+        "BookOfEternityClient/Core/FileSystemManager.MainRunFence.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserObservationWaitsForExactTerminalProcessingOwner"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-daemon-terminal-wait-cohort",
       "responsibility": "#1516 actual PowerShell ordinary terminal-wait iteration: witnessed original request/authority and fresh correlated Ready/error in one cohort; three read batches for pending/ready/conflict/stale, bounded pending polling with exact watchdog and configured budget cuts, no redundant reads or replay, fresh malformed retry and source drift refusal.",
       "excludes": "No actual native bridge transfer, full gameplay, provider timing, native Windows qualification or new authority cache.",

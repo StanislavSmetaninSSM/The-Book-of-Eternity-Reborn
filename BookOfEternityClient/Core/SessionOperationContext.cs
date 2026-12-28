@@ -154,7 +154,10 @@ internal static class SessionOperationContext
                     // lease. No claimed generation is returned or installed.
                     if(beforeCurrentGeneration != null) await beforeCurrentGeneration(lease);
                     ObserveReadyBoundary("ready-generation-read-enter");
-                    generation=files.GetOrCreateSessionGeneration(lease);
+                    generation=files.WaitedBrowserReadGeneration==null
+                        ? files.GetOrCreateSessionGeneration(lease)
+                        : files.ReadExistingSessionGeneration(lease)??throw new FileSystemManager.BrowserReadWaitRetiredException();
+                    files.RequireWaitedBrowserReadGeneration(generation);
                     ObserveReadyBoundary("ready-generation-read-return");
                 }
                 catch(CoordinatedStatePublicationUncertainException publicationFailure){uncertainty=publicationFailure;throw;}
@@ -164,6 +167,7 @@ internal static class SessionOperationContext
                     ObserveReadyBoundary("ready-generation-release-return");
                 }
             }
+            files.RequireWaitedBrowserReadGeneration(generation);
             ObserveReadyBoundary("ready-bound-core-enter");
             result=await RunBoundCoreAsync(files,generation,async()=> {
                 ObserveReadyBoundary("ready-original-body-enter");

@@ -2431,3 +2431,35 @@ explicit Stop/report/publication/status paths remain unscoped. Current
 focused unit metadata, malformed-packet and paced-iteration retest is
 separate from this native proof; a final real game run and browser
 read-side failure qualification remain open.
+
+### Original browser read admission wait (WIP, 2026-12-28)
+
+The final daemon fixed-progress checks passed 37/37 unit metadata and
+terminal cohort controls, plus the real original phase category 3/3.
+The accepted y session's HTTP 500s were independently reproduced by a
+focused actual localhost GET: the real /api/session request returned
+HTTP 500 before the exact live terminalProcessing owner retired, while
+the same test-owned original was restored and cleaned. This is an actual
+HTTP failure, not merely an inference from the daemon log.
+
+The first narrow HTTP read admission implementation marks only
+health/session, main-menu/startup, game-screen, client settings and
+audio settings GET observations. At the original top-level typed
+InitialAdmission refusal, before any Main or physical canonical access,
+the read waits on the common ordinary 1-second-through-minute policy and
+its original cancellation token; no endpoint callback or mutation is
+retried. The same actual localhost control passed (pending through
+original phase, successful 200 after restoration). No POST or Load
+completion/cancel behavior is changed.
+
+Independent review identified a generation replacement gap after the
+first wait and a late phase transition after an initially admissible
+preflight. Both remain WIP: waiting may not acquire authority/recover a
+replacement generation, and a late refusal must not be retried under an
+already retained Main/physical lease. Add a clean pre-body original
+settlement boundary only for proven read-only requests. Extended
+actual HTTP tests now cover each affected GET independently, request
+abort with an immediate non-waiting sibling and zero host physical
+opens, genuine generation rotation during original wait, and the
+late staged preflight-to-terminalProcessing cut. Their causal results
+are separate; no browser-wide or new native live PASS is claimed yet.
