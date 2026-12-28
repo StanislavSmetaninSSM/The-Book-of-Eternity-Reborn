@@ -2,6 +2,31 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "mortal-living-world-archive-size-boundary",
+      "responsibility": "#1516 real Save, list and fresh Load of valid durable Mortal history just below/above 64 MiB; same-size story positive control and exact bytes/manifest preservation.",
+      "excludes": "No legacy migration, other durable document ceilings, 1 GiB live game or security-policy change.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs",
+        "BookOfEternityClient/Services/SaveLoadService.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveAndLoad_ValidMortalHistoryCrossesOrdinaryMemberBoundary"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-daemon-idle-original-reply-wait",
       "responsibility": "#1516 large-history idle observer retains its one original pending read through late valid or malformed stdout; effectful reply timeout and actual EOF still refuse.",
       "excludes": "No extra helper acquisition, replay, changed Main authority, broad timeout enlargement, or native live cleanup qualification.",

@@ -1635,3 +1635,53 @@ change a timeout on that basis, bypass unknown-result fences, or
 claim the earlier idle waiter native fix passed. Targeted idle
 stdout proof remains valid. Isolate status request/cancellation and
 actual canonical fence phase before any new full game repetition.
+
+Unchanged connector/steady publication controls on the exact runtime
+(wider current source differs only in this evidence) passed 82/82
+through official run
+20261228-022343-597-7-e822115a4eef4a27b27ae00e4f247438-categories
+(80 Linux FIFO/steady contention, 2 held-lock provenance), no skips,
+duplicate IDs or owned cleanup residue. This is not reproduction of
+the correlated stuck status request; no arbitrary bridge timeout change
+or retry of the original caller is justified. Keep that native
+fence/status observation open while addressing the independently
+confirmed durable history archive-size refusal.
+
+#### Actual archive boundary RED/GREEN
+
+The dedicated ordinary Save/list/fresh Load theory generates a real
+revision-2 living-world history using the actual receipt declaration
+builder and exact lexical padding to the requested length, not an
+invalid opaque blob. It compares exact streamed manifest/member hashes,
+the archive itself, the restored current member and failure-state
+generation/bytes. Pre-change official run
+20261228-023013-434-286-2a09bf7a60df4b94a1951c42be6e8cba-categories
+passed 2/3 (history 67,108,863B and writer-named story 67,108,865B);
+actual canonical history 67,108,865B / 13,653 valid receipts had been
+saved with the exact manifest, but listing returned zero and independent
+Load returned NotLoaded with the specific expanded-size budget
+InvalidDataException for `game_state/world/mortal_living_world_history.json`.
+The preexisting live state and source archive bytes were unchanged;
+runner cleanup complete. This is a reproduced artificial limit, not
+file sharing or damage.
+
+Correction: classify only the exact canonical durable history member
+(ordinal path) alongside existing streamed lore and story members in
+the archive preflight/Load budget. Save/extraction/staged publication
+continue to stream and authenticate all bytes; this path is not decoded
+by the Load profile. No change to names, duplicate/namespace checks,
+lengths/hashes, corruption or publication recovery. Nearby wrong-case,
+nested and .bak paths retain the existing classification. The descriptor
+control also verifies the exact canonical member is not counted toward
+the remaining eager-document aggregate budget. This is not a blanket
+removal of other unqualified document/metadata budgets.
+
+GREEN official run
+20261228-023530-152-8-40358b4512e942869167311d663c6b97-categories
+passed 10/10: all three real ordinary boundary cases (including above
+64MiB exact member restored and source archive unchanged), seven original
+archive/resource/preflight and exact budget controls. Both descriptors
+complete, no skipped/duplicates/timeouts, owned-tree cleanup complete;
+integration build zero errors, 176 warnings. Whole physical 1GiB
+game and next post-load live turn remain unqualified. No raw diagnostics,
+hosted CI, main merge or issue closure.

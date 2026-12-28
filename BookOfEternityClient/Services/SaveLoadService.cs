@@ -746,8 +746,9 @@ public partial class SaveLoadService
             }
 
             var normalizedPath = NormalizeHostArchiveSeparators(entry.Path);
-            // Save and detached extraction stream both opaque lore and writer-named
-            // JSONL histories; Load profiles do not materialize either as a document.
+            // Save, detached extraction and staged publication stream opaque lore,
+            // writer-named story JSONL and the exact durable Mortal receipt history.
+            // The Load profile does not materialize these members as documents.
             // Keep the existing budget for other documents and unqualified paths.
             long? expandedLimit = normalizedPath.Equals(
                     SaveManifestArchivePath,
@@ -758,7 +759,9 @@ public partial class SaveLoadService
                     StringComparison.OrdinalIgnoreCase)
                     ? budget.MaxSoulStateExpandedBytes
                     : budget.MaxEntryExpandedBytes;
-            var streamedMember = IsOpaqueLoreBinary(normalizedPath) || IsCanonicalStoryArchiveMember(normalizedPath);
+            var streamedMember = IsOpaqueLoreBinary(normalizedPath) ||
+                IsCanonicalStoryArchiveMember(normalizedPath) ||
+                normalizedPath.Equals(MortalLivingWorldSource.HistoryPath, StringComparison.Ordinal);
             if (entry.Length > expandedLimit && !streamedMember)
             {
                 throw new InvalidDataException(

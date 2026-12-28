@@ -1332,6 +1332,123 @@ public sealed class SaveLoadServiceTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false, 64L * 1024 * 1024 - 1)]
+    [InlineData(false, 64L * 1024 * 1024 + 1)]
+    [InlineData(true, 64L * 1024 * 1024 + 1)]
+    public async Task SaveAndLoad_ValidMortalHistoryCrossesOrdinaryMemberBoundary(bool story, long targetBytes)
+    {
+        var relative = story ? StoryService.GetStoryPath("Mortal World", 1) : MortalLivingWorldSource.HistoryPath;
+        var payloadPath = _fs.ResolvePath(relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(payloadPath)!);
+        var expectedRecords = 0;
+        await using (var payload = new FileStream(payloadPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536))
+        {
+            if (story)
+            {
+                const string prefix = "{\"turn\":42,\"narrative\":\"";
+                const string suffix = "\"}\n";
+                var row = Encoding.UTF8.GetBytes(prefix + new string('я', 1024) + suffix);
+                while (targetBytes - payload.Length >= 2 * row.Length)
+                    await payload.WriteAsync(row);
+                var last = prefix + new string('x', checked((int)(targetBytes - payload.Length)) -
+                    prefix.Length - suffix.Length) + suffix;
+                await payload.WriteAsync(Encoding.UTF8.GetBytes(last));
+            }
+            else
+            {
+                await payload.WriteAsync("{\"schemaVersion\":2,\"entries\":["u8.ToArray());
+                var options = new JsonSerializerOptions
+                {
+                    Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+                };
+                var reason = string.Concat(Enumerable.Repeat("Лес, дороги, караваны: значимых изменений нет. ", 10)).Trim();
+                while (true)
+                {
+                    var ordinal = expectedRecords;
+                    var requestId = $"prior-{ordinal:D8}";
+                    var context = new MortalLivingWorldAssessmentContext("prior-session", requestId, ordinal + 1,
+                        ordinal * 240L, (ordinal + 1L) * 240, ordinal * 240L, ordinal * 240L, 240, 1440);
+                    var report = JsonSerializer.SerializeToNode(new
+                    {
+                        schemaVersion = 1, sessionId = context.SessionId, requestId, turn = context.Turn,
+                        fromMinute = context.OriginalMinute, toMinute = context.ResultMinute, resolution = "noSignificantChange",
+                        audit = new[] { "npcs", "factions", "locations", "projects", "world" }.Select(scope => new { scope, reason }),
+                        events = Array.Empty<object>()
+                    })!.AsObject();
+                    var receipt = MortalLivingWorldReceipt.Build($"prior-snapshot-{ordinal:D8}", context, report, null).Receipt;
+                    var bytes = Encoding.UTF8.GetBytes(receipt.ToJsonString(options));
+                    var separatorBytes = expectedRecords == 0 ? 0 : 1;
+                    if (payload.Length + separatorBytes + bytes.Length + 2 > targetBytes) break;
+                    if (separatorBytes != 0) await payload.WriteAsync(","u8.ToArray());
+                    await payload.WriteAsync(bytes);
+                    expectedRecords++;
+                }
+                Assert.True(expectedRecords > 1_000);
+                // Exact one-byte boundary, with legal lexical whitespace and
+                // no invented receipt or authority; all written receipts use
+                // the actual current deterministic declaration builder.
+                var pad = new byte[65536]; Array.Fill(pad, (byte)' ');
+                while (targetBytes - payload.Length > 2)
+                    await payload.WriteAsync(pad.AsMemory(0, (int)Math.Min(pad.Length, targetBytes - payload.Length - 2)));
+                await payload.WriteAsync("]}"u8.ToArray());
+            }
+            Assert.Equal(targetBytes, payload.Length);
+        }
+        byte[] expectedHash;
+        await using (var source = File.OpenRead(payloadPath))
+            expectedHash = await SHA256.HashDataAsync(source);
+        Assert.True(await _service.SaveGameAsync("history_boundary", "real ordinary producer"));
+        var save = Assert.Single(Directory.GetFiles(_fs.ResolvePath("saves/manual_saves"), "*.zip"));
+        byte[] saveHash;
+        await using (var source = File.OpenRead(save)) saveHash = await SHA256.HashDataAsync(source);
+        using (var archive = ZipFile.OpenRead(save))
+        {
+            var member = Assert.Single(archive.Entries, entry => entry.FullName == relative);
+            Assert.Equal(targetBytes, member.Length);
+            await using (var entry = member.Open())
+                Assert.Equal(expectedHash, await SHA256.HashDataAsync(entry));
+            await using var manifestStream = archive.GetEntry("save_manifest.json")!.Open();
+            using var manifest = await JsonDocument.ParseAsync(manifestStream);
+            var claim = Assert.Single(manifest.RootElement.GetProperty("entries").EnumerateArray(),
+                item => item.GetProperty("path").GetString() == relative);
+            Assert.Equal(targetBytes, claim.GetProperty("length").GetInt64());
+            Assert.Equal(Convert.ToHexString(expectedHash), claim.GetProperty("sha256").GetString());
+        }
+        var listed = await _service.GetAvailableSavesAsync();
+        await File.WriteAllTextAsync(payloadPath, "post-save active state");
+        var generation = File.ReadAllBytes(_fs.SessionGenerationPath);
+        var before = CaptureSessionSnapshot(_fs.GameSessionPath);
+        var freshFiles = new FileSystemManager(_rootPath, NullLogger<FileSystemManager>.Instance);
+        var freshState = new StateManager(freshFiles, new GameSettings(), NullLogger<StateManager>.Instance);
+        var freshService = new SaveLoadService(freshFiles, freshState, _serviceLogger);
+        var outcome = await freshService.LoadGameWithOutcomeAsync(save);
+        if (outcome.Disposition != LoadReplacementDisposition.Committed)
+        {
+            Assert.Equal(before, CaptureSessionSnapshot(_fs.GameSessionPath));
+            Assert.Equal(generation, File.ReadAllBytes(_fs.SessionGenerationPath));
+        }
+        await using (var original = File.OpenRead(save)) Assert.Equal(saveHash, await SHA256.HashDataAsync(original));
+        Assert.True(listed.Count == 1 && listed[0].FileName == save &&
+            outcome.Disposition == LoadReplacementDisposition.Committed,
+            $"Actual ordinary archive was listed {listed.Count} times; Load outcome {outcome.Disposition}; " +
+            $"history={!story}, length={targetBytes}, records={expectedRecords}. Errors: " +
+            string.Join(Environment.NewLine, _serviceLogger.Errors.Select(error => error.ToString())));
+        Assert.Null(outcome.Failure);
+        Assert.False(outcome.NeedsFollowUp);
+        Assert.False(outcome.ContinuationBlocked);
+        await using (var restored = File.OpenRead(payloadPath))
+        {
+            Assert.Equal(targetBytes, restored.Length);
+            Assert.Equal(expectedHash, await SHA256.HashDataAsync(restored));
+        }
+        if (story)
+        {
+            await freshState.RefreshGameStateAsync();
+            Assert.Equal(42, freshState.CurrentState.TurnNumber);
+        }
+    }
+
+    [Theory]
     [InlineData(false, 43)]
     [InlineData(true, 42)]
     public async Task RefreshGameStateAsync_StoryTurnPreservesMixedLineEndingsAndFinalRecord(
@@ -1962,7 +2079,10 @@ public sealed class SaveLoadServiceTests : IDisposable
                      "stories/mortal_life_2147483648.jsonl", "stories/nested/chaos_sea.jsonl",
                      "stories/mortal_life_1.json", "stories/CHAOS_SEA.jsonl",
                      AfterlifeEntityProfileState.StatePath, ShiningAbodeState.StatePath,
-                     "lore/document.json", "lore/subdir/large.bin", "lore/../large.bin"
+                     "lore/document.json", "lore/subdir/large.bin", "lore/../large.bin",
+                     "game_state/world/MORTAL_LIVING_WORLD_HISTORY.JSON",
+                     "game_state/world/nested/mortal_living_world_history.json",
+                     "game_state/world/mortal_living_world_history.json.bak"
                  })
         {
             AssertEntryLimitBoundary(path, budget.MaxEntryExpandedBytes);
@@ -1985,6 +2105,8 @@ public sealed class SaveLoadServiceTests : IDisposable
             aggregateExact.Add(new(story, IsDirectory: false,
                 Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
         }
+        aggregateExact.Add(new(MortalLivingWorldSource.HistoryPath, IsDirectory: false,
+            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
         SaveLoadService.ValidateTrustedArchiveBudget(aggregateExact);
 
         aggregateExact.Add(
