@@ -4886,7 +4886,8 @@ public partial class FileSystemManager
                 attempt=-1;
                 continue;
             }
-            catch (IOException) when (onBoundLaunchSharing==null && !tryPhysicalLockOnce && attempt < CanonicalWriteLockRetryCount - 1)
+            catch (IOException) when (onBoundLaunchSharing==null && !tryPhysicalLockOnce &&
+                attempt < CanonicalWriteLockRetryCount - 1 - openingGate.LegacyRetriesUsed)
             {
                 parentAuthority.Dispose();
 #if DEBUG

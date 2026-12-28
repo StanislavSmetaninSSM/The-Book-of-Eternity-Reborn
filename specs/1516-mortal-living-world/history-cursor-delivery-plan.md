@@ -2019,3 +2019,16 @@ acquisition succeeds after release. Causal RED pending; if confirmed share
 legacy attempt count, do not alter callback progressive schedule, do not
 report gate attempts as canonical descriptor-open attempts. This tests
 preservation of the earlier finite legacy route, not a new game timeout.
+
+Causal exact 7a34da57: official 9 PASS / 1 FAIL, selected all10, no skips,
+duplicates or runner timeout, cleanup complete. Only combined finite admission
+test failed; at 14s it caught TimeoutException instead of occurrence-bound
+IOException while distinct original descriptors remained held as designed.
+Prior ordinary wildcard rerun after test-only 3m bound: 32/32 PASS (126s
+execution, 144.863s runner), so all139 adjacent checks on prior product passed.
+The opening gate now reports its own finite retries consumed to the same
+acquisition; canonical constructor retains only remaining old retry allowance.
+Physical attempt index still counts actual canonical opens; callback/one-shot
+ownership, backoff, release ordering, identity and effects remain unchanged.
+Fresh ownership observations are required, no cache of the scalar counter or
+lock authority. Exact final targeted verification and independent review pending.

@@ -9,9 +9,13 @@ public partial class FileSystemManager
 
     private sealed class CanonicalOpeningGate(FileSystemManager files, string path,
         FileStream stream, PhysicalFileAuthority.StableDirectory parent,
-        TrustedLocalFileScope scope, OrdinaryContentionWait.OriginalRead original) : IDisposable
+        TrustedLocalFileScope scope, OrdinaryContentionWait.OriginalRead original, int legacyRetriesUsed) : IDisposable
     {
         private bool _closed;
+
+        // Both physical names are one original finite admission, rather than
+        // granting the second constructor a fresh retry allowance.
+        internal int LegacyRetriesUsed { get; } = legacyRetriesUsed;
 
         internal void RequireCurrent()
         {
@@ -97,7 +101,8 @@ public partial class FileSystemManager
                 throw;
             }
 
-            var gate = new CanonicalOpeningGate(this, path, stream, parent, scope, original);
+            var gate = new CanonicalOpeningGate(this, path, stream, parent, scope, original,
+                onOriginalWait == null ? attempt : 0);
             try
             {
                 if (before is not null && TrustedLocalFileScope.ReadOpenedIdentity(stream.SafeFileHandle) != before)
