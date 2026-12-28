@@ -3022,3 +3022,16 @@ route, not a universal ordering for alternative repair/late/cancel routes.
 No production permission, storage behavior, retry or deadline change.
 This distinguishes the stalled AF subphase on the next fresh actual run;
 no claim that the daemon cadence alone resolved rollback.
+The immediate adjacent cleanup/ordering/recovery selection passed 25 of
+26 cases. One existing competing-request test refused before its intended
+injection (assertion injected=false). The checked-in FileSystemExample
+lacks the now-required client-owned effective storage access state;
+the actual baseline diagnostic confirms
+mortal_location_storage_access_projection_mismatch. Correct only the
+fixture's derived projection via the existing canonical builder before
+queueing (no production or validation relaxation). The exact competing
+request cut now executes and the original three assertions (competing
+bytes, preparing original and authority retention) pass. Re-run decoded
+state controls 8/8 PASS, including original owner/competing-request
+controls; exact PDB source join and owner cleanup. Preserve the original
+failed test result separately; no new gameplay acceptance claim.

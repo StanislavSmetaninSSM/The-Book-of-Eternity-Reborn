@@ -436,6 +436,18 @@ public sealed partial class GameEngineTurnLifecycleTests
     public async Task BrowserInput_ConflictBeforePublicationPreservesCompetingRequestAndOriginalSlot()
     {
         CopyDirectory(TestRepoPaths.BaseSessionRoot, _fs.GameSessionPath);
+        // This checked-in example predates the client-owned effective storage
+        // access projection. Restore only that derived baseline before queueing
+        // so the test reaches its actual competing-publication cut.
+        var map = JsonNode.Parse((await _fs.ReadFileAsync(MortalLocationMaterializationContract.WorldMapPath))!)!.AsObject();
+        var previousAccess = await _fs.ReadFileAsync(MortalStorageAccessProjection.StatePath);
+        var priorAccess = previousAccess is null ? null : JsonNode.Parse(previousAccess)!.AsObject();
+        var baselineIssues = MortalStorageAccessProjection.ValidateCanonical(map, priorAccess);
+        _directGachaOutput?.WriteLine("Original example storage projection issues: " + JsonSerializer.Serialize(baselineIssues));
+        var access = MortalStorageAccessProjection.Build(map, priorAccess);
+        Assert.True(access.IsValid, JsonSerializer.Serialize(access.Issues));
+        await _fs.WriteFileAtomicAsync(MortalStorageAccessProjection.StatePath, access.Root!.ToJsonString());
+        Assert.Empty(MortalStorageAccessProjection.ValidateCanonical(map, access.Root));
         var binding = await QueueBrowserInputAsync();
         const string other = "{\"requestId\":\"competing-at-staging-publication\"}";
         var injected = false;
@@ -445,9 +457,11 @@ public sealed partial class GameEngineTurnLifecycleTests
             injected = true;
             File.WriteAllText(_fs.ResolvePath("input/turn_request.json"), other);
         };
-        await Assert.ThrowsAsync<InvalidOperationException>(() => InvokePrivateTaskAsync(CreateGameEngine(),
+        var logger = new SpiritualLifecycleTestLogger();
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => InvokePrivateTaskAsync(CreateGameEngine(
+            new QueuedConsoleInputSource([Key(ConsoleKey.Enter)]), logger: logger),
             "ProcessPlayerTurn", binding.Action, null, null, null, true, binding));
-        Assert.True(injected);
+        Assert.True(injected, "Competing request cut not reached: " + failure + "\n" + logger.Describe());
         Assert.Equal(other, File.ReadAllText(_fs.ResolvePath("input/turn_request.json")));
         Assert.Equal("preparing", JsonNode.Parse(File.ReadAllText(_fs.ResolvePath(PendingPlayerActionService.PendingPath)))!["status"]!.GetValue<string>());
         Assert.True(File.Exists(_fs.ResolvePath(PendingTurnSnapshotAuthority.AuthorityPath)));
