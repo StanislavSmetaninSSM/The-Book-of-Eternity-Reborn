@@ -1410,3 +1410,41 @@ remains unqualified (the existing 1 GiB-scale pager proof is virtual,
 not a physical C# game/save acceptance). Native Windows and shared #1515
 independent audit are separate. No hosted execution, raw diagnostics upload,
 provider/API, save-file cap, merge or issue closure.
+
+### Physical file pager capacity and next capture boundary
+
+Manual source-only probe `tests/fixtures/ProductionMain/probe-physical-history-cursor.py`
+ran through the unchanged production Python HistoryPager on the published
+47e66eab source, using an actually allocated 1,085,148,034-byte JSON file
+(1,085,149,184 allocated bytes), 36,000 rows, UTF-8 Cyrillic, independently
+stream-hashed SHA256 80f6f977cb4780aa6c23b3187e3526e7637ae6102f51ebcb7f1328a86592a740.
+The exact physical file was bound separately in GM history, reviewer
+original.history and reviewer readback.history roles; bind 10.403/10.295/
+11.190s, late exact anchor and next 0.000266/0.001431/0.001015s, exactly
+two physical reads and 60,284 bytes each, peak RSS 37,016 KiB. All reads
+reached expected exact selected records and closed cursors refused. Whole
+file hash and identity unchanged afterward. Result SHA256
+73ba30e82a4b776b0294f82f73ca413ae944ae944e7353dae30c75ff707f8a02.
+No live game play or C# receipt qualification is inferred from this source
+capacity test. The temporary file was deterministic and removed only after
+the final hash check; the manual probe is not in the default test selection.
+
+The remaining 1 GiB end-to-end question is materially different: before
+transport, `MortalLivingWorldSource` owns complete original/opening arrays;
+`MortalLivingWorldReceipt.PreparedOriginalHistory` additionally constructs
+a full history string and a validated JsonObject of every receipt;
+`DetachAuditSliceAsync` makes two immutable arrays; `ReadOrdinaryLivingWorldAuditFenceAsync`
+reads current complete bytes before and after independent review.
+`MortalAuditBridgeChannel` already uses 65,536-byte chunks, but only after
+capture, and verdict validation still scans the frozen whole source.
+The recent physical profile repeats 84,966 member hashes/867 complete proofs
+for a 13 MB history. These are separate costs. First measure receipt
+preparation/append with a larger actual signed-shape receipt file; then
+remove only verified redundant materialization while retaining exact root
+shape, strict nested property uniqueness, every declaration/fingerprint,
+duplicate source/snapshot rejection, immutable lexical bytes, and fresh
+actual authority. A future file-backed immutable source must be owned by
+one attempt, not replaced by a live path or cached authority: generation,
+source digest and expected lengths, cleanup/cancellation and correct
+original/readback identity are mandatory. Keep no lease across model waits.
+No save-size cap may substitute for completing these checks.
