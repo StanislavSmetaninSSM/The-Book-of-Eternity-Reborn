@@ -1233,3 +1233,65 @@ the 23 bounded integration cases, 52 distinct current controls passed
 across the exact selections, not a full suite. This follow-up changes
 only tests/catalog/doc; production autosave source remains byte-identical.
 Raw evidence local. A fresh real matched browser turn remains next.
+
+## Actual matched autosave-scope proof and strict browser timeout, 2026-12-28
+
+Exact source `fdf5922e73261ac848a567cc03c441c601bfe94e`
+(tree `578a0c2fc6169916be5c07da21248d4772ef482f`, same product as9fb0297a).
+Fresh actual Firefox source 2,000 records/13,246,164 bytes, session
+`seeded_live_mortal_aa783c857725401fabbc71a6cc8bc004`, request/action
+`22afcf8a46db43ce9d8f69b93257e720`, turn42. Actual reviewer setting
+false->true, one genuine UI action. GM read normal ordinal1998 and both
+actual fragments ordinal1999, exact 58,798 bytes, whole SHA256
+`e027e9d889715d3c3c31812287a12a7d93bd472599e4933d26898f853dfb72ba`;
+fresh 13 writes/four events, one native response execution exit0/IODrained.
+Distinct actual independent reviewer checked 23/23 IDs, all nine
+canonical effects, no public disclosure/movement, 1921->1926, both
+actual prior fragments for original and readback and normal current
+2000. Packet `b48e122b96c6709805516ae5fb7d5b2876fc7297019e22275fc4ecee7b7b61d9`,
+PASS verdict `d3ef9151748dcbb1013abaf9c3bd4e17b02270a3dbcc5573d96d9f36706da9db`,
+single publication and exact received digest.
+
+The engine accepted and finalized the original turn. Independent local
+readback after normal process exit: 2,001 canonical history entries and
+current receipt exact request/fingerprint
+`sha256:8a381a70e91f40399af4a210e37b5e734de084b75ad2415bb8449e2b441bbfdb`,
+history SHA `05eb7b761ae737e34492e15f956f7940c46473ee4a30c55ec7901f2c24f14039`;
+2 story rows (setup+one new), ready/pending/authority absent. One actual
+autosave, ZIP SHA `1858c961d5cee02d9d9d2bc755bd8c2349a696ecb26f366505a7fd2850758072`,
+107 manifest members; archived history exact current bytes. These
+observations do not substitute for the driver's mandatory fresh browser
+composer and typed receipt proof.
+
+Actual complete engine diagnostic capture (zero drops/errors/active
+frames) proves autosave source optimization: previous matched8f03a1f1
+-> current: 1,277 -> 867 full hash proof stages, 125,146 -> 84,966
+member hashes, 20,483,368,602 -> 13,906,872,474 repeated hash bytes
+(delta 410/40,180/6,576,496,128). TerminalProcessing held SessionMutation
+finalization recovery-wrapper 458 -> 46 (one fresh autosave-source-begin
+and one autosave-source-final), 44,884 -> 4,508 member proofs. Autosave
+marker 26.450 -> 4.348 seconds (22.102s less), same actual history size;
+terminal accepted/closed 224.007/225.375s vs214.938/216.215 due other
+work/reviewer latency. These are bounded profile results, not pure
+end-to-end speedup.
+
+Strict normal-budget driver FAIL after 667.582s, fresh cooperative
+player prompt timeout, 1 genuine action and 0 driver-qualified turns.
+The engine's actual accepted marker and clean client/bridge/daemon
+exit0/EOF/termios, one scoped shutdown, RPC0 and guardian ECHILD,
+no emergency/deadline are preserved separately; browser sidecar
+stopped before observing fresh accepted composer, driver exit1.
+Result SHA `8b3985249088da4f6082835e7fe61bdaf2b489e0aeaa6e8ece8ae75fe34a69b2`.
+No replay of already applied action, no timeout relaxation in this run.
+Driver actual native response execution 232.036s vs prior101.746s,
+request-to-start35.016 vs49.023s. In the native original daemon helper
+during actual response execution: 321 vs68 granted PublicationReadQuiescence
+leases under a single same original operation; full helper capture
+430 vs164 acquisitions, zero contention both. Unheld full proof stages
+431 vs165 and each held read recovery stage425 vs159.
+This is a measured distinct upstream excess read/poll signal, not a
+proved cause of all slow time or a new sharing failure. Inspect the
+actual daemon terminal-wait polling read contract and eliminate
+redundant work only at a valid closed boundary, preserving exact
+request/owner/generation and no replay, before claiming standard
+whole-browser settlement. No whole1GiB or Windows claim. Raw local only.
