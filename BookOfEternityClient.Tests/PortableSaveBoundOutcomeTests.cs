@@ -15,7 +15,7 @@ public sealed class PortableSaveBoundOutcomeTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "boe-bound-save-outcome-" + Guid.NewGuid().ToString("N"));
 
     /// <summary>
-    /// Preserves the archive decision when a real bound operation encounters conflicting publication evidence while closing.
+    /// Preserves the archive decision and retained conflicting evidence during read-only bound finalization.
     /// </summary>
     /// <param name="committed">
     /// Corrupts the new archive after durable commit when true, or before the commit decision otherwise.
@@ -26,9 +26,11 @@ public sealed class PortableSaveBoundOutcomeTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task RealBoundSaveRetainsArchiveDecisionWhenClosingRecoveryConflicts(bool committed)
+    public async Task RealBoundSaveRetainsArchiveDecisionWithoutClosingRecovery(bool committed)
     {
         var reached = 0;
+        var closing = 0;
+        var recoveryAfterClosing = 0;
         string? destination = null;
         byte[]? retainedJournal = null;
         FileSystemManager? files = null;
@@ -45,6 +47,17 @@ public sealed class PortableSaveBoundOutcomeTests : IDisposable
                     retainedJournal = File.ReadAllBytes(Path.Combine(files.RuntimeRootPath, "trusted-local-publication-v1/active.json"));
                     File.WriteAllBytes(destination, [83, 0, 255]);
                     throw new InvalidDataException("synthetic bound save publication conflict");
+                },
+                SessionOperationClosingAsync = () =>
+                {
+                    closing++;
+                    Assert.Equal(1, reached);
+                    Assert.Equal(retainedJournal, File.ReadAllBytes(Path.Combine(files!.RuntimeRootPath, "trusted-local-publication-v1/active.json")));
+                    return Task.CompletedTask;
+                },
+                LocalPublicationRecoveryObserver = (_, _) =>
+                {
+                    if (closing != 0) recoveryAfterClosing++;
                 }
             });
         var state = PortableSaveFixture.Seed(files);
@@ -69,7 +82,11 @@ public sealed class PortableSaveBoundOutcomeTests : IDisposable
         Assert.True(primary?.GetType() == expected, $"The save must establish {expected}. Primary: {primary}; outer: {error}");
         Assert.True(error?.GetType() == expected, $"Closing must preserve {expected}. Primary: {primary}; outer: {error}");
         Assert.Same(primary, error);
-        Assert.IsType<InvalidDataException>(error!.Data["SessionFinalizationFailure"]);
+        // Finalization is read-only: it must not retry a conflicting
+        // publication or turn an ordinary close into another recovery.
+        Assert.Equal(1, closing);
+        Assert.Equal(0, recoveryAfterClosing);
+        Assert.Null(error!.Data["SessionFinalizationFailure"]);
         if (committed)
         {
             var decision = Assert.IsType<CommittedSaveContinuationException>(error).Result;
@@ -155,24 +172,26 @@ public sealed class PortableSaveBoundOutcomeTests : IDisposable
     }
 
     /// <summary>
-    /// Leaves the existing closing-error precedence unchanged when the operation has no qualifying storage outcome.
+    /// Preserves the original operation failure and attaches the separate closing diagnostic.
     /// </summary>
     /// <returns>
-    /// A task completing after the ordinary closing error remains the reported failure and the context is restored.
+    /// A task completing with both original failures retained and the session context restored.
     /// </returns>
     [Fact]
-    public async Task OrdinaryOperationFailureKeepsExistingClosingErrorPrecedence()
+    public async Task OrdinaryOperationFailureRetainsPrimaryAndClosingDiagnostic()
     {
         var closingFailure = new IOException("synthetic ordinary closing failure");
+        var operationFailure = new InvalidOperationException("ordinary operation failure");
         var fixture = CreateBoundFixture(new FileSystemManagerHooks
         {
             SessionOperationClosingAsync = () => Task.FromException(closingFailure)
         });
 
         var error = await Record.ExceptionAsync(() => SessionOperationContext.RunBoundAsync(fixture.Files, fixture.Generation,
-            () => Task.FromException(new InvalidOperationException("ordinary operation failure"))));
+            () => Task.FromException(operationFailure)));
 
-        Assert.Same(closingFailure, error);
+        Assert.Same(operationFailure, error);
+        Assert.Same(closingFailure, error!.Data["SessionFinalizationFailure"]);
         Assert.False(SessionOperationContext.TryGetExpectedGeneration(fixture.Files.BasePath, out _));
     }
 

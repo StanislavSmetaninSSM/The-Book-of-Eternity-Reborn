@@ -38494,7 +38494,7 @@
     },
     {
       "id": "portable-save-bound-outcome",
-      "responsibility": "Actual save outcomes through ordinary session finalization preserve committed or uncertain decisions and retained evidence when closing recovery also fails; generation replacement and escaped writer fences remain authoritative.",
+      "responsibility": "Actual save outcomes through read-only ordinary session finalization preserve committed or uncertain decisions, retained publication evidence without retry/recovery, primary failure plus closing diagnostic, generation replacement and escaped writer fences.",
       "excludes": "Full engine accepted-turn preparation, browser transport and load; native OS evidence is recorded separately.",
       "changeHints": [
         "BookOfEternityClient/Core/SessionOperationContext.cs",

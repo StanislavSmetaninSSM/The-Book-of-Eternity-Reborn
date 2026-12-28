@@ -1203,3 +1203,33 @@ not a complete suite. Final integration build 0 errors (154 warnings).
 Further focused common ordinary reader and save outcome controls and
 a fresh matched live browser test remain separate. No main merge, full
 issue qualification, Windows or whole 1GiB claim. Raw diagnostics local.
+
+### Common ordinary reader and save closing controls
+
+After restoring exact remote `9fb0297a3e39c454ea4fd978333e07215e49b366`,
+fresh unit compilation 0 errors. Existing ordinary sharing reader group
+9/9 PASS (31s; release, replacement, absence and independent config
+holder). Adjacent bound save group initially 7/10 because three old
+assertions expected mutable closing recovery or hiding the original
+ordinary failure. The exact earlier pinned preactor product reproduced
+all three identical failures (0/3, direct isolated baseline
+`autosave-preactor-bound-outcomes.trx`). Current bound finalization is
+read-only: the actual already-established committed/uncertain outcome
+and conflicting publication journal remain intact, closing reaches its
+real hook without a recovery or extra finalization error. Ordinary
+primary failure is retained with the distinct closing failure in its
+diagnostic data; replacement precedence and escaped-writer contracts
+are unchanged. Updated those three test-only oracles to the current
+contract and retained exact failure/byte checks, plus real closing
+hook and no closing recovery checks. Corrected 3/3 PASS independently
+on the same earlier pinned product. Fresh current unit build 0 errors,
+48 warnings; current bound outcome 10/10 and save outcome 10/10 PASS,
+24.423s runner, exact planned count/cleanup, no skips/duplicates,
+`20261228-003411-665-7-cc57318b8f084fe3887f31d6c918c520-categories`.
+Common reader 9/9 was
+`20261228-003114-803-7-2af83ba5e93b4e3d995916e297b935cf-categories`
+(first descriptor; original stale assertions retained). Together with
+the 23 bounded integration cases, 52 distinct current controls passed
+across the exact selections, not a full suite. This follow-up changes
+only tests/catalog/doc; production autosave source remains byte-identical.
+Raw evidence local. A fresh real matched browser turn remains next.
