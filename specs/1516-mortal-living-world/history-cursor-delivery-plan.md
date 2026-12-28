@@ -2729,3 +2729,60 @@ ticket. The exact observed retirement-to-next-gate gap was 0.000009 s
 with notification (not a general latency guarantee), compared to
 6.496 s forced timer fallback; unrelated deletion did not wake either.
 Build: 0 errors. Fresh actual game and native Windows remain pending.
+
+### Fresh AC real browser run and original idle inspection pacing (2026-12-28)
+
+Exact checkpoint `3bc6ca8a` and 51/51 related integration checks passed
+(seven local browser read, eight original refusal, one actual remote
+read, 35 terminal wait/diagnostic, no duplicate/skipped/timeout).
+A fresh native Firefox session used actual FIFO/native-lineage relay,
+one player action, explicit false → true independent-review setting,
+and an 8,000-record cursor history. The prior receipt reassembled from
+two fragments, 58,802 bytes, exact SHA256. One actual GM response child
+completed exit zero with child and I/O closure in 162.214 s, versus
+307.443 s in AB. Its 17 helpers had 40.333 s active→first physical
+open plus 64.314 s body-disposal→finalization-open (104.647 total,
+previously 236.833); own physical holds 28.401 s. These are observed
+matched-stage timings, not a guarantee of universal seconds saved.
+
+The fresh independent reviewer published one PASS, received with the
+same packet and verdict hashes, all 23 documents/sections, four hidden
+world events and nine canonical effects: clock 1921→1926, unchanged
+player location, NPC movement/activity, threat and faction activity,
+no public disclosure of hidden knowledge. History 8,001 and story
+rows 41,42 were present; one turn-42 autosave had 108 archive members,
+CRC pass, exact story, ten world files and mutual absent NPC inventory.
+The strict fixture nevertheless timed out waiting for the fresh player
+prompt after 691.564 s; accepted=0 by that oracle; pending request,
+snapshot/authority and original terminal-ready marker were not retired.
+Guardian reaped with 13 emergency signals; no normal shutdown or Load
+qualification. Do not replay the original action or count this as a
+complete accepted live journey. Raw evidence retained privately, not
+published.
+
+A confirmed extra source of idle contention: in the actual original
+browser terminal wait, every successful no-ready inspection repeats the
+full signed original scope, physical acquisition and exact close, with
+500 ms fixed delay. A new actual staged original test performed four
+real scoped inspection leases, published only the matching terminal
+error on the fourth, and proved unchanged generation, exact original
+cleanup and no turn advancement. The requested progressive spacing
+was RED: actual gaps 0.661/0.710/0.756 s. Initial fixture failures
+before any inspection were preserved separately (stale checked-in
+storage-access projection); current fixture establishes the existing
+canonical client projection before staging.
+
+New narrow browser-only idle cadence 1/2/4 s capped at 4, calculated
+only after the whole successful idle inspection including original
+close, with fresh time and clamp to existing health/terminal deadlines.
+Due deadline starts next actual Ready-first check without sleep; it
+does not establish a terminal outcome. The nullable busy timeout hint,
+console 500 ms, original ownership and fresh integrity checks, physical
+sharing backoff, cancellation and task join remain authoritative. No
+new cache, owner, locks or uncertain replay. Added actual RED/GREEN
+and 11 deterministic cadence/cap/deadline controls. Independent source
+review PASS. Official GREEN: 12/12 new (actual original inspection
+gaps 1.214/2.120/4.184 s versus RED 0.661/0.710/0.756, exact original
+error settlement/cleanup and deterministic 11 cases), plus 35/35
+terminal wait/diagnostic controls, zero skipped/duplicate/timeout and
+complete owned-tree cleanup. Build 0 errors. Fresh actual game pending.

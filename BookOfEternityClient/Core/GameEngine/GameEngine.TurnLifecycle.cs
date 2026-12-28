@@ -507,6 +507,8 @@ public partial class GameEngine
 
         var waitTask = Task.Run(async () =>
         {
+            var browserIdleDelaySeconds = 1;
+            var effectiveTimeoutSeconds = terminalTimeoutSeconds ?? ConfiguredTerminalSignalTimeoutSeconds();
             while (!cts.Token.IsCancellationRequested)
             {
                 var inspectionOutcome = await InspectOriginalBrowserWaitAsync<TerminalSignalWaitOutcome?>(browserStaged, async () =>
@@ -525,7 +527,7 @@ public partial class GameEngine
                     // A busy hint is not a missing hint; reconsider it on a later tick.
                     // Ready remains authoritative and is checked before either status poll.
                     terminalTimeoutSeconds ??= await ResolveTerminalSignalTimeoutSecondsAsync();
-                    var effectiveTimeoutSeconds = terminalTimeoutSeconds ?? ConfiguredTerminalSignalTimeoutSeconds();
+                    effectiveTimeoutSeconds = terminalTimeoutSeconds ?? ConfiguredTerminalSignalTimeoutSeconds();
                     var now = DateTime.UtcNow;
                     var elapsedSeconds = (int)(now - startTime).TotalSeconds;
                     if (elapsedSeconds >= effectiveTimeoutSeconds)
@@ -557,7 +559,22 @@ public partial class GameEngine
                 });
                 if (inspectionOutcome.HasValue) return inspectionOutcome.Value;
 
-                await Task.Delay(500, cts.Token);
+                if (browserStaged == null)
+                {
+                    await Task.Delay(500, cts.Token);
+                    continue;
+                }
+
+                // A browser poll owns and closes a full original signed scope.
+                // Pace only successful idle observations, after that close, so
+                // the GM/writer gets a useful opening. Physical contention,
+                // Ready priority, configured deadlines and cancellation remain
+                // the responsibility of the unchanged original inspection.
+                var delay = BrowserOriginalIdleInspectionDelay(browserIdleDelaySeconds,
+                    DateTime.UtcNow, startTime, nextRuntimeHealthCheckAt, effectiveTimeoutSeconds);
+                browserIdleDelaySeconds = Math.Min(4, browserIdleDelaySeconds * 2);
+                cts.Token.ThrowIfCancellationRequested();
+                if (delay > TimeSpan.Zero) await Task.Delay(delay, cts.Token);
             }
 
             return TerminalSignalWaitOutcome.Cancelled;
@@ -676,6 +693,20 @@ public partial class GameEngine
         return new TerminalSignalSnapshot(
             await _fs.ReadFileAsync(signalInspectionLease, "ready/turn_complete.json"),
             await _fs.ReadFileAsync(signalInspectionLease, "ready/turn_error.json"));
+    }
+
+    internal static TimeSpan BrowserOriginalIdleInspectionDelay(int nominalSeconds,
+        DateTime now, DateTime startedAt, DateTime nextRuntimeHealthCheckAt, int effectiveTimeoutSeconds)
+    {
+        // Do not make a scheduling decision establish a terminal outcome.
+        // If a deadline became due during closing, the next original poll
+        // immediately inspects Ready first, then existing timeout/health rules.
+        var nominal = TimeSpan.FromSeconds(Math.Clamp(nominalSeconds, 1, 4));
+        var healthRemaining = nextRuntimeHealthCheckAt - now;
+        var terminalRemaining = TimeSpan.FromSeconds(effectiveTimeoutSeconds) - (now - startedAt);
+        var delay = nominal < healthRemaining ? nominal : healthRemaining;
+        if (terminalRemaining < delay) delay = terminalRemaining;
+        return delay > TimeSpan.Zero ? delay : TimeSpan.Zero;
     }
 
     private int ConfiguredTerminalSignalTimeoutSeconds() =>

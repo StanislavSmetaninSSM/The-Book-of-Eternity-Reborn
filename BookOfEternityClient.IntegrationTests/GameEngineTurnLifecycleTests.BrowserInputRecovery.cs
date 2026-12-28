@@ -510,6 +510,85 @@ public sealed partial class GameEngineTurnLifecycleTests
     }
 
     [Fact]
+    public async Task BrowserInput_OriginalIdleInspectionsBackOffBeforeExactTerminalError()
+    {
+        CopyDirectory(TestRepoPaths.BaseSessionRoot, _fs.GameSessionPath);
+        // The checked-in example predates effective storage access. Use the
+        // existing client-owned projection builder before the original turn.
+        var map = JsonNode.Parse((await _fs.ReadFileAsync(MortalLocationMaterializationContract.WorldMapPath))!)!.AsObject();
+        var access = MortalStorageAccessProjection.Build(map, null);
+        Assert.True(access.IsValid, JsonSerializer.Serialize(access.Issues));
+        await _fs.WriteFileAtomicAsync(MortalStorageAccessProjection.StatePath, access.Root!.ToJsonString());
+        Assert.Empty(MortalStorageAccessProjection.ValidateCanonical(map, access.Root));
+        var binding = await QueueBrowserInputAsync();
+        var input = new QueuedConsoleInputSource([Key(ConsoleKey.Enter)]);
+        var inspections = new List<long>();
+        var observedBindings = new List<(bool Original, bool Bound, string? Generation)>();
+        var logger = new SpiritualLifecycleTestLogger();
+        TurnRequest? original = null;
+        var engine = CreateGameEngine(input, configureSettings: settings => { InertRealmSettings(settings); settings.GmTimeoutSeconds = 120; },
+            finalizationHooks: new GameEngineSessionFinalizationHooks
+            {
+                AtCheckpointAsync = async checkpoint =>
+                {
+                    if (checkpoint == SessionFinalizationCheckpoint.TerminalWaitStarted)
+                    {
+                        original = await WaitForTurnRequestAsync();
+                        return;
+                    }
+                    if (checkpoint != SessionFinalizationCheckpoint.TerminalSignalInspectionLeaseAcquired) return;
+                    inspections.Add(Stopwatch.GetTimestamp());
+                    observedBindings.Add((_fs.HasBrowserOriginalOperation, SessionOperationContext.TryGetExpectedGeneration(_fs.BasePath, out var generation), generation));
+                    if (inspections.Count != 4) return;
+                    Assert.NotNull(original);
+                    // Test-owned exact terminal publication at actual inspection; no replay,
+                    // no independent external worker or runtime-timeout qualification.
+                    var error = JsonSerializer.Serialize(new
+                    {
+                        sessionId = original.SessionId, requestId = original.RequestId, turnNumber = original.TurnNumber,
+                        timestamp = DateTime.UtcNow.ToString("O"), status = "error", error = "Controlled paced original GM error."
+                    }, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed);
+                    File.WriteAllText(_fs.ResolvePath("ready/turn_error.json"), error);
+                }
+            }, logger: logger);
+        await InvokePrivateTaskAsync(engine, "ProcessPlayerTurn", binding.Action, null, null, null, true, binding);
+        Assert.True(inspections.Count == 4, $"Inspection count {inspections.Count}; original {original?.RequestId}; binding {binding.ActionId}; {logger.Describe()}");
+        Assert.NotNull(original);
+        Assert.Equal(binding.ActionId, original.RequestId);
+        Assert.All(observedBindings, row => { Assert.True(row.Original); Assert.True(row.Bound); Assert.Equal(binding.Generation, row.Generation); });
+        var gaps = inspections.Zip(inspections.Skip(1), (a,b) => Stopwatch.GetElapsedTime(a,b).TotalSeconds).ToArray();
+        _directGachaOutput?.WriteLine("Actual original idle inspection gaps: " + JsonSerializer.Serialize(gaps));
+        Assert.False(_fs.FileExists(PendingPlayerActionService.PendingPath));
+        Assert.False(_fs.FileExists("input/turn_request.json"));
+        Assert.False(_fs.FileExists(PendingTurnSnapshotAuthority.AuthorityPath));
+        Assert.Equal(0, GetPrivateField<GameLoop>(engine, "_gameLoop").TurnNumber);
+        Assert.True(gaps.Sum() < 20, "Actual idle inspection fixture exceeded an uncontended timing bound: " + JsonSerializer.Serialize(gaps));
+        Assert.True(gaps[0] >= 0.9 && gaps[1] >= 1.8 && gaps[2] >= 3.5,
+            "Actual idle inspections must increase the delay (1,2,4 seconds): " + JsonSerializer.Serialize(gaps));
+    }
+
+    [Theory]
+    [InlineData(1, 1000, 15000, 120, 1000)]
+    [InlineData(2, 1000, 15000, 120, 2000)]
+    [InlineData(4, 1000, 15000, 120, 4000)]
+    [InlineData(8, 1000, 15000, 120, 4000)]
+    [InlineData(4, 14500, 15000, 120, 500)]
+    [InlineData(4, 19500, 20000, 120, 500)]
+    [InlineData(4, 16000, 15000, 120, 0)]
+    [InlineData(4, 119750, 130000, 120, 250)]
+    [InlineData(4, 120000, 130000, 120, 0)]
+    [InlineData(4, 120100, 130000, 120, 0)]
+    [InlineData(4, 1000, 15000, int.MaxValue, 4000)]
+    public void BrowserInput_OriginalIdleInspectionDelayClampsToExistingDeadlines(int nominal,
+        int nowMilliseconds, int healthMilliseconds, int timeoutSeconds, int expectedMilliseconds)
+    {
+        var start = DateTime.UnixEpoch;
+        Assert.Equal(TimeSpan.FromMilliseconds(expectedMilliseconds),
+            GameEngine.BrowserOriginalIdleInspectionDelay(nominal, start.AddMilliseconds(nowMilliseconds),
+                start, start.AddMilliseconds(healthMilliseconds), timeoutSeconds));
+    }
+
+    [Fact]
     public async Task BrowserInput_ProcessRefusesCompetingRequestBeforeMutatingValidation()
     {
         var binding = await QueueBrowserInputAsync();

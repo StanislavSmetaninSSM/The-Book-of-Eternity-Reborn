@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "browser-original-idle-inspection-pacing",
+      "responsibility": "#1516 original staged browser turn checks actual terminal Ready through its exact original scope, with paced idle inspections and exact terminal error settlement.",
+      "excludes": "No physical sharing backoff change, separate external worker, full live acceptance, or console pacing change.",
+      "changeHints": ["BookOfEternityClient/Core/GameEngine/GameEngine.TurnLifecycle.cs", "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserInputRecovery.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [{"project": "integration", "tests": ["BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserInput_OriginalIdleInspectionsBackOffBeforeExactTerminalError", "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserInput_OriginalIdleInspectionDelayClampsToExistingDeadlines"]}]
+    },
+    {
       "id": "canonical-opening-retirement-wake",
       "responsibility": "#1516 actual earlier visible ticket retires while next callback waiter is in fourth scheduling backoff; next original gate opens promptly from exact retirement and retains original close/order.",
       "excludes": "No change to real physical sharing retry cadence, native Windows qualification, or whole game acceptance.",
