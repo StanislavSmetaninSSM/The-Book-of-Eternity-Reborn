@@ -1061,3 +1061,59 @@ Reran entire original adjacent six-category selection: 69/69 PASS,
 80.050s, six descriptors, complete cleanup/no skip/duplicate/timeout,
 20261227-234445-410-7-41d8cae018614095a17df32b0170b089-categories.
 Final test-only integration build0 errors. Raw evidence local.
+
+## Matched live accepted-materialization read block, 2026-12-28
+
+Exact clean remote source `8f03a1f1326b8ac1d6a3e7c2a2d680d771d6feaf`,
+tree `3eb024b0608441789db11602ccd495dbfe288b06`. Fresh genuine Firefox
+session `seeded_live_mortal_9b6aeed0e8cb4777a1e4c973589718c4`, actual
+request/action `80c40e9ddd5548c5a4f81a4ef770cf4d`, turn 42. Same large
+history source 2,000 records and 13,246,164 bytes, exact source SHA256
+`724ae165dfd5c48c16ecc8203635c71409decac0f392f86f93e58020dbeeff52`.
+The actual Firefox setting changed false -> true. GM read ordinary
+ordinal 1998 and both successive parts of ordinal 1999 through the
+real relay, verified all 58,798 bytes and original receipt fingerprint,
+authored 13 current writes and four events, and submitted once.
+Native-lineage execution returned 0, child exited, IO drained.
+
+Actual detached independent reviewer verified all 23 document/source IDs
+and all nine canonical effects of four events, exact 1921 -> 1926 clock,
+no player movement or disclosure of hidden news. Both original and readback
+ordinal 1999 required two actual fragments (32,250 + 26,548 bytes);
+whole SHA256 `e027e9d889715d3c3c31812287a12a7d93bd472599e4933d26898f853dfb72ba`.
+New readback ordinal 2000 was an ordinary page with one record and no next
+cursor. Exact reviewer packet
+`a68b42eed70af1b4080bce219f2937259d8dcaab80f106e01a8eae5caf7011c6`,
+PASS verdict SHA256
+`a0a510a60b4fce028154684c0391ef60cdf98703c56026de1b5a798c3d5601a0`,
+single publication and exact receipt. Typed accepted history count
+2,000 -> 2,001, resulting history SHA256
+`9441b1bf1ab98f02da60a10d07f40f875a55e58e942ea4d9289954f5cc8866b9`.
+Actual browser return, one action and one accepted turn, no provider calls,
+all client/bridge/daemon exit 0 with EOF/termios restoration, RPC exit 0,
+one cooperative shutdown, guardian driver 0 / ECHILD / no emergency/deadline.
+Strict result PASS at 505.077s, normal unchanged 720/660-second harness
+budgets, result SHA256
+`1752e2024b32022a3f96f1011ba557616a09f56d0b4d2ddbb584d0466ae7f3a0`.
+
+Matched actor-block baseline (cec2e30) -> current materialization block:
+1,687 -> 1,277 full snapshot hash verification stages; 165,326 -> 125,146
+member hashes; 27,059,852,827 -> 20,483,368,602 repeated hash bytes
+(410 fewer full stages, 40,180 fewer member hashes, 6,576,484,225 fewer
+bytes). Same input history, distinct actual session and request. Terminal
+accepted 234.877 -> 214.938s; finalizer closed 236.110 -> 216.215s;
+autosave 30.718 -> 26.450s. Overall driver wall time was 484.095 ->
+505.077s, affected by different human-agent/independent review latency
+and actual contention (2 -> 10); no pure end-to-end speedup claimed.
+Capture complete, zero drop/accounting/error/active frames. No whole
+1GiB game, native Windows or additional cold Load claim for this single
+matched case. Earlier exact separate cold Load proof remains distinct.
+
+Next bounded performance question: repeated held recovery checks during
+accepted autosave archive preparation; first isolate a causal comparison
+using actual held original, same producer, valid source inventory and
+exact candidate ZIP manifest. No DATA or authority cache. Keep ordinary
+fallback, actual generation/owner, exact wait and immutable archive
+candidate contract; no weakening of original full proof on initial,
+final or actual admission boundaries. No source implementation claimed.
+Raw diagnostics remain local; no hosted CI.
