@@ -3302,3 +3302,24 @@ refusal, deferred invalid syntax vs late I/O, BOM/UTF16/UTF32, Unicode
 whitespace and exact split error coordinates passed. No new file-size
 cap or cached validation success. Next matched old/new actual client
 fixture, not a broad acceptance claim.
+
+Sequential matched no-hosted 8k actual client/real-autosave fixture
+comparison after the streaming change (same structured fixture GM and
+reviewer, same exact profile/markers, old runtime DLL f16c8215... vs
+new 75ee1e4c... joined current compiled source). Both original tests
+PASS1/1, real archive story/history byte-exact and complete original
+cleanup, 705 acquisitions / 0 contention on each, no skips or duplicates.
+Baseline largest exact owned dotnet process PID191/start9832290 sampled
+HWM3,110,236 KiB; current PID232/start9860055 HWM2,713,376 KiB,
+396,860 KiB lower (12.76%). Minimum observed system available memory
+2,399,768→2,762,040 KiB. This is non-atomic five-second owned process
+sampling, not managed peak or an OOM attribution. Terminal return to
+accepted receipt110.485→104.297 s; slice23.271→21.755, audit original
+fence started46.204→45.719, materialization67.755→65.442 start and
+85.705→79.639 finish, story87.222→81.349, autosave95.860→92.760.
+Whole official runner wall148.273→150.306 s (slightly longer; no
+whole-run speedup claim). Both source/PDB joins and strict byte oracles
+passed. This bounded pair justifies keeping the reduced memory path;
+not a claim it resolves all native stalls or SIGKILL. Next fresh actual
+native diagnostic comparison with unchanged original work budget and
+same exact GM/reviewer/closure requirements; no old request replay.
