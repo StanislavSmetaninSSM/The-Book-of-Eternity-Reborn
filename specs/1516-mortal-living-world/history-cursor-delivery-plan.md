@@ -3035,3 +3035,64 @@ bytes, preparing original and authority retention) pass. Re-run decoded
 state controls 8/8 PASS, including original owner/competing-request
 controls; exact PDB source join and owner cleanup. Preserve the original
 failed test result separately; no new gameplay acceptance claim.
+
+### AG: required staged observation, not just sparse optional polling
+
+The next fresh AG actual browser/GM run on fe3e7117 reduced repeated idle
+process creation but exposed the adverse one-shot admission path: an
+actual staged request remained from 18:38:54 UTC; deferred-after-Main
+observations continued at 18:39:07/39:41/40:43/41:44/42:46. The original
+pending observation eventually succeeded at 18:43:47.812; dispatched
+18:43:58. One actual GM response executed child exit 0/IO drained in
+130.195 s, but terminal wait returned at 611.879 elapsed with only
+48.121 s left, audit slice at 655.603 with 4.397 s left. Strict failed
+689.845 s, genuine1/accepted0, no independent reviewer packet, story41
+only, candidate history8,001, no autosave, original terminalProcessing
+and 97 rollback/98 snapshot members retained. No replay, no normal prompt/
+shutdown/Load claim. This is insufficient time before rollback, not a
+new observation of the previous rollback subphase. Raw evidence local.
+
+Real native targeted RED: with the actual staged original, an
+independent native canonical descriptor held 12 s (second constructor
+actually refused), the first genuine daemon helper returned a deferred
+reply at 537.6715 ms; after release a separately observed fresh helper
+returned exact staged selection. The clean guardian and original
+pending/heartbeat/request/owner evidence remained unchanged. This
+reproduces the required-observation one-shot mechanism, not a claim of
+the entire AG delay's unique cause.
+
+The fixed idle observer may now privately retain exact staged evidence
+only from its already successful, original full top-level preflight
+and actual matched owning remote Main grant. Optional/absent/queued/
+repair or browser-phase refusals retain the previous one-shot path.
+Reuse the common independent physical opening/canonical wait on the
+same original, validate exact current child owner/generation and
+revalidate the same staged pending tuple in the existing child
+preflights, not a new authority or cached success. Only a reconstructed
+exact same-action staged→terminalProcessing transition (including its
+validated repair proof) yields before-effect deferral; foreign/missing/
+changed selection cannot be adopted. Exact pre-effect intent-probe busy
+still defers as in the original. No mutation/command replay or general
+phase-bypass. Real native final GREEN 4/4 (required staged+three prior
+heartbeat/phase controls): first required observation returned once
+after 15.764 s with actual opening gate physically denied across
+three spaced probes while independent holder held. Exact current
+staged key/generation returned and original evidence preserved, clean
+guardian zero emergencies. No indefinite-wait/graceful parent stop
+or full native game claim from this control alone.
+
+The main loop additionally treats a new visible pending-path edge as
+a scheduling hint only, not action/generation/ownership or pending
+DATA. It can reset background delay once per continuous deferred
+streak even if the generic hint was already spent (unknown stat
+does not clear presence); repeated/noisy edges cannot reset again.
+The actual required helper freshly authenticates its selection.
+Deterministic policy RED actual13 vs expected14 calls, final control
+16 calls passed including generic+pending separate latches,1→60 cap,
+fresh reset and original error; native mode8 consumes generic preparing
+hint then uses actual fresh pending-edge hint, four real preparing
+probes and fifth exact staged read. Exact compiled PDB source joins
+and independent final source PASS. Next isolate legitimate phase
+retirement, foreign selection and cancellation under actual original
+wait before further fresh native live. No hosted CI/raw diagnostic
+upload, Main branch integration or issue closure.

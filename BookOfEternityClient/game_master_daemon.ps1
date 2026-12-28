@@ -7478,6 +7478,7 @@ Write-Log "Watching: $InputDir" -Color DarkGray
     # Main loop. The idle wait is advisory daemon-local state only; a
     # deferred observation never conveys a turn/generation or admission.
     $script:GmIdleDeferredWait = $null
+    $script:GmIdlePendingPathSeen = $false
     $statusTimer = 0
     while (!$script:LinuxDaemonGracefulStop -or !$script:LinuxDaemonGracefulStop.Requested) {
         if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Validate() }
@@ -7495,7 +7496,15 @@ Write-Log "Watching: $InputDir" -Color DarkGray
             }
             $idleObservation = $null
             if ($script:LinuxDaemonGuard) {
-                $idleObservation = Read-GmPacedIdleObservation -SessionPath $GameSessionPath -DeferredWait ([ref]$script:GmIdleDeferredWait) -WorkHint $daemonWorkHint
+                $pendingPathHint=$false
+                try {
+                    # Existence is only an advisory edge, not pending bytes,
+                    # a generation, action, owner or permission to dispatch.
+                    $pendingPathPresent=Test-Path -LiteralPath $TurnRequestFile -PathType Leaf -ErrorAction Stop
+                    $pendingPathHint=$pendingPathPresent -and !$script:GmIdlePendingPathSeen
+                    $script:GmIdlePendingPathSeen=$pendingPathPresent
+                } catch { <# Unknown hint does not clear the latch or suppress a due original observation. #> }
+                $idleObservation = Read-GmPacedIdleObservation -SessionPath $GameSessionPath -DeferredWait ([ref]$script:GmIdleDeferredWait) -WorkHint $daemonWorkHint -PendingPathHint $pendingPathHint
             }
             Update-DaemonHeartbeat -IdleObservation $idleObservation
 

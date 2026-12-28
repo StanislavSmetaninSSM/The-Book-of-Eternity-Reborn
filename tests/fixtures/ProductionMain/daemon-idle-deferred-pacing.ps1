@@ -19,9 +19,9 @@ function Read-GmIdleObservation {
     return [pscustomobject]@{deferred=$true}
 }
 $script:wait=$null
-function Observe([long]$At,[bool]$Hint=$false) {
+function Observe([long]$At,[bool]$Hint=$false,[bool]$PendingPathHint=$false) {
     $script:clock=$At
-    Read-GmPacedIdleObservation -SessionPath 'exact session' -DeferredWait ([ref]$script:wait) -WorkHint $Hint
+    Read-GmPacedIdleObservation -SessionPath 'exact session' -DeferredWait ([ref]$script:wait) -WorkHint $Hint -PendingPathHint $PendingPathHint
 }
 function Assert-Deferred($value,[int]$ExpectedCalls) {
     if (!$value.deferred -or @($value.PSObject.Properties).Count -ne 1 -or $script:calls -ne $ExpectedCalls) {
@@ -62,4 +62,27 @@ try { [void](Observe $script:wait.due) } catch { $caught=$_.Exception }
 if (![object]::ReferenceEquals($caught,$script:failure) -or $null -ne $script:wait -or $script:calls -ne $expected) {
     throw 'Original error was swallowed, replaced, replayed or old wait retained.'
 }
-Write-Output "Exact deferred cadence, one early hint, cap, fresh reset and original error passed; calls=$script:calls."
+# Generic watcher hint was already spent while client was preparing.
+# A single visible new pending path may reset background cadence; noisy
+# repeated presence edges cannot repeatedly bypass the same streak.
+$script:mode='deferred'
+$expected++
+Assert-Deferred (Observe 0) $expected
+$expected++
+Assert-Deferred (Observe 100 $true) $expected
+$expected++
+Assert-Deferred (Observe 150 $false $true) $expected
+if (!$script:wait.pendingRiseUsed -or !$script:wait.hintUsed -or $script:wait.delay -ne 1000 -or $script:wait.due -ne 1170) {
+    throw 'Fresh pending path did not request one early original observation and reset background cadence.'
+}
+foreach ($tick in @(151,200,1000,1169)) { Assert-Deferred (Observe $tick $true $true) $expected }
+$expected++
+Assert-Deferred (Observe 1170 $false $true) $expected
+if (!$script:wait.pendingRiseUsed -or $script:wait.delay -ne 2000) { throw 'Repeated path hints reset an ongoing deferral.' }
+$script:mode='fresh'
+$expected++
+$observed=Observe $script:wait.due
+if (![object]::ReferenceEquals($observed,$script:fresh) -or $null -ne $script:wait -or $script:calls -ne $expected) {
+    throw 'Fresh exact data after a presence hint did not clear advisory state.'
+}
+Write-Output "Exact deferred cadence, one early generic hint, one pending edge, cap, fresh reset and original error passed; calls=$script:calls."

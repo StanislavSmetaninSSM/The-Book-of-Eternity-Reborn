@@ -282,10 +282,16 @@ function Read-GmIdleObservation {
 # This does not hold an admission, infer an owner, or cache a successful
 # observation. Other daemon work and the ordinary polling/stop loop continue.
 function Read-GmPacedIdleObservation {
-    param([string]$SessionPath,[ref]$DeferredWait,[bool]$WorkHint=$false)
+    param([string]$SessionPath,[ref]$DeferredWait,[bool]$WorkHint=$false,[bool]$PendingPathHint=$false)
     $prior=$DeferredWait.Value
     $hintUsed=$null -ne $prior -and $prior.hintUsed
-    if ($null -ne $prior -and (Get-GmContentionClockMilliseconds) -lt $prior.due) {
+    $pendingRiseUsed=$null -ne $prior -and $prior.pendingRiseUsed
+    # A new visible request is only a scheduling hint, not a selection.
+    # A latch prevents transient absence/replacement from repeatedly
+    # resetting the same deferred streak.
+    $newPendingHint=$PendingPathHint -and !$pendingRiseUsed
+    if($newPendingHint){$pendingRiseUsed=$true}
+    if (!$newPendingHint -and $null -ne $prior -and (Get-GmContentionClockMilliseconds) -lt $prior.due) {
         # The watcher coalesces several sources. At most one hint can request
         # a fresh early observation in a continuous deferred streak; repeated
         # or unrelated notifications cannot turn it back into a busy loop.
@@ -298,9 +304,9 @@ function Read-GmPacedIdleObservation {
             throw 'Original idle observation could not establish a typed result.'
         }
         if ($observation.deferred) {
-            $previous=if($null -ne $prior){$prior.delay}else{0L}
+            $previous=if($null -ne $prior -and !$newPendingHint){$prior.delay}else{0L}
             $delay=Get-GmNextContentionDelayMilliseconds $previous
-            $DeferredWait.Value=[pscustomobject]@{delay=$delay;due=((Get-GmContentionClockMilliseconds)+$delay);hintUsed=$hintUsed}
+            $DeferredWait.Value=[pscustomobject]@{delay=$delay;due=((Get-GmContentionClockMilliseconds)+$delay);hintUsed=$hintUsed;pendingRiseUsed=$pendingRiseUsed}
         } else { $DeferredWait.Value=$null }
         return $observation
     } catch {

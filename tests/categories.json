@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-daemon-staged-observation-held",
+      "responsibility": "#1516 actual staged original under native Main and independent physical canonical holder: same first original daemon read waits and returns exact selected data after real release.",
+      "excludes": "No full game acceptance, arbitrary pending authority, repair or afterlife semantics.",
+      "changeHints": ["BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserStatusPhase.cs", "BookOfEternityClient/Services/GmRuntime/GmMainParticipatingControl.Idle.cs", "BookOfEternityClient/Core/FileSystemManager.BridgeStatusContention.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [{"project": "integration", "tests": ["BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_StagedDaemonObservationWaitsOriginalPhysicalHolder"]}]
+    },
+    {
       "id": "gm-daemon-idle-deferred-pacing",
       "responsibility": "#1516 advisory daemon typed idle deferral: one early watcher hint per streak, bounded progressive cadence, fresh observation and exact failure preservation; no original helper replay.",
       "excludes": "No native concurrent cleanup timing or full game acceptance qualification; physical sharing waits and other daemon routes unchanged.",

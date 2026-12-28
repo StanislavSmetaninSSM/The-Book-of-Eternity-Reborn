@@ -154,6 +154,49 @@ public partial class FileSystemManager
         }
     }
 
+    // A selected, exact staged request is no longer an optional idle poll:
+    // keep the same admitted Main across the common independent physical wait.
+    // The existing physical preflight checks the captured staged tuple freshly
+    // before recovery (and again after it), so this is not another authority.
+    internal async Task<CanonicalWriteLease?> AcquireStagedOrOptionalDaemonObservationAsync(
+        MainAdmission original,Func<Task>? onOriginalWait,CancellationToken cancellationToken)
+    {
+        var selection=original.PromotedStagedDaemonIdleSelection;
+        if(selection==null || !original.IsIssuedBy(this) || original.RootIdentity!=CanonicalRootAuthorityIdentity ||
+            !ReferenceEquals(MainAdmissions.Value,original) || HasBrowserOriginalOperation ||
+            CanonicalRootAuthorityIdentity.WorkerContext!=null || !CanWaitForIndependentReplacementPhysicalScope(null))
+            return await TryAcquireDaemonObservationLeaseAsync();
+
+        void RequireOriginalWaitOwner()
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var current=MainAdmissions.Value;
+            if(original.Closed || !original.Acquired || !original.OwnsRemote ||
+                !ReferenceEquals(original.PromotedStagedDaemonIdleSelection,selection) ||
+                current==null || !current.Acquired || !current.PhysicalScope ||
+                current.RootIdentity!=CanonicalRootAuthorityIdentity || !current.SharesAccess(original) ||
+                current.ActiveGeneration!=selection.Condition.Generation || HasBrowserOriginalOperation ||
+                CanonicalRootAuthorityIdentity.WorkerContext!=null)
+                throw GmSessionRunPersistence.Invalid();
+            current.Validate(null);
+        }
+        try
+        {
+            return await AcquireCanonicalWriteLeaseWithAmbientAsync(
+                CanonicalWritePurpose.PublicationReadQuiescence,cancellationToken,
+                onBoundLaunchSharing:async()=>{
+                    RequireOriginalWaitOwner();
+                    if(onOriginalWait!=null)await onOriginalWait();
+                },onOriginalCommandSharing:onOriginalWait,validateOriginalCommandWait:RequireOriginalWaitOwner);
+        }
+        catch (TrustedLocalFilePublication.BrowserIntentProbeBusyException)
+        {
+            // A distinct exact initial journal-constructor probe, not the
+            // selected physical opening wait or a failed/replayed body.
+            return null;
+        }
+    }
+
     internal Task<bool> TryPublishInitialGmBridgeStatusAsync(byte[] content) =>
         WriteOrdinaryFileAtomicBytesAsync("game_state/control/gm_bridge_status.json", content, null,
             deferOriginalContention: true, tryPhysicalLockOnce: true);

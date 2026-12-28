@@ -64,6 +64,36 @@ public partial class FileSystemManager
         internal readonly string PendingJson=pendingJson;
     }
 
+    // Immutable DATA retained by the single fixed idle observer's original
+    // Main after real staged preflight. A matching actual remote grant is
+    // still required before it may wait for the same physical scope.
+    internal sealed record StagedDaemonIdleSelection(PendingPlayerActionService.Staged Staged,
+        BrowserOriginalMainCondition Condition);
+
+    private void RequireExactSelectedStagedDaemonIdle(StagedDaemonIdleSelection witness,
+        string? currentPending, BrowserPhaseCut cut)
+    {
+        if(currentPending==witness.Staged.Json)return;
+        // Only a genuine same-action staged -> terminalProcessing transition
+        // may retire this selection as a typed before-effect refusal. Neither
+        // a missing/foreign slot nor another generation is adopted.
+        if(currentPending!=null)
+        {
+            var generation=witness.Staged.Binding.Generation;
+            var current=PendingPlayerActionService.Parse(currentPending,generation);
+            if(current.Phase=="terminalProcessing" && current.Binding.ActionId==witness.Staged.Binding.ActionId)
+            {
+                var original=PendingPlayerActionService.Parse(witness.Staged.Json,generation);
+                var proof=PendingPlayerActionService.StagingProof(witness.Staged);
+                if(PendingPlayerActionService.ReadRepairWait(current) is { } repair)
+                    proof["repairWait"]=repair.DeepClone();
+                if(PendingPlayerActionService.CreatePhase(original,"terminalProcessing",proof)==currentPending)
+                    throw new BrowserOriginalPhaseRefusal(this,cut,generation,current.Phase,current.Binding.ActionId);
+            }
+        }
+        throw BrowserOriginalMainCondition.Invalid();
+    }
+
     private enum BrowserPhaseCut { Other, InitialAdmission, BeforeRecovery }
 
     // A physical acquisition repeats initial admission before borrowing its
@@ -684,11 +714,18 @@ public partial class FileSystemManager
 #endif
         using var preflightTiming=MeasureOriginalBrowserAdmission("inclusive-preflight");
         if(admission.MetadataOnly)return null; // existing typed stop/diagnostic contract
+        if(cut==BrowserPhaseCut.InitialAdmission)admission.ResetStagedDaemonIdleSelection();
         var scope=CurrentBrowserOriginalScope();
         if(scope!=null)scope.ValidateOwner(admission);
         var pendingJson=ReadOriginalBrowserText(PendingPlayerActionService.PendingPath,null,null,
             tagPendingBeforeAdmission:tagFinalRecordOpenBeforeAdmission && scope==null && cut==BrowserPhaseCut.InitialAdmission,
             waitContext:waitContext);
+        // The independently issued physical child must prove the same selected
+        // staged DATA both before borrowing its original Main and under the actual
+        // canonical lease before recovery. Never select another pending action.
+        if(admission.PhysicalScope && scope==null &&
+            admission.Parent?.PromotedStagedDaemonIdleSelection is { } idleSelection)
+            RequireExactSelectedStagedDaemonIdle(idleSelection,pendingJson,cut);
         if(requirePendingAfterWait && pendingJson==null)throw BrowserOriginalMainCondition.Invalid();
         if(pendingBeforeManifestWait!=null && pendingJson!=pendingBeforeManifestWait)
             throw BrowserOriginalMainCondition.Invalid();
@@ -804,6 +841,8 @@ public partial class FileSystemManager
         }
         original.BrowserOriginalMainCondition!.RequireCurrent(this,tagFinalRecordOpenBeforeAdmission);
         RequireOriginalBrowserRecoverySafe(staged,original,physicalLease);
+        if(state.Phase=="staged" && cut==BrowserPhaseCut.InitialAdmission && physicalLease==null)
+            admission.RecordStagedDaemonIdleSelection(staged,original.BrowserOriginalMainCondition);
         return original.BrowserOriginalMainCondition;
     }
 

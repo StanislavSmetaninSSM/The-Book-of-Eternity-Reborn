@@ -32,7 +32,7 @@ internal static partial class GmMainParticipatingControl
         var outcome = MainOperationOutcome.Failed;
         bool remote, closeObserved;
         MainOperationClose? terminalClose;
-        await using (var main = files.BeginParticipatingMainAdmission())
+        await using (var main = files.BeginParticipatingMainAdmission(captureStagedDaemonIdleSelection:true))
         {
             try { await main.AcquireAsync(deferBrowserIntentSharing: true, onPreSendWait:onPreSendWait,earlyCancellation:earlyCancellation); }
             catch (Exception failure) when (!main.Acquired && !main.OwnsRemote &&
@@ -47,7 +47,7 @@ internal static partial class GmMainParticipatingControl
             try
             {
                 FileSystemManager.CanonicalWriteLease? lease;
-                try { lease = await files.TryAcquireDaemonObservationLeaseAsync(); }
+                try { lease = await files.AcquireStagedOrOptionalDaemonObservationAsync(main,pulse,earlyCancellation); }
                 catch (Exception failure) when (files.IsPreEffectBrowserPhaseRefusal(failure)) { lease = null; }
                 await using (lease)
                 {

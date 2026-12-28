@@ -1,3 +1,4 @@
+using BookOfEternityClient.Services;
 using BookOfEternityClient.Services.GmRuntime;
 using BookOfEternityClient.Services.GmWorkers;
 
@@ -65,7 +66,12 @@ public partial class FileSystemManager
         throw new InvalidOperationException("Loaded canonical validation has no retained quiescent Load admission.");
     }
     internal MainAdmission BeginMainAdmission()=>BeginMainAdmission(false);
-    internal MainAdmission BeginParticipatingMainAdmission()=>BeginMainAdmission(true);
+    internal MainAdmission BeginParticipatingMainAdmission(bool captureStagedDaemonIdleSelection=false)
+    {
+        var admission=BeginMainAdmission(true);
+        if(captureStagedDaemonIdleSelection)admission.EnableStagedDaemonIdleSelection();
+        return admission;
+    }
     /// <summary>
     /// Registers main admission synchronously in the caller's execution flow.
     /// </summary>
@@ -120,6 +126,39 @@ public partial class FileSystemManager
         private byte[]? _participatingGuardedRecord;
         // Only the original signed quiescent condition actually validated under
         // this top-level physical Main guard. Not a refreshed or caller-supplied grant.
+        // Only the fixed idle observer can request this private scheduling
+        // witness. It is not a Main or canonical grant, and is replaced on
+        // each initial preflight retry rather than carried across selection.
+        private bool _captureStagedDaemonIdleSelection;
+        private StagedDaemonIdleSelection? _stagedDaemonIdleSelection;
+        internal void EnableStagedDaemonIdleSelection()
+        {
+            if(_participating && _parent==null && !PhysicalScope && !Acquired && !_closed)
+                _captureStagedDaemonIdleSelection=true;
+        }
+        internal void ResetStagedDaemonIdleSelection()
+        {
+            if(_captureStagedDaemonIdleSelection && !Acquired)_stagedDaemonIdleSelection=null;
+        }
+        internal void RecordStagedDaemonIdleSelection(PendingPlayerActionService.Staged staged,
+            BrowserOriginalMainCondition condition)
+        {
+            if(_captureStagedDaemonIdleSelection && !Acquired && condition.ActiveIdentity!=null)
+                _stagedDaemonIdleSelection=new(staged,condition);
+        }
+        internal StagedDaemonIdleSelection? PromotedStagedDaemonIdleSelection
+        {
+            get
+            {
+                var witness=_stagedDaemonIdleSelection;
+                if(witness==null || !_captureStagedDaemonIdleSelection || _closed || !_ownsRemote ||
+                    !WasRemote || PhysicalScope || MetadataOnly ||
+                    _access?.Remote is not { } remote || remote.Identity!=witness.Condition.ActiveIdentity ||
+                    ActiveGeneration!=witness.Condition.Generation)return null;
+                return witness;
+            }
+        }
+
         private BrowserOriginalMainCondition? _originalQuiescentBrowserCondition;
         private CancellationToken _originalQuiescentBrowserWaitToken;
         private ParticipatingRecordWait? OriginalParticipatingRecordWait =>

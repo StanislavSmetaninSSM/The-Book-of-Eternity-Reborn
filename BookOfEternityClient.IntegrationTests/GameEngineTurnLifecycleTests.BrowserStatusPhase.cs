@@ -70,6 +70,10 @@ public sealed partial class GameEngineTurnLifecycleTests
         CheckBrowserStatusPhaseAsync(mode: 2);
 
     [Fact]
+    public Task BrowserOriginalAdmission_StagedDaemonObservationWaitsOriginalPhysicalHolder() =>
+        CheckBrowserStatusPhaseAsync(mode: 8);
+
+    [Fact]
     public Task BrowserOriginalAdmission_DaemonReadsAndStatusRefuseAfterActualTerminalClaim() =>
         CheckBrowserStatusPhaseAsync(mode: 3);
 
@@ -100,10 +104,10 @@ public sealed partial class GameEngineTurnLifecycleTests
             "-IncludeHostGuardian", "-IncludeTerminalFixture", "-TerminalFixtureLifetimeSeconds", "30"],
             Path.Combine(own, "native.log"), 25);
         var support = Path.Combine(Path.GetDirectoryName(typeof(GameEngineTurnLifecycleTests).Assembly.Location)!, "BookOfEternityClient.TestSupport.dll");
-        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode is 5 or 7 ? "85000" : mode != 0 ? "50000" : "25000",
+        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode is 5 or 7 or 8 ? "85000" : mode != 0 ? "50000" : "25000",
             Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!, "dotnet"), support, "engine-browser-status-phase",
             typeof(GameEngineTurnLifecycleTests).Assembly.Location, package, Path.Combine(own, "result.json"), mode.ToString(System.Globalization.CultureInfo.InvariantCulture), own],
-            Path.Combine(own, "probe.log"), mode is 5 or 7 ? 90 : mode != 0 ? 55 : 30);
+            Path.Combine(own, "probe.log"), mode is 5 or 7 or 8 ? 90 : mode != 0 ? 55 : 30);
         var guardian = JsonNode.Parse(File.ReadAllText(Path.Combine(own, "guardian.json")))!;
         Assert.True(guardian["echild"]!.GetValue<bool>());
         Assert.Equal(0, guardian["driverExitCode"]!.GetValue<int>());
@@ -115,12 +119,19 @@ public sealed partial class GameEngineTurnLifecycleTests
         if (mode == 3) Assert.True(result["TerminalHandoffCharacterized"]!.GetValue<bool>(), result.ToJsonString());
         if (mode == 7) Assert.True(result["RemoteHttpLateCharacterized"]!.GetValue<bool>(), result.ToJsonString());
         if (mode is 4 or 5 or 6) Assert.True(result["RepairWaitAdmitted"]!.GetValue<bool>(), result.ToJsonString());
-        if (mode == 2)
+        if (mode is 2 or 8)
         {
             Assert.True(result["OptionalDaemonDeferred"]!.GetValue<bool>(), result.ToJsonString());
             Assert.True(result["OriginalStagedObserved"]!.GetValue<bool>(), result.ToJsonString());
-            Assert.Equal(3, result["IdleActualDeferredProbeCalls"]!.GetValue<int>());
-            Assert.Equal(4, result["IdleActualProbeCallsAfterFreshHint"]!.GetValue<int>());
+            Assert.Equal(mode == 8 ? 4 : 3, result["IdleActualDeferredProbeCalls"]!.GetValue<int>());
+            if (mode == 8)
+            {
+                Assert.True(result["StagedPhysicalHolderConfirmed"]!.GetValue<bool>(), result.ToJsonString());
+                Assert.True(result["StagedOpeningGateHeldAcrossProbes"]!.GetValue<bool>(), result.ToJsonString());
+                Assert.False(result["StagedFirstObservationDeferred"]!.GetValue<bool>(), result.ToJsonString());
+                Assert.True(result["StagedFirstObservationMilliseconds"]!.GetValue<double>() >= 10000, result.ToJsonString());
+            }
+            Assert.Equal(mode == 8 ? 5 : 4, result["IdleActualProbeCallsAfterFreshHint"]!.GetValue<int>());
         }
         Assert.True(result["Deferred"]!.GetValue<bool>(), result.ToJsonString());
         Assert.True(result["EvidenceRetained"]!.GetValue<bool>(), result.ToJsonString());
@@ -136,7 +147,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         var root = Directory.GetParent(launch.Scratch)!.FullName;
         var files = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance);
         files.EnsureDirectoryStructure();
-        var sessionId = mode == 2 ? Guid.NewGuid().ToString("D") : "browser-recovery-session";
+        var sessionId = mode is 2 or 8 ? Guid.NewGuid().ToString("D") : "browser-recovery-session";
         await files.WriteFileAtomicAsync("game_state/meta/soul_state.json", JsonSerializer.Serialize(new
         {
             soulName = "Проверочная душа", sessionId, currentRealm = "Mortal World", currentIncarnation = 1
@@ -167,6 +178,10 @@ public sealed partial class GameEngineTurnLifecycleTests
         var originalStagedObserved = false;
         var idleActualDeferredProbeCalls = -1;
         var idleActualProbeCallsAfterFreshHint = -1;
+        var stagedPhysicalHolderConfirmed = false;
+        var stagedOpeningGateHeldAcrossProbes = false;
+        var stagedFirstObservationDeferred = true;
+        var stagedFirstObservationMilliseconds = -1.0;
         var terminalHandoffCharacterized = false;
         var repairWaitAdmitted = false;
         var remoteHttpLateCharacterized = false;
@@ -211,7 +226,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             // A separate shipping helper avoids inheriting the engine's original
             // operation scope. Ready must be obtained before the real phase claim.
             using var heartbeat = mode == 1 ? StartBrowserHeartbeatHelper(root, configuration) : null;
-            using var helperBudget = new CancellationTokenSource(TimeSpan.FromSeconds(mode==7?40:18));
+            using var helperBudget = new CancellationTokenSource(TimeSpan.FromSeconds(mode is 7 or 8 ? 50 : 18));
             var heartbeatErrors = heartbeat?.StandardError.ReadToEndAsync();
             var ready = heartbeat == null ? null : await ReadHeartbeatReplyAsync(heartbeat, helperBudget.Token);
             if (ready != null)
@@ -224,7 +239,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.Equal(PriorBrowserDaemonStatus, await File.ReadAllBytesAsync(
                     files.ResolvePath(BrowserDaemonStatusPath), helperBudget.Token));
             }
-            using var daemon = mode == 2 ? StartIdleDaemonProbe(root, configuration, own) : null;
+            using var daemon = mode is 2 or 8 ? StartIdleDaemonProbe(root, configuration, own, mode == 8) : null;
             var daemonErrors = daemon?.StandardError.ReadToEndAsync();
             byte[]? priorHeartbeat = null;
             if (daemon != null)
@@ -307,7 +322,52 @@ public sealed partial class GameEngineTurnLifecycleTests
                 {
                     var exactStaged = File.ReadAllBytes(pendingPath);
                     var exactRequest = File.ReadAllBytes(files.ResolvePath("input/turn_request.json"));
-                    await daemon.StandardInput.WriteLineAsync("staged");
+                    if (mode == 8)
+                    {
+                        // Independent physical holder in the fixture parent,
+                        // not the native daemon/helper process or its Main scope.
+                        FileStream? holder = null;
+                        var acquire = Stopwatch.StartNew();
+                        while (holder == null && acquire.Elapsed < TimeSpan.FromSeconds(4))
+                        {
+                            try { holder = new FileStream(files.CanonicalWriteLockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
+                            catch (IOException ex) when (FileSystemManager.IsSupportedConstructorSharingFailure(ex))
+                            { await Task.Delay(100, helperBudget.Token); }
+                        }
+                        Assert.NotNull(holder);
+                        using (holder)
+                        {
+                            try { using var second = new FileStream(files.CanonicalWriteLockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
+                            catch (IOException ex) when (FileSystemManager.IsSupportedConstructorSharingFailure(ex))
+                            { stagedPhysicalHolderConfirmed = true; }
+                            Assert.True(stagedPhysicalHolderConfirmed);
+                            await daemon.StandardInput.WriteLineAsync("staged");
+                            // The selected helper may own the opening gate
+                            // directly or briefly queue behind another opener.
+                            // Prove the native gate remains occupied across
+                            // several separated observations before release.
+                            var clock = Stopwatch.StartNew();
+                            var consecutive = 0;
+                            while (clock.Elapsed < TimeSpan.FromSeconds(12))
+                            {
+                                var remaining = TimeSpan.FromSeconds(12) - clock.Elapsed;
+                                if (remaining <= TimeSpan.Zero) break;
+                                await Task.Delay(remaining < TimeSpan.FromSeconds(1) ? remaining : TimeSpan.FromSeconds(1), helperBudget.Token);
+                                if (clock.Elapsed >= TimeSpan.FromSeconds(12)) break;
+                                try
+                                {
+                                    using var probe = new FileStream(files.CanonicalOpeningLockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                                    consecutive = 0;
+                                }
+                                catch (IOException ex) when (FileSystemManager.IsSupportedConstructorSharingFailure(ex))
+                                {
+                                    if (++consecutive >= 3) stagedOpeningGateHeldAcrossProbes = true;
+                                }
+                            }
+                        }
+                        await daemon.StandardInput.WriteLineAsync("released");
+                    }
+                    else await daemon.StandardInput.WriteLineAsync("staged");
                     daemon.StandardInput.Close();
                     var receiptLine = await daemon.StandardOutput.ReadLineAsync(helperBudget.Token);
                     await daemon.WaitForExitAsync(helperBudget.Token);
@@ -318,6 +378,11 @@ public sealed partial class GameEngineTurnLifecycleTests
                     Assert.Equal($"{sessionId}|{binding.ActionId}|1", receipt["turnKey"]!.GetValue<string>());
                     idleActualDeferredProbeCalls = receipt["deferredProbeCalls"]!.GetValue<int>();
                     idleActualProbeCallsAfterFreshHint = receipt["probeCallsAfterFreshHint"]!.GetValue<int>();
+                    if (mode == 8)
+                    {
+                        stagedFirstObservationDeferred = receipt["firstObservationDeferred"]!.GetValue<bool>();
+                        stagedFirstObservationMilliseconds = receipt["firstObservationMilliseconds"]!.GetValue<double>();
+                    }
                     Assert.Equal(priorHeartbeat, File.ReadAllBytes(files.ResolvePath(BrowserDaemonStatusPath)));
                     Assert.Equal(exactStaged, File.ReadAllBytes(pendingPath));
                     Assert.Equal(exactRequest, File.ReadAllBytes(files.ResolvePath("input/turn_request.json")));
@@ -417,7 +482,10 @@ public sealed partial class GameEngineTurnLifecycleTests
             {
                 Deferred = deferred, EvidenceRetained = retained, RepublishedAfterStage = republished, OriginalStopped = stopped,
                 PhysicalCleanup = physical, DaemonBothCuts = daemonBothCuts, OptionalDaemonDeferred = optionalDaemonDeferred, OriginalStagedObserved = originalStagedObserved, IdleActualDeferredProbeCalls = idleActualDeferredProbeCalls,
-                IdleActualProbeCallsAfterFreshHint = idleActualProbeCallsAfterFreshHint, TerminalHandoffCharacterized = terminalHandoffCharacterized, RepairWaitAdmitted = repairWaitAdmitted, RemoteHttpLateCharacterized = remoteHttpLateCharacterized, OriginalUncertain = owner?.IsUncertain, PublisherFailure = publisherFailure?.ToString(),
+                IdleActualProbeCallsAfterFreshHint = idleActualProbeCallsAfterFreshHint,
+                StagedPhysicalHolderConfirmed = stagedPhysicalHolderConfirmed, StagedOpeningGateHeldAcrossProbes = stagedOpeningGateHeldAcrossProbes,
+                StagedFirstObservationDeferred = stagedFirstObservationDeferred,
+                StagedFirstObservationMilliseconds = stagedFirstObservationMilliseconds, TerminalHandoffCharacterized = terminalHandoffCharacterized, RepairWaitAdmitted = repairWaitAdmitted, RemoteHttpLateCharacterized = remoteHttpLateCharacterized, OriginalUncertain = owner?.IsUncertain, PublisherFailure = publisherFailure?.ToString(),
                 OperationFailure = operationFailure?.ToString(), CleanupFailure = cleanupFailure?.ToString(), Attempts = attempts,
                 Scope = "Actual GameEngine preparing claim and original NativeLineage Bridge status publisher; controlled pause, no Program/relay/model"
             }));
@@ -427,14 +495,14 @@ public sealed partial class GameEngineTurnLifecycleTests
     private const string BrowserDaemonStatusPath = "game_state/control/gm_daemon_status.json";
     private static byte[] PriorBrowserDaemonStatus => "{\"status\":\"running\",\"heartbeat\":1}\n"u8.ToArray();
 
-    private static Process StartIdleDaemonProbe(string root, string configuration, string own)
+    private static Process StartIdleDaemonProbe(string root, string configuration, string own, bool heldMode = false)
     {
         // Invoke the shipping PowerShell functions, including the singleton
         // bootstrap. Feed the same prior idle result the daemon loop already
         // received on queued, then signal only once preparing actually exists.
         var script = Path.Combine(own, "idle-daemon-probe.ps1");
         File.WriteAllText(script, """
-            param([string]$ClientRoot,[string]$AssemblyPath,[string]$Root)
+            param([string]$ClientRoot,[string]$AssemblyPath,[string]$Root,[string]$HeldMode)
             $ErrorActionPreference = 'Stop'
             . (Join-Path $ClientRoot 'Launcher/gm_main_operation.ps1')
             . (Join-Path $ClientRoot 'Launcher/gm_daemon_instance.ps1')
@@ -490,11 +558,22 @@ public sealed partial class GameEngineTurnLifecycleTests
                     & $script:originalIdleProbe -SessionPath $SessionPath
                 }
                 $daemonWorkHint = $false
+                $pendingPathHint = $false
                 foreach ($tick in @(0L,500L,999L,1000L,1001L,2999L,3000L)) {
                     $script:testIdleClock = $tick
                     . $idlePoll
                     if (!$idleObservation.deferred -or @($idleObservation.PSObject.Properties).Count -ne 1) {
                         throw 'Preparing poll did not defer before observation.'
+                    }
+                }
+                if ($HeldMode -ceq 'true') {
+                    # Spend the sole generic hint in the still-preparing phase.
+                    # A later actual pending-path edge must not be delayed by it.
+                    $script:testIdleClock = 3001L
+                    $daemonWorkHint = $true
+                    . $idlePoll
+                    if (!$idleObservation.deferred -or @($idleObservation.PSObject.Properties).Count -ne 1) {
+                        throw 'Early generic hint did not reach the exact real preparing deferral.'
                     }
                 }
                 $deferredProbeCalls = $script:actualProbeCalls
@@ -507,10 +586,29 @@ public sealed partial class GameEngineTurnLifecycleTests
                 $script:LinuxDaemonGuard.Validate()
                 [Console]::WriteLine('continued-after-deferral')
                 if ([Console]::ReadLine() -cne 'staged') { throw 'Staged signal unavailable.' }
-                $script:testIdleClock = 3001L
-                $daemonWorkHint = $true
+                $script:testIdleClock = if ($HeldMode -ceq 'true') { 3002L } else { 3001L }
+                $daemonWorkHint = $HeldMode -cne 'true'
+                $pendingPathHint = $HeldMode -ceq 'true'
+                $firstClock = [Diagnostics.Stopwatch]::StartNew()
                 . $idlePoll
+                $firstDeferred = $idleObservation.deferred
+                $firstMilliseconds = $firstClock.Elapsed.TotalMilliseconds
+                $firstCalls = $script:actualProbeCalls
                 $staged = $idleObservation
+                if ($HeldMode -ceq 'true') {
+                    if ([Console]::ReadLine() -cne 'released') { throw 'Fixture holder release unavailable.' }
+                    # RED can still settle the test owner normally with a
+                    # separately labelled post-release read. It never changes
+                    # the measured first result or executes the turn.
+                    if ($firstDeferred) {
+                        $settleUntil = [DateTime]::UtcNow.AddSeconds(5)
+                        do {
+                            $staged = Read-GmIdleObservation -SessionPath $GameSessionPath
+                            if (!$staged.deferred) { break }
+                            Start-Sleep -Milliseconds 200
+                        } while ([DateTime]::UtcNow -lt $settleUntil)
+                    }
+                }
                 if ($staged.deferred -or !$staged.hasPending -or !$staged.statusExists) { throw 'Staged request observation unavailable.' }
                 # The exact selected pending turn is real work, not an idle
                 # heartbeat. Mirror normal Process-Turn's owner revalidation.
@@ -526,7 +624,9 @@ public sealed partial class GameEngineTurnLifecycleTests
                     if (!(Test-GmDaemonPath (Join-Path $GameSessionPath 'input/turn_request.json'))) { throw 'Staged turn bootstrap did not reach an admitted request.' }
                 }
                 $staged | Add-Member -NotePropertyName deferredProbeCalls -NotePropertyValue $deferredProbeCalls
-                $staged | Add-Member -NotePropertyName probeCallsAfterFreshHint -NotePropertyValue $script:actualProbeCalls
+                $staged | Add-Member -NotePropertyName probeCallsAfterFreshHint -NotePropertyValue $firstCalls
+                $staged | Add-Member -NotePropertyName firstObservationDeferred -NotePropertyValue $firstDeferred
+                $staged | Add-Member -NotePropertyName firstObservationMilliseconds -NotePropertyValue $firstMilliseconds
                 [Console]::WriteLine(($staged | ConvertTo-Json -Compress))
             } finally {
                 if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Dispose() }
@@ -538,7 +638,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
-        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-File", script, clientRoot, assembly, root })
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-File", script, clientRoot, assembly, root, heldMode ? "true" : "false" })
             start.ArgumentList.Add(arg);
         return Process.Start(start)!;
     }
