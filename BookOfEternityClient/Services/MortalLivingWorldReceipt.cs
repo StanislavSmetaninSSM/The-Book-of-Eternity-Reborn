@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BookOfEternityClient.Core;
 
 namespace BookOfEternityClient.Services;
 
@@ -22,31 +23,138 @@ internal static class MortalLivingWorldReceipt
         {
             var copy = history?.DeepClone().AsObject() ??
                 new JsonObject { ["schemaVersion"] = Revision, ["entries"] = new JsonArray() };
-            if (!Shape(copy, "schemaVersion", "entries") || !Integer(copy["schemaVersion"], out var revision) ||
-                revision != Revision || copy["entries"] is not JsonArray entries)
-                throw new InvalidDataException("Expected exact current living-world history schemaVersion=2 and entries.");
-            var snapshots = new HashSet<string>(StringComparer.Ordinal);
-            var sources = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var node in entries)
-            {
-                if (node is not JsonObject entry || !Shape(entry, "receiptRevision", "snapshotToken", "sessionId", "requestId", "turn",
-                        "fromMinute", "toMinute", "report", "declarationFingerprint", "receiptFingerprint") ||
-                    !Integer(entry["receiptRevision"], out var entryRevision) || entryRevision != Revision ||
-                    Text(entry["snapshotToken"]) is not { } snapshot || Text(entry["sessionId"]) is not { } session ||
-                    Text(entry["requestId"]) is not { } request || !Integer(entry["turn"], out var turn) || turn < 0 || turn > int.MaxValue ||
-                    !Integer(entry["fromMinute"], out var from) || !Integer(entry["toMinute"], out var to) || from < 0 || to < from ||
-                    entry["report"] is not JsonObject report || !snapshots.Add(snapshot) || !sources.Add(SourceKey(session, request, turn)))
-                    throw new InvalidDataException("Invalid or duplicate immutable living-world receipt source.");
-                RequireStoredReport(report, session, request, turn, from, to);
-                if (Text(entry["declarationFingerprint"]) != DeclarationFingerprint(snapshot, session, request, turn, from, to, report) ||
-                    Text(entry["receiptFingerprint"]) != ReceiptFingerprint(entry))
-                    throw new InvalidDataException("Living-world receipt declarations or fingerprint were changed.");
-            }
+            _ = ValidateOwnedHistory(copy);
             return copy;
         }
         catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException)
         { throw new InvalidDataException("Malformed living-world receipt history DATA.", error); }
     }
+
+    private sealed record HistoryIndex(HashSet<string> Snapshots, HashSet<string> Sources, int Count)
+    {
+        internal void RequireNew(string snapshot, MortalLivingWorldAssessmentContext context)
+        {
+            if (Snapshots.Contains(snapshot) || Sources.Contains(SourceKey(context.SessionId, context.RequestId, context.Turn)))
+                throw new InvalidDataException("An assessment for this original source already exists; history grants no replay authority.");
+        }
+    }
+
+    // Caller already owns this tree. Validate declarations exactly once and
+    // retain only the detached DATA needed to distinguish the next source.
+    private static HistoryIndex ValidateOwnedHistory(JsonObject copy)
+    {
+        if (!Shape(copy, "schemaVersion", "entries") || !Integer(copy["schemaVersion"], out var revision) ||
+            revision != Revision || copy["entries"] is not JsonArray entries)
+            throw new InvalidDataException("Expected exact current living-world history schemaVersion=2 and entries.");
+        var snapshots = new HashSet<string>(StringComparer.Ordinal);
+        var sources = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var node in entries)
+        {
+            if (node is not JsonObject entry || !Shape(entry, "receiptRevision", "snapshotToken", "sessionId", "requestId", "turn",
+                    "fromMinute", "toMinute", "report", "declarationFingerprint", "receiptFingerprint") ||
+                !Integer(entry["receiptRevision"], out var entryRevision) || entryRevision != Revision ||
+                Text(entry["snapshotToken"]) is not { } snapshot || Text(entry["sessionId"]) is not { } session ||
+                Text(entry["requestId"]) is not { } request || !Integer(entry["turn"], out var turn) || turn < 0 || turn > int.MaxValue ||
+                !Integer(entry["fromMinute"], out var from) || !Integer(entry["toMinute"], out var to) || from < 0 || to < from ||
+                entry["report"] is not JsonObject report || !snapshots.Add(snapshot) || !sources.Add(SourceKey(session, request, turn)))
+                throw new InvalidDataException("Invalid or duplicate immutable living-world receipt source.");
+            RequireStoredReport(report, session, request, turn, from, to);
+            if (Text(entry["declarationFingerprint"]) != DeclarationFingerprint(snapshot, session, request, turn, from, to, report) ||
+                Text(entry["receiptFingerprint"]) != ReceiptFingerprint(entry))
+                throw new InvalidDataException("Living-world receipt declarations or fingerprint were changed.");
+        }
+        return new(snapshots, sources, entries.Count);
+    }
+
+    /// <summary>
+    /// Prepared ordinary original DATA only: immutable original text and exact
+    /// validated source identities. This does not authenticate the source,
+    /// admit a publication or permit a later original to reuse this object.
+    /// </summary>
+    internal sealed class PreparedOriginalHistory
+    {
+        private readonly HistoryIndex _index;
+        private readonly string _text;
+        private readonly int _insertion;
+        internal int? OriginalRecordCount { get; }
+
+        private PreparedOriginalHistory(string text, int insertion, int? originalCount, HistoryIndex index)
+        {
+            _text = text; _insertion = insertion; OriginalRecordCount = originalCount; _index = index;
+        }
+
+        internal MortalLivingWorldReceiptData Append(string snapshotToken, MortalLivingWorldAssessmentContext context,
+            JsonObject report)
+        {
+            try
+            {
+                var (from, to) = ValidateDeclaration(snapshotToken, context, report);
+                _index.RequireNew(snapshotToken, context);
+                var receipt = MakeReceipt(snapshotToken, context, report, from, to);
+                var encodedReceipt = WoundAcceptedTurnFingerprintWriter.CanonicalJson(receipt)!;
+                var separator = _index.Count == 0 ? "" : ",";
+                // Prior lexical representation is immutable DATA. The closing
+                // array token is the only insertion boundary; old property order,
+                // escapes, spacing and all prior entry bytes remain the same.
+                var json = string.Concat(_text.AsSpan(0, _insertion), separator.AsSpan(),
+                    encodedReceipt.AsSpan(), _text.AsSpan(_insertion));
+                return CreateData(json, receipt);
+            }
+            catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException)
+            { throw new InvalidDataException("Malformed living-world receipt declaration DATA.", error); }
+        }
+
+        internal static PreparedOriginalHistory Prepare(byte[]? priorBytes)
+        {
+            try
+            {
+                const string empty = "{\"entries\":[],\"schemaVersion\":2}";
+                if (priorBytes is null)
+                    return new(empty, empty.IndexOf(']'), null,
+                        new(new(StringComparer.Ordinal), new(StringComparer.Ordinal), 0));
+                // Preserve the existing strict optional BOM and UTF-8 contract.
+                var text = CanonicalJsonUtf8.DecodeOneOptionalBom(priorBytes);
+                var payload = priorBytes.AsMemory();
+                var bom = Encoding.UTF8.GetPreamble();
+                if (payload.Span.StartsWith(bom)) payload = payload[bom.Length..];
+                var owned = StrictJsonAuthority.Deserialize<JsonObject>(payload, new JsonSerializerOptions(),
+                    MortalLivingWorldSource.HistoryPath) ?? throw new InvalidDataException("Expected original history object.");
+                var index = ValidateOwnedHistory(owned);
+
+                // Locate only the validated top-level entries array's closing
+                // token. No full canonicalization or second fingerprint pass.
+                var reader = new Utf8JsonReader(payload.Span);
+                if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                    throw new InvalidDataException("Expected original history root.");
+                int? insertion = null;
+                while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+                {
+                    if (reader.TokenType != JsonTokenType.PropertyName)
+                        throw new InvalidDataException("Expected history property.");
+                    var entries = reader.ValueTextEquals("entries"u8);
+                    if (!reader.Read()) throw new InvalidDataException("Truncated original history.");
+                    if (entries && reader.TokenType != JsonTokenType.StartArray)
+                        throw new InvalidDataException("Expected original history entries.");
+                    reader.Skip();
+                    if (entries)
+                    {
+                        if (insertion.HasValue || reader.TokenType != JsonTokenType.EndArray)
+                            throw new InvalidDataException("Ambiguous history insertion position.");
+                        insertion = Encoding.UTF8.GetCharCount(payload.Span[..checked((int)reader.TokenStartIndex)]);
+                    }
+                }
+                if (insertion is null || reader.TokenType != JsonTokenType.EndObject || reader.Read() ||
+                    text[insertion.Value] != ']')
+                    throw new InvalidDataException("Original history closing token missing.");
+                return new(text, insertion.Value, index.Count, index);
+            }
+            catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException or OverflowException)
+            { throw new InvalidDataException("Malformed living-world receipt history DATA.", error); }
+        }
+    }
+
+    internal static PreparedOriginalHistory PrepareOriginalHistory(byte[]? priorBytes) =>
+        PreparedOriginalHistory.Prepare(priorBytes);
 
     /// <summary>Appends exact source/report/window declarations without validating actual domain effects or retaining caller DATA.</summary>
     internal static MortalLivingWorldReceiptData Build(string snapshotToken, MortalLivingWorldAssessmentContext context,
@@ -54,31 +162,49 @@ internal static class MortalLivingWorldReceipt
     {
         try
         {
-            if (!Exact(snapshotToken) || context is null || report is null || MortalLivingWorldAssessment.Validate(context, report).Count != 0)
-                throw new InvalidDataException("Receipt declarations require an exact source and admitted numeric assessment window.");
-            if (!Integer(report["fromMinute"], out var from) || !Integer(report["toMinute"], out var to))
-                throw new InvalidDataException("Receipt assessment window must use exact integer minutes.");
-            var history = ValidateHistory(priorHistory);
-            var entries = history["entries"]!.AsArray();
-            if (entries.OfType<JsonObject>().Any(entry => Text(entry["snapshotToken"]) == snapshotToken ||
-                Text(entry["sessionId"]) == context.SessionId && Text(entry["requestId"]) == context.RequestId &&
-                Integer(entry["turn"], out var turn) && turn == context.Turn))
-                throw new InvalidDataException("An assessment for this original source already exists; history grants no replay authority.");
-            var receipt = new JsonObject
-            {
-                ["receiptRevision"] = Revision, ["snapshotToken"] = snapshotToken,
-                ["sessionId"] = context.SessionId, ["requestId"] = context.RequestId, ["turn"] = context.Turn,
-                ["fromMinute"] = from, ["toMinute"] = to, ["report"] = report.DeepClone(),
-                ["declarationFingerprint"] = DeclarationFingerprint(snapshotToken, context.SessionId, context.RequestId, context.Turn, from, to, report)
-            };
-            receipt["receiptFingerprint"] = ReceiptFingerprint(receipt);
-            entries.Add(receipt);
-            var historyJson = WoundAcceptedTurnFingerprintWriter.CanonicalJson(history)!;
-            var historyBytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(historyJson)).ToArray();
-            return new(historyJson, historyBytes, receipt.DeepClone().AsObject());
+            var (from, to) = ValidateDeclaration(snapshotToken, context, report);
+            var history = priorHistory?.DeepClone().AsObject() ??
+                new JsonObject { ["schemaVersion"] = Revision, ["entries"] = new JsonArray() };
+            var index = ValidateOwnedHistory(history);
+            index.RequireNew(snapshotToken, context);
+            var receipt = MakeReceipt(snapshotToken, context, report, from, to);
+            history["entries"]!.AsArray().Add(receipt);
+            return CreateData(WoundAcceptedTurnFingerprintWriter.CanonicalJson(history)!, receipt);
         }
         catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException)
         { throw new InvalidDataException("Malformed living-world receipt declaration DATA.", error); }
+    }
+
+    private static (long From, long To) ValidateDeclaration(string snapshotToken, MortalLivingWorldAssessmentContext context, JsonObject report)
+    {
+        if (!Exact(snapshotToken) || context is null || report is null || MortalLivingWorldAssessment.Validate(context, report).Count != 0)
+            throw new InvalidDataException("Receipt declarations require an exact source and admitted numeric assessment window.");
+        if (!Integer(report["fromMinute"], out var from) || !Integer(report["toMinute"], out var to))
+            throw new InvalidDataException("Receipt assessment window must use exact integer minutes.");
+        return (from, to);
+    }
+
+    private static JsonObject MakeReceipt(string snapshotToken, MortalLivingWorldAssessmentContext context,
+        JsonObject report, long from, long to)
+    {
+        var receipt = new JsonObject
+        {
+            ["receiptRevision"] = Revision, ["snapshotToken"] = snapshotToken,
+            ["sessionId"] = context.SessionId, ["requestId"] = context.RequestId, ["turn"] = context.Turn,
+            ["fromMinute"] = from, ["toMinute"] = to, ["report"] = report.DeepClone(),
+            ["declarationFingerprint"] = DeclarationFingerprint(snapshotToken, context.SessionId, context.RequestId, context.Turn, from, to, report)
+        };
+        receipt["receiptFingerprint"] = ReceiptFingerprint(receipt);
+        return receipt;
+    }
+
+    private static MortalLivingWorldReceiptData CreateData(string historyJson, JsonObject receipt)
+    {
+        var bom = Encoding.UTF8.GetPreamble();
+        var historyBytes = new byte[checked(bom.Length + Encoding.UTF8.GetByteCount(historyJson))];
+        bom.CopyTo(historyBytes, 0);
+        Encoding.UTF8.GetBytes(historyJson.AsSpan(), historyBytes.AsSpan(bom.Length));
+        return new(historyJson, historyBytes, receipt.DeepClone().AsObject());
     }
 
     // Historical receipts retain their assessed window, not the original scheduler. Check stored admission

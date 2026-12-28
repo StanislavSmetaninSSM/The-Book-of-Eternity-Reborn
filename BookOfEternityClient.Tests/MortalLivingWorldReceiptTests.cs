@@ -149,6 +149,56 @@ public sealed class MortalLivingWorldReceiptTests
         Assert.DoesNotContain("Caller modifies detached result", Encoding.UTF8.GetString(built.HistoryBytes));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PreparedOriginalHistorySupportsExactTextAppend(bool bom)
+    {
+        var report = Report();
+        report["audit"]![0]!["reason"] = string.Concat(Enumerable.Repeat("Лес, дороги и места караванов. ", 100)).Trim();
+        var first = MortalLivingWorldReceipt.Build("snapshot", Context(), report, null);
+        var prior = new JsonObject { ["schemaVersion"] = 2, ["entries"] = new JsonArray(first.Receipt.DeepClone()) };
+        var priorText = prior.ToJsonString(new System.Text.Json.JsonSerializerOptions
+        {
+            WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        }) + "\n";
+        var raw = (bom ? Encoding.UTF8.GetPreamble() : []).Concat(Encoding.UTF8.GetBytes(priorText)).ToArray();
+        var prepared = MortalLivingWorldReceipt.PrepareOriginalHistory(raw);
+        Assert.Equal(1, prepared.OriginalRecordCount);
+        // Prepared DATA must not retain a writable source alias.
+        Array.Clear(raw);
+        var nextContext = Context() with { RequestId = "request_2", Turn = 8 };
+        var nextReport = Report(); nextReport["requestId"] = nextContext.RequestId; nextReport["turn"] = nextContext.Turn;
+        var actual = prepared.Append("snapshot_2", nextContext, nextReport);
+        var canonical = MortalLivingWorldReceipt.Build("snapshot_2", nextContext, nextReport, prior);
+        var closing = priorText.LastIndexOf(']');
+        Assert.StartsWith(priorText[..closing] + ",", actual.HistoryJson);
+        Assert.EndsWith(priorText[closing..], actual.HistoryJson);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(canonical.HistoryJson), JsonNode.Parse(actual.HistoryJson)));
+        Assert.Equal(Fingerprint(canonical, "receiptFingerprint"), Fingerprint(actual, "receiptFingerprint"));
+        Assert.True(actual.HistoryBytes.Length < canonical.HistoryBytes.Length);
+        Assert.Equal(2, MortalLivingWorldReceipt.ValidateHistory(JsonNode.Parse(actual.HistoryJson)!.AsObject())["entries"]!.AsArray().Count);
+        Assert.Throws<InvalidDataException>(() => prepared.Append("snapshot", Context(), report));
+        Assert.Equal(actual.HistoryBytes, prepared.Append("snapshot_2", nextContext, nextReport).HistoryBytes);
+    }
+
+    [Fact]
+    public void PreparedOriginalHistoryKeepsAbsentDistinctFromPresentEmptyAndRejectsInvalidSource()
+    {
+        var absent = MortalLivingWorldReceipt.PrepareOriginalHistory(null);
+        var empty = MortalLivingWorldReceipt.PrepareOriginalHistory(Encoding.UTF8.GetBytes("{ \"schemaVersion\":2, \"entries\": [ ] }"));
+        Assert.Null(absent.OriginalRecordCount);
+        Assert.Equal(0, empty.OriginalRecordCount);
+        Assert.Equal(Build().HistoryBytes, absent.Append("snapshot", Context(), Report()).HistoryBytes);
+        Assert.StartsWith("{ \"schemaVersion\":2, \"entries\": [ ", empty.Append("snapshot", Context(), Report()).HistoryJson);
+        Assert.Throws<InvalidDataException>(() => MortalLivingWorldReceipt.PrepareOriginalHistory(
+            "{\"entries\":[],\"entries\":[],\"schemaVersion\":2}"u8.ToArray()));
+        Assert.Throws<InvalidDataException>(() => MortalLivingWorldReceipt.PrepareOriginalHistory("null"u8.ToArray()));
+        var tampered = JsonNode.Parse(Build().HistoryJson)!.AsObject();
+        tampered["entries"]![0]!["receiptFingerprint"] = "sha256:forged";
+        Assert.Throws<InvalidDataException>(() => MortalLivingWorldReceipt.PrepareOriginalHistory(Encoding.UTF8.GetBytes(tampered.ToJsonString())));
+    }
+
     private static string Fingerprint(MortalLivingWorldReceiptData data, string field) => data.Receipt[field]!.GetValue<string>();
     private static MortalLivingWorldReceiptData Build() => MortalLivingWorldReceipt.Build("snapshot", Context(), Report(), null);
     private static MortalLivingWorldAssessmentContext Context() => new("session", "request", 7, 0, 240, 0, 0, 240, 1440);

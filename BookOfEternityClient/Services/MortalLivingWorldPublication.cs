@@ -24,7 +24,7 @@ internal sealed class MortalLivingWorldPublication
     private readonly HashSet<string> _originalAbsentPaths = new(StringComparer.Ordinal);
     private readonly byte[]? _reportBefore;
     private readonly byte[]? _historyBefore;
-    private readonly JsonObject? _history;
+    private readonly MortalLivingWorldReceipt.PreparedOriginalHistory _history;
     private Dictionary<string, byte[]?>? _finalImages;
     private byte[]? _historyAfter;
     private MortalLivingWorldReceiptData? _receipt;
@@ -39,7 +39,7 @@ internal sealed class MortalLivingWorldPublication
         _reportBefore = source.ReadOpeningBytes(MortalLivingWorldSource.ReportPath);
         _historyBefore = source.ReadOpeningBytes(MortalLivingWorldSource.HistoryPath);
         _report = Root(_reportBefore, MortalLivingWorldSource.ReportPath);
-        _history = Root(_historyBefore, MortalLivingWorldSource.HistoryPath);
+        _history = MortalLivingWorldReceipt.PrepareOriginalHistory(_historyBefore);
         foreach (var path in _source.Domains)
             if (source.ReadOriginalDocument(path) is { } root) _originalDocuments.Add(path, root);
             else _originalAbsentPaths.Add(path);
@@ -78,7 +78,6 @@ internal sealed class MortalLivingWorldPublication
             var submittedProgressionReport = captureAuditSlice
                 ? await files.ReadFileBytesAsync(lease, ProgressionScheduleService.ReportPath) : null;
             var publication = new MortalLivingWorldPublication(preparation.Source, submittedProgressionReport);
-            MortalLivingWorldReceipt.ValidateHistory(publication._history);
             return new([], publication);
         }
         catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException or InvalidDataException)
@@ -131,7 +130,7 @@ internal sealed class MortalLivingWorldPublication
             if (issues.Count != 0) return issues;
             // The shared detached receipt hashes declarations, not unrelated settled world DATA.
             // Actual clock/effect proof above and exact final-image guards below remain mandatory.
-            try { _receipt = MortalLivingWorldReceipt.Build(_source.SnapshotToken, context, _report, _history); }
+            try { _receipt = _history.Append(_source.SnapshotToken, context, _report); }
             catch (InvalidDataException error)
             { return Issue("history_invalid", "Living-world receipt declarations cannot append to current history: " + error.Message); }
         }
@@ -160,7 +159,7 @@ internal sealed class MortalLivingWorldPublication
         }).ToArray();
         if (!await CoordinatedStateWriteHelper.TryCommitAsync(files, lease, writes))
             throw new InvalidDataException("Living-world private publication lost its exact current baseline.");
-        _historyAfter = receipt.HistoryBytes.ToArray();
+        _historyAfter = receipt.HistoryBytes;
         _published = true;
         await RequirePublishedAsync(files, lease);
     }
@@ -192,8 +191,8 @@ internal sealed class MortalLivingWorldPublication
             _source.Domains.Where(path => path != mapPath)
                 .Select(path => new OrdinaryAuditDomainImage(path, _source.ReadOriginalEvidence(path),
                     _finalImages![path]?.ToImmutableArray())).ToImmutableArray(),
-            _history?["entries"]?.AsArray().Count,
-            _published ? (_history?["entries"]?.AsArray().Count ?? 0) + 1 : _history?["entries"]?.AsArray().Count);
+            _history.OriginalRecordCount,
+            _published ? (_history.OriginalRecordCount ?? 0) + 1 : _history.OriginalRecordCount);
     }
 
     private async Task RequireFinalInputsAsync(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease)

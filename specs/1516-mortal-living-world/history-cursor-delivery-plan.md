@@ -274,3 +274,61 @@ and once-only effects. Re-run from a fresh seed, then a second genuine
 same-save turn only after verified normal closure. Preserve separate
 proof of actual two-role paging and of gameplay acceptance/normal
 control. The current branch remains open; raw diagnostics stay local.
+
+### Focused storage DATA optimization after first live timeout
+
+Observed exact raw prior history was 13.19 MB while the same prior rows
+in the appended canonical history became approximately 33 MB because
+the whole old tree is reserialized (escaped Cyrillic). The ordinary
+publisher also validates the same private prior DATA at preparation
+and again when creating the receipt. This is an avoidable source
+amplification, not proof of the overall delay's sole cause.
+
+Plan: pass one operation-owned prepared original-history DATA value
+from the existing ordinary publication source to receipt construction.
+Strictly validate every original receipt exactly once, retaining its
+exact source token/tuple index and record count; preserve original
+JSON text around the entries-array closing token (one bounded native
+scan to find the exact insertion point). Compose the new canonical
+receipt with the unchanged declaration/receipt fingerprint algorithms,
+and append only that receipt text to the exact prior representation.
+Do not parse/serialize every old receipt a second time. The existing
+generic deterministic builder remains unchanged in meaning for other
+owners. Old source bytes and final candidate remain separately
+authenticated by the existing exact readback and fresh closing fences.
+The prepared DATA is neither a global cache nor operation, publication
+or replay authority; it lives only in the single owned ordinary
+publisher, is read-only, and fresh final current bytes remain mandatory.
+Tests: non-ASCII prior exact text and whitespace/ordering, byte-bound
+native append/count and receipt fingerprints; duplicate, malformed and
+changed original still rejected, no mutating caller objects and no
+relaxation of joint or ordinary source guards.
+
+The narrow implementation retains authenticated ordinary original text
+and validated source-index DATA, not a fresh authority cache. Controlled
+receipt-leaf comparison on the same 2,000-row 13,193,964-byte synthetic
+prior input, actual .NET client routines, one warmed measurement each:
+previous generic double-validation/whole-canonical-serialization path
+3.912 s, 1,417,275,736 thread-allocated bytes, output 34,315,295 bytes;
+prepared original append 0.478 s, 624,098,888 allocated bytes, output
+13,195,296 bytes. Exact native JSON deep equality across the old and new
+outputs, including the original receipts and new receipt, was checked.
+These are leaf timings/allocations, not total game elapsed or peak
+memory. The original string encoding is preserved and the original
+fingerprint rules are unchanged. Actual coordinated file publication
+still writes its full guarded output; no claim of an in-place disk
+mutation. Official receipt/packet selected tests 32/32 including exact
+prior non-ASCII text preservation, BOM/absence/empty, malformed and
+changed/duplicate source refusal; integration and real re-run remain
+separate.
+
+Official integration recheck 55/55: actual ordinary publication 18,
+ordinary acceptance/repair/rollback and browser presentation gate 33,
+actual detached slice 4 (including a genuine signed non-ASCII prior
+history with exact old-text prefix/suffix preserved in the canonical
+append and compact source counts 1→2). All three descriptors completed
+with no duplicates, skipped cases or timeout; runner wall 335.144 s and
+owned-tree cleanup complete. Compiled PDB source checks match the actual
+changed receipt service and slice test. This qualifies the narrow
+storage change against those paths; actual long-history game replay and
+whole task acceptance remain open.

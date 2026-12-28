@@ -8,10 +8,11 @@ namespace BookOfEternityClient.Tests;
 public sealed partial class GameEngineTurnLifecycleTests
 {
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task OrdinaryAuditSlice_ObservesActualClockAndReportsBeforeProgression(bool withReports, bool claimsCollapse)
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, true)]
+    public async Task OrdinaryAuditSlice_ObservesActualClockAndReportsBeforeProgression(bool withReports, bool claimsCollapse, bool withPrior)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         const string mapPath = "game_state/world/world_map.json";
@@ -101,6 +102,28 @@ public sealed partial class GameEngineTurnLifecycleTests
             };
             checkedReply = MortalTurnAuditContract.Validate(packet, reply.ToJsonString());
         });
+        if (withPrior)
+        {
+            var priorContext = new MortalLivingWorldAssessmentContext("historical-session", "historical-request", 7,
+                0, 240, 0, 0, 240, 1440);
+            var priorReport = System.Text.Json.JsonSerializer.SerializeToNode(new
+            {
+                schemaVersion = 1, sessionId = priorContext.SessionId, requestId = priorContext.RequestId,
+                turn = priorContext.Turn, fromMinute = 0, toMinute = 240, resolution = "noSignificantChange",
+                audit = new[] { "npcs", "factions", "locations", "projects", "world" }.Select(scope => new
+                {
+                    scope, reason = string.Concat(Enumerable.Repeat("Лес и дорога в прежней хронике. ", 80)).Trim()
+                }),
+                events = Array.Empty<object>()
+            })!.AsObject();
+            var prior = MortalLivingWorldReceipt.Build("historical-snapshot", priorContext, priorReport, null);
+            var priorText = new JsonObject { ["schemaVersion"] = 2, ["entries"] = new JsonArray(prior.Receipt.DeepClone()) }
+                .ToJsonString(new System.Text.Json.JsonSerializerOptions
+                {
+                    WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+                }) + "\n";
+            await _fs.WriteFileAtomicAsync(MortalLivingWorldSource.HistoryPath, priorText);
+        }
         var mapBefore = await _fs.ReadFileBytesAsync(mapPath);
         var clockBefore = await _fs.ReadFileBytesAsync(MortalLivingWorldSource.WorldTimePath);
         var historyBefore = await _fs.ReadFileBytesAsync(MortalLivingWorldSource.HistoryPath);
@@ -131,6 +154,16 @@ public sealed partial class GameEngineTurnLifecycleTests
             JsonNode.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(bytes))!["entries"]!.AsArray().Count;
         Assert.Equal(RecordCount(historyBefore), captured.OriginalHistoryRecordCount);
         Assert.Equal(RecordCount(captured.CandidateHistory?.ToArray()), captured.CandidateHistoryRecordCount);
+        if (withPrior)
+        {
+            Assert.Equal(1, captured.OriginalHistoryRecordCount);
+            Assert.Equal(2, captured.CandidateHistoryRecordCount);
+            var oldText = CanonicalJsonUtf8.DecodeOneOptionalBom(historyBefore!);
+            var newText = CanonicalJsonUtf8.DecodeOneOptionalBom(captured.CandidateHistory!.Value.ToArray());
+            var insertion = oldText.LastIndexOf(']');
+            Assert.StartsWith(oldText[..insertion] + ",", newText);
+            Assert.EndsWith(oldText[insertion..], newText);
+        }
         var compact = MortalOrdinaryLivingWorldAuditPacket.Create(captured, 1,
             [new("rendered", "narrative", narrativePath, prose)], pagedHistory: true);
         Assert.Equal(new[] { captured.OriginalHistory, captured.CandidateHistory }.Count(bytes => bytes.HasValue), compact.HistorySources.Count);
