@@ -3130,3 +3130,41 @@ Adjacent official Unit selection also passed 34/34 over six categories
 owned-tree cleanup); build 0 errors. Covers required/optional idle
 observation, pacing, original reply, active Main, selected pending and
 terminal wait cohort. These controls do not replace the native turn.
+
+### AH live browser / 8,000-history checkpoint — 2026-12-28
+
+Fresh exact bba2eb28 source checkpoint and unchanged 901d1413 runtime;
+32,303 source / 1,059 output pins, deployed daemon/launcher byte exact,
+113 frontend files each. Real Firefox and Linux FIFO/native-lineage,
+reviewer ON, no API or hosted CI. Original session
+`seeded_live_mortal_9e715c541e3e4097b6763a4c565684e0`, original turn42
+`b4e9a960f5f14ebf9985b5f97fa5d1b1`; authenticated staged observation
+selected at 19:28:22 UTC, real daemon turn logged 19:28:33. Actual GM
+queue at ~19:29:34 and actual cursor proof of 8,000 entries, ord7998
+and two fragments of ord7999 (58,802 bytes, exact SHA256
+93d4ff3cc1754df15dbed220c253bed912a3276d161de0d9580b51510ab2a1c3).
+One current report/GM response: 4 events, 9 canonical effects, 13 writes,
+exact original execution exited 0, child exited and I/O drained. The
+native terminal handoff retired its original daemon operation after a
+read refusal during the current diagnostic: exact same pin/outcome,
+reply/stderr joined, close observed, no uncertainty and error count 0→0.
+No duplicate/replayed dispatch or accepted-turn claim from these guards.
+
+Independent review PASS 23/23 documents/sections, 15 findings, both
+original history fragments reconstructed on each required role,
+canonical NPC task/movement, threat/location change and faction project,
+clock1921→1926 with unchanged player location; actual matching verdict
+receipt joined. Exact original reviewer-finished At525.76 and closing
+fence finished At526.94 of 660 s work budget. No later finalization
+marker. The original client unexpectedly exited with signal 9 at ~625 s,
+before the budget and cleanup; harness recorded elapsed640.810 s,
+genuine1/accepted0, guard echild=true/driverExit1/emergency13, no guardian
+deadline. No normal prompt/terminal, new story row, autosave or cold Load.
+Candidate history8,001, story still41, 97 rollback and 98 snapshot
+members retained. Signal origin is not established (memory pressure is
+a hypothesis, not a conclusion). Raw evidence retained locally with
+2,621 exact archived file hashes; no raw upload or old request replay.
+Next isolate post-audit client allocation/latency with real process
+resource measurements and exact phase observations, distinguish physical
+file contention from resource exhaustion. No new runtime change or
+whole feature acceptance from this record.
