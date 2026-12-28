@@ -1979,3 +1979,16 @@ paths retain original progressive wait; no-callback legacy retains its
 previous finite constructor threshold, one-shot unchanged. No original
 canonical recovery/authority changes. Reverify all eight and related
 native/canonical/control/integration cases; independent re-review.
+
+Re-review source accepted the two prior fixes, with trusted first-create
+namespace caveat (when no inode existed at the initial observation, external
+replace between creation and busy observation cannot be distinguished from
+first normal creation; no protection claim against hostile runtime namespace).
+Additional accidental Linux hardlink alias of canonical/opening lock could
+self-contend indefinitely. Real independent descriptor flock probe on two
+names of one inode reproduced EWOULDBLOCK11. Added explicit identity inequality
+before retry/canonical acquisition and a real actual-lock alias control
+requiring permanent InvalidDataException before any waiter callback; normal
+post-removal acquisition must succeed. Corrected SafeFileHandle overload
+compile error in source identity call (initial WIP build failed before tests).
+Revised build and all9 controls pending.

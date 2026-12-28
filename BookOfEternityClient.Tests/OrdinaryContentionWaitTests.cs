@@ -320,6 +320,48 @@ public sealed class OrdinaryContentionWaitTests
     }
 
     [Fact]
+    public async Task CanonicalOpeningGateAliasRefusesBeforeWaitingOnItself()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var folder = Directory.CreateTempSubdirectory("boe-canonical-opening-alias-");
+        try
+        {
+            var files = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
+                _ = files.GetOrCreateSessionGeneration(lease);
+            File.Delete(files.CanonicalOpeningLockPath);
+            var start = new ProcessStartInfo("ln")
+            { UseShellExecute = false, RedirectStandardError = true };
+            start.ArgumentList.Add(files.CanonicalWriteLockPath);
+            start.ArgumentList.Add(files.CanonicalOpeningLockPath);
+            using var link = Process.Start(start)!;
+            var error = link.StandardError.ReadToEndAsync();
+            await link.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
+            Assert.True(link.ExitCode == 0, await error);
+            Assert.Equal(await LinuxFileIdentityAsync(files.CanonicalWriteLockPath),
+                await LinuxFileIdentityAsync(files.CanonicalOpeningLockPath));
+            var waits = 0;
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            await Assert.ThrowsAsync<InvalidDataException>(async () =>
+            {
+                await using var lease = await files.AcquireBoundLaunchWriteLeaseAsync(
+                    CanonicalWritePurpose.SessionMutation,
+                    () => { Interlocked.Increment(ref waits); return Task.CompletedTask; },
+                    cancellation.Token);
+            });
+            Assert.Equal(0, waits);
+            Assert.Equal(0, new FileInfo(files.CanonicalWriteLockPath).Length);
+            File.Delete(files.CanonicalOpeningLockPath);
+            await using var later = await files.AcquireCanonicalWriteLeaseAsync();
+            Assert.True(later.IsActive);
+            Assert.NotEqual(await LinuxFileIdentityAsync(files.CanonicalWriteLockPath),
+                await LinuxFileIdentityAsync(files.CanonicalOpeningLockPath));
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
     public void ScheduleIncreasesAndSaturatesPerOriginalWait()
     {
         var wait=new OrdinaryContentionWait();

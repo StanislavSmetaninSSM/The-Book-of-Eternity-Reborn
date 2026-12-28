@@ -27,7 +27,8 @@
             "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningGateOneShotRefusesBeforePhysicalLease",
             "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningGateIndependentProcessExitDoesNotLeaveStaleIntent",
             "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningGateReplacedIdentityRefusesBeforeCanonicalGrant",
-            "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningGateWithoutOriginalWaitKeepsLegacyFiniteAdmission"
+            "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningGateWithoutOriginalWaitKeepsLegacyFiniteAdmission",
+            "BookOfEternityClient.Tests.OrdinaryContentionWaitTests.CanonicalOpeningGateAliasRefusesBeforeWaitingOnItself"
           ]
         }
       ]

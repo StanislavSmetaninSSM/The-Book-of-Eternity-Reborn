@@ -23,7 +23,15 @@ public partial class FileSystemManager
             // on Linux. A same-name replacement must never split an opening
             // handoff into two independently held physical descriptors.
             if (OperatingSystem.IsLinux() || OperatingSystem.IsWindows())
-                original.VerifyOpened(scope, path, stream, requireCurrentMatch: true);
+            {
+                original.VerifyOpened(scope, path, stream.SafeFileHandle, requireCurrentMatch: true);
+                // A damaged runtime namespace must not make the opening gate
+                // itself own the canonical inode and wait on its own handle.
+                _ = scope.ValidateFileWithIdentity(files.CanonicalWriteLockPath, out var canonical);
+                if (canonical is not null &&
+                    TrustedLocalFileScope.ReadOpenedIdentity(stream.SafeFileHandle) == canonical)
+                    throw new InvalidDataException("The canonical opening lock aliases the physical canonical lock.");
+            }
         }
 
         public void Dispose()
