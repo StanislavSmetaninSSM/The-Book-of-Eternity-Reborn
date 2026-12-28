@@ -1992,3 +1992,30 @@ requiring permanent InvalidDataException before any waiter callback; normal
 post-removal acquisition must succeed. Corrected SafeFileHandle overload
 compile error in source identity call (initial WIP build failed before tests).
 Revised build and all9 controls pending.
+
+Final corrected source2f264c3e official targeted9/9 PASS (17s), including
+Linux inode replacement and alias refusals, original finite no-callback,
+actual writer-first remote closes, cancellation/process exit, one-shot,
+cold order. Independent re-review: no remaining blocker within cooperative
+trusted runtime namespace; Windows native verification still separate.
+Exact final adjacent attempt: FIFO81+held-lock2+prewrite24 =107/107 PASS;
+ordinary-contention-wait-policy descriptor timed out at its original
+2-minute category bound before TRX, not a reported test failure, no
+duplicates/skips and cleanup complete. This wildcard legitimately includes
+our additional ~17s focused tests, including a deliberate ~10s legacy
+finite-wait control; pre-change category itself took 110s. Raise this
+test-only category budget 2→3 minutes, below owner's 10-minute test limit.
+Do not change any game/relay/command or original actual 750s live budget.
+Re-run only remaining ordinary descriptor, not the 107 completed cases.
+
+Additional focused review: finite gate alone and finite canonical alone do
+not imply one legacy acquisition budget. Current two sequential loops can
+spend almost two old 200×50ms budgets. Add two distinct physically held
+regular lock descriptors, gate released at 7s, canonical remains held.
+No-callback ordinary reader must give exact occurrence-bound finite refusal
+within the original combined budget (allowing modest runner margin), not
+an extra full physical budget. Both names must differ and later ordinary
+acquisition succeeds after release. Causal RED pending; if confirmed share
+legacy attempt count, do not alter callback progressive schedule, do not
+report gate attempts as canonical descriptor-open attempts. This tests
+preservation of the earlier finite legacy route, not a new game timeout.

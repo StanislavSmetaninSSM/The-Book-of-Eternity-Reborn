@@ -362,6 +362,58 @@ public sealed class OrdinaryContentionWaitTests
     }
 
     [Fact]
+    public async Task CanonicalOpeningAndPhysicalLockShareOneLegacyFiniteAdmissionBudget()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var folder = Directory.CreateTempSubdirectory("boe-canonical-opening-combined-budget-");
+        try
+        {
+            var files = new FileSystemManager(folder.FullName, NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
+                _ = files.GetOrCreateSessionGeneration(lease);
+            // Independent actual descriptors, distinct regular physical names.
+            using var gateHolder = new FileStream(files.CanonicalOpeningLockPath,
+                FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            using var canonicalHolder = new FileStream(files.CanonicalWriteLockPath,
+                FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            Assert.NotEqual(await LinuxFileIdentityAsync(files.CanonicalOpeningLockPath),
+                await LinuxFileIdentityAsync(files.CanonicalWriteLockPath));
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(22));
+            var pending = Task.Run(async () =>
+            {
+                started.TrySetResult();
+                await using var lease = await files.AcquireCanonicalWriteLeaseAsync(
+                    CanonicalWritePurpose.PublicationReadQuiescence, cancellation.Token);
+            });
+            try
+            {
+                await started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                // Spend most of the original ~10s finite no-callback budget
+                // at the opening gate, then leave the different canonical
+                // descriptor occupied. An additional full 10s is not allowed.
+                await Task.Delay(TimeSpan.FromSeconds(7));
+                Assert.False(pending.IsCompleted);
+                gateHolder.Dispose();
+                var failure = await Assert.ThrowsAnyAsync<IOException>(
+                    () => pending.WaitAsync(TimeSpan.FromSeconds(7)));
+                Assert.True(files.IsOriginalCanonicalLockContention(failure));
+            }
+            finally
+            {
+                cancellation.Cancel();
+                if (!pending.IsCompleted)
+                    await Record.ExceptionAsync(() => pending.WaitAsync(TimeSpan.FromSeconds(4)));
+            }
+            canonicalHolder.Dispose();
+            await using var later = await files.AcquireCanonicalWriteLeaseAsync();
+            Assert.True(later.IsActive);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
     public void ScheduleIncreasesAndSaturatesPerOriginalWait()
     {
         var wait=new OrdinaryContentionWait();
