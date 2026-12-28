@@ -3736,3 +3736,43 @@ no skipped/duplicate/timed-out cases, complete owned cleanup.
 This is not whole actual game/session qualification. The next
 same-class audit covers Main owner and session lifecycle
 physical acquisition helpers; no new external APIs or CI.
+
+### Main owner and session lifecycle original physical acquisition (WIP)
+
+Using actual separate Linux flock holders and classified constructor
+sharing, four controls exercised Main-owner and lifecycle lock
+acquisition in existing independent progressive and legacy bounded
+modes. The original selected file was replaced with a byte-identical
+inode before callback release, while the holder stayed alive. All four
+old-source ba2b6c51 cases granted one lease instead of zero; official
+4/4 causal FAIL, 17.802 s runner, full selection and cleanup.
+Exact core d67a0d2a… and new test PDB verified. No action body or
+canonical state was altered by the fixture.
+
+Both physical acquisition loops now share the original-read identity
+guard's new fresh occupied-name check and existing opened/current
+identity verification with pre-open identity. A true constructor
+sharing failure may wait; unrelated failures no longer consume
+legacy retry attempts. Independent waits keep the existing central
+progressive schedule, bounded incompatible/self-flow admission
+retains its pre-existing finite budget/cadence. Neither guard,
+directory authority, operation body nor new generation is retried.
+Identity observations belong to the single acquisition, not a
+cache or broad tamper-protection contract. Further active-owner
+checks are separate from acquisition wait identity.
+
+GREEN exact Debug runtime
+1388e75fb04fb29ba09ea551592f7572c475f3cb22bacfb15089528802d4ac05,
+PDB source joins for changed common owner/lifecycle/identity code
+and new controls, independent source review PASS. Four original
+physical acquisition controls refuse changed occupied inode before
+grant with independent holder still alive, original state unchanged
+and later fresh independent acquisition usable. Thirteen prior
+ordinary replacement cases (long holders, cancellation, incompatible
+same-flow bounded admission and record refusal), two native Stop
+identity controls and ten canonical gate fairness/control cases
+also pass: official 29/29, 219.624 s runner, full selection and
+cleanup, zero skip/duplicate/timeout. No whole live session or
+native Windows claim. Return to actual fresh historical world
+Load + long-history GM/reviewer continuation to detect genuine
+remaining contention under normal game routes.

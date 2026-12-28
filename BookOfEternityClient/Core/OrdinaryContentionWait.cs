@@ -38,6 +38,18 @@ internal sealed class OrdinaryContentionWait
             occupied = true;
         }
 
+        // Bind only after a real classified constructor refusal. The
+        // pre-open name and fresh occupied name must agree; this is shared
+        // by physical scopes which do not have a canonical opening gate.
+        internal void MarkBusy(TrustedLocalFileScope scope, string path,
+            TrustedLocalFileScope.OriginalReadIdentity? before)
+        {
+            _ = Observe(scope, path, out var occupiedIdentity);
+            if (before != null && before != occupiedIdentity)
+                throw new InvalidDataException("The occupied original file identity changed during acquisition.");
+            MarkBusy(occupiedIdentity);
+        }
+
         internal void RequireOriginal(TrustedLocalFileScope.OriginalReadIdentity? observed)
         {
             if (occupied && occupiedIdentity != observed)
@@ -48,10 +60,13 @@ internal sealed class OrdinaryContentionWait
             VerifyOpened(scope, path, stream.SafeFileHandle);
 
         internal void VerifyOpened(TrustedLocalFileScope scope, string path,
-            Microsoft.Win32.SafeHandles.SafeFileHandle handle, bool requireCurrentMatch = false)
+            Microsoft.Win32.SafeHandles.SafeFileHandle handle, bool requireCurrentMatch = false,
+            TrustedLocalFileScope.OriginalReadIdentity? before = null)
         {
-            if ((!occupied || occupiedIdentity == null) && !requireCurrentMatch) return;
+            if ((!occupied || occupiedIdentity == null) && !requireCurrentMatch && before == null) return;
             var opened = TrustedLocalFileScope.ReadOpenedIdentity(handle);
+            if (before != null && opened != before)
+                throw new InvalidDataException("The opened original file identity changed during acquisition.");
             RequireOriginal(opened);
             _ = Observe(scope, path, out var named);
             if (requireCurrentMatch && (opened == null || opened != named))

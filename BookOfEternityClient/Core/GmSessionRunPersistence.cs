@@ -483,27 +483,35 @@ internal sealed class GmMainOwnerGuard : IDisposable
         var dir=scope.EnsureDirectory(Path.Combine(root,".boe_runtime","locks"));
         var path=scope.ValidateFile(Path.Combine(dir,"gm-main-owner.lock"));
         FileStream Open()=>new(path,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,1,FileOptions.Asynchronous);
-        GmMainOwnerGuard ValidateOpened(FileStream stream)
-        {
-            var guard=new GmMainOwnerGuard(root,path,stream);
-            try{guard.Validate();return guard;}catch{guard.Dispose();throw;}
-        }
-        if(waitForOriginalSharing)
-        {
-            var contention=new OrdinaryContentionWait();
-            var stream=await contention.OpenFileAsync(Open,contended,()=>scope.ValidateFile(path),token,keepAlive);
-            return ValidateOpened(stream);
-        }
+        var original = new OrdinaryContentionWait.OriginalRead();
+        var contention = new OrdinaryContentionWait();
         for(var i=0;;i++)
         {
             token.ThrowIfCancellationRequested();
+            _ = original.Observe(scope,path,out var before);
             FileStream stream;
             try{stream=Open();}
-            catch(IOException) when(i<attempts-1){
+            catch(IOException failure) when(OrdinaryContentionWait.IsSharingFailure(failure) &&
+                (waitForOriginalSharing || i<attempts-1))
+            {
+                original.MarkBusy(scope,path,before);
                 if(contended!=null)await contended();
-                await Task.Delay(retryDelay??TimeSpan.FromMilliseconds(25),token);continue;
+                if(waitForOriginalSharing)
+                {
+                    await contention.WaitAsync(token,keepAlive);
+                    i=-1;
+                }
+                else await Task.Delay(retryDelay??TimeSpan.FromMilliseconds(25),token);
+                continue;
             }
-            return ValidateOpened(stream);
+            var guard=new GmMainOwnerGuard(root,path,stream);
+            try
+            {
+                original.VerifyOpened(scope,path,stream.SafeFileHandle,
+                    requireCurrentMatch:OperatingSystem.IsLinux()||OperatingSystem.IsWindows(),before:before);
+                guard.Validate();return guard;
+            }
+            catch{guard.Dispose();throw;}
         }
     }
     /// <summary>

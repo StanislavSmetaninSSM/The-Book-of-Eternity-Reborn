@@ -5205,10 +5205,13 @@ public partial class FileSystemManager
                 "Session lifecycle lock has no parent directory.");
         EnsureRuntimeDirectoryExistsAndIsSafe(lockParentPath);
         var contention=new OrdinaryContentionWait();
+        var scope = new TrustedLocalFileScope([lockParentPath]);
+        var original = new OrdinaryContentionWait.OriginalRead();
         for (var attempt = 0; attempt < SessionLifecycleLockRetryCount; attempt++)
         {
             token.ThrowIfCancellationRequested();
             EnsureRuntimePathIsSafe(lockPath);
+            _ = original.Observe(scope,lockPath,out var before);
             if (_hooks?.BeforeSessionLifecycleLockOpenAsync != null)
                 await _hooks.BeforeSessionLifecycleLockOpenAsync();
             var parentAuthority = EnsureStableRuntimeDirectory(lockParentPath);
@@ -5223,11 +5226,11 @@ public partial class FileSystemManager
                     bufferSize: 1,
                     FileOptions.Asynchronous);
             }
-            catch (IOException failure) when (waitForOriginalSharing
-                ? IsSupportedConstructorSharingFailure(failure)
-                : attempt < SessionLifecycleLockRetryCount - 1)
+            catch (IOException failure) when (IsSupportedConstructorSharingFailure(failure) &&
+                (waitForOriginalSharing || attempt < SessionLifecycleLockRetryCount - 1))
             {
                 parentAuthority.Dispose();
+                original.MarkBusy(scope,lockPath,before);
                 if (validateOrdinaryMain)main.Validate(null);
                 if (_hooks?.SessionLifecycleLockContendedAsync != null)
                     await _hooks.SessionLifecycleLockContendedAsync();
@@ -5252,6 +5255,8 @@ public partial class FileSystemManager
                     stream.SafeFileHandle,
                     lockPath,
                     "Session lifecycle lock");
+                original.VerifyOpened(scope,lockPath,stream.SafeFileHandle,
+                    requireCurrentMatch:OperatingSystem.IsLinux()||OperatingSystem.IsWindows(),before:before);
                 if(validateOrdinaryMain)main.Validate(null);
                 return new SessionLifecycleLease(
                     this,

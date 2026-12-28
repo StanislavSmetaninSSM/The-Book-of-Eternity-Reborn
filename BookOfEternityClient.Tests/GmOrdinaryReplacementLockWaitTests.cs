@@ -84,6 +84,102 @@ public sealed class GmOrdinaryReplacementLockWaitTests
         finally{if(Directory.Exists(root))Directory.Delete(root,true);}
     }
 
+    [Theory]
+    [InlineData("main",false)]
+    [InlineData("main",true)]
+    [InlineData("lifecycle",false)]
+    [InlineData("lifecycle",true)]
+    public async Task OriginalPhysicalScopeRejectsChangedOccupiedIdentity(string kind,bool independent)
+    {
+        Assert.True(OperatingSystem.IsLinux(),"Actual independent flock control requires Linux.");
+        var root=Path.Combine(Path.GetTempPath(),"boe-original-physical-lock-identity-"+Guid.NewGuid().ToString("N"));
+        const string sentinel="game_state/old-owner.json";
+        try
+        {
+            var seed=new FileSystemManager(root,NullLogger<FileSystemManager>.Instance);
+            seed.EnsureDirectoryStructure();
+            await seed.WriteFileAtomicAsync(sentinel,"{\"original\":true}");
+            var bytes=File.ReadAllBytes(seed.ResolvePath(sentinel));
+            await using(var initial=await seed.AcquireSessionLifecycleLeaseAsync()){}
+            var path=kind=="main"?Path.Combine(root,".boe_runtime/locks/gm-main-owner.lock"):seed.SessionLifecycleLockPath;
+            var displaced=path+".fixture-displaced";
+            var lockBytes=File.ReadAllBytes(path);
+            var oldIdentity=TrustedLocalFileScope.ProbeWithIdentity(path).Identity;
+            Assert.NotNull(oldIdentity);
+            var start=new System.Diagnostics.ProcessStartInfo("python3")
+            {UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};
+            foreach(var arg in new[]{"-c",
+                "import fcntl,sys; f=open(sys.argv[1],'r+b'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); sys.stdin.readline(); f.close()",
+                path})start.ArgumentList.Add(arg);
+            using var holder=System.Diagnostics.Process.Start(start)!;
+            var errors=holder.StandardError.ReadToEndAsync();
+            var waiting=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var proceed=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            Task? operation=null;
+            var grants=0;
+            async Task WaitAtSharing()
+            {waiting.TrySetResult();await proceed.Task.WaitAsync(deadline.Token);}
+            var fs=new FileSystemManager(root,NullLogger<FileSystemManager>.Instance,
+                PhysicalLoadTransactionOperations.Instance,new FileSystemManagerHooks {
+                    SessionLifecycleLockContendedAsync=WaitAtSharing
+                });
+            async Task AcquireOriginal()
+            {
+                if(kind=="main")
+                {
+                    using var original=await GmMainOwnerGuard.AcquireAsync(root,deadline.Token,
+                        contended:WaitAtSharing,waitForOriginalSharing:independent);
+                    Interlocked.Increment(ref grants);
+                    original.Validate();
+                }
+                else
+                {
+                    await using var original=independent
+                        ?await fs.AcquireReplacementLifecycleLeaseAsync(deadline.Token)
+                        :await fs.AcquireSessionLifecycleLeaseAsync();
+                    Interlocked.Increment(ref grants);
+                }
+            }
+            try
+            {
+                Assert.Equal("held",await holder.StandardOutput.ReadLineAsync().WaitAsync(deadline.Token));
+                var exact=Assert.ThrowsAny<IOException>(()=>
+                {using var probe=new FileStream(path,FileMode.Open,FileAccess.ReadWrite,FileShare.None);});
+                Assert.True(FileSystemManager.IsSupportedConstructorSharingFailure(exact));
+                using(ExecutionContext.SuppressFlow())operation=Task.Run(AcquireOriginal);
+                await waiting.Task.WaitAsync(deadline.Token);
+                Assert.False(operation.IsCompleted);
+                File.Move(path,displaced);
+                File.WriteAllBytes(path,lockBytes);
+                var newIdentity=TrustedLocalFileScope.ProbeWithIdentity(path).Identity;
+                Assert.NotNull(newIdentity);Assert.NotEqual(oldIdentity,newIdentity);
+                Assert.Equal(oldIdentity,TrustedLocalFileScope.ProbeWithIdentity(displaced).Identity);
+                proceed.TrySetResult();
+                var error=await Record.ExceptionAsync(()=>operation.WaitAsync(TimeSpan.FromSeconds(7)));
+                Assert.False(holder.HasExited);
+                Assert.Equal(0,grants);
+                Assert.IsType<InvalidDataException>(error);
+                Assert.Equal(oldIdentity,TrustedLocalFileScope.ProbeWithIdentity(displaced).Identity);
+                Assert.Equal(newIdentity,TrustedLocalFileScope.ProbeWithIdentity(path).Identity);
+                Assert.Equal(lockBytes,File.ReadAllBytes(path));
+                Assert.Equal(bytes,File.ReadAllBytes(seed.ResolvePath(sentinel)));
+            }
+            finally
+            {
+                proceed.TrySetResult();deadline.Cancel();
+                if(!holder.HasExited)await holder.StandardInput.WriteLineAsync("release");
+                await holder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
+                Assert.True(holder.ExitCode==0,await errors);
+                if(operation!=null)await Record.ExceptionAsync(()=>operation.WaitAsync(TimeSpan.FromSeconds(4)));
+            }
+            // A new independent acquisition can now open the current identity.
+            using(var fresh=await GmMainOwnerGuard.AcquireAsync(root,attempts:1))fresh.Validate();
+            await using(var fresh=await seed.AcquireReplacementLifecycleLeaseAsync()){}
+        }
+        finally{if(Directory.Exists(root))Directory.Delete(root,true);}
+    }
+
     [Fact]
     public async Task OriginalQuiescentRecordChangedDuringOwnerWaitIsNotAdopted()
     {

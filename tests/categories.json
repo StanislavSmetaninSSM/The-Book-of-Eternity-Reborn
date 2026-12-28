@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "main-lifecycle-original-lock-identity",
+      "responsibility": "Actual independent Main-owner or session lifecycle physical holder with same-name replacement across exact original sharing, both ordinary and legacy bounded admission.",
+      "excludes": "No hostile save tamper protection, whole game or Windows qualification.",
+      "changeHints": ["BookOfEternityClient/Core/GmSessionRunPersistence.cs", "BookOfEternityClient/Core/FileSystemManager.cs", "BookOfEternityClient.Tests/GmOrdinaryReplacementLockWaitTests.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [{"project": "unit", "tests": ["BookOfEternityClient.Tests.GmOrdinaryReplacementLockWaitTests.OriginalPhysicalScopeRejectsChangedOccupiedIdentity"]}]
+    },
+    {
       "id": "canonical-stop-original-lock-identity",
       "responsibility": "Actual native FIFO original scoped shutdown sees occupied physical or opening lock, refuses replacement across one-shot acquisitions before metadata, preserves Running, distinct cleanup stop.",
       "excludes": "No hostile save-tamper protection, arbitrary post-effect stop replay, Windows or whole game qualification.",
