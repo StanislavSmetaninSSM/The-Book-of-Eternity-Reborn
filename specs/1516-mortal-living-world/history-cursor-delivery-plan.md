@@ -3467,3 +3467,46 @@ the physical canonical lock beyond its legacy budget. Preserve the
 established result exactly once, require truthful original close evidence
 and no new owner, and maintain negative/permanent/post-effect controls.
 No replay, arbitrary mode change, raw upload or hosted CI.
+
+The staged-inspector isolation did **not** reproduce the live failure:
+on unchanged runtime 75ee1e4c, a real separate process held the physical
+canonical lock 14.000 s during the established inspection close; original
+body/close once, successful terminal close and exact original pins.
+Official 1/1, guardian normal. Two subsequent full actual terminal waiter
+cases (Ready and idle result before subsequent Ready) also both passed
+on the same unchanged runtime (2/2, 67.489 s). This rules out the simple
+hypothesis that all staged browser finalization direct holds fall through.
+Captured actual close frames in each case were acquired, bound closing,
+nonphysical, nonmetadata, same manager/generation, with exact retained
+remote owner and shared original access. No new grant, body repeat or
+early result.
+
+Strengthened those two full-wait cases after independent review:
+hooks installed only for the two new test modes; freeze first inspection
+before release; assert exact closing frame/owner, >=2 physical open
+attempts while the independent owner actually holds the lock, no
+premature physical open and original Completed/ClosingFailed=false
+close observed. Actual final run on debug-observer-only build
+af256df91bf2da2babc3cb92668186ff9085029e5c813134c7edf8d9d63b3470:
+2/2, runner 65.306 s, cases 43 s, no duplicate/skip/timeout or cleanup
+debt, both 14-second holds, four attempts and zero premature opens;
+both guardians normal. PDB checksums joined exact modified production
+diagnostic and integration test sources; independent source review
+accepted the limited scope. Test-only category budget is five minutes.
+
+The additional DEBUG-only fallback observation captures at the exact
+existing fallback-selection point the current bounded frames, original
+pin/owner and raw ambient registration predicates. With the existing
+nonce it emits on the actual same-manager canonical contention failure
+and rethrows that same exception; with the additional matching local
+diagnostic nonce it also emits the selected fallback data. Release
+compiled out, default-off, no retry, generation, authority, effect or
+timeout behavior changed. The acquisition still starts synchronously
+from the original caller before the observer awaits its task; no
+replacement owner, extra read, cache or grant is added. Synchronous
+diagnostic output can affect timing in explicit observation runs.
+This is a causal diagnostic checkpoint, not a fix or a live retest
+claim. Next use the separately verified turn-43 autosave in a new
+isolated original host, a genuinely new player action and exact
+diagnostic runtime, preserving the failed original, to locate the
+real eligibility difference. No hosted CI or raw upload.

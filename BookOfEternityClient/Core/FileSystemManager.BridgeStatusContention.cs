@@ -90,8 +90,90 @@ public partial class FileSystemManager
                 return AcquireParticipatingFinalizationWaitLeaseAsync(()=>Task.CompletedTask);
             }
         }
+#if DEBUG
+        // The existing live nonce opts into a bounded, failure-only DATA
+        // observation of this fallback. Capture the actual frame before
+        // installing the physical acquisition. Never change its admission,
+        // wait budget, cancellation, scope or exception.
+        var diagnosticNonce=Services.GmRuntime.MainOperationFailureDiagnostic.ReadNonce();
+        var fallbackEvidence=diagnosticNonce==null?null:CaptureOriginalFinalizationFallback(expectedGeneration);
+        if(fallbackEvidence is { } captured)
+        {
+            // The extra nonce admits a single bounded selection observation
+            // per fallback acquisition in the explicit local diagnostic run.
+            // With only the existing nonce, report solely an actual failure.
+            if(Environment.GetEnvironmentVariable("BOE_TEST_FINALIZATION_SELECTION_NONCE")==diagnosticNonce)
+                ReportOriginalFinalizationFallback(diagnosticNonce!,"selected",captured,null);
+            var acquisition=AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.SessionFinalization);
+            return ObserveOriginalFinalizationFallbackAsync(acquisition,diagnosticNonce!,captured);
+        }
+#endif
         return AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.SessionFinalization);
     }
+
+#if DEBUG
+    private System.Text.Json.JsonElement? CaptureOriginalFinalizationFallback(string expectedGeneration)
+    {
+        try
+        {
+            var root=CanonicalRootAuthorityIdentity;
+            var original=MainAdmissions.Value;
+            var frames=new List<object>();
+            var truncated=false;
+            for(var frame=original;frame!=null;frame=frame.Parent)
+            {
+                if(frames.Count==16){truncated=true;break;}
+                frames.Add(new { SameRoot=frame.RootIdentity==root, IssuedByCurrent=frame.IsIssuedBy(this),
+                    frame.Acquired, frame.Closed, frame.BoundClosing, frame.PhysicalScope, frame.MetadataOnly,
+                    frame.WasRemote, frame.OwnsRemote, frame.ActiveGeneration,
+                    SharesHead=original!=null&&frame.SharesAccess(original), frame.ObservedPhysicalPin });
+            }
+            // Inspect raw ambient registration state, not the compaction or
+            // admission predicate. This is observational; it cannot free,
+            // acquire or authorize a scope for the caller.
+            var ambient=new List<bool>();
+            for(var scope=_ambientCanonicalLease.Value;scope!=null;scope=scope.Previous)
+            {
+                if(ambient.Count==16){truncated=true;break;}
+                ambient.Add(scope.Active);
+            }
+            return System.Text.Json.JsonSerializer.SerializeToElement(new
+            {
+                ExpectedGeneration=expectedGeneration, WorkerContextPresent=root.WorkerContext!=null,
+                Frames=frames, AmbientActive=ambient, Truncated=truncated,
+                CaptureMonotonicTimestamp=System.Diagnostics.Stopwatch.GetTimestamp()
+            });
+        }
+        catch { return null; }
+    }
+
+    private void ReportOriginalFinalizationFallback(string nonce,string stage,
+        System.Text.Json.JsonElement evidence,int? errorCode)
+    {
+        try
+        {
+            if(nonce==Services.GmRuntime.MainOperationFailureDiagnostic.ReadNonce())
+                Console.Error.WriteLine("BOE_ORIGINAL_FINALIZATION_FALLBACK "+
+                    System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        Nonce=nonce, Stage=stage, ProcessId=Environment.ProcessId, Root=BasePath,
+                        CapturedAtUtc=DateTimeOffset.UtcNow, Evidence=evidence, ErrorCode=errorCode
+                    }));
+        }
+        catch { /* The original acquisition outcome always wins. */ }
+    }
+
+    private async Task<CanonicalWriteLease> ObserveOriginalFinalizationFallbackAsync(
+        Task<CanonicalWriteLease> acquisition,string nonce,System.Text.Json.JsonElement evidence)
+    {
+        try { return await acquisition; }
+        catch(CanonicalLockContention failure) when(ReferenceEquals(failure.Manager,this))
+        {
+            ReportOriginalFinalizationFallback(nonce,"sharing-exhausted",evidence,failure.HResult);
+            throw;
+        }
+    }
+#endif
 
     // The explicit original close is already in its bound closing frame.
     // No new Ready, mutation, recovery or grant is issued during this wait.

@@ -2,6 +2,31 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-browser-original-inspection-close-held",
+      "responsibility": "#1516 real staged browser signal inspection and its original bound finalization while an independent process holds the canonical lock beyond the old budget.",
+      "excludes": "No full game acceptance, hosted CI, or native Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserStatusPhase.cs",
+        "BookOfEternityClient/Core/FileSystemManager.BridgeStatusContention.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_StagedSignalInspectionEstablishedCloseWaitsOriginalPhysicalHolder"
+          ]
+        }
+      ]
+    },
+    {
       "id": "ordinary-json-integrity-streaming",
       "responsibility": "#1516 actual ordinary enumerated JSON integrity: large syntax-only allocation budget, existing decoding/whitespace/default syntax, partial tokens and late malformed input unchanged.",
       "excludes": "No domain or signed-history semantic acceptance, new file size cap, actual native game, or performance guarantee for a single arbitrary-size token.",

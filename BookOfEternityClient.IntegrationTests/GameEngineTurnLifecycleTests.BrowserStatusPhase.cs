@@ -13,6 +13,7 @@ using BookOfEternityClient.Models;
 using BookOfEternityClient.Services;
 using BookOfEternityClient.Services.GmRuntime;
 using Microsoft.Extensions.Logging.Abstractions;
+using Spectre.Console;
 using Xunit;
 
 namespace BookOfEternityClient.Tests;
@@ -89,6 +90,12 @@ public sealed partial class GameEngineTurnLifecycleTests
     public Task BrowserOriginalAdmission_DaemonReadsAndStatusRefuseAfterActualTerminalClaim() =>
         CheckBrowserStatusPhaseAsync(mode: 3);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task BrowserOriginalAdmission_StagedSignalInspectionEstablishedCloseWaitsOriginalPhysicalHolder(bool ready) =>
+        CheckBrowserStatusPhaseAsync(mode: ready ? 12 : 13);
+
     [Fact]
     public Task BrowserOriginalAdmission_RemoteBrowserReadDefersLateTerminalPhase() =>
         CheckBrowserStatusPhaseAsync(mode: 7);
@@ -113,13 +120,13 @@ public sealed partial class GameEngineTurnLifecycleTests
         var package = Path.Combine(own, "package");
         await RunBrowserColdChildAsync("pwsh", ["-NoLogo", "-NoProfile", "-File",
             Path.Combine(TestRepoPaths.RepoRoot, "scripts/build-linux-supervisor.ps1"), "-OutputDirectory", package,
-            "-IncludeHostGuardian", "-IncludeTerminalFixture", "-TerminalFixtureLifetimeSeconds", "30"],
+            "-IncludeHostGuardian", "-IncludeTerminalFixture", "-TerminalFixtureLifetimeSeconds", mode is 12 or 13 ? "120" : "30"],
             Path.Combine(own, "native.log"), 25);
         var support = Path.Combine(Path.GetDirectoryName(typeof(GameEngineTurnLifecycleTests).Assembly.Location)!, "BookOfEternityClient.TestSupport.dll");
-        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode is 5 or 7 or 8 or 9 or 10 or 11 ? "85000" : mode != 0 ? "50000" : "25000",
+        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode is 12 or 13 ? "110000" : mode is 5 or 7 or 8 or 9 or 10 or 11 ? "85000" : mode != 0 ? "50000" : "25000",
             Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!, "dotnet"), support, "engine-browser-status-phase",
             typeof(GameEngineTurnLifecycleTests).Assembly.Location, package, Path.Combine(own, "result.json"), mode.ToString(System.Globalization.CultureInfo.InvariantCulture), own],
-            Path.Combine(own, "probe.log"), mode is 5 or 7 or 8 or 9 or 10 or 11 ? 90 : mode != 0 ? 55 : 30);
+            Path.Combine(own, "probe.log"), mode is 12 or 13 ? 115 : mode is 5 or 7 or 8 or 9 or 10 or 11 ? 90 : mode != 0 ? 55 : 30);
         var guardian = JsonNode.Parse(File.ReadAllText(Path.Combine(own, "guardian.json")))!;
         Assert.True(guardian["echild"]!.GetValue<bool>());
         Assert.Equal(0, guardian["driverExitCode"]!.GetValue<int>());
@@ -148,6 +155,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         if (mode == 9) Assert.True(result["StagedRetirementVerified"]!.GetValue<bool>(), result.ToJsonString());
         if (mode == 10) Assert.True(result["StagedCancellationVerified"]!.GetValue<bool>(), result.ToJsonString());
         if (mode == 11) Assert.True(result["StagedForeignRefused"]!.GetValue<bool>(), result.ToJsonString());
+        if (mode is 12 or 13) Assert.True(result["OriginalInspectionCloseWaitVerified"]!.GetValue<bool>(), result.ToJsonString());
         Assert.True(result["Deferred"]!.GetValue<bool>(), result.ToJsonString());
         Assert.True(result["EvidenceRetained"]!.GetValue<bool>(), result.ToJsonString());
         Assert.True(result["RepublishedAfterStage"]!.GetValue<bool>(), result.ToJsonString());
@@ -160,7 +168,69 @@ public sealed partial class GameEngineTurnLifecycleTests
         using var factory = new GameEngineTurnLifecycleTests();
         var launch = NeutralTerminalLaunch.Create(package, own);
         var root = Directory.GetParent(launch.Scratch)!.FullName;
-        var files = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance);
+        var finalizationCloseEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closingFrames = new List<object>();
+        FileSystemManager.MainAdmission? inspectedRemoteOwner = null;
+        Process? finalizationHolder = null;
+        Task<string>? finalizationHolderErrors = null;
+        var inspectionCount = 0;
+        var finalizationCloseCount = 0;
+        var finalizationHeldOpenAttempts = 0;
+        var finalizationPrematureOpens = 0;
+        var finalizationHolderWasReleased = false;
+        var exactClosingFrame = false;
+        bool originalInspectionCloseWaitVerified = false;
+        bool inspectionArmed = false;
+        bool inspectionCompletedBeforeRelease = false;
+        double finalizationHeldSeconds = 0;
+        string? finalizationInspectionFailure = null;
+        FileSystemManager? hookedFiles = null;
+        var files = mode is 12 or 13 ? new FileSystemManager(root, NullLogger<FileSystemManager>.Instance,
+            PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+            {
+                BeforeCanonicalWriteLockOpenAsync = () =>
+                {
+                    if (finalizationCloseEntered.Task.IsCompletedSuccessfully && !Volatile.Read(ref finalizationHolderWasReleased))
+                        Interlocked.Increment(ref finalizationHeldOpenAttempts);
+                    return Task.CompletedTask;
+                },
+                AfterCanonicalWriteLockOpenedAsync = () =>
+                {
+                    if (finalizationCloseEntered.Task.IsCompletedSuccessfully && !Volatile.Read(ref finalizationHolderWasReleased))
+                        Interlocked.Increment(ref finalizationPrematureOpens);
+                    return Task.CompletedTask;
+                },
+                SessionOperationClosingAsync = async () =>
+                {
+                    if (mode is not (12 or 13) || !inspectionArmed || Volatile.Read(ref inspectionCount) != 1 ||
+                        Interlocked.Increment(ref finalizationCloseCount) != 1) return;
+                    var admissions = (AsyncLocal<FileSystemManager.MainAdmission?>)typeof(FileSystemManager)
+                        .GetField("MainAdmissions", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+                    var head = admissions.Value;
+                    for (var frame = head; frame != null; frame = frame.Parent)
+                    {
+                        closingFrames.Add(new { frame.Acquired, frame.Closed, frame.PhysicalScope, frame.BoundClosing,
+                            frame.WasRemote, frame.OwnsRemote, frame.MetadataOnly, frame.ActiveGeneration,
+                            IssuedByCurrent = frame.IsIssuedBy(hookedFiles!), SharesHead = head != null && frame.SharesAccess(head) });
+                        if (inspectedRemoteOwner == null && frame.OwnsRemote && head != null && frame.SharesAccess(head))
+                            inspectedRemoteOwner = frame;
+                    }
+                    exactClosingFrame = head != null && head.Acquired && head.BoundClosing && !head.PhysicalScope &&
+                        !head.MetadataOnly && head.WasRemote && head.IsIssuedBy(hookedFiles!) &&
+                        inspectedRemoteOwner != null && inspectedRemoteOwner.Acquired && inspectedRemoteOwner.OwnsRemote &&
+                        inspectedRemoteOwner.ActiveGeneration == head.ActiveGeneration && head.SharesAccess(inspectedRemoteOwner);
+                    var holderStart = new ProcessStartInfo("python3")
+                    { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                    foreach (var arg in new[] { "-c",
+                        "import fcntl,sys; f=open(sys.argv[1],'r+b'); fcntl.flock(f,fcntl.LOCK_EX); print('held',flush=True); sys.stdin.readline(); f.close()",
+                        hookedFiles!.CanonicalWriteLockPath }) holderStart.ArgumentList.Add(arg);
+                    finalizationHolder = Process.Start(holderStart) ?? throw new IOException("Independent finalization holder did not start.");
+                    finalizationHolderErrors = finalizationHolder.StandardError.ReadToEndAsync();
+                    Assert.Equal("held", await finalizationHolder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(8)));
+                    finalizationCloseEntered.TrySetResult();
+                }
+            }) : new FileSystemManager(root, NullLogger<FileSystemManager>.Instance);
+        hookedFiles = files;
         files.EnsureDirectoryStructure();
         var sessionId = mode is 2 or 8 ? Guid.NewGuid().ToString("D") : "browser-recovery-session";
         await files.WriteFileAtomicAsync("game_state/meta/soul_state.json", JsonSerializer.Serialize(new
@@ -240,11 +310,20 @@ public sealed partial class GameEngineTurnLifecycleTests
             }
             var binding = await factory.QueueBrowserInputAsync(files);
             var engineInput = new QueuedConsoleInputSource([]);
-            var engine = factory.CreateGameEngine(engineInput, fileSystem: files);
+            var engine = mode is 12 or 13 ? factory.CreateGameEngine(engineInput, fileSystem: files,
+                finalizationHooks: new GameEngineSessionFinalizationHooks
+                {
+                    AtCheckpointAsync = checkpoint =>
+                    {
+                        if (mode is 12 or 13 && inspectionArmed && checkpoint == SessionFinalizationCheckpoint.TerminalSignalInspectionLeaseAcquired)
+                            Interlocked.Increment(ref inspectionCount);
+                        return Task.CompletedTask;
+                    }
+                }) : factory.CreateGameEngine(engineInput, fileSystem: files);
             // A separate shipping helper avoids inheriting the engine's original
             // operation scope. Ready must be obtained before the real phase claim.
             using var heartbeat = mode == 1 ? StartBrowserHeartbeatHelper(root, configuration) : null;
-            using var helperBudget = new CancellationTokenSource(TimeSpan.FromSeconds(mode is 7 or 8 or 9 or 10 or 11 ? 50 : 18));
+            using var helperBudget = new CancellationTokenSource(TimeSpan.FromSeconds(mode is 12 or 13 ? 85 : mode is 7 or 8 or 9 or 10 or 11 ? 50 : 18));
             var heartbeatErrors = heartbeat?.StandardError.ReadToEndAsync();
             var ready = heartbeat == null ? null : await ReadHeartbeatReplyAsync(heartbeat, helperBudget.Token);
             if (ready != null)
@@ -267,6 +346,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 priorHeartbeat = File.ReadAllBytes(files.ResolvePath(BrowserDaemonStatusPath));
                 Assert.Equal(17, JsonNode.Parse(priorHeartbeat)!["turnCount"]!.GetValue<int>());
             }
+            PendingPlayerActionService.Staged? stagedForFinalization = null;
             async Task<bool> AtPreparingAsync()
             {
                 using var original = files.BeginBrowserOriginalOperation(binding);
@@ -318,10 +398,11 @@ public sealed partial class GameEngineTurnLifecycleTests
                     PlayerAction = binding.Action, Timestamp = DateTime.UtcNow.ToString("O"), PreGeneratedDices1d20 = [3, 17],
                     ProgressionControl = new ProgressionControl { CurrentRealm = "Mortal World" }
                 };
-                var rollback=mode==7?await InvokePrivateTaskResultAsync(engine,"CreatePreTurnBackup",binding.ActionId):null;
+                var rollback=mode is 7 or 12 or 13?await InvokePrivateTaskResultAsync(engine,"CreatePreTurnBackup",binding.ActionId):null;
                 await InvokePrivateTaskAsync(engine, "CreateCanonicalBaselineSnapshotAsync", request, rollback, "обработки хода", binding);
                 var staged = await InvokePrivateAsync<PendingPlayerActionService.Staged>(engine, "PublishBrowserStagingAsync", binding,
                     JsonSerializer.Serialize(request, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
+                if (mode is 12 or 13) stagedForFinalization = staged;
                 type.GetMethod("WriteStatusFile", flags)!.Invoke(host, null);
                 // The production status source periodically presents fresh DATA.
                 // The fixture has no running Program timer; drive precisely that
@@ -458,6 +539,80 @@ public sealed partial class GameEngineTurnLifecycleTests
             try
             {
                 await SessionOperationContext.RunParticipatingExpectedSessionAsync(files,binding.Generation,AtPreparingAsync);
+                if (mode is 12 or 13)
+                {
+                    Assert.NotNull(stagedForFinalization);
+                    var actual = stagedForFinalization!;
+                    var originalPaths = new[] { PendingPlayerActionService.PendingPath, "input/turn_request.json",
+                        "game_state/control/pending_turn_snapshot.json", PendingTurnSnapshotAuthority.AuthorityPath };
+                    var before = originalPaths.ToDictionary(path => path, path => File.ReadAllBytes(files.ResolvePath(path)));
+                    var savedMain = GmSessionRunPersistence.Read(files.BasePath)!;
+                    var savedRequest = JsonSerializer.Deserialize<TurnRequest>(actual.RequestJson, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)!;
+                    var signal = JsonSerializer.Serialize(new { sessionId = savedRequest.SessionId, requestId = savedRequest.RequestId,
+                        turnNumber = savedRequest.TurnNumber, timestamp = DateTime.UtcNow.ToString("O"), status = "success" });
+                    var readyPath = files.ResolvePath("ready/turn_complete.json");
+                    // Synthetic fixture terminal marker only. No game response or
+                    // acceptance: the actual waiter owns the resulting inspection.
+                    if (mode == 12) File.WriteAllText(readyPath, signal);
+                    var originalConsole = AnsiConsole.Console;
+                    using var consoleOutput = new StringWriter();
+                    AnsiConsole.Console = AnsiConsole.Create(new AnsiConsoleSettings
+                    { Ansi = AnsiSupport.No, Interactive = InteractionSupport.No, Out = new AnsiConsoleOutput(consoleOutput) });
+                    Task<GameEngine.TerminalSignalWaitOutcome>? polling = null;
+                    try
+                    {
+                        inspectionArmed = true;
+                        using (ExecutionContext.SuppressFlow())
+                            polling = Task.Run(() => InvokePrivateAsync<GameEngine.TerminalSignalWaitOutcome>(
+                                engine, "WaitForTerminalSignalWithParticipationAsync", actual));
+                        try
+                        {
+                            var cut = await Task.WhenAny(finalizationCloseEntered.Task, polling).WaitAsync(TimeSpan.FromSeconds(20));
+                            Assert.Same(finalizationCloseEntered.Task, cut);
+                            var clock = Stopwatch.StartNew();
+                            await Task.WhenAny(polling, Task.Delay(TimeSpan.FromSeconds(14), helperBudget.Token));
+                            finalizationHeldSeconds = clock.Elapsed.TotalSeconds;
+                            inspectionCompletedBeforeRelease = polling.IsCompleted;
+                        }
+                        finally
+                        {
+                            // Freeze the observed first inspection at the
+                            // held cut, before the external owner can release.
+                            inspectionArmed = false;
+                            if (finalizationHolder is { HasExited: false })
+                            {
+                                Volatile.Write(ref finalizationHolderWasReleased, true);
+                                await finalizationHolder.StandardInput.WriteLineAsync("release");
+                                await finalizationHolder.WaitForExitAsync(helperBudget.Token);
+                                Assert.True(finalizationHolder.ExitCode == 0, await finalizationHolderErrors!);
+                            }
+                            // Actual render/waiter now observes a fresh Ready
+                            // after the already established idle result closes.
+                            if (mode == 13) File.WriteAllText(readyPath, signal);
+                        }
+                        GameEngine.TerminalSignalWaitOutcome? result = null;
+                        try { result = await polling.WaitAsync(helperBudget.Token); }
+                        catch (Exception failure) { finalizationInspectionFailure = failure.ToString(); }
+                        var close = inspectedRemoteOwner?.TerminalClose;
+                        originalInspectionCloseWaitVerified = result == GameEngine.TerminalSignalWaitOutcome.Completed &&
+                            finalizationInspectionFailure == null && !inspectionCompletedBeforeRelease &&
+                            finalizationHeldSeconds >= 13.8 && inspectionCount == 1 && finalizationCloseCount == 1 &&
+                            exactClosingFrame && finalizationHeldOpenAttempts >= 2 && finalizationPrematureOpens == 0 &&
+                            inspectedRemoteOwner?.CloseObserved == true && close is { Outcome: MainOperationOutcome.Completed, ClosingFailed: false } &&
+                            close.Identity == owner!.Record!.Identity && originalPaths.All(path => before[path].AsSpan().SequenceEqual(File.ReadAllBytes(files.ResolvePath(path)))) &&
+                            savedMain.AsSpan().SequenceEqual(GmSessionRunPersistence.Read(files.BasePath)) &&
+                            File.ReadAllText(readyPath) == signal;
+                    }
+                    finally
+                    {
+                        if (polling is { IsCompleted: false })
+                        {
+                            engineInput.Enqueue(Key(ConsoleKey.Escape));
+                            try { await polling.WaitAsync(TimeSpan.FromSeconds(10)); } catch { }
+                        }
+                        AnsiConsole.Console = originalConsole;
+                    }
+                }
                 if(mode==7)
                 {
                     using var response=await webRead!.WaitAsync(helperBudget.Token);
@@ -476,6 +631,11 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             release.TrySetResult();
             httpReleasePhysical.TrySetResult();
+            if (finalizationHolder != null)
+            {
+                if (!finalizationHolder.HasExited) { finalizationHolder.StandardInput.Close(); await finalizationHolder.WaitForExitAsync(); }
+                finalizationHolder.Dispose();
+            }
             if(webApp!=null)
             {
                 webClient?.Dispose();
@@ -514,6 +674,12 @@ public sealed partial class GameEngineTurnLifecycleTests
                 StagedRetirementVerified = stagedRetirementVerified, StagedCancellationVerified = stagedCancellationVerified,
                 StagedForeignRefused = stagedForeignRefused, TerminalHandoffCharacterized = terminalHandoffCharacterized, RepairWaitAdmitted = repairWaitAdmitted, RemoteHttpLateCharacterized = remoteHttpLateCharacterized, OriginalUncertain = owner?.IsUncertain, PublisherFailure = publisherFailure?.ToString(),
                 OperationFailure = operationFailure?.ToString(), CleanupFailure = cleanupFailure?.ToString(), Attempts = attempts,
+                OriginalInspectionCloseWaitVerified = originalInspectionCloseWaitVerified,
+                InspectionCount = inspectionCount, FinalizationCloseCount = finalizationCloseCount,
+                InspectionCompletedBeforeRelease = inspectionCompletedBeforeRelease, FinalizationHeldSeconds = finalizationHeldSeconds,
+                FinalizationInspectionFailure = finalizationInspectionFailure, ClosingFrames = closingFrames,
+                ExactClosingFrame = exactClosingFrame, FinalizationHeldOpenAttempts = finalizationHeldOpenAttempts,
+                FinalizationPrematureOpens = finalizationPrematureOpens,
                 Scope = "Actual GameEngine preparing claim and original NativeLineage Bridge status publisher; controlled pause, no Program/relay/model"
             }));
         }
