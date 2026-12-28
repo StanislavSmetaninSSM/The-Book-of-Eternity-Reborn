@@ -2043,3 +2043,11 @@ ownership checks remain. Progressive callback and one-shot paths remain
 unchanged. No new cache, repeated expensive read, authority or effect.
 Final ordinary/actual prolonged ownership controls and affected integration
 are next, followed by fresh real browser/relay and independent reviewer.
+
+Exact same product final stress selection: official 36/36 PASS, no skips,
+duplicate IDs, runner timeout or incomplete cleanup, 456.201s runner.
+Ordinary policy 33/33 (133s); real Main/canonical original overlap 1/1
+(21s); prolonged actual production Ready owner ledger 2/2 (272s), separate
+75-second-hold positive and cancellation cases (136.898s / 135.485s).
+This is not a whole live game or a completion of #1516; current full
+browser/relay/reviewer qualification is still pending. No Windows claim.
