@@ -2604,3 +2604,18 @@ independent-process orphan, ready replacement and alias checks also
 passed. Independent final source review found no concrete remaining
 normal retirement, cancellation or post-effect replay defect. Broad
 adjacent, prolonged and new full runtime outcomes remain separate.
+
+The implementation and narrow proof are saved at ec964d3845c98eb076a01ed12cc7667cff2b7dd4.
+A further 45/45 official adjacent/heavy checks passed on its exact code:
+ordinary contention policy 37, actual native bound read and overlapping
+Main/canonical 1 each, prolonged Ready success/cancel 2, actual relay
+target/witness/drift/malformed preflight 4. Runner 842.610 s, complete
+owned-tree cleanup, no skips, duplicates or timeout. The held target
+and witness retained their original inode for 75.079 and 75.247 s, with
+115 sharing-progress frames each and one original consumer exit 0;
+the drift control refused with original exit 1, while the malformed
+source repair followed its existing qualified exit 0. These were
+purposeful separate physical holds, not a new live GM acceptance.
+The prolonged original Ready success held 75.112 s without a body
+publication while occupied. Integration/browser live results remain
+pending. No hosted CI or native Windows qualification.
