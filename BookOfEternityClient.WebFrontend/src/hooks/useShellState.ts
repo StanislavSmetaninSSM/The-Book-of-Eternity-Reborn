@@ -45,7 +45,8 @@ export function useShellState(advancedEnabled: boolean) {
       const owner = publicationOwner.current;
       void browserApi.getClientSettings().then(result => {
         const latest = reviewerPublication.current;
-        if (!result.ok || latest.epoch !== epoch || latest.revision !== confirmedRevision ||
+        if (!result.ok || typeof result.data?.mortalIndependentReviewerEnabled !== 'boolean' ||
+            latest.epoch !== epoch || latest.revision !== confirmedRevision ||
             latest.latestWrite !== latestWrite || latest.generation !== generation ||
             publicationOwner.current !== owner) return;
         latest.enabled = result.data.mortalIndependentReviewerEnabled;
@@ -54,7 +55,8 @@ export function useShellState(advancedEnabled: boolean) {
         setShellState(previous => {
           const observed = reviewerPublication.current;
           return observed.epoch === epoch && observed.revision === reconciledRevision &&
-            publicationOwner.current === owner ? withConfirmedReviewer(previous, generation, enabled) : previous;
+            observed.latestWrite === latestWrite && publicationOwner.current === owner
+            ? withConfirmedReviewer(previous, generation, enabled) : previous;
         });
       }, () => { /* Keep the last confirmed field if a narrow observation fails. */ });
     };

@@ -2183,3 +2183,16 @@ guards and merge only actual confirmed flag; never another six-read
 refresh. Normal confirmed pure success still zero extra GETs. Preserve
 other fields even if external read differs. New true/false external
 same-generation reconciliation and delayed-generation tests pending.
+
+Delayed local-generation case and same-generation conflict case passed
+after implementation cb9e8465 (official9/9 on exact product after one
+fixture render-order correction, genuine React effect is applied on the
+next harness render). Independent re-review then found an existing error
+display regression from using the general pending boolean as effect
+trigger: blocked POST could re-display stale previously ready settings
+before full reconciliation. Exact delayed409 fixture RED9 PASS/1 FAIL,
+expected no reviewer control but old control visible. Replace only
+the narrow-success effect trigger with separate completion epoch;
+legacy blocked/interrupted/warning/mixed response continues waiting for
+actual refreshed state. Narrow conflict GET guards valid boolean and
+latest write at deferred publication. Final verification/review pending.

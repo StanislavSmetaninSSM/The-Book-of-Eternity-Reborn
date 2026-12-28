@@ -52,7 +52,7 @@ describe('Mortal reviewer setting',()=>{
     const find=()=>nodes(view.tree).find(node=>node.type==='input'&&node.props.id==='mortal-independent-reviewer')!;
     for(const checked of [true,false]) {
       find().props.onChange({target:{checked}});
-      await flushPromises();provider.render();Object.assign(h.shell,provider.tree.props.value);view.render();
+      await flushPromises();provider.render();Object.assign(h.shell,provider.tree.props.value);view.render();view.render();
       expect(h.counts().ordinaryReads).toBe(startupReads);
       expect(h.counts().settingsReads).toBe(startupSettingsReads);
       expect(h.shell.readyState.settings.data.mortalIndependentReviewerEnabled).toBe(checked);
@@ -172,5 +172,22 @@ describe('Mortal reviewer setting',()=>{
     expect(h.counts().settingsReads).toBe(settingsReads+1);
     expect(h.counts().ordinaryReads).toBe(menuReads);
     expect(h.counts().settingsPosts).toBe(1);
+  });
+
+  it('retains the original blocked-settings display until full error reconciliation completes',async()=>{
+    const h=createSettingsComponentHarness(),provider=h.provider();
+    await flushPromises();provider.render();Object.assign(h.shell,provider.tree.props.value);
+    const view=h.settings(),find=()=>nodes(view.tree).find(node=>node.props.id==='mortal-independent-reviewer');
+    const reply=deferred<any>(), refresh=deferred<any>();
+    h.holdNextSettingsWrite(reply.promise);h.holdNextSettingsRead(refresh.promise);
+    find()!.props.onChange({target:{checked:true}});await flushPromises();view.render();
+    expect(find()!.props.disabled).toBe(true);
+    reply.resolve({ok:false,status:409,kind:'blocked-local-write',message:'blocked',playerMessage:'blocked',payload:{persistenceStatus:'blocked'}});
+    await flushPromises();provider.render();Object.assign(h.shell,provider.tree.props.value);view.render();view.render();
+    expect(find()).toBeUndefined();
+    refresh.resolve(ok({...h.persistedSettings}));await flushPromises();
+    provider.render();Object.assign(h.shell,provider.tree.props.value);view.render();view.render();
+    expect(find()!.props.checked).toBe(false);
+    expect(find()!.props.disabled).toBe(false);
   });
 });

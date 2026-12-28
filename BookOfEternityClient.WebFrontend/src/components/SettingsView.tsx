@@ -13,6 +13,8 @@ export function SettingsView() {
   const [settings, setSettings] = useState<BrowserClientSettingsDto | null>(null);
   const [persistenceNotice, setPersistenceNotice] = useState<SettingsWriteNotice | null>(null);
   const [reviewerPending, setReviewerPending] = useState(false);
+  const [reviewerPublicationEpoch, setReviewerPublicationEpoch] = useState(0);
+  const observedReviewerPublicationEpoch = useRef(0);
   const writeScope = useRef({ generation: 0 });
   const persistenceTracker = useRef(createSettingsWriteNoticeTracker(writeScope.current));
   const pendingPatch = useRef<BrowserClientSettingsUpdateRequest>({});
@@ -44,13 +46,16 @@ export function SettingsView() {
   }, [invalidatePendingSettings]);
 
   useEffect(() => {
-    if (!pendingUpdate.current && readyState) {
-      // A delayed narrow reply can be retired while this view stays mounted.
-      // Re-read the guarded shell when pending clears, even if its reference
-      // did not change after that refused publication.
-      setSettings(isSuccess(readyState.settings) ? readyState.settings.data : null);
+    const narrowCompleted = observedReviewerPublicationEpoch.current !== reviewerPublicationEpoch;
+    observedReviewerPublicationEpoch.current = reviewerPublicationEpoch;
+    if (!pendingUpdate.current) {
+      if (readyState && isSuccess(readyState.settings)) setSettings(readyState.settings.data);
+      // Only a narrow success re-reads the guarded shell without a changed
+      // readyState. Failures and warnings retain their original display while
+      // the required full reconciliation is still in flight.
+      else if (narrowCompleted) setSettings(null);
     }
-  }, [readyState, reviewerPending]);
+  }, [readyState, reviewerPublicationEpoch]);
 
   const debouncedUpdate = useCallback((patch: BrowserClientSettingsUpdateRequest, immediate = false) => {
     const request = persistenceTracker.current.begin();
@@ -82,6 +87,7 @@ export function SettingsView() {
               // start another full refresh into the new book.
               reviewerPublication?.(result.data.mortalIndependentReviewerEnabled,
                 () => persistenceTracker.current.isCurrent(request));
+              setReviewerPublicationEpoch(epoch => epoch + 1);
               return;
             }
             setSettings(result.ok ? result.data : null);
