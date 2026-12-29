@@ -52,6 +52,8 @@ public sealed partial class ExplorerWoundSelfTreatmentTests
                 "ready/turn_complete.json", EffectAcceptedTurnInputComposer.WorldTimePath, ProgressionScheduleService.ReportPath, journalPath };
             var beforeValidation = new Dictionary<string, byte[]?>();
             foreach (var path in paths) beforeValidation[path] = await files.ReadFileBytesAsync(path);
+            var debug = JsonNode.Parse(Assert.IsType<string>(await files.ReadFileAsync("output/debug_logs.json")))!.AsObject();
+            Assert.Empty(Assert.IsType<JsonArray>(debug["npcSkillClaims"]));
             var ready = JsonNode.Parse(Assert.IsType<string>(await files.ReadFileAsync("ready/turn_complete.json")))!.AsObject();
             Assert.Equal(request.SessionId, ready["sessionId"]!.GetValue<string>());
             Assert.Equal(request.RequestId, ready["requestId"]!.GetValue<string>());

@@ -74,3 +74,22 @@ excludes an original occurrence that targets worsening; only CREATE is in the
 new joint family. Fresh scope predicate is cheap; no new DATA cache, no authority
 reuse, no repeated projection in fixture setup. Worsening-specific causal control,
 independent re-review and native relay/cold Load remain separate and unrun.
+
+### WIP ordinary fixture response follow-up, 29 Dec 22:15 UTC
+
+Exact 29860854 client and integration builds passed (144.31s and 191.35s;
+22/159 warnings, zero errors). Official 4-category attempt reached actual
+procedure GM response after fixture preparation and pre-send succeeded.
+The remaining test GM writer lacked the mandatory Mortal NPC skill-claims
+array. Real repair packet code npc_skill_claim_report_invalid, no repaired
+or accepted turn; ordinary fixture was not designed to author any repair,
+so the runner timed out before a TRX outcome, cleanup of process tree complete.
+The retained temporary fixture and compressed diagnostic show this exact
+rejection. OOM counter remains 0, not an OOM attribution.
+Update both ordinary treatment and diagnosis writers to report [] (no skill
+progression claimed); direct wait writer now asserts that shape. The
+ordinary treatment fixture responds to unexpected contract rejection by
+requesting Escape through existing scripted input; actual rollback/cleanup
+and failed acceptance assertion remain mandatory, with the captured errors.
+No production logic, no extra poll/cache, no change to actual GM repair or
+acceptance. Fresh integration build/direct wait+console tests pending.

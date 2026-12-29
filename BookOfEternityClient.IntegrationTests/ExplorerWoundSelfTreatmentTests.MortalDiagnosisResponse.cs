@@ -131,6 +131,7 @@ public sealed partial class ExplorerWoundSelfTreatmentTests
         await Write("output/debug_logs.json", new
         {
             timestamp,
+            npcSkillClaims = Array.Empty<object>(),
             gm_thoughts_markdown = """
             ## NPC Scope
             - Mode: Scene-local

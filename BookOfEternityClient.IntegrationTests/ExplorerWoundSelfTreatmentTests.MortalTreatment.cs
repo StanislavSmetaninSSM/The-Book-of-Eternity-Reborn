@@ -86,7 +86,13 @@ public sealed partial class ExplorerWoundSelfTreatmentTests
             using (timings.Measure("MortalTreatment.FixturePreparation"))
                 initial = await SeedMortalWoundJourneyAsync(files, (current, prepare) =>
                     MortalWoundTreatmentResolverTests.SeedGuidedPhysicalInitialWorld(current, mode, prepare));
-            var console = new TestExplorerConsole(); var logger = new GameEngineTurnLifecycleTests.SpiritualLifecycleTestLogger(capture);
+            var console = new TestExplorerConsole();
+            // This fixture has no scripted GM repair (except the deliberate
+            // publication cut). On an unexpected rejected response, let the
+            // real repair wait cancel and report the existing errors.
+            var logger = new GameEngineTurnLifecycleTests.SpiritualLifecycleTestLogger(capture,
+                message => { if (responded && cuts == 0 && message.StartsWith("Нарушение контракта состояния", StringComparison.Ordinal))
+                    repairInput?.RequestEscape(); });
             var input = repairInput = new RepairPlayerInput(logger);
             TurnRequest? actualTurn = null; MortalWoundTreatmentAttemptRequest? held = null;
             var runtime = GameEngineTurnLifecycleTests.CreateGameEngineRuntime(files, inputSource: input,
@@ -159,7 +165,8 @@ public sealed partial class ExplorerWoundSelfTreatmentTests
                         Assert.Equal(beforeTurn, runtime.GameLoop.TurnNumber); AssertMortalDiagnosisImages(originalImages, files);
                         break;
                     }
-                    Assert.Equal(beforeTurn + 1, runtime.GameLoop.TurnNumber);
+                    Assert.True(beforeTurn + 1 == runtime.GameLoop.TurnNumber,
+                        "Expected exactly one accepted treatment/wait turn. " + logger.Describe());
                     var images = CaptureMortalDiagnosisImages(files);
                     var history = ReadMortalDiagnosisHistory(images[WoundHistoryState.HistoryPath]);
                     AssertMortalDiagnosisAgreement(images, history);

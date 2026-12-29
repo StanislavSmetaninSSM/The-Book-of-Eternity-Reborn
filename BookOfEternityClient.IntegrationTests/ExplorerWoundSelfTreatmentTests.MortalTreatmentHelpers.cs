@@ -222,7 +222,7 @@ public sealed partial class ExplorerWoundSelfTreatmentTests
             Отдельное обычное действие ожидания. timeChange соответствует явно выбранному интервалу; отчёт выполняет только обязанности действительного исходного control. Это не автоматическое продолжение лечения.
             """;
         if (independentWoundDecision is null)
-            await Write("output/debug_logs.json", new { timestamp, gm_thoughts_markdown = reasoning });
+            await Write("output/debug_logs.json", new { timestamp, npcSkillClaims = Array.Empty<object>(), gm_thoughts_markdown = reasoning });
         else
             await Write("output/debug_logs.json", new { timestamp, npcSkillClaims = Array.Empty<object>(),
                 gm_thoughts_markdown = reasoning.Replace("Field medic", actorName, StringComparison.Ordinal)

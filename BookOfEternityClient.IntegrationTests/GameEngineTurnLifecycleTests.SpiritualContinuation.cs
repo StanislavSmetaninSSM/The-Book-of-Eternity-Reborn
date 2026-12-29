@@ -477,7 +477,7 @@ public sealed partial class GameEngineTurnLifecycleTests
     /// <summary>
     /// Retains complete enabled engine diagnostics so fixture failures reveal their production phase.
     /// </summary>
-    internal sealed class SpiritualLifecycleTestLogger(LifecyclePassiveTimingDiagnostics? persistent = null) : ILogger<GameEngine>
+    internal sealed class SpiritualLifecycleTestLogger(LifecyclePassiveTimingDiagnostics? persistent = null, Action<string>? onError = null) : ILogger<GameEngine>
     {
         private readonly ConcurrentQueue<string> _messages = new();
 
@@ -500,6 +500,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 try { persistent.WriteLine(message); }
                 catch (Exception failure) { persistent.RecordClosingFailure(failure, "spiritual-lifecycle-log-forward"); }
             }
+            if (logLevel >= LogLevel.Error) onError?.Invoke(message);
         }
 
         /// <summary>
