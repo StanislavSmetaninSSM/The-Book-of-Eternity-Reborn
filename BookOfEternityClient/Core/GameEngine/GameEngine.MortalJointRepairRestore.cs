@@ -32,7 +32,8 @@ public partial class GameEngine
             // Resume that exact authenticated prepared DATA with the held graph;
             // never replace the genuine earlier rollback maps or their hashes.
             var preparedOriginal = PendingTurnSnapshotReader.ReadObservedCurrent(_fs, writeLease,
-                new PendingTurnSnapshotPathSelection(["game_state/meta/soul_state.json", ProgressionScheduleService.SchedulePath], []));
+                new PendingTurnSnapshotPathSelection(["game_state/meta/soul_state.json", ProgressionScheduleService.SchedulePath],
+                    expectedCheckpoint.UsesGuidedInput ? [QteSceneService.QteRuntimePath] : []));
             if (!preparedOriginal.Success || preparedOriginal.Snapshot is not { } original ||
                 preparedOriginal.Evidence is not { } originalEvidence || original.Realm != "mortal_world" ||
                 original.SessionId != expected["sessionId"]!.GetValue<string>() ||
@@ -53,6 +54,18 @@ public partial class GameEngine
             desired[WoundAcceptedTurnSnapshotContract.PendingResolutionPath] =
                 System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(reconstructed.Pending);
             desired[ProgressionScheduleService.SchedulePath] = original.ReadRequiredBytes(ProgressionScheduleService.SchedulePath);
+            if (expectedCheckpoint.UsesGuidedInput)
+            {
+                // The signed prepared QTE state already delivered this prior
+                // reminder in the same original request. A repair must never
+                // resurrect it from pre-turn rollback bytes.
+                var runtimePath = QteSceneService.QteRuntimePath;
+                if (original.CoveredLogicalPaths.Contains(runtimePath, StringComparer.Ordinal))
+                    desired[runtimePath] = original.ReadRequiredBytes(runtimePath);
+                else if (original.AbsentLogicalPaths.Contains(runtimePath, StringComparer.Ordinal))
+                    desired[runtimePath] = null;
+                else throw new InvalidDataException("The guided repair lacks observed prepared QTE runtime presence/absence.");
+            }
 
             var changes = new List<CanonicalLocalFileChange>();
             foreach (var (path, after) in desired.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))

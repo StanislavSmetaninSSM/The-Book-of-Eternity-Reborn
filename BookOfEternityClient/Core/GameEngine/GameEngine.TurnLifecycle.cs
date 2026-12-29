@@ -1835,6 +1835,7 @@ public partial class GameEngine
                     throw new InvalidDataException("Physical treatment staging refused: " + staged.IssueCode);
                 backedUpFiles.ValidationSnapshotFiles.Add(AcceptedMechanicsPlan.WoundCommandPath);
                 backedUpFiles.ValidationSnapshotFiles.Add(ProgressionScheduleService.SchedulePath);
+                await RegisterPreparedGuidedQteReminderAsync(treatmentLease, backedUpFiles, request);
                 request.MortalTreatment = staged.GmContext.DeepClone().AsObject();
             }
             else if (healingSelection?.MortalDiagnosis is not null)
@@ -2412,6 +2413,46 @@ public partial class GameEngine
     {
         // Rollback restores pre-turn marker files. Keep system_guardian_attraction.json
         // so a later GM response can still validate against the original contract.
+    }
+
+    // The actual turn reminder consumes the preceding QTE summary after the
+    // rollback backup but before the prepared source is signed. Only that
+    // exact client-owned transition belongs to the guided prepared snapshot;
+    // the unchanged pre-turn backup still owns cancellation/terminal rollback.
+    private async Task RegisterPreparedGuidedQteReminderAsync(FileSystemManager.CanonicalWriteLease lease,
+        RollbackSnapshot rollback, TurnRequest request)
+    {
+        const string path = QteSceneService.QteRuntimePath;
+        if (!rollback.BackupFiles.TryGetValue(path, out var backupPath)) return;
+        var backup = await _fs.ReadFileBytesAsync(lease, backupPath)
+            ?? throw new InvalidDataException("The guided QTE rollback backup is missing.");
+        if (!rollback.BackupHashesAreExactBytes || !rollback.BackupHashes.TryGetValue(path, out var hash) ||
+            !string.Equals(ComputeSha256(backup), hash, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The guided QTE rollback backup does not match its exact pre-turn digest.");
+        var before = ReadOrdinaryTreatmentRoot(backup, "guided QTE rollback runtime");
+        const string reminder = "lastResolvedQteSummaryPendingReminder";
+        if (before[reminder] is not JsonValue prior || !prior.TryGetValue<string>(out var summary) ||
+            string.IsNullOrWhiteSpace(summary)) return;
+        if (request.SystemReminder is null ||
+            !request.SystemReminder.Contains("QTE SUMMARY FROM PREVIOUS LOCAL SCENE: " + summary, StringComparison.Ordinal))
+            throw new InvalidDataException("The actual guided request did not carry its preceding QTE reminder.");
+        var currentBytes = await _fs.ReadFileBytesAsync(lease, path)
+            ?? throw new InvalidDataException("The actual prepared guided QTE runtime is missing.");
+        var current = ReadOrdinaryTreatmentRoot(currentBytes, "guided prepared QTE runtime");
+        // The runtime serializer omits null properties. Only its five known
+        // fields may undergo this cosmetic normalization; unrelated changes
+        // (including unknown data) cannot join the prepared source.
+        var expected = before.DeepClone().AsObject();
+        expected.Remove(reminder);
+        foreach (var nullable in new[] { "pendingOffer", "activeScene", "lastDeclinedQteId", "lastDeclinedAtTurn" })
+        {
+            if (expected[nullable] is null) expected.Remove(nullable);
+            if (current[nullable] is null) current.Remove(nullable);
+        }
+        if (current[reminder] is null) current.Remove(reminder);
+        if (!JsonNode.DeepEquals(expected, current))
+            throw new InvalidDataException("The actual prepared QTE runtime differs from consuming only its original reminder.");
+        rollback.ValidationSnapshotFiles.Add(path);
     }
 
     private void RegisterOrdinaryTurnStagingValidationSnapshotFiles(RollbackSnapshot? rollbackSnapshot)
