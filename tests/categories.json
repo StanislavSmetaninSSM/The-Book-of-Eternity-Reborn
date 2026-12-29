@@ -2515,6 +2515,31 @@
       ]
     },
     {
+      "id": "mortal-guided-selected-reviewer-repair-and-digest",
+      "responsibility": "#1515/#1516 actual guided guaranteed treatment and independent QTE with selected reviewer: real III-to-II same-original correction accepted after callback, separate first valid response held on a wrong digest with exact originals/no settlement.",
+      "excludes": "No external detached reviewer verdict, abrupt restart, cold Load or full issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalJointAuditPreview.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.GuidedJointTreatment.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuidedJointSelectedReviewerRepairAndWrongDigest"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-guided-first-selected-reviewer",
       "responsibility": "#1515/#1516 actual first legal guided guaranteed treatment with prior independent QTE and selected reviewer: projected wound evidence and current detached reviewer callback before common settlement; both wounds, one debit and one accepted story.",
       "excludes": "No actual detached relay model verdict, corrected-response selected review, cold recovery or whole feature acceptance.",

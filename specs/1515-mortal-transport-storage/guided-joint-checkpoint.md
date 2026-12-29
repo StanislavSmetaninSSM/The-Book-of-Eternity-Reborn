@@ -143,3 +143,23 @@ checks. No new cache, no authority reuse outside owning lease, no extra
 candidate recomputation except necessary independent fresh preview/rebuild.
 Expected success case same test, separate selected repair and negative
 controls pending. No native or full issue PASS claim.
+
+### First-guided selected reviewer verified; additional controls WIP
+
+Exact production/source cef99d1ce19c2c8184f67781711005ce7758303d:
+client build 152.95s 22 warnings/0 errors; integration 185.30s
+159 warnings/0 errors. Official singleton
+20261229-182150-821-294-f3e08433dcf943db822b5fb82d21b83f-categories
+1/1 PASS 232.375s, runner 263.704s, no duplicate, timeout or
+failed cleanup. The same test previously causally refused with zero
+callbacks. Actual reviewer callback received original and projected wound
+documents while the candidate owner had closed its lease, original wound
+and story unchanged at callback, one callback and eventual accepted turn
+with exact two transitions, one resource spend and one story append.
+No physical relay reviewer verdict claimed by this typed test.
+Added separate two-case selection: actual repaired III→II plus selected
+reviewer with normal settlement, and first-valid candidate held on wrong
+digest despite PASS label. Uses same actual fixture and checks original
+protected images and exact private I/hold, no receipts or common settlement
+on refusal. No new production code/cache/polling. Both new cases unrun.
+Native real relay/reviewer and cold Load remain.

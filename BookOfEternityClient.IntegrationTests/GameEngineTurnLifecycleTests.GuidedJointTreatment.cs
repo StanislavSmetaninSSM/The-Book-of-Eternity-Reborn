@@ -24,8 +24,15 @@ public sealed partial class GameEngineTurnLifecycleTests
     public Task GuidedFirstValidJointInvokesSelectedReviewerBeforeSettlement() =>
         RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: false, selectedReviewer: true);
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public Task GuidedJointSelectedReviewerRepairAndWrongDigest(bool repairFirst, bool wrongDigest) =>
+        RunGuidedJointTreatmentAsync(repairFirst, cutAfterFirstGraph: false,
+            selectedReviewer: true, wrongDigest: wrongDigest);
+
     private async Task RunGuidedJointTreatmentAsync(bool repairFirst, bool cutAfterFirstGraph,
-        bool selectedReviewer = false)
+        bool selectedReviewer = false, bool wrongDigest = false)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         IDisposable? predecessorInput = null;
@@ -88,7 +95,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.Equal(before![WoundCarrierCatalog.PlayerPath],
                     await _fs.ReadFileBytesAsync(reviewLease, WoundCarrierCatalog.PlayerPath));
                 Assert.Equal(storyBefore, await _fs.ReadFileBytesAsync(reviewLease, QteStoryPath));
-                return new MortalTurnAuditResult(MortalTurnAuditVerdict.Pass, packet.Digest, [], string.Empty);
+                return new MortalTurnAuditResult(MortalTurnAuditVerdict.Pass,
+                    wrongDigest ? new string('0', 64) : packet.Digest, [], string.Empty);
             } : null,
             AtCheckpointAsync = async checkpoint =>
             {
@@ -219,6 +227,40 @@ public sealed partial class GameEngineTurnLifecycleTests
                 "Selected audit callback count mismatch. " + log.Describe());
             Assert.True(repairFailure is null, repairFailure?.ToString() + "\n" + log.Describe());
             Assert.Equal(repairFirst ? 1 : 0, repairs);
+            if (wrongDigest)
+            {
+                Assert.Equal(42, runtime.GameLoop.TurnNumber);
+                Assert.Equal(0, settledCalls);
+                await using var heldLease = await _fs.AcquireCanonicalWriteLeaseAsync();
+                var pending = JsonNode.Parse(Assert.IsType<string>(await _fs.ReadFileAsync(heldLease,
+                    WoundAcceptedTurnSnapshotContract.PendingResolutionPath)))!.AsObject();
+                Assert.True(JsonNode.DeepEquals(guidedHold, pending["guidedTreatmentRequest"]));
+                var joint = MortalJointRepairCheckpoint.Parse(JsonSerializer.SerializeToElement(pending["jointRepairCheckpoint"]));
+                Assert.True(joint.IsValid, DescribeValidationIssues(joint.Issues));
+                Assert.True(joint.Checkpoint!.IsFirstAcceptedGuided);
+                var published = MortalJointInterfacePublication.Read(JsonSerializer.SerializeToElement(
+                    pending[MortalJointInterfacePublication.PendingField]));
+                Assert.Equal("Published", published.State);
+                Assert.True(published.ReviewRequired);
+                Assert.Empty(pending["repairPackets"]!.AsArray());
+                Assert.Empty(pending["repairReceipts"]!.AsArray());
+                Assert.Null(await _fs.ReadFileBytesAsync(heldLease, MortalQteDecisionPublication.StatePath));
+                foreach (var path in new[] { LiveTurnPreparationService.TurnRequestPath,
+                    LiveTurnPreparationService.PendingTurnSnapshotManifestPath, PendingTurnSnapshotAuthority.AuthorityPath,
+                    AcceptedMechanicsPlan.WoundCommandPath, WoundHistoryState.HistoryPath,
+                    ResourceMaterializationContract.HistoryPath, ResourceMaterializationContract.StatePath,
+                    WoundCarrierCatalog.PlayerPath, MortalWoundOccurrenceState.StatePath,
+                    MortalWoundOpportunityReceiptState.StatePath, QteSceneService.QteRuntimePath })
+                {
+                    // CaptureConfirmedClaimReadImagesAsync enumerates the complete
+                    // original tree; an unlisted path must still be absent.
+                    before!.TryGetValue(path, out var prior);
+                    Assert.Equal(prior, await _fs.ReadFileBytesAsync(heldLease, path));
+                }
+                Assert.Equal(storyBefore, await _fs.ReadFileBytesAsync(heldLease, QteStoryPath));
+                return;
+            }
+            if (selectedReviewer) Assert.Equal(1, settledCalls);
             Assert.True(runtime.GameLoop.TurnNumber == 43, "Expected accepted turn 43, actual " + runtime.GameLoop.TurnNumber + "\n" + log.Describe());
 
             await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
