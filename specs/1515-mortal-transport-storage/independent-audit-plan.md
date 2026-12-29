@@ -1549,3 +1549,47 @@ available: the RED/positive durations are separate runs and do not isolate
 preview/rebuild cost. Compiler exit137 and successful bounded rebuild logs
 were independently verified; kernel OOM8→9 was directly observed by the
 executing root between the serial failed-build checks.
+
+### Separate selected-joint refusal and existing preview controls
+
+On the same source and exact deployed client/test build, run sequentially
+in bounded categories (no overlapping tests/builds). Each exact case reported runner PASS, one selected and executed,
+no skips, duplicates or timeout, owned cleanup complete. Independent
+outcome review invalidated the drift oracle (see below). Global OOM counter stayed 9; no new csc/runtime OOM in these runs.
+
+| Control | Case seconds | Official runner seconds | Local TRX SHA256 |
+| --- | ---: | ---: | --- |
+| Unavailable typed reviewer | 96.993 | 133.137 | a95b44133394a2e21fa185de266b7134436d0986fc268b4bf707709a796e1788 |
+| Foreign digest | 112.258 | 137.804 | c3498cab31442898557ca8a805a66b1bdcf58343bea4ca06a4fa0f377af3be9d |
+| Typed semantic FAIL | 98.839 | 133.345 | 568a0c730078194871632d9bfb4f622cc346c3f29fcad78addeb9639a256bb00 |
+| Narrative drift attempt — invalid oracle | 119.282 | 155.591 | f5e3adc1e6a2d37cc58239cd41335c00bdc1136e89351a3038edd4cf39770f8c |
+| Existing explicit-preview lifecycle (no configured reviewer) | 301.348 | 335.164 | 124f2b99c0a4b2d466115b9d453afa311f1d4acf665c33221000adee3e8272ae |
+
+The first three real Stage43 fixtures invoked one typed callback, held at
+turn42 and observed zero common settlements and exactly unchanged protected
+bytes (story, resource state/history, player wound, wound identity/history,
+progression, original input/manifest). The drift attempt was a false GREEN: JSON parsing threw on the actual UTF-8
+BOM before mutation/return, and production treated it as unavailable. It is
+not counted as a distinct drift proof. The test-only correction decodes the
+canonical BOM, checks mutation and callback completion and retained changed
+bytes; it needs a fresh build and rerun.
+The existing preview test still closed/rebuilt the actual unattempted
+candidate and published once with no production reviewer selected. This is
+not proof of an automatic disabled route across a cold restart or a
+persisted reviewer decision. Together with previous positive, five distinct controls presently have
+causal PASS evidence; one runner PASS has an invalid oracle. Scoped
+integration only, no live detached model result.
+
+Next target: the exact existing published-interface-before-canonical-attempt
+checkpoint, before a review packet/digest is captured. Interrupt an actual
+selected ON joint here and reopen the same persisted pending original with
+reviewer OFF and no injected callback; assert hold or require a fresh
+approved bound decision before common publication. Compare to an always-OFF
+control at the same checkpoint. The previous guard consults current
+reviewer or retained in-process digest, so do not infer persisted admission
+from same-process tests. If the causal replay passes, preserve unchanged
+behavior; otherwise bind the selection to the authenticated original
+owner, not an external provider, stale approval or global setting lock.
+No whole restart/semantic/native qualification until observed. Compiler
+recovery used both verified duplicate removal and GC heap limit; not
+evidence that either one singly suffices.

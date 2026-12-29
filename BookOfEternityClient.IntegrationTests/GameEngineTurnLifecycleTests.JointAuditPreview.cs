@@ -92,6 +92,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         byte[]? ReadPhysical(string path) => File.Exists(_fs.ResolvePath(path))
             ? File.ReadAllBytes(_fs.ResolvePath(path)) : null;
         Dictionary<string, byte[]?>? atReview = null;
+        byte[]? changedNarrative = null;
+        bool callbackReturned = false;
         await RunJointCompletionControlAsync(false, useLiveCaller: true,
             reviewAuditResult: async packet =>
             {
@@ -102,22 +104,38 @@ public sealed partial class GameEngineTurnLifecycleTests
                 {
                     await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
                     var path = "output/narrative_response.json";
-                    var body = JsonNode.Parse((await _fs.ReadFileBytesAsync(lease, path))!)!.AsObject();
+                    var original = Assert.IsType<byte[]>(await _fs.ReadFileBytesAsync(lease, path));
+                    var body = JsonNode.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(original))!.AsObject();
                     body["response"] = body["response"]!.GetValue<string>() + " Переправа больше не проходима.";
                     await _fs.WriteFileAtomicAsync(lease, path, body.ToJsonString());
+                    changedNarrative = Assert.IsType<byte[]>(await _fs.ReadFileBytesAsync(lease, path));
+                    Assert.False(original.AsSpan().SequenceEqual(changedNarrative));
                 }
+                callbackReturned = true;
                 return mode == "unavailable" ? null : new MortalTurnAuditResult(
                     mode == "fail" ? MortalTurnAuditVerdict.Fail : MortalTurnAuditVerdict.Pass,
                     mode == "wrong-digest" ? new string('0', 64) : packet.Digest, [], string.Empty);
             },
             observeSettledCommonPlan: _ => settled++,
-            observeAuditHold: (_, turn, _) =>
+            observeAuditHold: (engine, turn, failure) =>
             {
+                Assert.Null(failure);
                 Assert.Equal(42, turn);
                 Assert.Equal(1, reviewed);
+                Assert.True(callbackReturned);
                 Assert.Equal(0, settled);
                 Assert.NotNull(atReview);
                 foreach (var pair in atReview) Assert.Equal(pair.Value, ReadPhysical(pair.Key));
+                if (mode == "narrative-drift")
+                {
+                    Assert.NotNull(changedNarrative);
+                    Assert.Equal(changedNarrative, ReadPhysical("output/narrative_response.json"));
+                    var observation = engine.CaptureMortalJointRuntimeObservation();
+                    Assert.Equal("PublicationUncertain", observation.CanonicalDisposition);
+                    Assert.NotNull(observation.Issues);
+                    Assert.DoesNotContain(observation.Issues, issue =>
+                        issue.Message.Contains("joint_audit_review_not_approved", StringComparison.Ordinal));
+                }
                 held = true;
             });
         Assert.True(held);
