@@ -2143,3 +2143,12 @@ guided GM-response helper, with each case owning its own root/leases and with
 fresh original/hold observations. Later common ownership/rollback and detached
 reviewer + real relay/Load verification remain open. No broad suite, CI, merge,
 issue closure or raw diagnostic upload.
+
+First WIP build: 0 errors / 159 warnings, 188.41 seconds. Official
+category executed both cases; both reached genuine original and retained
+guided selection but failed in test GM authoring at the journal helper's
+uppercase-only root lookup (the actual QTE seed has `npcJournals`).
+This is **not** a newly observed product RED. The test-only correction reads
+the actual equivalent root, derives the provider's canonical name, and emits
+the current empty structured skill report for this distinct fixture. Rebuild
+and repeat the two cases; no production mutation.

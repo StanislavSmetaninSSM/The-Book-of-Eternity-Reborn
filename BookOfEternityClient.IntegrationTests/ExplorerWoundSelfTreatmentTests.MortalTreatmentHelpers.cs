@@ -142,12 +142,20 @@ public sealed partial class ExplorerWoundSelfTreatmentTests
         async Task Write(string path, object value) => await files.WriteFileAtomicAsync(lease, path,
             JsonSerializer.Serialize(value, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
         var modified = new List<string> { "output/narrative_response.json", "output/interface_updates.json", "output/debug_logs.json" };
+        var actorName = "Field medic";
+        if (independentWoundDecision is not null)
+        {
+            var core = JsonNode.Parse(Assert.IsType<string>(await files.ReadFileAsync(lease, NpcCoreChangesContract.NpcCorePath)))!.AsObject();
+            var provider = Assert.Single(core["NPCsInScene"]!.AsArray().OfType<JsonObject>(),
+                row => row["NPCId"]?.GetValue<string>() == "field_medic_01");
+            actorName = provider["name"]!.GetValue<string>();
+        }
         if (waitMinutes is null)
         {
             var journals = JsonNode.Parse(Assert.IsType<string>(await files.ReadFileAsync(lease, "game_state/npcs/npc_journals.json")))!.AsObject();
-            var rows = journals["NPCJournals"]!.AsArray();
+            var rows = Assert.IsType<JsonArray>(journals["NPCJournals"] ?? journals["npcJournals"]);
             var medic = rows.OfType<JsonObject>().SingleOrDefault(value => value["npcId"]?.GetValue<string>() == "field_medic_01");
-            if (medic is null) { medic = new JsonObject { ["npcId"] = "field_medic_01", ["npcName"] = "Field medic", ["journalEntries"] = new JsonArray() }; rows.Add(medic); }
+            if (medic is null) { medic = new JsonObject { ["npcId"] = "field_medic_01", ["npcName"] = actorName, ["journalEntries"] = new JsonArray() }; rows.Add(medic); }
             medic["journalEntries"]!.AsArray().Add(new JsonObject
             {
                 ["entryId"] = "treatment_medic_" + request.RequestId, ["timestamp"] = timestamp,
@@ -213,7 +221,12 @@ public sealed partial class ExplorerWoundSelfTreatmentTests
             ## Reasoning
             Отдельное обычное действие ожидания. timeChange соответствует явно выбранному интервалу; отчёт выполняет только обязанности действительного исходного control. Это не автоматическое продолжение лечения.
             """;
-        await Write("output/debug_logs.json", new { timestamp, gm_thoughts_markdown = reasoning });
+        if (independentWoundDecision is null)
+            await Write("output/debug_logs.json", new { timestamp, gm_thoughts_markdown = reasoning });
+        else
+            await Write("output/debug_logs.json", new { timestamp, npcSkillClaims = Array.Empty<object>(),
+                gm_thoughts_markdown = reasoning.Replace("Field medic", actorName, StringComparison.Ordinal)
+                    .Replace("T061 field clinic", "T070-B.3 field clinic", StringComparison.Ordinal) });
         var control = request.ProgressionControl!;
         if (control.WorldCyclesAlreadyPendingBeforeTurn > 0 || control.FactionCyclesAlreadyPendingBeforeTurn > 0)
         {
