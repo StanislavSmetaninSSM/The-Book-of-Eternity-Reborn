@@ -66,6 +66,15 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.NotNull(turn.MortalTreatment);
                 Assert.Equal(43, turn.TurnNumber);
                 original = MortalQteWoundOpportunityProjection.ReadSnapshot(_fs, lease);
+                // The prior summary is delivered in this actual request and
+                // the current prepared source must not resurrect it on repair.
+                Assert.Contains("QTE SUMMARY FROM PREVIOUS LOCAL SCENE:", turn.SystemReminder);
+                var prepared = PendingTurnSnapshotReader.ReadCurrent(_fs, lease,
+                    new PendingTurnSnapshotPathSelection(["game_state/meta/soul_state.json", QteSceneService.QteRuntimePath], []));
+                Assert.True(prepared.Success, DescribeValidationIssues(prepared.Issues));
+                var preparedRuntime = Assert.IsType<byte[]>(prepared.Snapshot!.ReadRequiredBytes(QteSceneService.QteRuntimePath));
+                Assert.Equal(preparedRuntime, await _fs.ReadFileBytesAsync(lease, QteSceneService.QteRuntimePath));
+                Assert.Null(JsonNode.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(preparedRuntime))!["lastResolvedQteSummaryPendingReminder"]);
                 var offer = Assert.Single(MortalQteWoundOpportunityProjection.Project(original));
                 Assert.Equal(occurrence.OpportunityRef, offer["opportunityRef"]!.GetValue<string>());
                 Assert.Equal("II", offer["maximumSeverity"]!.GetValue<string>());
@@ -193,6 +202,8 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.Single(CanonicalJsonUtf8.DecodeOneOptionalBom(story[storyBefore.Length..]).Split('\n', StringSplitOptions.RemoveEmptyEntries));
             Assert.Null(await _fs.ReadFileBytesAsync(lease, AcceptedMechanicsPlan.WoundCommandPath));
             Assert.Null(await _fs.ReadFileBytesAsync(lease, WoundAcceptedTurnSnapshotContract.PendingResolutionPath));
+            var currentRuntime = JsonNode.Parse(Assert.IsType<string>(await _fs.ReadFileAsync(lease, QteSceneService.QteRuntimePath)));
+            Assert.Null(currentRuntime!["lastResolvedQteSummaryPendingReminder"]);
         }
         finally
         {
