@@ -118,3 +118,28 @@ common settlement and the existing exact two effects/one debit/story controls.
 No production change; no reuse of current authority, no new cache, no
 additional repeated fixture. Separate repair/wrong-digest/cold/native cases
 remain. WIP RED not run yet.
+
+### Exact typed selected-reviewer RED and shared live authority correction
+
+At 01b29b83ca53d9bf81444602232d1f1d9dc39c4a integration build 254.29s,
+159 warnings / 0 errors. Official singleton
+20261229-174945-428-175-6e22b9ea94f34992900e475bfa4e697e-categories
+executed 1/1 FAIL 40.388s, cleanup complete, no timeout or duplicate.
+Actual test reached genuine menu then first guided graph/interface; callback
+count zero, actual engine InvalidDataException
+joint_audit_preview_requires_current_live_unattempted_owner at line69.
+This independently reproduces native selected-review hold.
+
+Source correction: select only the actual branch-specific retained frame in
+live audit preview (ordinary completion versus repaired Ready; physical
+resume branch unchanged). Consolidate the existing published-I live
+association check from common consumption into one method that audit fresh N
+and common consumption call under their own fresh leases. Both verify the
+exact matching frame, checkpoint/source association, I stage/observation
+ordinal and fresh original completion/repair-ready bytes; selected audit
+does not delete or synthesize a repair signal. Both keep independent
+fresh narrative, generation, prefix, detached packet and common rebuild
+checks. No new cache, no authority reuse outside owning lease, no extra
+candidate recomputation except necessary independent fresh preview/rebuild.
+Expected success case same test, separate selected repair and negative
+controls pending. No native or full issue PASS claim.

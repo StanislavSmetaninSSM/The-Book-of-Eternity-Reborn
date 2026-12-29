@@ -196,9 +196,20 @@ public partial class GameEngine
         await RequireMortalJointInterfacePendingAsync(lease, result, frame);
         if (_mortalJointInterfaceResumeCheckpoint == checkpoint.ToJsonObject()["fingerprint"]!.GetValue<string>())
             return; // new current admission, not reconstructed old Ready/HOT availability
+        await RequirePublishedMortalJointLiveCompletionAsync(lease, checkpoint, frame, result);
+    }
+
+    // Both selected audit N and common publication must prove the SAME actual
+    // live source association under their own fresh lease. Never manufacture
+    // repair Ready for a first ordinary completion or use resume DATA here.
+    private async Task RequirePublishedMortalJointLiveCompletionAsync(
+        FileSystemManager.CanonicalWriteLease lease, MortalJointRepairCheckpoint checkpoint,
+        ValidatedPendingTurnSnapshotContext frame, MortalJointInterfacePublication.Record result)
+    {
         if (checkpoint.IsFirstAcceptedGuided)
         {
             if (_mortalJointFirstCompletion is not { } first ||
+                !SameMortalJointOriginalFrame(first.Frame, frame, frame.TurnNumber) ||
                 !IsOwnedMortalJointInterfaceReadyTransition(first.Stage.Ordinal, first.ObservationOrdinal,
                     first.Source.Current[MortalJointInterfacePublication.InterfacePath], result.AfterBytes) ||
                 result.SourceAssociationFingerprint != MortalJointInterfaceSourceFingerprint(first.Source))
@@ -207,6 +218,7 @@ public partial class GameEngine
             return;
         }
         if (_mortalJointInterfaceReady is not { Faulted: false, DeleteReturned: true, ReleaseReturned: true } ready ||
+            !SameMortalJointOriginalFrame(ready.Frame, frame, frame.TurnNumber) ||
             !IsOwnedMortalJointInterfaceReadyTransition(ready.StageOrdinal, ready.ReadyOrdinal,
                 ready.Source.Current[MortalJointInterfacePublication.InterfacePath], result.AfterBytes))
             throw new InvalidDataException("joint_interface_ready_transition_missing");

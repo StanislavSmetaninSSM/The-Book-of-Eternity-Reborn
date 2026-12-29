@@ -65,10 +65,19 @@ public partial class GameEngine
                 throw new InvalidDataException("joint_audit_resumed_owner_missing");
         else
         {
-            if (_mortalJointResumedAuditOwner is not null || _mortalJointInterfaceReady is not { } ready)
+            if (_mortalJointResumedAuditOwner is not null)
+                throw new InvalidDataException("joint_audit_preview_requires_current_live_unattempted_owner");
+            // Legal first guided delivery retains its actual ordinary completion;
+            // only a repaired response has a consumed repair-ready observation.
+            var actualFrame = checkpoint.IsFirstAcceptedGuided
+                ? _mortalJointFirstCompletion?.Frame
+                : _mortalJointInterfaceReady?.Frame;
+            if (actualFrame is null)
                 throw new InvalidDataException("joint_audit_preview_requires_current_live_unattempted_owner");
             frame = _mortalJointNarrativeInvocation?.GetActualFrame(JointNarrativeIssuer)
-                as ValidatedPendingTurnSnapshotContext ?? ready.Frame;
+                as ValidatedPendingTurnSnapshotContext ?? actualFrame;
+            if (!SameMortalJointOriginalFrame(actualFrame, frame, frame.TurnNumber))
+                throw new InvalidDataException("joint_audit_preview_current_live_frame_changed");
         }
         MortalJointPublicationAttempt? attempt = null;
         MortalJointAuditPreview? data = null;
@@ -145,13 +154,12 @@ public partial class GameEngine
             if (_mortalJointPublicationAttempt is { Live: true } ||
                 _mortalJointRepairCheckpoint is not { UsesInterfacePublication: true } checkpoint ||
                 IsCurrentMortalJointNarrativeResume(checkpoint) ||
-                _mortalJointInterfaceReady is not { Faulted: false, DeleteReturned: true, ReleaseReturned: true } ready ||
-                _mortalJointInterfaceData is not { State: "Published", HasErrors: false } published ||
-                !SameMortalJointOriginalFrame(ready.Frame, frame, frame.TurnNumber))
+                _mortalJointInterfacePreparationHeld ||
+                _mortalJointInterfaceData is not { State: "Published", HasErrors: false } published)
                 throw new InvalidDataException("joint_audit_fresh_n_requires_current_published_live_owner");
             RequireNoKnownMortalJointNarrativeHold(checkpoint);
             await RequireMortalJointInterfacePendingAsync(lease, published, frame);
-            await RecheckMortalJointInterfaceReadyAsync(lease, ready, requireReadyAbsent: true);
+            await RequirePublishedMortalJointLiveCompletionAsync(lease, checkpoint, frame, published);
             if (_mortalJointNarrativeInvocation is { } previous)
             {
                 var previousFrame = (ValidatedPendingTurnSnapshotContext)previous.GetActualFrame(JointNarrativeIssuer);
