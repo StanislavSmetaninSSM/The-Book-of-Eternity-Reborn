@@ -8,6 +8,36 @@ namespace BookOfEternityClient.Tests;
 public sealed partial class GameEngineTurnLifecycleTests
 {
     [Fact]
+    public async Task GuaranteedTreatment_SelectedJointInvokesBoundReviewerBeforeCommonPublication()
+    {
+        var reviewed = 0;
+        var settled = 0;
+        var reviewedBeforeSettlement = false;
+        await RunJointCompletionControlAsync(false, useLiveCaller: true,
+            reviewAuditResult: packet =>
+            {
+                reviewed++;
+                Assert.Equal(0, settled);
+                var identity = JsonNode.Parse(packet.InputJson)!.AsObject();
+                Assert.Equal(43, identity["turn"]!.GetValue<int>());
+                Assert.Contains(packet.Documents, document => document.Role == "narrative");
+                Assert.Contains(packet.Documents, document => document.Role == "original");
+                Assert.Contains(packet.Documents, document => document.Role == "candidate");
+                return Task.FromResult<MortalTurnAuditResult?>(
+                    new MortalTurnAuditResult(MortalTurnAuditVerdict.Pass, packet.Digest, [], string.Empty));
+            },
+            observeSettledCommonPlan: plan =>
+            {
+                Assert.NotNull(plan);
+                settled++;
+                reviewedBeforeSettlement = reviewed == 1;
+            });
+        Assert.Equal(1, settled);
+        Assert.Equal(1, reviewed);
+        Assert.True(reviewedBeforeSettlement);
+    }
+
+    [Fact]
     public async Task GuaranteedTreatment_AuditPreviewClosesAndFreshRebuildPublishesOnce()
     {
         var previews = new List<GameEngine.MortalJointAuditPreview>();

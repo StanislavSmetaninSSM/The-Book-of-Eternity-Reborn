@@ -88,7 +88,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         JointInterfaceLifecycleProbe? interfaceLifecycleProbe = null, JointInterfaceCrashSeedMetadata? sourceSeed = null,
         JointNarrativeSourceProbe? narrativeSourceProbe = null, JointReasoningPrefixProbe? reasoningPrefixProbe = null,
         Func<GameEngine, SessionFinalizationCheckpoint, Task>? auditLifecycleObserver = null,
-        Action<GameEngine, int, Exception?>? observeAuditHold = null)
+        Action<GameEngine, int, Exception?>? observeAuditHold = null,
+        Func<MortalTurnAuditPacket, Task<MortalTurnAuditResult?>>? reviewAuditResult = null)
     {
         using var scenarioTiming = _fs.MeasureOperation("JointScenario.UntilCompletionOrActualCut");
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
@@ -187,6 +188,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         GameEngine engine = null!;
         var finalizationHooks = new GameEngineSessionFinalizationHooks
             {
+                ReviewOrdinaryLivingWorldAuditAsync = reviewAuditResult,
                 AtCheckpointAsync = checkpoint =>
                 {
                     if (checkpoint == SessionFinalizationCheckpoint.LateTerminalAndIdleOperationBound) entered = true;

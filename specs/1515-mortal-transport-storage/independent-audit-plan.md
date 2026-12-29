@@ -1411,3 +1411,27 @@ reconciliation. Reuse the identified preview DATA only within its original
 attempt if later proven stable. No runtime performance/coverage claim follows
 from this source review. Preserve historical failures and the open shared
 audit boxes. No main merge or issue closure.
+
+### T3 selected joint dispatch causal RED (WIP, 2026-12-29)
+
+Test-only block. Existing real Stage43 joint-correction fixture now accepts
+the same typed reviewer dependency used by the ordinary integration tests.
+`GuaranteedTreatment_SelectedJointInvokesBoundReviewerBeforeCommonPublication`
+uses the already qualified zero-cycle live caller, not an injected
+`CaptureCurrentMortalJointAuditPreviewAsync` call. The genuine selected
+joint must settle exactly once, and reviewer must have been invoked exactly
+once before common settlement; its packet must bind turn 43 and include
+original, candidate and visible narrative evidence. A typed test verdict
+tests dispatch/order, not independent semantic quality or actual relay.
+The separate new category `mortal-joint-audit-selected-reviewer` owns only
+that exact method. No production code changed. Current fresh integration
+build 0 errors / 157 warnings / 135.90 s, exact unchanged client dependency
+bf150838a5df43d755a16876ac50748baf9181e6ae25b76d911140a4815c0f49.
+Official PlanOnly selected one descriptor, one method/case, zero execution,
+18.543 s, owned cleanup complete. Actual RED run is pending; no outcome
+inferred. Prior selected fixture already proves original/common/story
+lifecycle. No added cache, no duplicate fixture preparation inside the
+case or new authority; an actual independent candidate check will require
+detached current original/projection evidence and fresh comparison. Do not
+blindly mark review as approved from a preview, and do not silently change
+the underlying joint publisher, repair, held-treatment or recovery route.
