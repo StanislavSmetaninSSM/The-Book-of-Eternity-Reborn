@@ -26,6 +26,7 @@ internal enum SessionFinalizationCheckpoint
     MortalJointCommonReadbackSettledBeforeProgression,
     MortalJointCustodyCaptureCompletedBeforePreparation,
     MortalJointInterfacePublishedBeforeCanonicalAttempt,
+    MortalGuidedFirstGraphCommittedBeforeReadback,
     LateOutcomeValidatedBeforeMaterialization,
     PostAcceptedMaterializedStateBeforeValidation,
     MortalJointCleanupCommittedBeforeSnapshotPrune,

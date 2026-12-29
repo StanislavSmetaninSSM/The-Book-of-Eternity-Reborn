@@ -13,7 +13,14 @@ public sealed partial class GameEngineTurnLifecycleTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task GuidedGuaranteedTreatmentAndIndependentQteBothSettleOnce(bool repairFirst)
+    public Task GuidedGuaranteedTreatmentAndIndependentQteBothSettleOnce(bool repairFirst) =>
+        RunGuidedJointTreatmentAsync(repairFirst, cutAfterFirstGraph: false);
+
+    [Fact]
+    public Task GuidedFirstGraphPostCommitFaultRetainsExactHoldWithoutSettlement() =>
+        RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: true);
+
+    private async Task RunGuidedJointTreatmentAsync(bool repairFirst, bool cutAfterFirstGraph)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         IDisposable? predecessorInput = null;
@@ -47,6 +54,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         Dictionary<string, byte[]?>? gmOutputs = null;
         var codes = new List<string>();
         var repairs = 0;
+        var graphCut = 0;
         Exception? repairFailure = null;
         const string repairPath = "game_state/control/validation_repair_request.json";
         const string readyPath = "game_state/control/validation_repair_ready.json";
@@ -58,6 +66,11 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             AtCheckpointAsync = async checkpoint =>
             {
+                if (cutAfterFirstGraph && checkpoint == SessionFinalizationCheckpoint.MortalGuidedFirstGraphCommittedBeforeReadback)
+                {
+                    graphCut++;
+                    throw new InvalidOperationException("guided-first-graph-post-commit-cut");
+                }
                 if (checkpoint != SessionFinalizationCheckpoint.TerminalWaitStarted || turn is not null) return;
                 await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
                 turn = JsonSerializer.Deserialize<TurnRequest>(
@@ -139,6 +152,38 @@ public sealed partial class GameEngineTurnLifecycleTests
             _consolePublicationObserver = ObserveRepair;
             await runtime.Engine.ProcessPlayerTurn(action);
             Assert.NotNull(held);
+            if (cutAfterFirstGraph)
+            {
+                Assert.Equal(1, graphCut);
+                Assert.Equal(0, repairs);
+                Assert.Equal(42, runtime.GameLoop.TurnNumber);
+                Assert.Contains("guided-first-graph-post-commit-cut", log.Describe());
+                Assert.Contains(nameof(CoordinatedStatePublicationUncertainException), log.Describe());
+                await using var heldLease = await _fs.AcquireCanonicalWriteLeaseAsync();
+                var pending = JsonNode.Parse(Assert.IsType<string>(await _fs.ReadFileAsync(heldLease,
+                    WoundAcceptedTurnSnapshotContract.PendingResolutionPath)))!.AsObject();
+                Assert.True(JsonNode.DeepEquals(guidedHold, pending["guidedTreatmentRequest"]));
+                var checkpoint = MortalJointRepairCheckpoint.Parse(JsonSerializer.SerializeToElement(pending["jointRepairCheckpoint"]));
+                Assert.True(checkpoint.IsValid, DescribeValidationIssues(checkpoint.Issues));
+                Assert.True(checkpoint.Checkpoint!.IsFirstAcceptedGuided);
+                Assert.Empty(pending["repairPackets"]!.AsArray());
+                Assert.Empty(pending["repairReceipts"]!.AsArray());
+                Assert.Null(pending[MortalJointInterfacePublication.PendingField]);
+                Assert.Empty(MortalJointRepairCheckpoint.ValidatePendingEnvelope(JsonSerializer.SerializeToElement(pending)));
+                Assert.Null(await _fs.ReadFileBytesAsync(heldLease, MortalQteDecisionPublication.StatePath));
+                foreach (var path in new[] { LiveTurnPreparationService.TurnRequestPath,
+                    LiveTurnPreparationService.PendingTurnSnapshotManifestPath, PendingTurnSnapshotAuthority.AuthorityPath,
+                    AcceptedMechanicsPlan.WoundCommandPath, WoundHistoryState.HistoryPath,
+                    ResourceMaterializationContract.HistoryPath, ResourceMaterializationContract.StatePath,
+                    WoundCarrierCatalog.PlayerPath, MortalWoundOccurrenceState.StatePath,
+                    MortalWoundOpportunityReceiptState.StatePath, QteSceneService.QteRuntimePath })
+                {
+                    before!.TryGetValue(path, out var prior);
+                    Assert.Equal(prior, await _fs.ReadFileBytesAsync(heldLease, path));
+                }
+                Assert.Equal(storyBefore, await _fs.ReadFileBytesAsync(heldLease, QteStoryPath));
+                return;
+            }
             Assert.True(repairFailure is null, repairFailure?.ToString() + "\n" + log.Describe());
             Assert.Equal(repairFirst ? 1 : 0, repairs);
             Assert.True(runtime.GameLoop.TurnNumber == 43, "Expected accepted turn 43, actual " + runtime.GameLoop.TurnNumber + "\n" + log.Describe());

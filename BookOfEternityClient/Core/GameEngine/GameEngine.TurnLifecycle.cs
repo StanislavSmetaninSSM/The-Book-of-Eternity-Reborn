@@ -1835,7 +1835,8 @@ public partial class GameEngine
                     throw new InvalidDataException("Physical treatment staging refused: " + staged.IssueCode);
                 backedUpFiles.ValidationSnapshotFiles.Add(AcceptedMechanicsPlan.WoundCommandPath);
                 backedUpFiles.ValidationSnapshotFiles.Add(ProgressionScheduleService.SchedulePath);
-                await RegisterPreparedGuidedQteReminderAsync(treatmentLease, backedUpFiles, request);
+                if (healingSelection.MortalTreatment.Mode == "guaranteed")
+                    await RegisterPreparedGuidedQteReminderAsync(treatmentLease, backedUpFiles, request);
                 request.MortalTreatment = staged.GmContext.DeepClone().AsObject();
             }
             else if (healingSelection?.MortalDiagnosis is not null)
@@ -2422,6 +2423,13 @@ public partial class GameEngine
     private async Task RegisterPreparedGuidedQteReminderAsync(FileSystemManager.CanonicalWriteLease lease,
         RollbackSnapshot rollback, TurnRequest request)
     {
+        // Only the currently implemented guaranteed + independent occurrence
+        // family resumes this prepared runtime through its joint repair owner.
+        // Non-joint guided routes retain their ordinary preparation contract.
+        var occurrenceJson = await _fs.ReadFileAsync(lease, MortalWoundOccurrenceState.StatePath);
+        if (occurrenceJson is null) return;
+        var occurrences = MortalWoundOccurrenceState.Parse(occurrenceJson, MortalWoundOccurrenceState.StatePath);
+        if (!occurrences.IsValid || occurrences.State is null || occurrences.State.Occurrences.Count != 1) return;
         const string path = QteSceneService.QteRuntimePath;
         if (!rollback.BackupFiles.TryGetValue(path, out var backupPath)) return;
         var backup = await _fs.ReadFileBytesAsync(lease, backupPath)

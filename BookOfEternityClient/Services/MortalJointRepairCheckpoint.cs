@@ -381,13 +381,21 @@ internal sealed partial class MortalJointRepairCheckpoint
         return composed;
     }
 
-    internal static IReadOnlyList<ValidationIssue> ValidatePendingEnvelope(JsonElement root)
+    internal static IReadOnlyList<ValidationIssue> ValidatePendingEnvelope(JsonElement root) =>
+        ValidatePendingEnvelope(root, out _);
+
+    // Detached, scope-local shape DATA. This does not replace fresh source,
+    // adapter or current owner reconstruction.
+    internal static IReadOnlyList<ValidationIssue> ValidatePendingEnvelope(JsonElement root,
+        out MortalJointRepairCheckpoint? parsedCheckpoint)
     {
+        parsedCheckpoint = null;
         if (!root.TryGetProperty("jointRepairCheckpoint", out var value))
             return root.TryGetProperty(MortalJointInterfacePublication.PendingField, out _)
                 ? Refuse("interface_without_checkpoint", "An interface result cannot exist without its exact protocol checkpoint.").Issues
                 : Array.Empty<ValidationIssue>();
         var parsed = Parse(value); if (!parsed.IsValid) return parsed.Issues;
+        parsedCheckpoint = parsed.Checkpoint;
         if (parsed.Checkpoint is { UsesGuidedInput: true } guided) return ValidateGuidedPendingEnvelope(root, guided);
         try
         {

@@ -48,7 +48,8 @@ public partial class GameEngine
             _guards.TryGetValue(WoundAcceptedTurnSnapshotContract.PendingResolutionPath, out var bytes) &&
             bytes is not null && ReadOrdinaryTreatmentRoot(bytes, "first guided admission hold")["jointRepairCheckpoint"] is null;
 
-        internal async Task InstallFirstGuidedGraphAsync(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease)
+        internal async Task InstallFirstGuidedGraphAsync(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
+            Func<Task> afterCommittedBeforeReadback)
         {
             if (!IsUninstalledGuidedFirst || _capture is null || !ReferenceEquals(files, _files) || !ReferenceEquals(lease, _lease))
                 throw new InvalidDataException("The initial guided graph can only be installed by its actual admitted source and lease.");
@@ -60,13 +61,23 @@ public partial class GameEngine
                 {
                     _ = await MortalJointRepairCheckpoint.RequireUninstalledGuidedFirstAsync(files, lease, _capture);
                 }));
-            var binding = _capture.Accepted.Binding;
-            var current = await MortalJointRepairCheckpoint.ReconstructAsync(files, lease, binding.SessionId, binding.RequestId,
-                binding.SnapshotToken, binding.Turn);
-            if (!current.IsValid || current.Capture is not { } actual ||
-                !JsonNode.DeepEquals(actual.Checkpoint.ToJsonObject(), _capture.Checkpoint.ToJsonObject()))
-                throw new CoordinatedStatePublicationUncertainException(new InvalidDataException("First guided graph readback did not reconstruct exactly."));
-            _ = await MortalJointRepairCheckpoint.RevalidateCorrectionAsync(files, lease, actual);
+            try
+            {
+                await afterCommittedBeforeReadback();
+                var binding = _capture.Accepted.Binding;
+                var current = await MortalJointRepairCheckpoint.ReconstructAsync(files, lease, binding.SessionId, binding.RequestId,
+                    binding.SnapshotToken, binding.Turn);
+                if (!current.IsValid || current.Capture is not { } actual ||
+                    !JsonNode.DeepEquals(actual.Checkpoint.ToJsonObject(), _capture.Checkpoint.ToJsonObject()))
+                    throw new InvalidDataException("First guided graph readback did not reconstruct exactly.");
+                _ = await MortalJointRepairCheckpoint.RevalidateCorrectionAsync(files, lease, actual);
+            }
+            catch (Exception failure) when (failure is not CoordinatedStatePublicationUncertainException)
+            {
+                // The exact private graph is already committed. No ordinary
+                // failure after this boundary grants rollback or replay.
+                throw new CoordinatedStatePublicationUncertainException(failure);
+            }
         }
 
         internal async Task ValidateCurrentAsync(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,

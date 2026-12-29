@@ -93,7 +93,8 @@ public partial class GameEngine
             // first guided source can install its private graph after that check.
             if (jointIntake is { IsUninstalledGuidedFirst: true } && !issues.Any(issue => issue.Severity == IssueSeverity.Error))
             {
-                await jointIntake.InstallFirstGuidedGraphAsync(_fs, lease);
+                await jointIntake.InstallFirstGuidedGraphAsync(_fs, lease, () =>
+                    InvokeSessionFinalizationCheckpointAsync(SessionFinalizationCheckpoint.MortalGuidedFirstGraphCommittedBeforeReadback));
                 _mortalJointInitialGraphAwaitingInterface = _mortalJointRepairCheckpoint!.ToJsonObject()["fingerprint"]!.GetValue<string>();
             }
             _mortalJointRepairCorrectionReady = jointIntake?.Disposition == MortalJointRepairRawDisposition.Owned &&

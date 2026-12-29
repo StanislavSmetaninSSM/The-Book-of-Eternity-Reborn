@@ -396,11 +396,9 @@ internal static class MortalWoundTreatmentPersistedRequestCatalog
             return null;
         }
 
-        var jointIssues = MortalJointRepairCheckpoint.ValidatePendingEnvelope(root);
+        var jointIssues = MortalJointRepairCheckpoint.ValidatePendingEnvelope(root, out var jointCheckpoint);
         foreach (var issue in jointIssues) issues.Add(issue);
-        var hasGuidedJoint = jointIssues.Count == 0 &&
-            root.TryGetProperty("jointRepairCheckpoint", out var jointCheckpoint) &&
-            MortalJointRepairCheckpoint.Parse(jointCheckpoint).Checkpoint is { UsesGuidedInput: true };
+        var hasGuidedJoint = jointIssues.Count == 0 && jointCheckpoint is { UsesGuidedInput: true };
         var binding = ReadBinding(root, "pending", issues);
         var hasSubmitted = root.TryGetProperty(
             "submittedTreatmentRequests",
