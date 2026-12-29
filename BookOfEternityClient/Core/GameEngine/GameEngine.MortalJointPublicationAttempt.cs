@@ -49,6 +49,7 @@ public partial class GameEngine
             _prefixReady = engine._mortalJointInterfaceReady; _prefixStage = engine._hotOrdinaryOriginal;
             var prefixCheckpoint = engine._mortalJointRepairCheckpoint
                 ?? throw new InvalidDataException("debug_prefix_checkpoint_missing");
+            _prefixFirstCompletion = prefixCheckpoint.IsFirstAcceptedGuided ? engine._mortalJointFirstCompletion : null;
             var prefixBinding = prefixCheckpoint.ToJsonObject();
             _prefixCheckpoint = prefixBinding["fingerprint"]!.GetValue<string>();
             _prefixProtocol = prefixBinding["schemaVersion"]!.GetValue<int>();

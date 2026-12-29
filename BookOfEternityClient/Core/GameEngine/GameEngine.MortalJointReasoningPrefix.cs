@@ -41,6 +41,7 @@ public partial class GameEngine
         private readonly FileSystemManager.MainAdmission? _prefixMain;
         private readonly long _prefixIteration;
         private readonly MortalJointInterfaceReady? _prefixReady;
+        private readonly MortalJointFirstCompletion? _prefixFirstCompletion;
         private readonly HotOrdinaryOriginal? _prefixStage;
         private readonly string _prefixCheckpoint;
         private readonly bool _prefixResume, _prefixSelected;
@@ -106,14 +107,22 @@ public partial class GameEngine
                 if (!_engine.IsCurrentMortalJointNarrativeResume(checkpoint))
                     throw new InvalidDataException("debug_prefix_current_resume_changed");
             }
-            else if (_prefixIteration <= 0 || !ReferenceEquals(_prefixReady, _engine._mortalJointInterfaceReady) ||
-                !ReferenceEquals(_prefixStage, _engine._hotOrdinaryOriginal) ||
-                _prefixReady is not { Faulted: false, DeleteReturned: true, ReleaseReturned: true } ||
-                _prefixStage is not { Preparation: not null, Ordinal: > 0 } ||
-                !ReferenceEquals(_prefixReady.Stage, _prefixStage) || _prefixStage.Generation != _generation ||
-                _prefixReady.Owner.Closed || !_prefixReady.Owner.Acquired || !main.SharesAccess(_prefixReady.Owner) ||
-                !SameMortalJointOriginalFrame(_prefixReady.Frame, frame, frame.TurnNumber))
-                throw new InvalidDataException("debug_prefix_fresh_stage_ready_changed");
+            else
+            {
+                var actualSourceAgrees = checkpoint.IsFirstAcceptedGuided
+                    ? _prefixFirstCompletion is { } first && ReferenceEquals(first, _engine._mortalJointFirstCompletion) &&
+                        ReferenceEquals(first.Stage, _prefixStage) && !first.Owner.Closed && first.Owner.Acquired &&
+                        main.SharesAccess(first.Owner) && SameMortalJointOriginalFrame(first.Frame, frame, frame.TurnNumber)
+                    : _prefixReady is { Faulted: false, DeleteReturned: true, ReleaseReturned: true } &&
+                        ReferenceEquals(_prefixReady, _engine._mortalJointInterfaceReady) &&
+                        ReferenceEquals(_prefixReady.Stage, _prefixStage) && !_prefixReady.Owner.Closed &&
+                        _prefixReady.Owner.Acquired && main.SharesAccess(_prefixReady.Owner) &&
+                        SameMortalJointOriginalFrame(_prefixReady.Frame, frame, frame.TurnNumber);
+                if (_prefixIteration <= 0 || !actualSourceAgrees ||
+                    !ReferenceEquals(_prefixStage, _engine._hotOrdinaryOriginal) ||
+                    _prefixStage is not { Preparation: not null, Ordinal: > 0 } || _prefixStage.Generation != _generation)
+                    throw new InvalidDataException("debug_prefix_fresh_stage_ready_changed");
+            }
             _lease.EnsureNoPendingLocalDecision();
             return frame;
         }
@@ -192,13 +201,14 @@ public partial class GameEngine
                         frame.TurnNumber, _generation, Convert.ToBase64String(_prefixGenerationBytes!),
                         _prefixCheckpoint, _prefixIteration, null, resumed.Published.Fingerprint);
                 }
-                if (_prefixReady is null || _prefixGenerationBytes is null)
+                var observationOrdinal = _prefixFirstCompletion?.ObservationOrdinal ?? _prefixReady?.ReadyOrdinal;
+                if (observationOrdinal is null || _prefixGenerationBytes is null)
                     throw new InvalidDataException("joint_audit_effect_binding_unavailable");
                 // The checks above already authenticated the real frame, current
                 // Main and Ready, checkpoint, and both fresh generation reads.
                 return new(frame.SessionId, frame.RequestId, frame.Payload.ManifestPayloadHash,
                     frame.TurnNumber, _generation, Convert.ToBase64String(_prefixGenerationBytes),
-                    _prefixCheckpoint, _prefixIteration, _prefixReady.ReadyOrdinal);
+                    _prefixCheckpoint, _prefixIteration, observationOrdinal);
             }
             catch (Exception error)
             {
