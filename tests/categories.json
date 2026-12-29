@@ -28064,6 +28064,31 @@
       ]
     },
     {
+      "id": "fr063-joint-cleanup-abrupt-next-turn",
+      "responsibility": "Actual distinct process exit73 after verified joint cleanup bytes and before empty structure pruning; a fresh owner stages the next original without replay.",
+      "excludes": "No old original reconstruction, test closure before actual causal result, Windows busy or feature-wide crash qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalJointTerminalCleanup.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.JointCleanupAbruptCut.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 15,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_JointCleanupAbruptExitBeforePruneAllowsFreshOrdinaryTurn"
+          ]
+        }
+      ]
+    },
+    {
       "id": "fr063-joint-interface-legacy-current",
       "responsibility": "Two remaining genuine current controls: retained schema1 committed cold continuation and new ordinary original after joint completion. The existing schema1 live completion Fact is owned separately by fr063-joint-debug-prefix-legacy-live; original assertions and budgets remain.",
       "excludes": "No route downgrade flag, v2 mutation/private authority seeding, old save promise beyond explicit accepted v1/child1 operation contract, or crash qualification.",

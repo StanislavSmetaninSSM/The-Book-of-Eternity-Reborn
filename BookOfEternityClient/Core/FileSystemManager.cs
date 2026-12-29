@@ -5018,7 +5018,7 @@ public partial class FileSystemManager
                 // can mutate anything. Structural direct-gacha backups are neutral.
                 var browserProtocol = ExplorerLocalTurnRollbackArtifacts.ClassifyBrowserStorageEvidence(this, writeLease);
                 if (browserProtocol == ExplorerLocalTurnRollbackArtifacts.BrowserStorageProtocol.Original &&
-                    HasStorageEvidence(LocalPublicationRoot))
+                    (HasStorageEvidence(LocalPublicationRoot) || HasMortalJointCleanupReceiptEvidence()))
                     throw new InvalidDataException("Mixed original browser and current publication evidence; bytes retained.");
                 if (OperatingSystem.IsLinux() || browserProtocol == ExplorerLocalTurnRollbackArtifacts.BrowserStorageProtocol.Current)
                 {
@@ -5074,6 +5074,23 @@ public partial class FileSystemManager
                     // Recovery reached retained decision evidence; an admission refusal is not a safe retry.
                     throw new CoordinatedStatePublicationUncertainException(failure);
                 }
+                }
+                // A fresh physical ordinary owner settles the private committed
+                // structural debt before any new game operation or replacement.
+                // Other purposes must not acquire a new general writer for it.
+                if (purpose is CanonicalWritePurpose.SessionMutation or CanonicalWritePurpose.SessionReplacement &&
+                    HasMortalJointCleanupReceiptEvidence())
+                {
+                    try
+                    {
+                        if (workerPurpose != null)
+                            throw new InvalidDataException("Pending joint snapshot structure cleanup requires the ordinary current owner.");
+                        await CompleteMortalJointSnapshotStructureCleanupAsync(writeLease);
+                    }
+                    catch (Exception failure) when (purpose == CanonicalWritePurpose.SessionReplacement)
+                    {
+                        throw new CoordinatedStatePublicationUncertainException(failure);
+                    }
                 }
                 // Permitted unrelated recovery cannot leave a different browser
                 // tuple or main condition behind and still return a mutable lease.

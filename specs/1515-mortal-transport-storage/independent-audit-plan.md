@@ -1764,3 +1764,80 @@ ordinary pre-send without replaying the old GM action. Do not grant
 deletion authority from a missing original or classify a foreign tree as
 debris. Native Windows sharing and browser/actual relay joint remain
 unqualified by this pair.
+
+### Actual process loss after committed joint byte cleanup (bounded checkpoint)
+
+On 29 Dec, the original dedicated native
+`fr063-joint-cleanup-abrupt-next-turn` test proved the remaining defect.
+A real first process exited 73 after the verified committed member cohort,
+no active journal, empty pending snapshot root, and exactly one settled
+turn43 story suffix. A separate fresh process adopted turn43, preserved the
+retained images, and then actual Stage44 failed with
+`Ordinary pre-send refuses an orphan snapshot directory.`
+The official 0/1 RED had no category timeout or duplicate, and complete
+owned cleanup; TRX SHA256
+`c20f20f13eb15ee2dd17271f058ba2d4af643664c20886b20a23ecd29a624020`,
+source parent 5f823f5a / seven local preparation paths / fingerprint
+`B8CC971A4E94DBECFB25668BF74F25A814A242155C1AAF48F91E94FA78064D01`.
+
+The correction retains a closed private runtime receipt in the same
+trusted-local atomic file publication that retires the exact signed byte
+cohort; the receipt path is fixed outside the game session and archives.
+The original owner uses its already verified afterimages; a separate
+ordinary mutable owner rereads the recorded exact absent paths, retained
+digests, mandatory marker footprint, story and generation. It prunes
+only the fixed empty snapshot structure, nonrecursively, then retires
+the receipt using its own exact atomic decision. No saved marker alone
+licenses deletion, no old GM request is replayed, no foreign byte is
+deleted, and the ordinary orphan guard is unchanged. Public byte reads
+continue without granting structural mutation authority; physical ordinary
+mutation/replacement and direct Stage entry resolve this narrowly scoped
+debt. A receipt after partial prune remains eligible for exact recovery,
+but the second physical interruption point has not yet been tested.
+The original producer has one additional pass hashing already captured
+retained bytes and the retirement uses one additional single-member
+publication. Cold ordinary hashes use the existing streaming reader; no
+cache or artificial save size cap was added.
+
+The first receipt trial built both projects but its first native process
+hit the existing 45s protective child deadline and was killed by the
+test parent (exit137, no witness); this is not an OOM or a second causal
+orphan RED. Official TRX SHA256
+`76e501b6eb508fe6e922cd8c2728ee1ab9c3011608013a5f7e105366e9cc8a73`.
+Independent source review identified the redundant global read probe,
+the need to preserve public read-quiescence, the existing BOM marker
+codec and complete mandatory receipt inventory, and replacement failure
+classification. The fenced trial removed the probe, retained exact
+current afterimages and the original orphan refusal, and uses no
+unclassified publication retry for the two receipt decisions.
+
+Verified serial Linux fenced trial on parent 5f823f5a + 11 local paths:
+fingerprint `23DF6A9C74250EB9BE56D9A0462FF583707487782DC0115D312796B1B28EDCBE`.
+Client build 164.52s (22 warnings, 0 errors), integration 186.80s
+(157 warnings, 0 errors); actual deployed client DLL SHA256
+`3676cff6e6f541af53bcaf2c06e9fd17c2e9494286ff11658bf6eeb063f1b052`.
+Native dedicated 1/1 PASS, 211.514s case / 243.857s runner, TRX SHA256
+`50bfbfcb1c26ed3552b0cf51d9e9d906530abb226c1c0319464b22c5980d9427`.
+First child PID425 / parent377 exact receipt witness + deliberate exit73;
+fresh distinct PID443 exit0, both EOF, no timeout, no failure. Cold public
+read, unchanged retained hashes, old receipt/root absence, exact original
+story digest and new signed Stage44 all passed. Independent outcome
+review confirmed this is a newly **staged**, not accepted, turn44.
+Existing normal pair `fr063-joint-interface-legacy-current` also PASS
+2/2 (196.879s and 204.056s; runner434.712s), same source fingerprint,
+TRX SHA256
+`de57f60b222a50df2cec17bdbcff96668f96b1d4ccb04b3e5934e2fd092bce2d`.
+Both official executions complete, no skips/duplicates/timeouts; no
+increase in current kernel oom_kill (0), and no game heap cap.
+The normal pair is not a full qualification of the receipt recovery path.
+
+Remaining bounded evidence: actual cut after prune before retirement,
+pre-commit rollback (no eligible receipt), changed-generation/foreign
+tree/malformed receipt controls and old orphan refusal, actual direct
+bound Stage as first mutable entry (the current fresh test first acquires
+ordinary mutation), Save/Load/creation with outstanding private debt,
+and Windows. An absent pre-Stage probe followed by a concurrent original
+journal completion must still preserve the existing guard; a claim of
+automatic direct concurrent recovery needs its own evidence. The native
+selected joint relay with independent reviewer and fresh same-original
+review recovery remain separate. No issue closure or full live/1GiB claim.

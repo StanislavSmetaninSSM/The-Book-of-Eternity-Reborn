@@ -120,6 +120,10 @@ public partial class GameEngine
             cleanupTimer11?.Dispose();
             using var cleanupTimer12 = _fs.MeasureOperation("JointCleanup.ReadGeneration");
             var generation = _fs.ReadLocalGenerationSnapshot(lease).Binding;
+            var cleanupReceipt = MortalJointCleanupReceipt.Capture(
+                generation.Id ?? throw new InvalidDataException("joint_cleanup_generation_missing"),
+                frame.SessionId, frame.RequestId, frame.TurnNumber, suffix.StoryPath, members, retained);
+
             cleanupTimer12?.Dispose();
 
             // Aggregation only: do not repair mirrors, award stats or perform any
@@ -161,7 +165,7 @@ public partial class GameEngine
                     await RequireMortalJointCleanupImagesAsync(lease, members, retained, after: false);
                     cleanupTimer23?.Dispose();
                     cleanupTimer19?.Dispose();
-                }, reusePreparedProofData: true);
+                }, reusePreparedProofData: true, allowLegacyUnclassifiedRetry: false, jointCleanupReceipt: cleanupReceipt);
             cleanupTimer18?.Dispose();
             using var cleanupTimer24 = _fs.MeasureOperation("JointCleanup.ClassifyCommittedPublication");
             if (outcome.Disposition != TrustedLocalPublicationDisposition.Committed)
@@ -179,16 +183,15 @@ public partial class GameEngine
             using var cleanupTimer26 = _fs.MeasureOperation("JointCleanup.VerifyAfterImagesAsync");
             await RequireMortalJointCleanupImagesAsync(lease, members, retained, after: true);
             cleanupTimer26?.Dispose();
+            await InvokeSessionFinalizationCheckpointAsync(SessionFinalizationCheckpoint.MortalJointCleanupCommittedBeforeSnapshotPrune);
             // The signed byte cohort and its journal are already settled. Retire
             // only its empty directory structure under the same owner; do not
             // authorize deletion of any new or otherwise undeclared file.
             using var structureCleanupTimer = _fs.MeasureOperation("JointCleanup.PruneEmptySnapshotStructure");
-            // The after-image reads above opened a new source-data segment.
-            // Verify it before starting the existing structural mutation.
-            await _fs.VerifySourceDataAsync(lease);
-            if (!_fs.TryRemoveEmptyCanonicalDirectory(lease, PendingTurnSnapshotDirectory) ||
-                _fs.DirectoryExists(lease, PendingTurnSnapshotDirectory))
-                throw new InvalidDataException("joint_cleanup_snapshot_structure_not_empty");
+            // The durable private receipt is part of the original committed
+            // byte decision. The original owner may use its just-verified
+            // afterimages; any later owner must re-read them in full.
+            await _fs.CompleteMortalJointSnapshotStructureCleanupAsync(lease, cleanupReceipt);
             if (_fs.ReadLocalGenerationSnapshot(lease).Binding != generation ||
                 _gameLoop.SessionId != frame.SessionId || _gameLoop.TurnNumber != frame.TurnNumber)
                 throw new InvalidDataException("joint_cleanup_owner_changed_after_structure");

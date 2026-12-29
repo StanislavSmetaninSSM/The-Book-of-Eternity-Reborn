@@ -66,6 +66,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         string requestFingerprint, IReadOnlyDictionary<string, byte[]?> originalBefore, string scene, string expectedPhase = "applied",
         string? refusalScenario = null, bool newPhysicalRoot = false, bool recoverRetainedStoryRow = false)
     {
+        var cleanupAbruptCut = refusalScenario == "cleanup_after_commit_before_prune";
+        if (cleanupAbruptCut) refusalScenario = null;
         var originalRequest = StrictJsonAuthority.Deserialize<TurnRequest>(CanonicalJsonUtf8.DecodeOneOptionalBom(originalBefore["input/turn_request.json"]!),
             SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed, "actual cold parent original control");
         Assert.NotNull(originalRequest); Assert.NotNull(originalRequest!.ProgressionControl);
@@ -161,6 +163,11 @@ public sealed partial class GameEngineTurnLifecycleTests
         // complete request graphs, original bytes, cached plans or phase capability.
         var contextPath = Path.Combine(_rootPath, "joint-applied-cold-context.json");
         var output = Path.Combine(_rootPath, "joint-applied-cold-result.json");
+        if (cleanupAbruptCut)
+        {
+            await RunJointCleanupAbruptCutAsync(childRoot, paused, context, contextPath, output);
+            return;
+        }
         await File.WriteAllTextAsync(contextPath, context.ToJsonString(SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
         Exception? failure = null;
         Dictionary<string, byte[]?>? initialRawAfter = null, initialDonorAfter = null;
@@ -282,8 +289,13 @@ public sealed partial class GameEngineTurnLifecycleTests
 
     public static async Task WriteMortalJointAppliedColdProbeAsync(string root, string output, int scenario, string contextPath)
     {
-        Assert.InRange(scenario, 0, 10);
+        Assert.InRange(scenario, 0, 12);
         var context = JsonNode.Parse(await File.ReadAllTextAsync(contextPath))!.AsObject();
+        if (scenario == 12)
+        {
+            await WriteJointCleanupFreshOwnerProbeAsync(root, output, context);
+            return;
+        }
         using var factory = new GameEngineTurnLifecycleTests();
         using var factoryOwned = new CleanupOwnedFixture(factory._rootPath, Console.WriteLine);
         var donorRoot = scenario == 4 ? Path.Combine(Path.GetTempPath(), "boe-fr063-joint-g-donor-" + Guid.NewGuid().ToString("N")) : null;
@@ -317,7 +329,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             initialBeforeConstructor = await CaptureJointGenerationRefusalRawImagesAsync(files);
             AssertJointInitialRawInventory(context["initialRawInventory"]!.AsObject(), initialBeforeConstructor);
         }
-        var storyLogger = scenario is 0 or 7 ? new SpiritualLifecycleTestLogger() : null;
+        var storyLogger = scenario is 0 or 7 or 11 ? new SpiritualLifecycleTestLogger() : null;
         var input = new QueuedConsoleInputSource([]);
         var actualCallerEntered = false;
         var engine = factory.CreateGameEngine(input, settings => { InertRealmSettings(settings); settings.AutosaveIntervalTurns = 0; },
@@ -326,6 +338,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                 AtCheckpointAsync = checkpoint =>
                 {
                     if (checkpoint == SessionFinalizationCheckpoint.LateTerminalAndIdleOperationBound) actualCallerEntered = true;
+                    if (scenario == 11 && checkpoint == SessionFinalizationCheckpoint.MortalJointCleanupCommittedBeforeSnapshotPrune)
+                        WriteJointCleanupAbruptWitnessAndExit(files, output, context, actualCallerEntered);
                     return Task.CompletedTask;
                 }
             }, logger: storyLogger);

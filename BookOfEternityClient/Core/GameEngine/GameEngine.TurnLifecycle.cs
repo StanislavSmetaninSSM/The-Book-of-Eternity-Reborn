@@ -1761,6 +1761,7 @@ public partial class GameEngine
         string action, string? extraSystemReminder, PendingPlayerActionService.Binding? browserAction,
         string sessionGeneration, long ordinal)
     {
+        await _fs.ResolveMortalJointStructureBeforeOrdinaryStageAsync();
         using var browserOriginalScope = browserAction == null ? null : _fs.BeginBrowserOriginalOperation(browserAction);
         // Reserve/refuse before health validation can remove an unrelated request.
         if (browserAction != null) await ClaimBrowserPreparationAsync(browserAction);

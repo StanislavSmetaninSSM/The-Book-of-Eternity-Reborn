@@ -206,10 +206,22 @@ public sealed partial class GameEngineTurnLifecycleTests
         }));
     }
 
-    private static async Task RunBrowserColdChildAsync(string executable, string[] args, string log, int seconds)
+    private static async Task RunBrowserColdChildAsync(string executable, string[] args, string log, int seconds,
+        int expectedExitCode = 0, string? ownedTempRoot = null)
     {
         var info = new ProcessStartInfo(executable)
         { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = TestRepoPaths.RepoRoot };
+        if (ownedTempRoot is not null)
+        {
+            Assert.True(Path.IsPathFullyQualified(ownedTempRoot));
+            Assert.True(Directory.Exists(ownedTempRoot));
+            if (OperatingSystem.IsWindows())
+            {
+                info.Environment["TEMP"] = ownedTempRoot;
+                info.Environment["TMP"] = ownedTempRoot;
+            }
+            else info.Environment["TMPDIR"] = ownedTempRoot;
+        }
         foreach (var arg in args) info.ArgumentList.Add(arg);
         using var process = Process.Start(info)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
@@ -235,7 +247,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
         var text = await stdout + await stderr;
         await WriteActualNativeLogAsync(null);
-        Assert.True(process.ExitCode == 0, log + Environment.NewLine + text);
+        Assert.True(process.ExitCode == expectedExitCode, log + Environment.NewLine + text);
 
         Task WriteActualNativeLogAsync(Exception? failure)
         {

@@ -277,7 +277,7 @@ public partial class FileSystemManager
     internal async Task<TrustedLocalPublicationOutcome> PublishLocalFilesAsync(CanonicalWriteLease lease,
         IReadOnlyList<CanonicalLocalFileChange> changes, CancellationToken cancellationToken = default,
         Func<Task>? validatePreparedNamespace = null, bool reusePreparedProofData = false,
-        bool allowLegacyUnclassifiedRetry = true)
+        bool allowLegacyUnclassifiedRetry = true, MortalJointCleanupReceipt? jointCleanupReceipt = null)
     {
         using var totalTiming = MeasureOperation("LocalPublication.Total");
         using var admissionTiming = MeasureOperation("LocalPublication.Admission");
@@ -294,11 +294,18 @@ public partial class FileSystemManager
         TrustedLocalFileChange[] preparedChanges;
         using (MeasureOperation("LocalPublication.PrepareChanges"))
             preparedChanges = changes.Select(change => new TrustedLocalFileChange(ResolvePath(change.RelativePath), change.Before, change.After)).ToArray();
+        if (jointCleanupReceipt != null)
+        {
+            EnsureWorkerGeneralMutationAllowed(lease);
+            RequireJointCleanupReceiptPublication(lease, jointCleanupReceipt, changes, generation);
+            preparedChanges = [.. preparedChanges, new(MortalJointCleanupReceiptPath, null, SerializeJointCleanupReceipt(jointCleanupReceipt))];
+        }
         using (MeasureOperation("LocalPublication.PublishCore"))
             return await PublishLocalCoreAsync(lease, binding, preparedChanges,
                 cancellationToken, validatePreparedNamespace,
                 preparedProofMutation: reusePreparedProofData ? validationMutation : null,
-                allowLegacyUnclassifiedRetry: allowLegacyUnclassifiedRetry);
+                allowLegacyUnclassifiedRetry: allowLegacyUnclassifiedRetry,
+                jointCleanupReceiptMember: jointCleanupReceipt != null);
     }
 
     /// <summary>
@@ -332,7 +339,8 @@ public partial class FileSystemManager
     private async Task<TrustedLocalPublicationOutcome> PublishLocalCoreAsync(CanonicalWriteLease lease,
         TrustedLocalGeneration generation, IReadOnlyList<TrustedLocalFileChange> changes, CancellationToken cancellationToken,
         Func<Task>? validatePreparedNamespace = null, bool standaloneDarenProfile = false,
-        MainMutationReservation? preparedProofMutation = null, bool allowLegacyUnclassifiedRetry = true)
+        MainMutationReservation? preparedProofMutation = null, bool allowLegacyUnclassifiedRetry = true,
+        bool jointCleanupReceiptMember = false)
     {
         using var totalTiming = MeasureOperation("LocalPublication.Core.Total");
         using var admissionTiming = MeasureOperation("LocalPublication.Core.Admission");
@@ -351,7 +359,8 @@ public partial class FileSystemManager
             using var browserIntentTiming = MeasureOperation("LocalPublication.Core.BrowserIntent");
             browser.Validate();
             foreach (var change in changes)
-                if (browser.RecordIntent != null) await browser.RecordIntent(change.Path, change.After);
+                if (browser.RecordIntent != null && !(jointCleanupReceiptMember && change.Path == MortalJointCleanupReceiptPath))
+                    await browser.RecordIntent(change.Path, change.After);
         }
         using var prepareScopeTiming = MeasureOperation("LocalPublication.Core.PrepareScope");
         var scope = new TrustedLocalFileScope([BasePath]);
@@ -373,6 +382,15 @@ public partial class FileSystemManager
                 var memberPath = scope.ValidateFile(change.Path);
                 if (string.Equals(memberPath, generationPath,
                         windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) continue;
+                // A single private structural-completion receipt is allowed only by the
+                // original joint cleanup publisher or the exact receipt retirement route.
+                if (jointCleanupReceiptMember && memberPath == MortalJointCleanupReceiptPath)
+                {
+                    EnsureWorkerGeneralMutationAllowed(lease);
+                    EnsureRuntimePathIsSafe(memberPath);
+                    scope.ValidateFile(memberPath);
+                    continue;
+                }
                 if (lease.BrowserLocalAccess?.ProfilePath == memberPath || standaloneDarenProfile)
                 {
                     if (standaloneDarenProfile) RequireStandaloneDarenProfile(lease);
