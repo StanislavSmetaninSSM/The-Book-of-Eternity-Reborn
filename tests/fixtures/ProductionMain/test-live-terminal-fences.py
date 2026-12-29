@@ -9,6 +9,26 @@ node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='cle
 namespace={};exec(compile(ast.Module(body=[node],type_ignores=[]),'<actual-driver-function>','exec'),namespace)
 clean=namespace['clean_save_player_interval']
 class Fences(unittest.TestCase):
+    def test_guided_selected_review_diagnostic_budget_is_explicit_and_scoped(self):
+        seed={'kind':'linux-test-authored-qte-predecessor','setupTurn':42,'acceptedGmTurn':False}
+        profile={'ReviewerChoice':True,'ExpectedTurn':43}
+        route={'Route':'birth'}
+        self.assertEqual(evidence.mortal_live_budget(profile,seed,route,None),(720,660,680,600))
+        selected={**profile,'DiagnosticBudgetProfile':'guided-joint-selected-review'}
+        self.assertEqual(evidence.mortal_live_budget(selected,seed,route,None),(960,900,920,900))
+        for p,s,r,v in (
+            ({**selected,'ReviewerChoice':False},seed,route,None),
+            ({**selected,'ExpectedTurn':42},seed,route,None),
+            ({**selected,'DiagnosticBudgetProfile':'unknown'},seed,route,None),
+            ({**selected,'DiagnosticBudgetProfile':None},seed,route,None),
+            (selected,{**seed,'kind':'seeded-live-mortal'},route,None),
+            (selected,{**seed,'setupTurn':41},route,None),
+            (selected,{**seed,'acceptedGmTurn':True},route,None),
+            (selected,seed,{'Route':'ordinary-save'},None),
+            (selected,seed,route,{}),
+        ):
+            with self.subTest(profile=p,seed=s,route=r,previous=v):
+                with self.assertRaises(ValueError): evidence.mortal_live_budget(p,s,r,v)
     def test_exact_success_before_actual_clear(self):
         self.assertTrue(clean('✅ Игра сохранена\r\n'.encode()+b'\x1b[2J\x1b[Hplayer'))
     def test_warning_before_clear_even_when_final_cells_clean(self):
@@ -633,7 +653,7 @@ class LocalTraceFreezer(unittest.TestCase):
 
 if __name__=='__main__':
     selected=LocalTraceFreezer if sys.argv[1:]==['local-trace-freezer'] else TraceFreezer if sys.argv[1:]==['trace-freezer'] else MixedTrace if sys.argv[1:]==['mixed-trace'] else OrdinarySave if sys.argv[1:]==['ordinary-save'] else Fences
-    expected=1 if selected in (MixedTrace,TraceFreezer,LocalTraceFreezer) else 8 if selected is OrdinarySave else 13
+    expected=1 if selected in (MixedTrace,TraceFreezer,LocalTraceFreezer) else 8 if selected is OrdinarySave else 14
     suite=unittest.defaultTestLoader.loadTestsFromTestCase(selected);assert suite.countTestCases()==expected
     result=unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() and result.testsRun==expected and not result.skipped else 1)

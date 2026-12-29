@@ -163,3 +163,52 @@ digest despite PASS label. Uses same actual fixture and checks original
 protected images and exact private I/hold, no receipts or common settlement
 on refusal. No new production code/cache/polling. Both new cases unrun.
 Native real relay/reviewer and cold Load remain.
+
+### 30 Dec actual detached reviewer success, original work bound exhausted
+
+On 633f78d9f544bcbcddb53d08c56bfd9e17bfa590, IntegrationTests build204.30s
+zero errors, 159 warnings. Official two cases
+20261229-183047-240-226-d134ac6819194fc9b04b28e94f484e7c-categories:
+actual repaired III→II selected callback 227.8694483s PASS, first wrong
+digest held107.7436768s PASS, 2/2 unique, runner363.150s, complete cleanup.
+Independent code review found no production blocker: first/repair distinct
+live source association, resume unchanged, fresh original and candidate
+recheck + single-use vote preserved; wrong-digest case could additionally
+assert its exact diagnostic code (test precision, not a defect).
+
+Fresh exact source/bridge/helper/terminal package 32,316 tracked source
+pins + 723 outputs, local actual turn43 request
+b2c411a34b454b69b61d2998fc387e1f, verified selected treatment menu,
+legal II, GM answer db0e9b8b1e013311b294455bead75f450d1f4fd528bd7ff706a8931fed25b08e
+executed once exit0, I Published with reviewer required, actual separate
+detached reviewer PASS 42/42 documents, nine findings, digest
+d9fd50d181af50c2d7389f37ccac53ec0f25d9521e4dadea7d2e7e0172b60efc;
+exact receipt c54e5ebe0c73975cfbac41cda52d552f6350a1f1df00c45069fc40a7e8ada7ce.
+Projected old II wound stabilized and one energy debit2, distinct fresh
+QTE injury and linked bleeding health5→2. Reviewer did not claim
+unobserved originals or committed state. Client still processing at
+~663s; driver timed out without actual acceptance, 670.461s, one action
+zero accepted, logical cleanup UNKNOWN; guardian reaped6, ECHILD,
+driver1, no emergency/failure/deadline. Real after-image wound, wound
+history, receipt, resource state/history and occurrence are byte-identical
+to original; single story row remains turn42; held graph/I and actual ready
+remain. Relay closed execution-disabled+drain. No new OOM (0). No retry.
+Raw original and after hashes retained locally; no raw repository upload.
+
+The previous native issue (no reviewer request) is now resolved at actual
+relay/reviewer level, but no accepted turn/readback/Save/Load claim. Review
+appeared at ~493s, received at ~552s; original 660s work allowance left
+only ~108s for a separately required fresh common rebuild/settlement,
+while typed complete selected case took232s. No arbitrary game limit
+change: add a fixed, explicitly pinned diagnostic-only opt-in for fresh
+test-authored QTE42 seed, selected review and birth route only. Default
+720/660/680/600 unchanged. Profile 960/900/920/900 must use existing
+1020-second guarded diagnostic launcher; no arbitrary numbers, continuation,
+other route or nonreviewer qualification. This buys 240s of *measurement*
+after the observed prior cutoff, not proof of performance improvement.
+Cheap profile test initially RED missing helper, then actual 14/14
+terminal fence tests PASS 2.916s (one initial full-test setup run lacked
+BOE_TERMINAL_NODE, three fixture-only errors; exact pinned Node fixed).
+No product timers, cache, authority, validation, or game behavior changed.
+New actual diagnostic run still unrun. If it stalls again identify measured
+source phase before any further adjustment; do not keep raising bounds.

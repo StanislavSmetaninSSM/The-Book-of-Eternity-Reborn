@@ -979,7 +979,7 @@ else:
 for pending in ['input/turn_request.json','game_state/control/pending_turn_snapshot.json','game_state/control/pending_turn_snapshot.authority.json','game_state/control/pending_turn_snapshot','ready/turn_complete.json','ready/turn_error.json']:
     assert not (session/pending).exists(), 'Pending state is not a new phase: '+pending
 controlled_refusal=False;relay_mode=True
-total_seconds,work_seconds,client_cleanup_seconds,provider_seconds=720,660,680,600
+total_seconds,work_seconds,client_cleanup_seconds,provider_seconds=phase_evidence.mortal_live_budget(trace_profile,seed,route,previous)
 relay_contract=load_relay_contract(out/'relay')
 if cold_loaded:
     pipe,command,relay_queue,temporary_root=cold_loaded_operational_context(cold_admission,out,session)
@@ -1031,6 +1031,10 @@ offset=0 # Defined even when the first client startup observation fails.
 result={'AcceptedGameTurns':0,'GenuineActionsSent':0,'GateAnswers':0,'QueryAnswers':0,'ConfiguredModel':'opencode/ling-3.1-flash-free',
         'ConfiguredCommand':command,'ConfiguredCwd':str(session),'NoReadyOverride':True,'OrdinaryNewGame':False,'LogicalLifecycleVerified':False}
 result.update(ConsoleRoute=route,ConsoleRouteSHA256=sha(route_bytes) if route_bytes is not None else None,ClientTERM='xterm-256color')
+if 'DiagnosticBudgetProfile' in trace_profile:
+    result['DiagnosticBudget']={'Profile':trace_profile['DiagnosticBudgetProfile'],'TotalSeconds':total_seconds,
+        'WorkSeconds':work_seconds,'ClientCleanupSeconds':client_cleanup_seconds,'ProviderObservationSeconds':provider_seconds}
+
 result.update(RuntimePins=package_manifest['RuntimePins'],PhasePackage=package_manifest,PhasePackageSHA256=package_sha,ReceiptHelperPins=package_manifest['ReceiptHelperPins'])
 if relay_mode:result.update(ConfiguredModel='dots-finish-relay',TestRelay=True,OpenCodeProviderCalls=0,RelayQueue=str(relay_queue))
 if controlled_refusal:result.update(ConfiguredModel='fixed-inert-no-provider',ControlledRefusal=True,ProviderCalls=0)

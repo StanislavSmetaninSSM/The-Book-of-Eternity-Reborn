@@ -139,6 +139,22 @@ def load_physical_trace_profile(out, env):
     if sha(raw)!=expected:raise ValueError('Physical trace profile changed')
     return strict_settings(raw)
 
+def mortal_live_budget(profile, seed, route, previous):
+    """Fixed opt-in diagnostic allowance, not a game/provider limit or authority."""
+    if 'DiagnosticBudgetProfile' not in profile:
+        return 720,660,680,600
+    if (profile['DiagnosticBudgetProfile']!='guided-joint-selected-review'
+        or profile.get('ReviewerChoice') is not True or profile.get('ExpectedTurn')!=43
+        or seed.get('kind')!='linux-test-authored-qte-predecessor'
+        or seed.get('setupTurn')!=42 or seed.get('acceptedGmTurn') is not False
+        or route.get('Route')!='birth' or previous is not None):
+        raise ValueError('Diagnostic budget requires a fresh selected guided joint fixture')
+    # Prior real run received the reviewer verdict at ~551 s but had only
+    # ~109 s remaining for the independent common rebuild/settlement.
+    # Use the existing --relay-profile-turn guardian allowance (1020 s).
+    # Normal route stays at 660 s and product timers are unchanged.
+    return 960,900,920,900
+
 def require_physical_trace_admission(base, out, profile, env):
     """Fresh diagnostic DATA checks, never ownership or canonical admission."""
     if sys.platform!='linux':raise ValueError('External physical trace is Linux-qualified only')
