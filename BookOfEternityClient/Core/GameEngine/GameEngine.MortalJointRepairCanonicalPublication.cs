@@ -33,7 +33,7 @@ public partial class GameEngine
     /// </returns>
     private async Task<MortalJointRepairCanonicalRefresh> PublishCurrentMortalJointRepairAsync(
         ValidatedPendingTurnSnapshotContext frame, int expectedTurn,
-        IReadOnlyDictionary<string, string> backups)
+        IReadOnlyDictionary<string, string> backups, bool requiresReview = false)
     {
         using var namedOperationTimer1 = _fs.MeasureOperation("GameEngine.PublishCurrentMortalJointRepairAsync");
         if (_mortalJointPublicationAttempt is { Live: true })
@@ -47,6 +47,16 @@ public partial class GameEngine
         MortalJointPublicationAttempt? attempt = null;
         try
         {
+        // A captured preview is not approval. Do not permit another entry to
+        // publish a selected but unapproved packet.
+        if (requiresReview || _mortalJointAuditExpected?.ReviewDigest is not null)
+        {
+            if (_mortalJointAuditExpected?.ReviewDigest is not { } digest ||
+                !string.Equals(digest, _mortalJointAuditApprovedDigest, StringComparison.Ordinal))
+                return Retain(new(MortalJointRepairPublicationDisposition.PublicationUncertain,
+                    null, JointRepairAdmissionIssue("joint_audit_review_not_approved")));
+            _mortalJointAuditApprovedDigest = null; // one publication attempt; no replay
+        }
         if (_mortalJointAuditExpected is not null)
         {
             try
@@ -87,7 +97,7 @@ public partial class GameEngine
             {
                 var bound = _normalizer.BindTo(lease);
                 var (preflight, effectAllocations) = await BuildCurrentMortalJointPreflightAsync(lease, frame, capture, attempt, bound);
-                RequireCurrentMortalJointAuditCandidate(preflight, effectAllocations);
+                await RequireCurrentMortalJointAuditCandidateAsync(lease, frame, preflight, effectAllocations);
                 attempt.MarkDelegated(JointAttemptIssuer);
                 using var namedOperationTimer18 = _fs.MeasureOperation("GameEngine.NormalizeAndValidateJointRepairAsync");
                 var published = await bound.NormalizeAndValidateJointRepairAsync(preflight, _validator, backups);

@@ -220,81 +220,8 @@ public partial class CanonicalStateNormalizer
         }
 
         using var innerTiming5 = _fs.MeasureOperation("MechanicsPublish.BuildWrites");
-        var writes = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
-        if (!plan.AwaitsPendingResolution)
-        {
-            AddTreatmentResourceWriteIfChanged(
-                plan,
-                writes,
-                ResourceMaterializationContract.DefinitionsPath,
-                plan.DefinitionAfterImage);
-            AddTreatmentResourceWriteIfChanged(
-                plan,
-                writes,
-                ResourceMaterializationContract.StatePath,
-                plan.StateAfterImage);
-            AddTreatmentResourceWriteIfChanged(
-                plan,
-                writes,
-                ResourceMaterializationContract.HistoryPath,
-                plan.HistoryAfterImage);
-            JsonObject resourceOwnerAfterImage;
-            if (spiritualHealing?.HasCanonicalDiagnosisRequirements == true)
-                resourceOwnerAfterImage = spiritualHealing.DiagnosisResourceOwnerAfterImage(plan);
-            else
-            {
-            var definitions = ResourceDefinitionCatalog.ParseCanonical(
-                plan.DefinitionAfterImage.ToJsonString(),
-                allowMissingPristine: false);
-            var state = definitions.Catalog == null
-                ? null
-                : ResourceStateContract.ParseCanonical(
-                    plan.StateAfterImage.ToJsonString(),
-                    definitions.Catalog,
-                    allowMissingPristine: false).Ledger;
-            var history = definitions.Catalog == null
-                ? null
-                : ResourceHistoryState.ParseCanonical(
-                    plan.HistoryAfterImage.ToJsonString(),
-                    definitions.Catalog,
-                    allowMissingPristine: false).History;
-            if (definitions.Catalog == null || state == null || history == null)
-            {
-                throw new InvalidDataException(
-                    "Accepted mechanics cannot compose canonical resource owner authority from invalid after-images.");
-            }
-            resourceOwnerAfterImage = JsonNode.Parse(
-                    CanonicalResourceOwnerAuthorityComposer.CreateCanonicalAuthorityJson(
-                        plan.OwnerAuthority,
-                        state,
-                        history))!.AsObject();
-            }
-            AddTreatmentResourceWriteIfChanged(plan, writes, CanonicalResourceOwnerAuthorityComposer.AuthorityPath, resourceOwnerAfterImage);
-            writes[EffectAcceptedTurnPlan.IdentityIndexPath] = plan.EffectIdentityAfterImage;
-            foreach (var pair in plan.OwnerCompanionAfterImages)
-                writes[pair.Key] = pair.Value;
-            foreach (var pair in plan.EffectCarrierAfterImages)
-                writes[pair.Key] = pair.Value;
-            AddWoundPublicationWrites(plan, writes, spiritualPublicationReceipt);
-        }
-        foreach (var pair in plan.PendingAfterImages)
-        {
-            if (pair.Value != null)
-                writes[pair.Key] = pair.Value;
-        }
-        if (!plan.AwaitsPendingResolution)
-            await AddOwnerTransitionWritesAsync(plan, writes);
-
-        var exactItemPublicationAfterImages =
-            CloneExactTreatmentItemPublicationAfterImages(plan, writes);
-
-        var deletePaths = plan.PendingAfterImages
-            .Where(static pair => pair.Value == null)
-            .Select(static pair => pair.Key)
-            .Concat(plan.ConsumedPaths)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(static path => path, StringComparer.Ordinal)
-            .ToArray();
+        var (writes, exactItemPublicationAfterImages, deletePaths) =
+            await ComposeAcceptedMechanicsWriteDataAsync(plan, spiritualPublicationReceipt);
         innerTiming5?.Dispose();
         IReadOnlyDictionary<string, CanonicalBeforeImage> retainedPublicationBeforeImages;
 
@@ -497,6 +424,115 @@ public partial class CanonicalStateNormalizer
     }
 
     private static bool ExactBytes(byte[]? left, byte[]? right) => left is null ? right is null : right is not null && left.AsSpan().SequenceEqual(right);
+
+    // Pure write DATA assembly (owner transition reads, when applicable, remain
+    // under the caller's existing lease). The joint preview has no transitions.
+    private async Task<(Dictionary<string, JsonObject> Writes,
+        IReadOnlyDictionary<string, JsonNode> ExactItems, string[] Deletes)>
+        ComposeAcceptedMechanicsWriteDataAsync(AcceptedMechanicsPlan plan,
+            SpiritualPublicationReceipt? spiritualPublicationReceipt)
+    {
+        var spiritualHealing = plan.WoundStageBundle?.PreparedPlan.SpiritualHealingContinuationAuthority
+            as AfterlifeWoundHealingPlanner.Continuation;
+        var writes = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        if (!plan.AwaitsPendingResolution)
+        {
+            AddTreatmentResourceWriteIfChanged(
+                plan,
+                writes,
+                ResourceMaterializationContract.DefinitionsPath,
+                plan.DefinitionAfterImage);
+            AddTreatmentResourceWriteIfChanged(
+                plan,
+                writes,
+                ResourceMaterializationContract.StatePath,
+                plan.StateAfterImage);
+            AddTreatmentResourceWriteIfChanged(
+                plan,
+                writes,
+                ResourceMaterializationContract.HistoryPath,
+                plan.HistoryAfterImage);
+            JsonObject resourceOwnerAfterImage;
+            if (spiritualHealing?.HasCanonicalDiagnosisRequirements == true)
+                resourceOwnerAfterImage = spiritualHealing.DiagnosisResourceOwnerAfterImage(plan);
+            else
+            {
+            var definitions = ResourceDefinitionCatalog.ParseCanonical(
+                plan.DefinitionAfterImage.ToJsonString(),
+                allowMissingPristine: false);
+            var state = definitions.Catalog == null
+                ? null
+                : ResourceStateContract.ParseCanonical(
+                    plan.StateAfterImage.ToJsonString(),
+                    definitions.Catalog,
+                    allowMissingPristine: false).Ledger;
+            var history = definitions.Catalog == null
+                ? null
+                : ResourceHistoryState.ParseCanonical(
+                    plan.HistoryAfterImage.ToJsonString(),
+                    definitions.Catalog,
+                    allowMissingPristine: false).History;
+            if (definitions.Catalog == null || state == null || history == null)
+            {
+                throw new InvalidDataException(
+                    "Accepted mechanics cannot compose canonical resource owner authority from invalid after-images.");
+            }
+            resourceOwnerAfterImage = JsonNode.Parse(
+                    CanonicalResourceOwnerAuthorityComposer.CreateCanonicalAuthorityJson(
+                        plan.OwnerAuthority,
+                        state,
+                        history))!.AsObject();
+            }
+            AddTreatmentResourceWriteIfChanged(plan, writes, CanonicalResourceOwnerAuthorityComposer.AuthorityPath, resourceOwnerAfterImage);
+            writes[EffectAcceptedTurnPlan.IdentityIndexPath] = plan.EffectIdentityAfterImage;
+            foreach (var pair in plan.OwnerCompanionAfterImages)
+                writes[pair.Key] = pair.Value;
+            foreach (var pair in plan.EffectCarrierAfterImages)
+                writes[pair.Key] = pair.Value;
+            AddWoundPublicationWrites(plan, writes, spiritualPublicationReceipt);
+        }
+        foreach (var pair in plan.PendingAfterImages)
+        {
+            if (pair.Value != null)
+                writes[pair.Key] = pair.Value;
+        }
+        if (!plan.AwaitsPendingResolution)
+            await AddOwnerTransitionWritesAsync(plan, writes);
+
+        var exactItemPublicationAfterImages =
+            CloneExactTreatmentItemPublicationAfterImages(plan, writes);
+
+        var deletePaths = plan.PendingAfterImages
+            .Where(static pair => pair.Value == null)
+            .Select(static pair => pair.Key)
+            .Concat(plan.ConsumedPaths)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(static path => path, StringComparer.Ordinal)
+            .ToArray();
+        return (writes, exactItemPublicationAfterImages, deletePaths);
+    }
+
+    // The same serialization used by the common writer, before take or writes.
+    internal async Task<IReadOnlyDictionary<string, byte[]?>> ComposeProjectedJointAuditMembersAsync(
+        JointRepairPublicationPreflight preflight)
+    {
+        var plan = preflight.Validated.Plan;
+        if (plan.JointRepairCommonAuthority is null || plan.AwaitsPendingResolution ||
+            plan.OwnerTransitions.Count != 0 || plan.TreatmentResourcePublicationAuthority is not null ||
+            plan.SpiritualHealingContinuation is not null)
+            throw new InvalidDataException("joint_audit_projection_requires_exact_joint_candidate");
+        var (writes, exactItems, deletes) = await ComposeAcceptedMechanicsWriteDataAsync(plan, null);
+        var projected = writes.ToDictionary(pair => pair.Key, pair =>
+            (byte[]?)MortalQteDecisionPublication.SerializePublicationRoot(
+                exactItems.TryGetValue(pair.Key, out var exact) ? exact : pair.Value), StringComparer.Ordinal);
+        foreach (var path in deletes)
+            if (!projected.TryAdd(path, null))
+                throw new InvalidDataException("joint_audit_projection_conflicting_delete: " + path);
+        var expected = preflight.Preparation.MemberPaths.Where(path => path != MortalQteDecisionPublication.StatePath);
+        if (!projected.Keys.Order(StringComparer.Ordinal).SequenceEqual(expected.Order(StringComparer.Ordinal), StringComparer.Ordinal))
+            throw new InvalidDataException("joint_audit_projection_member_inventory_mismatch");
+        return projected;
+    }
 
     private static IReadOnlyDictionary<string, JsonNode>
         CloneExactTreatmentItemPublicationAfterImages(

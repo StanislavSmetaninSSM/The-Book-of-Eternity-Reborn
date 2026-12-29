@@ -312,7 +312,7 @@ public partial class GameEngine
     private async Task<AcceptedTurnCanonicalRefreshResult>
         RefreshAcceptedTurnCanonicalStateForValidationAsync(
         int expectedTurn,
-        ValidatedPendingTurnSnapshotContext? activeSnapshotContext,bool captureReview)
+        ValidatedPendingTurnSnapshotContext? activeSnapshotContext, OrdinaryAuditReviewer? reviewer, int reviewAttempt)
     {
         var snapshot = await LoadCanonicalBaselineSnapshotAsync(expectedTurn, activeSnapshotContext);
         if (snapshot == null)
@@ -332,13 +332,42 @@ public partial class GameEngine
                 return new AcceptedTurnCanonicalRefreshResult(true, held.Issues, JointPublication: held);
             }
             await InvokeSessionFinalizationCheckpointAsync(SessionFinalizationCheckpoint.MortalJointInterfacePublishedBeforeCanonicalAttempt);
-            var joint = await PublishCurrentMortalJointRepairAsync(activeSnapshotContext, expectedTurn, snapshot);
+            if (reviewer is not null)
+            {
+                // Preview closes the unattempted owner and releases its lease.
+                // The typed verdict carries no authority; only the fresh common
+                // rebuild can publish this same projected packet.
+                _mortalJointAuditApprovedDigest = null;
+                var (_, packet) = await CaptureCurrentMortalJointAuditPreviewCoreAsync(reviewAttempt, reviewer.PagedHistory);
+                MortalTurnAuditResult? verdict = null;
+                try
+                {
+                    if (packet is not null) verdict = await reviewer.Review(packet);
+                }
+                catch (Exception error) when (error is not SessionReplacedException &&
+                    error is IOException or InvalidDataException or InvalidOperationException or
+                        OperationCanceledException or JsonException or ArgumentException)
+                {
+                    _logger.LogWarning(error, "The selected joint reviewer did not establish semantic consistency.");
+                }
+                if (verdict is null || !verdict.IsConsistent ||
+                    !string.Equals(verdict.PacketDigest, packet!.Digest, StringComparison.Ordinal))
+                {
+                    var held = new MortalJointRepairCanonicalRefresh(MortalJointRepairPublicationDisposition.PublicationUncertain,
+                        null, JointRepairAdmissionIssue("joint_audit_review_not_approved"), Frame: activeSnapshotContext);
+                    _mortalJointRepairCanonicalRefresh = held;
+                    return new AcceptedTurnCanonicalRefreshResult(true, held.Issues, JointPublication: held);
+                }
+                _mortalJointAuditApprovedDigest = packet!.Digest;
+            }
+            var joint = await PublishCurrentMortalJointRepairAsync(activeSnapshotContext, expectedTurn, snapshot,
+                requiresReview: reviewer is not null);
             return new AcceptedTurnCanonicalRefreshResult(true, joint.Issues, joint.Plan, JointPublication: joint);
         }
 
         var observeAuditSlice = _sessionFinalizationHooks?.ObserveOrdinaryLivingWorldAuditSliceAsync;
         var refresh = await RefreshCanonicalStateAsync(snapshot,
-            captureOrdinaryLivingWorldAuditSlice: observeAuditSlice is not null || captureReview);
+            captureOrdinaryLivingWorldAuditSlice: observeAuditSlice is not null || reviewer is not null);
 #if DEBUG
         if (refresh.OrdinaryLivingWorldAuditSlice is not null)
             _fs.BrowserDiagnosticMark("ordinary-audit-slice-captured");

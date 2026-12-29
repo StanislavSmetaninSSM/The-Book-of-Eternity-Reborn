@@ -54,6 +54,7 @@ public partial class GameEngine
             _mortalJointRepairCorrectionReady = false;
             _mortalJointRepairCanonicalRefresh = null;
             _mortalJointAuditExpected = null;
+            _mortalJointAuditApprovedDigest = null;
         }
         try
         {

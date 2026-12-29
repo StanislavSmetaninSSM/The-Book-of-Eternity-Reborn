@@ -19,7 +19,8 @@ public partial class GameEngine
         string PreparedPlanFingerprint, string InventoryFingerprint,
         string SemanticCandidateJson, string NarrativeSourcesJson,
         string ProgressionBasisJson, string ProgressionInputFingerprint,
-        MortalJointAuditEffectData EffectAllocations);
+        MortalJointAuditEffectData EffectAllocations,
+        string? ReviewDigest = null, int ReviewAttempt = 0, bool PagedHistory = false);
 
     internal sealed class MortalJointAuditCandidateChangedException(
         MortalJointAuditPreview expected, MortalJointAuditPreview actual)
@@ -32,7 +33,9 @@ public partial class GameEngine
             expected.NarrativeSourcesJson == actual.NarrativeSourcesJson ? null : "narrative",
             expected.ProgressionBasisJson == actual.ProgressionBasisJson ? null : "progressionBasis",
             expected.ProgressionInputFingerprint == actual.ProgressionInputFingerprint ? null : "progressionIdentity",
-            expected.EffectAllocations == actual.EffectAllocations ? null : "effectAllocations"
+            expected.EffectAllocations == actual.EffectAllocations ? null : "effectAllocations",
+            expected.ReviewDigest == actual.ReviewDigest && expected.ReviewAttempt == actual.ReviewAttempt &&
+                expected.PagedHistory == actual.PagedHistory ? null : "reviewPacket"
         }.Where(field => field is not null)))
     {
         internal MortalJointAuditPreview Expected { get; } = expected;
@@ -40,9 +43,14 @@ public partial class GameEngine
     }
 
     private MortalJointAuditPreview? _mortalJointAuditExpected;
+    private string? _mortalJointAuditApprovedDigest;
 
     /// <summary>Captures the real candidate and releases every attempt capability before returning DATA.</summary>
-    internal async Task<MortalJointAuditPreview> CaptureCurrentMortalJointAuditPreviewAsync()
+    internal async Task<MortalJointAuditPreview> CaptureCurrentMortalJointAuditPreviewAsync() =>
+        (await CaptureCurrentMortalJointAuditPreviewCoreAsync()).Preview;
+
+    private async Task<(MortalJointAuditPreview Preview, MortalTurnAuditPacket? Packet)>
+        CaptureCurrentMortalJointAuditPreviewCoreAsync(int reviewAttempt = 0, bool pagedHistory = false)
     {
         using var timing = _fs.MeasureOperation("MortalJointAudit.PreviewAndClose");
         if (_mortalJointPublicationAttempt is { Live: true } ||
@@ -56,6 +64,7 @@ public partial class GameEngine
             as ValidatedPendingTurnSnapshotContext ?? ready.Frame;
         MortalJointPublicationAttempt? attempt = null;
         MortalJointAuditPreview? data = null;
+        MortalTurnAuditPacket? packet = null;
         try
         {
             await RefreshCurrentMortalJointAuditNarrativeAsync(frame);
@@ -76,6 +85,11 @@ public partial class GameEngine
                     var (preflight, effectAllocations) = await BuildCurrentMortalJointPreflightAsync(
                         lease, frame, capture, attempt, _normalizer.BindTo(lease), requestAuditEffectData: true);
                     data = CaptureMortalJointAuditCandidate(preflight, effectAllocations);
+                    if (reviewAttempt > 0)
+                    {
+                        packet = await CaptureProjectedJointAuditPacketAsync(lease, frame, preflight, reviewAttempt, pagedHistory);
+                        data = data with { ReviewDigest = packet.Digest, ReviewAttempt = reviewAttempt, PagedHistory = pagedHistory };
+                    }
                     if (_mortalJointAuditExpected is { } expected && data != expected)
                         throw new MortalJointAuditCandidateChangedException(expected, data);
                     await preflight.Preparation.ValidateInventoryCurrentAsync(_fs, lease);
@@ -106,7 +120,7 @@ public partial class GameEngine
         finally { attempt?.Expire(JointAttemptIssuer); }
         // Both the real await-using release and expiry have returned successfully.
         _mortalJointAuditExpected = data ?? throw new InvalidDataException("joint_audit_preview_data_missing");
-        return _mortalJointAuditExpected;
+        return (_mortalJointAuditExpected, packet);
     }
 
     private async Task RefreshCurrentMortalJointAuditNarrativeAsync(ValidatedPendingTurnSnapshotContext frame)
@@ -152,11 +166,18 @@ public partial class GameEngine
         }
     }
 
-    private void RequireCurrentMortalJointAuditCandidate(CanonicalStateNormalizer.JointRepairPublicationPreflight preflight,
-        MortalJointAuditEffectData? effectAllocations)
+    private async Task RequireCurrentMortalJointAuditCandidateAsync(
+        FileSystemManager.CanonicalWriteLease lease, ValidatedPendingTurnSnapshotContext frame,
+        CanonicalStateNormalizer.JointRepairPublicationPreflight preflight, MortalJointAuditEffectData? effectAllocations)
     {
         if (_mortalJointAuditExpected is not { } expected) return;
         var actual = CaptureMortalJointAuditCandidate(preflight, effectAllocations);
+        if (expected.ReviewDigest is not null)
+        {
+            var packet = await CaptureProjectedJointAuditPacketAsync(lease, frame, preflight,
+                expected.ReviewAttempt, expected.PagedHistory);
+            actual = actual with { ReviewDigest = packet.Digest, ReviewAttempt = expected.ReviewAttempt, PagedHistory = expected.PagedHistory };
+        }
         if (actual != expected) throw new MortalJointAuditCandidateChangedException(expected, actual);
     }
 

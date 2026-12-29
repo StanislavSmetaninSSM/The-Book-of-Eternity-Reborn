@@ -10,7 +10,7 @@ public partial class GameEngine
     // Completed-common dispatch precedes this method. This selected pending
     // branch precedes system ensure, quarantine, ordinary N/I and baseline restore.
     private async Task<AcceptedTurnValidationDisposition?> TryResumeMortalJointInterfaceBeforeCoreAsync(
-        string source, ValidatedPendingTurnSnapshotContext? suppliedFrame, int expectedTurn)
+        string source, ValidatedPendingTurnSnapshotContext? suppliedFrame, int expectedTurn, OrdinaryAuditReviewer? reviewer)
     {
         MortalJointRepairCheckpoint? checkpoint = null;
         MortalJointInterfacePublication.Record? retained = null;
@@ -48,6 +48,11 @@ public partial class GameEngine
                 retained = MortalJointInterfacePublication.Read(JsonSerializer.SerializeToElement(data));
                 retained.RequireLegacyPending(pending);
                 if (retained.HasErrors) return HeldWithFrozenIssues(retained.Issues);
+                // The historical N used by resumed selected I is not an
+                // approved current projected review. Do not bypass a selected
+                // reviewer on retry or reconstruct authority from old Ready.
+                if (reviewer is not null || _mortalJointAuditExpected?.ReviewDigest is not null)
+                    return HeldWithFrozenIssues(JointRepairAdmissionIssue("joint_audit_selected_resume_requires_current_review"));
             }
             var resolution = await ResolveActivePendingTurnSnapshotContextAsync();
             frame = resolution.Context;

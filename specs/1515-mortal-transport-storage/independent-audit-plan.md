@@ -1467,3 +1467,47 @@ default joint capture lacks signed current-location, transport and
 unreported item-index surfaces. No projected values may be guessed from
 prose or mislabeled as a settled readback. Reuse the existing unattempted
 preview close and fresh common rebuild; create no authority by serialization.
+
+### T3 selected joint projected review implementation WIP
+
+The selected ordinary reviewer dependency is passed into the actual
+selected joint canonical refresh. Existing unattempted preview builds
+detached evidence and closes every attempt/lease before calling the
+reviewer. The common publisher requires a one-use approved exact digest,
+and the fresh rebuild recomputes the same packet and compares along with
+the existing narrative, plan, inventory, progression and allocation DATA.
+A nonpass, missing or foreign verdict holds the original; no new common
+publication or destructive ordinary rollback is authorized. The selected
+historical interface resume cannot supply current N/projection, so if
+review is enabled (or the current process retains a review preview) it
+holds; disabled resume and already committed outcome recovery remain
+separate existing routes. Do not infer persistent review decision across
+an application restart/config change, general joint repair or held
+treatment qualification from this block.
+
+Projection reuses the common exact writer's write/delete DATA composition
+and serializer, without taking the common receipt. The packet exposes
+existing signed original living-world domains from the contribution and
+other exact selected signed roots from the current reader, projected
+common state from the actual write cohort + sealed untouched before-images
+(or fresh audit-only reads rechecked by digest). Unobserved originals
+are unavailable rather than absence. Scope is bounded living world,
+selected projected mechanics members, scene/item/transport/access and
+visible presentation, not proof of every arbitrary unchanged domain.
+Common member digest inventory also covers control/deletes without
+disclosing internal command bodies; the future generated completion
+marker is not projected. Frozen planned progression after common is
+separately labeled; the prior schedule is not a final readback. The existing
+history wire's readback.history section is explicitly labeled projected
+here. No separate API or new cache/authority. Recompute once in the fresh
+lease, no repeated review; immutable history and guarded byte copies have
+cost and no runtime speedup or 1GiB combined-turn claim at this stage.
+
+Independent initial review found the selected historical I resume bypass;
+a local guard now holds before resuming if selected, and publisher checks
+one-use approved digest. Follow-up review and actual tests still pending.
+Extended positive oracle compares authenticated originals and projected
+candidate digest inventory at the actual settled-common-before-progression
+checkpoint, acquires a new lease during reviewer, and controls unavailable,
+wrong digest, fail and narrative drift in separate single-case categories.
+Previous causal RED remains historical. No new successful run yet.

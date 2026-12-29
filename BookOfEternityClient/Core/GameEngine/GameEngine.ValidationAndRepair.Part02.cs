@@ -105,7 +105,7 @@ public partial class GameEngine
                 var jointContinuation = await TryReadMortalJointCompletedContinuationAsync(source, activeSnapshotContext, expectedTurn);
                 if (jointContinuation.HasValue) return jointContinuation.Value;
             }
-            var resumedInterface = await TryResumeMortalJointInterfaceBeforeCoreAsync(source, activeSnapshotContext, expectedTurn);
+            var resumedInterface = await TryResumeMortalJointInterfaceBeforeCoreAsync(source, activeSnapshotContext, expectedTurn, ordinaryReviewer);
             if (resumedInterface.HasValue) return resumedInterface.Value;
             if (uncertainJointDiagnostic)
                 return AcceptedTurnValidationDisposition.MortalJointRepairPublicationHeldBlocked;
@@ -477,7 +477,7 @@ public partial class GameEngine
                 using var refreshTiming = _fs.MeasureOperation("PlayerTurn.AcceptedValidation.RefreshCanonicalState");
                 canonicalRefresh = await RefreshAcceptedTurnCanonicalStateForValidationAsync(
                     expectedTurn,
-                    activeSnapshotContext,ordinaryReviewer is not null);
+                    activeSnapshotContext, ordinaryReviewer, criticalRepairAttempt + 1);
             }
             catch (CompensatedTreatmentPublicationException exception)
             {

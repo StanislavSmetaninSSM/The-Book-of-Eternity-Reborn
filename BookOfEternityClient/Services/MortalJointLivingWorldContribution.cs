@@ -42,6 +42,13 @@ internal sealed class MortalJointLivingWorldContribution
         Fingerprint = WoundAcceptedTurnFingerprintWriter.Compute(fields);
     }
 
+    // Reuse the authenticated original already captured by this exact lease.
+    internal System.Collections.Immutable.ImmutableArray<byte>? ReadOriginalAuditEvidence(string path) =>
+        _source.ReadOriginalEvidence(path);
+    internal int? OriginalHistoryCount => _priorHistory is null ? null :
+        (_priorHistory["entries"] as JsonArray ?? throw new InvalidDataException("Invalid joint original history.")).Count;
+    internal int? ProjectedHistoryCount => Receipt is null ? OriginalHistoryCount : (OriginalHistoryCount ?? 0) + 1;
+
     internal string Fingerprint { get; }
     internal MortalLivingWorldReceiptData? Receipt { get; }
     internal JsonObject? Report => _report?.DeepClone().AsObject();

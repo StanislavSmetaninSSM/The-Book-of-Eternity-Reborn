@@ -2516,6 +2516,102 @@
       ]
     },
     {
+      "id": "mortal-joint-audit-selected-unavailable",
+      "responsibility": "#1515/#1516 selected joint unavailable review control: no common settlement and exact original protected paths remain.",
+      "excludes": "No new destructive repair, native detached role, held treatment or cold resume qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.JointAuditPreview.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_SelectedJointUnavailableReviewHoldsWithoutPublication"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mortal-joint-audit-selected-wrong-digest",
+      "responsibility": "#1515/#1516 selected joint wrong-digest review control: no common settlement and exact original protected paths remain.",
+      "excludes": "No new destructive repair, native detached role, held treatment or cold resume qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.JointAuditPreview.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_SelectedJointWrongDigestHoldsWithoutPublication"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mortal-joint-audit-selected-fail",
+      "responsibility": "#1515/#1516 selected joint fail review control: no common settlement and exact original protected paths remain.",
+      "excludes": "No new destructive repair, native detached role, held treatment or cold resume qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.JointAuditPreview.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_SelectedJointFailedReviewHoldsWithoutPublication"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mortal-joint-audit-selected-drift",
+      "responsibility": "#1515/#1516 selected joint drift review control: no common settlement and exact original protected paths remain.",
+      "excludes": "No new destructive repair, native detached role, held treatment or cold resume qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.JointAuditPreview.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_SelectedJointNarrativeDriftHoldsWithoutPublication"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-joint-audit-preview-lifecycle",
       "responsibility": "#1515/#1516 genuine live joint preview unattempted close, fresh narrative recapture, deterministic rebuild and one actual publication.",
       "excludes": "No live model transport, whole Mortal audit acceptance, cold resume or browser owner qualification.",

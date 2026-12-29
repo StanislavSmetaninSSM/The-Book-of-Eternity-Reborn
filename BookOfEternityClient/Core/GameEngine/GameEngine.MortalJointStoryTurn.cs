@@ -158,6 +158,7 @@ public partial class GameEngine
             TakeAcceptedTurnWoundNotifications();
             _mortalJointRepairCanonicalRefresh = null;
             _mortalJointAuditExpected = null;
+            _mortalJointAuditApprovedDigest = null;
             _mortalJointRepairCheckpoint = null;
             _mortalJointRepairCorrectionReady = false;
             _mortalJointRepairTerminalReason = "validation_failed";
