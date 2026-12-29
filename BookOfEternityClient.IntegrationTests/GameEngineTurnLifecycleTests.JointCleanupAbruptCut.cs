@@ -27,6 +27,11 @@ public sealed partial class GameEngineTurnLifecycleTests
         RunJointCompletionControlAsync(false, pauseAppliedForCold: true,
             refusalScenario: "cleanup_before_prune_direct_stage");
 
+    [Fact]
+    public Task GuaranteedTreatment_JointCleanupColdReceiptRefusesChangedGenerationInventoryAndForeignFile() =>
+        RunJointCompletionControlAsync(false, pauseAppliedForCold: true,
+            refusalScenario: "cleanup_before_prune_negative_controls");
+
     private static readonly string[] JointCleanupCutRetainedPaths =
     [
         QteStoryPath, MortalQteDecisionPublication.StatePath, ResourceMaterializationContract.StatePath,
@@ -35,7 +40,7 @@ public sealed partial class GameEngineTurnLifecycleTests
     ];
 
     private async Task RunJointCleanupAbruptCutAsync(string root, Dictionary<string, byte[]?> paused,
-        JsonObject context, string contextPath, string output, bool afterPrune = false, bool directStage = false)
+        JsonObject context, string contextPath, string output, bool afterPrune = false, bool directStage = false, bool negativeControls = false)
     {
         var manifest = ParseJsonObjectBytes(Assert.IsType<byte[]>(paused[LiveTurnPreparationService.PendingTurnSnapshotManifestPath]));
         var cleanupPaths = manifest["files"]!.AsObject().Select(pair => pair.Value!.GetValue<string>())
@@ -47,6 +52,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         context["cutNonce"] = Guid.NewGuid().ToString("N");
         context["afterPrune"] = afterPrune;
         context["directStage"] = directStage;
+        context["negativeControls"] = negativeControls;
         context["cleanupCutPaths"] = JsonSerializer.SerializeToNode(cleanupPaths);
         context["retainedCutHashes"] = JsonSerializer.SerializeToNode(JointCleanupCutRetainedPaths
             .Where(path => path != QteStoryPath).ToDictionary(path => path,
@@ -146,6 +152,62 @@ public sealed partial class GameEngineTurnLifecycleTests
         Environment.Exit(73);
     }
 
+    private static async Task AssertJointCleanupColdRefusalsAsync(FileSystemManager files, JsonObject context, string storyHash)
+    {
+        var receiptPath = files.MortalJointCleanupReceiptPath;
+        var original = File.ReadAllBytes(receiptPath);
+        var receipt = Assert.IsType<MortalJointCleanupReceipt>(JsonSerializer.Deserialize<MortalJointCleanupReceipt>(original));
+        var snapshotRoot = files.ResolvePath(LiveTurnPreparationService.PendingTurnSnapshotDirectory);
+
+        async Task RefusedAsync(string name, string expected, byte[] expectedReceipt)
+        {
+            var failure = await Record.ExceptionAsync(async () =>
+            {
+                await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
+            });
+            Assert.NotNull(failure);
+            Assert.Contains(expected, failure!.ToString());
+            Assert.Equal(expectedReceipt, File.ReadAllBytes(receiptPath));
+            Assert.True(Directory.Exists(snapshotRoot));
+            Assert.False(File.Exists(Path.Combine(files.RuntimeRootPath, "trusted-local-publication-v1", "active.json")));
+            foreach (var path in context["cleanupCutPaths"]!.AsArray())
+                Assert.Null(JointCleanupRawHash(files, path!.GetValue<string>()));
+            foreach (var row in context["retainedCutHashes"]!.AsObject())
+                Assert.Equal(row.Value?.GetValue<string>(), JointCleanupRawHash(files, row.Key));
+            Assert.Equal(storyHash, JointCleanupRawHash(files, QteStoryPath));
+            Assert.Equal(context["generationSha256"]!.GetValue<string>(), MortalArchiveHash(File.ReadAllBytes(files.SessionGenerationPath)));
+            Console.WriteLine(JsonSerializer.Serialize(new { Boundary = "joint_cleanup_cold_refusal", Observation = new
+            { name, failure = failure.ToString(), receiptSha256 = MortalArchiveHash(expectedReceipt), storyHash } }));
+        }
+
+        // Test-owned mutations occur only in this disposable native fixture,
+        // between separate real acquisition attempts. Never restore on failure
+        // or delete unknown files; verify exact refusal before each restoration.
+        var foreignPath = Path.Combine(snapshotRoot, "foreign-joint-cleanup.test");
+        var foreignBytes = Encoding.UTF8.GetBytes("not in the retired signed cohort");
+        Assert.False(File.Exists(foreignPath));
+        await File.WriteAllBytesAsync(foreignPath, foreignBytes);
+        await RefusedAsync("foreign_file", "Private joint cleanup contains new or unknown snapshot content.", original);
+        Assert.Equal(foreignBytes, File.ReadAllBytes(foreignPath));
+        File.Delete(foreignPath);
+        AssertJointCleanupCutPhysicalState(files, context, storyHash);
+
+        var wrongGeneration = FileSystemManager.SerializeJointCleanupReceipt(receipt with { Generation = Guid.NewGuid().ToString("N") });
+        await File.WriteAllBytesAsync(receiptPath, wrongGeneration);
+        await RefusedAsync("changed_generation", "Private joint cleanup receipt belongs to another generation.", wrongGeneration);
+        await File.WriteAllBytesAsync(receiptPath, original);
+        AssertJointCleanupCutPhysicalState(files, context, storyHash);
+
+        var malformed = FileSystemManager.SerializeJointCleanupReceipt(receipt with
+        {
+            MissingPaths = receipt.MissingPaths.Where(path => path != LiveTurnPreparationService.PendingTurnSnapshotManifestPath).ToArray()
+        });
+        await File.WriteAllBytesAsync(receiptPath, malformed);
+        await RefusedAsync("malformed_inventory", "Invalid private joint cleanup inventory.", malformed);
+        await File.WriteAllBytesAsync(receiptPath, original);
+        AssertJointCleanupCutPhysicalState(files, context, storyHash);
+    }
+
     private static async Task WriteJointCleanupFreshOwnerProbeAsync(string root, string output, JsonObject context)
     {
         var files = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance);
@@ -156,6 +218,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         // authority to prune or accidentally blocking on structural debt.
         Assert.Equal(storyHash, MortalArchiveHash(Assert.IsType<byte[]>(await files.ReadFileBytesAsync(QteStoryPath))));
         AssertJointCleanupCutPhysicalState(files, context, storyHash);
+        if (context["negativeControls"]?.GetValue<bool>() == true)
+            await AssertJointCleanupColdRefusalsAsync(files, context, storyHash);
         var logger = new SpiritualLifecycleTestLogger();
         var runtime = CreateGameEngineRuntime(files, new QueuedConsoleInputSource([]),
             settings => { InertRealmSettings(settings); settings.AutosaveIntervalTurns = 0; }, logger: logger);

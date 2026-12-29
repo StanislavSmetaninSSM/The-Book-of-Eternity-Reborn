@@ -1911,3 +1911,34 @@ with pending receipt (ordinary menu catalogue itself takes a mutable
 lease, so record actual first entry; exercise replacement-first separately
 using an existing fixture path), broader living-world selected-reviewer
 recovery/native relay, Windows. No issue closure or full 1GiB claim.
+
+### Genuine cold receipt refusals
+
+Official `fr063-joint-cleanup-cold-receipt-refusals` passed 1/1,
+249.589s test / 282.679s runner, parent dc3cb3dc + 3 local test paths,
+fingerprint `BEDBF10D797B8346DC1690080EA345DB05E98A9067C1CD0E3D5E97FDEE821420`,
+TRX SHA256
+`fd9baefc7987f43c5a4c0fafe0584fbdfe220cd7c91a489984f0bcfb78d5b049`.
+Integration build 231.14s, 157 warnings, zero errors, unchanged deployed
+client DLL `99b50cfb30093e96130dd36ee201ddb3a0ca338ca90132ec259788493e260e53`.
+First child PID320 / parent265 deliberate exit73 before pruning,
+50.213s, exact receipt and committed images. Distinct fresh PID337
+refused three real independent mutable acquisition attempts on its
+disposable native fixture: foreign file in the old snapshot tree,
+changed receipt generation, and malformed receipt inventory.
+Refusal reasons were respectively
+`Private joint cleanup contains new or unknown snapshot content.`,
+`Private joint cleanup receipt belongs to another generation.`, and
+`Invalid private joint cleanup inventory.` Each preserved the exact
+test-observed receipt bytes, foreign file (where applicable), generation,
+settled story, retained images and signed absences, with no active byte
+journal. Only deliberate test-owned changes were restored between
+controls; no production override. Actual legitimate recovery then
+retired the original receipt and staged a distinct turn44 without
+replaying turn43; same settled story hash
+`4856153AF4481813C8026CF4051DCA9241DB79DB07A1F7A7B808E292EA1CC619`.
+PID337 exited0 at 11.615s; both children EOF, no timeout, no skipped or
+duplicate tests, complete owned cleanup, OOM counter remained0, no game
+heap cap. This is exact negative and positive recovery evidence, not a
+claim of protection against deliberate modification by the save owner.
+Precommit rollback and actual Save/Load/creation remain separate tests.

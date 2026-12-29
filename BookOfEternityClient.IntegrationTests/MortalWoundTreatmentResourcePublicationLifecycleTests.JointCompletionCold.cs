@@ -68,7 +68,8 @@ public sealed partial class GameEngineTurnLifecycleTests
     {
         var cleanupAfterPrune = refusalScenario == "cleanup_after_prune_before_receipt_retire";
         var cleanupDirectStage = refusalScenario == "cleanup_before_prune_direct_stage";
-        var cleanupAbruptCut = refusalScenario == "cleanup_after_commit_before_prune" || cleanupAfterPrune || cleanupDirectStage;
+        var cleanupNegativeControls = refusalScenario == "cleanup_before_prune_negative_controls";
+        var cleanupAbruptCut = refusalScenario == "cleanup_after_commit_before_prune" || cleanupAfterPrune || cleanupDirectStage || cleanupNegativeControls;
         if (cleanupAbruptCut) refusalScenario = null;
         var originalRequest = StrictJsonAuthority.Deserialize<TurnRequest>(CanonicalJsonUtf8.DecodeOneOptionalBom(originalBefore["input/turn_request.json"]!),
             SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed, "actual cold parent original control");
@@ -167,7 +168,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         var output = Path.Combine(_rootPath, "joint-applied-cold-result.json");
         if (cleanupAbruptCut)
         {
-            await RunJointCleanupAbruptCutAsync(childRoot, paused, context, contextPath, output, cleanupAfterPrune, cleanupDirectStage);
+            await RunJointCleanupAbruptCutAsync(childRoot, paused, context, contextPath, output, cleanupAfterPrune, cleanupDirectStage, cleanupNegativeControls);
             return;
         }
         await File.WriteAllTextAsync(contextPath, context.ToJsonString(SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
