@@ -28089,6 +28089,31 @@
       ]
     },
     {
+      "id": "fr063-joint-cleanup-precommit-receipt-rollback",
+      "responsibility": "Actual process exit at staged-but-uncommitted cleanup journal with receipt physically present; real cold rollback restores exact original decision members and the retained story completes once.",
+      "excludes": "No old original reconstruction, test closure before actual causal result, Windows busy or feature-wide crash qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalJointTerminalCleanup.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.JointCleanupAbruptCut.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 15,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_JointCleanupAbruptExitBeforeCommitRollsBackReceiptAndResumesOnce"
+          ]
+        }
+      ]
+    },
+    {
       "id": "fr063-joint-cleanup-cold-receipt-refusals",
       "responsibility": "Actual retained joint cleanup receipt, separate fresh refused acquisitions for foreign file, changed generation and malformed inventory, then exact legitimate recovery and Stage44.",
       "excludes": "No old original reconstruction, test closure before actual causal result, Windows busy or feature-wide crash qualification.",

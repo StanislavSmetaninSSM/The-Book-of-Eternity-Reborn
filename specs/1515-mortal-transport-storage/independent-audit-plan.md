@@ -1942,3 +1942,29 @@ duplicate tests, complete owned cleanup, OOM counter remained0, no game
 heap cap. This is exact negative and positive recovery evidence, not a
 claim of protection against deliberate modification by the save owner.
 Precommit rollback and actual Save/Load/creation remain separate tests.
+
+### Real precommit process loss and exact rollback
+
+Official `fr063-joint-cleanup-precommit-receipt-rollback` passed 1/1
+(336.217s case / 375.698s runner), parent 9b2e957e + 3 test paths,
+fingerprint `368AD1BEA677EFAAE219C53EA1A76E53FCA1D1933944398001E948644B347F0E`,
+TRX SHA256 `e7c482b1c9ac1ace56cd3c24322f3372ec19cb76ea5ba7a9d1320916b83854dc`.
+Integration build 251.12s, 157 warnings, zero errors; no product edit.
+Real PID355 / parent299 exited73 at the actual publisher's CommitStaged
+phase, before replacing active intent with the committed decision.
+Physically present receipt, active journal Committed=false, staged
+commit Committed=true, same transaction and exact member path/images.
+The fresh distinct PID372 acquired an ordinary mutable lease using
+the existing journal recovery. It restored **all 142 exact before
+members**, including absent receipt, prior original artifacts, and
+unchanged generation and already-settled story. No active/commit
+journal remained; actual production adoption and late reconciliation
+then retired the exact recovered joint original without duplicating
+its story/mechanics, and staged signed turn44. Exact same story hash
+`DED4076E746C606D6A44E6BA9D18A3947113DE19DC121F9B2FC29B671F4DA311`.
+Child elapsed 55.652s and 62.842s within scoped90s fixture ceiling;
+exit73/0, both EOF, no failure, duplicate, underfill, skip or timeout,
+complete owned cleanup, oom_kill0. The original byte journal's existing
+uncommitted rollback, not a new receipt-specific rollback or replay,
+proved the decision boundary. Actual Save/Load/creation and wider
+selected reviewer work remain separate.

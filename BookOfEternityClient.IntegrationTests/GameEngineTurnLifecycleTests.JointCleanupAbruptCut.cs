@@ -32,6 +32,11 @@ public sealed partial class GameEngineTurnLifecycleTests
         RunJointCompletionControlAsync(false, pauseAppliedForCold: true,
             refusalScenario: "cleanup_before_prune_negative_controls");
 
+    [Fact]
+    public Task GuaranteedTreatment_JointCleanupAbruptExitBeforeCommitRollsBackReceiptAndResumesOnce() =>
+        RunJointCompletionControlAsync(false, pauseAppliedForCold: true,
+            refusalScenario: "cleanup_before_commit_receipt_rollback");
+
     private static readonly string[] JointCleanupCutRetainedPaths =
     [
         QteStoryPath, MortalQteDecisionPublication.StatePath, ResourceMaterializationContract.StatePath,
@@ -40,7 +45,7 @@ public sealed partial class GameEngineTurnLifecycleTests
     ];
 
     private async Task RunJointCleanupAbruptCutAsync(string root, Dictionary<string, byte[]?> paused,
-        JsonObject context, string contextPath, string output, bool afterPrune = false, bool directStage = false, bool negativeControls = false)
+        JsonObject context, string contextPath, string output, bool afterPrune = false, bool directStage = false, bool negativeControls = false, bool precommit = false)
     {
         var manifest = ParseJsonObjectBytes(Assert.IsType<byte[]>(paused[LiveTurnPreparationService.PendingTurnSnapshotManifestPath]));
         var cleanupPaths = manifest["files"]!.AsObject().Select(pair => pair.Value!.GetValue<string>())
@@ -53,6 +58,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         context["afterPrune"] = afterPrune;
         context["directStage"] = directStage;
         context["negativeControls"] = negativeControls;
+        context["precommit"] = precommit;
         context["cleanupCutPaths"] = JsonSerializer.SerializeToNode(cleanupPaths);
         context["retainedCutHashes"] = JsonSerializer.SerializeToNode(JointCleanupCutRetainedPaths
             .Where(path => path != QteStoryPath).ToDictionary(path => path,
@@ -64,7 +70,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         using var tempOwner = new CleanupOwnedFixture(childTemp, line => _directGachaOutput?.WriteLine(line));
         try
         {
-            await RunMortalArchiveChildAsync("engine-mortal-joint-applied-cold", root, output, afterPrune ? 13 : 11, contextPath, 73, childTemp, childDeadlineSeconds: 90);
+            await RunMortalArchiveChildAsync("engine-mortal-joint-applied-cold", root, output, precommit ? 14 : afterPrune ? 13 : 11, contextPath, 73, childTemp, childDeadlineSeconds: 90);
         }
         finally
         {
@@ -80,6 +86,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.NotEqual(Environment.ProcessId, cut["childPid"]!.GetValue<int>());
         Assert.True(cut["entered"]!.GetValue<bool>());
         AssertJointCleanupCutPhysicalState(_fs, context, cut["storyHash"]!.GetValue<string>());
+        if (precommit) Assert.True(JsonNode.DeepEquals(cut["precommitJournal"], CaptureJointCleanupPrecommitJournal(_fs)));
         context["firstCut"] = cut.DeepClone();
         var resumeContext = contextPath + ".fresh";
         var resumeOutput = output + ".fresh";
@@ -119,7 +126,9 @@ public sealed partial class GameEngineTurnLifecycleTests
         var afterPrune = context["afterPrune"]?.GetValue<bool>() == true;
         Assert.Equal(!afterPrune, Directory.Exists(root));
         if (!afterPrune) Assert.Empty(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
-        Assert.False(File.Exists(Path.Combine(files.RuntimeRootPath, "trusted-local-publication-v1", "active.json")));
+        var precommit = context["precommit"]?.GetValue<bool>() == true;
+        Assert.Equal(precommit, File.Exists(Path.Combine(files.RuntimeRootPath, "trusted-local-publication-v1", "active.json")));
+        Assert.Equal(precommit, File.Exists(Path.Combine(files.RuntimeRootPath, "trusted-local-publication-v1", "commit.tmp")));
         var receipt = ParseJsonObjectBytes(File.ReadAllBytes(files.MortalJointCleanupReceiptPath));
         Assert.Equal(context["sessionId"]!.GetValue<string>(), receipt["SessionId"]!.GetValue<string>());
         Assert.Equal(context["requestId"]!.GetValue<string>(), receipt["RequestId"]!.GetValue<string>());
@@ -137,6 +146,55 @@ public sealed partial class GameEngineTurnLifecycleTests
         return actualHash;
     }
 
+    private static JsonNode CaptureJointCleanupPrecommitJournal(FileSystemManager files)
+    {
+        var journalRoot = Path.Combine(files.RuntimeRootPath, "trusted-local-publication-v1");
+        var originalBytes = File.ReadAllBytes(Path.Combine(journalRoot, "active.json"));
+        var stagedBytes = File.ReadAllBytes(Path.Combine(journalRoot, "commit.tmp"));
+        using var originalDoc = CleanupPublicationCut.Metadata(originalBytes);
+        using var stagedDoc = CleanupPublicationCut.Metadata(stagedBytes);
+        var original = originalDoc.RootElement;
+        var staged = stagedDoc.RootElement;
+        Assert.False(original.GetProperty("Committed").GetBoolean());
+        Assert.True(staged.GetProperty("Committed").GetBoolean());
+        Assert.Equal(original.GetProperty("TransactionId").GetString(), staged.GetProperty("TransactionId").GetString());
+
+        var receiptBytes = File.ReadAllBytes(files.MortalJointCleanupReceiptPath);
+        var receipt = Assert.IsType<MortalJointCleanupReceipt>(JsonSerializer.Deserialize<MortalJointCleanupReceipt>(receiptBytes));
+        var expected = receipt.MissingPaths.ToDictionary(files.ResolvePath, path => path, StringComparer.Ordinal);
+        expected.Add(files.MortalJointCleanupReceiptPath, "$receipt");
+        var beforeHashes = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var stagedMembers = staged.GetProperty("Members").EnumerateArray().ToArray();
+        var originalMembers = original.GetProperty("Members").EnumerateArray().ToArray();
+        Assert.Equal(expected.Count, originalMembers.Length);
+        Assert.Equal(originalMembers.Length, stagedMembers.Length);
+        for (var i = 0; i < originalMembers.Length; i++)
+        {
+            var member = originalMembers[i];
+            var path = member.GetProperty("Path").GetString()!;
+            Assert.True(expected.TryGetValue(path, out var relative), "Unexpected member in actual cleanup journal.");
+            Assert.Equal(path, stagedMembers[i].GetProperty("Path").GetString());
+            var before = member.GetProperty("Before");
+            var after = member.GetProperty("After");
+            string? Hash(JsonElement image, string field) =>
+                image.GetProperty(field).GetBoolean() ? image.GetProperty("Sha256").GetString() : null;
+            var beforeHash = Hash(before, "Exists");
+            var afterHash = Hash(after, "Exists");
+            Assert.Equal(beforeHash, Hash(stagedMembers[i].GetProperty("Before"), "Exists"));
+            Assert.Equal(afterHash, Hash(stagedMembers[i].GetProperty("After"), "Exists"));
+            Assert.Equal(afterHash, File.Exists(path) ? MortalArchiveHash(File.ReadAllBytes(path)) : null);
+            Assert.True(beforeHashes.TryAdd(relative!, beforeHash));
+            if (relative == "$receipt") { Assert.Null(beforeHash); Assert.Equal(MortalArchiveHash(receiptBytes), afterHash); }
+            else Assert.Null(afterHash);
+        }
+        return JsonSerializer.SerializeToNode(new
+        {
+            activeSha256 = MortalArchiveHash(originalBytes),
+            stagedSha256 = MortalArchiveHash(stagedBytes),
+            beforeHashes
+        })!;
+    }
+
     private static void WriteJointCleanupAbruptWitnessAndExit(FileSystemManager files, string output, JsonObject context, bool entered)
     {
         Assert.True(entered);
@@ -146,6 +204,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             nonce = context["cutNonce"]!.GetValue<string>(), parentPid = context["parentProcessId"]!.GetValue<int>(),
             childPid = Environment.ProcessId, entered, storyHash, root = files.BasePath, afterPrune = context["afterPrune"]?.GetValue<bool>() == true,
+            precommitJournal = context["precommit"]?.GetValue<bool>() == true ? CaptureJointCleanupPrecommitJournal(files) : null,
             BinaryPins = MortalArchiveBinaryPins()
         }));
         Console.Out.Flush(); Console.Error.Flush();
@@ -214,12 +273,41 @@ public sealed partial class GameEngineTurnLifecycleTests
         var first = context["firstCut"]!.AsObject();
         var storyHash = first["storyHash"]!.GetValue<string>();
         AssertJointCleanupCutPhysicalState(files, context, storyHash);
-        // Public cold read observes the already committed bytes without granting
-        // authority to prune or accidentally blocking on structural debt.
-        Assert.Equal(storyHash, MortalArchiveHash(Assert.IsType<byte[]>(await files.ReadFileBytesAsync(QteStoryPath))));
-        AssertJointCleanupCutPhysicalState(files, context, storyHash);
-        if (context["negativeControls"]?.GetValue<bool>() == true)
-            await AssertJointCleanupColdRefusalsAsync(files, context, storyHash);
+        var precommit = context["precommit"]?.GetValue<bool>() == true;
+        if (precommit)
+        {
+            var actualJournal = CaptureJointCleanupPrecommitJournal(files);
+            Assert.True(JsonNode.DeepEquals(first["precommitJournal"], actualJournal));
+            // First real ordinary mutable acquisition must recover the existing
+            // uncommitted journal; never synthesize or replay its members.
+            await using (var recoveryLease = await files.AcquireCanonicalWriteLeaseAsync())
+            {
+                foreach (var row in actualJournal["beforeHashes"]!.AsObject())
+                {
+                    var path = row.Key == "$receipt" ? files.MortalJointCleanupReceiptPath : files.ResolvePath(row.Key);
+                    Assert.Equal(row.Value?.GetValue<string>(), File.Exists(path) ? MortalArchiveHash(File.ReadAllBytes(path)) : null);
+                }
+                Assert.False(File.Exists(files.MortalJointCleanupReceiptPath));
+                Assert.False(File.Exists(Path.Combine(files.RuntimeRootPath, "trusted-local-publication-v1", "active.json")));
+                Assert.False(File.Exists(Path.Combine(files.RuntimeRootPath, "trusted-local-publication-v1", "commit.tmp")));
+                Assert.True(Directory.Exists(files.ResolvePath(LiveTurnPreparationService.PendingTurnSnapshotDirectory)));
+                Assert.Equal(storyHash, JointCleanupRawHash(files, QteStoryPath));
+                Assert.Equal(context["generationSha256"]!.GetValue<string>(), MortalArchiveHash(File.ReadAllBytes(files.SessionGenerationPath)));
+                foreach (var row in context["retainedCutHashes"]!.AsObject())
+                    Assert.Equal(row.Value?.GetValue<string>(), JointCleanupRawHash(files, row.Key));
+                Console.WriteLine(JsonSerializer.Serialize(new { Boundary = "joint_cleanup_precommit_rollback_exact", Observation = new
+                { receiptAbsent = true, exactBeforeMembers = actualJournal["beforeHashes"]!.AsObject().Count, storyHash } }));
+            }
+        }
+        else
+        {
+            // Public cold read observes the already committed bytes without granting
+            // authority to prune or accidentally blocking on structural debt.
+            Assert.Equal(storyHash, MortalArchiveHash(Assert.IsType<byte[]>(await files.ReadFileBytesAsync(QteStoryPath))));
+            AssertJointCleanupCutPhysicalState(files, context, storyHash);
+            if (context["negativeControls"]?.GetValue<bool>() == true)
+                await AssertJointCleanupColdRefusalsAsync(files, context, storyHash);
+        }
         var logger = new SpiritualLifecycleTestLogger();
         var runtime = CreateGameEngineRuntime(files, new QueuedConsoleInputSource([]),
             settings => { InertRealmSettings(settings); settings.AutosaveIntervalTurns = 0; }, logger: logger);
