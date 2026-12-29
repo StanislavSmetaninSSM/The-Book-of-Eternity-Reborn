@@ -27224,6 +27224,30 @@
       ]
     },
     {
+      "id": "fr063-joint-linux-relay-seed-setup",
+      "responsibility": "Actual Linux engine QTE source42 test-authored predecessor export and two independent read-only validated copies for later native joint relay work.",
+      "excludes": "No live GM/reviewer relay response, Stage43, current-owner recovery, Windows or feature qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.JointInterfaceSeedGenerator.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.JointInterfaceSeedGenerator_LinuxTestSetupForNativeRelay"
+          ]
+        }
+      ]
+    },
+    {
       "id": "fr063-joint-interface-seed-contracts",
       "responsibility": "Spec11 bounded seed codec integrity, immutable independent imports, contract fingerprint closure and default/adopted fixture initialization. Synthetic codec DATA is not gameplay authority.",
       "excludes": "No source42 generator, Stage43/crash/current-owner runtime, Linux or original-five qualification.",

@@ -2055,3 +2055,30 @@ the earlier test-only fingerprints but identical production source.
 This is genuine engine execution with a typed reviewer response, not
 an independently running model, real native relay or full feature claim.
 Actual configured GM/reviewer relay and accepted cold readback are next.
+
+### Native Linux joint predecessor preparation (test-only)
+
+The existing Windows seed generator retains its Windows-only entry.
+A separate Linux test invokes the same actual QTE42 preparation, closed
+namespace export and two independent read-only imports. Initial native
+source succeeded but stale fixture allowlist refused the new persistent
+`canonical-opening.lock` (TRX
+1e8e18aba0ea3fcf842e11894004bd70b8b454b56b652c643b3f927b025dfe33).
+The gate's documented inert name is now allowed, not copied; ticket/debt
+names and ordinary owner checks remain unchanged. Official
+`fr063-joint-linux-relay-seed-setup` 1/1 PASS, IT build 190.19s/157
+warnings/0 errors, runner52.862s, complete cleanup, no duplicates/skips,
+kernel oom_kill0. TRX
+594e8f79c300390e794db1f16a9f73ff26cac6a2dd61a8a0790776b270db969a.
+Actual two independent imports matched 83 files / 508353 bytes;
+manifest SHA256 40d8d130cfd9ac28122d9553cd0f9a6965541c4a8bcfab93d61a68a6183089b4,
+contract BF32184C0856ADC938C9132306416444504A3C0D1285467E984BEB30C82DEFC3.
+Source turn42 is test-authored QTE only, not a prior accepted live GM
+relay response. New fixture option checks qualified setup, manifest and
+payload, generation, source session/request/occurrence/cap and story,
+copies only into a fresh root, preserves three prior output DATA files,
+pins descriptor/module and requires explicit reviewer ON before native
+Stage43. Existing setup41 and ordinary continuation guards unchanged.
+Exact artifact import and changed-story refusal passed; prior preparation
+unit checks and original phase admission passed; actual guardian process
+controls 4/4. Native package and real Stage43 are still pending.

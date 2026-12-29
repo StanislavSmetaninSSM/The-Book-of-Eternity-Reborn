@@ -10,6 +10,7 @@ import stat
 import subprocess
 import time
 import zipfile
+import joint_seed_fixture
 from relay_phase_evidence import (require_native_bootstrap_path_budget,
     relay_inventory, relay_package_preflight, strict_settings)
 
@@ -267,10 +268,12 @@ def install_fixture_prior_history(source,session):
             'path':'game_state/world/mortal_living_world_history.json','syntheticPriorDataOnly':True}
 
 
-def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture_prior_history=None):
+def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture_prior_history=None, joint_seed_result=None):
     """Coordinate real publication/export once; write final readiness only after joins."""
     repo=Path(repo).absolute();dest=Path(destination).absolute();build_path=Path(build_manifest).absolute()
     if seed_scenario not in SEED_EXPORTS:raise ValueError('Unknown Mortal setup scenario')
+    if joint_seed_result is not None and (seed_scenario!='scout' or fixture_prior_history is not None):raise ValueError('Joint setup is a separate explicit fixture')
+    joint_seed=joint_seed_result is not None
     if fixture_prior_history is not None:
         prior_history=Path(fixture_prior_history).absolute()
         if seed_scenario!="offscreen-dual-due" or not prior_history.is_file() or prior_history.is_symlink():
@@ -319,12 +322,15 @@ def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture
                 argv=['dotnet','publish',str(repo/project/(project+'.csproj')),'-c','Debug','--no-build','--no-restore',
                       '-p:BoeNativePackageDirectory='+str(native),'-p:BoeRequireNativePackage=true','-maxcpucount:1',
                       '-nodeReuse:false','-p:UseSharedCompilation=false','-o',str(target)]
+            elif name=='export' and joint_seed:
+                joint_seed_fixture.export(joint_seed_result,dest/'play',seed_path)
+                return {'exitCode':0,'settled':True,'stdoutEof':True,'stderrEof':True}
             elif name=='export':argv=['dotnet',str(helper/'BookOfEternityClient.TestSupport.dll'),SEED_EXPORTS[seed_scenario],str(dest/'play'),str(repo/'FileSystemExample/game_session'),str(seed_path)]
             else:
                 session=dest/'play/game_session'
                 if name=='deploy':
                     seed=strict_settings(seed_path.read_bytes())
-                    if seed.get('acceptedGmTurn') is not False or seed.get('validationIssues')!=0 or seed.get('setupTurn')!=41:raise ValueError('Seed export contract')
+                    if not joint_seed and (seed.get('acceptedGmTurn') is not False or seed.get('validationIssues')!=0 or seed.get('setupTurn')!=41):raise ValueError('Seed export contract')
                     if (session/'_runtime').exists():raise ValueError('Unexpected pre-deploy runtime')
                     if prior_history is not None:
                         # This is synthetic prior DATA in a newly owned test
@@ -337,6 +343,9 @@ def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture
                     pins={'RuntimePins':relay_inventory(session/'_runtime'),'RelayPins':relay_inventory(phase/'relay'),
                           'ReceiptHelperPins':relay_inventory(helper),'DriverSHA256':digest(driver),
                           'EvidenceModuleSHA256':digest(evidence),'ConsoleRouteModuleSHA256':digest(driver.with_name('mortal_console_routes.py'))}
+                    if joint_seed:
+                        pins['JointSeedModuleSHA256']=digest(driver.with_name('joint_seed_fixture.py'))
+                        pins['JointSeedDescriptorSHA256']=digest(seed_path)
                     (phase/'relay-phase-package.json').write_text(json.dumps(pins,indent=2)+'\n')
                 else:
                     if not pins_match(repo,source) or not pins_match(repo,outputs):raise ValueError('Closing input drift')
@@ -345,7 +354,8 @@ def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture
                     if inventory(package)!=inventory(session/'_runtime'):raise ValueError('Runtime deployment drift')
                     relay_package_preflight(phase,session/'_runtime',driver)
                     if strict_settings((phase/'relay-phase-package.json').read_bytes())['ReceiptHelperPins']!=relay_inventory(helper):raise ValueError('Helper deployment drift')
-                    for folder in ('input','output','ready'):
+                    if joint_seed:joint_seed_fixture.validate_deployed(strict_settings(seed_path.read_bytes()),dest/'play')
+                    for folder in ('input','ready') if joint_seed else ('input','output','ready'):
                         path=session/folder
                         if path.is_file() or (path.is_dir() and any(path.iterdir())):raise ValueError('Unexpected runtime contents')
                     for path in ('queue','game_state/control/pending_turn_snapshot','game_state/control/pending_turn_snapshot.json','game_state/control/pending_turn_snapshot.authority.json','game_state/control/gm_bridge_status.json','game_state/control/validation_repair_request.json','game_state/control/gm_turn_helper.bootstrap.ps1'):
@@ -374,7 +384,7 @@ def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture
         if result['failedStage'] is not None:raise ValueError('Preparation failed: '+result['failedStage'])
         manifest={'schemaVersion':1,'kind':'mortal-live-preparation','prepared':True,'checkoutHead':commit,'publishedCheckpoint':published,'checkoutChanges':dirty,
                   'configuration':'Debug','framework':'net8.0','toolVersions':build['toolVersions'],'guardianBootstrap':build['guardianTool'],
-                  'seedScenario':seed_scenario,
+                  'seedScenario':joint_seed_fixture.KIND if joint_seed else seed_scenario,
                   'owningBuildManifest':str(build_path),'owningBuildManifestSHA256':hashlib.sha256(build_raw).hexdigest(),
                   'sourcePins':source,'outputPins':outputs,'inventories':verified,'stages':outcomes,
                   'seedManifestSHA256':digest(seed_path),'packageManifestSHA256':digest(phase/'relay-phase-package.json')}
@@ -392,4 +402,5 @@ if __name__=='__main__':
     parser.add_argument('--repo',required=True);parser.add_argument('--destination',required=True);parser.add_argument('--build-manifest',required=True)
     parser.add_argument('--seed-scenario', choices=SEED_EXPORTS, default='scout')
     parser.add_argument('--fixture-prior-history',help='Synthetic prior receipt file for a fresh offscreen-dual-due test only')
-    args=parser.parse_args();prepare(args.repo,args.destination,args.build_manifest,args.seed_scenario,fixture_prior_history=args.fixture_prior_history)
+    parser.add_argument('--joint-seed-result',help='Qualified Linux QTE42 test setup result, not a prior native relay turn')
+    args=parser.parse_args();prepare(args.repo,args.destination,args.build_manifest,args.seed_scenario,fixture_prior_history=args.fixture_prior_history,joint_seed_result=args.joint_seed_result)

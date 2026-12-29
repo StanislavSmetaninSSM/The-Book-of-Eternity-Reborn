@@ -64,7 +64,9 @@ public sealed partial class GameEngineTurnLifecycleTests
         var allowedDirectories = new HashSet<string>(emptyDebtRoots.Concat(new[] { "", "locks", "session-generation" }), StringComparer.Ordinal);
         var allowedFiles = new HashSet<string>(StringComparer.Ordinal)
         {
-            "session-generation/current.json", "locks/canonical-write.lock", "locks/session-lifecycle.lock", "locks/gm-main-owner.lock"
+            "session-generation/current.json", "locks/canonical-write.lock", "locks/session-lifecycle.lock", "locks/gm-main-owner.lock",
+            // The canonical opening gate has an inert persistent name, not durable authority.
+            "locks/canonical-opening.lock"
         };
         Assert.All(observed.Directories, path => Assert.Contains(path, allowedDirectories));
         Assert.All(observed.Files, path => Assert.Contains(path, allowedFiles));

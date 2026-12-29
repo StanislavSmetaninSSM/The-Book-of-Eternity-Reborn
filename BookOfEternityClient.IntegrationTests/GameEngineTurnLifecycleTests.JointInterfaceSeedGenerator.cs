@@ -21,6 +21,22 @@ public sealed partial class GameEngineTurnLifecycleTests
     public async Task JointInterfaceSeedGenerator_ActualSource42ExportsAndLoadsTwoIndependentCopies()
     {
         Assert.True(OperatingSystem.IsWindows());
+        await ExportActualSource42ForIndependentCopiesAsync("windows-native-seed");
+    }
+
+    /// <summary>
+    /// Prepares a detached, test-authored QTE predecessor for a later genuine Linux relay turn.
+    /// The preparation is not itself a native GM or reviewer relay result.
+    /// </summary>
+    [Fact]
+    public async Task JointInterfaceSeedGenerator_LinuxTestSetupForNativeRelay()
+    {
+        Assert.True(OperatingSystem.IsLinux());
+        await ExportActualSource42ForIndependentCopiesAsync("linux-test-authored-qte-predecessor");
+    }
+
+    private async Task ExportActualSource42ForIndependentCopiesAsync(string provenance)
+    {
         var artifactParent = Path.Combine(Path.GetDirectoryName(JointChildOutputCapture.ResolveDefaultArtifactParent())!, "joint-interface-seeds", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(artifactParent);
         var artifactPath = Path.Combine(artifactParent, "artifact");
@@ -130,7 +146,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Timings = timings, TotalSeconds = clock.Elapsed.TotalSeconds, CopyCleanup = copyCleanup, SourceCleanup = sourceCleanup,
                 LoadedAssemblies = loadedAssemblies, LoadedAssembliesFailure = loadedAssembliesFailure,
                 ProductionValidation = "fresh FileSystemManager and local lease per independent root; read-only inactive-tail/resource/occurrence predicates",
-                Scope = "source42 preparation/loading only; no Stage43, crash or current-owner qualification"
+                SetupProvenance = provenance,
+                Scope = "source42 preparation/loading only; no Stage43, crash or current-owner qualification; no native GM/reviewer relay claim"
             };
             await File.WriteAllTextAsync(Path.Combine(artifactParent, "result.json"), JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
             _directGachaOutput?.WriteLine("JOINT_SEED_RESULT " + Path.Combine(artifactParent, "result.json"));

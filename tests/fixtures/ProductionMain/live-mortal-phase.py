@@ -11,6 +11,7 @@ import errno, fcntl, signal, stat, hashlib, json, os, pty, re, select, shutil, s
 from pathlib import Path
 import relay_phase_evidence as phase_evidence
 import mortal_console_routes as console_routes
+import joint_seed_fixture
 
 class IncrementalEvidence:
     """Each observed chunk survives loss of the driver before finally.
@@ -559,10 +560,12 @@ def phase_cleanup_proved(value):
 def phase_admission(seed, previous, current_max, guardian=None):
     if previous and previous.get('RestoredAcceptedDataDiagnostic') is True:
         raise ValueError('Diagnostic restored result is not ordinary continuation')
-    if seed.get('kind') != 'seeded-live-mortal' or seed.get('acceptedGmTurn') is not False or seed.get('setupTurn') != 41:
+    joint=seed.get('kind')==joint_seed_fixture.KIND
+    expected_setup=42 if joint else 41
+    if seed.get('kind') not in ('seeded-live-mortal',joint_seed_fixture.KIND) or seed.get('acceptedGmTurn') is not False or seed.get('setupTurn') != expected_setup:
         raise ValueError('Not an explicit setup-only Mortal seed')
     if previous is None:
-        if current_max != 41:raise ValueError('First phase requires unchanged setup turn')
+        if current_max != expected_setup:raise ValueError('First phase requires unchanged setup turn')
     else:
         if previous.get('Success') is not True or not phase_cleanup_proved(previous):raise ValueError('Prior phase outcome/cleanup incomplete')
         if not phase_evidence.guardian_proved(guardian):
@@ -940,6 +943,11 @@ else:
     package_manifest,package_sha=phase_evidence.relay_package_preflight(out,ship,__file__)
     phase_evidence.receipt_package_proved(receipt_helper,package_manifest['ReceiptHelperPins'])
     historical_session=seed['sessionId']
+if seed.get('kind')==joint_seed_fixture.KIND and previous is None:
+    if (reviewer_choice is not True or package_manifest.get('JointSeedModuleSHA256')!=sha(Path(joint_seed_fixture.__file__).read_bytes())
+            or package_manifest.get('JointSeedDescriptorSHA256')!=sha(seed_bytes)):
+        raise ValueError('Joint fixture requires explicit configured reviewer and matching module')
+    joint_seed_fixture.validate_deployed(seed,base)
 if package_manifest.get('ConsoleRouteModuleSHA256')!=sha(Path(console_routes.__file__).read_bytes()):
     raise ValueError('Finite console module differs from prepared package')
 if route['Route'] not in ('birth','self-save-load-turn') and not cold_loaded and (previous is None or restored_diagnostic):
@@ -1027,6 +1035,7 @@ result.update(RuntimePins=package_manifest['RuntimePins'],PhasePackage=package_m
 if relay_mode:result.update(ConfiguredModel='dots-finish-relay',TestRelay=True,OpenCodeProviderCalls=0,RelayQueue=str(relay_queue))
 if controlled_refusal:result.update(ConfiguredModel='fixed-inert-no-provider',ControlledRefusal=True,ProviderCalls=0)
 result.update(SeededLiveMortal=not restored_diagnostic and not cold_loaded,SeedSessionId=historical_session,BasePath=str(base),SeedManifestSha256=hashlib.sha256(seed_bytes).hexdigest(),ExpectedTurnNumber=expected_turn,SetupMarkerIsAcceptedGmTurn=False)
+if seed.get('kind')==joint_seed_fixture.KIND:result.update(TestAuthoredJointPredecessor=True,SourceTestResultSHA256=seed['sourceResultSha256'])
 if restored_diagnostic:result.update(RestoredAcceptedDataDiagnostic=True,DiagnosticSourceProbeSHA256=seed['SourceProbeSHA256'],RuntimeSource=seed['RuntimeSource'],NotT021Qualification=True)
 if cold_loaded:result.update(ColdLoadedFreshHosted=True,ColdOutcomeSHA256=seed['ColdOutcome']['SHA256'],ColdRebindOutcomeSHA256=seed['RebindOutcome']['SHA256'],ColdArchiveSHA256=seed['ArchiveSHA256'],ColdInitialGeneration=cold_admission['GenerationId'])
 def terminal_fixture_admission():
