@@ -2612,6 +2612,56 @@
       ]
     },
     {
+      "id": "mortal-joint-audit-interrupted-opt-out",
+      "responsibility": "#1515/#1516 selected reviewer ON interrupted after actual interface publication; new engine OFF cannot bypass original required review.",
+      "excludes": "No native detached transport, physical process restart or whole Mortal audit qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.JointAuditInterruptedPreference.cs",
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.JointCompletion.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_SelectedJointInterruptedBeforeReviewCannotOptOutOnNewOwner"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mortal-joint-audit-interrupted-disabled",
+      "responsibility": "#1515/#1516 matching always-disabled actual interrupted interface publication and new engine completion control.",
+      "excludes": "No native detached transport, physical process restart or whole Mortal audit qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.JointAuditInterruptedPreference.cs",
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.JointCompletion.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_AlwaysDisabledJointInterruptedBeforeReviewResumes"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-joint-audit-preview-lifecycle",
       "responsibility": "#1515/#1516 genuine live joint preview unattempted close, fresh narrative recapture, deterministic rebuild and one actual publication.",
       "excludes": "No live model transport, whole Mortal audit acceptance, cold resume or browser owner qualification.",

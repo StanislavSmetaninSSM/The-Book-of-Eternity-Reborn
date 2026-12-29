@@ -89,7 +89,9 @@ public sealed partial class GameEngineTurnLifecycleTests
         JointNarrativeSourceProbe? narrativeSourceProbe = null, JointReasoningPrefixProbe? reasoningPrefixProbe = null,
         Func<GameEngine, SessionFinalizationCheckpoint, Task>? auditLifecycleObserver = null,
         Action<GameEngine, int, Exception?>? observeAuditHold = null,
-        Func<MortalTurnAuditPacket, Task<MortalTurnAuditResult?>>? reviewAuditResult = null)
+        Func<MortalTurnAuditPacket, Task<MortalTurnAuditResult?>>? reviewAuditResult = null,
+        bool? actualReviewerPreference = null,
+        Func<GameEngine, int, Exception?, Task>? observeInterruptedAuditAsync = null)
     {
         using var scenarioTiming = _fs.MeasureOperation("JointScenario.UntilCompletionOrActualCut");
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
@@ -236,6 +238,13 @@ public sealed partial class GameEngineTurnLifecycleTests
         currentCaptureProbe?.Attach(engine);
         interfaceLifecycleProbe?.Attach(runtime);
         runtime.GameLoop.SetSession(sourceSessionId, 42);
+        if (actualReviewerPreference is { } selectedReviewer)
+        {
+            runtime.StateManager.Settings.MortalIndependentReviewerEnabled = selectedReviewer;
+            await runtime.StateManager.SaveSettingsAsync();
+            Assert.Equal(selectedReviewer, StateManager.PrepareLocalLoadSettings(
+                await _fs.ReadFileBytesAsync("config.json")).MortalIndependentReviewerEnabled);
+        }
         interfaceLifecycleProbe?.ConfigureBeforeOriginal();
         runtimeSetupTiming?.Dispose();
         using (_fs.MeasureOperation("JointScenario.Runtime.RefreshInitialState"))
@@ -515,7 +524,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
         Assert.Null(observerFailure);
         if (interfaceLifecycleProbe is { ExpectsOuterClose: true }) interfaceLifecycleProbe.AssertOuterCloseRetained(engine, failure);
-        else if (observeAuditHold is null) Assert.Null(failure);
+        else if (observeAuditHold is null && observeInterruptedAuditAsync is null) Assert.Null(failure);
         Assert.True(entered);
         Assert.True(jointOriginalAuthored);
         Assert.Equal(useLiveCaller, liveWaitEntered);
@@ -562,6 +571,11 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
         Assert.Equal(signedOriginalSchedule, dispatch.Images[ProgressionScheduleService.SchedulePath]);
         Assert.Equal(1, repairReplies);
+        if (observeInterruptedAuditAsync is not null)
+        {
+            await observeInterruptedAuditAsync(engine, runtime.GameLoop.TurnNumber, failure);
+            return; // actual interrupted publication: the new owner must prove its own outcome
+        }
         if (observeAuditHold is not null)
         {
             observeAuditHold(engine, runtime.GameLoop.TurnNumber, failure);
