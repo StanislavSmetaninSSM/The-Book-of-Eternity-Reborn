@@ -119,7 +119,7 @@ public sealed class JointInterfaceTypedRuntimeTests
                 ["requestFingerprint"] = fingerprint
             }, new JsonObject { ["graph"] = "synthetic-DATA-without-live-authority" }, fingerprint,
                 new MortalJointInterfacePublication.ComputedResult(acceptedBytes, acceptedBytes, "NoWrite", false, null,
-                    "Object", "ParseAccepted", []));
+                    "Object", "ParseAccepted", []), reviewRequired: null);
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
             Assert.False(DateTimeOffset.TryParse("13/02/2026", out _));
             Assert.Contains(await validator.ValidateAcceptedTurnInterfacePayloadAsync(),

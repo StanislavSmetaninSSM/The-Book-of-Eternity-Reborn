@@ -322,7 +322,7 @@ public partial class GameEngine
         {
             if (activeSnapshotContext is null || !MatchesMortalJointRepairFrame(activeSnapshotContext, expectedTurn))
                 throw new InvalidDataException("Joint canonical refresh requires the exact validated original frame.");
-            var interfaceResult = await PrepareCurrentMortalJointInterfaceAsync(activeSnapshotContext);
+            var interfaceResult = await PrepareCurrentMortalJointInterfaceAsync(activeSnapshotContext, reviewer is not null);
             if (interfaceResult?.HasErrors == true)
             {
                 ReportMortalJointInterfaceFrozenIssues(interfaceResult.Issues);

@@ -52,7 +52,7 @@ public sealed class MortalJointInterfacePublicationTests
         var root = Prepared(Encoding.UTF8.GetBytes("{}"), [new ValidationIssue("i", IssueSeverity.Warning, "m")]).ToJson();
         switch (corruption)
         {
-            case "version": root["version"] = 2; break;
+            case "version": root["version"] = 3; break;
             case "extra": root["extra"] = true; break;
             case "image": root["beforeImage"]!["base64"] = "e30=\n"; break;
             case "targets-blank": root["issues"]![0]!["repairTargetFiles"] = new JsonArray(""); break;
@@ -138,7 +138,55 @@ public sealed class MortalJointInterfacePublicationTests
         Assert.Equal("request", absent.ToJson()["binding"]!["requestId"]!.GetValue<string>());
     }
 
-    private static MortalJointInterfacePublication.Record Prepared(byte[]? bytes, IReadOnlyList<ValidationIssue> issues) =>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CurrentReviewSelectionSurvivesBothPhasesAndIsNotARecordedApproval(bool required)
+    {
+        var prepared = Prepared(Encoding.UTF8.GetBytes("{}"), [], required);
+        var published = prepared.AsPublished();
+        var read = MortalJointInterfacePublication.Read(JsonSerializer.SerializeToElement(published.ToJson()));
+        Assert.Equal(2, prepared.ToJson()["version"]!.GetValue<int>());
+        Assert.Equal(required, prepared.ReviewRequired);
+        Assert.Equal(required, read.ReviewRequired);
+        Assert.Equal(prepared.ResultFingerprint, read.ResultFingerprint);
+        Assert.NotEqual(prepared.Fingerprint, read.Fingerprint);
+        Assert.NotEqual(prepared.ResultFingerprint, Prepared(Encoding.UTF8.GetBytes("{}"), [], !required).ResultFingerprint);
+        Assert.DoesNotContain("verdict", read.ToJson().ToJsonString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void HistoricalRecordHasUnknownSelectionInBothPhases()
+    {
+        var prepared = Prepared(null, []);
+        Assert.Equal(1, prepared.ToJson()["version"]!.GetValue<int>());
+        Assert.Null(prepared.ReviewRequired);
+        Assert.Null(prepared.AsPublished().ReviewRequired);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("null")]
+    [InlineData("string")]
+    [InlineData("legacy-extra")]
+    [InlineData("changed-without-reseal")]
+    public void StrictReaderRefusesInvalidOrChangedReviewSelection(string corruption)
+    {
+        var root = Prepared(null, [], corruption == "legacy-extra" ? null : true).ToJson();
+        switch (corruption)
+        {
+            case "missing": root.Remove("reviewRequired"); break;
+            case "null": root["reviewRequired"] = null; break;
+            case "string": root["reviewRequired"] = "true"; break;
+            case "legacy-extra": root["reviewRequired"] = false; break;
+            case "changed-without-reseal": root["reviewRequired"] = false; break;
+        }
+        if (corruption != "changed-without-reseal") ResealData(root);
+        Assert.Throws<InvalidDataException>(() => MortalJointInterfacePublication.Read(JsonSerializer.SerializeToElement(root)));
+    }
+
+    private static MortalJointInterfacePublication.Record Prepared(byte[]? bytes, IReadOnlyList<ValidationIssue> issues,
+        bool? reviewRequired = null) =>
         MortalJointInterfacePublication.CreatePrepared(new JsonObject
         {
             ["sessionGeneration"] = "generation", ["sessionId"] = "session", ["requestId"] = "request",
@@ -149,7 +197,7 @@ public sealed class MortalJointInterfacePublicationTests
         }, new JsonObject { ["graph"] = "complete-test-data-not-engine-authority" },
         Fingerprint("source"), new MortalJointInterfacePublication.ComputedResult(bytes, bytes,
             bytes is null ? "Absent" : "NoWrite", false, null, bytes is null ? "Absent" : "Object",
-            bytes is null ? "NotReached" : "ParseAccepted", issues));
+            bytes is null ? "NotReached" : "ParseAccepted", issues), reviewRequired);
 
     private static string Fingerprint(string text) => WoundAcceptedTurnFingerprintWriter.Compute([text]);
 

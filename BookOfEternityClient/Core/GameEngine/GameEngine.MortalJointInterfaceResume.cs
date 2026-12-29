@@ -51,8 +51,12 @@ public partial class GameEngine
                 // The historical N used by resumed selected I is not an
                 // approved current projected review. Do not bypass a selected
                 // reviewer on retry or reconstruct authority from old Ready.
-                if (reviewer is not null || _mortalJointAuditExpected?.ReviewDigest is not null)
+                if (retained.ReviewRequired == true || reviewer is not null || _mortalJointAuditExpected?.ReviewDigest is not null)
                     return HeldWithFrozenIssues(JointRepairAdmissionIssue("joint_audit_selected_resume_requires_current_review"));
+                // Historical unmarked pending DATA predates a durable choice.
+                // Current OFF cannot establish that it was originally OFF.
+                if (retained.ReviewRequired is null)
+                    return HeldWithFrozenIssues(JointRepairAdmissionIssue("joint_audit_resume_review_selection_unknown"));
             }
             var resolution = await ResolveActivePendingTurnSnapshotContextAsync();
             frame = resolution.Context;

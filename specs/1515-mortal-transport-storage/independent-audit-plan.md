@@ -1641,3 +1641,32 @@ the same resolved admission Boolean already in the production invocation;
 the existing durable publication/recheck and lease fences remain. No
 additional full-source proof is needed for the single Boolean. Legacy
 interface-format and ordinary disabled paths require explicit tests.
+
+The corrected baseline pair on 904bd9ef confirmed causal RED and the
+matched OFF control: ON initially selected, then new owner OFF, runtime
+advanced to 43 (expected 42) with exact once-only completion diagnostics.
+OFF from the start completed 43, story changed and old input removed.
+One test each: 0/1 and 1/1, walls 232.590s and 243.894s, no timeout or
+duplicate, owned cleanup complete. TRX local SHA256:
+f29d50751c821b27fcadcf8c5c585601b8d191a9a711fc3071931eb8ff014b6b and
+c9ccd329baebce8a44918382c95796e9deeceea1416f4252483e94178fc0d7a8.
+Compiler-only cap isolated rebuild 196.24s, 157 warnings, 0 errors;
+kernel OOM count 0. This proves a stable admitted request defect, not a
+memory failure and not a live detached reviewer run.
+
+WIP correction: version 2 computed interface record has a mandatory
+boolean `reviewRequired`; both record and computed-result seals cover
+it. The actual production composer supplies the already resolved
+per-invocation selection before Prepared, and Published copies it; the
+initial in-process reuse must agree. The historical resume refuses true
+even when present config is OFF, and refuses an unknown unmarked v1
+pending record rather than inferring OFF. Completed/common readback and
+genuine pre-interface legacy checkpoint routes retain their existing
+validation and parsing. Explicit false may use the existing resumed
+owner with no current reviewer. The marker never contains verdict data
+or authorizes a new review, replay, or common take. It does not change
+the player's preference or save sizes; it is part of the existing
+bound DATA and lease, not a new file/cache. Codecs test true/false and
+unmarked phases, malformed/digest changes, and actual interrupted tests
+check the persisted selection. Independent source review and all new
+post-change builds/runs remain pending.

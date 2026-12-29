@@ -51,6 +51,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 var record = MortalJointInterfacePublication.Read(JsonSerializer.SerializeToElement(
                     pending[MortalJointInterfacePublication.PendingField]));
                 Assert.Equal("Published", record.State);
+                Assert.Equal(initiallyEnabled, record.ReviewRequired);
                 Assert.False(record.HasErrors);
                 Assert.Equal(record.AfterBytes, atCut[MortalJointInterfacePublication.InterfacePath]);
                 throw stop; // before any projected digest/reviewer invocation

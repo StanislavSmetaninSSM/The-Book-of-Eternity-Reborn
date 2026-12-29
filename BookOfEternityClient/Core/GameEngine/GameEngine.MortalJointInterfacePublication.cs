@@ -31,7 +31,7 @@ public partial class GameEngine
     }
 
     private async Task<MortalJointInterfacePublication.Record?> PrepareCurrentMortalJointInterfaceAsync(
-        ValidatedPendingTurnSnapshotContext frame)
+        ValidatedPendingTurnSnapshotContext frame, bool reviewRequired)
     {
         var checkpoint = _mortalJointRepairCheckpoint ?? throw new InvalidDataException("joint_interface_actual_checkpoint_missing");
         if (!checkpoint.UsesInterfacePublication) return null;
@@ -40,6 +40,8 @@ public partial class GameEngine
         {
             await using var currentLease = await _fs.AcquireCanonicalWriteLeaseAsync();
             await RequireMortalJointInterfacePendingAsync(currentLease, prior, frame);
+            if (prior.ReviewRequired != reviewRequired)
+                throw new InvalidDataException("joint_interface_review_selection_changed");
             return prior;
         }
         if (_mortalJointInterfacePreparationHeld || _mortalJointInterfaceFreshCheckpoint != fingerprint ||
@@ -101,7 +103,7 @@ public partial class GameEngine
                 var pending = await _fs.ReadFileBytesAsync(lease, WoundAcceptedTurnSnapshotContract.PendingResolutionPath)
                     ?? throw new InvalidDataException("joint_interface_wave_missing");
                 var prepared = MortalJointInterfacePublication.CreatePrepared(binding, capture.Pending,
-                    MortalJointInterfaceSourceFingerprint(source), computed);
+                    MortalJointInterfaceSourceFingerprint(source), computed, reviewRequired);
                 async Task RequireOwner()
                 {
                     ThrowIfRepairSessionReplaced(lease, expected["sessionGeneration"]!.GetValue<string>());

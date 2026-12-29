@@ -15,6 +15,7 @@ internal static class MortalJointInterfacePublication
     private static readonly string[] Fields = ["version", "state", "binding", "legacyPendingFingerprint",
         "sourceAssociationFingerprint", "beforeImage", "afterImage", "normalization", "fallback",
         "timestampCheck", "issues", "resultFingerprint", "fingerprint"];
+    private static readonly string[] ReviewFields = [.. Fields, "reviewRequired"];
     private static readonly string[] BindingFields = ["sessionGeneration", "sessionId", "requestId", "snapshotToken",
         "turnNumber", "realm", "stageOrdinal", "readyOrdinal", "iterationOrdinal", "checkpointFingerprint",
         "operationKey", "attemptId", "requestFingerprint"];
@@ -30,6 +31,8 @@ internal static class MortalJointInterfacePublication
         private readonly JsonObject _root;
         internal Record(JsonObject root) => _root = root.DeepClone().AsObject();
         internal string State => Text(_root, "state");
+        // v1 has no recorded choice. This is admission DATA, never a verdict.
+        internal bool? ReviewRequired => _root["reviewRequired"]?.GetValue<bool>();
         internal string Fingerprint => Text(_root, "fingerprint");
         internal string ResultFingerprint => Text(_root, "resultFingerprint");
         internal string SourceAssociationFingerprint => Text(_root, "sourceAssociationFingerprint");
@@ -69,11 +72,11 @@ internal static class MortalJointInterfacePublication
     }
 
     internal static Record CreatePrepared(JsonObject binding, JsonObject legacyPending,
-        string sourceAssociationFingerprint, ComputedResult computed)
+        string sourceAssociationFingerprint, ComputedResult computed, bool? reviewRequired)
     {
         var root = new JsonObject
         {
-            ["version"] = 1, ["state"] = "Prepared", ["binding"] = binding.DeepClone(),
+            ["version"] = reviewRequired.HasValue ? 2 : 1, ["state"] = "Prepared", ["binding"] = binding.DeepClone(),
             ["legacyPendingFingerprint"] = LegacyPendingFingerprint(legacyPending),
             ["sourceAssociationFingerprint"] = sourceAssociationFingerprint,
             ["beforeImage"] = Image(computed.Before), ["afterImage"] = Image(computed.After),
@@ -83,6 +86,7 @@ internal static class MortalJointInterfacePublication
             ["timestampCheck"] = new JsonObject { ["document"] = computed.Document, ["timestamp"] = computed.Timestamp },
             ["issues"] = new JsonArray(computed.Issues.Select(issue => (JsonNode?)EncodeIssue(issue)).ToArray())
         };
+        if (reviewRequired.HasValue) root["reviewRequired"] = reviewRequired.Value;
         root["resultFingerprint"] = ResultSeal(root); Seal(root);
         return Read(JsonSerializer.SerializeToElement(root));
     }
@@ -91,10 +95,12 @@ internal static class MortalJointInterfacePublication
     {
         try
         {
-            Exact(root, Fields);
-            if (root.GetProperty("version").GetInt32() != 1 ||
-                root.GetProperty("state").GetString() is not ("Prepared" or "Published"))
+            var version = root.GetProperty("version").GetInt32();
+            if (version is not (1 or 2) || root.GetProperty("state").GetString() is not ("Prepared" or "Published"))
                 throw new InvalidDataException("joint_interface_result_version_state");
+            Exact(root, version == 2 ? ReviewFields : Fields);
+            if (version == 2 && root.GetProperty("reviewRequired").ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                throw new InvalidDataException("joint_interface_review_selection");
             var binding = root.GetProperty("binding"); Exact(binding, BindingFields);
             foreach (var name in BindingFields.Except(["turnNumber", "stageOrdinal", "readyOrdinal", "iterationOrdinal"]))
                 RequireNonblank(binding.GetProperty(name));

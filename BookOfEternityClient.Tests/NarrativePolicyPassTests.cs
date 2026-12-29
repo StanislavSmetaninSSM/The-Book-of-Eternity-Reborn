@@ -366,7 +366,7 @@ public sealed class NarrativePolicyPassTests(ITestOutputHelper output) : IDispos
             ["checkpointFingerprint"] = Fingerprint("checkpoint"), ["operationKey"] = "operation",
             ["attemptId"] = "attempt", ["requestFingerprint"] = Fingerprint("request")
         }, new JsonObject { ["fixture"] = "DATA-only" }, Fingerprint("source"),
-            new MortalJointInterfacePublication.ComputedResult(suppliedBefore, after, "Changed", false, null, "Object", "ParseAccepted", []));
+            new MortalJointInterfacePublication.ComputedResult(suppliedBefore, after, "Changed", false, null, "Object", "ParseAccepted", []), reviewRequired: null);
         if (mode != "Prepared") record = record.AsPublished();
         await using var lease = await _fixture.Files.AcquireCanonicalWriteLeaseAsync();
         if (mode == "Matching") await pass.RequireCurrentAsync(_fixture.Files, lease, record);
