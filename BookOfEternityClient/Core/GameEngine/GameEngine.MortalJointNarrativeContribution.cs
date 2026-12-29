@@ -20,6 +20,7 @@ public partial class GameEngine
         private ValidatedPendingTurnSnapshotContext? _frame;
         private FileSystemManager.MainAdmission? _main;
         private MortalJointInterfaceReady? _ready;
+        private MortalJointFirstCompletion? _firstCompletion;
         private HotOrdinaryOriginal? _stage;
         private ValidationService.NarrativePolicyPass? _pass;
         private bool _expired;
@@ -34,7 +35,9 @@ public partial class GameEngine
             _main = actualMain; _generation = generation; _generationBytes = generationBytes?.ToArray();
             _iteration = engine._mortalJointInterfaceValidationIteration;
             _checkpointFingerprint = engine._mortalJointRepairCheckpoint!.ToJsonObject()["fingerprint"]!.GetValue<string>();
-            _ready = engine._mortalJointInterfaceReady; _stage = engine._hotOrdinaryOriginal;
+            _ready = engine._mortalJointInterfaceReady;
+            _firstCompletion = engine._mortalJointRepairCheckpoint.IsFirstAcceptedGuided ? engine._mortalJointFirstCompletion : null;
+            _stage = engine._hotOrdinaryOriginal;
         }
 
         private static void RequireIssuer(object issuer)
@@ -94,12 +97,14 @@ public partial class GameEngine
             if (authenticatedInterfaceTransition is { } result)
             {
                 var binding = result.Binding;
+                var stageOrdinal = _firstCompletion?.Stage.Ordinal ?? _ready!.StageOrdinal;
+                var readyOrdinal = _firstCompletion?.ObservationOrdinal ?? _ready!.ReadyOrdinal;
                 if (!ReferenceEquals(result, _engine._mortalJointInterfaceData) || result.State != "Published" || result.HasErrors ||
                     binding["iterationOrdinal"]!.GetValue<long>() != _iteration ||
-                    binding["stageOrdinal"]!.GetValue<long>() != _ready!.StageOrdinal ||
-                    binding["readyOrdinal"]!.GetValue<long>() != _ready.ReadyOrdinal ||
+                    binding["stageOrdinal"]!.GetValue<long>() != stageOrdinal ||
+                    binding["readyOrdinal"]!.GetValue<long>() != readyOrdinal ||
                     binding["checkpointFingerprint"]!.GetValue<string>() != _checkpointFingerprint ||
-                    !_engine.IsOwnedMortalJointInterfaceReadyTransition(_ready.StageOrdinal, _ready.ReadyOrdinal,
+                    !_engine.IsOwnedMortalJointInterfaceReadyTransition(stageOrdinal, readyOrdinal,
                         result.BeforeBytes, result.AfterBytes))
                     throw new InvalidDataException("joint_narrative_interface_transition_is_not_its_actual_publication");
             }
@@ -118,16 +123,21 @@ public partial class GameEngine
             files.EnsureCanonicalWriteLeaseActive(lease);
             var main = lease.MainAdmission ?? throw new InvalidDataException("joint_narrative_current_main_missing");
             main.Validate(lease);
-            if (_main is not { Closed: false, Acquired: true } || !main.SharesAccess(_main) ||
-                _ready is not { Faulted: false, DeleteReturned: true, ReleaseReturned: true } ||
-                !ReferenceEquals(_ready, _engine._mortalJointInterfaceReady) ||
-                !ReferenceEquals(_stage, _engine._hotOrdinaryOriginal) || !ReferenceEquals(_stage, _ready.Stage) ||
-                _ready.Owner.Closed || !_ready.Owner.Acquired || !main.SharesAccess(_ready.Owner) ||
+            var actualCheckpoint = _engine._mortalJointRepairCheckpoint;
+            var completionAgrees = actualCheckpoint?.IsFirstAcceptedGuided == true
+                ? _firstCompletion is { } first && ReferenceEquals(first, _engine._mortalJointFirstCompletion) &&
+                    ReferenceEquals(_stage, first.Stage) && !first.Owner.Closed && first.Owner.Acquired &&
+                    main.SharesAccess(first.Owner) && SameMortalJointOriginalFrame(first.Frame, _frame!, _frame!.TurnNumber)
+                : _ready is { Faulted: false, DeleteReturned: true, ReleaseReturned: true } &&
+                    ReferenceEquals(_ready, _engine._mortalJointInterfaceReady) && ReferenceEquals(_stage, _ready.Stage) &&
+                    !_ready.Owner.Closed && _ready.Owner.Acquired && main.SharesAccess(_ready.Owner) &&
+                    SameMortalJointOriginalFrame(_ready.Frame, _frame!, _frame!.TurnNumber);
+            if (_main is not { Closed: false, Acquired: true } || !main.SharesAccess(_main) || !completionAgrees ||
+                !ReferenceEquals(_stage, _engine._hotOrdinaryOriginal) ||
                 _stage is not { Preparation: not null, Ordinal: > 0 } || _stage.Generation != _generation ||
-                _engine._mortalJointRepairCheckpoint is not { UsesInterfacePublication: true } checkpoint ||
+                actualCheckpoint is not { UsesInterfacePublication: true } checkpoint ||
                 checkpoint.ToJsonObject()["fingerprint"]!.GetValue<string>() != _checkpointFingerprint ||
-                !_engine.MatchesMortalJointRepairFrame(_frame, _frame!.TurnNumber) ||
-                !SameMortalJointOriginalFrame(_ready.Frame, _frame, _frame.TurnNumber))
+                !_engine.MatchesMortalJointRepairFrame(_frame, _frame!.TurnNumber))
                 throw new InvalidDataException("joint_narrative_frame_ready_or_owning_main_changed");
             using var freshGeneration = FileSystemManager.SuppressValidationReuse();
             var generation = files.ReadLocalGenerationSnapshot(lease);
@@ -141,7 +151,7 @@ public partial class GameEngine
         {
             if (_expired) return;
             _expired = true; _pass?.Dispose(); _pass = null;
-            _frame = null; _main = null; _ready = null; _stage = null;
+            _frame = null; _main = null; _ready = null; _firstCompletion = null; _stage = null;
         }
     }
 

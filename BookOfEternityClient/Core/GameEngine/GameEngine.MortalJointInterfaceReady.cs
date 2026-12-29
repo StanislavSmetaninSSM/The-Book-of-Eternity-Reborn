@@ -39,11 +39,9 @@ public partial class GameEngine
         if (!checkpoint.IsFirstAcceptedGuided || _mortalJointInitialGraphAwaitingInterface != fingerprint ||
             _mortalJointInterfaceFreshCheckpoint == fingerprint || _mortalJointInterfacePreparationHeld)
             throw new InvalidDataException("joint_interface_first_guided_graph_release_missing");
-        // This runs after the raw owner returned and its lease closed. Capture
-        // the actual fresh narrative pass as in the existing corrected route.
-        var narrative = await NormalizeMortalJointNarrativeBeforeIntakeAsync(frame, frame.TurnNumber);
-        if (narrative.Any(issue => issue.Severity == IssueSeverity.Error))
-            throw new InvalidDataException("joint_interface_first_guided_narrative_refused");
+        // This runs after the raw owner returned and its lease closed. First
+        // capture actual ordinary completion, then bind the fresh narrative
+        // pass to that observation (never to a made-up repair-ready record).
         await using (var lease = await _fs.AcquireCanonicalWriteLeaseAsync())
         {
             RequireOrdinaryJointRepairLease(lease);
@@ -59,6 +57,9 @@ public partial class GameEngine
             await RequireActualFirstCompletionAsync(lease, frame, source);
             _mortalJointFirstCompletion = new(stage, owner, frame, fingerprint, ++_hotReadyOrdinal, source);
         }
+        var narrative = await NormalizeMortalJointNarrativeBeforeIntakeAsync(frame, frame.TurnNumber);
+        if (narrative.Any(issue => issue.Severity == IssueSeverity.Error))
+            throw new InvalidDataException("joint_interface_first_guided_narrative_refused");
         // A readback/owning lease close failure cannot arm a fresh publisher.
         _mortalJointInitialGraphAwaitingInterface = null;
         ArmFirstMortalJointInterfacePreparation(checkpoint);
