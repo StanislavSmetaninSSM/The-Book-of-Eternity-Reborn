@@ -31,3 +31,30 @@ GREEN, independent code review, actual separate GM/reviewer relay, and
 normal cold Load. No old-save migration, diagnosis/course/procedure or
 Windows qualification. No main merge. At this source-only checkpoint no
 new native turn has passed and no additional RED run was requested.
+
+## Verified ordinary two-case result, 2026-12-29
+
+On exact source `47a5b1d02a6ff21d65a2a81d8e53e5446ca02ba1`, the official
+`mortal-guided-treatment-independent-qte` category executed both cases:
+first valid II 188.517 s PASS and genuine III→II repair 168.852 s PASS.
+Two planned and two executed, no skips, duplicate IDs, timeout or failed
+cleanup. Client and IntegrationTests builds separately: 149.59 s (22
+warnings, 0 errors), 161.25 s (159 warnings, 0 errors). Environment OOM
+counter remained 0 in this recovery instance; serial runs only.
+
+Both cases require actual previous QTE42, actual guided menu and confirmed
+request43, exactly two durable wound transitions (old stabilized, distinct
+new severity II), matching original/receipt and occurrence disbursement,
+guided frozen-input History witness, ledger agreement and one energy spend
+of two, exactly one story suffix and no retained transient hold. New cause:
+the QTE summary is consumed when building the actual request after the
+rollback backup. The guided validation source now signs that exact prepared
+runtime, but retains original rollback bytes. Same-request repair preserves
+prepared runtime instead of resurrecting the prior reminder. Both tests
+prove the request carried the previous summary, the prepared source equals
+current bytes with reminder absent, and reminder stays absent at acceptance.
+No mechanical comparison was weakened. Previous genuine REDs remain in
+local evidence. This is typed integration evidence, not native relay or
+full issue acceptance. Independent review, adjacent controls, actual relay
+and cold Load are still required. The first-source graph-before-interface
+abrupt cut is a separate unqualified recovery boundary.
