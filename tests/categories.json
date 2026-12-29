@@ -28064,6 +28064,56 @@
       ]
     },
     {
+      "id": "fr063-joint-cleanup-abrupt-after-prune",
+      "responsibility": "Actual process exit after empty snapshot structure is absent and before committed private receipt retirement; independent fresh owner stages next turn.",
+      "excludes": "No old original reconstruction, test closure before actual causal result, Windows busy or feature-wide crash qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalJointTerminalCleanup.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.JointCleanupAbruptCut.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 15,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_JointCleanupAbruptExitAfterPruneAllowsFreshOrdinaryTurn"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fr063-joint-cleanup-adoption-direct-stage",
+      "responsibility": "Actual process exit before pruning; fresh read-only refresh preserves receipt, real story-derived adoption retires it and Stage runs without late-idle.",
+      "excludes": "No old original reconstruction, test closure before actual causal result, Windows busy or feature-wide crash qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalJointTerminalCleanup.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.JointCleanupAbruptCut.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 15,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_JointCleanupAbruptExitBeforePruneColdAdoptionThenDirectStage"
+          ]
+        }
+      ]
+    },
+    {
       "id": "fr063-joint-cleanup-abrupt-next-turn",
       "responsibility": "Actual distinct process exit73 after verified joint cleanup bytes and before empty structure pruning; a fresh owner stages the next original without replay.",
       "excludes": "No old original reconstruction, test closure before actual causal result, Windows busy or feature-wide crash qualification.",

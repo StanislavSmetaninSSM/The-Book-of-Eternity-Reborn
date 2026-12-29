@@ -134,7 +134,7 @@ public partial class FileSystemManager
     // A cold current owner re-reads all committed afterimages before any prune.
     // No byte path derived from the receipt is ever deleted here.
     internal async Task CompleteMortalJointSnapshotStructureCleanupAsync(CanonicalWriteLease lease,
-        MortalJointCleanupReceipt? originalVerifiedReceipt = null)
+        MortalJointCleanupReceipt? originalVerifiedReceipt = null, Func<Task>? afterPruneBeforeRetirement = null)
     {
         var observed = ReadMortalJointCleanupReceipt(lease);
         if (observed is null)
@@ -186,6 +186,8 @@ public partial class FileSystemManager
             DirectoryExists(lease, LiveTurnPreparationService.PendingTurnSnapshotDirectory))
             throw new InvalidDataException("Private joint cleanup contains new or unknown snapshot content.");
         RequireGeneration();
+        if (afterPruneBeforeRetirement != null)
+            await afterPruneBeforeRetirement();
         // Receipt removal is a second known, exact atomic byte decision. At this
         // point the fixed directory is already absent. Any interruption retains
         // either the receipt or its original publisher debt, never old mechanics.

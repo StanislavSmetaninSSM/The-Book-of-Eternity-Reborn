@@ -17,6 +17,16 @@ public sealed partial class GameEngineTurnLifecycleTests
         RunJointCompletionControlAsync(false, pauseAppliedForCold: true,
             refusalScenario: "cleanup_after_commit_before_prune");
 
+    [Fact]
+    public Task GuaranteedTreatment_JointCleanupAbruptExitAfterPruneAllowsFreshOrdinaryTurn() =>
+        RunJointCompletionControlAsync(false, pauseAppliedForCold: true,
+            refusalScenario: "cleanup_after_prune_before_receipt_retire");
+
+    [Fact]
+    public Task GuaranteedTreatment_JointCleanupAbruptExitBeforePruneColdAdoptionThenDirectStage() =>
+        RunJointCompletionControlAsync(false, pauseAppliedForCold: true,
+            refusalScenario: "cleanup_before_prune_direct_stage");
+
     private static readonly string[] JointCleanupCutRetainedPaths =
     [
         QteStoryPath, MortalQteDecisionPublication.StatePath, ResourceMaterializationContract.StatePath,
@@ -25,7 +35,7 @@ public sealed partial class GameEngineTurnLifecycleTests
     ];
 
     private async Task RunJointCleanupAbruptCutAsync(string root, Dictionary<string, byte[]?> paused,
-        JsonObject context, string contextPath, string output)
+        JsonObject context, string contextPath, string output, bool afterPrune = false, bool directStage = false)
     {
         var manifest = ParseJsonObjectBytes(Assert.IsType<byte[]>(paused[LiveTurnPreparationService.PendingTurnSnapshotManifestPath]));
         var cleanupPaths = manifest["files"]!.AsObject().Select(pair => pair.Value!.GetValue<string>())
@@ -35,6 +45,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                 "game_state/control/validation_repair_request.json", "game_state/control/validation_repair_ready.json",
                 MortalWoundOpportunityAdapter.DecisionPath }).Distinct(StringComparer.Ordinal).ToArray();
         context["cutNonce"] = Guid.NewGuid().ToString("N");
+        context["afterPrune"] = afterPrune;
+        context["directStage"] = directStage;
         context["cleanupCutPaths"] = JsonSerializer.SerializeToNode(cleanupPaths);
         context["retainedCutHashes"] = JsonSerializer.SerializeToNode(JointCleanupCutRetainedPaths
             .Where(path => path != QteStoryPath).ToDictionary(path => path,
@@ -46,7 +58,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         using var tempOwner = new CleanupOwnedFixture(childTemp, line => _directGachaOutput?.WriteLine(line));
         try
         {
-            await RunMortalArchiveChildAsync("engine-mortal-joint-applied-cold", root, output, 11, contextPath, 73, childTemp);
+            await RunMortalArchiveChildAsync("engine-mortal-joint-applied-cold", root, output, afterPrune ? 13 : 11, contextPath, 73, childTemp, childDeadlineSeconds: 90);
         }
         finally
         {
@@ -68,7 +80,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         await File.WriteAllTextAsync(resumeContext, context.ToJsonString(SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
         try
         {
-            await RunMortalArchiveChildAsync("engine-mortal-joint-applied-cold", root, resumeOutput, 12, resumeContext, 0, childTemp);
+            await RunMortalArchiveChildAsync("engine-mortal-joint-applied-cold", root, resumeOutput, 12, resumeContext, 0, childTemp, childDeadlineSeconds: 90);
         }
         finally
         {
@@ -98,7 +110,9 @@ public sealed partial class GameEngineTurnLifecycleTests
         foreach (var row in context["retainedCutHashes"]!.AsObject())
             Assert.Equal(row.Value?.GetValue<string>(), JointCleanupRawHash(files, row.Key));
         var root = files.ResolvePath(LiveTurnPreparationService.PendingTurnSnapshotDirectory);
-        Assert.True(Directory.Exists(root)); Assert.Empty(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
+        var afterPrune = context["afterPrune"]?.GetValue<bool>() == true;
+        Assert.Equal(!afterPrune, Directory.Exists(root));
+        if (!afterPrune) Assert.Empty(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
         Assert.False(File.Exists(Path.Combine(files.RuntimeRootPath, "trusted-local-publication-v1", "active.json")));
         var receipt = ParseJsonObjectBytes(File.ReadAllBytes(files.MortalJointCleanupReceiptPath));
         Assert.Equal(context["sessionId"]!.GetValue<string>(), receipt["SessionId"]!.GetValue<string>());
@@ -125,7 +139,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         File.WriteAllText(output, JsonSerializer.Serialize(new
         {
             nonce = context["cutNonce"]!.GetValue<string>(), parentPid = context["parentProcessId"]!.GetValue<int>(),
-            childPid = Environment.ProcessId, entered, storyHash, root = files.BasePath,
+            childPid = Environment.ProcessId, entered, storyHash, root = files.BasePath, afterPrune = context["afterPrune"]?.GetValue<bool>() == true,
             BinaryPins = MortalArchiveBinaryPins()
         }));
         Console.Out.Flush(); Console.Error.Flush();
@@ -146,19 +160,42 @@ public sealed partial class GameEngineTurnLifecycleTests
         var runtime = CreateGameEngineRuntime(files, new QueuedConsoleInputSource([]),
             settings => { InertRealmSettings(settings); settings.AutosaveIntervalTurns = 0; }, logger: logger);
         await using var audio = runtime.AudioService;
+        var directStage = context["directStage"]?.GetValue<bool>() == true;
         string generation;
-        await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
+        await using (var lease = await files.AcquireCanonicalWriteLeaseAsync(directStage
+            ? CanonicalWritePurpose.PublicationReadQuiescence : CanonicalWritePurpose.SessionMutation))
         {
             generation = files.ReadLocalGenerationSnapshot(lease).Binding.Id!;
         }
-        await JointLateTerminalFixture.RefreshAndAdoptAsync(runtime, files, generation);
+        bool? handled = null;
+        if (directStage)
+        {
+            // Refresh actual state through read quiescence. Production story
+            // adoption (ReadLatestTurnAsync) takes its own ordinary lease, so
+            // prove recovery there, then Stage directly without late-idle.
+            await SessionOperationContext.RunParticipatingExpectedSessionAsync(files, generation, async () =>
+            {
+                await using (var readLease = await files.AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.PublicationReadQuiescence))
+                    await runtime.StateManager.RefreshGameStateReadOnlyAsync(readLease);
+                Assert.False(string.IsNullOrWhiteSpace(runtime.StateManager.CurrentState.SessionId));
+                AssertJointCleanupCutPhysicalState(files, context, storyHash);
+                await runtime.Engine.BindCurrentSessionRuntimeFromRefreshedStateAsync();
+                Assert.False(File.Exists(files.MortalJointCleanupReceiptPath));
+                Assert.False(Directory.Exists(files.ResolvePath(LiveTurnPreparationService.PendingTurnSnapshotDirectory)));
+                return true;
+            });
+        }
+        else
+        {
+            await JointLateTerminalFixture.RefreshAndAdoptAsync(runtime, files, generation);
+            handled = await runtime.Engine.ProcessLateTerminalAndIdleTransitionsForCurrentSessionAsync();
+            Assert.False(handled);
+            Assert.False(File.Exists(files.MortalJointCleanupReceiptPath));
+            Assert.False(Directory.Exists(files.ResolvePath(LiveTurnPreparationService.PendingTurnSnapshotDirectory)));
+        }
         Assert.Equal(context["sessionId"]!.GetValue<string>(), runtime.GameLoop.SessionId);
         Assert.Equal(43, runtime.GameLoop.TurnNumber);
-        var handled = await runtime.Engine.ProcessLateTerminalAndIdleTransitionsForCurrentSessionAsync();
-        Assert.False(handled);
         Assert.Equal(storyHash, JointCleanupRawHash(files, QteStoryPath));
-        Assert.False(File.Exists(files.MortalJointCleanupReceiptPath));
-        Assert.False(Directory.Exists(files.ResolvePath(LiveTurnPreparationService.PendingTurnSnapshotDirectory)));
         foreach (var row in context["retainedCutHashes"]!.AsObject())
             Assert.Equal(row.Value?.GetValue<string>(), JointCleanupRawHash(files, row.Key));
         Exception? failure = null;
@@ -167,7 +204,13 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             await SessionOperationContext.RunParticipatingExpectedSessionAsync(files, generation, async () =>
             {
+                if (directStage)
+                {
+                    Assert.False(File.Exists(files.MortalJointCleanupReceiptPath));
+                    Assert.False(Directory.Exists(files.ResolvePath(LiveTurnPreparationService.PendingTurnSnapshotDirectory)));
+                }
                 Assert.NotNull(await InvokePrivateTaskNullableResultAsync(runtime.Engine, "StagePlayerTurnAsync", "Продолжить разговор.", null, null));
+                Assert.False(File.Exists(files.MortalJointCleanupReceiptPath)); // before any observer's mutable acquisition
                 await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
                 var read = PendingTurnSnapshotReader.ReadCurrent(files, lease,
                     new PendingTurnSnapshotPathSelection(["game_state/meta/soul_state.json"], [MortalQteDecisionPublication.StatePath]));
@@ -185,7 +228,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             File.WriteAllText(output, JsonSerializer.Serialize(new
             {
-                pid = Environment.ProcessId, stagedTurn, handled, failure = failure?.ToString(),
+                pid = Environment.ProcessId, stagedTurn, handled, directStage, failure = failure?.ToString(),
                 EngineDiagnostics = logger.Describe(), storyHash = JointCleanupRawHash(files, QteStoryPath)
             }));
         }

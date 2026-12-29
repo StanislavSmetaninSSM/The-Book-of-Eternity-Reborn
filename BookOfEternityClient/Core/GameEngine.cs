@@ -28,7 +28,8 @@ internal enum SessionFinalizationCheckpoint
     MortalJointInterfacePublishedBeforeCanonicalAttempt,
     LateOutcomeValidatedBeforeMaterialization,
     PostAcceptedMaterializedStateBeforeValidation,
-    MortalJointCleanupCommittedBeforeSnapshotPrune
+    MortalJointCleanupCommittedBeforeSnapshotPrune,
+    MortalJointCleanupSnapshotPrunedBeforeReceiptRetirement
 }
 
 internal sealed class GameEngineSessionFinalizationHooks

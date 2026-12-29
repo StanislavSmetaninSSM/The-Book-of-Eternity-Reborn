@@ -1841,3 +1841,73 @@ journal completion must still preserve the existing guard; a claim of
 automatic direct concurrent recovery needs its own evidence. The native
 selected joint relay with independent reviewer and fresh same-original
 review recovery remain separate. No issue closure or full live/1GiB claim.
+
+### Follow-up guards, post-prune interruption, and ordinary cold adoption
+
+On the clean published parent 8971f177, both existing guards passed:
+`mortal-loaded-canonical-data` 35/35 (runner 39.958s; TRX SHA256
+`5773f013ce48a32219509da99cc62e86502120f7d3bd621e78b43774a122da17`)
+and `mortal-ordinary-pre-send-data` 30/30 (44.355s;
+`a138ce47eeec6da05bbc3e34994398c0d6bbec26b5c9efaeee8077d7747c896c`).
+Unit build 99.28s, 48 warnings, zero errors, matching deployed client DLL
+`3676cff6e6f541af53bcaf2c06e9fd17c2e9494286ff11658bf6eeb063f1b052`.
+Both runners pinned clean parent; no duplicate/skip/timeout, owned cleanup
+complete.
+
+Added a test-only checkpoint immediately after validated empty structure
+prune and current-generation check, but before receipt retirement. No
+new product decision or replay path. Official
+`fr063-joint-cleanup-abrupt-after-prune` 1/1 PASS, 214.150s case /
+247.032s runner, TRX SHA256
+`c94a816a22f691ffe6d4f0020781ede5b7a22d61ad56dc92b7380bedea6861c8`,
+parent 8971f177 + 6 local paths fingerprint
+`4FD4176647919797A42583C715D06DF5CC6BE5564E3EB78EE8C77B1DB12245AA`.
+Client 240.24s (22 warnings/0 errors), IT 212.68s (157/0), matching
+deployed DLL SHA256
+`99b50cfb30093e96130dd36ee201ddb3a0ca338ca90132ec259788493e260e53`.
+PID416 deliberately exited73 with actual absent old root, exact retained
+receipt and no active byte journal; distinct PID434 exited0, same
+settled story digest, exact signed artifacts/retained images,
+actual fresh Stage44, no replay. Both observed EOF, no child or category
+timeout; owned cleanup complete.
+
+The first attempted cold "Stage-first" variant deliberately asserted
+receipt/root before Stage, but actual production story adoption had
+already retired them (0/1, setup assertion, not a Stage failure;
+TRX `3253dcb58452b5a3848991e60d33aba44889c319a0b64d1c326ece104bcc783e`).
+Source tracing confirmed that actual Bind invokes ReadLatestTurnAsync
+under its own ordinary canonical lease; no artificial tuple adoption
+or disabling of that lease is justified. The corrected variant asserts
+read-quiescence refresh retains the receipt, actual story-derived Bind
+retires it, and direct Stage runs with no previous late-idle processing.
+A first retry hit the existing 45s child test deadline, parent kill137,
+no cut witness and no OOM (TRX
+`922ef6ea3ea6acca70b8795f09e9e31275ce1a01c4c1d8be8b4344c3bc6881e5`).
+Only the new joint-abrupt child harness uses a finite 90s deadline;
+all other child defaults and game/category budgets remain unchanged.
+The timed successful retry measured actual first child 47.612s (thus
+exceeding the old fixture threshold), second 10.003s. No unknown
+command was replayed.
+
+Official `fr063-joint-cleanup-adoption-direct-stage` 1/1 PASS,
+239.980s case / 275.723s runner; exact final source parent8971f177
++ 8 local paths fingerprint
+`6FDAA71D90063CAD1A49A4EDE8E4B7D916E564B874A8A80839556A850DDBC6AF`,
+TRX SHA256
+`00efa63b47019e232b911a94ec1a6d6aecb005495b54fc06b5468d4b9f226397`.
+IT-only rebuild 242.44s, 157 warnings/0 errors, unchanged product
+DLL from the prior post-prune build. Real PID312 exit73 with old empty
+root/receipt, PID328 exit0 with matching story digest, actual read-only
+refresh followed by real Bind and Stage44, no late-idle handler, no
+failure, both EOF, no timeout/duplication/skip, complete owned cleanup.
+All current runs serial, kernel oom_kill remained 0, no game heap cap.
+These are extra bounded tests and a test hook, not a new production fix.
+They do not claim that a cold Stage is the first mutable entry: genuine
+cold story adoption settles the receipt before it.
+
+Remaining focused controls: foreign bytes/changed receipt generation
+and malformed inventory, precommit rollback, actual Save/Load/creation
+with pending receipt (ordinary menu catalogue itself takes a mutable
+lease, so record actual first entry; exercise replacement-first separately
+using an existing fixture path), broader living-world selected-reviewer
+recovery/native relay, Windows. No issue closure or full 1GiB claim.

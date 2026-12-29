@@ -223,6 +223,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             else info.Environment["TMPDIR"] = ownedTempRoot;
         }
         foreach (var arg in args) info.ArgumentList.Add(arg);
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
         using var process = Process.Start(info)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
@@ -260,6 +261,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                     ChildProcessId = process.Id, ParentProcessId = Environment.ProcessId,
                     HasExited = exited, ExitCode = exited ? (int?)process.ExitCode : null,
                     TimedOut = failure is TimeoutException, Failure = failure?.ToString(),
+                    DeadlineSeconds = seconds, ElapsedSeconds = elapsed.Elapsed.TotalSeconds,
                     StdoutEofObserved = stdout.IsCompletedSuccessfully, StderrEofObserved = stderr.IsCompletedSuccessfully
                 }
             });

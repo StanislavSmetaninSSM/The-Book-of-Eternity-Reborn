@@ -584,7 +584,7 @@ public sealed partial class GameEngineTurnLifecycleTests
     }
 
     private Task RunMortalArchiveChildAsync(string mode, string root, string output, int scenario, string contextPath,
-        int expectedExitCode = 0, string? ownedTempRoot = null)
+        int expectedExitCode = 0, string? ownedTempRoot = null, int childDeadlineSeconds = 45)
     {
         var paths = MortalArchiveDependencyPaths();
         var executable = Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!, "dotnet");
@@ -594,7 +594,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             mode, Executable = executable, Arguments = arguments, DependencyContext = MortalArchiveDependencyContext()
         });
-        return RunBrowserColdChildAsync(executable, arguments, output + ".log", 45, expectedExitCode, ownedTempRoot);
+        return RunBrowserColdChildAsync(executable, arguments, output + ".log", childDeadlineSeconds, expectedExitCode, ownedTempRoot);
     }
 
     private static JsonObject MortalArchiveSource(QteStoryRun source, string occurrenceId, string opportunityRef) => new()

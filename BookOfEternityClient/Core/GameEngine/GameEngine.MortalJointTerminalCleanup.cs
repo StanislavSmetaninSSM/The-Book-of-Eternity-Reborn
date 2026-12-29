@@ -191,7 +191,8 @@ public partial class GameEngine
             // The durable private receipt is part of the original committed
             // byte decision. The original owner may use its just-verified
             // afterimages; any later owner must re-read them in full.
-            await _fs.CompleteMortalJointSnapshotStructureCleanupAsync(lease, cleanupReceipt);
+            await _fs.CompleteMortalJointSnapshotStructureCleanupAsync(lease, cleanupReceipt,
+                () => InvokeSessionFinalizationCheckpointAsync(SessionFinalizationCheckpoint.MortalJointCleanupSnapshotPrunedBeforeReceiptRetirement));
             if (_fs.ReadLocalGenerationSnapshot(lease).Binding != generation ||
                 _gameLoop.SessionId != frame.SessionId || _gameLoop.TurnNumber != frame.TurnNumber)
                 throw new InvalidDataException("joint_cleanup_owner_changed_after_structure");
