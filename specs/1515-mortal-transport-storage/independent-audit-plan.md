@@ -1435,3 +1435,35 @@ case or new authority; an actual independent candidate check will require
 detached current original/projection evidence and fresh comparison. Do not
 blindly mark review as approved from a preview, and do not silently change
 the underlying joint publisher, repair, held-treatment or recovery route.
+
+Actual causal RED: one selected method/case executed, FAIL 1/1, no
+skips/duplicates/timeout, full owned cleanup. Test 160.2549777 s,
+official runner 185.8236972 s. Existing genuine selected Stage43 joint
+fixture settled one common publication and completed its original story/
+progression assertions. Failure is at JointAuditPreview.cs line 36
+(`Assert.Equal(1, reviewed)`), actual 0; the preceding
+`Assert.Equal(1, settled)` passed. This is the specific missing reviewer
+dispatch on the selected corrected joint, not a compile/config/timeout
+failure or a live model result. TRX SHA256
+`9e29366f75dc4a3854d0a97627c7fb78ce2a42b0348659421a24b492b8e34964`;
+local raw includes complete cleanup and current original evidence. Global
+OOM counter observed 8 before/after the serial build and run. Need source
+and packet design/review before GREEN; no production edit yet.
+
+Independent RED source/outcome review confirmed the actual dispatch omission,
+prior successful selected joint settlement, 1/1 failed and both cleanup
+flags; no preview observer or reviewer invocation was injected by the case.
+The current preview's semantic JSON contains resource/effect/wound/companion
+plan after-images and read-only narrative occurrences, not full original
+world/scene/transport DATA. The joint common input explicitly adds the
+history successor; current `MortalJointLivingWorldContribution` owns signed
+source and opening guards but validates all actual domain effects after
+common commit. `plan.BeforeImages` are guarded prepublication bytes, never
+the signed pre-turn originals. For the next block, prove the candidate
+from the exact common writer's projected members plus only those retained
+unchanged guarded roots; capture original from its actual signed source
+with explicit absence/unobserved status. In particular the source's
+default joint capture lacks signed current-location, transport and
+unreported item-index surfaces. No projected values may be guessed from
+prose or mislabeled as a settled readback. Reuse the existing unattempted
+preview close and fresh common rebuild; create no authority by serialization.
