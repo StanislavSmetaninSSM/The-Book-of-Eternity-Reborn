@@ -41,6 +41,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         PendingTurnSnapshotReadAuthority? original = null;
         MortalWoundTreatmentAttemptRequest? held = null;
         JsonObject? decision = null;
+        JsonNode? guidedHold = null;
         Dictionary<string, byte[]?>? before = null;
         Dictionary<string, byte[]?>? gmOutputs = null;
         var codes = new List<string>();
@@ -73,6 +74,9 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.Equal("guaranteed", held.Mode);
                 Assert.Equal("field_medic_01", held.Coordinates.ProviderId);
                 admission.Owner.RequireOriginalGuidedTreatmentRequest(held);
+                guidedHold = JsonNode.Parse(Assert.IsType<string>(await _fs.ReadFileAsync(lease,
+                    WoundAcceptedTurnSnapshotContract.PendingResolutionPath)))!["guidedTreatmentRequest"]!.DeepClone();
+                Assert.Equal(held.RequestFingerprint, guidedHold["requestFingerprint"]!.GetValue<string>());
                 var proposal = CreateMortalComponentProposal();
                 proposal["severity"] = repairFirst ? "III" : "II";
                 decision = new JsonObject { ["opportunityRef"] = occurrence.OpportunityRef, ["decision"] = "materialize",
@@ -123,7 +127,10 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.True(receipt.IsValid, DescribeValidationIssues(receipt.Issues));
             var created = Assert.Single(receipt.State!.Receipts, row => row.OpportunityId == occurrence.OccurrenceId);
             Assert.Equal("materialize", created.Decision);
-            Assert.Equal(turn!.RequestId, created.RequestId);
+            Assert.Equal(turn!.SessionId, created.SessionId);
+            Assert.Equal(turn.RequestId, created.RequestId);
+            Assert.Equal(original!.SnapshotToken, created.SnapshotToken);
+            Assert.Equal(43, created.Turn);
             Assert.NotEqual(held!.Coordinates.WoundId, created.WoundId);
             var currentOccurrences = MortalWoundOccurrenceState.Parse(await _fs.ReadFileAsync(lease, MortalWoundOccurrenceState.StatePath),
                 MortalWoundOccurrenceState.StatePath);
@@ -131,21 +138,43 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.DoesNotContain(currentOccurrences.State!.Occurrences, row => row.OccurrenceId == occurrence.OccurrenceId);
             var history = WoundHistoryState.Parse(await _fs.ReadFileAsync(lease, WoundHistoryState.HistoryPath), WoundHistoryState.HistoryPath);
             Assert.True(history.IsValid, DescribeValidationIssues(history.Issues));
-            Assert.Equal(historyBefore.State!.Transitions.Select(row => row.TransitionId),
-                history.State!.Transitions.Take(historyBefore.State.Transitions.Count).Select(row => row.TransitionId));
-            var newRows = history.State.Transitions.Where(row => row.Turn == 43).ToArray();
-            Assert.Single(newRows, row => row.Kind == "create" && row.WoundId == created.WoundId);
+            Assert.Equal(historyBefore.State!.Transitions.Select(row => JsonSerializer.Serialize(row, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)),
+                history.State!.Transitions.Take(historyBefore.State.Transitions.Count).Select(row =>
+                    JsonSerializer.Serialize(row, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)));
+            var newRows = history.State.Transitions.Skip(historyBefore.State.Transitions.Count).ToArray();
+            Assert.Equal(2, newRows.Length);
+            Assert.All(newRows, row => Assert.Equal(43, row.Turn));
+            var acquisition = Assert.Single(newRows, row => row.Kind == "create" && row.WoundId == created.WoundId);
             var treatment = Assert.IsType<MortalWoundTreatmentPersistedResult>(Assert.Single(newRows,
                 row => row.Kind == "treat" && row.WoundId == held.Coordinates.WoundId).TransitionResult);
             Assert.True(treatment.HasGuidedPublicationWitness);
             Assert.Equal(held.RequestFingerprint, treatment.Request.RequestFingerprint);
+            var wounds = JsonNode.Parse(Assert.IsType<string>(await _fs.ReadFileAsync(lease,
+                WoundCarrierCatalog.PlayerPath)))!["activeWounds"]!.AsArray();
+            Assert.Equal(2, wounds.Count);
+            var treated = Assert.Single(wounds.OfType<JsonObject>(),
+                wound => wound["woundId"]!.GetValue<string>() == held.Coordinates.WoundId);
+            Assert.Equal("stabilized", treated["care"]!["state"]!.GetValue<string>());
+            var acquired = Assert.Single(wounds.OfType<JsonObject>(),
+                wound => wound["woundId"]!.GetValue<string>() == created.WoundId);
+            Assert.Equal("II", acquired["severity"]!["value"]!.GetValue<string>());
+            Assert.Equal(2, acquired["severity"]!["rank"]!.GetValue<int>());
+            Assert.Equal(acquisition.EventRef, acquired["severity"]!["lastChangeEventRef"]!.GetValue<string>());
             var definitions = ResourceDefinitionCatalog.ParseCanonical(await _fs.ReadFileAsync(lease, ResourceMaterializationContract.DefinitionsPath), false);
             Assert.True(definitions.IsValid, DescribeValidationIssues(definitions.Issues));
             var resourceHistory = ResourceHistoryState.ParseCanonical(await _fs.ReadFileAsync(lease, ResourceMaterializationContract.HistoryPath), definitions.Catalog!, false);
             Assert.True(resourceHistory.IsValid, DescribeValidationIssues(resourceHistory.Issues));
+            var resources = ResourceStateContract.ParseCanonical(await _fs.ReadFileAsync(lease,
+                ResourceMaterializationContract.StatePath), definitions.Catalog!, false);
+            Assert.True(resources.IsValid, DescribeValidationIssues(resources.Issues));
+            Assert.Empty(resourceHistory.History!.ValidateStateAgreement(resources.Ledger!));
             var spend = Assert.Single(resourceHistory.History!.Transitions, row => row.Turn == 43 &&
                 row.Coordinate.ResourceKey == "energy" && row.Operation == ResourceTransitionOperation.Spend);
+            Assert.Equal(ResourceMutationPhase.RegisteredSystemOutcome, spend.Phase);
+            Assert.Equal(2m, spend.RequestedAmount);
             Assert.Equal(2m, spend.AppliedAmount);
+            Assert.Equal(spend.AfterState!.Current, Assert.Single(resources.Ledger!.Entries,
+                row => row.Coordinate.ResourceKey == "energy").Current);
             var story = Assert.IsType<byte[]>(await _fs.ReadFileBytesAsync(lease, QteStoryPath));
             Assert.True(story.AsSpan().StartsWith(storyBefore));
             Assert.Single(CanonicalJsonUtf8.DecodeOneOptionalBom(story[storyBefore.Length..]).Split('\n', StringSplitOptions.RemoveEmptyEntries));
@@ -173,12 +202,26 @@ public sealed partial class GameEngineTurnLifecycleTests
                 codes.AddRange(packet["errors"]!.AsArray().Select(row => row!["code"]!.GetValue<string>()));
                 Assert.True(repairFirst && repairs == 1 && codes.Contains("wound_severity_above_opportunity"),
                     "Unexpected repair: " + string.Join(", ", codes));
+                Assert.Equal(turn.SessionId, packet["sessionId"]!.GetValue<string>());
                 Assert.Equal(turn.RequestId, packet["requestId"]!.GetValue<string>());
-                Assert.Single(packet["harnessRepairPackets"]!.AsArray());
+                Assert.Equal(43, packet["turnNumber"]!.GetValue<int>());
+                Assert.True(packet["fullTurnResubmissionRequired"]!.GetValue<bool>());
+                Assert.False(packet["metadataDiagnosticOnly"]!.GetValue<bool>());
+                var injuryPacket = Assert.Single(packet["harnessRepairPackets"]!.AsArray());
+                Assert.Equal("construct_wound", injuryPacket!["candidateKind"]!.GetValue<string>());
+                Assert.Equal(original!.SnapshotToken, injuryPacket["snapshotToken"]!.GetValue<string>());
+                var retainedHold = JsonNode.Parse(File.ReadAllText(_fs.ResolvePath(
+                    WoundAcceptedTurnSnapshotContract.PendingResolutionPath)))!["guidedTreatmentRequest"];
+                Assert.True(JsonNode.DeepEquals(guidedHold, retainedHold));
                 foreach (var path in new[] { "input/turn_request.json", LiveTurnPreparationService.PendingTurnSnapshotManifestPath,
                     PendingTurnSnapshotAuthority.AuthorityPath, WoundHistoryState.HistoryPath, ResourceMaterializationContract.HistoryPath,
-                    MortalWoundOccurrenceState.StatePath })
-                    Assert.Equal(before![path], File.ReadAllBytes(_fs.ResolvePath(path)));
+                    MortalWoundOccurrenceState.StatePath, WoundCarrierCatalog.PlayerPath,
+                    ResourceMaterializationContract.StatePath, MortalWoundOpportunityReceiptState.StatePath })
+                {
+                    before!.TryGetValue(path, out var prior);
+                    var physical = _fs.ResolvePath(path);
+                    Assert.Equal(prior, File.Exists(physical) ? File.ReadAllBytes(physical) : null);
+                }
                 Assert.Equal(storyBefore, File.ReadAllBytes(_fs.ResolvePath(QteStoryPath)));
                 var corrected = decision!.DeepClone().AsObject();
                 corrected["proposal"]!["severity"] = "II";
