@@ -126,8 +126,12 @@ internal sealed class MortalLivingWorldSource
             var auditOnlyPaths = TransportAuditPaths.Where(captureSignedTransportAuditPaths.Contains).ToArray();
             if (auditOnlyPaths.Length != captureSignedTransportAuditPaths.Count)
                 return Refuse("source_invalid", "Unknown or repeated ordinary transport audit path.");
-            var selection = PendingTurnSnapshotPathSelection.CreateWithObservedOptionalPaths(required,
-                DomainPaths.Concat(sceneAudit).Concat(auditOnlyPaths).Concat([ReportPath, HistoryPath]));
+            // The manifest selected these from its signed-present file keys.
+            // Their absence is not part of the existing closed observation family:
+            // require their authenticated bytes rather than asking for optional
+            // absence authority which that family deliberately does not grant.
+            var selection = PendingTurnSnapshotPathSelection.CreateWithObservedOptionalPaths(required.Concat(auditOnlyPaths),
+                DomainPaths.Concat(sceneAudit).Concat([ReportPath, HistoryPath]));
             var read = PendingTurnSnapshotReader.ReadCurrent(files, lease, selection);
             if (!read.Success || read.Snapshot is not { } original)
                 return new(read.Issues, null);

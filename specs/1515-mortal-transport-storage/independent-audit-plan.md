@@ -1158,3 +1158,21 @@ new event effects are needed: existing transport/storage definitions and the
 reviewer's generic exact canonical-evidence, unobserved-uncertain rules
 remain authoritative. This is a review evidence correction, not a new
 vehicle/storage writer.
+
+Integration RED on ed1ded3d after source review: expected new packet unit
+5/5 PASS, but fresh final client and integration assemblies (identical
+client SHA 18f5c810eb7e8ada9f889550140c5418f76c1fdca38cb22ce3f27b527e6435a2)
+exposed a real selection mismatch. Gate ran 33 cases: 3 PASS, 30 FAIL
+(3m30.029s, no timeout/skips/duplicates, cleanup complete; slice not run).
+Vehicle-birth and other routes returned actual
+`pending_turn_snapshot_reader_required_paths_invalid`:
+`observed optional path is outside originalPathPresenceV1: game_state/misc/storage_access.json`.
+The signed-present manifest path is not a member of the closed optional
+absence-observation family. Do not alter that family or make missing roots
+appear present; select explicitly declared present transport/access as
+**required** paths in the same authenticated read, while leaving existing
+optional event domains unchanged. This is an exact source-selection fix,
+not a retry, ignored error, cache or relaxation. Unit packet verdict coverage
+stays identical. Repeat the two impacted integration categories on the
+corrected source, with sequential memory monitoring. The full result is
+still unqualified until that run returns.
