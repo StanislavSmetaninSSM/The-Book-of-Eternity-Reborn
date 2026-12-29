@@ -1462,6 +1462,70 @@ def finite_select(menu,label,cut,maximum_rows,commit=True,*,cleanup=False):
         if context is not None:context.update(cut=cut,send_confirmed=True)
     raise RuntimeError('Fixed menu exceeds visible bounded rows; no pagination')
 
+def guided_joint_action(player_cut):
+    # A plain story sentence cannot create a client-owned treatment selection.
+    # Only this fixture's exact public actor/route, selected through /лечить.
+    expected_action='Выполнить отдельно подтверждённое лечение физической раны выбранным известным способом у выбранного участника, соблюдая заявленные условия и расходы.'
+    if action!=expected_action:raise ValueError('Guided fixture action text mismatch')
+    cut=client.send('/лечить\r'.encode(),'open actual treatment menu',lambda:client.console.player(player_cut))
+
+    def selected_row(after, heading, needle):
+        view=client.console.view
+        if view.pending or view.cut!=len(client.capture) or view.cut<=after:return None
+        lines=[line.strip() for line in view.lines if line.strip()]
+        positions=[i for i,line in enumerate(lines) if line==heading]
+        if len(positions)!=1:return None
+        rows=lines[positions[0]+1:]
+        # No navigation of an incomplete or wrapped list; explicit cancel row required.
+        if not rows or rows[-1].removeprefix('> ')!='Отмена':return None
+        selected=[row for row in rows if row.startswith('> ')]
+        matches=[row for row in rows if needle(row.removeprefix('> '))]
+        if len(selected)!=1 or len(matches)!=1:return None
+        return selected[0],matches[0],rows
+
+    def select(after,heading,needle):
+        nonlocal cut
+        for _ in range(8):
+            value=None
+            def observe():
+                nonlocal value
+                value=selected_row(after,heading,needle)
+                return value is not None
+            until(observe,10,'actual guided selection '+heading)
+            selected,target,rows=value
+            if selected.removeprefix('> ')==target.removeprefix('> '):
+                return client.send(b'\r','confirmed observed row '+target.removeprefix('> '),
+                    lambda:selected_row(after,heading,needle)==value)
+            index=rows.index(selected);target_index=rows.index(target)
+            if index>=target_index:raise ValueError('Guided selection refuses guessing or wrap')
+            cut=client.send(lambda:client.console.view.arrow(),'guided exact next row',
+                lambda:selected_row(after,heading,needle)==value)
+            expected=rows[index+1].removeprefix('> ')
+            until(lambda:(v:=selected_row(cut,heading,needle)) is not None and v[0].removeprefix('> ')==expected,
+                  8,'actual guided selection transition')
+            after=cut
+        raise ValueError('Guided selection exceeds visible rows')
+
+    target_heading='Кому требуется помощь?'
+    treatment_headings=('Какую рану лечить?','Какую рану осмотреть или лечить?')
+    until(lambda:any(client.console.view.prompt(h,cut) for h in (target_heading,*treatment_headings)),
+          12,'real treatment target or treatment prompt')
+    if client.console.view.prompt(target_heading,cut):
+        cut=select(cut,target_heading,lambda row:row=='1. Себя')
+    until(lambda:any(client.console.view.prompt(h,cut) for h in treatment_headings),12,'real current treatment choices')
+    heading=next(h for h in treatment_headings if client.console.view.prompt(h,cut))
+    cut=select(cut,heading,lambda row:bool(re.fullmatch(
+        r'[1-9][0-9]*\. Guaranteed resource stabilization — Рваная рана левого бока — с помощью «Field medic» — II',row)))
+    def confirmation():
+        view=client.console.view
+        visible=' '.join(line.strip() for line in view.lines if line.strip())
+        return (not view.pending and view.cut==len(client.capture) and view.cut>cut and
+                'Подтвердить выбранное лечение физической раны с указанными условиями и расходами?' in visible and
+                'Будет выполнена одна попытка или текущий этап курса.' in visible and
+                bool(re.search(r'\[(?:y/N|Y/n|y/n)\]',visible,re.I)))
+    until(confirmation,10,'actual physical treatment one-attempt confirmation')
+    return client.send(b'y\r','one confirmed guided treatment action',confirmation)
+
 def register_inventory_cleanup(menu,cut):
     global inventory_context,inventory_cleanup_required
     if not menu['header'].startswith('🎒 📦 Инвентарь') or menu['choices'][-1]!='← Назад':raise RuntimeError('Only exact inventory cleanup is supported')
@@ -1978,10 +2042,16 @@ try:
         (out/'pre-action-terminal-ledger-witness.json').write_bytes(ledger_witness)
         daemon_return_cut=len(daemon.capture)
         if route['Route']=='self-save-load-turn':self_save_load_pre_action()
-        offset=client.send((action+'\r').encode(),'one genuine game action',lambda:client.console.player(0));action_cut=offset;result['GenuineActionsSent']=1;client_prompt=False;client_wait=True
+        if seed.get('kind')==joint_seed_fixture.KIND:
+            offset=guided_joint_action(offset)
+        else:
+            offset=client.send((action+'\r').encode(),'one genuine game action',lambda:client.console.player(0))
+        action_cut=offset;result['GenuineActionsSent']=1;client_prompt=False;client_wait=True
         current_request(offset)
         request_bytes=(session/'input/turn_request.json').read_bytes();request=json.loads(request_bytes);result['ActualRequest']=request;result['ActualRequestSHA256']=sha(request_bytes)
         assert request['playerAction']==action and request['turnNumber']==expected_turn
+        if seed.get('kind')==joint_seed_fixture.KIND:
+            if not isinstance(request.get('mortalTreatment'),dict):raise ValueError('Guided treatment original not staged')
         if route['Route']=='self-save-load-turn':result['ActualRequestRawHex']=request_bytes.hex()
         assert request['sessionId']==historical_session
         if restored_diagnostic and not phase_evidence.restored_diagnostic_request_proved(seed,request_bytes):raise ValueError('Diagnostic request identity refused')

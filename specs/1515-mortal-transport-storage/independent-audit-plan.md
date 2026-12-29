@@ -2082,3 +2082,46 @@ Stage43. Existing setup41 and ordinary continuation guards unchanged.
 Exact artifact import and changed-story refusal passed; prior preparation
 unit checks and original phase admission passed; actual guardian process
 controls 4/4. Native package and real Stage43 are still pending.
+
+### Native guided-treatment entry: concrete RED (not an accepted joint turn)
+
+Exact product 650ae6b0, prepared native Linux lineage relay; fresh setup
+imports only test-authored QTE42. Original world-history file absent;
+the one player story row is not world-history cursor evidence.
+Actual first fixture initialization lacked pinned terminal assets
+(no child/action). After exact terminal sources/dependency SHA checks
+and official Node24.22.3 binary pin, the real player menu reached
+`/лечить` and reviewer OFF→ON. An initial overly narrow provider-label
+oracle refused before action (actual label Field medic, not Test mentor).
+New scoped guided driver selects only actual observed target and exact
+available guaranteed route, separately confirms, and requires real
+request.mortalTreatment. Corrected run confirmed once, client accepted
+the guided selection and emitted signed request d6094087f32c41b7b01da161498bf704,
+session_qte_story_append, turn43, exact wound_test_torn_side, provider
+field_medic_01, guaranteed_t070b3_resource. Actual client-owned
+guidedTreatmentRequest retained before GM; the daemon enriched its
+exact relay request with distinct pending QTE opportunity maxII.
+The first actual GM response used the public worked construction
+proposal with severity III, only public decision/narrative/debug/
+interface/actor-journal files. Actual local relay fixed consumer
+Executed=true, ExitCode=0, ChildExited=true, IoDrained=true. No second
+player action or private authority writes.
+
+The actual validation RED was not the expected severity repair:
+`mortal_wound_treatment_ordinary_concurrent_work_unsupported`,
+pending_mortal_wound_occurrences.json, expected no competing unconsumed
+occurrence; fullTurnResubmissionRequired=false; no harness packet;
+guided hold remains. Raw repair SHA256
+0e3dd54d28a7c3717d9625fa70bc2c23b1e8b14413ad421c8331009ba6d80554,
+held SHA256 8ffb0d69e584636096d5aec2411333c733a822d0a727ec22fb6f4d5fd1242631,
+execution SHA256 7e426ad6fda5819bdf65828970877d427d034d5ea707750c4d4cf65ba9358820.
+No reviewer verdict or accepted turn. Original relay closure requested
+after child settled; closed record execution-disabled, child exited,
+I/O drained. Kernel oom_kill remained0. No repair to private state.
+The existing typed joint proof exercises the submitted-treatment-command
+family, not the actual guided input/retained hold. The live refusal
+requires a distinct genuine guided+QTE causal RED/GREEN and common
+owner integration while preserving immutable client selection/hold,
+not removal of the guard or fabrication of a legacy wave. Prior
+typed evidence remains valid for its bounded family; current native
+guided joint evidence is RED and not a closure claim.
