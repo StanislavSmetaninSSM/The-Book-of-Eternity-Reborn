@@ -13,7 +13,7 @@ namespace BookOfEternityClient.Services;
 /// accepted acquisition, continuation, cache or publication authority. The live joint
 /// owner must reconstruct both authorities under its current lease before using it.
 /// </summary>
-internal sealed class MortalJointRepairCheckpoint
+internal sealed partial class MortalJointRepairCheckpoint
 {
     private const string Kind = "mortal_qte_guaranteed_severity_repair";
     private const string Domain = "book_of_eternity.mortal_joint_repair_checkpoint.v1";
@@ -29,7 +29,9 @@ internal sealed class MortalJointRepairCheckpoint
     private readonly JsonObject _root;
     private MortalJointRepairCheckpoint(JsonObject root) => _root = root.DeepClone().AsObject();
     internal JsonObject ToJsonObject() => _root.DeepClone().AsObject();
-    internal bool UsesInterfacePublication => _root["schemaVersion"]!.GetValue<int>() == 2;
+    internal bool UsesInterfacePublication => _root["schemaVersion"]!.GetValue<int>() is 2 or 3;
+    internal bool UsesGuidedInput => _root["schemaVersion"]!.GetValue<int>() == 3;
+    internal bool IsFirstAcceptedGuided => UsesGuidedInput && _root["kind"]!.GetValue<string>() == GuidedAcceptedKind;
     private static readonly object CaptureIssuer = new();
     // Lease-local reconstruction proof for REJECTED provenance only, never accepted common authority.
     internal sealed class RejectedCapture
@@ -42,12 +44,15 @@ internal sealed class MortalJointRepairCheckpoint
         internal RejectedCapture(object issuer, FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
             MortalJointRepairCheckpoint checkpoint, PendingTurnSnapshotReadAuthority original,
             MortalWoundTreatmentAcceptedStateAuthority accepted, MortalWoundTreatmentAttemptRequest request,
-            MortalWoundTreatmentResolution resolution, WoundOpportunityAuthority opportunity, WoundRepairPacket packet,
+            MortalWoundTreatmentResolution resolution, WoundOpportunityAuthority opportunity, WoundRepairPacket? packet,
             byte[] commandBytes, JsonObject pending, IReadOnlyList<ValidationIssue> issues)
         {
             if (!ReferenceEquals(issuer, CaptureIssuer)) throw new InvalidOperationException("Joint rejected proof requires its private issuer.");
             _files = files; _lease = lease; Checkpoint = checkpoint; Original = original; Accepted = accepted;
-            Request = request; Resolution = resolution; Opportunity = WoundAcceptedTurnData.CloneOpportunity(opportunity); Packet = packet;
+            Request = request; Resolution = resolution; Opportunity = WoundAcceptedTurnData.CloneOpportunity(opportunity);
+            if (checkpoint.IsFirstAcceptedGuided != (packet is null))
+                throw new InvalidDataException("First accepted guided source cannot invent a repair packet, and a rejected source requires its actual packet.");
+            _packet = packet;
             _commandBytes = commandBytes.ToArray(); _pending = pending.DeepClone().AsObject();
             _issues = issues.Select(WoundAcceptedTurnData.CloneIssue).ToArray();
         }
@@ -57,7 +62,9 @@ internal sealed class MortalJointRepairCheckpoint
         internal MortalWoundTreatmentAttemptRequest Request { get; }
         internal MortalWoundTreatmentResolution Resolution { get; }
         internal WoundOpportunityAuthority Opportunity { get; }
-        internal WoundRepairPacket Packet { get; }
+        private readonly WoundRepairPacket? _packet;
+        internal WoundRepairPacket Packet => _packet ?? throw new InvalidOperationException("A first accepted guided source has no rejected repair packet.");
+        internal bool HasRejectedPacket => _packet is not null;
         internal byte[] CommandBytes => _commandBytes.ToArray();
         internal JsonObject Pending => _pending.DeepClone().AsObject();
         internal IReadOnlyList<ValidationIssue> RejectedIssues => _issues.Select(WoundAcceptedTurnData.CloneIssue).ToArray();
@@ -397,8 +404,10 @@ internal sealed class MortalJointRepairCheckpoint
     {
         try
         {
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var version) ||
-                version.GetInt32() is not (1 or 2)) return Refuse("version", "Unsupported checkpoint version.");
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var version))
+                return Refuse("version", "Unsupported checkpoint version.");
+            if (version.GetInt32() == 3) return ParseGuided(root);
+            if (version.GetInt32() is not (1 or 2)) return Refuse("version", "Unsupported checkpoint version.");
             var fields = version.GetInt32() == 1 ? Fields : Fields.Append("interfaceObservationProtocolVersion").ToArray();
             if (!root.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal)
                 .SequenceEqual(fields.Order(StringComparer.Ordinal)))
