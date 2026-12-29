@@ -277,12 +277,14 @@ the existing sharing wait. Per-page reads briefly share the same file;
 there is no canonical lease held during model deliberation. GM answer,
 repair and close retire this role and its tokens. No review-role command
 or raw model-selected path is accepted. This route is separate from the
-GM response and independent review exchanges. Actual live cursor
-qualification is still required.
+GM response and independent review exchanges. This path has actual Linux
+ordinary game qualification, including long histories and oversized receipt
+fragments; see [the live cursor evidence](../../specs/1516-mortal-living-world/history-cursor-delivery-plan.md).
 
-### Detached independent reviewer role (#1516, work in progress)
+### Detached independent reviewer role (#1516)
 
-A role-specific queue contract is under development. `review-<exchange-id>/`
+The role-specific queue contract is implemented for the existing Linux
+NativeLineage/FIFO bridge and eligible ordinary Mortal turns. `review-<exchange-id>/`
 inside the original relay queue is not a `request-*` GM action. The original
 relay owner creates the exchange with a bound run/generation/turn/attempt,
 exact detached packet and instructions. A separately selected reviewer context
@@ -299,8 +301,12 @@ reply and consumption. The worker cannot use GM `inspect` or `answer` on the
 review directory, and no review operation invokes `relay-apply-response.ps1`.
 These commands do not themselves launch a reviewer, grant canonical write
 access, accept a turn, or establish independent model execution. The version-1
-local Linux bridge role and actual browser menu have bounded two-turn live
-evidence in #1516; detached cursor qualification of a normal game remains in progress.
+local Linux bridge role and both actual player menus have bounded live
+qualification, including same-world enabled/disabled turns, independent
+semantic refusal and replacement, and cold Load. Native Windows reviewer
+exchange is not yet supported by the current production channel. The
+joint/held-treatment publisher is outside the current ordinary review gate.
+No separate model API or provider credentials are required.
 
 A version-2 detached packet with an original-role `historySources` catalogue
 can use an explicit read-only worker command:
@@ -326,8 +332,11 @@ a pointer of the form `/entries/N/field`; root or whole-array citations are
 not admitted. Inventory presence and physical digest remain visible even
 when history text is detached. The production native bridge streams exact
 original/readback history separately in bounded chunks; the ordinary reviewer
-uses compact v2 when present sources are captured. This does not qualify the
-actual game cursor route until its live exercise passes.
+uses compact v2 when present sources are captured. Actual ordinary Linux
+console and browser turns have exercised detached pages; the fully settled
+browser path reached 8,003 records and exact cold Load (the last fully settled
+console sample reached 8,002).
+A virtual 1 GiB paging probe does not qualify an entire real 1 GiB game turn.
 
 A maintained relay process admits a reviewer
 link only when all four original launch environment fields are set:
@@ -336,4 +345,7 @@ link only when all four original launch environment fields are set:
 and authenticate the original ready receipt against that same terminal owner.
 The relay pumps only while the previous GM consumer is settled, and retires
 its pending role during original close. Do not set these fields from a GM or
-reviewer prompt; absent fields keep normal GM-only behavior. Normal-game cursor qualification remains pending.
+reviewer prompt; absent fields keep normal GM-only relay behavior. An enabled
+eligible review is unavailable if this capability cannot be provided; it does
+not silently count as a successful review. See the [current delivery
+reconciliation](../../specs/1515-mortal-transport-storage/independent-audit-plan.md#current-delivery-reconciliation-2026-12-29).

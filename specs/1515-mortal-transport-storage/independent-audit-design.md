@@ -1,10 +1,40 @@
 # Independent Mortal narrative/state audit
 
-Issues: #1515 and #1516. User selected an independent AI check on every Mortal
+Issues: #1515 and #1516. Original historical intent: an independent AI check on every Mortal
 turn, including quiet turns and empty/omitted author reports, with full-turn
 repair on disagreement and explicit latency/cost/semantic limits. Implementation
 branch: `1515-1516-independent-mortal-audit`, base
 `fa5d5ec8a20851f6b7401e5e7b27b455c9deb9d7`.
+
+## Current scope and superseding delivery decision (2026-12-29)
+
+The owner later explicitly required the in-game relay (no separate model API)
+and a player-controlled setting in console and browser. The historical
+always-on/Codex CLI/provider options below are superseded: the reviewer is
+independent of the GM, disabled by default, enabled by the same persisted
+player setting in both interfaces, and exchanges detached DATA through the
+existing bridge. When it is selected for an eligible turn the semantic gate
+may not silently accept missing, stale, uncertain or malformed review.
+Without opt-in, deterministic materialization remains required.
+
+The current production implementation is bounded to the ordinary Mortal
+route on Linux native-lineage/FIFO. Both UI routes, independent review,
+actual same-request replacement, paged history and exact Load have genuine
+live evidence. This does not establish OS-level sandbox isolation of every
+possible external reviewer; the relay role has no GM answer/apply capability,
+and actual test reviewers received only their role packet.
+
+The original broader candidate coverage remains an open engineering
+requirement, not an implicit extension of that evidence. The joint/wound
+publication preview has detached DATA and exact fresh-rebuild tests, but no
+production reviewer caller; selected joint continuations and the held
+treatment publication route remain outside the ordinary gate. Also, the
+current bridge channel deliberately returns unavailable outside Linux and
+requires its native FIFO backend. Windows reviewer support is therefore
+**not implemented by this channel**, not merely untested. See the current
+[delivery reconciliation](independent-audit-plan.md#current-delivery-reconciliation-2026-12-29).
+Neither a separate provider nor silently disabling the option is the remedy.
+No afterlife scope is added.
 
 ## Intent and alternatives
 
@@ -44,7 +74,7 @@ the audit does not invent entities, infer mechanics or silently repair files.
 Timeout, unavailable reviewer, cancellation and malformed output hold the turn;
 no fallback accepts it. Existing recovery and rollback remain authoritative.
 
-## Transport and isolation
+## Historical transport and isolation proposal (superseded)
 
 The existing text model route is Codex CLI through worker runners, not the image
 OpenRouter API. Generic Analysis is optional, has an insufficient result schema,

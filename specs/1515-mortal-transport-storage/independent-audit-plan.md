@@ -2,10 +2,14 @@
 
 > For agentic workers: use superpowers:executing-plans with test-first steps and independent final review.
 
-Goal: gate every candidate Mortal turn on an independent narrative/state review.
-Architecture: immutable client-owned packet, strict response validation, read-only
-Codex transport, existing accepted-turn/repair owner. No parallel state writer.
-Tech stack: existing C#/.NET 8, PowerShell 7, Codex CLI, System.Text.Json, xUnit.
+Goal: when the player enables independent review, gate eligible Mortal
+candidate turns on a detached narrative/state review without changing
+deterministic materialization when disabled. The original broader joint
+coverage remains open; see the current reconciliation below.
+Architecture: immutable client-owned packet, strict response validation,
+existing in-game bridge/relay, existing accepted-turn/repair owner.
+No parallel state writer or separate model API.
+Tech stack: existing C#/.NET 8, PowerShell 7, native relay, System.Text.Json, xUnit.
 Spec: [independent-audit-design.md](independent-audit-design.md). Issues #1515/#1516.
 
 ## Global constraints and review focus
@@ -23,11 +27,21 @@ actual read isolation, and material changes after a previously approved packet.
   coverage, quotes and packet-local JSON evidence resolution. Explicit unknown
   and uncertain results hold. Tests first; causal RED, then GREEN. This DATA
   contract alone does not enable the gate or prove semantic detection.
-- [ ] T2: dedicated read-only Codex transport and prompt/schema, reusing existing
-  process/owned-launch primitives where compatible. Typed async request/result;
-  no inherited author conversation, disabled worker fallback or shell injection.
-  Test launch args/timeout/cancel/malformed response. Run actual model on exact
-  omission and negation pairs; record real cost/time and all failures.
+- [x] T2a (supersedes the historical Codex/API proposal): bounded Linux
+  native-lineage/FIFO independent verdict-only relay, typed result, separate
+  role, exact authenticated owner/request/digest, cancellation and late/lost
+  reply refusal; default-off shared setting, actual console/browser ON/OFF,
+  real independent omission/replacement and matched nonasserted controls.
+  See current delivery reconciliation. No external provider or model cost claim.
+- [ ] T2b: support and qualify the reviewer exchange through the existing
+  ordinary Windows bridge/relay route, including both UIs and actual owner
+  lifecycle. Do not substitute an API or claim platform qualification
+  from platform-neutral packet tests alone.
+- [x] T3a: ordinary-route capture/fresh check and repair on authenticated
+  original plus settled readback, consumed report and reviewed presentation;
+  bounded official tests and actual independent live ordinary journeys
+  documented below. The coverage of the supplied packet is not universal
+  domain coverage and does not qualify the joint publisher.
 - [ ] T3: integrate packet capture and fresh recheck at the existing accepted-turn
   boundary before cleanup, progression finalization/story and rollback disposal.
   Original DATA must come from authenticated pending snapshot, candidate from
@@ -1345,3 +1359,55 @@ independent verdict `9a20ed765c0abd0955f9fa64eaa5524247eb4330c03dba222edbbe7ea6a
 autosave `020f0e6ce399ca4d6a24ef6c2e5c0ce3475e2e7b934799b288a38e07f4d7e9fb`,
 cold result `cdd852bda23f1ec359bc6fa2b7e87c16329e6daf5e8e2681ff293d8f85482555`.
 Shared full audit remains open pending current criteria reconciliation.
+
+
+## Current delivery reconciliation, 2026-12-29
+
+Source checkpoint 4a320f68027eb81ee7b226e252fe6f1cd18144c8 (production
+unchanged from 656492fa). Directly re-read #1515/#1516 issue scopes and source.
+The separate provider pathway originally proposed here is obsolete; this is
+a reconciliation of the existing feature, not a new engine design or a claim
+that every route is qualified.
+
+| Gate | Current source / observed evidence | Disposition |
+| --- | --- | --- |
+| T2a setting and transport | `GameSettings.MortalIndependentReviewerEnabled` default false; shared console options and `BrowserClientSettingsService`; `ResolveOrdinaryLivingWorldReviewerAsync` captures the delegate at original admission; `MortalTurnAuditRelayTransport`, `MortalAuditBridgeChannel`, `BridgeHost.Reviewer`, role-specific worker. Exact native exchange/cancel/truncation/lost peer plus real ordinary activation and repeated Firefox ON/OFF/cursor/Load. | Linux bounded PASS; no API. |
+| T2b platform | `MortalAuditBridgeChannel.ExchangeAsync` returns null outside Linux, requires original Linux supervisor record and `linux-fifo-v1`. | Windows production review unavailable; native qualification is not just missing tests. |
+| T3a ordinary | `GameEngine.ValidationAndRepair.Part02` refreshes authenticated/candidate DATA, reviews before successful settlement outside the capture lease, rechecks exact dependencies and request/generation; `GameEngine.TurnLifecycle` final binding for generic, late and ordinary routes. Concrete fresh discrepancy permits one bounded ordinary replacement, uncertain/stale/unavailable holds. | Bounded official T025 5+37 cases; actual crossing and transport/store omission/repair and matched dream controls, exact cold Load. |
+| T3 joint and held treatment | At accepted validation entry, completed/resumed joint paths may return before ordinary core. After canonical refresh a committed joint returns to joint post-publication validation. At ordinary settlement, `treatmentResourcePublicationTransaction != null` excludes ordinary reviewer. `CaptureCurrentMortalJointAuditPreviewAsync` has caller references in `GameEngineTurnLifecycleTests.JointAuditPreview.cs` only, not a production review dispatch. | Detached preview/rebuild and stale-source controls exist but selected production joint and held treatment are not reviewed. No broad T3 PASS. |
+| T4 instructions/qualification | Daemon repair directive at `game_master_daemon.ps1` handles `mortal_living_world_audit_disagreement`: full response from restored original, quotes treated as DATA, no client-owned snapshot/history writes. Relay README explains separate role and history cursor. Existing targeted categories and actual controls are documented, including current T025 findings. | Retain existing ordinary controls; synchronize any changed joint/platform contract with role, prompts/examples/manifest and tests. Do not claim adequacy for all routes or model paraphrases. |
+
+Evidence for T2a and T3a: [relay/setting qualification](../1516-mortal-living-world/reviewer-activation-plan.md),
+[real crossing refusal/repair and control](../1516-mortal-living-world/live-crossing-role-audit.md),
+[sequential multi-turn browser/console and cursors](../1516-mortal-living-world/history-cursor-delivery-plan.md),
+and the two exact native T025 controls above. Tool/byte coverage and
+semantic judgments are distinct: 23/23 supplied documents does not imply
+all possible mechanics were modeled. Prompt-as-DATA is a role instruction;
+arbitrary-language robustness, quoted-speech/prompt-as-DATA live controls
+and broader joint packets are not inferred from it.
+
+Next distinct engineering block: characterize the actual **selected, still
+unpublished Mortal joint** candidate using the existing owner and preview.
+First add a focused genuine integration RED for reviewer enabled on that
+route (no test-injected preview substituting for normal dispatch). Keep the
+current deterministic joint publication and reviewer-disabled control,
+fresh source/candidate proof, same original identity and no replay of an
+uncertain effect. The preview already releases attempt capabilities and the
+lease before returning detached comparison DATA; use that boundary instead
+of reviewing a committed state or adding a new cache. Inspect the actual
+source/preview inventory for required living-world effects and visible
+presentation before defining the packet; do not assume that its existing
+semantic fingerprint contains all domain documents. A verdict is DATA, not
+publication authority: only the existing fresh rebuild/equality fence and
+owning publisher can settle the operation. Held or resumed already-published
+outcomes require their own original proof; do not send them through ordinary
+destructive repair. Review not enabled must retain existing behavior. A
+native reviewer-on acceptance and refusal/control will be required before
+claiming actual joint semantic support; keep modality and platform separate.
+Windows reviewer transport has its own owner/PTY backend qualification;
+native Windows is currently unavailable in the working environment.
+No code, runtime, cache, test or authority change in this documentation-only
+reconciliation. Reuse the identified preview DATA only within its original
+attempt if later proven stable. No runtime performance/coverage claim follows
+from this source review. Preserve historical failures and the open shared
+audit boxes. No main merge or issue closure.
