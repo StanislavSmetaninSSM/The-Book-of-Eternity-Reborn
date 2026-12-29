@@ -177,6 +177,8 @@ public partial class GameEngine
         {
             // This marker is issued only by the existing physically authenticated
             // resume adapter after its new owning release, never by memory absence.
+            if (_mortalJointResumedAuditOwner is not null)
+                await RequireResumedJointAuditOwnerAsync(lease, frame, requirePass: true);
             _mortalJointNarrativeDisposition = "HistoricalNUnavailable";
             attempt?.RetainHistoricalNarrativeUnavailable(JointAttemptIssuer);
             return;

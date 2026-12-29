@@ -10,7 +10,7 @@ public partial class GameEngine
     // are detached DATA, not a retained frame, reservation, factory, or lease.
     internal sealed record MortalJointAuditOwnerBinding(string SessionId, string RequestId,
         string ManifestHash, int Turn, string Generation, string GenerationBytes,
-        string Checkpoint, long Iteration, long ReadyOrdinal);
+        string Checkpoint, long Iteration, long? ReadyOrdinal, string? ResumedInterfaceFingerprint = null);
     internal sealed record MortalJointAuditEffectData(MortalJointAuditOwnerBinding Owner,
         string EffectInputFingerprint, string AllocationsJson);
 
@@ -55,13 +55,21 @@ public partial class GameEngine
         using var timing = _fs.MeasureOperation("MortalJointAudit.PreviewAndClose");
         if (_mortalJointPublicationAttempt is { Live: true } ||
             _mortalJointRepairCanonicalRefresh is not null || !_mortalJointRepairCorrectionReady ||
-            _mortalJointRepairCheckpoint is not { UsesInterfacePublication: true } checkpoint ||
-            IsCurrentMortalJointNarrativeResume(checkpoint) || _mortalJointInterfaceReady is not { } ready)
+            _mortalJointRepairCheckpoint is not { UsesInterfacePublication: true } checkpoint)
             throw new InvalidDataException("joint_audit_preview_requires_current_live_unattempted_owner");
-        // No caller-provided frame or authority. The original invocation or actual
-        // consumed Ready supplies the engine's existing authenticated frame.
-        var frame = _mortalJointNarrativeInvocation?.GetActualFrame(JointNarrativeIssuer)
-            as ValidatedPendingTurnSnapshotContext ?? ready.Frame;
+        // Each route uses its own actual owner; do not reconstruct live Ready
+        // from an admitted resume or switch a live invocation to resume DATA.
+        ValidatedPendingTurnSnapshotContext frame;
+        if (IsCurrentMortalJointNarrativeResume(checkpoint))
+            frame = _mortalJointResumedAuditOwner?.Frame ??
+                throw new InvalidDataException("joint_audit_resumed_owner_missing");
+        else
+        {
+            if (_mortalJointResumedAuditOwner is not null || _mortalJointInterfaceReady is not { } ready)
+                throw new InvalidDataException("joint_audit_preview_requires_current_live_unattempted_owner");
+            frame = _mortalJointNarrativeInvocation?.GetActualFrame(JointNarrativeIssuer)
+                as ValidatedPendingTurnSnapshotContext ?? ready.Frame;
+        }
         MortalJointPublicationAttempt? attempt = null;
         MortalJointAuditPreview? data = null;
         MortalTurnAuditPacket? packet = null;
@@ -117,7 +125,7 @@ public partial class GameEngine
                 Frame: frame);
             throw;
         }
-        finally { attempt?.Expire(JointAttemptIssuer); }
+        finally { attempt?.Expire(JointAttemptIssuer); _mortalJointResumedAuditOwner?.ReleasePass(); }
         // Both the real await-using release and expiry have returned successfully.
         _mortalJointAuditExpected = data ?? throw new InvalidDataException("joint_audit_preview_data_missing");
         return (_mortalJointAuditExpected, packet);
@@ -125,6 +133,11 @@ public partial class GameEngine
 
     private async Task RefreshCurrentMortalJointAuditNarrativeAsync(ValidatedPendingTurnSnapshotContext frame)
     {
+        if (_mortalJointResumedAuditOwner is not null)
+        {
+            await RefreshResumedJointAuditNarrativeAsync(frame);
+            return;
+        }
         MortalJointNarrativeInvocation invocation;
         await using (var lease = await _fs.AcquireCanonicalWriteLeaseAsync())
         {
@@ -199,8 +212,9 @@ public partial class GameEngine
         };
         return new(plan.InputFingerprint, plan.PreparedPlanFingerprint, preflight.Preparation.InventoryFingerprint,
             WoundAcceptedTurnFingerprintWriter.CanonicalJson(semantic),
-            (_mortalJointNarrativeInvocation ?? throw new InvalidDataException("joint_audit_actual_n_missing"))
-                .CaptureAuditSourceData(JointNarrativeIssuer),
+            _mortalJointResumedAuditOwner is not null ? CaptureResumedJointAuditNarrativeData() :
+                (_mortalJointNarrativeInvocation ?? throw new InvalidDataException("joint_audit_actual_n_missing"))
+                    .CaptureAuditSourceData(JointNarrativeIssuer),
             WoundAcceptedTurnFingerprintWriter.CanonicalJson(plan.JointRepairCommonAuthority!.Progression.Inputs.ToDiagnosticJson()),
             plan.JointRepairCommonAuthority.Progression.Inputs.Fingerprint, effectAllocations);
     }

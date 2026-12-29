@@ -15,6 +15,7 @@ public partial class GameEngine
         MortalJointRepairCheckpoint? checkpoint = null;
         MortalJointInterfacePublication.Record? retained = null;
         ValidatedPendingTurnSnapshotContext? frame = null;
+        ResumedJointAuditOwner? ownedAudit = null;
         try
         {
             await using (var inspectionLease = await _fs.AcquireCanonicalWriteLeaseAsync())
@@ -51,7 +52,8 @@ public partial class GameEngine
                 // The historical N used by resumed selected I is not an
                 // approved current projected review. Do not bypass a selected
                 // reviewer on retry or reconstruct authority from old Ready.
-                if (retained.ReviewRequired == true || reviewer is not null || _mortalJointAuditExpected?.ReviewDigest is not null)
+                if (retained.ReviewRequired is not null && retained.ReviewRequired != (reviewer is not null) || _mortalJointAuditExpected?.ReviewDigest is not null ||
+                    reviewer is not null && _mortalJointInterfaceReady is not null)
                     return HeldWithFrozenIssues(JointRepairAdmissionIssue("joint_audit_selected_resume_requires_current_review"));
                 // Historical unmarked pending DATA predates a durable choice.
                 // Current OFF cannot establish that it was originally OFF.
@@ -125,7 +127,32 @@ public partial class GameEngine
             // actual canonical entry still reconstructs/consumes every owner.
             var baseline = await LoadCanonicalBaselineSnapshotAsync(expectedTurn, frame)
                 ?? throw new InvalidDataException("joint_interface_resume_current_baseline_missing");
-            var publication = await PublishCurrentMortalJointRepairAsync(frame, expectedTurn, baseline);
+            if (reviewer is not null)
+            {
+                ownedAudit = await BeginResumedJointAuditOwnerAsync(frame, current);
+                _mortalJointResumedAuditOwner = ownedAudit;
+                _mortalJointAuditApprovedDigest = null;
+                var (_, packet) = await CaptureCurrentMortalJointAuditPreviewCoreAsync(1, reviewer.PagedHistory);
+                MortalTurnAuditResult? verdict = null;
+                try
+                {
+                    if (packet is not null) verdict = await reviewer.Review(packet);
+                }
+                catch (Exception error) when (error is not SessionReplacedException &&
+                    error is IOException or InvalidDataException or InvalidOperationException or
+                        OperationCanceledException or JsonException or ArgumentException)
+                {
+                    _logger.LogWarning(error, "The resumed joint reviewer did not establish semantic consistency.");
+                }
+                if (verdict is null || !verdict.IsConsistent || packet is null ||
+                    !string.Equals(verdict.PacketDigest, packet.Digest, StringComparison.Ordinal))
+                    return HeldWithFrozenIssues(JointRepairAdmissionIssue("joint_audit_review_not_approved"));
+                _mortalJointAuditApprovedDigest = packet.Digest;
+            }
+            var publication = await PublishCurrentMortalJointRepairAsync(frame, expectedTurn, baseline,
+                requiresReview: reviewer is not null);
+            if (publication.Disposition == MortalJointRepairPublicationDisposition.Committed)
+                await InvokeSessionFinalizationCheckpointAsync(SessionFinalizationCheckpoint.MortalJointCommonReadbackSettledBeforeProgression);
             return await ValidateMortalJointPostPublicationAsync(source, frame, publication);
         }
         catch (MortalJointRepairPublicationHoldException)
@@ -139,6 +166,19 @@ public partial class GameEngine
             _mortalJointInterfacePreparationHeld = true;
             _logger.LogError(error, "Selected joint I result retained; no ordinary normalization/restore fallback.");
             return AcceptedTurnValidationDisposition.MortalJointRepairPublicationHeldBlocked;
+        }
+
+        finally
+        {
+            if (ownedAudit is not null)
+            {
+                ownedAudit.ReleasePass();
+                if (ReferenceEquals(ownedAudit, _mortalJointResumedAuditOwner))
+                {
+                    _mortalJointResumedAuditOwner = null;
+                    _mortalJointAuditApprovedDigest = null;
+                }
+            }
         }
 
         AcceptedTurnValidationDisposition HeldWithFrozenIssues(IReadOnlyList<ValidationIssue> issues)

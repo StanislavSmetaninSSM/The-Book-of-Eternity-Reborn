@@ -2000,3 +2000,58 @@ kernel oom_kill0. No game heap cap or product changes. This qualifies
 Save first and subsequent ordinary cold Load of that result, not
 replacement-first with outstanding receipt or every catalog/creation
 entry, and not broader Windows or full 1GiB qualification.
+
+### Selected joint: new current reviewer after interruption (Linux typed engine)
+
+The new actual enabled→enabled test on b63e64d4 first reproduced
+the hold at turn42, review0/settled0, exact
+`joint_audit_selected_resume_requires_current_review` (RED runner
+79.219s; TRX b47cddf767d4f8a8658ab19f35ae22d36ba236654ac0f5a0d02f2c0a1eb19bc4).
+Only matching persisted/current enabled selection now creates a distinct
+current resumed owner from genuine adopted Published state. It obtains
+a new read-only narrative pass, projects the actual candidate under that
+owner, releases preview before review, and rechecks the current original,
+generation, Main, candidate, and digest before common publication.
+No stale Ready, historical N, or historical verdict is reused. Unknown
+or mismatched preference remains held. The original fresh Ready path
+retains its guard; cleanup is scoped to the specific resumed owner.
+
+First attempt reached review1/turn43 but missed the test's common
+readback checkpoint, hence 0/1; it is not counted as a PASS
+(TRX e4cbbee4041558065c5f2422b750aeb9ae58ac959d6413041ffb13480fcb8d9d).
+After fencing owner disposal and retaining the live Ready guard, four
+official scenarios each passed 1/1: matching enabled resume (235.391s
+runner, fresh review1/settled1/turn43 exactly once, protected original
+and exact common readback); enabled→disabled hold (74.662s); disabled
+→disabled completion (200.689s); fresh preview lifecycle (381.548s).
+Product fingerprint F3B3A267A8E2DCB4C16ADBA1172F4C5AF1260DCBFC519F12DAB7ED871FD7968A;
+client/IT builds 193.43/185.71s, 0 errors, 22/157 warnings.
+Same product DLL SHA256
+0b8b46482b28468e936884d4f6772e7071d8bf72a7e44cd60eb072cc6e137ee1.
+TRX SHA256 in order:
+5e02a4e4ba10166588cc11ee2fe691c5eee6407a63a40c2902ae83c0baceee72,
+0d6c765cf580b6bac2bb83a1ad8718bd0956dbba69e2088b05c86823efbd67bd,
+2a39b3fdb913686551ade14f87d99312d63796a6d8a3e96cfd6210f24ff928cd,
+90f39d2fbb6587b5b1f3e6ca7030059f2328e2faebe2fa0d2aa57bb546b28975.
+
+Additional test-only changes (same deployed product) verified 1/1 each
+resumed FAIL hold (134.851s), fresh selected positive (334.764s),
+fresh wrong digest hold (152.691s). TRX SHA256 respectively
+390a36724f473f18bb946c5e35cf5d8f98102976861638883057903106d31422,
+dda90da0d93ba583e208613cde9fc713b836deeb15878e89c87e49cc9688e0cb,
+f794dfa2b8702317176d8b87073d0d2704becb60d3bf0daa8b1e19f513332a4d.
+The resumed narrative drift exercised the correct refusal and preserved
+all protected files and the changed narrative, with review1/settled0/
+turn42/PublicationUncertain; initial test expected a later refusal's
+diagnostic, so 0/1 (TRX e039b6ab95156302fef1667bbac25ee911f743b0e30ee63710cf9be67a757b08).
+Only its oracle was corrected to the actual early scene-authorization
+refusal (`mortal_joint_repair_admission_refused`, only the packet-authorized
+severity leaf may change). Final exact category passed 1/1, 136.303s
+runner, no skips, duplicates, timeout or incomplete cleanup, IT build
+221.07s/157 warnings/0 errors, TRX SHA256
+8655b41e6864ae3d3f344d52835d92d893d5b7a3ec7db0d6975e60c88470b17f.
+Eight distinct bounded final scenarios passed; four preceding results use
+the earlier test-only fingerprints but identical production source.
+This is genuine engine execution with a typed reviewer response, not
+an independently running model, real native relay or full feature claim.
+Actual configured GM/reviewer relay and accepted cold readback are next.

@@ -184,7 +184,15 @@ public partial class GameEngine
                     throw new InvalidDataException("debug_prefix_closed_frame_changed");
                 _prefixChecks++; ObservePrefix(retained);
                 if (!captureAuditEffectBinding) return null;
-                if (_prefixResume || _prefixReady is null || _prefixGenerationBytes is null)
+                if (_prefixResume)
+                {
+                    await _engine.RequireResumedJointAuditOwnerAsync(_lease, frame, requirePass: true);
+                    var resumed = _engine._mortalJointResumedAuditOwner!;
+                    return new(frame.SessionId, frame.RequestId, frame.Payload.ManifestPayloadHash,
+                        frame.TurnNumber, _generation, Convert.ToBase64String(_prefixGenerationBytes!),
+                        _prefixCheckpoint, _prefixIteration, null, resumed.Published.Fingerprint);
+                }
+                if (_prefixReady is null || _prefixGenerationBytes is null)
                     throw new InvalidDataException("joint_audit_effect_binding_unavailable");
                 // The checks above already authenticated the real frame, current
                 // Main and Ready, checkpoint, and both fresh generation reads.

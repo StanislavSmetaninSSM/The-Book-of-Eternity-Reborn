@@ -2612,6 +2612,81 @@
       ]
     },
     {
+      "id": "mortal-joint-audit-resumed-fail",
+      "responsibility": "Fresh selected reviewer FAIL after actual interrupted Published interface retains signed original and never publishes common mechanics.",
+      "excludes": "No native detached transport, physical process restart or whole Mortal audit qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.JointAuditInterruptedPreference.cs",
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.JointCompletion.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_ResumedSelectedJointFailedReviewPreservesPublishedOriginal"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mortal-joint-audit-resumed-drift",
+      "responsibility": "Fresh selected reviewer returns PASS for actual projected old narrative; test-only narrative drift before rebuild causes hold preserving original and no common publication.",
+      "excludes": "No native detached transport, physical process restart or whole Mortal audit qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.JointAuditInterruptedPreference.cs",
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.JointCompletion.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_ResumedSelectedJointNarrativeDriftPreservesPublishedOriginal"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mortal-joint-audit-interrupted-enabled",
+      "responsibility": "Selected ON original interrupted after Published interface; fresh ON runtime must obtain fresh bound independent review of exact projected common publication before resuming one settlement.",
+      "excludes": "No native detached transport, physical process restart or whole Mortal audit qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.JointAuditInterruptedPreference.cs",
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.JointCompletion.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_SelectedJointInterruptedBeforeReviewFreshEnabledOwnerReviewsAndResumes"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-joint-audit-interrupted-opt-out",
       "responsibility": "#1515/#1516 selected reviewer ON interrupted after actual interface publication; new engine OFF cannot bypass original required review.",
       "excludes": "No native detached transport, physical process restart or whole Mortal audit qualification.",
