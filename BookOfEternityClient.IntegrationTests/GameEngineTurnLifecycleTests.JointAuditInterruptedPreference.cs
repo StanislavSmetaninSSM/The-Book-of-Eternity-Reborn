@@ -22,6 +22,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         var cuts = 0;
         var originalSettlements = 0;
         string? session = null;
+        string? request = null;
+        string? snapshotToken = null;
         Dictionary<string, byte[]?>? atCut = null;
         var protectedPaths = new[] { QteStoryPath, ResourceMaterializationContract.StatePath,
             ResourceMaterializationContract.HistoryPath, WoundCarrierCatalog.PlayerPath,
@@ -41,6 +43,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                 var original = MortalQteWoundOpportunityProjection.ReadSnapshot(_fs, lease);
                 Assert.Equal(43, original.TurnNumber);
                 session = original.SessionId;
+                request = original.RequestId;
+                snapshotToken = original.SnapshotToken;
                 atCut = new(StringComparer.Ordinal);
                 foreach (var path in protectedPaths) atCut[path] = await _fs.ReadFileBytesAsync(lease, path);
                 var pending = ParseJsonObjectBytes(Assert.IsType<byte[]>(atCut[WoundAcceptedTurnSnapshotContract.PendingResolutionPath]));
@@ -64,12 +68,22 @@ public sealed partial class GameEngineTurnLifecycleTests
                 // setting separately; the exact pending original stays put.
                 var files = new FileSystemManager(_rootPath, NullLogger<FileSystemManager>.Instance,
                     PhysicalLoadTransactionOperations.Instance);
+                var entered = false;
+                var logger = new SpiritualLifecycleTestLogger();
                 var fresh = CreateGameEngineRuntime(files, new QueuedConsoleInputSource([]),
                     settings =>
                     {
                         InertRealmSettings(settings);
                         settings.AutosaveIntervalTurns = 0;
                         settings.MortalIndependentReviewerEnabled = false;
+                    }, logger: logger, finalizationHooks: new GameEngineSessionFinalizationHooks
+                    {
+                        AtCheckpointAsync = checkpoint =>
+                        {
+                            if (checkpoint == SessionFinalizationCheckpoint.LateTerminalAndIdleOperationBound)
+                                entered = true;
+                            return Task.CompletedTask;
+                        }
                     });
                 await using var audio = fresh.AudioService;
                 Assert.Equal(initiallyEnabled, StateManager.PrepareLocalLoadSettings(
@@ -81,7 +95,14 @@ public sealed partial class GameEngineTurnLifecycleTests
                     await files.ReadFileBytesAsync("config.json")).MortalIndependentReviewerEnabled);
                 fresh.GameLoop.SetSession(session, 42);
                 await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
+                {
+                    var reopened = MortalQteWoundOpportunityProjection.ReadSnapshot(files, lease);
+                    Assert.Equal(session, reopened.SessionId);
+                    Assert.Equal(request, reopened.RequestId);
+                    Assert.Equal(snapshotToken, reopened.SnapshotToken);
+                    Assert.Equal(43, reopened.TurnNumber);
                     await fresh.StateManager.RefreshGameStateReadOnlyAsync(lease);
+                }
                 Assert.Equal(42, fresh.StateManager.CurrentState.TurnNumber);
                 var initial = fresh.Engine.CaptureMortalJointRuntimeObservation();
                 Assert.False(initial.CheckpointPresent);
@@ -90,7 +111,10 @@ public sealed partial class GameEngineTurnLifecycleTests
                 var actualTurn = fresh.GameLoop.TurnNumber;
                 var after = fresh.Engine.CaptureMortalJointRuntimeObservation();
                 WritePhysicalInjuryDiagnostic("joint_review_preference_new_owner_actual_outcome",
-                    new { initiallyEnabled, handled, actualTurn, after.CheckpointPresent, after.CanonicalDisposition, after.Issues });
+                    new { initiallyEnabled, entered, handled, actualTurn, after.CheckpointPresent, after.CanonicalDisposition,
+                        after.Issues, EngineDiagnostics = logger.Describe() });
+                Assert.True(entered);
+                Assert.True(handled);
                 if (initiallyEnabled)
                 {
                     Assert.Equal(42, actualTurn);
@@ -102,7 +126,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                     Assert.True(handled);
                     Assert.Equal(43, actualTurn);
                     var story = await files.ReadFileBytesAsync(QteStoryPath);
-                    Assert.NotEqual(atCut[QteStoryPath], story);
+                    Assert.NotNull(story);
+                    Assert.False((atCut[QteStoryPath] ?? []).AsSpan().SequenceEqual(story));
                     Assert.Null(await files.ReadFileBytesAsync("input/turn_request.json"));
                 }
                 recovered = true;
