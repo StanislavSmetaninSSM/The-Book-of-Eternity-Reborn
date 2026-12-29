@@ -1236,3 +1236,65 @@ omission and legitimate nonasserted controls still require genuine
 relay reviewer refusal and same-request repair on a fresh original.
 Shared audit task remains unchecked until actual semantic evidence supports
 it. Windows and arbitrary-size whole-turn data remain unqualified.
+
+### T025 actual native semantic omission and same-request repair, 2026-12-29
+
+Current exact remote source `656492fa3b92d18c0359526320c55d25a5cd85df`,
+client DLL `bf150838a5df43d755a16876ac50748baf9181e6ae25b76d911140a4815c0f49`.
+Bridge and receipt helper rebuilt sequentially (0 errors, 10.91s and 22.89s)
+and both contain that exact client dependency. Fresh current scout seed,
+zero validation issues, setup turn 41 is not an accepted GM turn. Real
+console menu explicitly toggled reviewer false→true; ordinary player action
+asked about a cart and private lockable storage. No provider API or scripted
+review verdict; original and replacement reviewed by separately initialized
+independent roles receiving only their own detached evidence.
+
+The directed negative GM reply on turn 42 deliberately asserted ownership of
+an operational cart, ability to ride, creation of private storage and full
+access, while only the valid five-minute clock and output files changed.
+Actual signed original/readback vehicle registry and storage access entries
+were empty; original/readback map and location storage did not contain the
+claimed entity. Independent first review FAIL, 23/23 documents, four exact
+contradictions. The actual engine generated four `mortal_living_world_audit_disagreement`
+issues and a full same-request resubmission at revision 1. At the repair cut,
+original request, clock (480), map, vehicles, effective storage access and
+story were byte-identical to pre-action; no false claim entered durable story.
+The replacement removed the false claims, retaining the same quiet action and
+five-minute clock advance, and described only further possible inquiry.
+Independent second review on a new digest PASS 23/23 with nine findings,
+including nonasserted future choices. Exactly two actual relay executions,
+both exit 0, child exited and I/O drained, same input binding. Exactly one
+accepted turn/story append, clock 480→485, map/vehicles/access unchanged;
+no living-world report/receipt required and history absent before and after.
+Both full proofs retained separately from the earlier test-only RED/GREEN.
+
+Native driver strict PASS 582.784s; fresh player control, client/bridge/daemon
+exit0, EOF and termios restored; daemon errors 0→0, one ordinary cooperative
+shutdown, guardian ECHILD/no emergency/failure/deadline. A separate cold menu
+Load of the actual 810,538-byte autosave42 restored 106/106 archive members
+exactly, story, clock, location, world map, vehicles, storage access and
+legitimate absence of history; no action or new acceptance, controlled fixture
+stop after fresh player prompt (not a normal exit assertion). Initial cold
+harness with TERM=dumb failed ANSI selection, preserved separately; fresh
+corrected xterm-256color fixture passed without modifying original archive
+or runtime. No new cache or authority change. Sequential modest seed avoided
+another long-history run, keeping the distinct negative/repair mechanism
+real. 116 native samples all OOM counter 8, minimum MemAvailable 3,790,736 KiB;
+no memory-kill attribution to any prior failure. No native Windows claim.
+
+Local evidence SHA256 (raw remains outside Git): probe
+`3ec68af1f8c5f68f155e3e620960767794316c991ed6ce55a268c245c9a23cab`,
+guardian `fdafbbdc179b5a84d115310d834b62f9a8acd443b4fbeae2cbe5c57d91c1c7fb`,
+repair `0852eaedd338fd2c270baadae416a2deabb544b220270b10fdcd5b0bbc7ac706`,
+original rollback witnesses `5a376598ecf6f2e9dc234aca28c1099be5cecb03c9a2a3345d1f0ea0c01f5d5e`,
+independent verdicts `148d37e9dfb420f47b2fb8402b68e02e439771dd4f1cf366172f078530604a11`
+and `d8a2e8f8ebf7dd98bfac06aeb3682659bd788275c95119b653600345f458af5c`,
+packet digests `8e8753207f4077d5d60fdbf9728a485532122012173e380dde7142978e1eca58`
+and `0ec9566e2b3f1f6002a1830835c10ee3e4865a956b38c22a078e4c550affa343`,
+autosave `a97c87ba252618ea6e057a74d37a55d895da12d51178ee335ef92f56632e360c`,
+cold outcome `a5ffeba9a780d27cdcefcc6aa3c7420a56a157b37f7aaf1d9b170cf5da7d9766`.
+The two previous historical prose-only omission shapes now have actual
+ordinary relay semantic refusal and full repair evidence in a combined cut.
+A separate fresh matched first-attempt nonasserted transport/storage control
+remains to be qualified; the replacement's options cannot substitute for it.
+Shared full audit remains unchecked; no merge, closure, CI or separate API.

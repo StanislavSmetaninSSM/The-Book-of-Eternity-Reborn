@@ -74,4 +74,4 @@ Dependencies: Setup → US1/US2 pure contracts → combined publication → US3 
 ## Reopened cross-issue semantic coupling (#1515/#1516)
 
 - [ ] Implement and verify [independent-audit-plan.md](independent-audit-plan.md).
-- [ ] Preserve the two prose-only causal failures until real audit/repair proves the fix.
+- [x] Preserve and qualify the two historical prose-only omissions through actual ordinary relay audit and same-request repair: combined cart ownership/use and private storage/full-access contradiction, independent FAIL then PASS, one accepted story, exact cold Load. See [actual native evidence](independent-audit-plan.md#t025-actual-native-semantic-omission-and-same-request-repair-2026-12-29). The separate first-attempt nonasserted control and full audit remain open.
