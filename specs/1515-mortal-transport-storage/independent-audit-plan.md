@@ -1190,3 +1190,49 @@ No test body removed or duplicated, no individual protective budget
 increased. Keep distinct fixtures and sequential execution. First run
 the directly changed domain-readback and slice categories; use separated
 remaining categories for neighboring controls. No repeated same aggregate.
+
+### T025 bounded evidence block verified, 2026-12-29
+
+Fixed actual source selection at df4f1a5e, independently reviewed against
+the exact required vs optional snapshot reader, with no change to the
+closed signed-absence family, owner, report effects, ordinary opt-out,
+joint/diagnosis paths or canonical writes. Catalog split d9c1f579 reviewed:
+all 17 prior method selectors transferred exactly once, no unrelated
+category object changed; 4/4/3/3 minute individual category budgets
+replace the 6-minute monolithic descriptor. The two dedicated selections
+retain all four areas; no hosted dispatch or aggregate suite.
+
+Current exact corrected client DLL in production and integration output directories SHA256
+bf150838a5df43d755a16876ac50748baf9181e6ae25b76d911140a4815c0f49.
+Official domain-readback + slice 7/7 PASS (3 + 4), runner 136.633s.
+The actual accepted vehicle birth test proves signed original vehicles,
+effective access and exact settled canonical readbacks appear in the
+reviewed packet (vehicle bytes genuinely differ); story/browser caption
+and prior repair-withdrawal behavior remain correct. Adjacent three
+categories 30/30 PASS: browser presentation 4 (93s), ordinary gate 12
+(119s), late repair 14 (155s), runner 411.654s. All 37 integration
+cases executed exactly once across these two separate successful runs,
+complete owned cleanup, no duplicates, skips or timeouts. The earlier
+integration RED and monolithic timed-out result remain separate evidence.
+Packet unit category 5/5 GREEN (18.160s) on identical packet builder and
+tests before the source-only required-path/fresh-read adjustments;
+the actual current integration exercises those adjustments. No claim
+that the older unit binary was the final integration binary.
+
+Evidence TRX SHA256 (local raw only):
+domain 24e91574249d7badab07e5ef68ac5e534704307bf7faa2bfaa0ad5d048303cb7;
+slice c9d194b304d81ca0462678b041bf3e63f50942b8118c5116192d74c2fc56d46d;
+browser 331af1de03f43d28a3ab7a9a57b5aa0123c1d52de1df3dffd8ab69af5b33108e;
+gate cfe2d043e7f6d9134fb6732faf69045355d96914452e473d263ded91690f61d6;
+late 80fecb7d1d51cc93d75ffe085b4859054fe0c8f0f36aaf66c914965bef7b6567.
+Kernel-wide OOM counter remained 8 throughout sequential observed builds
+and runs; no OOM attribution to the old timeout or any game PID.
+No new cache or repeated mutable opening read; added required signed
+original reads and fresh settled readback are necessary evidence, existing
+closing fence matches the selected domains and must not be bypassed.
+T025 is bounded DATA/capture/consumer qualification, not an independent
+live model result. The original #1515 prose-only usable vehicle/storage
+omission and legitimate nonasserted controls still require genuine
+relay reviewer refusal and same-request repair on a fresh original.
+Shared audit task remains unchecked until actual semantic evidence supports
+it. Windows and arbitrary-size whole-turn data remain unqualified.

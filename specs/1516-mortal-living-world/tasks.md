@@ -59,4 +59,4 @@ that an ordinary multi-turn player journey completed through GameEngine.
 
 ## Shared #1515 audit evidence follow-up (2026-12-29)
 
-- [ ] T025 Capture actual signed original and canonical readback vehicles and effective storage access as detached ordinary reviewer DATA for current signed-present roots, with explicit unobserved status rather than inferred absence, not only freshness fences. See [shared audit plan](../1515-mortal-transport-storage/independent-audit-plan.md#relay-only-transport-and-storage-evidence-gap-2026-12-29). No alternate provider or joint-owner redesign.
+- [x] T025 Capture actual signed original and canonical readback vehicles and effective storage access as detached ordinary reviewer DATA for current signed-present roots, with explicit unobserved status rather than inferred absence, not only freshness fences. See [shared audit plan](../1515-mortal-transport-storage/independent-audit-plan.md#relay-only-transport-and-storage-evidence-gap-2026-12-29). No alternate provider or joint-owner redesign. Official 5 packet / 37 integration cases passed in bounded selections; actual semantic #1515 omission and repair remain separate.
