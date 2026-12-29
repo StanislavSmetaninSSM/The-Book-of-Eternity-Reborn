@@ -1110,3 +1110,35 @@ when the turn actually emits public news. The test-only
 turn; it does not launch Save or Load. Separately assert the particular
 changed project/faction IDs and fields, and the player's and NPC's actual
 locations. No new Save/Load behavior or restrictions on player edits.
+
+## Relay-only transport and storage evidence gap, 2026-12-29
+
+The current owner explicitly requires the in-game GM relay, not direct model
+providers. The ordinary opt-in console/browser relay, scoped detached verdict,
+paged history, real crossing contradiction/repair and dream control, and
+actual repeated off-screen living-world journeys now have later evidence in
+`../1516-mortal-living-world/reviewer-activation-plan.md` and
+`../1516-mortal-living-world/history-cursor-delivery-plan.md` (latest full
+Firefox45 and exact cold Load at eeb0a6be). These do not by themselves close
+the shared #1515 audit: the existing closing fence reads vehicles and effective
+storage access, but the reviewer packet has no corresponding original or
+candidate documents. The earlier transport/prose-only omission motivating
+this shared work therefore does not have sufficient reviewer evidence.
+
+T025 bounded correction: first extend the existing exact packet-domain test
+with vehicle and effective storage-access original/candidate/absence cases
+and extend actual ordinary vehicle-birth integration to require the two
+surfaces. Observe RED. Reuse current authenticated original path selection and
+per-operation detached capture; include transport/access DATA when explicitly
+signed present or absent. They are audit-only evidence, not new living-world
+event domains or new publication authority. Reuse existing closing fence
+reads and compare the exact candidate. No new cache, source reconstruction
+or state writes. Original owner, generation, request, snapshot and raw bytes
+stay the dependency key, lifetime one existing operation/attempt, with fresh
+original and closing checks. The optional reviewer-disabled route and
+joint/diagnosis paths retain their existing scope. Unobserved must not be
+represented as signed absence. Test real birth/quiet/readback/repair controls
+and exact packet validation with selected official categories, sequentially
+to respect the environment's observed OOM limit. Later separately qualify
+the actual reviewer omission and nonasserted controls through the relay;
+do not infer live semantic proof from scripted verdicts.

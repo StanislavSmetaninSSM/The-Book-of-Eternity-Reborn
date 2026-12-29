@@ -108,10 +108,12 @@ public sealed class MortalOrdinaryLivingWorldAuditPacketTests
         }
     }
 
-    [Fact]
-    public void CurrentLocationEvidenceDistinguishesExactOriginalCandidateAndUnobserved()
+    [Theory]
+    [InlineData(MortalLocationMaterializationContract.CurrentLocationPath, "current-location")]
+    [InlineData(StorageTransportMoveService.VehiclesPath, "vehicles")]
+    [InlineData(MortalStorageAccessProjection.StatePath, "storage-access")]
+    public void CurrentLocationEvidenceDistinguishesExactOriginalCandidateAndUnobserved(string path, string suffix)
     {
-        const string path = MortalLocationMaterializationContract.CurrentLocationPath;
         var original = Bytes("{\"locationId\":\"origin\"}");
         var candidate = Bytes("{\"locationId\":\"destination\"}");
         var slice = new MortalOrdinaryLivingWorldAuditSlice("generation", "snapshot",
@@ -126,15 +128,26 @@ public sealed class MortalOrdinaryLivingWorldAuditPacketTests
             DomainImages = [new OrdinaryAuditDomainImage(path, original, candidate)]
         }, 1, prose);
         Assert.NotEqual(missing.Digest, complete.Digest);
-        Assert.DoesNotContain(missing.Documents, d => d.Id == "original.current-location");
-        Assert.Equal("{\"locationId\":\"origin\"}", Assert.Single(complete.Documents, d => d.Id == "original.current-location").Text);
-        Assert.Equal("{\"locationId\":\"destination\"}", Assert.Single(complete.Documents, d => d.Id == "readback.current-location").Text);
+        Assert.DoesNotContain(missing.Documents, d => d.Id == "original." + suffix);
+        Assert.Equal("{\"locationId\":\"origin\"}", Assert.Single(complete.Documents, d => d.Id == "original." + suffix).Text);
+        Assert.Equal("{\"locationId\":\"destination\"}", Assert.Single(complete.Documents, d => d.Id == "readback." + suffix).Text);
         var missingInventory = JsonNode.Parse(Assert.Single(missing.Documents, d => d.Id == MortalOrdinaryLivingWorldAuditPacket.InventoryId).Text)!;
         var completeInventory = JsonNode.Parse(Assert.Single(complete.Documents, d => d.Id == MortalOrdinaryLivingWorldAuditPacket.InventoryId).Text)!;
         Assert.Contains(path, missingInventory["unobservedPaths"]!.AsArray().Select(v => v!.GetValue<string>()));
         Assert.DoesNotContain(path, completeInventory["unobservedPaths"]!.AsArray().Select(v => v!.GetValue<string>()));
-        Assert.True(completeInventory["files"]!["original.current-location"]!["present"]!.GetValue<bool>());
-        Assert.True(completeInventory["files"]!["readback.current-location"]!["present"]!.GetValue<bool>());
+        Assert.True(completeInventory["files"]!["original." + suffix]!["present"]!.GetValue<bool>());
+        Assert.True(completeInventory["files"]!["readback." + suffix]!["present"]!.GetValue<bool>());
+        var absent = MortalOrdinaryLivingWorldAuditPacket.Create(slice with
+        {
+            DomainImages = [new OrdinaryAuditDomainImage(path, null, candidate)]
+        }, 1, prose);
+        var absentInventory = JsonNode.Parse(Assert.Single(absent.Documents, d => d.Id == MortalOrdinaryLivingWorldAuditPacket.InventoryId).Text)!;
+        Assert.DoesNotContain(path, absentInventory["unobservedPaths"]!.AsArray().Select(v => v!.GetValue<string>()));
+        Assert.False(absentInventory["files"]!["original." + suffix]!["present"]!.GetValue<bool>());
+        Assert.DoesNotContain(absent.Documents, d => d.Id == "original." + suffix);
+        Assert.NotEqual(missing.Digest, absent.Digest);
+        Assert.Equal(MortalTurnAuditVerdict.Pass, Reply(complete).Verdict);
+        Assert.Equal(MortalTurnAuditVerdict.Pass, Reply(absent).Verdict);
     }
 
     private static MortalTurnAuditResult Reply(MortalTurnAuditPacket packet, bool includeInventory = true)
