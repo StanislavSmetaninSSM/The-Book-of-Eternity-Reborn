@@ -37,6 +37,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.True(historyBefore.IsValid, DescribeValidationIssues(historyBefore.Issues));
         var input = new QueuedConsoleInputSource([]);
         var console = new TestExplorerConsole();
+        var log = new SpiritualLifecycleTestLogger();
         TurnRequest? turn = null;
         PendingTurnSnapshotReadAuthority? original = null;
         MortalWoundTreatmentAttemptRequest? held = null;
@@ -84,12 +85,24 @@ public sealed partial class GameEngineTurnLifecycleTests
                 before = await CaptureConfirmedClaimReadImagesAsync(_fs, lease);
                 await ExplorerWoundSelfTreatmentTests.WriteMortalTreatmentJourneyResponseAsync(_fs, lease, turn, null,
                     decision, MortalComponentAcquisition);
+                if (repairFirst)
+                {
+                    // Read-only diagnostic of the actual authored public draft. This
+                    // never allocates a hold or installs a repair packet.
+                    var narrativeRoot = JsonNode.Parse(Assert.IsType<string>(await _fs.ReadFileAsync(lease,
+                        "output/narrative_response.json")))!;
+                    var adapter = MortalWoundOpportunityAdapter.ComposeQteAcceptedResponse(_fs, lease,
+                        Assert.IsType<string>(await _fs.ReadFileAsync(lease, MortalWoundOpportunityAdapter.DecisionPath)),
+                        narrativeRoot["response"]!.GetValue<string>());
+                    Console.WriteLine("GUIDED_SOURCE_DRAFT_CODES " + string.Join("; ",
+                        adapter?.Issues.Select(issue => issue.Code + "/" + (issue.WoundRepairContext is not null)) ?? []));
+                }
                 gmOutputs = new(StringComparer.Ordinal);
                 foreach (var path in new[] { "game_state/npcs/npc_journals.json", "output/narrative_response.json",
                     "output/interface_updates.json", "output/debug_logs.json" })
                     gmOutputs[path] = Assert.IsType<byte[]>(await _fs.ReadFileBytesAsync(lease, path));
             }
-        }, explorerConsole: console);
+        }, logger: log, explorerConsole: console);
         try
         {
             runtime.GameLoop.SetSession(source.Source!.SessionId, 42);
@@ -117,9 +130,9 @@ public sealed partial class GameEngineTurnLifecycleTests
             _consolePublicationObserver = ObserveRepair;
             await runtime.Engine.ProcessPlayerTurn(action);
             Assert.NotNull(held);
-            Assert.True(repairFailure is null, repairFailure?.ToString());
+            Assert.True(repairFailure is null, repairFailure?.ToString() + "\n" + log.Describe());
             Assert.Equal(repairFirst ? 1 : 0, repairs);
-            Assert.Equal(43, runtime.GameLoop.TurnNumber);
+            Assert.True(runtime.GameLoop.TurnNumber == 43, "Expected accepted turn 43, actual " + runtime.GameLoop.TurnNumber + "\n" + log.Describe());
 
             await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
             var receipt = MortalWoundOpportunityReceiptState.Parse(await _fs.ReadFileAsync(lease, MortalWoundOpportunityReceiptState.StatePath),

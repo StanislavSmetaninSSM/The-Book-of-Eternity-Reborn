@@ -263,9 +263,10 @@ internal sealed partial class MortalJointRepairCheckpoint
             }
             else
             {
-                issues = composed.Issues;
-                if (issues.Count == 0 || issues.Any(issue => issue.Code != "wound_severity_above_opportunity" ||
-                    issue.WoundRepairContext is null || !WoundRepairPacketBuilder.IsRepairableIssue(issue)))
+                var sourceIssues = composed.Issues;
+                issues = sourceIssues.Where(issue => issue.Code == "wound_severity_above_opportunity" &&
+                    issue.WoundRepairContext is not null && WoundRepairPacketBuilder.IsRepairableIssue(issue)).ToArray();
+                if (issues.Count == 0 || sourceIssues.Any(issue => issue.Code != "wound_severity_above_opportunity"))
                     return Refuse("guided_severity_only", "Only the actual bounded severity rejection may mint this wave.", sourceResult: composed);
                 var packets = WoundRepairPacketBuilder.Build(issues);
                 if (packets.Count != 1 || !packets[0].MatchesOpportunity(opportunity) || !packets[0].MatchesRejectedDecision(draft))
