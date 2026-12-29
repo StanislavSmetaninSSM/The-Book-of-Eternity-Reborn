@@ -4,12 +4,41 @@
     {
       "category": "mortal-ordinary-living-world-pilot-offline",
       "reason": "T023 runs the existing typed pilot through the console session composition, including default, explicit, and failure lifetimes.",
-      "contracts": ["console reviewer activation", "session ownership", "ordinary Mortal rejection without a valid current-bound verdict"]
+      "contracts": [
+        "console reviewer activation",
+        "session ownership",
+        "ordinary Mortal rejection without a valid current-bound verdict"
+      ]
     },
     {
       "category": "mortal-ordinary-living-world-audit-gate",
       "reason": "The newly composed reviewer uses the existing ordinary engine gate; retain its disagreement, repair, visibility, and freshness controls.",
-      "contracts": ["ordinary living-world review", "canonical readback", "same-request repair"]
+      "contracts": [
+        "ordinary living-world review",
+        "canonical readback",
+        "same-request repair"
+      ]
+    },
+    {
+      "category": "mortal-ordinary-living-world-audit-late-repair",
+      "reason": "Ordinary late/recovered owner: review, unavailable reply, postacceptance repair, retained consumed reports.",
+      "contracts": [
+        "ordinary current reviewer and canonical presentation"
+      ]
+    },
+    {
+      "category": "mortal-ordinary-living-world-audit-domain-readback",
+      "reason": "Ordinary exact NPC/faction/world and transport/storage readback plus genuine vehicle birth and withdrawal of unpublished caption.",
+      "contracts": [
+        "ordinary current reviewer and canonical presentation"
+      ]
+    },
+    {
+      "category": "mortal-ordinary-living-world-audit-browser-presentation",
+      "reason": "Browser draft visibility and native QTE pending-turn ownership retain previously accepted presentation.",
+      "contracts": [
+        "ordinary current reviewer and canonical presentation"
+      ]
     }
   ]
 }

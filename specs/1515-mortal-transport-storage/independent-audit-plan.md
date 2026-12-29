@@ -1176,3 +1176,17 @@ not a retry, ignored error, cache or relaxation. Unit packet verdict coverage
 stays identical. Repeat the two impacted integration categories on the
 corrected source, with sequential memory monitoring. The full result is
 still unqualified until that run returns.
+
+Corrected df4f1a5e built current client/integration exact SHA
+bf150838a5df43d755a16876ac50748baf9181e6ae25b76d911140a4815c0f49;
+both builds 0 errors (97.54s and 153.81s). The 33-case monolithic gate
+then hit its existing six-minute descriptor budget (runner 382.534s,
+exit124, cleanup complete, no TRX for the timed-out descriptor, second
+descriptor unrun). No test PASS is inferred from that run. Global OOM
+counter stayed at 8. Split unchanged member tests into four documented
+bounded categories: basic gate (verdict/ordinary repair), late/recovered
+repair, exact domain/transport readback, and browser draft presentation.
+No test body removed or duplicated, no individual protective budget
+increased. Keep distinct fixtures and sequential execution. First run
+the directly changed domain-readback and slice categories; use separated
+remaining categories for neighboring controls. No repeated same aggregate.
