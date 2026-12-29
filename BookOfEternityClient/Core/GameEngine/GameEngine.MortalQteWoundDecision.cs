@@ -51,6 +51,8 @@ public partial class GameEngine
             // Detached metadata cannot make a later/foreign original a joint turn.
             // Physical command/wave bytes still undergo their ordinary strict read.
             _mortalJointRepairCheckpoint = null;
+            _mortalJointInitialGraphAwaitingInterface = null;
+            _mortalJointFirstCompletion = null;
             _mortalJointRepairCorrectionReady = false;
             _mortalJointRepairCanonicalRefresh = null;
             _mortalJointAuditExpected = null;
@@ -87,6 +89,13 @@ public partial class GameEngine
                 prepareMortalGuidedTreatment: ordinaryUpstreamAccepted && activeSnapshotContext is not null && expectedTurn is not null
                     ? (currentLease, admission) => PrepareOrdinaryMortalGuidedTreatmentAsync(currentLease, activeSnapshotContext, expectedTurn.Value, admission)
                     : null);
+            // The raw validator is read-only. Only an otherwise accepted, actual
+            // first guided source can install its private graph after that check.
+            if (jointIntake is { IsUninstalledGuidedFirst: true } && !issues.Any(issue => issue.Severity == IssueSeverity.Error))
+            {
+                await jointIntake.InstallFirstGuidedGraphAsync(_fs, lease);
+                _mortalJointInitialGraphAwaitingInterface = _mortalJointRepairCheckpoint!.ToJsonObject()["fingerprint"]!.GetValue<string>();
+            }
             _mortalJointRepairCorrectionReady = jointIntake?.Disposition == MortalJointRepairRawDisposition.Owned &&
                 !issues.Any(issue => issue.Severity == IssueSeverity.Error);
             if (stageRan && _mortalQteDecisionImages is not null)

@@ -124,6 +124,40 @@ internal sealed partial class MortalJointRepairCheckpoint
             ArgumentException or FormatException or KeyNotFoundException) { return false; }
     }
 
+    // Only the actual current source proof can be used for the first private
+    // graph installation; detached checkpoint DATA alone cannot authorize it.
+    internal static async Task<byte[]> RequireUninstalledGuidedFirstAsync(FileSystemManager files,
+        FileSystemManager.CanonicalWriteLease lease, RejectedCapture capture)
+    {
+        capture.EnsureCurrent(files, lease);
+        if (!capture.Checkpoint.IsFirstAcceptedGuided || capture.HasRejectedPacket ||
+            !capture.Accepted.HasOriginalGuidedTreatmentInput)
+            throw new InvalidDataException("The initial guided graph needs an actual first accepted source without a repair wave.");
+        capture.Accepted.RequireOriginalGuidedTreatmentRequest(capture.Request);
+        var seal = capture.Checkpoint._root;
+        var held = Convert.FromBase64String(seal["guidedHoldBase64"]!.GetValue<string>());
+        foreach (var (path, bytes) in new[]
+        {
+            (AcceptedMechanicsPlan.WoundCommandPath, capture.CommandBytes),
+            (WoundAcceptedTurnSnapshotContract.PendingResolutionPath, held),
+            (MortalWoundOpportunityAdapter.DecisionPath, Convert.FromBase64String(seal["sourceDraftBase64"]!.GetValue<string>())),
+            ("output/narrative_response.json", Convert.FromBase64String(seal["narrativeBase64"]!.GetValue<string>()))
+        })
+        {
+            var actual = await files.ReadFileBytesAsync(lease, path);
+            if (actual is null || !actual.AsSpan().SequenceEqual(bytes))
+                throw new InvalidDataException("First guided source before-image changed: " + path);
+        }
+        foreach (var (path, field) in new[] { (LiveTurnPreparationService.PendingTurnSnapshotManifestPath, "originalManifestHash"),
+                     (PendingTurnSnapshotAuthority.AuthorityPath, "originalAuthorityHash") })
+        {
+            var actual = await files.ReadFileBytesAsync(lease, path);
+            if (actual is null || Hash(actual) != seal[field]!.GetValue<string>())
+                throw new InvalidDataException("First guided original changed: " + path);
+        }
+        return held;
+    }
+
     private static string GuidedFingerprint(JsonElement root)
     {
         var values = new List<string?> { "book_of_eternity.mortal_joint_repair_checkpoint.v3" };

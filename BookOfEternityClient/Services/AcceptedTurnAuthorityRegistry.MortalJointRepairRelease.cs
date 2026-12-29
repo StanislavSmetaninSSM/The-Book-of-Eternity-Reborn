@@ -36,8 +36,11 @@ internal static partial class AcceptedTurnAuthorityRegistry
             // treatment authority: exact installed command/wave and retained
             // rejected-source provenance are still mandatory above.
             guards[MortalWoundOpportunityAdapter.DecisionPath] is { } draft &&
-                !(capture.Packet.MatchesRejectedDecision(JointReleaseRoot(draft)) || capture.Packet.MatchesCorrectedDecision(JointReleaseRoot(draft),
-                    JointReleaseRoot(Convert.FromBase64String(checkpoint["narrativeBase64"]!.GetValue<string>()))["response"]?.GetValue<string>())) ||
+                !(capture.HasRejectedPacket
+                    ? capture.Packet.MatchesRejectedDecision(JointReleaseRoot(draft)) || capture.Packet.MatchesCorrectedDecision(JointReleaseRoot(draft),
+                        JointReleaseRoot(Convert.FromBase64String(checkpoint["narrativeBase64"]!.GetValue<string>()))["response"]?.GetValue<string>())
+                    : capture.Checkpoint.IsFirstAcceptedGuided && JsonNode.DeepEquals(JointReleaseRoot(draft),
+                        JointReleaseRoot(Convert.FromBase64String(checkpoint["sourceDraftBase64"]!.GetValue<string>())))) ||
             guards["output/narrative_response.json"] is { } scene &&
                 !JointReleaseSameScene(scene, Convert.FromBase64String(checkpoint["narrativeBase64"]!.GetValue<string>())) ||
             JointReleaseHash(guards[LiveTurnPreparationService.PendingTurnSnapshotManifestPath]) != checkpoint["originalManifestHash"]!.GetValue<string>() ||

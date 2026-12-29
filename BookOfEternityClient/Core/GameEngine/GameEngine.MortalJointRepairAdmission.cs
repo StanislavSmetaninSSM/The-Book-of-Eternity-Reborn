@@ -43,6 +43,32 @@ public partial class GameEngine
         }
         internal MortalJointRepairRawDisposition Disposition { get; }
         internal IReadOnlyList<ValidationIssue> Issues => _issues.Select(WoundAcceptedTurnData.CloneIssue).ToArray();
+        internal bool IsUninstalledGuidedFirst => Disposition == MortalJointRepairRawDisposition.Owned &&
+            _capture?.Checkpoint.IsFirstAcceptedGuided == true &&
+            _guards.TryGetValue(WoundAcceptedTurnSnapshotContract.PendingResolutionPath, out var bytes) &&
+            bytes is not null && ReadOrdinaryTreatmentRoot(bytes, "first guided admission hold")["jointRepairCheckpoint"] is null;
+
+        internal async Task InstallFirstGuidedGraphAsync(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease)
+        {
+            if (!IsUninstalledGuidedFirst || _capture is null || !ReferenceEquals(files, _files) || !ReferenceEquals(lease, _lease))
+                throw new InvalidDataException("The initial guided graph can only be installed by its actual admitted source and lease.");
+            var before = await MortalJointRepairCheckpoint.RequireUninstalledGuidedFirstAsync(files, lease, _capture);
+            var after = JsonSerializer.SerializeToUtf8Bytes(_capture.Pending);
+            files.RequireCommittedLocalPublication(await files.PublishLocalFilesAsync(lease,
+                [new(WoundAcceptedTurnSnapshotContract.PendingResolutionPath, before, after)],
+                validatePreparedNamespace: async () =>
+                {
+                    _ = await MortalJointRepairCheckpoint.RequireUninstalledGuidedFirstAsync(files, lease, _capture);
+                }));
+            var binding = _capture.Accepted.Binding;
+            var current = await MortalJointRepairCheckpoint.ReconstructAsync(files, lease, binding.SessionId, binding.RequestId,
+                binding.SnapshotToken, binding.Turn);
+            if (!current.IsValid || current.Capture is not { } actual ||
+                !JsonNode.DeepEquals(actual.Checkpoint.ToJsonObject(), _capture.Checkpoint.ToJsonObject()))
+                throw new CoordinatedStatePublicationUncertainException(new InvalidDataException("First guided graph readback did not reconstruct exactly."));
+            _ = await MortalJointRepairCheckpoint.RevalidateCorrectionAsync(files, lease, actual);
+        }
+
         internal async Task ValidateCurrentAsync(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
             string sessionId, string requestId, string snapshotToken, int turn)
         {
@@ -52,7 +78,7 @@ public partial class GameEngine
             if (_capture is null)
             {
                 if (Disposition == MortalJointRepairRawDisposition.Owned)
-                    throw new InvalidDataException("Owned intake requires genuine rejected-source reconstruction.");
+                    throw new InvalidDataException("Owned intake requires genuine source reconstruction.");
                 return;
             }
             _capture.EnsureCurrent(files, lease);
@@ -63,7 +89,12 @@ public partial class GameEngine
                 if (!JointRestoreBytesEqual(await files.ReadFileBytesAsync(lease, path), before))
                     throw new InvalidDataException("Joint raw intake changed before its early return: " + path);
             if (Disposition == MortalJointRepairRawDisposition.Owned)
-                _ = await MortalJointRepairCheckpoint.RevalidateCorrectionAsync(files, lease, _capture);
+            {
+                if (IsUninstalledGuidedFirst)
+                    _ = await MortalJointRepairCheckpoint.RequireUninstalledGuidedFirstAsync(files, lease, _capture);
+                else
+                    _ = await MortalJointRepairCheckpoint.RevalidateCorrectionAsync(files, lease, _capture);
+            }
         }
     }
 
@@ -83,10 +114,13 @@ public partial class GameEngine
                 return Array.Empty<ValidationIssue>();
             try
             {
-                var parsed = WoundResponseInputComposer.ParseCommandRoot(JsonSerializer.SerializeToElement(
-                    ReadOrdinaryTreatmentRoot(command, "potential joint pre-intake command")));
-                if (!parsed.Success || parsed.TreatmentCommands.Count != 1 || parsed.Commands.Count != 0 || parsed.AcceptedTransitionCommands.Count != 0)
-                    return Array.Empty<ValidationIssue>(); // ordinary strict intake owns its refusal
+                var root = ReadOrdinaryTreatmentRoot(command, "potential joint pre-intake command");
+                if (!MortalWoundGuidedTreatmentInputCodec.IsKind(root))
+                {
+                    var parsed = WoundResponseInputComposer.ParseCommandRoot(JsonSerializer.SerializeToElement(root));
+                    if (!parsed.Success || parsed.TreatmentCommands.Count != 1 || parsed.Commands.Count != 0 || parsed.AcceptedTransitionCommands.Count != 0)
+                        return Array.Empty<ValidationIssue>(); // ordinary strict intake owns its refusal
+                }
             }
             catch (Exception error) when (error is InvalidDataException or InvalidOperationException or JsonException or ArgumentException)
             { return Array.Empty<ValidationIssue>(); }
@@ -147,18 +181,26 @@ public partial class GameEngine
                 return Result(MortalJointRepairRawDisposition.NotApplicable, null, Array.Empty<ValidationIssue>());
             if (commandBytes is null)
                 return Result(MortalJointRepairRawDisposition.Rejected, null, JointRepairAdmissionIssue("The exact held treatment command is missing."));
-            var parsed = WoundResponseInputComposer.ParseCommandRoot(JsonSerializer.SerializeToElement(
-                ReadOrdinaryTreatmentRoot(commandBytes, "joint intake command")));
-            if (!hasCheckpoint && parsed.TreatmentCommands.Count == 0)
-                return Result(MortalJointRepairRawDisposition.NotApplicable, null, Array.Empty<ValidationIssue>());
-            if (!parsed.Success || parsed.TreatmentCommands.Count != 1 || parsed.Commands.Count != 0 || parsed.AcceptedTransitionCommands.Count != 0)
-                return Result(MortalJointRepairRawDisposition.Rejected, null, JointRepairAdmissionIssue("One exact homogeneous guaranteed treatment command is required."));
+            var command = ReadOrdinaryTreatmentRoot(commandBytes, "joint intake command");
+            var guided = MortalWoundGuidedTreatmentInputCodec.IsKind(command);
+            if (!guided)
+            {
+                var parsed = WoundResponseInputComposer.ParseCommandRoot(JsonSerializer.SerializeToElement(command));
+                if (!hasCheckpoint && parsed.TreatmentCommands.Count == 0)
+                    return Result(MortalJointRepairRawDisposition.NotApplicable, null, Array.Empty<ValidationIssue>());
+                if (!parsed.Success || parsed.TreatmentCommands.Count != 1 || parsed.Commands.Count != 0 || parsed.AcceptedTransitionCommands.Count != 0)
+                    return Result(MortalJointRepairRawDisposition.Rejected, null, JointRepairAdmissionIssue("One exact homogeneous guaranteed treatment command is required."));
+            }
             var captured = pending?["jointRepairCheckpoint"] is not null
                 ? await MortalJointRepairCheckpoint.ReconstructAsync(_fs, lease, frame.SessionId, frame.RequestId, frame.Payload.ManifestPayloadHash, expectedTurn)
-                : await MortalJointRepairCheckpoint.CaptureInterfaceFirstAsync(_fs, lease, frame.SessionId, frame.RequestId, frame.Payload.ManifestPayloadHash, expectedTurn);
+                : guided
+                    ? await MortalJointRepairCheckpoint.CaptureGuidedFirstAsync(_fs, lease, frame.SessionId, frame.RequestId, frame.Payload.ManifestPayloadHash, expectedTurn)
+                    : await MortalJointRepairCheckpoint.CaptureInterfaceFirstAsync(_fs, lease, frame.SessionId, frame.RequestId, frame.Payload.ManifestPayloadHash, expectedTurn);
             if (!captured.IsValid || captured.Capture is not { } capture)
                 return Result(MortalJointRepairRawDisposition.Rejected, null,
                     captured.Issues.Select(MortalWoundOpportunityAdapter.PrivateSourceIssue).ToArray());
+            if (guided != capture.Checkpoint.UsesGuidedInput)
+                return Result(MortalJointRepairRawDisposition.Rejected, null, JointRepairAdmissionIssue("The actual input family differs from its source checkpoint."));
             if (frame.TurnNumber != expectedTurn || _mortalJointRepairCheckpoint is { } retained &&
                 !JsonNode.DeepEquals(retained.ToJsonObject(), capture.Checkpoint.ToJsonObject()))
                 return Result(MortalJointRepairRawDisposition.Rejected, null, JointRepairAdmissionIssue("The original source/request/checkpoint cannot change during this repair."));
@@ -168,9 +210,17 @@ public partial class GameEngine
                 LiveTurnPreparationService.PendingTurnSnapshotManifestPath, PendingTurnSnapshotAuthority.AuthorityPath })
                 guards[path] = await _fs.ReadFileBytesAsync(lease, path);
             if (pending?["jointRepairCheckpoint"] is null || draftBytes is null)
-                return Result(MortalJointRepairRawDisposition.Rejected, capture, capture.RejectedIssues.Select(BindMortalQteDraftRepairTarget).ToArray());
+                return capture.Checkpoint.IsFirstAcceptedGuided && draftBytes is not null
+                    ? Result(MortalJointRepairRawDisposition.Owned, capture, Array.Empty<ValidationIssue>())
+                    : Result(MortalJointRepairRawDisposition.Rejected, capture, capture.RejectedIssues.Select(BindMortalQteDraftRepairTarget).ToArray());
             var current = ReadOrdinaryTreatmentRoot(draftBytes, "joint public correction");
-            var rejected = ReadOrdinaryTreatmentRoot(Convert.FromBase64String(capture.Checkpoint.ToJsonObject()["rejectedDraftBase64"]!.GetValue<string>()), "joint retained rejected draft");
+            if (!capture.HasRejectedPacket)
+            {
+                _ = await MortalJointRepairCheckpoint.RevalidateCorrectionAsync(_fs, lease, capture);
+                return Result(MortalJointRepairRawDisposition.Owned, capture, Array.Empty<ValidationIssue>());
+            }
+            var draftField = capture.Checkpoint.UsesGuidedInput ? "sourceDraftBase64" : "rejectedDraftBase64";
+            var rejected = ReadOrdinaryTreatmentRoot(Convert.FromBase64String(capture.Checkpoint.ToJsonObject()[draftField]!.GetValue<string>()), "joint retained rejected draft");
             var normalized = current.DeepClone().AsObject();
             if (normalized["proposal"] is JsonObject proposal && rejected["proposal"] is JsonObject rejectedProposal)
                 proposal["severity"] = rejectedProposal["severity"]?.DeepClone();
@@ -207,7 +257,7 @@ public partial class GameEngine
         try
         {
             var capture = await ReadCurrentJointRejectedCaptureAsync(lease, checkpoint.ToJsonObject());
-            if (packets[0].SemanticFingerprint != capture.Packet.SemanticFingerprint || !packets[0].MatchesOpportunity(capture.Opportunity))
+            if (!capture.HasRejectedPacket || packets[0].SemanticFingerprint != capture.Packet.SemanticFingerprint || !packets[0].MatchesOpportunity(capture.Opportunity))
                 return Array.Empty<WoundRepairRetryObligation>();
             return [new WoundRepairRetryObligation(0, packets[0], null, JointCheckpoint: checkpoint)];
         }

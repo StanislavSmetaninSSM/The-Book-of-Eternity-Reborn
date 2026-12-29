@@ -770,7 +770,8 @@ public partial class ValidationService
                     return issues;
                 }
                 hasOriginalMortalOccurrence = admittedWound.SignedOccurrences.Occurrences.Count != 0;
-                if (hasOriginalMortalOccurrence && (diagnosis is not null || guidedTreatment is not null || inspectMortalJointRepair is null))
+                if (hasOriginalMortalOccurrence && (diagnosis is not null || inspectMortalJointRepair is null ||
+                    guidedTreatment is not null && guidedTreatment.Request.Mode != "guaranteed"))
                     issues.Add(WoundIssue(MortalWoundOccurrenceState.StatePath,
                         "mortal_wound_treatment_ordinary_concurrent_work_unsupported", "no competing unconsumed wound occurrence",
                         "the occurrence/decision owner must handle this original input"));
@@ -800,7 +801,8 @@ public partial class ValidationService
             // owner/party/pending, effect-continuity and source/skill exclusions.
             // It authorizes no cached plan: the canonical owner reconstructs under
             // its own lease before the sole joint preparation/reduction/publication.
-            if (inspectMortalJointRepair is not null && parsedWound?.TreatmentCommands.Count > 0)
+            if (inspectMortalJointRepair is not null && (parsedWound?.TreatmentCommands.Count > 0 ||
+                guidedTreatment is not null && hasOriginalMortalOccurrence))
             {
                 var joint = await inspectMortalJointRepair(writeLease);
                 if (joint.Disposition != GameEngine.MortalJointRepairRawDisposition.NotApplicable)

@@ -326,6 +326,8 @@ public partial class GameEngine
                 return AcceptedTurnValidationDisposition.MortalJointRepairPublicationHeldBlocked;
             }
             _mortalJointRepairCheckpoint = null;
+            _mortalJointInitialGraphAwaitingInterface = null;
+            _mortalJointFirstCompletion = null;
             _mortalJointRepairCorrectionReady = false;
             return AcceptedTurnValidationDisposition.MortalJointRepairTerminalReleased;
         }

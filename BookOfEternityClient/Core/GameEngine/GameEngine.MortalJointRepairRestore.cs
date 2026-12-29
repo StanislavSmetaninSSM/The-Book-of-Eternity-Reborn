@@ -138,7 +138,13 @@ public partial class GameEngine
         FileSystemManager.CanonicalWriteLease lease, JsonObject expected)
     {
         var pending = await _fs.ReadFileBytesAsync(lease, WoundAcceptedTurnSnapshotContract.PendingResolutionPath);
-        var result = pending is null
+        var isGuided = expected["schemaVersion"]!.GetValue<int>() == 3;
+        var isInitialGuided = isGuided && pending is not null &&
+            ReadOrdinaryTreatmentRoot(pending, "joint guided current hold")["jointRepairCheckpoint"] is null;
+        var result = isInitialGuided
+            ? await MortalJointRepairCheckpoint.CaptureGuidedFirstAsync(_fs, lease, expected["sessionId"]!.GetValue<string>(),
+                expected["requestId"]!.GetValue<string>(), expected["snapshotToken"]!.GetValue<string>(), expected["turnNumber"]!.GetValue<int>())
+            : pending is null && !isGuided
             ? expected["schemaVersion"]!.GetValue<int>() == 2
                 ? await MortalJointRepairCheckpoint.CaptureInterfaceFirstAsync(_fs, lease, expected["sessionId"]!.GetValue<string>(),
                     expected["requestId"]!.GetValue<string>(), expected["snapshotToken"]!.GetValue<string>(), expected["turnNumber"]!.GetValue<int>())

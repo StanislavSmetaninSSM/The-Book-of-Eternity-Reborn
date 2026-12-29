@@ -160,6 +160,8 @@ public partial class GameEngine
             _mortalJointAuditExpected = null;
             _mortalJointAuditApprovedDigest = null;
             _mortalJointRepairCheckpoint = null;
+            _mortalJointInitialGraphAwaitingInterface = null;
+            _mortalJointFirstCompletion = null;
             _mortalJointRepairCorrectionReady = false;
             _mortalJointRepairTerminalReason = "validation_failed";
             EndHotOrdinaryOriginal("VerifiedJointTerminalCleanup");

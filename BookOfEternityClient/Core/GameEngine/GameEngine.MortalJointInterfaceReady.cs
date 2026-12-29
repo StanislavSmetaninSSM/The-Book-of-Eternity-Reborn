@@ -24,6 +24,80 @@ public partial class GameEngine
 
     private MortalJointInterfaceReady? _mortalJointInterfaceReady;
 
+    // The first ordinary success has an actual turn_complete, not a repair
+    // ready. Its observation is retained separately and must stay current
+    // through I preparation and both common publication owners.
+    private sealed record MortalJointFirstCompletion(HotOrdinaryOriginal Stage,
+        FileSystemManager.MainAdmission Owner, ValidatedPendingTurnSnapshotContext Frame,
+        string CheckpointFingerprint, long ObservationOrdinal, HotSourceObservation Source);
+    private MortalJointFirstCompletion? _mortalJointFirstCompletion;
+
+    private async Task ArmFirstGuidedOrdinaryInterfaceAsync(ValidatedPendingTurnSnapshotContext frame,
+        MortalJointRepairCheckpoint checkpoint)
+    {
+        var fingerprint = checkpoint.ToJsonObject()["fingerprint"]!.GetValue<string>();
+        if (!checkpoint.IsFirstAcceptedGuided || _mortalJointInitialGraphAwaitingInterface != fingerprint ||
+            _mortalJointInterfaceFreshCheckpoint == fingerprint || _mortalJointInterfacePreparationHeld)
+            throw new InvalidDataException("joint_interface_first_guided_graph_release_missing");
+        // This runs after the raw owner returned and its lease closed. Capture
+        // the actual fresh narrative pass as in the existing corrected route.
+        var narrative = await NormalizeMortalJointNarrativeBeforeIntakeAsync(frame, frame.TurnNumber);
+        if (narrative.Any(issue => issue.Severity == IssueSeverity.Error))
+            throw new InvalidDataException("joint_interface_first_guided_narrative_refused");
+        await using (var lease = await _fs.AcquireCanonicalWriteLeaseAsync())
+        {
+            RequireOrdinaryJointRepairLease(lease);
+            var capture = await ReadCurrentJointRejectedCaptureAsync(lease, checkpoint.ToJsonObject());
+            _ = await MortalJointRepairCheckpoint.RevalidateCorrectionAsync(_fs, lease, capture);
+            var main = lease.MainAdmission ?? throw new InvalidDataException("joint_interface_first_guided_main_missing");
+            main.Validate(lease);
+            var owner = main.Parent;
+            if (owner is not { Acquired: true, Closed: false } || !main.SharesAccess(owner) ||
+                _hotOrdinaryOriginal is not { Preparation: not null, Ordinal: > 0 } stage)
+                throw new InvalidDataException("joint_interface_first_guided_stage_missing");
+            var source = await ReadMortalJointInterfaceReadySourceAsync(lease, stage, frame, checkpoint);
+            await RequireActualFirstCompletionAsync(lease, frame, source);
+            _mortalJointFirstCompletion = new(stage, owner, frame, fingerprint, ++_hotReadyOrdinal, source);
+        }
+        // A readback/owning lease close failure cannot arm a fresh publisher.
+        _mortalJointInitialGraphAwaitingInterface = null;
+        ArmFirstMortalJointInterfacePreparation(checkpoint);
+    }
+
+    private async Task RequireActualFirstCompletionAsync(FileSystemManager.CanonicalWriteLease lease,
+        ValidatedPendingTurnSnapshotContext frame, HotSourceObservation source)
+    {
+        if (source.Current["ready/turn_complete.json"] is not { } bytes ||
+            source.Current["game_state/control/validation_repair_request.json"] is not null ||
+            await _fs.ReadFileBytesAsync(lease, ValidationRepairReadyPath) is not null ||
+            await _fs.ReadFileBytesAsync(lease, "ready/turn_error.json") is not null)
+            throw new InvalidDataException("joint_interface_first_guided_actual_completion_missing");
+        var ready = ParseReadySignalMetadata(CanonicalJsonUtf8.DecodeOneOptionalBom(bytes), "ready/turn_complete.json");
+        if (ready is null || ready.SessionId != frame.SessionId || ready.RequestId != frame.RequestId ||
+            ready.TurnNumber != frame.TurnNumber || !HasValidTerminalSignalContract("turn_complete", ready))
+            throw new InvalidDataException("joint_interface_first_guided_actual_completion_binding");
+    }
+
+    private async Task RecheckFirstGuidedCompletionAsync(FileSystemManager.CanonicalWriteLease lease,
+        MortalJointFirstCompletion completion)
+    {
+        var main = lease.MainAdmission ?? throw new InvalidDataException("joint_interface_first_guided_current_main_missing");
+        main.Validate(lease);
+        if (!ReferenceEquals(completion, _mortalJointFirstCompletion) || completion.Owner.Closed || !completion.Owner.Acquired ||
+            !main.SharesAccess(completion.Owner) || _mortalJointRepairCheckpoint is not { IsFirstAcceptedGuided: true } checkpoint ||
+            completion.CheckpointFingerprint != checkpoint.ToJsonObject()["fingerprint"]!.GetValue<string>())
+            throw new InvalidDataException("joint_interface_first_guided_current_owner_changed");
+        var fresh = await ReadMortalJointInterfaceReadySourceAsync(lease, completion.Stage, completion.Frame, checkpoint);
+        await RequireActualFirstCompletionAsync(lease, completion.Frame, fresh);
+        if (!JsonNode.DeepEquals(fresh.OriginalOperations, completion.Source.OriginalOperations))
+            throw new InvalidDataException("joint_interface_first_guided_original_operations_changed");
+        foreach (var (path, before) in completion.Source.Current)
+            if (!HotBytesEqual(before, fresh.Current[path]) &&
+                !(path == MortalJointInterfacePublication.InterfacePath && IsOwnedMortalJointInterfaceReadyTransition(
+                    completion.Stage.Ordinal, completion.ObservationOrdinal, before, fresh.Current[path])))
+                throw new InvalidDataException("joint_interface_first_guided_source_changed: " + path);
+    }
+
     private async Task CaptureMatchingMortalJointInterfaceReadyAsync(HotRepairReadyRead read,
         ValidationRepairReady ready, PendingTurnSnapshotResolution resolution, string generation, bool workerRoute)
     {

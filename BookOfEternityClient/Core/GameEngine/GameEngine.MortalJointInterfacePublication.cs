@@ -10,6 +10,7 @@ public partial class GameEngine
 {
     // Only the actual initial wave install/readback/owning release/runtime refresh
     // can arm this one-shot private permission. Durable DATA cannot recreate it.
+    private string? _mortalJointInitialGraphAwaitingInterface;
     private string? _mortalJointInterfaceFreshCheckpoint;
     private bool _mortalJointInterfaceFreshConsumed;
     private bool _mortalJointInterfacePreparationHeld;
@@ -44,6 +45,8 @@ public partial class GameEngine
                 throw new InvalidDataException("joint_interface_review_selection_changed");
             return prior;
         }
+        if (checkpoint.IsFirstAcceptedGuided && _mortalJointInitialGraphAwaitingInterface == fingerprint)
+            await ArmFirstGuidedOrdinaryInterfaceAsync(frame, checkpoint);
         if (_mortalJointInterfacePreparationHeld || _mortalJointInterfaceFreshCheckpoint != fingerprint ||
             _mortalJointInterfaceFreshConsumed)
             throw new InvalidDataException("joint_interface_missing_result_has_no_fresh_permission");
@@ -80,18 +83,30 @@ public partial class GameEngine
                 var capture = await ReadCurrentJointRejectedCaptureAsync(lease, expected);
                 _ = await MortalJointRepairCheckpoint.RevalidateCorrectionAsync(_fs, lease, capture);
                 var ready = _mortalJointInterfaceReady;
-                if (ready is not { Faulted: false, DeleteReturned: true, ReleaseReturned: true })
-                    throw new InvalidDataException("joint_interface_fresh_requires_actual_consumed_ready");
-                await RecheckMortalJointInterfaceReadyAsync(lease, ready, requireReadyAbsent: true);
+                var first = _mortalJointFirstCompletion;
+                HotSourceObservation source;
+                long stageOrdinal, readyOrdinal;
+                if (checkpoint.IsFirstAcceptedGuided)
+                {
+                    if (first is null) throw new InvalidDataException("joint_interface_first_guided_completion_missing");
+                    await RecheckFirstGuidedCompletionAsync(lease, first);
+                    source = first.Source; stageOrdinal = first.Stage.Ordinal; readyOrdinal = first.ObservationOrdinal;
+                }
+                else
+                {
+                    if (ready is not { Faulted: false, DeleteReturned: true, ReleaseReturned: true })
+                        throw new InvalidDataException("joint_interface_fresh_requires_actual_consumed_ready");
+                    await RecheckMortalJointInterfaceReadyAsync(lease, ready, requireReadyAbsent: true);
+                    source = ready.Source; stageOrdinal = ready.StageOrdinal; readyOrdinal = ready.ReadyOrdinal;
+                }
                 await RequireCurrentMortalJointNarrativeAsync(lease, frame, null, beforeInterfacePreparation: true);
-                var source = ready.Source;
                 if (_mortalJointInterfaceValidationIteration <= 0) throw new InvalidDataException("joint_interface_iteration_missing");
                 var binding = new JsonObject
                 {
                     ["sessionGeneration"] = expected["sessionGeneration"]!.DeepClone(), ["sessionId"] = frame.SessionId,
                     ["requestId"] = frame.RequestId, ["snapshotToken"] = frame.Payload.ManifestPayloadHash,
-                    ["turnNumber"] = frame.TurnNumber, ["realm"] = "mortal_world", ["stageOrdinal"] = ready.StageOrdinal,
-                    ["readyOrdinal"] = ready.ReadyOrdinal, ["iterationOrdinal"] = _mortalJointInterfaceValidationIteration,
+                    ["turnNumber"] = frame.TurnNumber, ["realm"] = "mortal_world", ["stageOrdinal"] = stageOrdinal,
+                    ["readyOrdinal"] = readyOrdinal, ["iterationOrdinal"] = _mortalJointInterfaceValidationIteration,
                     ["checkpointFingerprint"] = fingerprint, ["operationKey"] = expected["operationKey"]!.DeepClone(),
                     ["attemptId"] = expected["attemptId"]!.DeepClone(), ["requestFingerprint"] = expected["requestFingerprint"]!.DeepClone()
                 };
@@ -109,7 +124,8 @@ public partial class GameEngine
                     ThrowIfRepairSessionReplaced(lease, expected["sessionGeneration"]!.GetValue<string>());
                     await RequireJointOriginalBytesAsync(lease, expected);
                     _ = await ReadCurrentJointRejectedCaptureAsync(lease, expected);
-                    await RecheckMortalJointInterfaceReadyAsync(lease, ready, requireReadyAbsent: true);
+                    if (checkpoint.IsFirstAcceptedGuided) await RecheckFirstGuidedCompletionAsync(lease, first!);
+                    else await RecheckMortalJointInterfaceReadyAsync(lease, ready!, requireReadyAbsent: true);
                 }
                 var preparedBytes = await MortalJointInterfacePublication.CommitPreparedAsync(_fs, lease, pending, prepared, RequireOwner);
                 if (prepared.HasErrors) return prepared; // frozen error/I-before; no I/common/recompute
@@ -180,6 +196,16 @@ public partial class GameEngine
         await RequireMortalJointInterfacePendingAsync(lease, result, frame);
         if (_mortalJointInterfaceResumeCheckpoint == checkpoint.ToJsonObject()["fingerprint"]!.GetValue<string>())
             return; // new current admission, not reconstructed old Ready/HOT availability
+        if (checkpoint.IsFirstAcceptedGuided)
+        {
+            if (_mortalJointFirstCompletion is not { } first ||
+                !IsOwnedMortalJointInterfaceReadyTransition(first.Stage.Ordinal, first.ObservationOrdinal,
+                    first.Source.Current[MortalJointInterfacePublication.InterfacePath], result.AfterBytes) ||
+                result.SourceAssociationFingerprint != MortalJointInterfaceSourceFingerprint(first.Source))
+                throw new InvalidDataException("joint_interface_first_guided_actual_completion_association_changed");
+            await RecheckFirstGuidedCompletionAsync(lease, first);
+            return;
+        }
         if (_mortalJointInterfaceReady is not { Faulted: false, DeleteReturned: true, ReleaseReturned: true } ready ||
             !IsOwnedMortalJointInterfaceReadyTransition(ready.StageOrdinal, ready.ReadyOrdinal,
                 ready.Source.Current[MortalJointInterfacePublication.InterfacePath], result.AfterBytes))
