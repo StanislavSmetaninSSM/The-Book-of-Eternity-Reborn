@@ -1511,3 +1511,41 @@ candidate digest inventory at the actual settled-common-before-progression
 checkpoint, acquires a new lease during reviewer, and controls unavailable,
 wrong digest, fail and narrative drift in separate single-case categories.
 Previous causal RED remains historical. No new successful run yet.
+
+### First selected joint dispatch GREEN (bounded)
+
+At 0c3360cd0677ae386e9e20ff23a3c56dd9414060 the exact current main and
+integration-deployed client DLL match SHA256
+`e83630835ac6b2a2743a5ce4618cca7324109039742b83bb1f0a9b87bf07ad48`.
+Final serial main build 154.27s, 22 warnings, 0 errors. First final
+integration rebuild failed at csc 137 after 255.30s; global OOM counter
+8→9 confirms memory pressure, not a game test result. Removed only a
+verified redundant 707-file deployment (115,279,359 bytes, same hashes
+and modes, retained duplicate in the prior owning package). Rebuilt the
+same integration sources sequentially with compiler-process
+DOTNET_GCHeapHardLimit=0xB0000000: 187.86s, 157 warnings, 0 errors,
+global OOM unchanged at 9. No game/save-file limits changed.
+
+Official positive `mortal-joint-audit-selected-reviewer -NoBuild`:
+one exact case PASS, 234.421s (runner 273.083s), zero duplicates/skips/
+timeouts, complete owned cleanup. TRX SHA256
+`1e019a8584c34264a7fc6a857a76181b431dc97523bfab44d1bfb6cb32080002`.
+Genuine selected Stage43 fixture now invokes the typed reviewer once
+before the one common settlement; fresh reviewer-accessed lease, exact
+authenticated map/clock original and actual projected audit-file inventory
+presence/SHA256 at common readback before progression verified (not every
+internal commonMemberImages control/delete checksum), original end-of-turn
+story/progression/repeat assertions complete. This resolves the specific
+dispatch RED, not native role, held treatment, restart/config persistence,
+paged nonempty history, or every semantic case. Cost increased compared
+with old no-review RED (160.255s), an expected real preview+rebuild
+rather than a speedup. Unavailable, foreign digest, semantic refusal,
+narrative drift and disabled controls are separate pending checks.
+
+Independent outcome review confirmed the exact TRX counts, typed callback/
+real settlement and turn43 story, fresh lease, cleanup and the scoped
+projected audit-file digest checks. No operation-level matched timing was
+available: the RED/positive durations are separate runs and do not isolate
+preview/rebuild cost. Compiler exit137 and successful bounded rebuild logs
+were independently verified; kernel OOM8→9 was directly observed by the
+executing root between the serial failed-build checks.
