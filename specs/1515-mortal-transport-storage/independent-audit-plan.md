@@ -2152,3 +2152,31 @@ This is **not** a newly observed product RED. The test-only correction reads
 the actual equivalent root, derives the provider's canonical name, and emits
 the current empty structured skill report for this distinct fixture. Rebuild
 and repeat the two cases; no production mutation.
+
+Second build: 0 errors / 159 warnings, 183.17 seconds. The official
+`mortal-guided-treatment-independent-qte` category selected exactly one method,
+two independent cases; both executed, both reached the intended **RED**
+`mortal_wound_treatment_ordinary_concurrent_work_unsupported` with the real
+menu-confirmed hold and genuine maximum-II source. Neither case was accepted.
+Durations 32.155 seconds (legal II) and 19.499 seconds (III seeking correction),
+category 76.828 seconds, no duplicate, no skip, no timeout, owned cleanup
+complete. Global OOM count remained zero through both builds/runs. Source test
+changes are saved; production implementation remains open.
+
+Design constraints for the next block: the current legacy joint checkpoint is
+not a reusable guided treatment request, and a valid-first response does not
+have a rejected draft, repair packet or repair receipt. Represent the actual
+guided input/retained hold and acquisition admission as a discriminated
+source, with separate fresh first-success and genuine rejected/corrected
+cases joining one common publication owner. Retain sealed exact original,
+generation, public decision/scene, source occurrence, hold/request and resource
+claim; only an actual adapter-issued over-severity packet may allow bounded
+same-original correction. Reconstruct from current files under each real lease
+instead of treating serialized checkpoint bytes as authority. Do not issue
+legacy submitted commands in place of the menu hold. Guided History must use
+the actual guided version-2 publication witness (including frozen skill/item
+inputs); the existing joint continuation unconditionally emits legacy
+version-3 History, so changing a guard is insufficient. Reuse common effect,
+resource, wound, progression, audit, publication and rollback mechanisms.
+No cached authority, no independent writer, no new generic cache. Measure
+fresh read/reduction work and retain current operation-local source reuse.
