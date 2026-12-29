@@ -2515,6 +2515,31 @@
       ]
     },
     {
+      "id": "mortal-guided-first-selected-reviewer",
+      "responsibility": "#1515/#1516 actual first legal guided guaranteed treatment with prior independent QTE and selected reviewer: projected wound evidence and current detached reviewer callback before common settlement; both wounds, one debit and one accepted story.",
+      "excludes": "No actual detached relay model verdict, corrected-response selected review, cold recovery or whole feature acceptance.",
+      "changeHints": [
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalJointAuditPreview.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.GuidedJointTreatment.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuidedFirstValidJointInvokesSelectedReviewerBeforeSettlement"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-guided-treatment-independent-qte",
       "responsibility": "#1516 real menu-confirmed guided guaranteed physical treatment and genuine prior QTE occurrence: legal first decision or same-original severity correction; both outcomes, one debit and one story row.",
       "excludes": "Native relay, reviewer, rollback, cold Load and other treatment modes require separate qualification.",

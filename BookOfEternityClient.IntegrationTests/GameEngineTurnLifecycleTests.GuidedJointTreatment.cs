@@ -20,7 +20,12 @@ public sealed partial class GameEngineTurnLifecycleTests
     public Task GuidedFirstGraphPostCommitFaultRetainsExactHoldWithoutSettlement() =>
         RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: true);
 
-    private async Task RunGuidedJointTreatmentAsync(bool repairFirst, bool cutAfterFirstGraph)
+    [Fact]
+    public Task GuidedFirstValidJointInvokesSelectedReviewerBeforeSettlement() =>
+        RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: false, selectedReviewer: true);
+
+    private async Task RunGuidedJointTreatmentAsync(bool repairFirst, bool cutAfterFirstGraph,
+        bool selectedReviewer = false)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         IDisposable? predecessorInput = null;
@@ -55,6 +60,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         var codes = new List<string>();
         var repairs = 0;
         var graphCut = 0;
+        var reviewCalls = 0;
+        var settledCalls = 0;
         Exception? repairFailure = null;
         const string repairPath = "game_state/control/validation_repair_request.json";
         const string readyPath = "game_state/control/validation_repair_ready.json";
@@ -62,10 +69,34 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             InertRealmSettings(settings); settings.GmBridgeAutoStart = false;
             settings.AutosaveIntervalTurns = 0;
+            settings.MortalIndependentReviewerEnabled = selectedReviewer;
         }, finalizationHooks: new GameEngineSessionFinalizationHooks
         {
+            ReviewOrdinaryLivingWorldAuditAsync = selectedReviewer ? async packet =>
+            {
+                reviewCalls++;
+                Assert.Equal(0, settledCalls);
+                Assert.Equal(43, JsonNode.Parse(packet.InputJson)!["turn"]!.GetValue<int>());
+                var originalWound = Assert.Single(packet.Documents,
+                    doc => doc.Id == "original:" + WoundCarrierCatalog.PlayerPath);
+                var candidateWound = Assert.Single(packet.Documents,
+                    doc => doc.Id == "projected:" + WoundCarrierCatalog.PlayerPath);
+                Assert.Equal("original", originalWound.Role);
+                Assert.Equal("candidate", candidateWound.Role);
+                Assert.NotEqual(originalWound.Text, candidateWound.Text);
+                await using var reviewLease = await _fs.AcquireCanonicalWriteLeaseAsync();
+                Assert.Equal(before![WoundCarrierCatalog.PlayerPath],
+                    await _fs.ReadFileBytesAsync(reviewLease, WoundCarrierCatalog.PlayerPath));
+                Assert.Equal(storyBefore, await _fs.ReadFileBytesAsync(reviewLease, QteStoryPath));
+                return new MortalTurnAuditResult(MortalTurnAuditVerdict.Pass, packet.Digest, [], string.Empty);
+            } : null,
             AtCheckpointAsync = async checkpoint =>
             {
+                if (checkpoint == SessionFinalizationCheckpoint.MortalJointCommonReadbackSettledBeforeProgression)
+                {
+                    settledCalls++;
+                    if (selectedReviewer) Assert.Equal(1, reviewCalls);
+                }
                 if (cutAfterFirstGraph && checkpoint == SessionFinalizationCheckpoint.MortalGuidedFirstGraphCommittedBeforeReadback)
                 {
                     graphCut++;
@@ -184,6 +215,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.Equal(storyBefore, await _fs.ReadFileBytesAsync(heldLease, QteStoryPath));
                 return;
             }
+            Assert.True(reviewCalls == (selectedReviewer ? 1 : 0),
+                "Selected audit callback count mismatch. " + log.Describe());
             Assert.True(repairFailure is null, repairFailure?.ToString() + "\n" + log.Describe());
             Assert.Equal(repairFirst ? 1 : 0, repairs);
             Assert.True(runtime.GameLoop.TurnNumber == 43, "Expected accepted turn 43, actual " + runtime.GameLoop.TurnNumber + "\n" + log.Describe());

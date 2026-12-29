@@ -93,3 +93,28 @@ requesting Escape through existing scripted input; actual rollback/cleanup
 and failed acceptance assertion remain mandatory, with the captured errors.
 No production logic, no extra poll/cache, no change to actual GM repair or
 acceptance. Fresh integration build/direct wait+console tests pending.
+
+### Real selected-reviewer first-guided RED, 29 Dec 22:44 UTC
+
+On source 1f7662aa70a68f286940c5390ff16af1aa60a127 actual Linux relay
+genuine menu action and confirmed guaranteed physical treatment at turn 43,
+exact QTE CREATE severity II. Current request 1fac559a472f47579a5c6b9f4664df91;
+response c67c4774a198ec4e2912a3bd1a5dfc9d8b75fb1ef159c898ce498baf6d76d5c8
+published once; real relay exit0, child exit and I/O drain verified. Reviewer
+selected. Actual first graph retained with I Published, ReviewRequired true,
+no I issues, zero repair packets/receipts, original ordinary terminal signal
+and occurrence still present. Client reported joint publication held;
+no review request, no acceptance, no receipt or repeat. Queue closed.
+Guardian ECHILD reaped6, driver1, emergency0/failures0/deadline false;
+driver logical owner UNKNOWN, normal shutdown not qualified. OOM0.
+Raw exact hold retained externally. The selected-review path currently
+requires the older repaired readiness owner even for legal first guided,
+which has a different genuine ordinary completion. This is a source
+hypothesis until tested; actual native does not expose detailed error.
+Added one first-guided selected-reviewer desired-success integration test.
+It independently reads actual projected/original wound docs and current
+authority while preview lease closed; requires the reviewer callback before
+common settlement and the existing exact two effects/one debit/story controls.
+No production change; no reuse of current authority, no new cache, no
+additional repeated fixture. Separate repair/wrong-digest/cold/native cases
+remain. WIP RED not run yet.
