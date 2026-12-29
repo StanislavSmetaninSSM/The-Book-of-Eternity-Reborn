@@ -3979,3 +3979,46 @@ confirmed and the sequential/memory housekeeping mitigation has now
 allowed actual bounded gameplay and cold Load. Long-history browser
 and full multi-turn qualification remain separate; no game/save cap,
 timeout relaxation, or raw diagnostic publication.
+
+### Next sequential console sample, faction project (2026-12-29 UTC)
+
+Continued only from the previously exactly verified cold Load of archive44
+(109 archive members). New original request 1e278f54024d4f7388acb2b589fd8e8d
+turn45, generation b14452af0eaa4946b9dd2a1da0920cb8. Actual GM current
+catalog 8002 records and ordinal8001 (accepted44), exact unchanged runtime.
+Player remains in chambers 18h, 2291→3371. The existing guild's next daily
+cycle reached 3360: canonical agenda changed and existing road project
+timeSpentMinutes 240→960, currentStep1 and access unchanged, one chronicle.
+No invented NPC, duplicated prior activity, route completion or public leak.
+Request-time progression pending world1/faction0 remains explicit separate
+from newly due living-world event. Original response executed once. Two
+genuine validation repairs addressed only GM-authored debug scope: descriptive
+faction/prose had been mislisted as NPC actors; after correcting to none,
+World-progression mode itself required a nonempty list. Second exact debug
+repair used Scene-local with explicit nonparticipating NPC reasoning, as the
+validator advised. Both actual repair replies executed once, exit0, no
+canonical state effect replay. In future use Scene-local with none for the
+player-only scene when faction work is represented separately.
+
+Actual independent review PASS (23/23 document/section IDs, genuine read
+of original8001/readback8002 plus exact unchanged prior8001), exchange
+c66bf03cad804ca499b4390acfe9cfa3, packet digest
+747cc20dedf1bd81eeda970b6956a79ce8415833bdb478386a6a255190790b06.
+Review-received exists. Actual story row45 and new autosave45 written,
+109 archive member hashes verified, 8003 receipts with exact request45
+and receipt fingerprint
+sha256:5a0e190531a6a0e8d36fabf61207c426e0a0b06cf65de047e90f02e83df304ee.
+Archive SHA256 d688a43894d515fc4d624bd8949160280e0acc11e57e7536a039668117cb75d3.
+However strict driver genuine1/accepted0, timeout waiting for fresh cooperative
+player prompt at 659.623s; normal owner cleanup not confirmed, shutdown skipped.
+Guardian echild true, zero emergency signals/failures, no guardian deadline.
+Do not promote this sample to full acceptance or cold Load; no replay of
+request45. Original raw probe SHA256
+e9250a1c2767b121699b3b22e4a89924e9ff72e69fc2433aeec0291a444d2c22;
+guardian SHA256 7e2bc3f002615c05009c3a9339ff7ee869885da5886d69e572695018bd167c04.
+131 telemetry samples, global oom_kill8 throughout, min MemAvailable
+2,325,496 KiB, no concurrent build/browser. The bounded reviewed faction
+consequences and published archive are evidence, but elapsed test budget
+was consumed in part by the two GM scope corrections; no game timeout
+change or speculative runtime fix. Keep turn44 as the last fully settled
+source for the next separate qualification.
