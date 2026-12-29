@@ -1670,3 +1670,97 @@ bound DATA and lease, not a new file/cache. Codecs test true/false and
 unmarked phases, malformed/digest changes, and actual interrupted tests
 check the persisted selection. Independent source review and all new
 post-change builds/runs remain pending.
+
+### T3 selected admission verification and neighboring next-turn RED (2026-12-29)
+
+Verified clean exact source `4d018ad998ba5b3b8265523053e109d7f430f2e9`
+(tree `b691838f932df47ba16155b7a9312a721f146e52`). Seven serial builds
+succeeded (no errors); client and deployed test-client DLL SHA256
+`95af331d2fb2a07e82464739b863f45955e3955a910e2e61f9dbc39c0aa133a5`.
+Compiler-only managed-heap budget; no game/save cap. Typed codec 23/23,
+actual selected interrupted ON→OFF 1/1 (turn42, exact
+`joint_audit_selected_resume_requires_current_review`, twelve protected
+files unchanged), always OFF 1/1 (turn43, story changed, input absent),
+fresh selected typed 1/1 (one review before common, current original
+and projected member digests equal to settlement). Four official TRX
+SHA256s in this order:
+`748fb5df230c7386ba188a415f2158aa7734deeaae4a33776db315897ef67252`,
+`840fe845c78c08b9fbd321c0f0faa49b11d75cdfe8b089fe1f1e9f4bda3bf52b`,
+`73421581915f1afd37a2b028440ff774634a71c1181bb3645c6027bf254e3724`,
+`eb28d0b6ae4d4fe6e9b0bf5014cb92117840923ba5a202fb7b0f36f753c767f7`.
+Independent outcome reviewed exact source and 26/26 unique executed
+cases, zero skips/timeouts/duplicates, both cleanup flags true.
+
+Six neighboring categories on the same clean revision: narrative policy
+source 29/29, legacy-current 1/2, unavailable 1/1, wrong digest 1/1,
+FAIL verdict 1/1, submitted source drift 1/1. Total 34 PASS / 1 FAIL,
+zero skip/duplicate/timeout; both cleanup flags true for all.
+TRX hashes respectively:
+`9179721428bc09abccfb01e28a745fdf182988aa7c95bd7cc454bcd7fdf135d9`,
+`a218821588b31ffa6e41e5e933705dac503f8c01413181347c38f7ed2343b9ba`,
+`676892bb3e3b1be3c4ca82b3ee12fd8f81dc44b8c6f13e9863459b531d898a60`,
+`8cade58d8f70765e29dac276422409852f0235e9b3570f71c0f01276dfd041aa`,
+`b67749575d215ae5b60cd797923a2b56d536575201620d0c46a97a49ce8b4920`,
+`89d3227b425abade535145e3c0712f0dd9cc9e32c7c4bda2be63a21f16325fa2`.
+All six serial runs recorded current kernel oom_kill=0.
+The real legacy committed-cold consumer passed. The failed existing
+`GuaranteedTreatment_NewOrdinaryOriginalUsesPriorMarkerSourceInsteadOfCachedData`
+completed turn43 and its inert replay/byte oracles, then attempted actual
+new ordinary Stage44. It failed in `CaptureOrdinaryCanonicalRead`
+with “Ordinary pre-send refuses an orphan snapshot directory.”
+The joint terminal common cleanup deletes the exact signed file cohort
+and other markers but does not prune directory structure. The ordinary
+pre-send guard correctly refuses an orphan namespace; do not weaken it.
+Investigate precise empty-structure cleanup on the already-owned physical
+lease after proven byte publication/journal recovery, preserve foreign
+members and unknown directories, and separately qualify any interruption
+at that boundary. No new cache, no repeated heavy proofs or destructive
+fallback. This is a new uncovered actual consumer failure, not an OOM,
+model outcome, or proof of a newly introduced regression. Same-original
+current ON→ON successful recovery and actual native selected joint relay
+remain open. Do not claim all joint settlement paths have been qualified.
+
+The first bounded product trial used the already-existing nonrecursive
+empty-directory normalization after the verified committed byte cohort.
+Actual Stage44 passed, but the previously passing genuine committed-cold
+child held after turn43/story settlement (2 cases: 1 PASS / 1 FAIL;
+TRX `b5d8dbf50b874d28e2067d8c70aea1f52374ca0cafa5fb4f6415f4b7e5e2541b`).
+Test-only cold logger diagnosis, unchanged product, reproduced the cold
+refusal (TRX
+`60eccdb9e8370f873f556b060476f98ae2df14bc0bcf082907e40bb4398b313e`):
+`Mutation requires a freshly verified source operation.` The independent
+source review verified that the earlier byte publication consumes its
+verification, and the exact after-image reads open a fresh DATA segment;
+the structural mutation needs its own current fence. Do not suppress
+that refusal by clearing or suspending source tracking.
+
+The second bounded product trial verifies that current segment immediately
+before normal empty-directory mutation, under the same owning lease, then
+requires absence of the fixed snapshot root and unchanged generation,
+session and turn. No new cache; the fresh after-image segment proof is
+required, not repeated redundant work. The existing helper refuses a
+nonempty tree and removes empty paths nonrecursively, never authorizing
+foreign file deletion. The ordinary pre-send guard is byte-identical.
+The cold diagnostic logger reports failures without altering its oracles.
+
+Official second trial exited 0: both actual cases PASS (new Stage44
+158.257s, genuine legacy committed-cold 184.063s, runner 370.103s);
+no duplicates/skips/timeout, complete selection, both cleanup flags true.
+Clean parent 4d018ad9 plus three local paths, runner fingerprint
+`02A5E8BC5A037D7D057E4CFBA115AFD069F7FC742975DE67D1C10CB07BD9C569`,
+TRX SHA256
+`01443d6a63273701592d5b0d93a1f8a88cc78a4094d7b21408f054cb1979373f`.
+Final client build 149.37s (22 warnings, 0 errors), incremental test
+deployment 2.66s (0 warnings/errors); identical client and integration
+client DLL SHA256
+`8087b0761d1fe78394d8a295b6cf28c70d0b26054f6097b0047447e8d14bda7b`.
+No increase in kernel oom_kill (0); all work serial, no game heap cap.
+This fixes the bounded ordinary next-turn and actual committed-cold
+controls, not every interruption. Specifically the process-loss boundary
+after committed file deletion and before prune still requires a genuine
+deterministic cut and fresh owner: prove original/input/ready absent and
+one unchanged settled story/mechanics outcome, then attempt actual new
+ordinary pre-send without replaying the old GM action. Do not grant
+deletion authority from a missing original or classify a foreign tree as
+debris. Native Windows sharing and browser/actual relay joint remain
+unqualified by this pair.

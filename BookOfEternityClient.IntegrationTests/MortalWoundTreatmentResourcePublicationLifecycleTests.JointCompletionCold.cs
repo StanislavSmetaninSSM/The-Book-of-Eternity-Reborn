@@ -317,7 +317,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             initialBeforeConstructor = await CaptureJointGenerationRefusalRawImagesAsync(files);
             AssertJointInitialRawInventory(context["initialRawInventory"]!.AsObject(), initialBeforeConstructor);
         }
-        var storyLogger = scenario == 7 ? new SpiritualLifecycleTestLogger() : null;
+        var storyLogger = scenario is 0 or 7 ? new SpiritualLifecycleTestLogger() : null;
         var input = new QueuedConsoleInputSource([]);
         var actualCallerEntered = false;
         var engine = factory.CreateGameEngine(input, settings => { InertRealmSettings(settings); settings.AutosaveIntervalTurns = 0; },
@@ -808,7 +808,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 }
                 Assert.Equal(context["scene"]!.GetValue<string>(), row.Narrative);
                 Assert.Equal(43, GetPrivateField<GameLoop>(engine, "_gameLoop").TurnNumber);
-                Assert.True(GetPrivateFieldValue<bool>(engine, "_inGame"));
+                Assert.True(GetPrivateFieldValue<bool>(engine, "_inGame"), storyLogger?.Describe());
                 Assert.Equal(row.Narrative, GetPrivateField<GameResponse>(engine, "_lastResponse").Response);
                 Assert.Equal(before["$sessionGeneration"], after["$sessionGeneration"]);
                 foreach (var path in new[] { "input/turn_request.json", "ready/turn_complete.json", LiveTurnPreparationService.PendingTurnSnapshotManifestPath,
