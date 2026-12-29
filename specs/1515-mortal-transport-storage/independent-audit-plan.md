@@ -1968,3 +1968,35 @@ complete owned cleanup, oom_kill0. The original byte journal's existing
 uncommitted rollback, not a new receipt-specific rollback or replay,
 proved the decision boundary. Actual Save/Load/creation and wider
 selected reviewer work remain separate.
+
+### Save as first recovery consumer and actual cold Load
+
+Official `fr063-joint-cleanup-cold-save-load` 1/1 PASS (239.871s
+case / 271.936s runner), parent36f36b06 +3 test paths fingerprint
+`DDAED60EB6D7C35ED9F24459700954064CEF57C0E843CC6BF1A53ECB83C3DB21`,
+TRX SHA256 `65193987bec9570b3a3496d8ec440406fc1ba59682b740481a4fc41cd180b840`.
+IT build240.41s, 157 warnings, zero errors, unchanged deployed product
+DLL SHA256
+`99b50cfb30093e96130dd36ee201ddb3a0ca338ca90132ec259788493e260e53`.
+Actual PID359 (parent306) exit73 at exact before-prune cut; receipt and
+old empty structure present. Separate fresh PID377 read-quiescence
+refresh left receipt/root intact, then real SaveGameAsync was first
+ordinary mutable consumer (no Bind, explicit recovery, catalog or
+late-idle). Save succeeded and retired receipt/root; original
+generation eb019ddb54334f7b8bbecd966e712187 unchanged, exact story
+and retained wound/mechanics/projection images, all prior archives
+preserved. The unique actual archive hash
+`80F293D37DED9502FF7179EA1B8D4C4540C6F3EAFD0D08A8DA6960470829E3F6`;
+exact relevant archived images and no private runtime/receipt/snapshot
+entries. Third distinct process PID389 performed actual
+LoadSelectedSaveAndRebindRuntimeAsync from known saved archive,
+committed replacement generation b2d0df3dab2f4dce901a419d0f481c28,
+same accepted turn43 and exact retained images; actual new signed
+Stage44 succeeded with no old request replay. Exact story hash
+`0A879FC023EF27612A91AA1CAEC1943D9D8E1C7CA469AA0B09CD8563920A6FC8`
+across all three. Child exit73/0/0, elapsed47.625/3.045/12.119s,
+both EOF per child, no timeout/skip/duplicate, owned cleanup complete,
+kernel oom_kill0. No game heap cap or product changes. This qualifies
+Save first and subsequent ordinary cold Load of that result, not
+replacement-first with outstanding receipt or every catalog/creation
+entry, and not broader Windows or full 1GiB qualification.

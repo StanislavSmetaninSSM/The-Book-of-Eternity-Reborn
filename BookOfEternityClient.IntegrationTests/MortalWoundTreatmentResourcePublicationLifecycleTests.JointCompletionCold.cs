@@ -70,7 +70,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         var cleanupDirectStage = refusalScenario == "cleanup_before_prune_direct_stage";
         var cleanupNegativeControls = refusalScenario == "cleanup_before_prune_negative_controls";
         var cleanupPrecommit = refusalScenario == "cleanup_before_commit_receipt_rollback";
-        var cleanupAbruptCut = refusalScenario == "cleanup_after_commit_before_prune" || cleanupAfterPrune || cleanupDirectStage || cleanupNegativeControls || cleanupPrecommit;
+        var cleanupSaveLoad = refusalScenario == "cleanup_before_prune_save_then_cold_load";
+        var cleanupAbruptCut = refusalScenario == "cleanup_after_commit_before_prune" || cleanupAfterPrune || cleanupDirectStage || cleanupNegativeControls || cleanupPrecommit || cleanupSaveLoad;
         if (cleanupAbruptCut) refusalScenario = null;
         var originalRequest = StrictJsonAuthority.Deserialize<TurnRequest>(CanonicalJsonUtf8.DecodeOneOptionalBom(originalBefore["input/turn_request.json"]!),
             SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed, "actual cold parent original control");
@@ -169,7 +170,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         var output = Path.Combine(_rootPath, "joint-applied-cold-result.json");
         if (cleanupAbruptCut)
         {
-            await RunJointCleanupAbruptCutAsync(childRoot, paused, context, contextPath, output, cleanupAfterPrune, cleanupDirectStage, cleanupNegativeControls, cleanupPrecommit);
+            await RunJointCleanupAbruptCutAsync(childRoot, paused, context, contextPath, output, cleanupAfterPrune, cleanupDirectStage, cleanupNegativeControls, cleanupPrecommit, cleanupSaveLoad);
             return;
         }
         await File.WriteAllTextAsync(contextPath, context.ToJsonString(SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
@@ -293,11 +294,16 @@ public sealed partial class GameEngineTurnLifecycleTests
 
     public static async Task WriteMortalJointAppliedColdProbeAsync(string root, string output, int scenario, string contextPath)
     {
-        Assert.InRange(scenario, 0, 14);
+        Assert.InRange(scenario, 0, 15);
         var context = JsonNode.Parse(await File.ReadAllTextAsync(contextPath))!.AsObject();
         if (scenario == 12)
         {
             await WriteJointCleanupFreshOwnerProbeAsync(root, output, context);
+            return;
+        }
+        if (scenario == 15)
+        {
+            await WriteJointCleanupColdLoadProbeAsync(root, output, context);
             return;
         }
         using var factory = new GameEngineTurnLifecycleTests();

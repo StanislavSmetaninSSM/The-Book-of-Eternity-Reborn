@@ -1,4 +1,5 @@
 using System.Text;
+using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BookOfEternityClient.Configuration;
@@ -37,6 +38,11 @@ public sealed partial class GameEngineTurnLifecycleTests
         RunJointCompletionControlAsync(false, pauseAppliedForCold: true,
             refusalScenario: "cleanup_before_commit_receipt_rollback");
 
+    [Fact]
+    public Task GuaranteedTreatment_JointCleanupColdSaveRetiresReceiptAndFreshLoadRestoresExactTurn() =>
+        RunJointCompletionControlAsync(false, pauseAppliedForCold: true,
+            refusalScenario: "cleanup_before_prune_save_then_cold_load");
+
     private static readonly string[] JointCleanupCutRetainedPaths =
     [
         QteStoryPath, MortalQteDecisionPublication.StatePath, ResourceMaterializationContract.StatePath,
@@ -45,7 +51,7 @@ public sealed partial class GameEngineTurnLifecycleTests
     ];
 
     private async Task RunJointCleanupAbruptCutAsync(string root, Dictionary<string, byte[]?> paused,
-        JsonObject context, string contextPath, string output, bool afterPrune = false, bool directStage = false, bool negativeControls = false, bool precommit = false)
+        JsonObject context, string contextPath, string output, bool afterPrune = false, bool directStage = false, bool negativeControls = false, bool precommit = false, bool saveLoad = false)
     {
         var manifest = ParseJsonObjectBytes(Assert.IsType<byte[]>(paused[LiveTurnPreparationService.PendingTurnSnapshotManifestPath]));
         var cleanupPaths = manifest["files"]!.AsObject().Select(pair => pair.Value!.GetValue<string>())
@@ -59,6 +65,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         context["directStage"] = directStage;
         context["negativeControls"] = negativeControls;
         context["precommit"] = precommit;
+        context["saveLoad"] = saveLoad;
         context["cleanupCutPaths"] = JsonSerializer.SerializeToNode(cleanupPaths);
         context["retainedCutHashes"] = JsonSerializer.SerializeToNode(JointCleanupCutRetainedPaths
             .Where(path => path != QteStoryPath).ToDictionary(path => path,
@@ -105,7 +112,34 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
         var fresh = ParseJsonObjectBytes(await File.ReadAllBytesAsync(resumeOutput));
         Assert.NotEqual(cut["childPid"]!.GetValue<int>(), fresh["pid"]!.GetValue<int>());
-        Assert.Equal(44, fresh["stagedTurn"]!.GetValue<int>());
+        if (saveLoad)
+        {
+            Assert.True(fresh["saved"]!.GetValue<bool>());
+            Assert.Equal(cut["storyHash"]!.GetValue<string>(), fresh["storyHash"]!.GetValue<string>());
+            context["saveCut"] = fresh.DeepClone();
+            var loadContext = contextPath + ".load";
+            var loadOutput = output + ".load";
+            await File.WriteAllTextAsync(loadContext, context.ToJsonString(SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
+            try
+            {
+                await RunMortalArchiveChildAsync("engine-mortal-joint-applied-cold", root, loadOutput, 15,
+                    loadContext, 0, childTemp, childDeadlineSeconds: 90);
+            }
+            finally
+            {
+                WritePhysicalInjuryDiagnostic("joint_cleanup_cut_cold_load_process", new
+                {
+                    Result = File.Exists(loadOutput) ? await File.ReadAllTextAsync(loadOutput) : null,
+                    Native = File.Exists(loadOutput + ".log") ? await File.ReadAllTextAsync(loadOutput + ".log") : null
+                });
+            }
+            var loaded = ParseJsonObjectBytes(await File.ReadAllBytesAsync(loadOutput));
+            Assert.NotEqual(fresh["pid"]!.GetValue<int>(), loaded["pid"]!.GetValue<int>());
+            Assert.NotEqual(cut["childPid"]!.GetValue<int>(), loaded["pid"]!.GetValue<int>());
+            Assert.NotEqual(fresh["generation"]!.GetValue<string>(), loaded["generation"]!.GetValue<string>());
+            Assert.Equal(44, loaded["stagedTurn"]!.GetValue<int>());
+        }
+        else Assert.Equal(44, fresh["stagedTurn"]!.GetValue<int>());
     }
 
     private static string? JointCleanupRawHash(FileSystemManager files, string relativePath)
@@ -312,6 +346,11 @@ public sealed partial class GameEngineTurnLifecycleTests
         var runtime = CreateGameEngineRuntime(files, new QueuedConsoleInputSource([]),
             settings => { InertRealmSettings(settings); settings.AutosaveIntervalTurns = 0; }, logger: logger);
         await using var audio = runtime.AudioService;
+        if (context["saveLoad"]?.GetValue<bool>() == true)
+        {
+            await WriteJointCleanupSaveProbeAsync(files, runtime, output, context, storyHash);
+            return;
+        }
         var directStage = context["directStage"]?.GetValue<bool>() == true;
         string generation;
         await using (var lease = await files.AcquireCanonicalWriteLeaseAsync(directStage
@@ -387,5 +426,91 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.Equal(storyHash, JointCleanupRawHash(files, QteStoryPath));
         foreach (var row in context["retainedCutHashes"]!.AsObject())
             Assert.Equal(row.Value?.GetValue<string>(), JointCleanupRawHash(files, row.Key));
+    }
+
+    private static async Task WriteJointCleanupSaveProbeAsync(FileSystemManager files, GameEngineTestRuntime runtime,
+        string output, JsonObject context, string storyHash)
+    {
+        string generation;
+        await using (var readLease = await files.AcquireCanonicalWriteLeaseAsync(CanonicalWritePurpose.PublicationReadQuiescence))
+        {
+            generation = files.ReadLocalGenerationSnapshot(readLease).Binding.Id!;
+            await runtime.StateManager.RefreshGameStateReadOnlyAsync(readLease);
+        }
+        AssertJointCleanupCutPhysicalState(files, context, storyHash);
+        Assert.Equal(context["sessionId"]!.GetValue<string>(), runtime.StateManager.CurrentState.SessionId);
+        var saveDirectory = files.ResolvePath("saves/manual_saves");
+        var before = Directory.GetFiles(saveDirectory, "*.zip").ToDictionary(path => path,
+            path => MortalArchiveHash(File.ReadAllBytes(path)), StringComparer.Ordinal);
+        var save = GetPrivateField<SaveLoadService>(runtime.Engine, "_saveLoad");
+        // Save itself is the first ordinary mutable consumer; no pre-save Bind,
+        // catalog, explicit recovery API, or idle operation can settle debt.
+        Assert.True(await save.SaveGameAsync("joint_cleanup_after_crash", "Recovered exact joint turn", turnNumber: 43));
+        Assert.False(File.Exists(files.MortalJointCleanupReceiptPath));
+        Assert.False(Directory.Exists(files.ResolvePath(LiveTurnPreparationService.PendingTurnSnapshotDirectory)));
+        Assert.Equal(context["generationSha256"]!.GetValue<string>(), MortalArchiveHash(File.ReadAllBytes(files.SessionGenerationPath)));
+        Assert.Equal(storyHash, JointCleanupRawHash(files, QteStoryPath));
+        foreach (var row in context["retainedCutHashes"]!.AsObject())
+            Assert.Equal(row.Value?.GetValue<string>(), JointCleanupRawHash(files, row.Key));
+        foreach (var pair in before) Assert.Equal(pair.Value, MortalArchiveHash(File.ReadAllBytes(pair.Key)));
+        var archivePath = Assert.Single(Directory.GetFiles(saveDirectory, "*.zip").Except(before.Keys, StringComparer.Ordinal));
+        using (var archive = ZipFile.OpenRead(archivePath))
+        {
+            Assert.DoesNotContain(archive.Entries, entry => entry.FullName.Contains(".boe_runtime", StringComparison.Ordinal) ||
+                entry.FullName.Contains("mortal-joint-terminal-cleanup", StringComparison.Ordinal) ||
+                entry.FullName.Contains("pending_turn_snapshot", StringComparison.Ordinal));
+            Assert.Equal(storyHash, MortalArchiveHash(Assert.IsType<byte[]>(MortalArchiveEntryBytes(archive, QteStoryPath))));
+            foreach (var row in context["retainedCutHashes"]!.AsObject())
+            {
+                var bytes = MortalArchiveEntryBytes(archive, row.Key);
+                Assert.Equal(row.Value?.GetValue<string>(), bytes is null ? null : MortalArchiveHash(bytes));
+            }
+        }
+        File.WriteAllText(output, JsonSerializer.Serialize(new
+        {
+            pid = Environment.ProcessId, saved = true, generation, archivePath,
+            archiveSha256 = MortalArchiveHash(File.ReadAllBytes(archivePath)), storyHash
+        }));
+    }
+
+    private static async Task WriteJointCleanupColdLoadProbeAsync(string root, string output, JsonObject context)
+    {
+        var files = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance);
+        var cut = context["saveCut"]!.AsObject();
+        var archive = cut["archivePath"]!.GetValue<string>();
+        var storyHash = cut["storyHash"]!.GetValue<string>();
+        Assert.Equal(cut["archiveSha256"]!.GetValue<string>(), MortalArchiveHash(File.ReadAllBytes(archive)));
+        Assert.False(File.Exists(files.MortalJointCleanupReceiptPath));
+        var runtime = CreateGameEngineRuntime(files, new QueuedConsoleInputSource([]),
+            settings => { InertRealmSettings(settings); settings.AutosaveIntervalTurns = 0; });
+        await using var audio = runtime.AudioService;
+        var load = await InvokePrivateAsync<LoadReplacementResult>(runtime.Engine, "LoadSelectedSaveAndRebindRuntimeAsync", archive);
+        Assert.Equal(LoadReplacementDisposition.Committed, load.Disposition);
+        Assert.Null(load.Failure);
+        Assert.False(load.ContinuationBlocked);
+        Assert.NotEqual(cut["generation"]!.GetValue<string>(), load.EstablishedGeneration);
+        Assert.Equal(context["sessionId"]!.GetValue<string>(), runtime.GameLoop.SessionId);
+        Assert.Equal(43, runtime.GameLoop.TurnNumber);
+        Assert.Equal(storyHash, JointCleanupRawHash(files, QteStoryPath));
+        foreach (var row in context["retainedCutHashes"]!.AsObject())
+            Assert.Equal(row.Value?.GetValue<string>(), JointCleanupRawHash(files, row.Key));
+        Assert.False(File.Exists(files.MortalJointCleanupReceiptPath));
+        Assert.False(Directory.Exists(files.ResolvePath(LiveTurnPreparationService.PendingTurnSnapshotDirectory)));
+        int? stagedTurn = null;
+        await SessionOperationContext.RunParticipatingExpectedSessionAsync(files, load.EstablishedGeneration!, async () =>
+        {
+            Assert.NotNull(await InvokePrivateTaskNullableResultAsync(runtime.Engine, "StagePlayerTurnAsync", "Продолжить разговор.", null, null));
+            await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
+            var read = PendingTurnSnapshotReader.ReadCurrent(files, lease,
+                new PendingTurnSnapshotPathSelection(["game_state/meta/soul_state.json"], [MortalQteDecisionPublication.StatePath]));
+            Assert.True(read.Success, DescribeValidationIssues(read.Issues));
+            stagedTurn = read.Snapshot!.TurnNumber;
+            Assert.Equal(44, stagedTurn);
+            Assert.NotEqual(context["requestId"]!.GetValue<string>(), read.Snapshot.RequestId);
+            return true;
+        });
+        Assert.Equal(storyHash, JointCleanupRawHash(files, QteStoryPath));
+        File.WriteAllText(output, JsonSerializer.Serialize(new
+        { pid = Environment.ProcessId, generation = load.EstablishedGeneration, stagedTurn, storyHash, loaded = true }));
     }
 }
