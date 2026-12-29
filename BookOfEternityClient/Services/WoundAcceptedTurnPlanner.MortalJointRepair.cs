@@ -78,7 +78,7 @@ internal static partial class WoundAcceptedTurnPlanner
             MortalWoundTreatmentResourceFinalization finalization,
             MortalWoundTreatmentOutcomePreparation outcome,
             MortalWoundTreatmentSeverityRematerializationResult rematerialization,
-            IReadOnlyDictionary<string, byte[]?> before)
+            IReadOnlyDictionary<string, byte[]?> before, MortalDiagnosisPublicationWitness? guidedWitness)
         {
             if (!ReferenceEquals(issuer, JointRepairIssuer)) throw new InvalidOperationException("Joint preparation requires its private issuer.");
             _files = files; Generation = generation; Checkpoint = checkpoint;
@@ -87,7 +87,11 @@ internal static partial class WoundAcceptedTurnPlanner
             _treatmentInput = WoundAcceptedTurnData.CloneInput(treatmentInput)!;
             Accepted = accepted; Request = request; Resolution = resolution; Finalization = finalization;
             _outcome = outcome.DetachedCopy(); _treatmentBatch = rematerialization.Batch;
-            _historyResult = MortalWoundTreatmentPersistedResult.CreateHistory(accepted, resolution, _outcome);
+            if (accepted.HasOriginalGuidedTreatmentInput != (guidedWitness is not null))
+                throw new InvalidDataException("Joint history must retain the actual guided frozen publication inputs, never a legacy replacement.");
+            _historyResult = guidedWitness is null
+                ? MortalWoundTreatmentPersistedResult.CreateHistory(accepted, resolution, _outcome)
+                : MortalWoundTreatmentPersistedResult.CreateGuided(resolution, accepted, guidedWitness);
             _historyResultFingerprint = _historyResult.ToCanonicalJson()["resultFingerprint"]!.GetValue<string>();
             LegacyPreparation = _outcome.PreparesTerminalHeal
                 ? MortalWoundHealLegacyPlanner.Prepare(request, resolution, _treatmentInput.Binding,
@@ -386,7 +390,7 @@ internal static partial class WoundAcceptedTurnPlanner
     // checkpoints, public packets and detached result/binding views cannot issue it.
     internal static async Task<JointRepairPreparationAuthorityResult> CreateJointRepairPreparationAsync(
         FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
-        MortalJointRepairCheckpoint.RejectedCapture capture)
+        MortalJointRepairCheckpoint.RejectedCapture capture, BookOfEternityClient.Models.GameResponse? guidedResponse = null)
     {
         using var namedOperationTimer25 = files.MeasureOperation("Preparation.CreateJointRepairPreparationAsync");
         try
@@ -410,6 +414,20 @@ internal static partial class WoundAcceptedTurnPlanner
             // Use the freshly exported owner/request/claim, never bless new current
             // bytes with a previously captured capability or parsed checkpoint seal.
             capture = current;
+            MortalDiagnosisPublicationWitness? guidedWitness = null;
+            if (capture.Checkpoint.UsesGuidedInput)
+            {
+                if (!capture.Accepted.HasOriginalGuidedTreatmentInput || guidedResponse is null)
+                    return JointPreparationFailure("guided_witness", "The actual guided mechanical envelope is required before History planning.");
+                var skills = FreezeTreatmentSkillCommands(guidedResponse);
+                var items = FreezeTreatmentItemCommands(guidedResponse);
+                if (skills.Envelope is not { IsEmpty: true } skillEnvelope || items.Envelope is not { IsEmpty: true } itemEnvelope ||
+                    skills.Issues.Count != 0 || items.Issues.Count != 0)
+                    return JointPreparationFailure("guided_witness", "The first guided joint contour must prove the actual empty supported skill/item envelopes.");
+                guidedWitness = CaptureFrozenTreatmentPublicationInputs(skillEnvelope, itemEnvelope);
+            }
+            else if (guidedResponse is not null)
+                return JointPreparationFailure("guided_witness", "A legacy submitted joint source cannot carry a guided witness.");
             using var namedOperationTimer27 = files.MeasureOperation("Preparation.RevalidateCorrectionAsync");
             var correction = await MortalJointRepairCheckpoint.RevalidateCorrectionAsync(files, lease, capture);
             namedOperationTimer27?.Dispose();
@@ -471,7 +489,7 @@ internal static partial class WoundAcceptedTurnPlanner
             using var namedOperationTimer34 = files.MeasureOperation("Preparation.ConstructContinuationAuthority");
             var authority = new JointRepairContinuationAuthority(JointRepairIssuer, files, capture.Accepted.SessionGeneration,
                 capture.Checkpoint, input, treatmentInput, acquisitionCommandRoot, capture.Accepted, capture.Request, capture.Resolution,
-                shell.Finalization, preparation.Preparation!, rematerialization, before);
+                shell.Finalization, preparation.Preparation!, rematerialization, before, guidedWitness);
             namedOperationTimer34?.Dispose();
             using var namedOperationTimer35 = files.MeasureOperation("Preparation.ReadPublishedInterface");
             _ = authority.ReadPublishedInterface();

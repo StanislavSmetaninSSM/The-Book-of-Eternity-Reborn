@@ -30,7 +30,15 @@ public partial class GameEngine
                     expectedAuditEffects is not null && expectedAuditEffects.Owner != auditOwner))
                     throw new InvalidDataException("joint_audit_effect_owner_changed");
                 using var namedOperationTimer6 = _fs.MeasureOperation("GameEngine.CreateJointRepairPreparationAsync");
-                var preparation = await WoundAcceptedTurnPlanner.CreateJointRepairPreparationAsync(_fs, lease, capture);
+                BookOfEternityClient.Models.GameResponse? guidedResponse = null;
+                if (capture.Checkpoint.UsesGuidedInput)
+                {
+                    var mechanicalEnvelope = await ReadOrdinaryGuaranteedTreatmentMechanicalEnvelopeAsync(lease, capture.Original,
+                        allowIndependentJointDecision: true);
+                    if (mechanicalEnvelope.Response is null) throw new MortalJointPreparationRejectedException(mechanicalEnvelope.Issues);
+                    guidedResponse = mechanicalEnvelope.Response;
+                }
+                var preparation = await WoundAcceptedTurnPlanner.CreateJointRepairPreparationAsync(_fs, lease, capture, guidedResponse);
                 namedOperationTimer6?.Dispose();
                 attempt.RetainStage(JointAttemptIssuer, JointAttemptStage.Preparation, preparation);
                 if (!preparation.IsValid) throw new MortalJointPreparationRejectedException(preparation.Issues);

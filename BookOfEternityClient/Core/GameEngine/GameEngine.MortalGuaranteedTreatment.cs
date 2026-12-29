@@ -111,7 +111,7 @@ public partial class GameEngine
 
     private async Task<(GameResponse? Response, IReadOnlyList<ValidationIssue> Issues)>
         ReadOrdinaryGuaranteedTreatmentMechanicalEnvelopeAsync(FileSystemManager.CanonicalWriteLease lease,
-            PendingTurnSnapshotReadAuthority binding)
+            PendingTurnSnapshotReadAuthority binding, bool allowIndependentJointDecision = false)
     {
         var paths = AcceptedMechanicsWoundCommonInputComposer.TreatmentOrdinaryGuardPaths;
         var read = PendingTurnSnapshotReader.ReadCurrent(_fs, lease, new PendingTurnSnapshotPathSelection(
@@ -147,6 +147,14 @@ public partial class GameEngine
             // a present empty/null/unknown command file is not this absence-only contour.
             if (path == ResourceMaterializationContract.CommandPath || path == EffectAcceptedTurnPlan.CommandPath || path == MortalWoundOpportunityAdapter.DecisionPath)
             {
+                if (path == MortalWoundOpportunityAdapter.DecisionPath && allowIndependentJointDecision)
+                {
+                    // The actual current source capture owns this separate decision.
+                    // The joint planner independently revalidates its full source.
+                    if (current is null) return (null, OrdinaryTreatmentRefusal(
+                        "mortal_wound_treatment_ordinary_joint_decision_missing", "The joint current decision must be present."));
+                    continue;
+                }
                 if (current is not null)
                     return (null, OrdinaryTreatmentRefusal("mortal_wound_treatment_ordinary_concurrent_work_unsupported", "Concurrent raw resource/effect/QTE decision work must remain with its ordinary owner: " + path));
                 continue;

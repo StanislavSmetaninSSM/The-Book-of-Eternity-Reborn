@@ -123,6 +123,15 @@ internal static partial class WoundAcceptedTurnPlanner
             if (frozenSkills.Envelope is not { IsEmpty: true } skills || frozenItems.Envelope is not { IsEmpty: true } items ||
                 frozenSkills.Issues.Count != 0 || frozenItems.Issues.Count != 0)
                 throw new InvalidDataException("The actual mechanical proof must issue only its genuinely empty supported command envelope.");
+            if (!TryReadJointRepair(continuation, out var joint))
+                throw new InvalidDataException("The joint mechanical envelopes require their actual retained continuation.");
+            if (joint.Accepted.HasOriginalGuidedTreatmentInput)
+            {
+                var actualHistory = MortalWoundTreatmentPersistedResult.CreateGuided(joint.Resolution, joint.Accepted,
+                    CaptureFrozenTreatmentPublicationInputs(skills, items));
+                if (!JsonNode.DeepEquals(actualHistory.ToCanonicalJson(), joint.HistoryResult.ToCanonicalJson()))
+                    throw new InvalidDataException("The actual common skill/item inputs disagree with the guided History witness.");
+            }
             var semantic = ComputeTreatmentSkillSemanticFingerprint(skills);
             var projected = CreateTreatmentSkillProjection(files, lease, skills, semantic, reservation, suppliedNpcSemanticBaseline: null);
             if (projected.Authority is not TreatmentSkillProjectionAuthority projection || projected.Issues.Count != 0)
