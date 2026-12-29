@@ -139,7 +139,11 @@ internal sealed partial class MortalJointRepairCheckpoint
         {
             var bytes = await files.ReadFileBytesAsync(lease, WoundAcceptedTurnSnapshotContract.PendingResolutionPath);
             if (bytes is null) return Refuse("pending_missing", "The actual installed private wave is required.");
-            return await CaptureCoreAsync(files, lease, sessionId, requestId, snapshotToken, expectedTurn, Root(bytes, "actual joint private pending"));
+            var pending = Root(bytes, "actual joint private pending");
+            if (pending["jointRepairCheckpoint"] is JsonObject seal &&
+                seal["schemaVersion"]?.GetValue<int>() == 3)
+                return await CaptureGuidedCoreAsync(files, lease, sessionId, requestId, snapshotToken, expectedTurn, pending);
+            return await CaptureCoreAsync(files, lease, sessionId, requestId, snapshotToken, expectedTurn, pending);
         }
         catch (Exception error) when (error is JsonException or InvalidDataException or DecoderFallbackException)
         { return Refuse("pending_invalid", error.Message, caughtException: error); }
@@ -359,14 +363,20 @@ internal sealed partial class MortalJointRepairCheckpoint
         var draft = Root(draftBytes, "joint corrected public draft"); var scene = Root(sceneBytes, "joint corrected scene");
         var expectedScene = Root(Convert.FromBase64String(capture.Checkpoint._root["narrativeBase64"]!.GetValue<string>()), "retained rejected scene");
         var actualScene = scene.DeepClone().AsObject(); actualScene.Remove("timestamp"); expectedScene.Remove("timestamp");
-        if (!JsonNode.DeepEquals(actualScene, expectedScene) || capture.Packet.RequiresResponseCorrection ||
-            !capture.Packet.MatchesCorrectedDecision(draft, scene["response"]?.GetValue<string>()))
+        var decisionAgrees = capture.HasRejectedPacket
+            ? !capture.Packet.RequiresResponseCorrection && capture.Packet.MatchesCorrectedDecision(draft, scene["response"]?.GetValue<string>())
+            : capture.Checkpoint.IsFirstAcceptedGuided && JsonNode.DeepEquals(draft,
+                Root(Convert.FromBase64String(capture.Checkpoint._root["sourceDraftBase64"]!.GetValue<string>()), "first accepted guided decision"));
+        if (!JsonNode.DeepEquals(actualScene, expectedScene) || !decisionAgrees)
             throw new InvalidDataException("Only the packet-authorized severity leaf may change; the scene remains exact except timestamp.");
         using var namedOperationTimer53 = files.MeasureOperation("Correction.ComposeCorrectedQteResponse");
         var composed = MortalWoundOpportunityAdapter.ComposeQteAcceptedResponse(files, lease, Text(draftBytes), scene["response"]!.GetValue<string>(),
             out var replay, out var opportunity);
         namedOperationTimer53?.Dispose();
-        if (composed is null || !composed.Success || replay is not null || opportunity is null || !capture.Packet.MatchesOpportunity(opportunity))
+        if (composed is null || !composed.Success || replay is not null || opportunity is null ||
+            (capture.HasRejectedPacket ? !capture.Packet.MatchesOpportunity(opportunity) :
+                WoundOpportunityAuthority.RecomputeAuthorityFingerprint(opportunity) !=
+                WoundOpportunityAuthority.RecomputeAuthorityFingerprint(capture.Opportunity)))
             throw new InvalidDataException("The real adapter must independently admit the corrected acquisition within its complete sealed range.");
         return composed;
     }
@@ -378,6 +388,7 @@ internal sealed partial class MortalJointRepairCheckpoint
                 ? Refuse("interface_without_checkpoint", "An interface result cannot exist without its exact protocol checkpoint.").Issues
                 : Array.Empty<ValidationIssue>();
         var parsed = Parse(value); if (!parsed.IsValid) return parsed.Issues;
+        if (parsed.Checkpoint is { UsesGuidedInput: true } guided) return ValidateGuidedPendingEnvelope(root, guided);
         try
         {
             if (!new[] { "sessionId", "requestId", "snapshotToken" }.All(name => root.GetProperty(name).GetString() == value.GetProperty(name).GetString()) ||

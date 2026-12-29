@@ -153,8 +153,14 @@ internal static partial class AcceptedTurnAuthorityRegistry
             if (retained is null || !retained.Matches(accepted)) return true;
             var pending = files.ReadFileBytesSync(lease, WoundAcceptedTurnSnapshotContract.PendingResolutionPath);
             var command = files.ReadFileBytesSync(lease, AcceptedMechanicsPlan.WoundCommandPath);
-            return pending is not null && pending.AsSpan().SequenceEqual(retained.HeldBytes) && command is not null &&
-                command.AsSpan().SequenceEqual(retained.OriginalCommandBytes);
+            // Only the exact pre-GM guided hold may survive the closed joint
+            // extension. The latter is source DATA; it grants no repair verdict,
+            // resource publication, claim replacement or ordinary diagnosis bypass.
+            return pending is not null && command is not null &&
+                command.AsSpan().SequenceEqual(retained.OriginalCommandBytes) &&
+                (pending.AsSpan().SequenceEqual(retained.HeldBytes) ||
+                 accepted.HasOriginalGuidedTreatmentInput &&
+                 MortalJointRepairCheckpoint.MatchesGuidedHoldExtension(pending, retained.HeldBytes));
         }
 
         internal bool RegisterHeldMortalDiagnosis(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,

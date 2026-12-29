@@ -59,6 +59,71 @@ internal sealed partial class MortalJointRepairCheckpoint
         return new(new MortalJointRepairCheckpoint(JsonNode.Parse(root.GetRawText())!.AsObject()), Array.Empty<ValidationIssue>());
     }
 
+    // A detached envelope proves shape and immutable hold identity only. It
+    // cannot grant an accepted verdict: reconstruction must still invoke the
+    // original owner and adapter against current physical source.
+    private static IReadOnlyList<ValidationIssue> ValidateGuidedPendingEnvelope(JsonElement root,
+        MortalJointRepairCheckpoint checkpoint)
+    {
+        try
+        {
+            var seal = checkpoint._root;
+            var pending = JsonNode.Parse(root.GetRawText())!.AsObject();
+            var retained = Root(Convert.FromBase64String(seal["guidedHoldBase64"]!.GetValue<string>()), "retained guided hold");
+            var fields = new[] { "schemaVersion", "sessionId", "requestId", "snapshotToken", "repairPackets", "repairReceipts", "guidedTreatmentRequest" };
+            if (retained.Count != fields.Length || fields.Any(field => !retained.ContainsKey(field)) ||
+                retained["schemaVersion"]?.GetValue<int>() != 1 ||
+                retained["repairPackets"] is not JsonArray { Count: 0 } || retained["repairReceipts"] is not JsonArray { Count: 0 } ||
+                retained["guidedTreatmentRequest"] is not JsonObject hold)
+                return Refuse("guided_pending_original", "The checkpoint must retain the exact original seven-field guided hold.").Issues;
+            var expectedFields = fields.Concat(new[] { "jointRepairCheckpoint" })
+                .Concat(pending.ContainsKey(MortalJointInterfacePublication.PendingField)
+                    ? new[] { MortalJointInterfacePublication.PendingField } : Array.Empty<string>()).ToArray();
+            if (!root.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal)
+                    .SequenceEqual(expectedFields.Order(StringComparer.Ordinal)) ||
+                fields.Where(field => field is not ("repairPackets" or "repairReceipts"))
+                    .Any(field => !JsonNode.DeepEquals(retained[field], pending[field])) ||
+                new[] { "sessionId", "requestId", "snapshotToken" }.Any(field => !JsonNode.DeepEquals(retained[field], seal[field])) ||
+                new[] { "operationKey", "attemptId", "requestFingerprint" }.Any(field => !JsonNode.DeepEquals(hold[field], seal[field])) ||
+                !JsonNode.DeepEquals(hold["inputFingerprint"], seal["guidedInputFingerprint"]))
+                return Refuse("guided_pending_graph", "The actual pending graph must preserve the complete original guided hold.").Issues;
+            var count = checkpoint.IsFirstAcceptedGuided ? 0 : 1;
+            var packets = root.GetProperty("repairPackets"); var receipts = root.GetProperty("repairReceipts");
+            if (packets.ValueKind != JsonValueKind.Array || receipts.ValueKind != JsonValueKind.Array ||
+                packets.GetArrayLength() != count || receipts.GetArrayLength() != count)
+                return Refuse("guided_pending_wave", "The actual source kind and pending wave cardinality disagree.").Issues;
+            if (count != 0 && (!WoundRepairPacketBuilder.IsValidPersistedRepairWave(packets, receipts,
+                    seal["sessionId"]!.GetValue<string>(), seal["requestId"]!.GetValue<string>(), seal["snapshotToken"]!.GetValue<string>()) ||
+                packets[0].GetProperty("semanticFingerprint").GetString() != seal["packetFingerprints"]![0]!.GetValue<string>() ||
+                receipts[0].GetProperty("semanticFingerprint").GetString() != seal["receiptFingerprints"]![0]!.GetValue<string>()))
+                return Refuse("guided_pending_wave", "The actual guided repair receipt and packet must match the retained source.").Issues;
+            if (pending[MortalJointInterfacePublication.PendingField] is { } result)
+                MortalJointInterfacePublication.Read(JsonSerializer.SerializeToElement(result)).RequireLegacyPending(pending);
+            return Array.Empty<ValidationIssue>();
+        }
+        catch (Exception error) when (error is JsonException or InvalidDataException or InvalidOperationException or
+            ArgumentException or FormatException or KeyNotFoundException)
+        { return Refuse("guided_pending_shape", error.Message).Issues; }
+    }
+
+    // This is used only to recover the already-retained guided request from its
+    // exact hold. The extension is not a publication or repair authority.
+    internal static bool MatchesGuidedHoldExtension(byte[] current, byte[] exactHold)
+    {
+        try
+        {
+            var pending = Root(current, "guided joint retained graph");
+            if (pending["jointRepairCheckpoint"] is not JsonObject seal)
+                return false;
+            var parsed = Parse(JsonSerializer.SerializeToElement(seal));
+            return parsed.IsValid && parsed.Checkpoint is { UsesGuidedInput: true } checkpoint &&
+                Convert.FromBase64String(seal["guidedHoldBase64"]!.GetValue<string>()).AsSpan().SequenceEqual(exactHold) &&
+                ValidateGuidedPendingEnvelope(JsonSerializer.SerializeToElement(pending), checkpoint).Count == 0;
+        }
+        catch (Exception error) when (error is JsonException or InvalidDataException or InvalidOperationException or
+            ArgumentException or FormatException or KeyNotFoundException) { return false; }
+    }
+
     private static string GuidedFingerprint(JsonElement root)
     {
         var values = new List<string?> { "book_of_eternity.mortal_joint_repair_checkpoint.v3" };
@@ -75,8 +140,13 @@ internal sealed partial class MortalJointRepairCheckpoint
     // This stage is read-only. The caller must subsequently install/reconstruct
     // the exact graph with the existing common publication owner. No caching of
     // a lease, held claim, adapter verdict or mutable pending bytes is permitted.
-    internal static async Task<ReadResult> CaptureGuidedFirstAsync(FileSystemManager files,
-        FileSystemManager.CanonicalWriteLease lease, string sessionId, string requestId, string snapshotToken, int expectedTurn)
+    internal static Task<ReadResult> CaptureGuidedFirstAsync(FileSystemManager files,
+        FileSystemManager.CanonicalWriteLease lease, string sessionId, string requestId, string snapshotToken, int expectedTurn) =>
+        CaptureGuidedCoreAsync(files, lease, sessionId, requestId, snapshotToken, expectedTurn, null);
+
+    private static async Task<ReadResult> CaptureGuidedCoreAsync(FileSystemManager files,
+        FileSystemManager.CanonicalWriteLease lease, string sessionId, string requestId, string snapshotToken, int expectedTurn,
+        JsonObject? retainedPending)
     {
         files.EnsureCanonicalWriteLeaseActive(lease);
         try
@@ -87,9 +157,32 @@ internal sealed partial class MortalJointRepairCheckpoint
                 source.SnapshotToken != snapshotToken || source.TurnNumber != expectedTurn || string.IsNullOrWhiteSpace(generation))
                 return Refuse("guided_binding", "The actual guided original and physical generation must match the current frame.");
             var command = await files.ReadFileBytesAsync(lease, AcceptedMechanicsPlan.WoundCommandPath);
-            var holdBytes = await files.ReadFileBytesAsync(lease, WoundAcceptedTurnSnapshotContract.PendingResolutionPath);
-            var draftBytes = await files.ReadFileBytesAsync(lease, MortalWoundOpportunityAdapter.DecisionPath);
-            var sceneBytes = await files.ReadFileBytesAsync(lease, "output/narrative_response.json");
+            var currentPendingBytes = await files.ReadFileBytesAsync(lease, WoundAcceptedTurnSnapshotContract.PendingResolutionPath);
+            if (currentPendingBytes is null)
+                return Refuse("guided_input_missing", "The actual pending guided hold is required.");
+            byte[]? holdBytes = currentPendingBytes;
+            byte[]? draftBytes;
+            byte[]? sceneBytes;
+            MortalJointRepairCheckpoint? retainedCheckpoint = null;
+            if (retainedPending is not null)
+            {
+                if (!JsonNode.DeepEquals(Root(currentPendingBytes, "current guided graph"), retainedPending) ||
+                    retainedPending["jointRepairCheckpoint"] is not JsonObject seal)
+                    return Refuse("guided_reconstruct", "The actual retained pending graph and checkpoint are required.");
+                var prior = Parse(JsonSerializer.SerializeToElement(seal));
+                if (!prior.IsValid || prior.Checkpoint is not { UsesGuidedInput: true } guided ||
+                    ValidateGuidedPendingEnvelope(JsonSerializer.SerializeToElement(retainedPending), guided).Count != 0)
+                    return Refuse("guided_reconstruct", "The closed retained guided pending provenance is invalid.");
+                retainedCheckpoint = guided;
+                holdBytes = Convert.FromBase64String(seal["guidedHoldBase64"]!.GetValue<string>());
+                draftBytes = Convert.FromBase64String(seal["sourceDraftBase64"]!.GetValue<string>());
+                sceneBytes = Convert.FromBase64String(seal["narrativeBase64"]!.GetValue<string>());
+            }
+            else
+            {
+                draftBytes = await files.ReadFileBytesAsync(lease, MortalWoundOpportunityAdapter.DecisionPath);
+                sceneBytes = await files.ReadFileBytesAsync(lease, "output/narrative_response.json");
+            }
             if (command is null || holdBytes is null || draftBytes is null || sceneBytes is null)
                 return Refuse("guided_input_missing", "Exact guided command, pre-GM hold, decision and narrative are required.");
             var input = Root(command, "guided joint command");
@@ -192,6 +285,15 @@ internal sealed partial class MortalJointRepairCheckpoint
             var parsed = Parse(JsonSerializer.SerializeToElement(root));
             if (!parsed.IsValid || parsed.Checkpoint is null) return parsed;
             pending["jointRepairCheckpoint"] = root.DeepClone();
+            if (retainedCheckpoint is not null)
+            {
+                if (!JsonNode.DeepEquals(retainedCheckpoint.ToJsonObject(), root))
+                    return Refuse("guided_provenance_changed", "Fresh guided selection/source/claim reconstruction differs from its exact retained checkpoint.");
+                if (retainedPending?[MortalJointInterfacePublication.PendingField] is { } publication)
+                    pending[MortalJointInterfacePublication.PendingField] = publication.DeepClone();
+                if (!JsonNode.DeepEquals(pending, retainedPending))
+                    return Refuse("guided_wave_changed", "Fresh guided reconstruction differs from the entire actual pending graph.");
+            }
             return new(parsed.Checkpoint, Array.Empty<ValidationIssue>(), new RejectedCapture(CaptureIssuer, files, lease,
                 parsed.Checkpoint, source, owner, request, resolution, opportunity, packet, command, pending, issues));
         }

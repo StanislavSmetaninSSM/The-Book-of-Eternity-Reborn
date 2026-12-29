@@ -58,7 +58,7 @@ internal static class MortalJointInterfacePublication
                 if (!JsonNode.DeepEquals(binding[name], checkpoint[name]))
                     throw new InvalidDataException("joint_interface_checkpoint_binding_" + name);
             if (Text(binding, "checkpointFingerprint") != Text(checkpoint, "fingerprint") ||
-                checkpoint["schemaVersion"]?.GetValue<int>() != 2 ||
+                checkpoint["schemaVersion"]?.GetValue<int>() is not (2 or 3) ||
                 checkpoint["interfaceObservationProtocolVersion"]?.GetValue<int>() != 1)
                 throw new InvalidDataException("joint_interface_checkpoint_protocol");
         }

@@ -396,8 +396,11 @@ internal static class MortalWoundTreatmentPersistedRequestCatalog
             return null;
         }
 
-        foreach (var issue in MortalJointRepairCheckpoint.ValidatePendingEnvelope(root))
-            issues.Add(issue);
+        var jointIssues = MortalJointRepairCheckpoint.ValidatePendingEnvelope(root);
+        foreach (var issue in jointIssues) issues.Add(issue);
+        var hasGuidedJoint = jointIssues.Count == 0 &&
+            root.TryGetProperty("jointRepairCheckpoint", out var jointCheckpoint) &&
+            MortalJointRepairCheckpoint.Parse(jointCheckpoint).Checkpoint is { UsesGuidedInput: true };
         var binding = ReadBinding(root, "pending", issues);
         var hasSubmitted = root.TryGetProperty(
             "submittedTreatmentRequests",
@@ -415,7 +418,7 @@ internal static class MortalWoundTreatmentPersistedRequestCatalog
                     ? guidedRow.EnumerateObject().Select(value => value.Name).ToArray() : Array.Empty<string>();
                 var expected = new[] { "kind", "inputFingerprint", "operationKey", "attemptId", "requestFingerprint", "request" };
                 if (guidedInput is null || diagnosisInput is not null || !binding.HasValue ||
-                    seen.Contains("jointRepairCheckpoint") || seen.Contains("jointInterfacePublication") ||
+                    (!hasGuidedJoint && (seen.Contains("jointRepairCheckpoint") || seen.Contains("jointInterfacePublication"))) ||
                     names.Length != expected.Length || !names.ToHashSet(StringComparer.Ordinal).SetEquals(expected) ||
                     guidedRow.GetProperty("kind").GetString() != "guided_treatment_hold" ||
                     guidedRow.GetProperty("inputFingerprint").GetString() != MortalWoundGuidedTreatmentInputCodec.Fingerprint(guidedInput) ||
