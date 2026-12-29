@@ -2490,6 +2490,31 @@
       ]
     },
     {
+      "id": "mortal-guided-treatment-independent-qte",
+      "responsibility": "#1516 real menu-confirmed guided guaranteed physical treatment and genuine prior QTE occurrence: legal first decision or same-original severity correction; both outcomes, one debit and one story row.",
+      "excludes": "Native relay, reviewer, rollback, cold Load and other treatment modes require separate qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.GuidedJointTreatment.cs",
+        "BookOfEternityClient.IntegrationTests/ExplorerWoundSelfTreatmentTests.MortalTreatmentHelpers.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuidedGuaranteedTreatmentAndIndependentQteBothSettleOnce"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-joint-audit-selected-reviewer",
       "responsibility": "#1515/#1516 selected genuine live joint correction calls the bound typed independent reviewer before common publication, not an injected preview.",
       "excludes": "No native reviewer or platform qualification, held treatment, cold resume, semantic model quality or full joint inventory proof.",

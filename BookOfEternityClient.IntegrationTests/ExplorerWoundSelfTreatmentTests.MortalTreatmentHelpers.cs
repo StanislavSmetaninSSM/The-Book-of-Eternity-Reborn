@@ -134,8 +134,9 @@ public sealed partial class ExplorerWoundSelfTreatmentTests
         Assert.Equal(transitionIds.Order(StringComparer.Ordinal), actualIds.Order(StringComparer.Ordinal));
     }
 
-    private static async Task WriteMortalTreatmentJourneyResponseAsync(FileSystemManager files,
-        FileSystemManager.CanonicalWriteLease lease, TurnRequest request, int? waitMinutes)
+    internal static async Task WriteMortalTreatmentJourneyResponseAsync(FileSystemManager files,
+        FileSystemManager.CanonicalWriteLease lease, TurnRequest request, int? waitMinutes,
+        JsonObject? independentWoundDecision = null, string? acquisitionNarration = null)
     {
         var timestamp = DateTime.UtcNow.ToString("O");
         async Task Write(string path, object value) => await files.WriteFileAtomicAsync(lease, path,
@@ -155,8 +156,16 @@ public sealed partial class ExplorerWoundSelfTreatmentTests
             await files.WriteFileAtomicAsync(lease, "game_state/npcs/npc_journals.json", journals.ToJsonString());
             modified.Add("game_state/npcs/npc_journals.json");
         }
+        if (independentWoundDecision is not null)
+        {
+            Assert.Null(waitMinutes);
+            Assert.False(string.IsNullOrWhiteSpace(acquisitionNarration));
+            await Write(MortalWoundOpportunityAdapter.DecisionPath, independentWoundDecision);
+            modified.Add(MortalWoundOpportunityAdapter.DecisionPath);
+        }
         await Write("output/narrative_response.json", new { response = waitMinutes is null
-            ? "Я позволяю полевому медику выполнить согласованный этап лечения. Он работает осторожно, использует необходимые материалы и заканчивает, объяснив пределы сделанного."
+            ? "Я позволяю полевому медику выполнить согласованный этап лечения. Он работает осторожно, использует необходимые материалы и заканчивает, объяснив пределы сделанного." +
+                (acquisitionNarration is null ? "" : " " + acquisitionNarration)
             : "Я спокойно отдыхаю в клинике и жду следующего согласованного этапа лечения.", timestamp });
         var updates = new JsonObject { ["dialogueOptions"] = new JsonArray(), ["timestamp"] = timestamp };
         await files.WriteFileAtomicAsync(lease, "output/interface_updates.json", updates.ToJsonString());

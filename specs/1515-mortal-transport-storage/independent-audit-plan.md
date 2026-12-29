@@ -2125,3 +2125,21 @@ owner integration while preserving immutable client selection/hold,
 not removal of the guard or fabrication of a legacy wave. Prior
 typed evidence remains valid for its bounded family; current native
 guided joint evidence is RED and not a closure claim.
+
+### Guided physical treatment plus independently pending QTE (WIP, 2026-12-29)
+
+The actual console/relay RED recorded at 6163895b is not limited to an
+over-range proposal: the ordinary resource validator refuses every guided
+treatment with an original occurrence. Its early return and legacy submitted
+command joint inspector cannot safely compose the current menu-confirmed hold.
+Add independent genuine predecessor QTE42 and menu-confirmed Stage43 test cases:
+legal II immediately and III → same-original II, checking actual held request,
+separate materialization receipt and occurrence consumption, guided treatment
+history, exact one resource debit, one appended story row. These are desired
+success tests. At this WIP checkpoint they are **UNBUILT/UNRUN**; neither case
+nor any product change is qualified. No new production cache or writer: the
+focused tests reuse the existing real predecessor fixture, public proposal and
+guided GM-response helper, with each case owning its own root/leases and with
+fresh original/hold observations. Later common ownership/rollback and detached
+reviewer + real relay/Load verification remain open. No broad suite, CI, merge,
+issue closure or raw diagnostic upload.
