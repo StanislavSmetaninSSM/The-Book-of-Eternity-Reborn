@@ -1609,3 +1609,35 @@ owner, not an external provider, stale approval or global setting lock.
 No whole restart/semantic/native qualification until observed. Compiler
 recovery used both verified duplicate removal and GC heap limit; not
 evidence that either one singly suffices.
+
+### Interrupted selected joint: actual baseline observation (WIP)
+
+At 053eaa73, the recovered isolated integration compile succeeded (157
+warnings, no errors, 220.39s, compiler-only heap limit 3.75 GiB;
+the 2.75 GiB cap had produced managed Roslyn OOM). The two sequential
+runtime cases both reached the actual new owner and completed original turn
+43 with owned terminal cleanup. The ON-to-OFF case thus exhibits the
+unreviewed completion; the always-OFF case is the intended control.
+Both initial assertions failed at the same incorrect Boolean oracle:
+the late caller returns true for HeldBlocked, false for Completed to
+continue the normal loop. The actual diagnostics captured entered=true,
+handled=false, actualTurn=43 with the exact completion log in both cases.
+Official runner walls 208.820s and 192.672s; each 1 executed, 0 passed,
+no skips, duplicates, timeout or incomplete cleanup; kernel OOM remained
+0. The fixture now asserts turn before the hold Boolean and verifies the
+exact hold reason or successful completion log, then all protected bytes
+or story/input settlement. Rerun the pair before changing production.
+Do not count the prior pair as accepted regression tests.
+
+If corrected RED and OFF control confirm the gap, persist the already
+resolved review selection at the exact Prepared interface owner before
+Published, include it in both closed record fingerprints, let Published
+retain it, and refuse selected historical pre-common resume without a
+current approved review. Distinguish explicit OFF in the new record from
+old observation formats; do not treat selection as a verdict, change
+global preference, rerun the reviewer on already-settled mechanics or
+reconstruct stale approval. No new cache or external read: selection is
+the same resolved admission Boolean already in the production invocation;
+the existing durable publication/recheck and lease fences remain. No
+additional full-source proof is needed for the single Boolean. Legacy
+interface-format and ordinary disabled paths require explicit tests.

@@ -114,17 +114,21 @@ public sealed partial class GameEngineTurnLifecycleTests
                     new { initiallyEnabled, entered, handled, actualTurn, after.CheckpointPresent, after.CanonicalDisposition,
                         after.Issues, EngineDiagnostics = logger.Describe() });
                 Assert.True(entered);
-                Assert.True(handled);
+                // The late owner returns true only when held, not when it
+                // successfully completes and normal interaction can resume.
                 if (initiallyEnabled)
                 {
                     Assert.Equal(42, actualTurn);
+                    Assert.True(handled);
+                    Assert.Contains("joint_audit_selected_resume_requires_current_review", logger.Describe(), StringComparison.Ordinal);
                     foreach (var (path, bytes) in atCut)
                         Assert.Equal(bytes, await files.ReadFileBytesAsync(path));
                 }
                 else
                 {
-                    Assert.True(handled);
                     Assert.Equal(43, actualTurn);
+                    Assert.False(handled);
+                    Assert.Contains("Joint story and runtime turn 43 completed once", logger.Describe(), StringComparison.Ordinal);
                     var story = await files.ReadFileBytesAsync(QteStoryPath);
                     Assert.NotNull(story);
                     Assert.False((atCut[QteStoryPath] ?? []).AsSpan().SequenceEqual(story));
