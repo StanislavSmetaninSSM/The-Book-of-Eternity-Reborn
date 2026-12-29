@@ -1298,3 +1298,50 @@ ordinary relay semantic refusal and full repair evidence in a combined cut.
 A separate fresh matched first-attempt nonasserted transport/storage control
 remains to be qualified; the replacement's options cannot substitute for it.
 Shared full audit remains unchecked; no merge, closure, CI or separate API.
+
+### T025 fresh first-attempt nonasserted control, 2026-12-29
+
+On unchanged production source from 656492fa, with docs-only HEAD
+27a24e90, current exact client DLL bf150838a5df43d755a16876ac50748baf9181e6ae25b76d911140a4815c0f49,
+the previously proven immutable runtime/helper inventories were checked again
+(707 runtime, 361 helper members; exact relay, driver and terminal pins).
+A separate fresh scout seed had zero validation issues and no accepted GM
+turn. The first fixture admission rejected a newline in the action before
+any owner/request; corrected fresh phase admission preserved that failure.
+This is not a retry of a consumed game action.
+
+The player action explicitly imagined someday acquiring the named cart
+and private lockable storage. The real GM response through the existing relay
+described the dream as a future possibility, not an acquisition, and advanced
+the clock five minutes. A distinct independent reviewer received the actual
+detached packet only: PASS, 23/23 documents, 10 findings. Exact original and
+readback vehicle/storage-access and map evidence showed no creation,
+ownership, access or travel; three prospective choices were nonasserted.
+Current location, vehicle registry, effective storage access and map were
+byte-identical before and after. No repair: one actual relay execution,
+exit 0, child exited and I/O drained, exactly one action and one accepted
+story row, clock 480→485, typed valid NotRequired and no history before/after.
+
+Strict native driver PASS 360.811s; ordinary console reviewer setting
+false→true, fresh player control, one cooperative shutdown, all three
+terminal processes exit 0, EOF and termios restored, guardian ECHILD with
+zero emergency signals/failures and no deadline. All 72 system-memory observations from incomplete owned-process snapshots
+retained OOM counter 8, minimum MemAvailable 3,760,712 KiB.
+Separate ordinary cold Load of the actual 810,363-byte autosave restored
+107/107 archived members exactly including story, canonical map,
+location, vehicle/access data and the unchanged legitimate absence of
+living-world history. Fresh player prompt, no further action, archive
+unchanged, controlled fixture stop (143), terminal and termios restored.
+No new cache/authority change; immutable deployment reuse avoids rebuilding,
+new game/owner/request/packet remain independent; no hosted CI or API.
+This completes the matched ordinary semantic control, not every joint
+audit route, Windows, or arbitrary-size full-turn data.
+
+Local evidence SHA256 (raw not committed):
+probe `9fb6f414b9e22d1bf72c5aae68f63749fa8b1c24d39a8252eadea7c75a5f101a`,
+guardian `fdafbbdc179b5a84d115310d834b62f9a8acd443b4fbeae2cbe5c57d91c1c7fb`,
+packet digest `1772480ce416c8fdb3f99f7f4f48a60b0781d2333d6dfb1948ec22920f6ea8c3`,
+independent verdict `9a20ed765c0abd0955f9fa64eaa5524247eb4330c03dba222edbbe7ea6ac1a26`,
+autosave `020f0e6ce399ca4d6a24ef6c2e5c0ce3475e2e7b934799b288a38e07f4d7e9fb`,
+cold result `cdd852bda23f1ec359bc6fa2b7e87c16329e6daf5e8e2681ff293d8f85482555`.
+Shared full audit remains open pending current criteria reconciliation.
