@@ -54,3 +54,23 @@ local evidence. This is typed integration evidence, not native relay or
 full issue acceptance. Independent review, adjacent controls, actual relay
 and cold Load are still required. The first-source graph-before-interface
 abrupt cut is a separate unqualified recovery boundary.
+
+### WIP review follow-up: 29 Dec 2026 21:15 UTC
+
+At exact `fcf6d9837907afaeb08ffc462294044b9d262511` client and integration builds
+passed (0 errors; 22/159 warnings). Official serial selection
+`20261229-154712-533-298-e30b5153f67a4981abc2d407e3a2982e-categories`
+executed 5 cases: actual first graph postcommit cut PASS 30.595s, ordinary first
+guided+CREATE PASS 166.265s, III->II PASS 146.643s. Both existing physical
+ordinary console journeys failed before GM authoring with
+`mortal_location_storage_access_projection_mismatch`; the runner stopped after
+three descriptors, cleanup complete, no timeout/duplicate; remaining categories
+unrun. This is a real pre-send refusal, not a guided joint acceptance failure.
+The shared initial fixture builds the current storage projection using the actual
+fixture map and the canonical projection builder before preparing any turn;
+no production storage rules changed. Verify the remaining ordinary journey and
+hold/rollback cases serially. Scope correction: reminder registration now also
+excludes an original occurrence that targets worsening; only CREATE is in the
+new joint family. Fresh scope predicate is cheap; no new DATA cache, no authority
+reuse, no repeated projection in fixture setup. Worsening-specific causal control,
+independent re-review and native relay/cold Load remain separate and unrun.

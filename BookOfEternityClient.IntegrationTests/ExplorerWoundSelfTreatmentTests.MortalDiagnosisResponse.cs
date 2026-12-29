@@ -90,6 +90,13 @@ public sealed partial class ExplorerWoundSelfTreatmentTests
         foreach (var path in new[] { LiveTurnPreparationService.TurnRequestPath, AcceptedMechanicsPlan.WoundCommandPath,
             WoundAcceptedTurnSnapshotContract.PendingResolutionPath, ProgressionScheduleService.ReportPath })
             if (await files.ReadFileBytesAsync(path) is not null) files.DeleteFile(path);
+        // Derive the current client-owned storage projection from the fixture's
+        // accepted map. The old template projection may describe a different scene.
+        var map = JsonNode.Parse(Assert.IsType<string>(await files.ReadFileAsync(
+            MortalLocationMaterializationContract.WorldMapPath)))!.AsObject();
+        var storageAccess = MortalStorageAccessProjection.Build(map, null);
+        Assert.True(storageAccess.IsValid, JsonSerializer.Serialize(storageAccess.Issues));
+        await files.WriteFileAtomicAsync(MortalStorageAccessProjection.StatePath, storageAccess.Root!.ToJsonString());
         await new ProgressionScheduleService(files, NullLogger<ProgressionScheduleService>.Instance).EnsureInitializedAsync();
         var control = await new ProgressionScheduleService(files, NullLogger<ProgressionScheduleService>.Instance).BuildControlForNextTurnAsync("Mortal World");
         Assert.Equal(1260, control.CurrentWorldTimeInMinutes);
