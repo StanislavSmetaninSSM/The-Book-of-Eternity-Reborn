@@ -4022,3 +4022,50 @@ consequences and published archive are evidence, but elapsed test budget
 was consumed in part by the two GM scope corrections; no game timeout
 change or speculative runtime fix. Keep turn44 as the last fully settled
 source for the next separate qualification.
+
+### Full actual browser turn45 and exact independent Load (2026-12-29 UTC)
+
+New isolated cold Load from the last settled archive44, not the incomplete
+console turn45 or a replay. All 109 original archive members and 8002 history
+receipts verified before a genuine Firefox action. Original new request
+15417059210547d9b83e2b9d4f5a29f4, generation 750c1f1f1c7e456d8ceb9369f80c7413;
+unchanged production-like client SHA256
+7597b326ba7e4763cdb6b8a160a64383a69bdbe05a1e3de12fa64245ce0041a8.
+Actual Firefox settings showed the already-enabled independent reviewer;
+one genuine submit, no toggle claimed in this run. GM read actual original
+history catalogue (8002 records, 35,479,639 bytes), ordinal8001 (accepted44).
+One original reply executed once, exit0, child exited and I/O drained, no
+repair. New 19-hour player-local action, 2291→3431 (day2 14:11 to day3
+09:11). The newly due faction agenda changed to survey/drainage while
+holding route reopening pending assessment; existing road project advanced
+240→1020 minutes, step1 remains, one chronicle. Map, player position, NPC
+data and item identity unchanged; hidden event not leaked in public prose.
+
+Independent reviewer PASS 23/23 including original8001 and readback8001/8002
+(actual detached role-specific pages), prior receipt unchanged. Exchange
+e218e0cd5dee41798d59be26a1bd4f42, packet digest
+5cfd5aa047b5005cb47d51df2382338b6bb0f85d2107b06adde7490abb0cae49.
+One verdict published and received. Final history 8003 exact receipts,
+fingerprint sha256:11cfc95cfef89727b4d0f76a2e8cb1c520ff0d9238149a5e03730d388b66348d,
+history SHA256 40ca84d562baa3a6f10f45748aa85b01d3531056a2ae9bd75a03e82cf259cf8f.
+Actual same-tab browser fresh player control; accepted1/genuine1, strict
+driver PASS 453.183s. Client/bridge/daemon exit0, EOF and termios restored;
+Firefox sidecar/web host exit0; daemon one turn/error0, one normal shutdown.
+Guardian exit0/echild true, six reaped, no emergencies/failures/deadline.
+
+Raw probe SHA256 c0c618160979b1c2f56c8688d3ae821156f91f8affbd8bed679a817e63421f36;
+guardian SHA256 58141d76f1aaa9e3cab52889002bed2fa4698aa31114d5326d708f62539e36a7.
+Archive45 SHA256 86424812b59eff9bf7b34420dc07743ca195c95ed92e60f50e30ef67958a5662.
+Independent fresh actual menu Load45 succeeded: 109/109 exact manifest
+members, 8003 receipts, exact story and world pins, current player prompt,
+no further action or archive mutation. Cold fixture stopped under control
+after proof (not a separate normal shutdown claim), evidence SHA256
+ed5929d1e63e7556d526b5c199776e88032e7cb015acd6ee205b266cd1fc4f8f.
+Two initial driver preflight refusals (missing diagnostic owner marker and
+newline in action file) occurred before any game owner/action; corrected
+before the single actual run, preserved separately. 89 memory samples,
+kernel-wide oom_kill8 unchanged, minimum MemAvailable1,928,840KiB,
+original client measured HWM2,152,488KiB. No concurrent build; sequential
+browser/game and cold Load, no game size cap or timeout change. The browser
+result confirms this 8002-record path, not arbitrary 1GiB game saves or
+native Windows. Earlier incomplete console45 remains separate evidence.
