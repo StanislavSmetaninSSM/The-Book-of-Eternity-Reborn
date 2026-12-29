@@ -41,6 +41,8 @@ internal static class MortalOrdinaryLivingWorldAuditPacket
                     "game_state/world/world_events.json" => "world-events",
                     MortalItemIdentityState.StatePath => "item-identity",
                     MortalLocationMaterializationContract.CurrentLocationPath => "current-location",
+                    StorageTransportMoveService.VehiclesPath => "vehicles",
+                    MortalStorageAccessProjection.StatePath => "storage-access",
                     _ => throw new ArgumentException("Unknown ordinary audit domain.", nameof(slice))
                 };
                 Add("original." + suffix, "original", "authenticated-original", domain.Path, domain.Original);
@@ -65,6 +67,7 @@ internal static class MortalOrdinaryLivingWorldAuditPacket
                 // Missing coverage is not proof of absence. An independent
                 // reviewer must not infer a player location from other domains.
                 unobservedPaths = new[] { MortalItemIdentityState.StatePath, MortalLocationMaterializationContract.CurrentLocationPath }
+                    .Concat(MortalLivingWorldSource.TransportAuditPaths)
                     .Where(path => slice.DomainImages.IsDefault ||
                         !slice.DomainImages.Any(domain => domain.Path == path)).ToArray(),
                 files = entries

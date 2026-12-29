@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "mortal-ordinary-living-world-audit-packet",
+      "reason": "T025 distinguishes exact transport/access original and candidate, signed absence and unobserved, with retained packet/history coverage.",
+      "contracts": ["detached ordinary reviewer evidence", "signed original presence", "packet digest and verdict coverage"]
+    },
+    {
+      "category": "mortal-ordinary-living-world-audit-gate",
+      "reason": "Real ordinary vehicle birth reader must see original/canonical transport and access evidence; retain repair, wrong/stale verdict, post-approval change and browser controls.",
+      "contracts": ["vehicle birth caption", "exact canonical readback", "same-request repair and freshness", "independent audit before story settlement"]
+    },
+    {
+      "category": "mortal-ordinary-living-world-audit-slice",
+      "reason": "Existing detached capture and report-consumption controls exercise altered source selection without widening event semantics.",
+      "contracts": ["ordinary authenticated original", "detached before/after image", "private report lifecycle"]
+    }
+  ]
+}

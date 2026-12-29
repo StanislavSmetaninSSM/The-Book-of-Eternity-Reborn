@@ -70,8 +70,12 @@ internal sealed class MortalLivingWorldPublication
             .Contains(MortalItemIdentityState.StatePath, StringComparer.OrdinalIgnoreCase);
         var captureSignedAuditCurrentLocation = captureAuditSlice && original.Snapshot.DeclaredOriginalLogicalPaths
             .Contains(MortalLocationMaterializationContract.CurrentLocationPath, StringComparer.OrdinalIgnoreCase);
+        var captureSignedTransportAuditPaths = captureAuditSlice
+            ? MortalLivingWorldSource.TransportAuditPaths.Where(path => original.Snapshot.DeclaredOriginalLogicalPaths
+                .Contains(path, StringComparer.OrdinalIgnoreCase)).ToArray()
+            : Array.Empty<string>();
         var preparation = await MortalLivingWorldSource.PrepareAsync(files, lease, captureSignedAuditItemIndex,
-            captureSignedAuditCurrentLocation);
+            captureSignedAuditCurrentLocation, captureSignedTransportAuditPaths);
         if (preparation.Issues.Count != 0 || preparation.Source is null) return new(preparation.Issues, null);
         try
         {
@@ -181,16 +185,23 @@ internal sealed class MortalLivingWorldPublication
     {
         const string mapPath = MortalLocationMaterializationContract.WorldMapPath;
         const string clockPath = MortalLivingWorldSource.WorldTimePath;
+        using var fresh = FileSystemManager.SuppressValidationReuse();
         await RequirePublishedAsync(files, lease);
         await RequireBytesAsync(files, lease, ProgressionScheduleService.ReportPath, _submittedProgressionReport);
+        var domainImages = _source.Domains.Where(path => path != mapPath)
+            .Select(path => new OrdinaryAuditDomainImage(path, _source.ReadOriginalEvidence(path),
+                _finalImages![path]?.ToImmutableArray())).ToList();
+        // Capture transport/access after their own canonical reducers, under
+        // the same lease; the ordinary reviewer fence compares these bytes.
+        foreach (var path in _source.AuditOnlyPaths)
+            domainImages.Add(new(path, _source.ReadOriginalEvidence(path),
+                (await files.ReadFileBytesAsync(lease, path))?.ToImmutableArray()));
         return new(_source.Generation, _source.SnapshotToken, _finalContext!,
             _source.ReadOriginalEvidence(mapPath), _finalImages![mapPath]?.ToImmutableArray(),
             _source.ReadOriginalEvidence(clockPath)!.Value, _finalImages[clockPath]!.ToImmutableArray(),
             _historyBefore?.ToImmutableArray(), (_published ? _historyAfter : _historyBefore)?.ToImmutableArray(),
             _reportBefore?.ToImmutableArray(), _submittedProgressionReport?.ToImmutableArray(),
-            _source.Domains.Where(path => path != mapPath)
-                .Select(path => new OrdinaryAuditDomainImage(path, _source.ReadOriginalEvidence(path),
-                    _finalImages![path]?.ToImmutableArray())).ToImmutableArray(),
+            domainImages.ToImmutableArray(),
             _history.OriginalRecordCount,
             _published ? (_history.OriginalRecordCount ?? 0) + 1 : _history.OriginalRecordCount);
     }

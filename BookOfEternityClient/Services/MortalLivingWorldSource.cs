@@ -21,6 +21,12 @@ internal sealed class MortalLivingWorldSource
         "game_state/factions/faction_projects.json", "game_state/world/world_map.json",
         "game_state/world/world_flags.json", "game_state/world/world_events.json"
     });
+    // Audit-only surfaces are not event-effect domains. They can have their own
+    // canonical root and lifetime contracts, independent of living-world reports.
+    internal static IReadOnlyList<string> TransportAuditPaths { get; } = Array.AsReadOnly(new[]
+    {
+        StorageTransportMoveService.VehiclesPath, MortalStorageAccessProjection.StatePath
+    });
     internal static IReadOnlyList<string> ObservedPaths { get; } = Array.AsReadOnly(DomainPaths
         .Concat([ReportPath, HistoryPath, WorldTimePath, ProgressionScheduleService.SchedulePath]).ToArray());
     private static readonly string[] RequiredPaths =
@@ -39,15 +45,16 @@ internal sealed class MortalLivingWorldSource
     private MortalLivingWorldSource(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
         PendingTurnSnapshotReadAuthority original, Dictionary<string, byte[]?> originals,
         Dictionary<string, byte[]?> opening, MortalLivingWorldAssessmentContext context,
-        PendingTurnSnapshotPathSelection selection, IReadOnlyList<string> domains)
+        PendingTurnSnapshotPathSelection selection, IReadOnlyList<string> domains, IReadOnlyList<string> auditOnlyPaths)
     {
         _files = files; _lease = lease; _generation = files.ReadLocalGenerationSnapshot(lease).Binding.Id;
         _snapshotToken = original.SnapshotToken; _original = originals; _opening = opening;
-        Context = context; _selection = selection; Domains = domains;
+        Context = context; _selection = selection; Domains = domains; AuditOnlyPaths = auditOnlyPaths;
     }
 
     internal MortalLivingWorldAssessmentContext Context { get; }
     internal IReadOnlyList<string> Domains { get; }
+    internal IReadOnlyList<string> AuditOnlyPaths { get; }
     /// <summary>Detached original binding DATA, never publication authority.</summary>
     internal string SnapshotToken => _snapshotToken;
     internal string Generation => _generation;
@@ -69,8 +76,10 @@ internal sealed class MortalLivingWorldSource
 
     internal static Task<MortalLivingWorldPreparation> PrepareAsync(FileSystemManager files,
         FileSystemManager.CanonicalWriteLease lease, bool captureSignedAuditItemIndex = false,
-        bool captureSignedAuditCurrentLocation = false) =>
-        PrepareCoreAsync(files, lease, null, null, null, captureSignedAuditItemIndex, captureSignedAuditCurrentLocation);
+        bool captureSignedAuditCurrentLocation = false,
+        IReadOnlyList<string>? captureSignedTransportAuditPaths = null) =>
+        PrepareCoreAsync(files, lease, null, null, null, captureSignedAuditItemIndex, captureSignedAuditCurrentLocation,
+            captureSignedTransportAuditPaths ?? Array.Empty<string>());
 
     internal static Task<MortalLivingWorldPreparation> PrepareForDiagnosisAsync(FileSystemManager files,
         FileSystemManager.CanonicalWriteLease lease, MortalWoundTreatmentAcceptedStateAuthority owner,
@@ -79,14 +88,14 @@ internal sealed class MortalLivingWorldSource
         working.RequireOperation(files, lease);
         working.RequireCurrent(owner);
         return PrepareCoreAsync(files, lease, owner, working, progression, captureSignedAuditItemIndex: false,
-            captureSignedAuditCurrentLocation: false);
+            captureSignedAuditCurrentLocation: false, captureSignedTransportAuditPaths: Array.Empty<string>());
     }
 
     private static async Task<MortalLivingWorldPreparation> PrepareCoreAsync(FileSystemManager files,
         FileSystemManager.CanonicalWriteLease lease, MortalWoundTreatmentAcceptedStateAuthority? diagnosisOwner,
         MortalWoundDiagnosisWorkingProjection? diagnosisWorking,
         ProgressionScheduleService.FrozenMortalCalculation? diagnosisProgression, bool captureSignedAuditItemIndex,
-        bool captureSignedAuditCurrentLocation)
+        bool captureSignedAuditCurrentLocation, IReadOnlyList<string> captureSignedTransportAuditPaths)
     {
         files.EnsureCanonicalWriteLeaseActive(lease);
         files.VerifyCurrentSessionOperation(lease);
@@ -114,18 +123,23 @@ internal sealed class MortalLivingWorldSource
             // The current Mortal bootstrap supplies the identity index. No legacy
             // fallback may infer an empty original to certify a new item.
             var required = captureIndex ? [.. RequiredPaths, MortalItemIdentityState.StatePath] : RequiredPaths;
+            var auditOnlyPaths = TransportAuditPaths.Where(captureSignedTransportAuditPaths.Contains).ToArray();
+            if (auditOnlyPaths.Length != captureSignedTransportAuditPaths.Count)
+                return Refuse("source_invalid", "Unknown or repeated ordinary transport audit path.");
             var selection = PendingTurnSnapshotPathSelection.CreateWithObservedOptionalPaths(required,
-                DomainPaths.Concat(sceneAudit).Concat([ReportPath, HistoryPath]));
+                DomainPaths.Concat(sceneAudit).Concat(auditOnlyPaths).Concat([ReportPath, HistoryPath]));
             var read = PendingTurnSnapshotReader.ReadCurrent(files, lease, selection);
             if (!read.Success || read.Snapshot is not { } original)
                 return new(read.Issues, null);
             if (original.Realm != "mortal_world")
                 return Refuse("source_invalid", "The assessment requires an authenticated Mortal original.");
-            var originals = RequiredPaths.Concat(domains).Concat([ReportPath, HistoryPath]).Distinct(StringComparer.Ordinal)
+            var originals = RequiredPaths.Concat(domains).Concat(auditOnlyPaths).Concat([ReportPath, HistoryPath]).Distinct(StringComparer.Ordinal)
                 .ToDictionary(path => path, path => original.AbsentLogicalPaths.Contains(path, StringComparer.Ordinal)
                     ? null : original.ReadRequiredBytes(path), StringComparer.Ordinal);
             var opening = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
-            foreach (var path in originals.Keys.Concat(GuardPaths).Distinct(StringComparer.Ordinal))
+            // These audit-only paths need authenticated original DATA and the later
+            // settled readback, not a redundant mutable opening image.
+            foreach (var path in originals.Keys.Except(auditOnlyPaths, StringComparer.Ordinal).Concat(GuardPaths).Distinct(StringComparer.Ordinal))
                 opening.Add(path, path == ReportPath ? reportBytes : await files.ReadFileBytesAsync(lease, path));
             if (!Same(originals[HistoryPath], opening[HistoryPath]))
                 return Refuse("history_mutation", "The client-owned assessment history differs from its authenticated original.");
@@ -204,7 +218,7 @@ internal sealed class MortalLivingWorldSource
             if (issues.Count != 0) return new(issues, null);
             // Validate detached originals now; malformed roots never become an empty inferred catalog.
             foreach (var path in domains) _ = Root(originals[path], path);
-            var source = new MortalLivingWorldSource(files, lease, original, originals, opening, context, selection, domains);
+            var source = new MortalLivingWorldSource(files, lease, original, originals, opening, context, selection, domains, auditOnlyPaths);
             await source.RequireUnchangedInputsAsync(files, lease);
             return new([], source);
         }

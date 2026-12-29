@@ -49,10 +49,21 @@ public sealed partial class GameEngineTurnLifecycleTests
             }));
         });
 
+        var originalVehicles = await _fs.ReadFileAsync(StorageTransportMoveService.VehiclesPath);
+        var originalStorageAccess = await _fs.ReadFileAsync(MortalStorageAccessProjection.StatePath);
+        Assert.False(string.IsNullOrWhiteSpace(originalVehicles));
+        Assert.False(string.IsNullOrWhiteSpace(originalStorageAccess));
         await runtime.Engine.ProcessPlayerTurn("Принять повозку и осмотреть её.");
 
         Assert.True(runtime.GameLoop.TurnNumber == 42, _journeyLogger.Describe());
-        Assert.Single(reviews);
+        var reviewed = Assert.Single(reviews);
+        Assert.Equal(originalVehicles, Assert.Single(reviewed.Documents, d => d.Id == "original.vehicles").Text);
+        Assert.Equal(await _fs.ReadFileAsync(StorageTransportMoveService.VehiclesPath),
+            Assert.Single(reviewed.Documents, d => d.Id == "readback.vehicles").Text);
+        Assert.Equal(originalStorageAccess, Assert.Single(reviewed.Documents, d => d.Id == "original.storage-access").Text);
+        Assert.Equal(await _fs.ReadFileAsync(MortalStorageAccessProjection.StatePath),
+            Assert.Single(reviewed.Documents, d => d.Id == "readback.storage-access").Text);
+        Assert.NotEqual(originalVehicles, Assert.Single(reviewed.Documents, d => d.Id == "readback.vehicles").Text);
         var expected = scene + "\n\n" + caption;
         var row = JsonNode.Parse(Assert.Single(
             (await _fs.ReadFileAsync(storyPath))!.Split('\n', StringSplitOptions.RemoveEmptyEntries)))!;

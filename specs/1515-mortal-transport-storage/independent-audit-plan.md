@@ -1129,8 +1129,12 @@ T025 bounded correction: first extend the existing exact packet-domain test
 with vehicle and effective storage-access original/candidate/absence cases
 and extend actual ordinary vehicle-birth integration to require the two
 surfaces. Observe RED. Reuse current authenticated original path selection and
-per-operation detached capture; include transport/access DATA when explicitly
-signed present or absent. They are audit-only evidence, not new living-world
+per-operation detached capture; include transport/access DATA for current signed-present roots. The packet
+codec distinguishes supplied signed absence from unobserved; the current source
+manifest declares present file keys only for these two paths, so an absent root
+remains explicitly unobserved. A new closed absence-observation family is
+not required for the current canonical bootstrap (both roots are present), and
+is not claimed by this change. They are audit-only evidence, not new living-world
 event domains or new publication authority. Reuse existing closing fence
 reads and compare the exact candidate. No new cache, source reconstruction
 or state writes. Original owner, generation, request, snapshot and raw bytes
@@ -1142,3 +1146,15 @@ and exact packet validation with selected official categories, sequentially
 to respect the environment's observed OOM limit. Later separately qualify
 the actual reviewer omission and nonasserted controls through the relay;
 do not infer live semantic proof from scripted verdicts.
+
+RED: existing packet category planned/executed 5 cases, current-location and
+the two prior packet tests passed; vehicles and storage-access both failed
+specifically at the current packet switch ("Unknown ordinary audit domain").
+No skip, duplicate or timeout, owned cleanup complete, runner 14.260s. Unit
+build 43.10s, 0 errors; global OOM counter unchanged at 8. The new real vehicle
+birth assertion additionally compares both signed original roots and both
+canonical readbacks to the actual fixture. No author commands/GM contract or
+new event effects are needed: existing transport/storage definitions and the
+reviewer's generic exact canonical-evidence, unobserved-uncertain rules
+remain authoritative. This is a review evidence correction, not a new
+vehicle/storage writer.
