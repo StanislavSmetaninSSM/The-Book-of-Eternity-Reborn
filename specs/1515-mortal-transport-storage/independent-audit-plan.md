@@ -1572,12 +1572,28 @@ progression, original input/manifest). The drift attempt was a false GREEN: JSON
 BOM before mutation/return, and production treated it as unavailable. It is
 not counted as a distinct drift proof. The test-only correction decodes the
 canonical BOM, checks mutation and callback completion and retained changed
-bytes; it needs a fresh build and rerun.
+bytes. The corrected case was rerun from clean remote source 7df5ffb3
+after cloud recovery and a fresh serial build: 1/1 PASS, 117.335s case /
+147.881s official runner, no skip, duplicate, timeout or incomplete cleanup.
+TRX SHA256 e139570237681d2fbe74f011823ac88312b14b189fbf397ae68cedbc569991b6.
+Main and integration client DLLs matched exactly
+(7cce3f25a13ce75a37ff39c0e9264017f266257d8c67bfb859d69c33a96224ca).
+The actual bound PASS callback returned, wrote distinct narrative bytes and
+the hold retained those bytes and all nine protected inputs, at turn42
+with zero common settlements. The observed admission issue was
+`joint_interface_ready_submitted_source_changed: output/narrative_response.json`;
+this qualifies the earlier submitted-source fence, not the later exact
+projected-packet comparator. Independent outcome review confirmed the actual owner returned without an outer
+failure or observer failure and the preceding fence, not a swallowed reviewer
+exception. This is a separate measured run, not a speedup comparison. All four serial build projects succeeded,
+and the fresh environment's OOM counter stayed 0; no inference about why
+the preceding environment disappeared.
 The existing preview test still closed/rebuilt the actual unattempted
 candidate and published once with no production reviewer selected. This is
 not proof of an automatic disabled route across a cold restart or a
-persisted reviewer decision. Together with previous positive, five distinct controls presently have
-causal PASS evidence; one runner PASS has an invalid oracle. Scoped
+persisted reviewer decision. Together with the previous positive, six distinct
+controls have causal PASS evidence; the superseded drift attempt remains
+an invalid oracle, not an additional proof. Scoped
 integration only, no live detached model result.
 
 Next target: the exact existing published-interface-before-canonical-attempt
