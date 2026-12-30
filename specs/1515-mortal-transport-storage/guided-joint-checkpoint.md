@@ -936,3 +936,33 @@ short CREATE-heavy fixture cannot establish mature-history cost.
 New instrumentation is UNRUN; use only the focused Linux archive
 producer and profile, not another full game or child timeout change.
 No new cache, gameplay change, hosted CI or raw upload.
+
+### Current-history parse duplicate measurement, 30 Dec 14:39 UTC
+
+Current f5fea4e10e72bfe8fa834bd05eb2454b249bf61f measurement-only
+builds 486.54s/507.61s (22/163 warnings, zero errors), fresh standard
+Linux producer PASS1/1 246.481s runner and focused story profile PASS1/1
+62.487s runner, OOM1, no skips/duplicates/timeout, cleanup complete.
+Exact deployed DLL47a05b9eb5325c6c478d198326d431ef097960cd6d15fefefe97b6c6551caa7a,
+archive SHA98669EAAD0217EE3EE86F5E8D97EEF870A2C16FAEBDA659461CDDCD18300A65F.
+29 proofs/each of eight measured scopes, all five windows Complete.
+Signed original fixture: one history row, zero non-null result rows.
+Three signed parse totals (treatment/projector/adapter) 6.026/8.804/
+10.690ms, prefix compare5.857ms: do not optimize these based on this
+short mostly empty result prefix. The two actual current-history parses
+were 2354.756ms (first treatment read) and 1913.916ms (later receipt
+partition), while their distinct current reads were21.298/32.336ms.
+This isolates a repeated DATA cost, not the whole completed proof
+fallback14.287s or the exact 45s native cold bottleneck.
+
+Test-only count RED next: retain all 29 freshly completed proofs,
+later live sync reads and prefix equality, but require zero redundant
+second parses and one exact-data reuse per eligible proof, asserting
+only after all actual story/parity checks. Same exact game binary,
+reuse already verified immutable Linux record (fresh copy/lease).
+Candidate share successful detached parse within this one proof only
+when later actual present text is ordinal-exact and same original
+reference, no arbitrary observer. Never skip the later physical read,
+do not reuse missing/synthesized, invalid or changed text; preserve
+all original receipt/suffix/equality/fresh source guards. No new
+global cache or proof verdict. Unrun count-RED source at this point.

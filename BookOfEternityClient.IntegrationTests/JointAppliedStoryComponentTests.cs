@@ -82,6 +82,7 @@ public sealed class JointAppliedStoryComponentTests
         Assert.True(files.CanReuseCurrentSourceData);
         Assert.False(files.HasOperationTimingObserver);
         var projectionCounts = new List<(string Stage, long Proofs, long Recompositions)>();
+        var historyParseCounts = new List<(string Stage, long Proofs, long SecondParses, long Reuses)>();
 
         async Task<T> Observe<T>(string stage, Func<Task<T>> execute, int expectedStoryReads)
         {
@@ -113,7 +114,7 @@ public sealed class JointAppliedStoryComponentTests
                 "JointProof.ReadCurrentTreatmentHistoryAsync", "JointProof.ParseCurrentTreatmentHistory",
                 "JointProof.ParseSignedTreatmentHistory", "JointQteProjection.ParseSignedWoundHistory",
                 "JointReceiptPartition.ParseSignedHistory", "JointReceiptPartition.ReadCurrentHistory",
-                "JointReceiptPartition.ParseCurrentHistory", "JointReceiptPartition.CompareHistoryPrefix"
+                "JointReceiptPartition.CompareHistoryPrefix"
             })
             {
                 var metric = Assert.Single(completed.Rows, row => row.Name == historyScope);
@@ -121,6 +122,11 @@ public sealed class JointAppliedStoryComponentTests
                 Assert.Equal(metric.Started, metric.Completed);
             }
             projectionCounts.Add((stage, proofs.Started, recompositions.Started));
+            var secondParse = completed.Rows.SingleOrDefault(row => row.Name == "JointReceiptPartition.ParseCurrentHistory");
+            var reuse = completed.Rows.SingleOrDefault(row => row.Name == "JointReceiptPartition.ReuseCurrentHistoryParse");
+            Assert.Equal(secondParse?.Started ?? 0, secondParse?.Completed ?? 0);
+            Assert.Equal(reuse?.Started ?? 0, reuse?.Completed ?? 0);
+            historyParseCounts.Add((stage, proofs.Started, secondParse?.Started ?? 0, reuse?.Started ?? 0));
             return result;
         }
 
@@ -216,6 +222,9 @@ public sealed class JointAppliedStoryComponentTests
             Assert.Equal(5, projectionCounts.Count);
             Assert.All(projectionCounts, counts => Assert.True(counts.Proofs == counts.Recompositions,
                 $"{counts.Stage}: {counts.Proofs} completed proofs, {counts.Recompositions} original QTE recompositions"));
+            Assert.Equal(5, historyParseCounts.Count);
+            Assert.All(historyParseCounts, counts => Assert.True(counts.SecondParses == 0 && counts.Reuses == counts.Proofs,
+                $"{counts.Stage}: {counts.Proofs} complete proofs/fresh later reads, {counts.SecondParses} second parses, {counts.Reuses} exact-data reuses"));
         }
         finally
         {
