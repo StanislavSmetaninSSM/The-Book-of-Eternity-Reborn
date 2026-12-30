@@ -367,7 +367,9 @@ internal static partial class MortalQteDecisionPublication
         await ValidateJointPublishedResourcesAsync(fs, lease, snapshot, result, finalization);
         t326Proof9?.Dispose();
         using var t326Proof10 = fs.MeasureOperation("JointProof.ValidateReceiptPartition");
-        var offered = MortalQteWoundOpportunityProjection.Project(original);
+        JsonArray offered;
+        using (fs.MeasureOperation("JointProof.ProjectOriginalQteData"))
+            offered = MortalQteWoundOpportunityProjection.Project(original);
         var issues = new List<ValidationIssue>();
         var suffix = new JointHistorySuffixProof(JointHistorySuffixIssuer, row);
         if (!MortalWoundOpportunityAdapter.TryReadPublishedJointReceiptPartition(fs, lease, original, suffix, issues, out var receipts) || receipts is null)
@@ -397,11 +399,16 @@ internal static partial class MortalQteDecisionPublication
             return bytes is null ? null : StrictJsonAuthority.Deserialize<JsonObject>(CanonicalJsonUtf8.DecodeOneOptionalBom(bytes),
                 SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed, path);
         }
+        bool MatchesOriginalOutputReference(WoundMaterializationEnvelope wound)
+        {
+            using var projection = fs.MeasureOperation("JointProof.ProjectOriginalQteData");
+            return MortalQteWoundOpportunityProjection.MatchesMaterializedOutputReference(original, receipt, wound, basis.LocalWoundRef);
+        }
         var create = history.State!.Transitions.SingleOrDefault(value => value.TransitionId == receipt.TransitionId && value.Kind == "create");
         if (basis.WoundId != receipt.WoundId || basis.TransitionId != receipt.TransitionId || create is null ||
             create.WoundId != basis.WoundId || create.OperationKey != receipt.OperationKey || carriers.Issues.Count != 0 ||
             !carriers.TryResolveOne(basis.WoundId, out var acquired) ||
-            !MortalQteWoundOpportunityProjection.MatchesMaterializedOutputReference(original, receipt, acquired.Wound, basis.LocalWoundRef))
+            !MatchesOriginalOutputReference(acquired.Wound))
             throw Invalid("joint_output_receipt_source_binding");
         t326Proof11?.Dispose();
         using var t326ProofFirstOutputs = fs.MeasureOperation("JointProof.ValidatePublicOutputsBeforeAsync");

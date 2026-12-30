@@ -816,3 +816,48 @@ at this WIP checkpoint. Build only IntegrationTests; prepare fresh
 standard Linux archive then profile serially if prep succeeds.
 Existing Windows metadata and default test selection unchanged; no
 hosted CI claim or upload.
+
+### Linux independent story source profile, 30 Dec 13:21 UTC
+
+On exact 5ceaa1862fd5b4936f3c62f8beaf37694ad1b1c2 the integration
+build passed (422.37s, 163 warnings, zero errors), production/deployed
+client digest retained 26fde6fa...ab42. Current standard Linux
+minimal producer PASS1/1 (230.084s runner, genuine canonical and phase
+publication; exact current-build record/owner close) then new
+passive story profile PASS1/1 (61.564s runner, 19s actual), no
+skip/duplicate/timeout, complete owned cleanup, OOM1 unchanged.
+Immutable archive independently SHA256
+791430EA7227302D964217A6E97B7F0143660DA77CBDF27D4052312F60C3B521;
+record matches both actual DLL paths. Complete gzip producer timing
+5,074,216 attempted/stored, 5,074,221 decoded rows. Independent bounded
+source/evidence review PASS; no blocking issues. Prior old
+RetryableHeld's exact cause remains unproven, though the known missing
+canonical storage seed is now corrected before signed originals.
+
+All five passive profile windows complete; Phase 2.493s, OriginalRead
+4.493s, Append 6.224s, ValidateProof 1.765s, RetainedRead 2.578s;
+actual story-source entries 0/1/3/1/2, completed-proof entries
+1/4/12/4/8. Exact nonstory game-file inventory/bytes unchanged
+(string digest comparisons), generation bytes/identity unchanged,
+archive SHA unchanged; append exactly one actual row, repeat inert.
+No full game or Windows qualification. The completed-proof nested
+receipt and output-carrier stages both recompute complete QTE
+projection from the SAME immutable signed original. This projection
+takes no filesystem/current permission, and the snapshot privately
+clones bytes. The later decision comparison additionally checks actual
+receipt/local ref/current acquired wound; none of those checks can
+be skipped. Existing freshness proofs must still run in full at each
+stage. Scope a potential single-call detached projection view only:
+exact snapshot object, no cross-proof/cache lifetime; ordinary callers
+and arbitrary observer path retain original computation.
+
+Causal profile-RED source only: count the original QTE composition at
+each existing completed-proof receipt and later materialized-output
+comparison site, in the pre-existing short-circuit order. No source
+behavior or existing validation is changed; profile requires one
+composition per still-current completed proof, checking counts only
+after executing all actual append/proof/repeat assertions. Rebuild
+the current client and integration DLL, regenerate the genuine Linux
+record pinned to those exact binary bytes; then run the new count
+oracle serially. Do not fabricate/reseal the old record or call the
+count change a full-game wall-time improvement.

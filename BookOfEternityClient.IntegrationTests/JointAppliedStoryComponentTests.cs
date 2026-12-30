@@ -81,6 +81,7 @@ public sealed class JointAppliedStoryComponentTests
             PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks { PassiveOperationTimings = timings });
         Assert.True(files.CanReuseCurrentSourceData);
         Assert.False(files.HasOperationTimingObserver);
+        var projectionCounts = new List<(string Stage, long Proofs, long Recompositions)>();
 
         async Task<T> Observe<T>(string stage, Func<Task<T>> execute, int expectedStoryReads)
         {
@@ -99,6 +100,15 @@ public sealed class JointAppliedStoryComponentTests
             var source = completed.Rows.SingleOrDefault(row => row.Name == "JointStorySource.VerifyCurrentSessionOperation");
             Assert.Equal(expectedStoryReads, source?.Started ?? 0);
             Assert.Equal(source?.Started ?? 0, source?.Completed ?? 0);
+            // Each actual completed proof must still run. Only the duplicate
+            // recomposition of the SAME private immutable signed original may
+            // disappear between its receipt and output-reference consumers.
+            var proofs = Assert.Single(completed.Rows, row => row.Name == "JointProof.RecoverStableMarkerAsync");
+            var recompositions = Assert.Single(completed.Rows, row => row.Name == "JointProof.ProjectOriginalQteData");
+            Assert.Equal(expectedStoryReads == 0 ? 1L : expectedStoryReads * 4L, proofs.Started);
+            Assert.Equal(proofs.Started, proofs.Completed);
+            Assert.Equal(recompositions.Started, recompositions.Completed);
+            projectionCounts.Add((stage, proofs.Started, recompositions.Started));
             return result;
         }
 
@@ -143,6 +153,11 @@ public sealed class JointAppliedStoryComponentTests
                 Assert.Equal(generation, files.ReadExistingSessionGeneration(lease));
                 return true;
             });
+            // Complete the real append/proof/repeat assertions before checking
+            // the performance oracle, so a causal RED is not a setup-only hit.
+            Assert.Equal(5, projectionCounts.Count);
+            Assert.All(projectionCounts, counts => Assert.True(counts.Proofs == counts.Recompositions,
+                $"{counts.Stage}: {counts.Proofs} completed proofs, {counts.Recompositions} original QTE recompositions"));
         }
         finally
         {
