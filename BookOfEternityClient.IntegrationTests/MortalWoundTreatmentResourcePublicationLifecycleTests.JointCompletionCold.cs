@@ -296,6 +296,19 @@ public sealed partial class GameEngineTurnLifecycleTests
     public static async Task WriteMortalJointAppliedColdProbeAsync(string root, string output, int scenario, string contextPath)
     {
         Assert.InRange(scenario, 0, 15);
+        // Diagnose the real child deadline at coarse existing boundaries, without
+        // changing gameplay, the deadline, hooks or the complete readback oracle.
+        var phaseClock = System.Diagnostics.Stopwatch.StartNew();
+        void ObservePositiveColdPhase(string stage, int? images = null)
+        {
+            if (scenario is not (0 or 1)) return;
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                Boundary = "fr063_joint_positive_cold_phase",
+                Observation = new { ProcessId = Environment.ProcessId, Stage = stage,
+                    ElapsedMilliseconds = phaseClock.Elapsed.TotalMilliseconds, Images = images }
+            }));
+        }
         var context = JsonNode.Parse(await File.ReadAllTextAsync(contextPath))!.AsObject();
         if (scenario == 12)
         {
@@ -613,6 +626,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 SourceExpectedFrameClassification = sourceExpectedFrameClassification,
                 IntactBeforeTamper = intactBeforeTamper is null ? null : MortalArchiveDigests(intactBeforeTamper),
                 Before = MortalArchiveDigests(before) } }));
+            ObservePositiveColdPhase("before-owner", before?.Count);
             // The first owning call is the real late lifecycle. No Restore,
             // Export, correction, reducer or Compose has run in this process.
             actualOuterCallerInvoked = true;
@@ -724,6 +738,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 return;
             }
             handled = await InvokePrivateAsync<bool>(engine, "ProcessLateTerminalAndIdleTransitionsForCurrentSessionAsync");
+            ObservePositiveColdPhase("owner-returned");
             if (scenario == 8)
             {
                 retainedRawAfter = await CaptureJointGenerationRefusalRawImagesAsync(files);
@@ -766,6 +781,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
             {
                 after = await CaptureConfirmedClaimReadImagesAsync(files, lease);
+                ObservePositiveColdPhase("post-owner-capture", after.Count);
                 var history = WoundHistoryState.Parse(await files.ReadFileAsync(lease, WoundHistoryState.HistoryPath), WoundHistoryState.HistoryPath);
                 Assert.True(history.IsValid, DescribeValidationIssues(history.Issues));
                 var prior = WoundHistoryState.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(original.ReadRequiredBytes(WoundHistoryState.HistoryPath)), WoundHistoryState.HistoryPath);
@@ -854,14 +870,19 @@ public sealed partial class GameEngineTurnLifecycleTests
                     Assert.Null(await files.ReadFileBytesAsync(lease, path));
             }
             Assert.True(actualCallerEntered); Assert.False(handled);
+            ObservePositiveColdPhase("post-owner-assertions");
             secondIdle = await InvokePrivateAsync<bool>(engine, "ProcessLateTerminalAndIdleTransitionsForCurrentSessionAsync");
+            ObservePositiveColdPhase("second-idle-returned");
             await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
             {
                 repeated = await CaptureConfirmedClaimReadImagesAsync(files, lease);
+                ObservePositiveColdPhase("repeat-capture", repeated.Count);
                 await AssertConfirmedClaimReadImagesAsync(files, lease, after);
+                ObservePositiveColdPhase("repeat-assertions", repeated.Count);
             }
             Assert.False(secondIdle); Assert.Equal(43, GetPrivateField<GameLoop>(engine, "_gameLoop").TurnNumber);
             completed = true;
+            ObservePositiveColdPhase("completed-before-final-output");
         }
         catch (Exception error) { failure = error; throw; }
         finally

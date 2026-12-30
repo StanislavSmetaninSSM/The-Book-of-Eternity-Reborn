@@ -642,3 +642,54 @@ postpublication authority and output-binding gates. Match future
 causal tests to the exact reported issue. OFF diagnostic is not ON
 qualification; eventual real selected accepted story/Save/cold Load
 remain required.
+
+### Nonterminal handoff DATA reuse and matched cold deadline, 30 Dec 12:24 UTC
+
+Exact production source e9dd41fdf3374392bf567fba81ab41e5e23e5903.
+Causal semantic-stage copy count RED 80 plan/payload, 88 input; GREEN
+40 plan/payload, 48 input, all eight actual handoffs and admissions,
+one expected preparation replay and one final reduction preserved.
+The new path retains a lazy detached effect envelope/input/plan only
+during a single synchronous handoff for privately issued nonterminal
+joint data, with no deferred reactions, conflicting companion or
+arbitrary timing observer. No cross-call cache, current seal, permission
+or admission reuse; final derived results still read and verify afresh.
+Unknown, deferred, terminal and observer paths retain original reads.
+No gameplay or GM contract change. Fresh independent source review found
+no blocking issue; actual reentrant observer/deferred/mixed-companion
+negative execution is not claimed by the nondeferred parity test.
+
+Both client and integration builds passed 249.15s / 320.45s
+(22/160 warnings, 0 errors); deployed client DLL SHA256
+581de3be9f39932d5c58771e3cff09fc26c9ec416d591f13b27885cf3f61206b.
+Official semantic 1/1, natural final reduction 3/3, joint common context
+1/1, bundle copy 1/1, and physical terminal joint 1/1 passed, complete
+owned cleanup, no skipped/duplicate/timeout. These are bounded results.
+
+The subsequent matched actual typed cold profile (run
+20261230-071946-115-10-5ca8537dadef49a8a84c412dc6e0cffe-categories)
+was FAIL, not a speedup claim. The full passive parent timing capture
+completed at 230.990s (prior 198.832s); plan clones 3526→2226,
+accepted effect payload computations 3598→2298, input clones 3957→2657,
+handoffs and final admissions 260 each, pure reductions 5, preparation
+replays 48 and physical lease validation 185022 all unchanged.
+Canonical refresh was 135.534s vs 112.469s; many other unchanged
+operation counts took longer. Child timeout at the existing 45s child
+deadline was explicitly recorded at 45.092s, killed by the test wrapper
+(exit 137, drained EOF both streams), not by OOM (counter 1 unchanged).
+Prior child completed in 44.683s on the same 45s bound. Parent captured
+the physical story file growing from 255 to 1175 bytes but no child
+result/complete invariant or independent readback outcome, so this run
+does not qualify acceptance or cold completion. No replay or bound change.
+
+Add coarse fixture-only stopwatch checkpoints in positive fresh cold
+child scenarios 0/1 around the actual owner, post-owner complete byte
+capture/assertions, second idle and full repeat capture/assertions.
+Unrun as of this note. These diagnostics perform no file read, hook,
+production change or extra authority check; every original semantic,
+byte and cleanup assertion stays intact. A duplicate fresh whole-image
+capture after the second idle was identified by source inspection but
+its cost and relation to the timeout are not yet established. Measure
+before changing it. Do not conflate this typed child deadline with the
+previous separate real relay ON timeout and independent PASS42/42; that
+native accepted story/normal close/Save/Load remains open.
