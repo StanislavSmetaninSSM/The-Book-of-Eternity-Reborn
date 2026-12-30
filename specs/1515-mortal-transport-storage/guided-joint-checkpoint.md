@@ -999,3 +999,33 @@ observer fallback using only counters, no additional full event trace.
 New source UNVERIFIED. Serial client/IT builds, current exact new Linux
 producer, existing focused profile including parity and observer.
 No arbitrary deadline or native completion claim.
+
+### Exact later current-history parse GREEN, 30 Dec 15:15 UTC
+
+Source `91708415ef313f3be65eb861edfcf92e5eb84f82`, client and
+integration builds exit 0. Fresh standard Linux applied preparation
+PASS 1/1 (runner 197.321s), focused story source profile PASS 1/1
+(runner 55.459s), no skips, duplicates, timeout or incomplete cleanup.
+Both deployed game DLLs and the producer record identify
+3B5BAB67DEBAC7CE0B02CE3C9F27ED29C30A9CC1695CB281A0131E82B3E2EB0E;
+fresh archive SHA309F3B9FF2B0AEE6DA2142BE938B6E4427112833E14C1C4AB9E8E03A3660C38B
+was independently matched. OOM count remained 1.
+
+All five passive windows complete (1/4/12/4/8 proofs). First current
+parse 29, later leased reader invocation 29, second current parse 0,
+exact valid present-text reuse 29, original prefix comparisons 29.
+First parse 2107.806ms; later reads 25.123ms; exact reuse timing
+0.012ms inclusive. This is elimination of the second parser, not
+29 new physical opens and not a measured whole-turn speedup.
+Independent observer copy: five proofs, ten original projections,
+zero new history callbacks; no changed game images or generation.
+Observer source retains original parser fallback; its disabled new
+counters do not directly count fallback parses. Actual direct parity
+covers exact text/reference, distinct original, whitespace drift,
+absence and malformed text. Independent review found no blocking
+issue and verified existing receipt/prefix/suffix, source/owner and
+fresh integrity fences. Reuse only within one completed proof, no
+whole-proof cache, no authority reuse. Mature-history, full native
+acceptance, Windows and separate source drift cases are not qualified
+by this small original history profile. No new heavy diagnostic
+capture, hosted CI, raw upload or old request replay.
