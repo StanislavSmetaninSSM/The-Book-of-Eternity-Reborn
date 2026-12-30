@@ -25776,6 +25776,31 @@
       ]
     },
     {
+      "id": "fr063-joint-common-context-controls",
+      "responsibility": "One real admitted bound joint nonterminal owner: two independent synchronous full common-context comparisons use one fresh detached expected bundle each; arbitrary observer retains three original getters; actual admitted nonterminal shape and original projection false. Existing copy controls remain a separate unchanged two-minute category.",
+      "excludes": "No raw capture quota, cached authority or cross-call reuse, full terminal/ordinary publication, whole live turn or performance claim.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/JointBundleComponentTests.Copy.cs",
+        "BookOfEternityClient/Services/WoundAcceptedTurnPlanner.MortalJointRepairCommonPlan.cs",
+        "BookOfEternityClient/Services/WoundAcceptedTurnPlanner.MortalTerminalTreatment.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.JointBundleComponentTests.JointCommonContext_ConsumesOneFreshBundleAndPreservesObserverFallback"
+          ]
+        }
+      ]
+    },
+    {
       "id": "fr063-joint-component-diagnostics",
       "responsibility": "Two tiny typed controls: complete component diagnostics readable before test completion and observer storage failure refusing a complete report.",
       "excludes": "No game, real engine, joint issuance, process launch, reflection or diagnostic quota.",

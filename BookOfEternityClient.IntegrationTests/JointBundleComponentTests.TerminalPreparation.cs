@@ -39,6 +39,8 @@ public sealed partial class JointBundleComponentTests
             var prepared = bundle.PreparedPlan;
             var continuation = prepared.JointRepairContinuationAuthority!;
             var inspection = ResetCandidateCapture("A5.Terminal.BeforeCopyOracles");
+            Assert.Empty(WoundAcceptedTurnPlannerCore.ValidatePreparedAuthority(prepared));
+            Assert.False(WoundAcceptedTurnPlanner.CanOmitTerminalProjectionForAdmittedJoint(prepared));
             Assert.True(WoundAcceptedTurnPlanner.TryReadTerminalTreatment(prepared, out var terminal));
             Assert.True(terminal.Outcome.PreparesTerminalHeal);
             Assert.True(EffectAcceptedTurnPlanner.TryReadMortalTreatmentExecution(prepared,

@@ -25,7 +25,6 @@ public sealed partial class JointBundleComponentTests
         fixture.AssertNoCopySemanticOwner("AfterCommonSetup");
         var directCopy = fixture.AssertDirectJointCopyRetainsAdmissionWithoutFinalReduction();
         await fixture.AssertJointCurrentBytesRefusedAndRestoredAsync();
-        fixture.AssertJointContextConsumesOneFreshBundle(bound.Input!, bound.Authority!);
         fixture.AssertJointCopyContracts(bound.Input!, bound.Authority!);
         _ = fixture.CaptureCopyPhaseBoundary();
         try
@@ -41,6 +40,23 @@ public sealed partial class JointBundleComponentTests
                 fixture.AssertJointHeavyPreparationTimingTree(directCopy);
         }
         finally { _ = fixture.CaptureCopyPhaseBoundary(); }
+    }
+
+    /// <summary>
+    /// Keeps fresh common-context comparison, arbitrary observer fallback and
+    /// the admitted nonterminal classifier in an independent bounded run.
+    /// The original copy category retains its own complete controls and budget.
+    /// </summary>
+    [Fact]
+    public async Task JointCommonContext_ConsumesOneFreshBundleAndPreservesObserverFallback()
+    {
+        await using var fixture = new Fixture(_output,
+            nameof(JointCommonContext_ConsumesOneFreshBundleAndPreservesObserverFallback),
+            passiveTimingEvents: true, gzipRecords: true);
+        await fixture.InitializeAsync();
+        var bound = await fixture.PrepareBoundJointAsync(reuseStableData: true);
+        Assert.True(bound.Success, JsonSerializer.Serialize(bound.Issues));
+        fixture.AssertJointContextConsumesOneFreshBundle(bound.Input!, bound.Authority!);
     }
 
     private sealed partial class Fixture

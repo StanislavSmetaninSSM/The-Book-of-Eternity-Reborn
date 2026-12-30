@@ -505,3 +505,29 @@ preparation. Use no classifier at unadmitted callers; no change to
 standalone treatment or actual terminal execution. Existing 63 count is
 the causal RED/GREEN goal. Require terminal and observer controls plus
 real old mutation/copy controls, no broad outcome or speed claim yet.
+
+### Verified scoped gate count; original budgets retained
+On ef7f61da3 the direct-copy scope completed with exactly 63 paired
+continuation seals and 63 paired resource finalizations, 69,356 rows
+versus 90,004 in the three historical/current parent observations.
+Removed 20 pairs, no added scope: 10 in effect acceptance (ordinary
+terminal probe and same-turn legacy comparison), 5 in final handoff,
+5 in canonical effect-source composition. No gate count was increased.
+The overall old copy category exceeded its original 120s budget after
+the newly combined context assertions and initial constructor-reference
+control had completed; diagnostic footer incomplete, no overall PASS.
+Client 292.11s and IntegrationTests 363.34s built without errors, no new
+OOM. Separate full terminal category exceeded its original 600s while
+still in the common current-file checks; diagnostic had 10,068,800
+readable partial rows, not complete and no terminal acceptance claim.
+No timeout change or repeated full terminal run now. Move the newly
+added context controls to a dedicated real bound two-minute singleton;
+restore original copy test body and preserve every old assertion and
+full passive recording. Move the new terminal discriminator check to
+the existing genuine stage-only terminal-preparation control, preceding
+its existing true terminal read and actual two-stage heal execution;
+the long complete-common terminal test stays original and unqualified.
+The new selection is explicit only, not added to the default selection.
+Test-only layout, production bytes are unchanged from ef7f61da3.
+All three bounded tests require fresh successful compilation and exact
+runner results. No native completion or cold load claim.
