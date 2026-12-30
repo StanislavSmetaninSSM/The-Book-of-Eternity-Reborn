@@ -40,6 +40,10 @@ internal static partial class MainOperationScenarioDriver
             if (!mainBytes.SequenceEqual(await File.ReadAllBytesAsync(mainPath)) ||
                 !generationBytes.SequenceEqual(await File.ReadAllBytesAsync(generationPath)))
                 throw new InvalidOperationException("Original Main or generation bytes changed during read control.");
+            var remoteCount = profile.Rows.Single(r => r.Name == "MainAdmission.Validate.RemoteCheck").Completed;
+            var decodeCount = profile.Rows.Single(r => r.Name == "MainRecord.StrictDecode").Completed;
+            if (decodeCount != remoteCount)
+                throw new InvalidOperationException($"Duplicate strict Main record decoding: {decodeCount} decodes for {remoteCount} actual remote admissions.");
         });
         if (profile == null) throw new InvalidOperationException("No retained read measurement.");
         // A separate pure computation calibration, not the measured duration

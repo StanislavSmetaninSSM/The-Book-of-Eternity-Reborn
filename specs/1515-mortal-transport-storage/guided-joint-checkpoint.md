@@ -1111,3 +1111,45 @@ Validate currently decodes those same bytes again, a candidate only
 if measurable. All live authority, physical reads, identities,
 busy/refusal, generation and closing boundaries must stay fresh.
 Uncompiled/unrun.
+
+### Actual remote positive measurement and causal next gate, 30 Dec 16:25 UTC
+
+Exact WIP checkpoint 5b219094e6e460240e3b33041123d15c9d7833ba:
+TestSupport build 56.52s (27 warnings/0 errors), Unit build 214.94s
+(48 warnings/0 errors). Client deployed to both identical
+3b5bab67debac7ce0b02ce3c9f27ed29c30a9cc1695cb281a0131e82b3e2eb0e;
+TestSupport in its own and Unit outputs identical
+346565f88a02cc0bc767577c83a917a1baace1caca3b85614d1470d1dba418d8.
+Official gm-main-operation-native-linux 6/6 PASS, no skips/duplicate
+IDs, 110.105s runner, full owned-tree cleanup, OOM1 unchanged.
+Native separate client positive profile d4dd9ff92c92b46402871f5942d6e58d1e0d4774e0b489330a5abf886cd7fd81:
+24 ordinary reads; complete 283.856ms window, 224.840ms inclusive
+ordinary read, 96 remote checks 60.882ms and 96 generation reads
+51.846ms; MainAdmission.Remote 112.859ms, about half of ordinary
+read time. 216 scope constructs 71.675ms and 8760 attribute probes
+51.491ms overlap these totals. Exact 493-byte Main and 69-byte
+generation unchanged. Separate decode calibration 8.7805ms/24 is
+not live component timing. Guardian ECHILD driver0/emergency0/
+failures0/deadlinefalse, normal durable original stop. No whole-game
+speed claim or attribution to a lock/OOM. This is a bounded native
+control, not a live game. Raw profile local only.
+
+Next RED before any behavioral change: passive-only strict codec
+timer and the same actual read oracle require one computed strict
+Main record per remote admission, not two. Record exact counts
+before changing the persistence data flow. Proposed GREEN, only if
+causal RED confirms: return the immutable record already decoded
+from the fresh exact bytes by ReadBoundedCore, through the same
+ReadCore selection and tagged retry path, to remote Validate.
+Existing byte-returning callers/CAS preserve their exact read,
+length/EOF, strict codec, namespace/error and raw byte semantics.
+No persistent cache: computed record belongs to one synchronous
+read, complete input is the actual just-read bytes; no retention
+across reads, retries, callback, owner/generation changes or closing.
+VerifyOriginal before/after, identity/disposition, physical lease,
+fresh generation and busy handling remain authoritative. No
+reduced checks across source boundaries. Measured separate actual
+codec count and cost after RED/green, no speed claim from calibration.
+Neighbor native category and codec/metadata/remote busy controls
+required; distinguish failure from expected causal count. RED source
+uncompiled/unrun.

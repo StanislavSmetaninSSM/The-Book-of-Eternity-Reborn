@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using BookOfEternityClient.Core;
 
 namespace BookOfEternityClient.Services.GmRuntime;
 
@@ -40,6 +41,7 @@ internal static class GmSessionRunRecordCodec
     /// <summary>Validates bytes only. Cold callers must apply InterpretCold before any admission decision.</summary>
     internal static GmSessionRunRecord Decode(ReadOnlyMemory<byte> bytes)
     {
+        using var timing = FileSystemManager.MeasureCurrentPassiveOperation("MainRecord.StrictDecode");
         if (bytes.Length is 0 or > MaximumBytes) throw GmSessionRunValidation.Invalid();
         try
         {
