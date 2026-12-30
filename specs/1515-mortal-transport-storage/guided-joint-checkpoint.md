@@ -1262,3 +1262,36 @@ untouched. Anchor ships and exact mapping retained locally, no
 raw data Git upload. User informed verified count reduction
 and broader refusal limits. Independent source/outcome review
 pending; no merge/closure and no broader acceptance.
+
+### Remote admission directory DATA causal control, 30 Dec 19:47 UTC
+
+The separate console-tail diagnostic passed its original native child and
+daemon bounds; see console-startup-timing.md. Return to the main joint
+workload. The actual native remote-read measurement above retains 8,760
+attribute probes across 96 real remote checks and 96 generation reads.
+A new test-only causal counter contract splits the same 24 existing reads
+into three sets of eight (reuse explicitly disabled, enabled, separate
+enabled); no additional game setup, owner, lease or read. The existing
+passive counter and original exact byte/identity/strict-decode controls
+remain. Compare original remote-check counts, exact classifier requests,
+physical GetAttributes count and independently completed invocation work.
+Require positive hit reduction and equal separate-phase counts (no retained
+cross-admission result). Actual RED and build are UNRUN.
+
+Candidate scope if causal RED confirms: the existing
+AdmissionDirectoryObservations service for one callback-free synchronous
+attempt of the Main-record source read, using its existing normalized root,
+ordinal positive-directory keys and bounded operation lifetime; no shared
+outer phase, no source/record cache. Restrict the candidate to the eligible
+remote route with no worker observation requirement. Retain actual leaf
+classification, namespace enumeration, exact byte read/EOF/strict decode,
+both original connection verifications, disposition and fresh generation
+reader. End the observation lifetime on every attempt before any sharing
+wait, keepalive, retry or external callback; never retain it across a
+subsequent admission. Preserve fallback for arbitrary hooks, disabled
+reuse and root WorkerContext. The existing service counts and actual
+physical-probe delta must establish source savings. No authority, file
+identity, result or permission cache; no timeout change. Adjacent actual
+busy, foreign namespace, identity/drift and original pin controls and
+independent review would be necessary before acceptance. No production
+code changed here; no whole-turn speed claim or new native replay.
