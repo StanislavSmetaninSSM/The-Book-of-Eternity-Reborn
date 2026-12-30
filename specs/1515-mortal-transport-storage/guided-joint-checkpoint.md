@@ -1183,3 +1183,32 @@ Repeat official native category and adjacent strict codec, original
 pin, production admission and direct-validation-sharing categories
 under serial resource-aware schedule. Need source/outcome review;
 GREEN uncompiled/unrun.
+
+### Actual native GREEN, 30 Dec 16:55 UTC
+
+Exact source 8822d47b8d436033669a8a894c1d49092eee4528. Four
+serial builds 368.35s Client /20.80s Bridge /62.81s Support /
+234.65s Unit, no errors, OOM1 unchanged. Client DLL
+5b2c270e185815f60fd38711598da4741f8a61eda5dec722a8413183b595e028
+identical in all four outputs; Support DLL
+d33ee8c655f567b07b6fff7f3840a177734a2e6a40c15425fa3e5bc98aa9dfb8
+identical in support/unit. Same original native category 6/6 PASS,
+runner112.844s, no skips/duplicates/timeout, complete owned cleanup.
+Profile SHA 1b55fa218140fdce6223e69f944a6bacccbbdfc5d84572ec60f2757dcac519dd
+gives exact 24 reads, 96 remote checks, 96 fresh generation
+reads and 96 strict Main decodes, compared with RED 192/96.
+Original Main 493 bytes and generation 69 bytes unchanged.
+Window complete 214.024ms, ordinary read160.153ms, remote92.437ms
+(including check57.434ms and generation34.868ms), strict decode
+11.368ms, 216 scope constructs, 8760 attribute probes retained.
+No matched RED duration is available, instrumentation/host variance
+precludes attributing full elapsed difference to decode handoff.
+No whole-turn speed claim. Genuine FIFO original closed/Stopped,
+guardian ECHILD driver0/emergency0/failures0/deadlinefalse. OOM1.
+Local raw only. The changed raw wrapper frozen exact-before CAS
+requires its original guard/parent barrier and exact constructor
+sharing controls; selected metadata ordering and late CAS categories
+alongside codec/pin/production admission and nested inventory-sharing
+coverage. Direct validation sharing is an inventory contention case,
+not the Main record-open tag. Independent source/outcome review and
+adjacent verification still pending.
