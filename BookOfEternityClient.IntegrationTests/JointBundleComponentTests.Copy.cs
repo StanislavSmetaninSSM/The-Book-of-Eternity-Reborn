@@ -25,6 +25,7 @@ public sealed partial class JointBundleComponentTests
         fixture.AssertNoCopySemanticOwner("AfterCommonSetup");
         var directCopy = fixture.AssertDirectJointCopyRetainsAdmissionWithoutFinalReduction();
         await fixture.AssertJointCurrentBytesRefusedAndRestoredAsync();
+        fixture.AssertJointContextConsumesOneFreshBundle(bound.Input!, bound.Authority!);
         fixture.AssertJointCopyContracts(bound.Input!, bound.Authority!);
         _ = fixture.CaptureCopyPhaseBoundary();
         try
@@ -73,6 +74,34 @@ public sealed partial class JointBundleComponentTests
             Assert.Equal(bundle.WoundFinalPlanFingerprint, copy.WoundFinalPlanFingerprint);
             AssertNoCopySemanticOwner("DirectCopy.After");
             return (offset, end);
+        }
+
+        /// <summary>
+        /// A single synchronous common-context comparison must consume its own
+        /// freshly validated detached expected bundle, not construct it again
+        /// for each scalar and initial-effect-plan consumer. Independent calls
+        /// must each perform the original fresh seal and full bundle admission.
+        /// </summary>
+        internal void AssertJointContextConsumesOneFreshBundle(AcceptedMechanicsInput input,
+            WoundAcceptedTurnPlanner.MortalJointRepairCommonAuthority authority)
+        {
+            AssertNoCopySemanticOwner("ContextBundle.Before");
+            var context = input.PlanningContext ?? throw new InvalidOperationException("A real common context is required.");
+            using (Files.EnterOperationTimingContext())
+            {
+                for (var i = 0; i < 2; i++)
+                {
+                    var offset = ResetCandidateCapture("CommonContextFreshBundle" + i);
+                    Assert.True(authority.AgreesWithContext(context));
+                    var counts = CompleteCandidateCapture("CommonContextFreshBundle" + i, offset);
+                    Assert.Equal(1, counts.GetValueOrDefault("JointCommonAuthority.HasValidSeal"));
+                    Assert.True(counts.GetValueOrDefault("WoundPlanCache.ValidatePreparedResult") > 0);
+                    Assert.True(counts.GetValueOrDefault("WoundEffect.AcceptEffectResult") > 0);
+                    Assert.True(counts.GetValueOrDefault("WoundPlanner.JointFinalAdmission") > 0);
+                    Assert.Equal(1, counts.GetValueOrDefault("JointCommonAuthority.Bundle"));
+                }
+            }
+            AssertNoCopySemanticOwner("ContextBundle.After");
         }
 
         /// <summary>

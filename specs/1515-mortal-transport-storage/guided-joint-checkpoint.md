@@ -417,3 +417,40 @@ separate actual expected source build before reusing that exact shape;
 a wrong declared export seal must still produce the original refusal.
 This additional test has not yet compiled or run. No main merge, full
 native acceptance or issue closure; independent review remains required.
+
+
+## 30 Dec — native accepted review and committed common, story still held
+Exact 2dca0e64 raw-key singleton 1/1 PASS 33s, runner 61.048s,
+0 errors, no duplicates or timeout, complete cleanup. Changed raw order
+with same canonical seal forced a distinct expected source, original
+shape remained reusable, wrong declared source seal matched fresh refusal.
+Independent source review found no blocker; immutable expected fingerprint
+only, complete actual structural key, fresh caller/source/actual checks.
+Fresh native exact source and package matched. Actual request
+858c90c818e44516b57192bf4410450b executed one genuine GM response;
+independent selected reviewer PASS 42/42 documents, 9 findings, actual
+received digest b31f70d21b1e999c66a3de73bfa1a62fab15b338e25c40e00b5906dd53b9ccc2.
+Preview 236.910s, common 114.566s and prevalidate 54.954s. After the verdict
+actual common 88.779s and prevalidate 42.819s (previous separate native
+104.910s/53.548s, not matched deterministic speedup evidence). Durable
+schema2 common publication marker a4a83aa78d20af24ac34c577b1c9cde56726104492a559e2d1688f1361875d48:
+old rank II stabilized, distinct new rank II untreated, CREATE/TREAT
+history, occurrence consumed once, one receipt, energy2→0 health5→2.
+At 911.346s driver timeout no accepted story; story still only turn42;
+guardian physically reaped six, logical Main remains Running/unknown.
+No OOM, no replay, no owner edits; raw remains local. Native outcome
+not PASS and no further timeout increase.
+
+Next bounded WIP: existing bound joint copy controls also measure two
+independent synchronous AgreesWithContext calls. The expected bundle is
+re-admitted by HasValidSeal/ComputeFingerprint, scalar comparison and
+initial effect validation. Require one complete freshly validated detached
+expected bundle per call (no cross-call cached Boolean), fresh preparation,
+effect and final checks. This is an UNRUN causal source-count RED.
+Potential implementation passes this exact view within the synchronous
+call only after whole seal succeeds; arbitrary observer/re-entrant or
+unsupported paths must keep original fresh behavior, never hand out a new
+permission or weaken the external/live lease. Actual copy detachment
+itself was only 0.149s inclusive over 115 copies; reducing repeated whole
+admissions is the measured target, not array-copy microoptimization.
+Preserve existing graph corruption/abort and timing-tree controls.
