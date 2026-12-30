@@ -49,3 +49,20 @@ no external delivery, no raw content or per-file/member markers. Each new
 scope wraps an existing await/body without altering the original sequence,
 lease, callback, exception, retry or outcome. No data cache or new authority.
 Fresh build, timer GREEN, source review and actual native probe UNRUN.
+
+## Actual timer GREEN, narrow native probe selection pending
+
+Exact fd449c94 client/bridge/support/unit builds all passed (371.57/24.84/
+60.14/249.47s, zero errors), identical deployed client SHA256
+ab10dd83c7d77bebc6f0809171af26a83c426911002b4edee909a25245dc6b57.
+Official serial timer 7/7 and settings-session 35/35: 42/42 total, 70.661s,
+no skips/duplicates/timeout and complete owned cleanup. OOM1 unchanged.
+A command-line category array initially refused before any execution; rerun
+with correct PowerShell array syntax is the above result.
+
+`gm-main-console-startup-native-diagnostic` owns only the existing real
+console/daemon consumer method, not a new test. All previous catalog entries
+remain unchanged. This enables the narrow originally planned diagnostic
+without rerunning the 12/13-case categories, retains existing 8s console child
+bound and 50s daemon child bound, and does not alter the original fixture.
+The separate native probe is UNRUN. Source review is still pending.

@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "gm-main-console-startup-native-diagnostic",
+      "responsibility": "#1516 bounded real shipped console startup/health under original Linux FIFO Main owner and inert daemon consumers, including optional local startup-stage timing.",
+      "excludes": "No other production-admission cases, general game performance claim, provider/API, Windows qualification or timeout increase.",
+      "changeHints": [
+        "BookOfEternityClient/Core/ConsoleSettingsSession.cs",
+        "BookOfEternityClient/Core/FileSystemManager.OperationTiming.cs",
+        "BookOfEternityClient.TestSupport/OwnedTerminalScenarioDriver.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmMainProductionAdmissionTests.RealConsoleHealthAndInertDaemonConsumers_BorrowOriginalLiveProductionPins"
+          ]
+        }
+      ]
+    },
+    {
       "id": "fr063-joint-linux-story-source-profile",
       "responsibility": "#1516 current Linux applied-before-story archive, fresh independent lease and passive aggregate real phase/story append/proof/repeat profile with exact image and generation controls.",
       "excludes": "No hosted CI dispatch, Windows qualification, guided full game or performance threshold; requires separately prepared current Linux DATA record.",
