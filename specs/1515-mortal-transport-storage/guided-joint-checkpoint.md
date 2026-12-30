@@ -394,3 +394,26 @@ then normal agreement and prior copy/history/abort controls still run.
 The first cache miss retains original composer validation too. This is
 WIP, uncompiled/unrun, no benefit or broader live claim; measure capture
 and fresh gate cost on the same eligibility profile before retaining.
+
+
+### Bounded source GREEN and matched sealed profile
+Exact e91826da source and integration builds passed (179.37s and 216.32s,
+0 errors). Official component 1/1 PASS 29s, runner 60.213s, no duplicates,
+timeout or cleanup debt. Expected effect source builds 8 to 1, fresh
+handoff/admissions retained; foreign actual input refusal, explicit fresh
+two builds and original copied/damaged/aborted graph controls passed.
+Same production-eligible sealed selected guided common-cut/cold child
+profile 1/1 PASS 211.098s vs a3092040 236.189s; runner 239.648s vs 269.157s.
+All passive timing scopes completed and exact story/debit/wound/receipt
+recovery assertions passed. Original expected effect Compose 443 calls
+remain; actual Build 443 to 11 (9.745s to 0.594s), 432 key evaluations
+0.102s total. Compose inclusive 12.642s to 8.104s; replay agreement 163
+calls, 22.653s to 16.539s; baseline entries 60 both; QTE 24 hits/3
+source executions both. All inclusive values overlap; the wall result
+is one matched typed observation, not guaranteed native speedup. OOM 0.
+Additional component source WIP tests a raw definition object property
+order change with the same canonical preparation seal, requiring a
+separate actual expected source build before reusing that exact shape;
+a wrong declared export seal must still produce the original refusal.
+This additional test has not yet compiled or run. No main merge, full
+native acceptance or issue closure; independent review remains required.

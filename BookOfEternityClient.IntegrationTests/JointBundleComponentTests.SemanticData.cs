@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using BookOfEternityClient.Services;
 using Xunit;
 
@@ -73,9 +74,64 @@ public sealed partial class JointBundleComponentTests
                 var freshCounts = CompleteCandidateCapture("SemanticEffectFresh", freshOffset);
                 Assert.Equal(2, freshCounts.GetValueOrDefault("JointEffectInput.Build"));
                 Assert.True(WoundAcceptedTurnPlanner.JointRepairEffectInputAgrees(bundle.PreparedPlan, actual));
+                AssertEffectCompositionStructureControls(bundle);
                 AssertWarmSemanticCopyContracts(bundle);
             }
             await source.CompleteAsync();
+        }
+
+        /// <summary>
+        /// A raw source definition change with unchanged canonical seal must select
+        /// a distinct input. An invalid declared source seal still fails the
+        /// original fresh admission even after warming the expected fingerprint.
+        /// </summary>
+        private void AssertEffectCompositionStructureControls(AcceptedMechanicsWoundStageBundle bundle)
+        {
+            var prepared = bundle.PreparedPlan;
+            var batch = Assert.Single(prepared.EffectOperationBatches);
+            var source = batch.SourceExport;
+            var definitions = source.Definitions.ToArray();
+            Assert.NotEmpty(definitions);
+            var first = definitions[0].Definition;
+            Assert.True(first.Count > 1);
+            var reordered = new JsonObject(first.Reverse().Select(pair =>
+                KeyValuePair.Create(pair.Key, pair.Value?.DeepClone())));
+            Assert.NotEqual(first.ToJsonString(), reordered.ToJsonString());
+            definitions[0] = new WoundEffectSourceDefinition(definitions[0].DefinitionKey, reordered);
+            var changedSource = new WoundEffectSourceExport(source.SchemaVersion, source.Kind,
+                source.SourceId, source.SourceRef, source.State, source.Materializable, source.Realm,
+                source.Owner, source.CausalEventRef, source.EventSemanticFingerprint,
+                source.OpportunityId, source.OpportunityAuthorityFingerprint, definitions);
+            WoundPreparedAcceptedTurnPlan Variant(string declaredSeal) => new(
+                prepared.Binding, prepared.BindingFingerprint, prepared.InputFingerprint,
+                prepared.WoundPreparationFingerprint, prepared.AllocatedWoundIds, prepared.AllocatedTransitionIds,
+                prepared.PreparedWounds,
+                [new WoundEffectOperationBatch(batch.LocalWoundRef, batch.PreparedWoundId, changedSource,
+                    batch.RootApplications, batch.TerminalOperations, batch.RootLineageAuthority,
+                    declaredSeal, batch.TransitionAuthority)],
+                prepared.BaselineAuthority, jointRepairContinuationAuthority: prepared.JointRepairContinuationAuthority);
+
+            var changed = Variant(batch.SourceExportFingerprint);
+            Assert.Equal(WoundAcceptedTurnFingerprints.ComputePreparation(prepared),
+                WoundAcceptedTurnFingerprints.ComputePreparation(changed));
+            var actual = bundle.EffectBatchPlan.EffectInput;
+            var direct = WoundAcceptedTurnFingerprints.ComputeEffectInput(changed,
+                WoundAcceptedTurnPlanner.ComposeJointRepairEffectInput(changed)) ==
+                WoundAcceptedTurnFingerprints.ComputeEffectInput(changed, actual);
+            var offset = ResetCandidateCapture("SemanticEffectRawDefinition");
+            Assert.Equal(direct, WoundAcceptedTurnPlanner.JointRepairEffectInputAgrees(changed, actual));
+            Assert.Equal(direct, WoundAcceptedTurnPlanner.JointRepairEffectInputAgrees(changed, actual));
+            Assert.True(WoundAcceptedTurnPlanner.JointRepairEffectInputAgrees(prepared, actual));
+            var counts = CompleteCandidateCapture("SemanticEffectRawDefinition", offset);
+            Assert.Equal(1, counts.GetValueOrDefault("JointEffectInput.Build"));
+
+            var invalid = Variant(batch.SourceExportFingerprint + "_wrong");
+            var originalRefusal = Assert.Throws<InvalidDataException>(() =>
+                WoundAcceptedTurnPlanner.ComposeJointRepairEffectInput(invalid));
+            var warmRefusal = Assert.Throws<InvalidDataException>(() =>
+                WoundAcceptedTurnPlanner.JointRepairEffectInputAgrees(invalid, actual));
+            Assert.Equal(originalRefusal.Message, warmRefusal.Message);
+            Assert.True(WoundAcceptedTurnPlanner.JointRepairEffectInputAgrees(prepared, actual));
         }
 
         /// <summary>
