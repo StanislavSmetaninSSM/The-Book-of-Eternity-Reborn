@@ -146,6 +146,15 @@ public partial class GameEngine
         _mortalJointRepairCanonicalRefresh = publication with { Issues = issues.ToArray() };
         if (issues.Any(row => row.Severity == IssueSeverity.Error) || !output.Success)
         {
+#if DEBUG
+            try
+            {
+                EmitMortalJointPostPublicationFixtureRejection(issues, output.Success, source,
+                    frame.SessionId, frame.RequestId, frame.TurnNumber,
+                    Environment.GetEnvironmentVariable("BOE_TEST_GAME_LOOP_FAILURE_NONCE"), Console.Error);
+            }
+            catch { /* Observation must not replace the original refusal. */ }
+#endif
             _logger.LogError("Joint post-publication validation refused after {Source}: {Count} errors; committed evidence retained.",
                 source, issues.Count(row => row.Severity == IssueSeverity.Error));
             return AcceptedTurnValidationDisposition.MortalJointRepairPublicationHeldBlocked;

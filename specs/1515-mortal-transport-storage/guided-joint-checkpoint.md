@@ -568,3 +568,35 @@ increase, no main merge, no native acceptance or full cold Load claim.
 Next: review exact source and fresh real relay/GM independent semantic
 review, require final client story and ordinary cold Load; previous
 partially committed native sessions remain held, no replay.
+
+### 30 Dec — live post-publication refusal located; diagnostic-only WIP
+The fresh exact 72fe7e00 native test exercised one new actual GM request
+3b7cb69670064b47879880e9a13f3e87 and distinct stone-caused rank-II
+forearm wound, separate from guaranteed old-wound stabilization.
+Real local reviewer inspected 42/42 detached docs, 9 findings, PASS;
+received digest 4b45b73f9ca0a919eb82f014f0d97c005b2911529b6bfb47e1d112d1319d63c3.
+Preview and close 193.193s versus previous 236.910s, common preparation
+93.683s, post-verdict common 73.153s. Common publication completed
+199.451s post-review path and post-publication read-only validation
+17.701s. Physical schema2 marker SHA413cf1a46e04a3c8492409ad51e30f278ed316d2e1177dc80d1b2d4445051638,
+old rank II stabilized, distinct II untreated, energy2→0, health5→2.
+Progression marker remains unapplied; original story turn42 only.
+The actual client displayed a joint-publication hold and returned to
+main menu before the harness timeout. Therefore the new attempt did not
+merely run out of time: the current post-publication issues/output
+success gate explicitly refused. Driver reported no accepted turn by
+911.565s, logical shutdown unconfirmed, physical guardian reaped seven
+without emergency signals; OOM counter1 unchanged. No replay, no stale
+owner edit, no rollback or resource repetition.
+Console uses Debug-only logger provider, so the existing error-count
+message did not provide the actual issue data in captured stderr.
+Reuse the exact nonce-only DEBUG rejection emitter on the *existing*
+refusal branch, after fresh completed proof and before the unchanged
+error log/return. Emit original issue fields/frame/output-success only
+when the opt-in fixture nonce is valid; existing sink isolates error,
+malformed nonce, serialization and writer failures; no new read or
+authority, no added stage, no state mutation, no diagnostic file or
+external telemetry. Unit controls cover original fields/order, opt-in,
+sink failure and DEBUG callsite location. New source is UNVERIFIED.
+Next independent fresh test or lawful existing authenticated fixture must
+capture actual refusal details before choosing a corrective change.

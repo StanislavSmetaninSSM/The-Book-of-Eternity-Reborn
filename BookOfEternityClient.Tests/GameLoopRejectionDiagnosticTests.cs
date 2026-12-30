@@ -46,6 +46,52 @@ public sealed class GameLoopRejectionDiagnosticTests
     }
 
     [Fact]
+    public void JointPostPublicationRefusalEmitsExactIssuesAndOriginalFrame()
+    {
+        var errors = new[]
+        {
+            new ValidationIssue("game_state/example.json", IssueSeverity.Error, "Причина 世界🧭",
+                code: "actual_joint_issue", actor: "actual-owner", section: "source",
+                expected: "exact expected", actual: "exact observed", repairHint: "diagnostic-only"),
+            new ValidationIssue("output/narrative_response.json", IssueSeverity.Warning, "Original warning",
+                code: "actual_joint_warning")
+        };
+        using var sink = new StringWriter();
+        GameEngine.EmitMortalJointPostPublicationFixtureRejection(errors, false, "source-original",
+            "session-original", "request-original", 43, Nonce, sink);
+        using var parsed = JsonDocument.Parse(sink.ToString());
+        var root = parsed.RootElement;
+        AssertEnvelope(root, "mortal-joint-post-publication");
+        Assert.Equal("source-original", root.GetProperty("source").GetString());
+        Assert.Equal("session-original", root.GetProperty("sessionId").GetString());
+        Assert.Equal("request-original", root.GetProperty("requestId").GetString());
+        Assert.Equal(43, root.GetProperty("turn").GetInt32());
+        Assert.False(root.GetProperty("outputSuccess").GetBoolean());
+        var rows = root.GetProperty("errors").EnumerateArray().ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.Equal(errors[0].FilePath, rows[0].GetProperty("filePath").GetString());
+        Assert.Equal(errors[0].Message, rows[0].GetProperty("message").GetString());
+        Assert.Equal(errors[0].Expected, rows[0].GetProperty("expected").GetString());
+        Assert.Equal(errors[0].Actual, rows[0].GetProperty("actual").GetString());
+        Assert.Equal(errors[0].RepairHint, rows[0].GetProperty("repairHint").GetString());
+        Assert.Equal(errors[0].Severity.ToString(), rows[0].GetProperty("severity").GetString());
+        Assert.Equal(errors[1].Code, rows[1].GetProperty("code").GetString());
+        Assert.Equal(errors[1].Severity.ToString(), rows[1].GetProperty("severity").GetString());
+    }
+
+    [Fact]
+    public void JointPostPublicationDiagnosticIsOptInAndNoninterfering()
+    {
+        using var sink = new StringWriter();
+        GameEngine.EmitMortalJointPostPublicationFixtureRejection([], true, "source", "session",
+            "request", 43, "not-a-nonce", sink);
+        Assert.Empty(sink.ToString());
+        using var throwing = new ThrowingWriter();
+        Assert.Null(Record.Exception(() => GameEngine.EmitMortalJointPostPublicationFixtureRejection(
+            [], false, "source", "session", "request", 43, Nonce, throwing)));
+    }
+
+    [Fact]
     public void CanonicalRefreshEmitsActualExceptionWithoutTruncation()
     {
         var failure = new InvalidDataException(string.Concat(Enumerable.Repeat("Оригинал 世界🧭", 5000)),
@@ -123,6 +169,12 @@ public sealed class GameLoopRejectionDiagnosticTests
             Assert.Contains("BOE_TEST_GAME_LOOP_FAILURE_NONCE", guarded);
             Assert.Contains("catch", guarded);
         }
+        var joint = File.ReadAllText(Path.Combine(directory, "GameEngine.MortalJointRepairCompletion.cs"));
+        AssertOrdered(joint, "if (issues.Any(row => row.Severity == IssueSeverity.Error) || !output.Success)",
+            "EmitMortalJointPostPublicationFixtureRejection(", "Joint post-publication validation refused");
+        AssertOrdered(joint, "await ValidateCurrentMortalJointCompletedProofAsync(frame);",
+            "EmitMortalJointPostPublicationFixtureRejection(", "JointCompletion.FinalProgressionLeaseAndProjection");
+        Assert.Contains("EmitMortalJointPostPublicationFixtureRejection(issues, output.Success, source, frame.SessionId, frame.RequestId, frame.TurnNumber, Environment.GetEnvironmentVariable(\"BOE_TEST_GAME_LOOP_FAILURE_NONCE\"), Console.Error);", NormalizeWhitespace(joint));
         // Source placement is not execution proof of an actual rejected turn.
     }
 

@@ -28,15 +28,34 @@ public partial class GameEngine
             kind = "boe-game-loop-fixture-rejection", stage = "protected-materialization",
             nonce, pid = Environment.ProcessId, source, attempt, rollbackAvailable,
             flags = new { mortalItem, mortalLocation, effect, resource, wound },
-            errors = errors.Select(issue => new
-            {
-                code = issue.Code, filePath = issue.FilePath, message = issue.Message,
-                severity = issue.Severity.ToString(), category = issue.Category.ToString(),
-                actor = issue.Actor, section = issue.Section, expected = issue.Expected,
-                actual = issue.Actual, repairHint = issue.RepairHint
-            }).ToArray()
+            errors = errors.Select(FixtureIssueData).ToArray()
         });
     }
+
+    /// <summary>
+    /// Observes an already decided post-publication joint hold; neither
+    /// supplies new admission nor performs validation or changes persisted data.
+    /// The exact original frame and output-success bit disambiguate the refusal.
+    /// </summary>
+    internal static void EmitMortalJointPostPublicationFixtureRejection(
+        IReadOnlyList<ValidationIssue> errors, bool outputSuccess, string source,
+        string sessionId, string requestId, int turn, string? nonce, TextWriter sink)
+    {
+        WriteFixtureRejection(nonce, sink, () => new
+        {
+            kind = "boe-game-loop-fixture-rejection", stage = "mortal-joint-post-publication",
+            nonce, pid = Environment.ProcessId, source, sessionId, requestId, turn,
+            outputSuccess, errors = errors.Select(FixtureIssueData).ToArray()
+        });
+    }
+
+    private static object FixtureIssueData(ValidationIssue issue) => new
+    {
+        code = issue.Code, filePath = issue.FilePath, message = issue.Message,
+        severity = issue.Severity.ToString(), category = issue.Category.ToString(),
+        actor = issue.Actor, section = issue.Section, expected = issue.Expected,
+        actual = issue.Actual, repairHint = issue.RepairHint
+    };
 
     /// <summary>Observes the original caught canonical-refresh failure without replacing it or claiming completed rollback.</summary>
     /// <param name="failure">The original exception, including potentially hostile diagnostic getters.</param>
