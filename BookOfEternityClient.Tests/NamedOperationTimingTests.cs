@@ -109,6 +109,36 @@ public sealed class NamedOperationTimingTests
     }
 
     [Fact]
+    public void ConsoleStartupDiagnosticIsNonceGatedAndNamesAreClosed()
+    {
+        const string variable = "BOE_TEST_CONSOLE_STARTUP_NONCE";
+        var original = Environment.GetEnvironmentVariable(variable);
+        using var fixture = new Fixture(new FileSystemManagerHooks());
+        try
+        {
+            Environment.SetEnvironmentVariable(variable, "invalid");
+            Assert.Null(fixture.Files.MeasureOperation("ConsoleStartup.BootstrapBody"));
+            Environment.SetEnvironmentVariable(variable, Guid.NewGuid().ToString("N"));
+            foreach (var phase in new[]
+            {
+                "ConsoleStartup.ClassifyRecovery", "ConsoleStartup.Bootstrap",
+                "ConsoleStartup.BootstrapBody", "ConsoleStartup.BootstrapGenerationConfirmation",
+                "ConsoleStartup.BootstrapOwnerCompletion", "ConsoleStartup.InitialRuntimeSettings",
+                "ConsoleStartup.Health", "ConsoleStartup.RefreshGameState", "ConsoleStartup.HealthSettings",
+                "ConsoleStartup.SettingsOpen", "ConsoleStartup.SettingsTryAccept", "ConsoleStartup.SettingsSave",
+                "ConsoleStartup.SettingsPrepare", "TrustedPublication.Commit.PublishAndRebind",
+                "TrustedPublication.Commit.Cleanup"
+            })
+                using (Assert.IsAssignableFrom<IDisposable>(fixture.Files.MeasureOperation(phase))) { }
+            Assert.Null(fixture.Files.MeasureOperation("ConsoleStartup.Unknown"));
+            Assert.Null(fixture.Files.MeasureOperation("TrustedPublication.Member.Publish"));
+            Environment.SetEnvironmentVariable(variable, null);
+            Assert.Null(fixture.Files.MeasureOperation("ConsoleStartup.BootstrapBody"));
+        }
+        finally { Environment.SetEnvironmentVariable(variable, original); }
+    }
+
+    [Fact]
     public void JointFixtureTimingIncludesOwningStoryAndCleanupButNotPerMemberReads()
     {
         var nonce = Guid.NewGuid().ToString("N");
