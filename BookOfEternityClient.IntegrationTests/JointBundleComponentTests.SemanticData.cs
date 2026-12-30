@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BookOfEternityClient.Core;
 using BookOfEternityClient.Services;
 using Xunit;
 
@@ -50,6 +51,15 @@ public sealed partial class JointBundleComponentTests
                 counts = CompleteCandidateCapture("SemanticStageSources", offset);
                 Assert.True(counts.GetValueOrDefault("WoundPlanner.FinalizationHandoff") >= 8);
                 Assert.True(counts.GetValueOrDefault("WoundPlanner.JointFinalAdmission") >= 8);
+                // The retained eight-call trace identifies eight detached effect-plan
+                // copies and seven effect-input copies inside each real handoff,
+                // not in fixture construction. The full measured phase has 80
+                // plan/payload and 88 input copies before same-call DATA reuse.
+                // Keep the eight original handoffs and fresh admissions above;
+                // require a reduction in repeated copies, not in those checks.
+                Assert.InRange(counts.GetValueOrDefault("WoundData.CloneEffectPlan"), 24, 48);
+                Assert.InRange(counts.GetValueOrDefault("WoundFingerprint.AcceptedEffectPayload"), 24, 48);
+                Assert.InRange(counts.GetValueOrDefault("WoundData.CloneEffectInput"), 24, 56);
                 Assert.Equal(1, counts.GetValueOrDefault("JointPreparation.Replay"));
                 Assert.Equal(1, counts.GetValueOrDefault("JointFinal.Reduce"));
                 // The eight original final admissions must still compare the actual
@@ -74,10 +84,75 @@ public sealed partial class JointBundleComponentTests
                 var freshCounts = CompleteCandidateCapture("SemanticEffectFresh", freshOffset);
                 Assert.Equal(2, freshCounts.GetValueOrDefault("JointEffectInput.Build"));
                 Assert.True(WoundAcceptedTurnPlanner.JointRepairEffectInputAgrees(bundle.PreparedPlan, actual));
+                AssertJointHandoffDataControls(bundle);
                 AssertEffectCompositionStructureControls(bundle);
                 AssertWarmSemanticCopyContracts(bundle);
             }
             await source.CompleteAsync();
+        }
+
+        /// <summary>
+        /// Checks the real handoff against its original observer-driven path, including refusal precedence
+        /// and a changed input whose own seal has been recomputed.
+        /// </summary>
+        private void AssertJointHandoffDataControls(AcceptedMechanicsWoundStageBundle bundle)
+        {
+            var prepared = bundle.PreparedPlan;
+            var effects = bundle.EffectBatchPlan;
+            Assert.False(effects.HasDeferredReactions);
+            Assert.True(WoundAcceptedTurnPlanner.CanReuseJointHandoffData(prepared));
+            var envelope = new WoundEffectBatchPlanningResult(effects, Array.Empty<ValidationIssue>());
+
+            string Capture(WoundEffectBatchPlanningResult candidate, bool observer)
+            {
+                IDisposable? scope = observer ?
+                    FileSystemManager.EnterOperationTimingContext((_, _, _) => { }) : null;
+                using (scope)
+                {
+                    Assert.Equal(!observer, WoundAcceptedTurnPlanner.CanReuseJointHandoffData(prepared));
+                    var refused = WoundAcceptedTurnPlannerCore.ValidateFinalizationHandoff(prepared, candidate,
+                        out var accepted, out var applications, out var recovery);
+                    return JsonSerializer.Serialize(new
+                    {
+                        Issues = refused?.Issues.Select(i => new { i.Code, i.Message }).ToArray(),
+                        Accepted = accepted?.EffectAcceptedTurnPlanFingerprint,
+                        Applications = applications?.Select(a => a.ApplicationRef).ToArray(),
+                        Recovery = recovery
+                    });
+                }
+            }
+
+            var valid = Capture(envelope, false);
+            Assert.Equal(valid, Capture(envelope, true));
+            using (var parsed = JsonDocument.Parse(valid))
+            {
+                Assert.Equal(JsonValueKind.Null, parsed.RootElement.GetProperty("Issues").ValueKind);
+                Assert.Equal(effects.EffectAcceptedTurnPlanFingerprint, parsed.RootElement.GetProperty("Accepted").GetString());
+            }
+
+            var upstream = new ValidationIssue(EffectAcceptedTurnPlan.CommandPath, IssueSeverity.Error,
+                "Joint handoff control upstream refusal.", "joint_handoff_control_failed");
+            var malformed = new[]
+            {
+                new WoundEffectBatchPlanningResult(effects, null!),
+                new WoundEffectBatchPlanningResult(effects, new ValidationIssue[] { null! }),
+                new WoundEffectBatchPlanningResult(null, Array.Empty<ValidationIssue>()),
+                new WoundEffectBatchPlanningResult(effects, new[] { upstream })
+            };
+            foreach (var candidate in malformed)
+            {
+                var refused = Capture(candidate, false);
+                Assert.Equal(refused, Capture(candidate, true));
+                Assert.Contains("wound_plan_effect_handoff_invalid", refused, StringComparison.Ordinal);
+            }
+            var foreign = WoundEffectBatchAcceptedPlan.Create(prepared,
+                effects.EffectInput with { SessionId = effects.EffectInput.SessionId + "_foreign" },
+                effects.EffectPlan, effects.ApplicationResults, effects.TerminationResults);
+            var foreignEnvelope = new WoundEffectBatchPlanningResult(foreign, Array.Empty<ValidationIssue>());
+            var foreignRefusal = Capture(foreignEnvelope, false);
+            Assert.Equal(foreignRefusal, Capture(foreignEnvelope, true));
+            Assert.Contains("wound_plan_effect_handoff_invalid", foreignRefusal, StringComparison.Ordinal);
+            Assert.Equal(valid, Capture(envelope, false));
         }
 
         /// <summary>

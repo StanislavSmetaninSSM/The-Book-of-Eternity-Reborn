@@ -673,7 +673,9 @@ internal static partial class WoundAcceptedTurnPlannerCore
                 "the retained live effect draft", "ordinary wound finalization");
 
         // A lazy, call-local DATA view preserves the first original getter and its exceptions.
-        // Non-natural owners, callbacks and deferred predicate aliases keep every original read.
+        // Only the admitted DATA shapes of the private natural and nonterminal joint
+        // families qualify; callbacks, other owners and deferred predicate aliases
+        // keep every original read. No check result is shared.
         WoundEffectBatchAcceptedPlan? retainedAccepted = null;
         WoundEffectBatchAcceptedPlan? ReadEffectResultPlan()
         {
@@ -681,6 +683,9 @@ internal static partial class WoundAcceptedTurnPlannerCore
             var data = effectResult.Plan;
             if (prepared.SpiritualHealingContinuationAuthority is AfterlifeWoundHealingPlanner.Continuation owner &&
                 owner.CanReuseNaturalHandoffData && data is { HasDeferredReactions: false })
+                retainedAccepted = data;
+            else if (data is { HasDeferredReactions: false } &&
+                WoundAcceptedTurnPlanner.CanReuseJointHandoffData(prepared))
                 retainedAccepted = data;
             return data;
         }
@@ -901,8 +906,8 @@ internal static partial class WoundAcceptedTurnPlannerCore
 
     /// <summary>Checks every accepted nested result, optionally using member DATA already detached in this same call.</summary>
     /// <param name="accepted">The sealed handoff envelope whose nested results are checked afresh.</param>
-    /// <param name="detachedInput">An already acquired no-deferred natural input, or null for the original getter.</param>
-    /// <param name="detachedPlan">An already acquired no-deferred natural plan, or null for the original getter.</param>
+    /// <param name="detachedInput">An already acquired no-deferred private input, or null for the original getter.</param>
+    /// <param name="detachedPlan">An already acquired no-deferred private plan, or null for the original getter.</param>
     /// <returns>The original shape refusal, or null when all members are well formed.</returns>
     private static ValidationIssue? ValidateAcceptedResultShape(
         WoundEffectBatchAcceptedPlan accepted,

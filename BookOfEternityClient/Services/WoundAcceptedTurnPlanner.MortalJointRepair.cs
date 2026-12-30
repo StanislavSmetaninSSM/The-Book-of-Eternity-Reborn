@@ -123,6 +123,10 @@ internal static partial class WoundAcceptedTurnPlanner
         // it cannot establish current authority or a terminal projection.
         internal bool HasNonterminalTreatmentShape => !_outcome.PreparesTerminalHeal && LegacyPreparation is null &&
             _treatmentBatch is null && Rematerialization is null;
+        // Classification of private immutable DATA, not a successful stage check.
+        // An arbitrary timing observer can re-enter between original getters.
+        internal bool CanReuseHandoffData => _stageReplayEligible && HasNonterminalTreatmentShape &&
+            !_files.HasOperationTimingObserver;
         internal WoundAcceptedTurnInput AcquisitionInput => WoundAcceptedTurnData.CloneInput(_acquisitionInput)!;
         /// <summary>
         /// Gets a detached command view reconstructed from its exact immutable serialization.
@@ -514,6 +518,18 @@ internal static partial class WoundAcceptedTurnPlanner
         new(null, null, [MortalWoundOpportunityAdapter.PrivateSourceIssue(
             WoundAcceptedTurnPlannerCore.NewIssue("wound_plan_joint_" + suffix, message,
                 "one current privately issued joint preparation", "refused"))]);
+    /// <summary>
+    /// Selects only the private nonterminal joint shape for synchronous detached
+    /// handoff DATA reuse; the original preparation and effect checks still run.
+    /// It grants no current admission and does not inspect mutable stage payloads.
+    /// </summary>
+    internal static bool CanReuseJointHandoffData(WoundPreparedAcceptedTurnPlan prepared) =>
+        prepared.JointRepairContinuationAuthority is JointRepairContinuationAuthority joint &&
+        joint.CanReuseHandoffData &&
+        prepared.TreatmentContinuationAuthority is null && prepared.RecoveryContinuationAuthority is null &&
+        prepared.SpiritualHealingContinuationAuthority is null && prepared.MortalDiagnosisAuthority is null &&
+        prepared.CombatHealingAuthority is null && prepared.DraftBefore is null;
+
     private static bool TryReadJointRepair(object? value, out JointRepairContinuationAuthority authority)
     {
         authority = value as JointRepairContinuationAuthority ?? null!;
