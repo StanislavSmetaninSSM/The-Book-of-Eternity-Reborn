@@ -2113,6 +2113,7 @@ internal static class AcceptedMechanicsPlanFingerprints
 
     internal static string ComputeInput(AcceptedMechanicsPlanBinding binding)
     {
+        using var timing = FileSystemManager.MeasureCurrentPassiveOperation("MechanicsFingerprint.Binding");
         ArgumentNullException.ThrowIfNull(binding);
         var fields = new List<string?>
         {
@@ -2136,7 +2137,8 @@ internal static class AcceptedMechanicsPlanFingerprints
             ? null
             : WoundAcceptedTurnFingerprints.ComputeInput(woundInput));
         AppendAuthorities(fields, binding.AuthorityFingerprints);
-        AppendBeforeImages(fields, binding.BeforeImages);
+        using (FileSystemManager.MeasureCurrentPassiveOperation("MechanicsFingerprint.Binding.BeforeImages"))
+            AppendBeforeImages(fields, binding.BeforeImages);
         return WoundAcceptedTurnFingerprintWriter.Compute(fields);
     }
 
@@ -2205,6 +2207,7 @@ internal static class AcceptedMechanicsPlanFingerprints
 
     internal static string ComputePlanningInput(AcceptedMechanicsInput input)
     {
+        using var timing = FileSystemManager.MeasureCurrentPassiveOperation("MechanicsFingerprint.PlanningInput");
         ArgumentNullException.ThrowIfNull(input);
         var fields = new List<string?>
         {

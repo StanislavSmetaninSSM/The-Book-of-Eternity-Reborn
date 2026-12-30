@@ -1622,3 +1622,15 @@ mutable-content checks, observer ordering and callback/fresh lease boundaries.
 The exact candidate-bound projection leaf was only 24.13ms in four calls,
 not its 8.729s inclusive validation, so do not optimize that leaf on the
 inclusive number. No unexplained same-run native replay.
+
+### Binding fingerprint measurement preparation (unrun)
+
+Three existing passive-only scopes on ComputeInput, its before-image field
+construction, and ComputePlanningInput permit counting actual computations
+in the already available sealed cold selected-joint profile. No behavior,
+freshness, ownership, order, exceptions, input fields, digest, cache,
+gameplay, production console trace or default selection change. An arbitrary
+observer does not receive the added scopes. The premise of repeated binding
+construction is supported by source, but frequency/cost on the selected
+path is unmeasured. Do not skip any admission or implement reuse until the
+measured cause and negative controls support it. No build or run claim.
