@@ -40,10 +40,49 @@ internal static class MortalQteWoundOpportunityProjection
     internal static JsonArray Project(PendingTurnSnapshotReadAuthority snapshot) => ProjectCore(snapshot, out _);
 
     private sealed record DecisionComparisonSource(string Fingerprint, string Id, string EventRef, WoundOwnerCoordinate Owner, int Maximum);
+
+    /// <summary>
+    /// Detached original-comparison DATA for two consumers of one current completed
+    /// proof. The pure projection reads only the private immutable snapshot.
+    /// It cannot verify a current lease or supply publication authority.
+    /// </summary>
+    internal sealed class CompletedOriginalComparison
+    {
+        private readonly PendingTurnSnapshotReadAuthority _original;
+        private readonly DecisionComparisonSource? _source;
+
+        private CompletedOriginalComparison(PendingTurnSnapshotReadAuthority original, DecisionComparisonSource? source)
+        {
+            _original = original;
+            _source = source;
+        }
+
+        /// <summary>Projects the actual signed DATA once and retains only its private comparison fields.</summary>
+        internal static (JsonArray Offered, CompletedOriginalComparison Comparison) Capture(PendingTurnSnapshotReadAuthority original)
+        {
+            var offered = ProjectCore(original, out var source);
+            return (offered, new(original, source));
+        }
+
+        /// <summary>
+        /// Compares actual current receipt and wound DATA; a different original
+        /// instance cannot borrow even identical detached comparison data.
+        /// </summary>
+        internal bool Matches(PendingTurnSnapshotReadAuthority original, MortalWoundOpportunityReceipt receipt,
+            WoundMaterializationEnvelope wound, string localRef) =>
+            ReferenceEquals(_original, original) && MatchesProjectedReference(_source, receipt, wound, localRef);
+    }
+
     internal static bool MatchesMaterializedOutputReference(PendingTurnSnapshotReadAuthority original,
         MortalWoundOpportunityReceipt receipt, WoundMaterializationEnvelope wound, string localRef)
     {
         _ = ProjectCore(original, out var source);
+        return MatchesProjectedReference(source, receipt, wound, localRef);
+    }
+
+    private static bool MatchesProjectedReference(DecisionComparisonSource? source,
+        MortalWoundOpportunityReceipt receipt, WoundMaterializationEnvelope wound, string localRef)
+    {
         if (source is null || !ResourceMaterializationContract.IsExactIdentifier(localRef) || wound.Severity.Rank is < 1 or > 4 ||
             wound.Severity.Rank > source.Maximum || source.Fingerprint != receipt.OpportunityAuthorityFingerprint ||
             source.Id != receipt.OpportunityId || source.EventRef != receipt.EventRef || source.Owner != wound.Owner ||

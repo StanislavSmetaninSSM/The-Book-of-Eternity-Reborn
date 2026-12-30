@@ -368,8 +368,14 @@ internal static partial class MortalQteDecisionPublication
         t326Proof9?.Dispose();
         using var t326Proof10 = fs.MeasureOperation("JointProof.ValidateReceiptPartition");
         JsonArray offered;
+        MortalQteWoundOpportunityProjection.CompletedOriginalComparison? originalComparison = null;
         using (fs.MeasureOperation("JointProof.ProjectOriginalQteData"))
-            offered = MortalQteWoundOpportunityProjection.Project(original);
+        {
+            if (fs.HasOperationTimingObserver)
+                offered = MortalQteWoundOpportunityProjection.Project(original);
+            else
+                (offered, originalComparison) = MortalQteWoundOpportunityProjection.CompletedOriginalComparison.Capture(original);
+        }
         var issues = new List<ValidationIssue>();
         var suffix = new JointHistorySuffixProof(JointHistorySuffixIssuer, row);
         if (!MortalWoundOpportunityAdapter.TryReadPublishedJointReceiptPartition(fs, lease, original, suffix, issues, out var receipts) || receipts is null)
@@ -401,6 +407,11 @@ internal static partial class MortalQteDecisionPublication
         }
         bool MatchesOriginalOutputReference(WoundMaterializationEnvelope wound)
         {
+            // Only the pure projection of this same detached original is retained
+            // inside this invocation. All current receipt, carrier and closing
+            // checks still run; arbitrary observers retain the original source path.
+            if (originalComparison is not null && !fs.HasOperationTimingObserver)
+                return originalComparison.Matches(original, receipt, wound, basis.LocalWoundRef);
             using var projection = fs.MeasureOperation("JointProof.ProjectOriginalQteData");
             return MortalQteWoundOpportunityProjection.MatchesMaterializedOutputReference(original, receipt, wound, basis.LocalWoundRef);
         }

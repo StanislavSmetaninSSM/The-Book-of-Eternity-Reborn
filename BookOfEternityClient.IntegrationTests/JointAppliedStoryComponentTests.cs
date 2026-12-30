@@ -151,6 +151,44 @@ public sealed class JointAppliedStoryComponentTests
                 Assert.Equal(after.OrderBy(row => row.Key), CaptureImages(root).OrderBy(row => row.Key));
                 Assert.Equal(generationBefore, File.ReadAllBytes(files.SessionGenerationPath));
                 Assert.Equal(generation, files.ReadExistingSessionGeneration(lease));
+
+                // An actual signed original and current receipt/wound, not a
+                // manufactured projection. Parity reads remain outside the
+                // measured production windows.
+                var signed = MortalQteWoundOpportunityProjection.ReadSnapshot(files, lease);
+                var freshSigned = MortalQteWoundOpportunityProjection.ReadSnapshot(files, lease);
+                var (offered, comparison) = MortalQteWoundOpportunityProjection.CompletedOriginalComparison.Capture(signed);
+                Assert.True(JsonNode.DeepEquals(MortalQteWoundOpportunityProjection.Project(signed), offered));
+                var marker = JsonNode.Parse((await files.ReadFileAsync(lease, MortalQteDecisionPublication.StatePath))!)!.AsObject();
+                var basis = MortalJointAcceptedOutputBasis.Read(marker["outputBinding"]);
+                var receiptState = MortalWoundOpportunityReceiptState.Parse(
+                    await files.ReadFileAsync(lease, MortalWoundOpportunityReceiptState.StatePath),
+                    MortalWoundOpportunityReceiptState.StatePath);
+                Assert.True(receiptState.IsValid, JsonSerializer.Serialize(receiptState.Issues));
+                var receipt = Assert.Single(receiptState.State!.Receipts,
+                    item => item.ReceiptId == marker["receiptId"]!.GetValue<string>());
+                async Task<JsonObject?> Carrier(string path)
+                {
+                    var text = await files.ReadFileAsync(lease, path);
+                    return text is null ? null : JsonNode.Parse(text)!.AsObject();
+                }
+                var carriers = WoundCarrierCatalog.Build(new(
+                    await Carrier(WoundCarrierCatalog.PlayerPath), await Carrier(WoundCarrierCatalog.NpcPath),
+                    await Carrier(WoundCarrierCatalog.EnemiesPath), await Carrier(WoundCarrierCatalog.AlliesPath),
+                    await Carrier(WoundCarrierCatalog.AfterlifeProfilesPath)));
+                Assert.Empty(carriers.Issues);
+                Assert.True(carriers.TryResolveOne(basis.WoundId, out var acquired));
+                Assert.True(MortalQteWoundOpportunityProjection.MatchesMaterializedOutputReference(
+                    signed, receipt, acquired.Wound, basis.LocalWoundRef));
+                Assert.True(comparison.Matches(signed, receipt, acquired.Wound, basis.LocalWoundRef));
+                Assert.False(comparison.Matches(freshSigned, receipt, acquired.Wound, basis.LocalWoundRef));
+                Assert.False(comparison.Matches(signed, receipt, acquired.Wound, basis.LocalWoundRef + "_foreign"));
+                Assert.False(comparison.Matches(signed, receipt with { OperationKey = receipt.OperationKey + "_foreign" },
+                    acquired.Wound, basis.LocalWoundRef));
+                // The exported array is detached from the comparison fields.
+                offered.Clear();
+                Assert.True(comparison.Matches(signed, receipt, acquired.Wound, basis.LocalWoundRef));
+                Assert.Equal(after.OrderBy(row => row.Key), CaptureImages(root).OrderBy(row => row.Key));
                 return true;
             });
             // Complete the real append/proof/repeat assertions before checking

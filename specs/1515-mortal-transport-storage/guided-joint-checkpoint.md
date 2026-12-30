@@ -861,3 +861,40 @@ the current client and integration DLL, regenerate the genuine Linux
 record pinned to those exact binary bytes; then run the new count
 oracle serially. Do not fabricate/reseal the old record or call the
 count change a full-game wall-time improvement.
+
+### Exact single-proof QTE DATA recomposition RED, 30 Dec 13:38 UTC
+
+Both new RED builds passed (client215.20s/22w, integration331.73s/
+163w, zero errors); genuine fresh Linux producer passed and record
+is bound to the new diagnostic game binary. Actual profile continued
+through all five real append/proof/repeat operations and their byte
+oracles, then failed the post-operation count assertion exactly:
+completed proofs = 1/4/12/4/8, QTE recompositions = 2/8/24/8/16.
+All five windows closed, no skips/duplicates/timeout, owned cleanup
+complete, OOM1. Run
+20261230-083635-662-436-1196063f54cc4782a1393d34c92bec09-categories
+wall75.290s; total 29 completed proofs and 58 pure original signed
+QTE projections. Inclusive projection work across these windows was
+474.475ms; this is an identified duplicate, not the large remaining
+wall-time bottleneck or a claim of solving 45s cold completion.
+
+Implement the minimal one-invocation retained original-comparison
+DATA view with exact snapshot reference identity. Its source is the
+same private immutable validated original already projected by the
+earlier consumer, not a cross-proof cache. The later actual acquired
+wound, receipt, local ref and decision fingerprint still compare
+against the full original fields. An arbitrary timing observer at
+either point retains the original fresh projection path; no authority,
+source, integrity, chronology or physical check is skipped. The first
+offered array is not retained by the comparison object. Fresh current
+proof and complete source validation remain at all requested stages.
+
+Add actual profile parity controls outside the measured windows:
+same snapshot gives the same positive comparison, separately read
+snapshot cannot borrow it, foreign local ref/receipt refused, mutation
+of the exported array cannot alter private comparison DATA; nonstory
+game images still identical. New source and parity controls UNRUN at
+this checkpoint. Serial client/IT builds, exact new Linux DATA
+generator, causal profile GREEN, then existing direct story controls
+on explicit local Linux archive as applicable. No Windows/hosted
+qualification, no full native acceptance, no arbitrary time limit.
