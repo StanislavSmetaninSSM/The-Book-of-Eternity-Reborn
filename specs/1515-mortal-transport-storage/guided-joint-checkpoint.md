@@ -1591,3 +1591,34 @@ expected preparation replay, fresh admission and arbitrary-observer/terminal/
 legacy fallback are retained. No whole-operation or cross-lease result cache.
 No GREEN build or test claimed yet. Next exact same causal category plus
 neighbor copy/context and terminal controls and independent review.
+
+### Bounded GREEN verification, 2026-12-30 23:55 UTC
+
+Current source d61be3f5: independent source review PASS, no blocker;
+configured and ambient observers retain original getter sequence, first
+private proof and comparisons stay fresh; detached values cannot be mutated
+by these synchronous consumers. Serial exact Debug integration build
+320.22s, 214 warnings, 0 errors; Client and deployed Integration client DLL
+both SHA256 755126ae256df54aae732119794b97e5cb4a7b55de943e2bd9f491947b1fb344.
+Official NoBuild serial runner PASS 4/4 (semantic-data, original bundle-copy,
+common-context, physical terminal preparation), no skips/duplicates/timeout,
+complete owned cleanup, runner 262.536s; genuine causal test now has all
+four getter families 8 each instead of wounds40/batches16/input16/outcome40.
+Eight real admission calls and eight actual continuation seals retained; all
+old neighboring assertions including original copy and terminal controls pass.
+Red diagnostic SHA0b9cf3f94ac947ce5c3f708b9d1f3466a7a8b718f6bb796628f4ce88d66dcc0a,
+green SHAe9cefe98ba8573814abd46a5e44b1502f708e443f06b4a5c00e983a05c844691
+remain local; official category run 20261230-185120-766-8-9d42e6b24edf4dc9ae489dad6ad6b537-categories.
+Direct eight-call admission scope 53.428→47.431 ms in separate observations;
+the small getter durations themselves were 2.775→3.221ms amid measurement
+variation. Claim 112→32 actual detached reads only, not proven wall-time
+speedup or closure of live acceptance. No new OOM.
+
+Next measured candidate from source review: ComputePlanningInput computes
+the full binding digest, including ordered before-image bytes, and some
+synchronous consumers compute the same digest again. Measure the pure
+fingerprint costs and exact source counts first; preserve current authority,
+mutable-content checks, observer ordering and callback/fresh lease boundaries.
+The exact candidate-bound projection leaf was only 24.13ms in four calls,
+not its 8.729s inclusive validation, so do not optimize that leaf on the
+inclusive number. No unexplained same-run native replay.
