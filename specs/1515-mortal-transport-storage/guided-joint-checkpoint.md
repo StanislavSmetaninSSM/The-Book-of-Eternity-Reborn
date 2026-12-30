@@ -733,3 +733,51 @@ cache eligibility, per-member reads, permission, gameplay change or
 deadline adjustment. All subsequent tests are UNRUN at this WIP
 source checkpoint. Fresh client/Unit/IT builds and original fixed
 cold profile with validated exact diagnostic nonce are the next checks.
+
+### Actual named cold-owner boundaries, 30 Dec 12:58 UTC
+
+On 85e6746f8e488d39b156ade958d3413dd1b13eee, all three serial build
+exit files are zero; client and deployed integration DLL bytes match
+26fde6face4df81f61f5adfc83d6178559f1f38a2081e9e0f8997ab02aebab42.
+Official named timer category GREEN 6/6, 36.061s runner, complete owned
+cleanup, no skip/duplicate/timeout; OOM unchanged 1. Independent
+fresh source/evidence review accepted the bounded diagnostic block,
+no blocking findings. Twelve representative unit passes cover the
+exact positive/negative timer selection, not every selected name.
+Opt-in synchronous stderr drainage has nonzero overhead; no gameplay
+or elapsed speedup claim.
+
+Current actual typed cold profile
+20261230-075339-592-510-8daa291fede7423cbbdfbc9489e5ae4a-categories:
+FAIL 1/1 wall 256.080s, wrapper timeout 45.137s with exit137 and both
+streams EOF, category no timeout/skip/duplicate, complete runner
+cleanup, OOM1. Child 690 emitted 108 distinct timer rows with the exact
+nonce and PID. Before-owner 3.006s/226 images; no owner-returned marker.
+Last open scope is JointCleanup.PreparedNamespace.VerifyImagesAsync;
+PreparedNamespace.ValidateStory returned, but ReconcileCommittedGeneration
+never began. The signed original request, ready, manifest/authority and
+68 rollback images remain exact. Story size changed 255→1175 bytes,
+and progression schedule, computed characteristics and QTE publication
+changed as part of this real partial outcome. Parent physical inventory
+omits the generation coordinate; it does not prove generation removal.
+No accepted cold completion or cleanup commit may be inferred.
+
+Non-overlapping story spans: AppendStory 4.365s, ValidateStoryProof
+1.768s, cleanup ReadStory 2.844s, BeforePublish.ValidateStory 1.366s
+and PreparedNamespace.ValidateStory 1.936s, sum 12.279s. Other observed
+costs: accepted-outcome validation 18.595s (includes game-state 6.467s),
+three projection checks 1.039/1.324/1.087s. CaptureMembers 0.115s,
+CaptureRetained 0.059s, initial VerifyBeforeImages 0.008s; outer
+PublishLocalFilesAsync begins before source verification and reaches
+prepared callback after 0.328s. The last observed open timer does not
+alone identify the root bottleneck or publication outcome. Focus next
+on repeated story source and completed-proof DATA paths while leaving
+all current owner, source and equality/integrity checks intact.
+
+Prepare one independent genuine current Linux applied-before-story
+archive via the existing minimal real publisher category, pinned to
+the same game binary. Reuse only the immutable archive through the
+standard Linux reader with fresh copies/leases; never change its
+source record or use a foreign build. Then profile nested real story
+phases with the existing passive aggregate recorder, not a reentrant
+observer or another full game test; no new production change yet.
