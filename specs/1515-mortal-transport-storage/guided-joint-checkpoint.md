@@ -1511,3 +1511,43 @@ the 0.54s typed hot-only proof. Do not skip or cache cross-lease authority or
 replay the actual held request. Next compare measured real native named stages
 and bounded causal optimization at the dominant common computation if needed;
 no speculative postpublication refactor or arbitrary longer timeout.
+
+## 2026-12-30 23:31 UTC — measured fresh native selected joint turn (WIP)
+
+The separate measured Linux FIFO/actual console run on exact source 89bdb8c7,
+docs head f2201968, retained the same explicit 900s work/1020s guardian profile
+and original current-owner checks. Seven preparation stages passed with exact
+32,318 tracked source and 723 output pins; native GM response executed once
+(exit 0, child exited, I/O drained). Independent selected reviewer PASS 42/42,
+9 findings; exact detached packet/verdict receipt joined. This is prospective
+semantic agreement, not acceptance.
+
+The actual version-2 mechanical publication marker for turn 43 and request
+540548ccaf1145aa85a32f33daec310a matched 50/50 current footprint hashes or
+absence. Old active II side wound was stabilized, a distinct right-wrist II
+wound remained untreated, energy 2→0, health 5→2. Three commands and the private
+hold were consumed. Progression phase remained unapplied; story remained the
+exact original 255 bytes. Probe FAIL: 908.929s, one genuine action, zero accepted
+turns. Guardian ECHILD, driver 1, emergency 0, reaped 7, failures 0, no guardian
+deadline; owner cleanup UNKNOWN, normal shutdown not attempted, foreground
+EOF timeout; no Save or ordinary Load. No increase in OOM count (0).
+Do not replay or modify that held root.
+
+The existing finite DEBUG stage nonce produced 126 rows in the actual client
+process: preview/close 201.807s; common-plan calls 88.077 and 85.330s;
+publication-prevalidation calls 39.938 and 47.063s; publication 229.747s,
+normalization 49.664s; first actual post-publication validation completed in
+21.058s (GameState 10.747s; current authority 1.786s). These are inclusive
+or nested timing scopes, not additive. No subsequent progression commit was
+captured. This is not proof of a contention race or a hot-only validation bug.
+
+Optimization assessment: the common plan and prevalidation are separately
+bound to the preview lease and publication lease, so do not cache owner,
+admission, resource or publication authority across the reviewer interval.
+Existing finer JointCommon, JointCommonAuthority, MechanicsPublish and
+JointPublish timings can be collected through the existing passive test
+observer without another expensive unchanged native run. The next bounded
+work is to isolate actual repeated immutable data within those stages and
+retain fresh source/identity/bounds/current checks before any change. No
+source behavior, budgets, default test selection or hosted CI changed.
+Raw evidence stays outside Git. No main merge or issue closure.
