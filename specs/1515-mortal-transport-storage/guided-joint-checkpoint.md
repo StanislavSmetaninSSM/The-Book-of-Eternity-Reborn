@@ -367,3 +367,30 @@ admission, actual fingerprint comparison, mismatch/refusal/exception
 order, callbacks, operation close/failure/mutation and all existing
 semantic and copy-refusal controls. Assess the full capture cost before
 retaining the optimization; no production implementation yet.
+
+
+## 30 Dec — effect fingerprint source DATA WIP
+Actual causal RED at aeb11cd7, official fr063-joint-semantic-data-controls
+one case failed exactly expected 1 / actual 8 source builds after eight
+fresh finalizations and both actual-input agreement controls. Test 27s,
+runner 55.027s, complete owned cleanup, no timeout or duplicate; OOM 0.
+The new source-only implementation retains just the expected string
+fingerprint via the existing semantic operation descriptor. It performs
+the original caller/continuation admission, freshly validates the whole
+prepared authority and probes the legacy projection, and compares each
+actual effect fingerprint. Only the closed original guaranteed-stabilization,
+one acquisition wound batch, no legacy/rematerialization contour is reused.
+The key combines the freshly validated complete preparation fingerprint,
+actual binding/events, raw ordered source definitions, source owner,
+local/source identifiers, declared source fingerprint and ordered lineage,
+world minute and exact privately owned continuation companions (original
+acquisition input, command and before-root bytes and treatment dependencies).
+Original immutable roots are detached by the original producer; mutable
+resolution dependencies use the existing structural capture/verification.
+No live permission, actual-input agreement or caller result is cached;
+unsupported/refused composition or source/target issues fall back or are
+not inserted. Explicit ForceFresh test verifies two actual compositions,
+then normal agreement and prior copy/history/abort controls still run.
+The first cache miss retains original composer validation too. This is
+WIP, uncompiled/unrun, no benefit or broader live claim; measure capture
+and fresh gate cost on the same eligibility profile before retaining.

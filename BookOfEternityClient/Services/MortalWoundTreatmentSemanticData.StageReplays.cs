@@ -2,6 +2,47 @@ namespace BookOfEternityClient.Services;
 
 internal sealed partial class MortalWoundTreatmentSemanticData
 {
+    private static readonly OperationComputation<string> ExpectedEffectFingerprint = new(
+        "JointSemantic.ExpectedEffectFingerprint", 1, value => value);
+
+    internal string ReadEffectFingerprint(ValidationOperation operation,
+        OperationStructuralSnapshot admittedInput, Func<(string Fingerprint, bool Reusable)> compute)
+    {
+        var dependency = operation.GetStructuralDependency(this, _capture);
+        var input = operation.GetStructuralInputIdentity(this, admittedInput);
+        try
+        {
+            return operation.GetOrCompute(ExpectedEffectFingerprint, input, [dependency], () =>
+            {
+                var result = compute();
+                if (!result.Reusable) throw new EffectFingerprintRefusedException(result.Fingerprint);
+                return result.Fingerprint;
+            });
+        }
+        catch (EffectFingerprintRefusedException error) { return error.Fingerprint; }
+    }
+
+    private sealed class EffectFingerprintRefusedException(string fingerprint) : Exception
+    {
+        internal string Fingerprint { get; } = fingerprint;
+    }
+
+    internal static string ReadEffectFingerprintFallback(ValidationOperation operation, Func<string> compute)
+    {
+        var fresh = operation.ForceFresh();
+        try
+        {
+            var result = compute();
+            fresh.Dispose();
+            return result;
+        }
+        catch
+        {
+            try { fresh.Dispose(); } catch { /* Original source/protocol failure keeps precedence. */ }
+            throw;
+        }
+    }
+
     private static readonly OperationComputation<ExpectedPreparationReplayProjection> PreparationProjection = new(
         "JointSemantic.ExpectedPreparationProjection", 1, value => value);
     // The sealed result owns private copies and exports independent plan/issue

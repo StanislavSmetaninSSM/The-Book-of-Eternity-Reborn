@@ -60,6 +60,19 @@ public sealed partial class JointBundleComponentTests
                     actual with { SessionId = actual.SessionId + "_foreign" }));
                 Assert.True(WoundAcceptedTurnPlanner.JointRepairEffectInputAgrees(bundle.PreparedPlan, actual));
                 Assert.Equal(1, counts.GetValueOrDefault("JointEffectInput.Build"));
+
+                // The original fresh path must remain equivalent when reuse is
+                // explicitly disabled, and must not remember a wrong actual input.
+                var freshOffset = ResetCandidateCapture("SemanticEffectFresh");
+                using (Files.GetCurrentSemanticDataOperation()!.ForceFresh())
+                {
+                    Assert.True(WoundAcceptedTurnPlanner.JointRepairEffectInputAgrees(bundle.PreparedPlan, actual));
+                    Assert.False(WoundAcceptedTurnPlanner.JointRepairEffectInputAgrees(bundle.PreparedPlan,
+                        actual with { SessionId = actual.SessionId + "_foreign" }));
+                }
+                var freshCounts = CompleteCandidateCapture("SemanticEffectFresh", freshOffset);
+                Assert.Equal(2, freshCounts.GetValueOrDefault("JointEffectInput.Build"));
+                Assert.True(WoundAcceptedTurnPlanner.JointRepairEffectInputAgrees(bundle.PreparedPlan, actual));
                 AssertWarmSemanticCopyContracts(bundle);
             }
             await source.CompleteAsync();

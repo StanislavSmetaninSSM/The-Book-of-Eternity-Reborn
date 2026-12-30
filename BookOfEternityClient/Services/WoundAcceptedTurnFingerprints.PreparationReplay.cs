@@ -70,4 +70,54 @@ internal static partial class WoundAcceptedTurnFingerprints
         fields.Add(wound.Treatment.Routes.Count.ToString(CultureInfo.InvariantCulture));
         foreach (var route in wound.Treatment.Routes) fields.Add(route.SourcePath);
     }
+
+    /// <summary>Captures the actual inputs read by the joint effect composer,
+    /// including raw ordered definitions and the declared batch source fingerprint.
+    /// The caller must freshly validate the entire preparation before capturing.
+    /// Private original acquisition roots, commands and effect carriers are owned
+    /// by the exact immutable continuation companions, never by caller aliases.</summary>
+    internal static OperationStructuralSnapshot? CaptureJointEffectCompositionInput(
+        WoundPreparedAcceptedTurnPlan prepared, WoundAcceptedTurnBinding original, long currentMinute,
+        IReadOnlyList<object?> companions)
+    {
+        var binding = prepared.Binding;
+        var batches = prepared.EffectOperationBatches;
+        if (batches.Count != 1 || batches[0].SourceExport.Kind != "wound" ||
+            binding.SessionId != original.SessionId || binding.SnapshotToken != original.SnapshotToken ||
+            binding.Turn != original.Turn || binding.Realm != original.Realm)
+            return null;
+
+        // Full preparation fingerprint was freshly recomputed by ValidatePreparedAuthority.
+        // It contributes to the final effect fingerprint, while the actual fields
+        // consumed in composing exports, groups, events and diagnostics are expanded.
+        var fields = new List<string?>
+        {
+            "JointSemantic.ExpectedEffectFingerprint.Input", "1",
+            prepared.WoundPreparationFingerprint,
+            currentMinute.ToString(CultureInfo.InvariantCulture)
+        };
+        AppendBinding(fields, binding);
+        var batch = batches[0];
+        var source = batch.SourceExport;
+        var owner = source.Owner;
+        if (!WoundEffectCarrierAdapter.TryCreateTargetKey(owner, out _)) return null;
+        fields.AddRange([
+            batch.LocalWoundRef, batch.PreparedWoundId, batch.SourceExportFingerprint,
+            source.Realm, source.Kind, source.SourceId, source.SourceRef, source.State,
+            owner.Realm, owner.OwnerKind, owner.OwnerId, owner.CarrierPath,
+            Count(source.Definitions)
+        ]);
+        foreach (var definition in source.Definitions)
+        {
+            fields.Add(definition.DefinitionKey);
+            fields.Add(definition.Definition.ToJsonString());
+        }
+        fields.Add(Count(batch.RootLineageAuthority));
+        foreach (var row in batch.RootLineageAuthority)
+        {
+            fields.AddRange([row.ApplicationRef, row.EffectId, row.DefinitionKey,
+                row.OwnershipDomain.Kind, row.OwnershipDomain.ComplicationId]);
+        }
+        return new(fields, companions);
+    }
 }

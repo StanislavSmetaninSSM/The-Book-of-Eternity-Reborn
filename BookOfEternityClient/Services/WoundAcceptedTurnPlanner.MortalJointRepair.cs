@@ -630,6 +630,12 @@ internal static partial class WoundAcceptedTurnPlanner
         using var operationTiming = FileSystemManager.MeasureCurrentOperation("JointEffectInput.Compose");
         if (!JointRepairPreparedAgrees(prepared) || !TryReadJointRepair(prepared.JointRepairContinuationAuthority, out var joint))
             throw new InvalidDataException("Joint effect input requires the complete private preparation.");
+        return BuildJointRepairEffectInput(prepared, joint);
+    }
+
+    private static EffectAcceptedTurnInput BuildJointRepairEffectInput(WoundPreparedAcceptedTurnPlan prepared,
+        JointRepairContinuationAuthority joint)
+    {
         using var buildTiming = FileSystemManager.MeasureCurrentOperation("JointEffectInput.Build");
         var binding = joint.AcquisitionInput.Binding;
         var original = joint.AcquisitionInput;
@@ -650,8 +656,55 @@ internal static partial class WoundAcceptedTurnPlanner
     }
 
     internal static bool JointRepairEffectInputAgrees(WoundPreparedAcceptedTurnPlan prepared, EffectAcceptedTurnInput input) =>
-        WoundAcceptedTurnFingerprints.ComputeEffectInput(prepared, ComposeJointRepairEffectInput(prepared)) ==
+        ReadJointExpectedEffectInputFingerprint(prepared) ==
         WoundAcceptedTurnFingerprints.ComputeEffectInput(prepared, input);
+
+    /// <summary>Reuses only the expected fingerprint of the closed single-acquisition
+    /// composition. The actual input and both original prepared admission gates
+    /// are checked anew; no source authority or result verdict is retained.</summary>
+    private static string ReadJointExpectedEffectInputFingerprint(WoundPreparedAcceptedTurnPlan prepared)
+    {
+        using var operationTiming = FileSystemManager.MeasureCurrentOperation("JointEffectInput.Compose");
+        if (!JointRepairPreparedAgrees(prepared) || !TryReadJointRepair(prepared.JointRepairContinuationAuthority, out var joint))
+            throw new InvalidDataException("Joint effect input requires the complete private preparation.");
+
+        string Source() => WoundAcceptedTurnFingerprints.ComputeEffectInput(prepared,
+            BuildJointRepairEffectInput(prepared, joint));
+        var operation = joint.StageReplayOperation;
+        if (operation is null || joint.LegacyPreparation is not null ||
+            !joint.SemanticData.CanCapturePreparationProjection) return Source();
+
+        // ComposePreparedWoundSources otherwise does this same fresh gate itself.
+        // Preserve the complete original issue-producing path for refusal.
+        if (WoundAcceptedTurnPlannerCore.ValidatePreparedAuthority(prepared).Count != 0)
+            return MortalWoundTreatmentSemanticData.ReadEffectFingerprintFallback(operation, Source);
+
+        OperationStructuralSnapshot? captured;
+        try
+        {
+            using var keyTiming = FileSystemManager.MeasureCurrentOperation("JointEffectInput.Build.Key");
+            captured = WoundAcceptedTurnFingerprints.CaptureJointEffectCompositionInput(prepared,
+                joint.AcquisitionInput.Binding, joint.Accepted.CurrentGameMinute, joint.ReplayCompanions());
+        }
+        catch (Exception error) when (IsReplayCaptureFailure(error))
+        {
+            return MortalWoundTreatmentSemanticData.ReadEffectFingerprintFallback(operation, Source);
+        }
+        if (captured is null)
+            return MortalWoundTreatmentSemanticData.ReadEffectFingerprintFallback(operation, Source);
+
+        // The composer also probes this legacy projection before creating exports.
+        // It cannot be present for the supported nonterminal single-batch contour.
+        // Recheck it rather than importing a prior admission from cache.
+        if (TryReadTreatmentLegacyPreparation(prepared, out _))
+            return MortalWoundTreatmentSemanticData.ReadEffectFingerprintFallback(operation, Source);
+        return joint.SemanticData.ReadEffectFingerprint(operation, captured, () =>
+        {
+            var expected = BuildJointRepairEffectInput(prepared, joint);
+            return (WoundAcceptedTurnFingerprints.ComputeEffectInput(prepared, expected),
+                expected.SourceAuthority.Issues.Count == 0 && expected.TargetAuthority.Issues.Count == 0);
+        });
+    }
 
     /// <summary>
     /// Replays the retained joint stages and compares their complete final-plan fingerprint.
