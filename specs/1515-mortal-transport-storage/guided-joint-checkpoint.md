@@ -1482,3 +1482,32 @@ continuation without reapplication in its separate test-owned fixture only,
 not the actual held root or cold Save/Load. No additional production change
 or broad rerun. Next investigate safe normal post-common continuation and
 matched native completion from a new original, not an old replay.
+
+### Matched hot selected control GREEN, 30 Dec 22:52 UTC
+
+Existing `mortal-guided-first-selected-reviewer` on same production source
+89bdb8c7, docs checkpointcac08c10, PASS1/1, Fact202.096s, runner225.255s,
+no skip/duplicates/timeout, cleanup complete, OOM0. TRX identity
+20261230-174848-283-8-eb255a02d2944f73b072de3d357eda6d-categories. This is
+one typed selected callback, actual first guided settlement in the same test
+process, not detached live GM/reviewer or Save/Load. 262 nonce-matched stage
+rows, PID132. Measured hot initial postpublication9.835s, separate later
+applied continuation10.828s, story reconciliation35.648s. The specific hot
+extra publication authority and output bind are only 349.92ms and 191.12ms;
+GameState validation 3190.88/3192.10ms; progression commit 2044.10/1671.56ms;
+preview51.096s, common plans27.698/25.330s, prevalidation10.850/9.976s,
+normalization23.032s, total publication68.225s. Inclusive sections overlap.
+
+Actual held native root timing clarification from physical file mtimes:
+review verdict received22:36:43.724 UTC, mechanical marker mtime22:40:42.806,
+probe result22:40:51.141, guardian22:40:51.307. This is an observation of
+final file timestamps, not an execution tracing guarantee; nevertheless
+only ~8.3s remained from actual marker publication to probe result. It is
+not evidence that normal post-publication itself hung. Prior typed hot and
+cold controls complete within ordinary budgets. The major remaining real
+native costs are before/through common publication (especially selected
+preview and second common reconstruction with physical original owner), not
+the 0.54s typed hot-only proof. Do not skip or cache cross-lease authority or
+replay the actual held request. Next compare measured real native named stages
+and bounded causal optimization at the dominant common computation if needed;
+no speculative postpublication refactor or arbitrary longer timeout.
