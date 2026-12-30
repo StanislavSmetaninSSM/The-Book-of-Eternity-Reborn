@@ -1029,3 +1029,59 @@ whole-proof cache, no authority reuse. Mature-history, full native
 acceptance, Windows and separate source drift cases are not qualified
 by this small original history profile. No new heavy diagnostic
 capture, hosted CI, raw upload or old request replay.
+
+### Matched cold and fresh native selected review, 30 Dec 15:48 UTC
+
+At exact client DLL3b5bab67...eb0e from 91708415 and docs checkpoint
+477a899af3c1183184794d7f24bd3dedf3ad7994, the existing local singleton
+mortal-guided-selected-common-cold-profile FAIL 1/1, runner 304.799s.
+The true fresh child (PID221/parent159) reached the one story append
+(255 -> 1175 bytes), projection verification after story, and then the
+unchanged protective child timeout45.216s, exit137 by wrapper, both EOF
+observed. Original and rollback cohort retained. Global oom_kill 1
+before and after; no attribution to OOM or file contention. Parent
+elapsed257.852s versus earlier218.158s with same major operation counts;
+no matched whole-journey speedup claim. The local repeated checks remain:
+183471 lease validations (35.607s inclusive), 190095 guard validations
+(34.905s inclusive), 163 baseline seals (23.729s), 95 bundle detaches
+(18.331s). Overlap prevents additive interpretation.
+
+Fresh actual selected ON turn 43 through existing Linux native relay
+used exact current source/output package (32316 / 723 pins), verified
+terminal assets 9/17, fixed original 900s workload / 1020s guardian;
+only optional joint stage and game-loop diagnostic sinks were omitted.
+Mandatory physical trace remained. Initial separate launcher execv
+failure127 had no game action; evidence retained, fresh different
+package produced and used for the actual run. Real GM authored for the
+actual new request 4be164e2dd9a416c8d77ff759535284d, request SHA
+92238f4f726f252ffcf421ac84641a554be6c5e7cd8d09a827d024f6fec8447c;
+one response published, executed exactly once, exit0, child/IO closed.
+Selected separate independent reviewer PASS42/42, eight evidence
+findings, exchange de32c3f8c1184731ac8234b0d8f84634, digest
+844f5addee664bc07de80559dbd4902faaf70ba02e5ad53ea97f2eca9218b50a,
+verdict SHA eb198328148f0088a7f0de6394d101c137ad4c1874e1c2d6f23680ee2df5a6af;
+relay consumed exact verdict. This is prospective only: old active II
+stabilization, energy2 -> 0, separate current QTE wrist wound and
+linked bleed health5 -> 2. No movement or progression cycles asserted.
+
+Actual terminal probe: Success=false, GenuineActionsSent1,
+AcceptedGameTurns0, 911.380s, timeout before accepted turn, logical
+lifecycle UNKNOWN, shutdown attempts0; guardian ECHILD, driver1,
+reaped6, emergency0/failures0/deadlinefalse, relay execution closed.
+Actual original wound/history/receipt/resource state+history/pending
+occurrence exact byte-identical; story remains one row turn42 (255
+bytes), no joint decision publication marker. NPC journal authored in
+the response is not evidence of accepted game state. No OOM increment.
+No normal terminal cleanup, Save or cold Load claim. Preserve held
+root, no replay or diagnostic/raw upload.
+
+Next distinguish high repeated live admission/physical metadata cost
+from remaining pure semantic DATA work. Measure real original
+participating owner route (ordinary per-read calls, no cached
+authority): remote Main record and generation observation/strict parse
+versus application-data work. Existing guarded read path has
+invocation-local positive directory DATA interning; remote path has
+separate fresh Main record and generation reads. Investigate only
+bounded DATA reuse retaining actual physical record opens/bytes,
+current identity, busy waiting and all closing/fresh checks. No
+permission cache, no deadline increase, no unsupported route claim.
