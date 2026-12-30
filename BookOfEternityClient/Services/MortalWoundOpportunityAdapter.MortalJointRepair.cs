@@ -19,7 +19,7 @@ internal static partial class MortalWoundOpportunityAdapter
             !ParseSignedHistory(out var history)) return false;
         bool ParseSignedHistory(out WoundHistoryState? state)
         {
-            using var timing = fs.MeasureOperation("JointReceiptPartition.ParseSignedHistory");
+            using var timing = fs.HasOperationTimingObserver ? null : fs.MeasureOperation("JointReceiptPartition.ParseSignedHistory");
             return TryParseHistoryState(Encoding.UTF8.GetBytes(MortalQteWoundOpportunityProjection.ReadObservedRoot(snapshot,
                 WoundHistoryState.HistoryPath) ?? EmptyHistoryJson), issues, out state);
         }

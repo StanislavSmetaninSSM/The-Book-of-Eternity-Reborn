@@ -799,11 +799,25 @@ internal static partial class MortalWoundOpportunityAdapter
             ReadCurrentOptional(MortalWoundOpportunityReceiptState.StatePath, EmptyReceiptJson),
             MortalWoundOpportunityReceiptState.StatePath);
         string? currentHistoryText;
-        using (jointHistorySuffix is null ? null : fs.MeasureOperation("JointReceiptPartition.ReadCurrentHistory"))
-            currentHistoryText = ReadCurrentOptional(WoundHistoryState.HistoryPath, EmptyHistoryJson);
+        using (jointHistorySuffix is null || fs.HasOperationTimingObserver ? null : fs.MeasureOperation("JointReceiptPartition.ReadCurrentHistory"))
+            currentHistoryText = fs.ReadFileSync(lease, WoundHistoryState.HistoryPath);
+        var reusedHistory = jointHistorySuffix is not null && currentHistoryText is not null &&
+            fs.CanReuseCurrentSourceData && !fs.HasOperationTimingObserver
+            ? jointHistorySuffix.TryReuseCurrentHistory(snapshot, currentHistoryText) : null;
         WoundHistoryParseResult currentHistoryParse;
-        using (jointHistorySuffix is null ? null : fs.MeasureOperation("JointReceiptPartition.ParseCurrentHistory"))
-            currentHistoryParse = WoundHistoryState.Parse(currentHistoryText, WoundHistoryState.HistoryPath);
+        if (reusedHistory is not null)
+        {
+            using var timing = fs.MeasureOperation("JointReceiptPartition.ReuseCurrentHistoryParse");
+            currentHistoryParse = reusedHistory;
+        }
+        else
+        {
+            using var timing = jointHistorySuffix is null || fs.HasOperationTimingObserver ? null : fs.MeasureOperation("JointReceiptPartition.ParseCurrentHistory");
+            currentHistoryParse = WoundHistoryState.Parse(
+                currentHistoryText is null && snapshot.AbsentLogicalPaths.Contains(WoundHistoryState.HistoryPath, StringComparer.Ordinal)
+                    ? EmptyHistoryJson : currentHistoryText,
+                WoundHistoryState.HistoryPath);
+        }
         string? ReadCurrentOptional(string path, string empty)
         {
             var current = fs.ReadFileSync(lease, path);
@@ -841,7 +855,7 @@ internal static partial class MortalWoundOpportunityAdapter
             return false;
         }
 
-        using (jointHistorySuffix is null ? null : fs.MeasureOperation("JointReceiptPartition.CompareHistoryPrefix"))
+        using (jointHistorySuffix is null || fs.HasOperationTimingObserver ? null : fs.MeasureOperation("JointReceiptPartition.CompareHistoryPrefix"))
         {
             if (currentHistory.Transitions.Count < signedHistory.Transitions.Count ||
                 !signedHistory.Transitions.Zip(

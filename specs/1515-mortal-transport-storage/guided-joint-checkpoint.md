@@ -966,3 +966,36 @@ reference, no arbitrary observer. Never skip the later physical read,
 do not reuse missing/synthesized, invalid or changed text; preserve
 all original receipt/suffix/equality/fresh source guards. No new
 global cache or proof verdict. Unrun count-RED source at this point.
+
+### Exact later current-history parse RED, 30 Dec 14:49 UTC
+
+Same current game DLL47a05b9e...aa7a and verified immutable source
+archive (fresh owned copy/lease), test-only IT build363.01s/163w/0e.
+Profile actual FAIL after all five full story and byte/parity controls:
+proofs/read calls 1/4/12/4/8, later parser 1/4/12/4/8 and reuse0
+in all five, intended count assertion only. Category runner68.983s,
+no skips/duplicates/timeout, complete owned cleanup, OOM1. Actual
+later parser total1428.194ms across 29; earlier measurement1913.916ms.
+The read counts are distinct actual leased reader invocations with
+existing source DATA participation and closing fresh fences, not proof
+of 29 new physical opens. Independent bounded source/evidence review
+confirmed the measured duplicate and raised observer precision: new
+history scopes should be passive-only rather than new arbitrary hook
+entry points; source parsing time for signed includes detached decode.
+
+Minimal candidate: first existing parser creates successful private
+present-text DATA and same exact original reference; the existing
+private suffix proof carries it within a single completed proof. The
+later sync read remains exact; only if returned present decoded string
+is ordinal-identical, original same ref, current DATA eligibility and no
+arbitrary observer, reuse the successful parse. Missing/changed/invalid/
+foreign/suppressed/observer uses original parse and optional absence
+fallback. No proof/current file/lease/permission cache, no mutation of
+retained parsed state; current receipt and whole prefix/suffix comparison
+and fresh owner/source guards unchanged. New measurement scopes exclude
+arbitrary callbacks. Added actual profile direct positive/foreign/changed
+whitespace/null/invalid typed DATA comparisons and separately owned
+observer fallback using only counters, no additional full event trace.
+New source UNVERIFIED. Serial client/IT builds, current exact new Linux
+producer, existing focused profile including parity and observer.
+No arbitrary deadline or native completion claim.

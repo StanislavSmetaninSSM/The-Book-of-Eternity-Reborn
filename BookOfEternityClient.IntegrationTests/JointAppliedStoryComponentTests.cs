@@ -175,6 +175,22 @@ public sealed class JointAppliedStoryComponentTests
                 // measured production windows.
                 var signed = MortalQteWoundOpportunityProjection.ReadSnapshot(files, lease);
                 var freshSigned = MortalQteWoundOpportunityProjection.ReadSnapshot(files, lease);
+                var currentHistoryText = await files.ReadFileAsync(lease, WoundHistoryState.HistoryPath);
+                Assert.NotNull(currentHistoryText);
+                var (parsedCurrent, currentComparison) = MortalQteDecisionPublication.CurrentHistoryComparison.Parse(signed, currentHistoryText);
+                Assert.True(parsedCurrent.IsValid);
+                Assert.NotNull(currentComparison);
+                Assert.Same(parsedCurrent, currentComparison.TryReuse(signed,
+                    files.ReadFileSync(lease, WoundHistoryState.HistoryPath)));
+                Assert.Null(currentComparison.TryReuse(freshSigned, currentHistoryText));
+                Assert.Null(currentComparison.TryReuse(signed, currentHistoryText + " "));
+                Assert.Null(currentComparison.TryReuse(signed, null));
+                var missing = MortalQteDecisionPublication.CurrentHistoryComparison.Parse(signed, null);
+                var malformed = MortalQteDecisionPublication.CurrentHistoryComparison.Parse(signed, "{");
+                Assert.False(missing.Parsed.IsValid);
+                Assert.Null(missing.Comparison);
+                Assert.False(malformed.Parsed.IsValid);
+                Assert.Null(malformed.Comparison);
                 var signedHistory = WoundHistoryState.Parse(MortalQteWoundOpportunityProjection.ReadObservedRoot(
                     signed, WoundHistoryState.HistoryPath), WoundHistoryState.HistoryPath);
                 Assert.True(signedHistory.IsValid);
@@ -225,6 +241,62 @@ public sealed class JointAppliedStoryComponentTests
             Assert.Equal(5, historyParseCounts.Count);
             Assert.All(historyParseCounts, counts => Assert.True(counts.SecondParses == 0 && counts.Reuses == counts.Proofs,
                 $"{counts.Stage}: {counts.Proofs} complete proofs/fresh later reads, {counts.SecondParses} second parses, {counts.Reuses} exact-data reuses"));
+        }
+        finally
+        {
+            using var savedArchive = File.OpenRead(input.ArchivePath);
+            Assert.Equal(archiveHash, Convert.ToHexString(SHA256.HashData(savedArchive)));
+        }
+
+        // Separately owned current DATA with an arbitrary observer. Count only
+        // existing coarse boundaries, not a second lossless multi-million-row
+        // trace. New passive history measurements must not call the observer.
+        var observerRoot = Path.Combine(owned, "observer");
+        var observerManifest = JointAppliedDataTemplate.Materialize(input, observerRoot);
+        var observerProofs = 0;
+        var observerProjections = 0;
+        var newObserverCallbacks = 0;
+        var observerFiles = new FileSystemManager(observerRoot, NullLogger<FileSystemManager>.Instance,
+            PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+            {
+                OperationTimingObserver = (name, boundary, _) =>
+                {
+                    if (boundary != "begin") return;
+                    if (name == "JointProof.RecoverStableMarkerAsync") observerProofs++;
+                    if (name == "JointProof.ProjectOriginalQteData") observerProjections++;
+                    if (name.StartsWith("JointReceiptPartition.", StringComparison.Ordinal) ||
+                        name is "JointProof.ReadCurrentTreatmentHistoryAsync" or "JointProof.ParseCurrentTreatmentHistory" or
+                            "JointProof.ParseSignedTreatmentHistory" or "JointQteProjection.ParseSignedWoundHistory")
+                        newObserverCallbacks++;
+                }
+            });
+        try
+        {
+            await using var observerLease = await observerFiles.AcquireCanonicalWriteLeaseAsync();
+            var observerGeneration = observerFiles.ReadExistingSessionGeneration(observerLease);
+            Assert.False(string.IsNullOrWhiteSpace(observerGeneration));
+            var observerBefore = CaptureImages(observerRoot);
+            var observerGenerationBytes = File.ReadAllBytes(observerFiles.SessionGenerationPath);
+            await SessionOperationContext.RunBoundAsync(observerFiles, observerGeneration!, observerLease, async () =>
+            {
+                var tuple = observerManifest["Provenance"]!["Original"]!.AsObject();
+                var phase = await MortalQteDecisionPublication.ReadJointProgressionPhaseAsync(observerFiles, observerLease,
+                    tuple["SessionId"]!.GetValue<string>(), tuple["RequestId"]!.GetValue<string>(),
+                    tuple["SnapshotToken"]!.GetValue<string>(), tuple["TurnNumber"]!.GetValue<int>());
+                Assert.Equal("applied", phase.Phase);
+                var story = new StoryService(observerFiles, NullLogger<StoryService>.Instance);
+                var observed = await story.ReadMortalJointStoryAsync(observerLease, phase);
+                Assert.Equal(StoryService.MortalJointStoryDisposition.OriginalUnappended, observed.Disposition);
+                Assert.Null(observed.Proof);
+                Assert.Equal(5, observerProofs);
+                Assert.Equal(10, observerProjections);
+                Assert.Equal(0, newObserverCallbacks);
+                Assert.Equal(observerBefore.OrderBy(row => row.Key), CaptureImages(observerRoot).OrderBy(row => row.Key));
+                Assert.Equal(observerGenerationBytes, File.ReadAllBytes(observerFiles.SessionGenerationPath));
+                _output.WriteLine("JOINT_LINUX_STORY_OBSERVER_FALLBACK " +
+                    JsonSerializer.Serialize(new { Proofs = observerProofs, Projections = observerProjections, NewHistoryCallbacks = newObserverCallbacks }));
+                return true;
+            });
         }
         finally
         {

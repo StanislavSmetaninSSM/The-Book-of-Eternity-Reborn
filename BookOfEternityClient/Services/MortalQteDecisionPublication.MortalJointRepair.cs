@@ -163,16 +163,52 @@ internal static partial class MortalQteDecisionPublication
             if (await files.ReadFileBytesAsync(lease, path) is not null) throw Invalid("joint_continuation_foreign_command: " + path);
     }
 
+    /// <summary>
+    /// Successful parsed present history DATA inside one completed proof. The
+    /// original parse is the source of the retained value; no caller can
+    /// associate an unrelated parsed state with arbitrary text.
+    /// </summary>
+    internal sealed class CurrentHistoryComparison
+    {
+        private readonly PendingTurnSnapshotReadAuthority _original;
+        private readonly string _text;
+        private readonly WoundHistoryParseResult _parsed;
+
+        private CurrentHistoryComparison(PendingTurnSnapshotReadAuthority original, string text, WoundHistoryParseResult parsed)
+        {
+            _original = original;
+            _text = text;
+            _parsed = parsed;
+        }
+
+        internal static (WoundHistoryParseResult Parsed, CurrentHistoryComparison? Comparison) Parse(
+            PendingTurnSnapshotReadAuthority original, string? text)
+        {
+            var parsed = WoundHistoryState.Parse(text, WoundHistoryState.HistoryPath);
+            return (parsed, text is not null && parsed.IsValid ? new(original, text, parsed) : null);
+        }
+
+        // Exact decoded present text from the later original reader is still
+        // required. Never substitutes a read, issues, fallback or proof verdict.
+        internal WoundHistoryParseResult? TryReuse(PendingTurnSnapshotReadAuthority original, string? currentText) =>
+            ReferenceEquals(_original, original) && currentText is not null &&
+            string.Equals(_text, currentText, StringComparison.Ordinal) ? _parsed : null;
+    }
+
     // A non-authorizing read capability for exactly the validated typed TREAT row.
     // No ordinary adapter caller or parsed marker string can issue it.
     internal sealed class JointHistorySuffixProof
     {
         private readonly WoundHistoryTransition _row;
-        internal JointHistorySuffixProof(object issuer, WoundHistoryTransition row)
+        private readonly CurrentHistoryComparison? _currentHistory;
+        internal JointHistorySuffixProof(object issuer, WoundHistoryTransition row, CurrentHistoryComparison? currentHistory)
         {
             if (!ReferenceEquals(issuer, JointHistorySuffixIssuer)) throw Invalid("joint_history_issuer");
             _row = row;
+            _currentHistory = currentHistory;
         }
+        internal WoundHistoryParseResult? TryReuseCurrentHistory(PendingTurnSnapshotReadAuthority original, string? currentText) =>
+            _currentHistory?.TryReuse(original, currentText);
         internal bool Matches(WoundHistoryTransition row) =>
             (row with { TransitionResult = null }) == (_row with { TransitionResult = null }) &&
             row.TreatmentResult is not null && _row.TreatmentResult is not null &&
@@ -345,13 +381,19 @@ internal static partial class MortalQteDecisionPublication
         using var t326Proof8 = fs.MeasureOperation("JointProof.ValidateTreatmentHistoryAsync");
         var treatment = ClosedMap(root["jointTreatment"], JointTreatmentFields);
         string? liveHistoryText;
-        using (fs.MeasureOperation("JointProof.ReadCurrentTreatmentHistoryAsync"))
+        using (fs.HasOperationTimingObserver ? null : fs.MeasureOperation("JointProof.ReadCurrentTreatmentHistoryAsync"))
             liveHistoryText = await fs.ReadFileAsync(lease, WoundHistoryState.HistoryPath);
         WoundHistoryParseResult history;
-        using (fs.MeasureOperation("JointProof.ParseCurrentTreatmentHistory"))
-            history = WoundHistoryState.Parse(liveHistoryText, WoundHistoryState.HistoryPath);
+        CurrentHistoryComparison? currentHistoryComparison = null;
+        using (fs.HasOperationTimingObserver ? null : fs.MeasureOperation("JointProof.ParseCurrentTreatmentHistory"))
+        {
+            if (fs.CanReuseCurrentSourceData && !fs.HasOperationTimingObserver)
+                (history, currentHistoryComparison) = CurrentHistoryComparison.Parse(original, liveHistoryText);
+            else
+                history = WoundHistoryState.Parse(liveHistoryText, WoundHistoryState.HistoryPath);
+        }
         WoundHistoryParseResult originalHistory;
-        using (fs.MeasureOperation("JointProof.ParseSignedTreatmentHistory"))
+        using (fs.HasOperationTimingObserver ? null : fs.MeasureOperation("JointProof.ParseSignedTreatmentHistory"))
             originalHistory = WoundHistoryState.Parse(MortalQteWoundOpportunityProjection.ReadObservedRoot(original, WoundHistoryState.HistoryPath),
                 WoundHistoryState.HistoryPath);
         var related = history.State?.Transitions.Where(row => row.OperationKey == Text(treatment, "operationKey") ||
@@ -387,7 +429,7 @@ internal static partial class MortalQteDecisionPublication
             }
         }
         var issues = new List<ValidationIssue>();
-        var suffix = new JointHistorySuffixProof(JointHistorySuffixIssuer, row);
+        var suffix = new JointHistorySuffixProof(JointHistorySuffixIssuer, row, currentHistoryComparison);
         if (!MortalWoundOpportunityAdapter.TryReadPublishedJointReceiptPartition(fs, lease, original, suffix, issues, out var receipts) || receipts is null)
             throw Invalid("joint_receipt_partition: " + string.Join(";", issues.Select(issue => issue.Code)));
         var matches = receipts.Receipts.Where(receipt => receipt.SessionId == snapshot.SessionId && receipt.RequestId == snapshot.RequestId &&
