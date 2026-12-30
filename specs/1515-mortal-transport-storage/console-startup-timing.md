@@ -113,3 +113,34 @@ about number of owner wire pins. Keep the exact unchanged game sequence,
 conditional scope, original timeout and nonce isolation. Extend the same
 closed-name unit control. No production fix or cache is asserted here; no
 new game mechanics or data-contract changes. Builds/controls/native UNRUN.
+
+## Tail diagnostic result, 30 December 19:45 UTC
+
+Exact source 786d9ede1; independent read-only source review found no blocker
+in the six finite passive scopes. Serial client/bridge/support/unit builds
+passed (387.49/24.43/61.41/209.71s; zero errors); all four built and three
+installed client DLLs match SHA256
+103de6a609c4be448cd08d2c4e9efa15358e31026cac0b3905c6968ce9c5b1f5.
+Official timer control passed 7/7 (runner 44.496s). The same narrow actual
+native FIFO case then passed 1/1 with its unchanged bounds: console child
+6.786s / 8s, actual daemon consumers 32.723s / 50s; runner 110.100s.
+No skip, duplicate or runner timeout; owned cleanup complete. Guardian
+ECHILD=true, driver0, emergencySignals0, reaped1, failures0, deadline=false.
+Original worker inventory retained, all 12 original pins retained, three
+closed console observations, five daemon turn/QTE/repair/bootstrap/status
+pins and four dispatch pins. Configured command/model/arguments/CWD retained;
+scoped owner retired; Success=true. OOM counter unchanged at 1.
+
+All observed timing records used the new nonce and PID 962. Inclusive ms:
+Bootstrap 2029.364, Health 3138.380, HealthCore 2895.557,
+RefreshGameState 465.117, HealthSettings 2078.701; notifications 4.057,
+return guard 62.762, guardian request 5.877, QTE health 80.629, progression
+schedule 163.933. Outer Health minus HealthCore 242.823 includes the
+original participating wrapper, not a separate wire-pin measurement.
+The earlier failures remain valid observations. There was no behavioral
+source fix or timeout increase; different sampled wall times cannot be
+presented as a causal speedup. The existing native scenario is now observed
+passing, not universally qualified under all load. No new repeat just to
+obtain another green. Return to selected guided joint live acceptance and
+the measured costly joint work; the previous 911-second held root is not
+replayed. Raw diagnostic outputs stay local. No hosted CI or main merge.
