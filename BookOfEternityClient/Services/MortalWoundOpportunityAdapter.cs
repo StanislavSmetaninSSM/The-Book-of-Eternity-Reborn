@@ -798,9 +798,12 @@ internal static partial class MortalWoundOpportunityAdapter
         var currentReceiptParse = MortalWoundOpportunityReceiptState.Parse(
             ReadCurrentOptional(MortalWoundOpportunityReceiptState.StatePath, EmptyReceiptJson),
             MortalWoundOpportunityReceiptState.StatePath);
-        var currentHistoryParse = WoundHistoryState.Parse(
-            ReadCurrentOptional(WoundHistoryState.HistoryPath, EmptyHistoryJson),
-            WoundHistoryState.HistoryPath);
+        string? currentHistoryText;
+        using (jointHistorySuffix is null ? null : fs.MeasureOperation("JointReceiptPartition.ReadCurrentHistory"))
+            currentHistoryText = ReadCurrentOptional(WoundHistoryState.HistoryPath, EmptyHistoryJson);
+        WoundHistoryParseResult currentHistoryParse;
+        using (jointHistorySuffix is null ? null : fs.MeasureOperation("JointReceiptPartition.ParseCurrentHistory"))
+            currentHistoryParse = WoundHistoryState.Parse(currentHistoryText, WoundHistoryState.HistoryPath);
         string? ReadCurrentOptional(string path, string empty)
         {
             var current = fs.ReadFileSync(lease, path);
@@ -838,13 +841,16 @@ internal static partial class MortalWoundOpportunityAdapter
             return false;
         }
 
-        if (currentHistory.Transitions.Count < signedHistory.Transitions.Count ||
-            !signedHistory.Transitions.Zip(
-                    currentHistory.Transitions, HistoryTransitionsEqual)
-                .All(static equal => equal))
+        using (jointHistorySuffix is null ? null : fs.MeasureOperation("JointReceiptPartition.CompareHistoryPrefix"))
         {
-            CurrentStateConflict(issues, "the signed wound-history prefix was replaced");
-            return false;
+            if (currentHistory.Transitions.Count < signedHistory.Transitions.Count ||
+                !signedHistory.Transitions.Zip(
+                        currentHistory.Transitions, HistoryTransitionsEqual)
+                    .All(static equal => equal))
+            {
+                CurrentStateConflict(issues, "the signed wound-history prefix was replaced");
+                return false;
+            }
         }
 
         var appended = currentReceipts.Receipts

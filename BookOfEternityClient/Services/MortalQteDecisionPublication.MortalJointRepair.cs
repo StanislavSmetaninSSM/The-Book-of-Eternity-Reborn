@@ -344,9 +344,16 @@ internal static partial class MortalQteDecisionPublication
         t326Proof7?.Dispose();
         using var t326Proof8 = fs.MeasureOperation("JointProof.ValidateTreatmentHistoryAsync");
         var treatment = ClosedMap(root["jointTreatment"], JointTreatmentFields);
-        var history = WoundHistoryState.Parse(await fs.ReadFileAsync(lease, WoundHistoryState.HistoryPath), WoundHistoryState.HistoryPath);
-        var originalHistory = WoundHistoryState.Parse(MortalQteWoundOpportunityProjection.ReadObservedRoot(original, WoundHistoryState.HistoryPath),
-            WoundHistoryState.HistoryPath);
+        string? liveHistoryText;
+        using (fs.MeasureOperation("JointProof.ReadCurrentTreatmentHistoryAsync"))
+            liveHistoryText = await fs.ReadFileAsync(lease, WoundHistoryState.HistoryPath);
+        WoundHistoryParseResult history;
+        using (fs.MeasureOperation("JointProof.ParseCurrentTreatmentHistory"))
+            history = WoundHistoryState.Parse(liveHistoryText, WoundHistoryState.HistoryPath);
+        WoundHistoryParseResult originalHistory;
+        using (fs.MeasureOperation("JointProof.ParseSignedTreatmentHistory"))
+            originalHistory = WoundHistoryState.Parse(MortalQteWoundOpportunityProjection.ReadObservedRoot(original, WoundHistoryState.HistoryPath),
+                WoundHistoryState.HistoryPath);
         var related = history.State?.Transitions.Where(row => row.OperationKey == Text(treatment, "operationKey") ||
             row.AttemptId == Text(treatment, "attemptId") || row.TreatmentResult?.Request.RequestFingerprint == Text(treatment, "requestFingerprint")).ToArray();
         if (!history.IsValid || !originalHistory.IsValid || related is not { Length: 1 } || related[0].TreatmentResult is not { } result)
@@ -374,7 +381,10 @@ internal static partial class MortalQteDecisionPublication
             if (fs.HasOperationTimingObserver)
                 offered = MortalQteWoundOpportunityProjection.Project(original);
             else
+            {
+                using var passive = fs.EnterPassiveOperationTimingContext();
                 (offered, originalComparison) = MortalQteWoundOpportunityProjection.CompletedOriginalComparison.Capture(original);
+            }
         }
         var issues = new List<ValidationIssue>();
         var suffix = new JointHistorySuffixProof(JointHistorySuffixIssuer, row);

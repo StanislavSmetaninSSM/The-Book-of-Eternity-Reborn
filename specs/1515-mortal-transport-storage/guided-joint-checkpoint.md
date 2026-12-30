@@ -898,3 +898,41 @@ this checkpoint. Serial client/IT builds, exact new Linux DATA
 generator, causal profile GREEN, then existing direct story controls
 on explicit local Linux archive as applicable. No Windows/hosted
 qualification, no full native acceptance, no arbitrary time limit.
+
+### Exact original projection DATA GREEN, 30 Dec 14:16 UTC
+
+Exact 8987d4d9063a1c44bdd8a8c2c2cb91ca12b1b188 client/IT builds
+367.16/414.82s, 22/163 warnings and zero errors; deployed DLL
+05f25162d3fc3a16b6dc178e3b16461bc6fab67dbad0eaf9884a5e4fe09dd96b.
+Fresh current Linux minimal producer PASS1/1, 214.065s runner;
+record/actual archive SHA256
+7C5727DF7F4DA9B0199B2CECE0588802A612EE04E835E8708AD86BFEF2CA0630
+verified. Passive source profile PASS1/1, 58.616s runner; existing
+adjacent story positive/narrative drift/postappend drift 3/3,
+107.461s runner, executed locally on Linux with the explicit current
+Linux record (no Windows qualification). All completed, no skip/
+duplicate/timeout, owned cleanup complete, OOM1 unchanged. Independent
+fresh source+evidence review PASS, no blocking findings.
+
+Matched count causal RED 58 projections vs GREEN29, all 29 actual
+completed proofs preserved (1/4/12/4/8), all five windows complete and
+new direct true-signed-original/foreign-instance/modified-receipt/
+local-ref/exported-array controls passed. Total measured projection
+scope 294.5ms on GREEN vs 474.5ms RED, warmup and platform noise
+included; not a wall-speed claim. Actual current bytes, source/lease,
+carrier/receipt/decision binding and closing gates unchanged.
+Full cold and actual native completion remain open.
+
+Next profiling-only step: split existing JointProof treatment
+subphase into current async read, current parse, signed parse;
+capture the pure projector's signed-history parse through passive
+context only, and separately record adapter's signed-history parse,
+later current sync read/parse and prefix equality. Preserve same
+fresh reads, observed-absence/BOM/error mapping, original sequence,
+comparison semantics, arbitrary observers and all current gates.
+Profile asserts existing full proof count for each new scope and
+reports signed prefix row count and non-null-result count, since a
+short CREATE-heavy fixture cannot establish mature-history cost.
+New instrumentation is UNRUN; use only the focused Linux archive
+producer and profile, not another full game or child timeout change.
+No new cache, gameplay change, hosted CI or raw upload.

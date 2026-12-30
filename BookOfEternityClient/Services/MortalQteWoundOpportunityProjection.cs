@@ -113,8 +113,10 @@ internal static class MortalQteWoundOpportunityProjection
             "{\"schemaVersion\":1,\"nextOrdinal\":1,\"receipts\":[]}", MortalWoundOpportunityReceiptState.StatePath);
         var identity = WoundIdentityState.Parse(Read(WoundIdentityState.StatePath) ??
             "{\"schemaVersion\":1,\"entries\":[]}", WoundIdentityState.StatePath);
-        var history = WoundHistoryState.Parse(Read(WoundHistoryState.HistoryPath) ??
-            "{\"schemaVersion\":1,\"nextOrdinal\":1,\"transitions\":[]}", WoundHistoryState.HistoryPath);
+        WoundHistoryParseResult history;
+        using (FileSystemManager.MeasureCurrentPassiveOperation("JointQteProjection.ParseSignedWoundHistory"))
+            history = WoundHistoryState.Parse(Read(WoundHistoryState.HistoryPath) ??
+                "{\"schemaVersion\":1,\"nextOrdinal\":1,\"transitions\":[]}", WoundHistoryState.HistoryPath);
         var carriers = WoundCarrierCatalog.Build(new(Object(WoundCarrierCatalog.PlayerPath), Object(WoundCarrierCatalog.NpcPath),
             Object(WoundCarrierCatalog.EnemiesPath), Object(WoundCarrierCatalog.AlliesPath), Object(WoundCarrierCatalog.AfterlifeProfilesPath)));
         var issues = pending.Issues.Concat(receipts.Issues).Concat(identity.Issues).Concat(history.Issues).Concat(carriers.Issues).ToList();

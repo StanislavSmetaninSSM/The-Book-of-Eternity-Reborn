@@ -16,8 +16,13 @@ internal static partial class MortalWoundOpportunityAdapter
                 MortalWoundOccurrenceState.StatePath) ?? "{\"schemaVersion\":1,\"occurrences\":[]}"), issues, out var occurrences) ||
             !TryParseReceiptState(Encoding.UTF8.GetBytes(MortalQteWoundOpportunityProjection.ReadObservedRoot(snapshot,
                 MortalWoundOpportunityReceiptState.StatePath) ?? EmptyReceiptJson), issues, out var receipts) ||
-            !TryParseHistoryState(Encoding.UTF8.GetBytes(MortalQteWoundOpportunityProjection.ReadObservedRoot(snapshot,
-                WoundHistoryState.HistoryPath) ?? EmptyHistoryJson), issues, out var history)) return false;
+            !ParseSignedHistory(out var history)) return false;
+        bool ParseSignedHistory(out WoundHistoryState? state)
+        {
+            using var timing = fs.MeasureOperation("JointReceiptPartition.ParseSignedHistory");
+            return TryParseHistoryState(Encoding.UTF8.GetBytes(MortalQteWoundOpportunityProjection.ReadObservedRoot(snapshot,
+                WoundHistoryState.HistoryPath) ?? EmptyHistoryJson), issues, out state);
+        }
         issues.AddRange(MortalWoundOpportunityReceiptState.ValidateConsumedOccurrenceAgreement(occurrences!, receipts!));
         issues.AddRange(MortalWoundOpportunityReceiptState.ValidateHistoryAgreement(receipts!, history!));
         return issues.Count == 0 && TryReadCurrentPartition(fs, lease, snapshot, occurrences!, receipts!, history!, issues,

@@ -108,6 +108,18 @@ public sealed class JointAppliedStoryComponentTests
             Assert.Equal(expectedStoryReads == 0 ? 1L : expectedStoryReads * 4L, proofs.Started);
             Assert.Equal(proofs.Started, proofs.Completed);
             Assert.Equal(recompositions.Started, recompositions.Completed);
+            foreach (var historyScope in new[]
+            {
+                "JointProof.ReadCurrentTreatmentHistoryAsync", "JointProof.ParseCurrentTreatmentHistory",
+                "JointProof.ParseSignedTreatmentHistory", "JointQteProjection.ParseSignedWoundHistory",
+                "JointReceiptPartition.ParseSignedHistory", "JointReceiptPartition.ReadCurrentHistory",
+                "JointReceiptPartition.ParseCurrentHistory", "JointReceiptPartition.CompareHistoryPrefix"
+            })
+            {
+                var metric = Assert.Single(completed.Rows, row => row.Name == historyScope);
+                Assert.Equal(proofs.Started, metric.Started);
+                Assert.Equal(metric.Started, metric.Completed);
+            }
             projectionCounts.Add((stage, proofs.Started, recompositions.Started));
             return result;
         }
@@ -157,6 +169,14 @@ public sealed class JointAppliedStoryComponentTests
                 // measured production windows.
                 var signed = MortalQteWoundOpportunityProjection.ReadSnapshot(files, lease);
                 var freshSigned = MortalQteWoundOpportunityProjection.ReadSnapshot(files, lease);
+                var signedHistory = WoundHistoryState.Parse(MortalQteWoundOpportunityProjection.ReadObservedRoot(
+                    signed, WoundHistoryState.HistoryPath), WoundHistoryState.HistoryPath);
+                Assert.True(signedHistory.IsValid);
+                _output.WriteLine("JOINT_LINUX_SIGNED_HISTORY_SHAPE " + JsonSerializer.Serialize(new
+                {
+                    Rows = signedHistory.State!.Transitions.Count,
+                    ResultRows = signedHistory.State.Transitions.Count(row => row.TransitionResult is not null)
+                }));
                 var (offered, comparison) = MortalQteWoundOpportunityProjection.CompletedOriginalComparison.Capture(signed);
                 Assert.True(JsonNode.DeepEquals(MortalQteWoundOpportunityProjection.Project(signed), offered));
                 var marker = JsonNode.Parse((await files.ReadFileAsync(lease, MortalQteDecisionPublication.StatePath))!)!.AsObject();
