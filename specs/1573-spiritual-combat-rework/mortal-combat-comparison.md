@@ -976,8 +976,8 @@ Serena manual/activation и реальные C# symbols прочитаны; ко
 csharp/typescript/python сохранена. Parent сверил ключевые исходники.
 Связанный новый кандидат: [развитие](stat-growth-and-development-proposal.md).
 
-Fresh soul имеет0 Перьев/E (Core/GameEngine/GameEngine.MainMenu.cs:1083–1100);
-tutorial1/2/4/6 единожды (DarenQteRewardProfileService:246–282). ShiningState:388
+В новой модели герой начинает с 0 Перьев и E0. Контекстное обучение не даёт награды.
+В исходном сравнении механика ShiningState:388
 создаёт R0/Sparks100; ActivateForAscension:440–453 вновь выдаёт100, normalization:531
 ограничивает кошелёк100 — это существующий код, а не одобренная новая экономика.
 
