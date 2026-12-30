@@ -600,3 +600,17 @@ external telemetry. Unit controls cover original fields/order, opt-in,
 sink failure and DEBUG callsite location. New source is UNVERIFIED.
 Next independent fresh test or lawful existing authenticated fixture must
 capture actual refusal details before choosing a corrective change.
+
+On a06be709fa2015ce7866fff41bf99f7749a00c63, client build 168.69s
+(22 warnings, zero errors); Unit build 155.15s (48 warnings, zero errors).
+Official gm-game-loop-rejection-diagnostics 11/11 PASS, runner36.639s,
+zero skipped/duplicate/timeout, owner cleanup complete; OOM remains1.
+Old emission fields/guards and new joint issue correlation controls pass.
+No real refused branch has emitted the new diagnostic yet. Next run uses
+a fresh genuine guided-QTE original and real local GM, reviewer explicitly
+OFF only as a bounded diagnostic comparison: ordinary budget660s and
+guardian750s unchanged. It avoids the earlier independent preview and
+verdict delay while preserving actual common and post-publication
+validation. This is not selected-reviewer qualification and no old
+request or held-state replay; eventual corrected native reviewer-ON
+with story, normal shutdown and cold Load remains necessary.
