@@ -2005,7 +2005,11 @@ internal static partial class EffectAcceptedTurnInputComposer
             prepared.EffectOperationBatches.Count);
         var groups = new List<WoundSourceGroupAuthority>(
             prepared.EffectOperationBatches.Count);
-        WoundAcceptedTurnPlanner.TryReadTreatmentLegacyPreparation(prepared, out var privateLegacies);
+        MortalWoundHealLegacyPreparation? privateLegacies = null;
+        // Existing ValidatePreparedAuthority and binding checks above remain
+        // mandatory. Absence of a private legacy cannot authorize an export.
+        if (!WoundAcceptedTurnPlanner.CanOmitTerminalProjectionForAdmittedJoint(prepared))
+            WoundAcceptedTurnPlanner.TryReadTreatmentLegacyPreparation(prepared, out privateLegacies);
         foreach (var batch in prepared.EffectOperationBatches)
         {
             var source = batch.SourceExport;

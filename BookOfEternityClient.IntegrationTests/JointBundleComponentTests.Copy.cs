@@ -110,6 +110,15 @@ public sealed partial class JointBundleComponentTests
                 }))
                 Assert.True(authority.AgreesWithContext(context));
             Assert.Equal(3, observedBundles);
+            // The real private nonterminal source is classified only after
+            // an independent full prepared check; an arbitrary observer
+            // retains the original expensive projection path.
+            var prepared = _jointBundle!.PreparedPlan;
+            Assert.Empty(WoundAcceptedTurnPlannerCore.ValidatePreparedAuthority(prepared));
+            Assert.True(WoundAcceptedTurnPlanner.CanOmitTerminalProjectionForAdmittedJoint(prepared));
+            Assert.False(WoundAcceptedTurnPlanner.TryReadTerminalTreatment(prepared, out _));
+            using (FileSystemManager.EnterOperationTimingContext((_, _, _) => { }))
+                Assert.False(WoundAcceptedTurnPlanner.CanOmitTerminalProjectionForAdmittedJoint(prepared));
             AssertNoCopySemanticOwner("ContextBundle.After");
         }
 

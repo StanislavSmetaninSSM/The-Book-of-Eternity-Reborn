@@ -14,6 +14,10 @@ internal static partial class WoundAcceptedTurnPlannerCore
         var entries = authority.SnapshotSameTurnLegacyEntries();
         var owners = authority.SnapshotSameTurnLegacyOwners();
         var batches = prepared.EffectOperationBatches.Where(batch => batch.SourceExport.Kind == "wound_legacy").ToArray();
+        // The sole caller already freshly validates prepared. A proven
+        // nonterminal joint must still have no legacy batches, entries or owners.
+        if (WoundAcceptedTurnPlanner.CanOmitTerminalProjectionForAdmittedJoint(prepared))
+            return batches.Length == 0 && entries.Count == 0 && owners.Count == 0;
         if (!WoundAcceptedTurnPlanner.TryReadTreatmentLegacyPreparation(prepared, out var legacy))
             return batches.Length == 0 && entries.Count == 0 && owners.Count == 0;
         if (legacy is null) return false;

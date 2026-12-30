@@ -119,6 +119,10 @@ internal static partial class WoundAcceptedTurnPlanner
         internal MortalWoundTreatmentResourceFinalization Finalization { get; }
         internal MortalWoundTreatmentRematerializationAuthority? Rematerialization { get; }
         internal MortalWoundHealLegacyPreparation? LegacyPreparation { get; }
+        // Negative classification of this private immutable intent vector;
+        // it cannot establish current authority or a terminal projection.
+        internal bool HasNonterminalTreatmentShape => !_outcome.PreparesTerminalHeal && LegacyPreparation is null &&
+            _treatmentBatch is null && Rematerialization is null;
         internal WoundAcceptedTurnInput AcquisitionInput => WoundAcceptedTurnData.CloneInput(_acquisitionInput)!;
         /// <summary>
         /// Gets a detached command view reconstructed from its exact immutable serialization.

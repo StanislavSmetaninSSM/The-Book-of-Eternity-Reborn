@@ -476,3 +476,32 @@ remain. An explicit observer control expects the original three calls.
 Existing copy, damage, current-byte and abort controls remain unchanged.
 This source-only change is UNVERIFIED until official full singleton
 and independent review; no native completion or speedup claim.
+
+### Historical direct-copy RED: separate nonterminal classification
+The old direct-copy assertion (63 complete continuation/resource checks)
+fails at **83** on unchanged historical 6163895b, the 98a6dc8e causal
+parent, and 32968b7f. All three full scoped traces contain 90,004 timing
+rows, 83 paired seals and 83 paired resource finalizations. Historical
+standalone build 647.76s, 0 errors; official 1/1 FAIL at the same old line,
+runner 128.628s, OOM unchanged. This is not a regression caused by
+the common-view change. The original 63 assertion remains unchanged.
+Source history identifies 355ade04d (terminal joint support, Nov 1)
+adding four repeated positive terminal/legacy owner probes to the
+ordinary nonterminal copy path: effect acceptance, final effect handoff,
+canonical wound source composition, same-turn legacy source comparison.
+Each has already freshly validated the same complete prepared authority
+in the enclosing synchronous method; terminal probing repeats preparation
+replay and the seal before discovering no terminal owner. This is the
+causal candidate for the extra 20, not evidence to raise the assertion.
+Keep the full original terminal/unsupported/foreign/arbitrary observer
+route. A narrowly scoped classification of the actual private detached
+nonterminal outcome (immutable intent seals, no legacy preparation,
+matching two-transition, single-acquisition shape; no legacy batch or rematerialization) after an existing fresh
+prepared gate may avoid only the impossible terminal projection. It
+does not admit any authority or result, and no bytes, leases, or
+publication gates are cached. Preserve existing foreign legacy entry,
+owner and batch refusal even when there is provably no private legacy
+preparation. Use no classifier at unadmitted callers; no change to
+standalone treatment or actual terminal execution. Existing 63 count is
+the causal RED/GREEN goal. Require terminal and observer controls plus
+real old mutation/copy controls, no broad outcome or speed claim yet.

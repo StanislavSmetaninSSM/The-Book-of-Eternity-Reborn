@@ -13,6 +13,27 @@ internal static partial class WoundAcceptedTurnPlanner
         WoundEffectOperationBatch? TreatmentBatch, MortalWoundHealLegacyPreparation Legacies);
 
     /// <summary>
+    /// Classifies only an already freshly admitted, synchronous, private
+    /// nonterminal joint. No owner, result or terminal authority is returned.
+    /// Callers must have completed their existing full prepared validation
+    /// on this exact sealed object; arbitrary observers retain the original
+    /// full projection probe because they may re-enter between checks.
+    /// </summary>
+    internal static bool CanOmitTerminalProjectionForAdmittedJoint(WoundPreparedAcceptedTurnPlan prepared) =>
+        !BookOfEternityClient.Core.FileSystemManager.HasCurrentOperationTimingObserver &&
+        prepared.JointRepairContinuationAuthority is JointRepairContinuationAuthority joint &&
+        joint.HasNonterminalTreatmentShape &&
+        prepared.TreatmentContinuationAuthority is null &&
+        prepared.RecoveryContinuationAuthority is null &&
+        prepared.SpiritualHealingContinuationAuthority is null &&
+        prepared.MortalDiagnosisAuthority is null && prepared.CombatHealingAuthority is null &&
+        prepared.DraftBefore is null &&
+        prepared.AllocatedWoundIds.Count == 2 && prepared.AllocatedTransitionIds.Count == 2 &&
+        prepared.PreparedWounds.Count == 2 &&
+        prepared.EffectOperationBatches.Count == 1 &&
+        prepared.EffectOperationBatches.All(batch => batch.SourceExport.Kind == "wound");
+
+    /// <summary>
     /// Reads one complete terminal treatment only after its existing private
     /// family and whole prepared batch agree, preserving both original bindings.
     /// </summary>

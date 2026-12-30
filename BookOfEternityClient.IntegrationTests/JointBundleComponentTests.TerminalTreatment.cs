@@ -37,6 +37,8 @@ public sealed partial class JointBundleComponentTests
         var applications = accepted.ApplicationResults;
         Assert.NotNull(prepared.JointRepairContinuationAuthority);
         Assert.Null(prepared.TreatmentContinuationAuthority);
+        Assert.Empty(WoundAcceptedTurnPlannerCore.ValidatePreparedAuthority(prepared));
+        Assert.False(WoundAcceptedTurnPlanner.CanOmitTerminalProjectionForAdmittedJoint(prepared));
         Assert.True(WoundAcceptedTurnPlanner.JointRepairFinalPlanAgrees(bundle));
         Assert.True(WoundAcceptedTurnPlanner.TryReadTerminalTreatment(prepared, out var terminal));
         Assert.True(EffectAcceptedTurnPlanner.TryReadMortalTreatmentExecution(prepared,

@@ -210,7 +210,10 @@ internal static class WoundEffectBatchPlanner
                 WoundEffectBatchAcceptedPlan.Create(prepared, composedInput, effectPlan, applications, terminations),
                 Array.Empty<ValidationIssue>());
         }
-        if (WoundAcceptedTurnPlanner.TryReadTerminalTreatment(prepared, out _))
+        // The complete prepared authority was freshly checked above. Only
+        // the provably nonterminal private joint may omit the redundant probe.
+        if (!WoundAcceptedTurnPlanner.CanOmitTerminalProjectionForAdmittedJoint(prepared) &&
+            WoundAcceptedTurnPlanner.TryReadTerminalTreatment(prepared, out _))
         {
             if (!EffectAcceptedTurnPlanner.TryReadMortalTreatmentExecution(prepared, effectPlan, out var executed))
                 return WoundAcceptedTurnPlannerCore.FailedEffectBatch("mortal_treatment_execution_invalid",
@@ -795,7 +798,10 @@ internal static partial class WoundAcceptedTurnPlannerCore
             return null;
         }
 
-        if (WoundAcceptedTurnPlanner.TryReadTerminalTreatment(prepared, out _))
+        // The complete prepared authority was freshly checked above. Only
+        // the provably nonterminal private joint may omit the redundant probe.
+        if (!WoundAcceptedTurnPlanner.CanOmitTerminalProjectionForAdmittedJoint(prepared) &&
+            WoundAcceptedTurnPlanner.TryReadTerminalTreatment(prepared, out _))
         {
             if (!EffectAcceptedTurnPlanner.TryReadMortalTreatmentExecution(prepared, accepted.EffectPlan, out var stages) ||
                 accepted.EffectAcceptedTurnPlanFingerprint != WoundAcceptedTurnFingerprints.ComputeEffectPlan(prepared,
