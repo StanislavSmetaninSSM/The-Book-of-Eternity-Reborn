@@ -531,3 +531,40 @@ The new selection is explicit only, not added to the default selection.
 Test-only layout, production bytes are unchanged from ef7f61da3.
 All three bounded tests require fresh successful compilation and exact
 runner results. No native completion or cold load claim.
+
+### 30 Dec — separated controls and matched cold profile PASS
+Exact cb331c42be3faa869c92a6b72b06d6798ef85e68:
+IntegrationTests build 366.82s, zero errors; client and deployed copy
+SHA256 f2496f6d4d37f8b701163316a896c3257d3a659fb25326d4406404148c37e74d.
+All original 120s category budgets unchanged. Official 1/1 each:
+- fr063-joint-bundle-copy-controls 93.462s, runner 133.715s, exact old 63
+  seal/resource checks and original complete copy/refusal/abort and both
+  timing trees. Full uncapped gzip 2,634,583 rows.
+- fr063-joint-common-context-controls 83.039s, runner 120.367s, two fresh
+  context comparisons each use one admitted detached bundle and callback
+  path retains three; actual nonterminal classification and refused
+  terminal projection. Complete gzip 2,333,177 rows.
+- mortal-physical-terminal-preparation-diagnostic 89.460s, runner 129.985s,
+  actual terminal classifier false, original true terminal projection,
+  two ordered effect stages ending healed, detached independent copies
+  and original fresh current owner/unchanged source. Complete gzip
+  1,258,792 rows. The full common terminal category remains unqualified
+  (prior 600s timeout); no whole A5 claim.
+- fr063-joint-semantic-data-controls 33.053s, runner 62.653s, previous
+  expected stage/source and altered raw-key/refusal controls remain PASS.
+- mortal-guided-selected-common-cold-profile 199.338s test / 198.832s
+  measured profile, runner 227.634s; genuine selected cold completion
+  after common publication, no replay, original receipt/wound/story
+  assertions. No missing scopes, late completions, retries or duplicate
+  IDs. All five runs complete cleanup, no OOM increase (counter 1).
+Matched e91826da measured 211.098s previously; 198.832s now (5.81% less
+one matched typed profile; not a universal/native duration claim).
+Bundle getters 73→53, actual detached copies 115→95, complete fresh
+common seals 37 unchanged, continuation seal calls 10,152→8,049;
+expected effect Build 11→11, Compose 443→423, QTE hits 24 and source
+3 unchanged, baseline/final replay 163 unchanged. Named inclusives
+overlap and are not added. No raw diagnostic publication, no time-budget
+increase, no main merge, no native acceptance or full cold Load claim.
+Next: review exact source and fresh real relay/GM independent semantic
+review, require final client story and ordinary cold Load; previous
+partially committed native sessions remain held, no replay.
