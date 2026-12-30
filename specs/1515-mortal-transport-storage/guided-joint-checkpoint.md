@@ -1341,3 +1341,53 @@ default unshared directory route, original closing condition, inherited
 wait scope, and pre-retain hook order. No new reuse on borrow admission.
 Other call sites checked. Build and native category remain unqualified;
 do not treat the missing old build result as a failed behavioral test.
+
+### Remote admission native GREEN and adjacent controls, 30 Dec 22:18 UTC
+
+Exact tested source `89bdb8c7397b6d37ada98de20e3206ecbc3bee25`
+(tree `812c10ad204ab385bad186e04c08be4612fd2313`) recovered into a
+fresh cloud workspace after the previous environment reset. All six serial
+Debug builds completed without errors (client 108.90s, bridge 10.04s,
+TestSupport 27.56s, portable crash host 6.24s, FIFO peer host 6.46s,
+unit 66.14s). Client and unit deployed client SHA256 both
+`0ec8ebae5dc7b775fbd6af33c435722671f273edaf9fcd07dfb2821885a19b93`.
+The old unique temporary traces are no longer available after reset;
+checked-in source and prior factual result summaries were recovered.
+New-instance oom_kill remained 0; it is not the old instance's counter.
+
+Actual native `gm-main-operation-native-linux` 6/6 PASS in 65.372s runner
+wall; all selected/executed, no skips, duplicates, timeout or incomplete
+cleanup. The positive original owner profile used 24 reads, Main493B,
+generation69B, 96 freshly checked remote admissions, 96 generation reads
+and 96 strict Main decodes. Three 8-read phases each requested 1,280
+observations across 32 original admissions/contexts. Disabled: 1,280
+source queries, zero hits, 2,920 actual GetAttributes calls. Both separately
+enabled phases: 448 source queries, 832 hits, 2,088 actual GetAttributes
+calls. This is 28.49% fewer physical attribute probes per phase, 65% fewer
+observation source queries, not a whole-turn speedup measurement. All
+actual read windows closed without late completions, exact Main/generation
+byte comparisons and original purpose retained; native guardian ECHILD,
+driver0, emergency0, reaped1, failures0, deadline=false. TRX identity
+20261230-155639-027-485-d517785bbc1d4967a3fc27fd257b8b86-categories.
+
+The first adjacent invocation mistakenly included Windows-only
+`core-admission-directory-observations` (catalog windows-latest); all
+18 failed solely at the explicit constructor OS assertion before their
+bodies. No test was altered; this is an unqualified Windows scope, not a
+behavioral failure in the Linux implementation. Remaining five categories
+were selected separately on Linux: bound direct validation sharing 3/3,
+finalization capability 2/2, nested FIFO heartbeat 1/1, Main run fence
+65/65, original active Main record sharing 1/1. Total 72/72 PASS in
+130.380s runner wall; all planned cases completed, no skips, duplicates,
+timeout or incomplete cleanup. TRX identity
+20261230-171558-533-7-434c0c37825e426ca3e6b8b9e05e8f2f-categories.
+
+The existing observation service is invocation-local positively observed
+directory DATA only, fallback fresh on excluded routes; original connection,
+namespace, leaf, bytes, strict decoder, fresh generation and closing fences
+remain. No broader cache, authority reuse, timeout change, raw upload,
+hosted run, main merge, or new accepted joint turn claim. Independent
+re-review of this bounded source/outcome remains pending. Next prioritize
+fresh selected guided joint actual client acceptance through local relay,
+settlement, normal shutdown, ordinary Save and cold Load; no replay of an
+old response and no further speculative microoptimization.
