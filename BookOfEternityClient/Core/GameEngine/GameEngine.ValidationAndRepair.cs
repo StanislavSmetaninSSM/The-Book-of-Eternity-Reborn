@@ -168,6 +168,7 @@ public partial class GameEngine
         SessionOperationContext.RunParticipatingCurrentSessionAsync(_fs,()=>EnsureClientOwnedSystemFilesHealthyCoreAsync(ordinaryEntry));
     private async Task EnsureClientOwnedSystemFilesHealthyCoreAsync(bool ordinaryEntry)
     {
+        using var coreTiming = _fs.MeasureOperation("ConsoleStartup.HealthCore");
         await CleanupOrphanedTurnRequestBeforeValidationAsync();
         using (_fs.MeasureOperation("ConsoleStartup.RefreshGameState"))
             await _stateManager.RefreshGameStateAsync();
@@ -188,15 +189,20 @@ public partial class GameEngine
                 await _stateManager.SaveSettingsAsync();
         }
 
-        await AfterlifeNotificationState.EnsureHealthyAsync(_fs);
+        using (_fs.MeasureOperation("ConsoleStartup.AfterlifeNotification"))
+            await AfterlifeNotificationState.EnsureHealthyAsync(_fs);
         if (!preserveControlFilesForTerminalValidation)
         {
-            await _afterlifeReturnGuardService.EnsureHealthyAsync(_stateManager.CurrentState.CurrentRealm);
-            await _systemGuardianLibraryService.EnsureAttractionRequestHealthyAsync(_stateManager.CurrentState.CurrentRealm);
+            using (_fs.MeasureOperation("ConsoleStartup.ReturnGuard"))
+                await _afterlifeReturnGuardService.EnsureHealthyAsync(_stateManager.CurrentState.CurrentRealm);
+            using (_fs.MeasureOperation("ConsoleStartup.GuardianRequest"))
+                await _systemGuardianLibraryService.EnsureAttractionRequestHealthyAsync(_stateManager.CurrentState.CurrentRealm);
         }
 
-        await _qteSceneService.EnsureRuntimeStateHealthyAsync();
-        await _progressionSchedule.EnsureInitializedAsync();
+        using (_fs.MeasureOperation("ConsoleStartup.QteHealth"))
+            await _qteSceneService.EnsureRuntimeStateHealthyAsync();
+        using (_fs.MeasureOperation("ConsoleStartup.ProgressionSchedule"))
+            await _progressionSchedule.EnsureInitializedAsync();
     }
 
     private async Task CleanupOrphanedTurnRequestBeforeValidationAsync()

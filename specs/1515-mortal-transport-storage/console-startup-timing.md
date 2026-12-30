@@ -100,3 +100,16 @@ separate only the unended health tail (notifications, return guard, guardian
 request, QTE state, progression schedule and outer closure), or inspect a
 measured hot pre-tail stage for safe fresh-DATA reuse. No blind widening of
 budgets, no weakening fresh checks, no replay and no new gameplay changes.
+
+## Tail-only diagnostic extension, WIP
+
+The previous actual run is the causal evidence of the diagnostic gap:
+HealthSettings ended with complete settings and Health remained open,
+so the previously defined stage set cannot localize the later time. Add
+only six passive scopes (HealthCore, notification, return guard, guardian
+request, QTE health and progression schedule). Health minus HealthCore
+includes original participating acquisition/finalization, not a claim
+about number of owner wire pins. Keep the exact unchanged game sequence,
+conditional scope, original timeout and nonce isolation. Extend the same
+closed-name unit control. No production fix or cache is asserted here; no
+new game mechanics or data-contract changes. Builds/controls/native UNRUN.

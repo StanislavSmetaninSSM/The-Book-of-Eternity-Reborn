@@ -126,8 +126,10 @@ public sealed class NamedOperationTimingTests
                 "ConsoleStartup.BootstrapOwnerCompletion", "ConsoleStartup.InitialRuntimeSettings",
                 "ConsoleStartup.Health", "ConsoleStartup.RefreshGameState", "ConsoleStartup.HealthSettings",
                 "ConsoleStartup.SettingsOpen", "ConsoleStartup.SettingsTryAccept", "ConsoleStartup.SettingsSave",
-                "ConsoleStartup.SettingsPrepare", "TrustedPublication.Commit.PublishAndRebind",
-                "TrustedPublication.Commit.Cleanup"
+                "ConsoleStartup.SettingsPrepare", "ConsoleStartup.HealthCore",
+                "ConsoleStartup.AfterlifeNotification", "ConsoleStartup.ReturnGuard", "ConsoleStartup.GuardianRequest",
+                "ConsoleStartup.QteHealth", "ConsoleStartup.ProgressionSchedule",
+                "TrustedPublication.Commit.PublishAndRebind", "TrustedPublication.Commit.Cleanup"
             })
                 using (Assert.IsAssignableFrom<IDisposable>(fixture.Files.MeasureOperation(phase))) { }
             Assert.Null(fixture.Files.MeasureOperation("ConsoleStartup.Unknown"));

@@ -74,7 +74,10 @@ public partial class FileSystemManager
         "ConsoleStartup.BootstrapOwnerCompletion" or "ConsoleStartup.InitialRuntimeSettings" or
         "ConsoleStartup.Health" or "ConsoleStartup.RefreshGameState" or "ConsoleStartup.HealthSettings" or
         "ConsoleStartup.SettingsOpen" or "ConsoleStartup.SettingsTryAccept" or "ConsoleStartup.SettingsSave" or
-        "ConsoleStartup.SettingsPrepare" or "TrustedPublication.Commit.PublishAndRebind" or
+        "ConsoleStartup.SettingsPrepare" or "ConsoleStartup.HealthCore" or
+        "ConsoleStartup.AfterlifeNotification" or "ConsoleStartup.ReturnGuard" or
+        "ConsoleStartup.GuardianRequest" or "ConsoleStartup.QteHealth" or
+        "ConsoleStartup.ProgressionSchedule" or "TrustedPublication.Commit.PublishAndRebind" or
         "TrustedPublication.Commit.Cleanup";
 
     private static IDisposable? TryMeasureConsoleStartupDiagnosticOperation(string name, string? nonce, Action<string> emit)
