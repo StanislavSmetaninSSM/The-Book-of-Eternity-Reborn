@@ -39,7 +39,31 @@ public partial class FileSystemManager
             "GameEngine.CreateMechanicalAdmissionAsync" or "GameEngine.CreateJointRepairCommonBaselineAsync" or
             "GameEngine.CreateJointRepairResourcePublicationAsync" or "GameEngine.CaptureMortalJointProgressionSourceAsync" or
             "GameEngine.CreateJointRepairCommonPlanAsync" or "GameEngine.PrevalidateJointRepairPublicationTransactionAsync" or
-            "GameEngine.NormalizeAndValidateJointRepairAsync" or "GameEngine.ReadJointCompletedWitnessAsync";
+            "GameEngine.NormalizeAndValidateJointRepairAsync" or "GameEngine.ReadJointCompletedWitnessAsync" or
+            // The actual fresh completion owner can outlive the external test's
+            // child deadline. Record its coarse existing boundaries, never
+            // per-member/rollback reads (nor an open-ended prefix).
+            "JointStory.TryReconcileMortalJointStoryTurnAsync" or "JointStory.InitialInspectionLease" or
+            "JointStory.InspectCurrentAsync" or "JointStory.ReadCompletionState" or
+            "JointStory.ReadOriginalProgressionPhaseAsync" or "JointStory.ReadExistingStoryAsync" or
+            "JointStory.ValidateAcceptedTurnOutcomeWithRepairLoopAsync" or "JointStory.AcceptedOutcomeCheckpoint" or
+            "JointStory.FinalMaterializationLeaseAndCleanup" or "JointStory.ReadAppliedProgressionPhaseAsync" or
+            "JointStory.VerifyProjectionBeforeStoryAsync" or "JointStory.AppendStoryAsync" or
+            "JointStory.ValidateStoryProofAsync" or "JointStory.ValidateAppliedProgressionAsync" or
+            "JointStory.VerifyProjectionAfterStoryAsync" or "JointStory.CleanupEligibleTerminalAsync" or
+            "JointCleanup.ResolveInitialRecovery" or "JointCleanup.ReadAppliedPhaseAsync" or
+            "JointCleanup.ReadStoryAsync" or "JointCleanup.VerifyProjectionAsync" or
+            "JointCleanup.VerifyTerminalSignalAsync" or "JointCleanup.VerifyDestructiveOriginal" or
+            "JointCleanup.PlanCohortAndProtocolEvidence" or "JointCleanup.CaptureMembersAsync" or
+            "JointCleanup.PlanRetainedCohort" or "JointCleanup.CaptureRetainedAsync" or
+            "JointCleanup.ReadGeneration" or "JointCleanup.RefreshReadOnlyStateAsync" or
+            "JointCleanup.ReadResponseAsync" or "JointCleanup.VerifyBeforeImagesAsync" or
+            "JointCleanup.BeforePublish.ValidateAppliedAsync" or "JointCleanup.BeforePublish.ValidateStoryAsync" or
+            "JointCleanup.PublishLocalFilesAsync" or "JointCleanup.PreparedNamespaceAsync" or
+            "JointCleanup.PreparedNamespace.VerifyOwner" or "JointCleanup.PreparedNamespace.ValidateAppliedAsync" or
+            "JointCleanup.PreparedNamespace.ValidateStoryAsync" or "JointCleanup.PreparedNamespace.VerifyImagesAsync" or
+            "JointCleanup.ClassifyCommittedPublication" or "JointCleanup.ReconcileCommittedGeneration" or
+            "JointCleanup.VerifyAfterImagesAsync" or "JointCleanup.PruneEmptySnapshotStructure";
 
     internal static IDisposable? TryMeasureJointDiagnosticOperation(string name, string? nonce, Action<string> emit)
     {

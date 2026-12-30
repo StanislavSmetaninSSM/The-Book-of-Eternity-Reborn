@@ -721,3 +721,15 @@ requires exact nonce and 12 representative named stage pairs, refuses
 per-file and unknown names. Obtain causal RED before extending the
 allowlist. Next actual cold diagnostic is to read the existing stage
 prefix timestamps using a fresh original, not replay old held data.
+
+Unit test-only causal RED on e8d5aa0bc18efaf76fb3e639a0221d306ba05574:
+Unit build 147.19s, 48 warnings/zero errors. Official named-operation
+timer category 5/6 PASS, one intended missing-scope FAIL at the
+new exact story/cleanup test (null vs IDisposable), 34.490s runner,
+no skips/duplicates/timeout, complete owned cleanup, OOM remains 1.
+Now extend only the existing DEBUG exact-name predicate with
+coarse story/cleanup owner stages. Still no arbitrary observers,
+cache eligibility, per-member reads, permission, gameplay change or
+deadline adjustment. All subsequent tests are UNRUN at this WIP
+source checkpoint. Fresh client/Unit/IT builds and original fixed
+cold profile with validated exact diagnostic nonce are the next checks.
