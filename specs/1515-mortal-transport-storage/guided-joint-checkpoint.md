@@ -1331,3 +1331,13 @@ record on the original active grant), gm-main-bound-direct-validation-sharing
 coverage before running. No claims of improvement until measured; no full
 suite or hosted workflow. Raw evidence stays local. Other live joint
 verification remains open. GREEN is not yet built or run.
+
+20:51 UTC: independent source review caught a missed consumer of the
+changed remote Validate signature: the nested same-owner borrow entry.
+The prior cloud workspace reset before its build log could be collected;
+the exact remote WIP was recovered into a clean checkout. Update this
+second call to pass the same FileSystemManager, explicitly retaining its
+default unshared directory route, original closing condition, inherited
+wait scope, and pre-retain hook order. No new reuse on borrow admission.
+Other call sites checked. Build and native category remain unqualified;
+do not treat the missing old build result as a failed behavioral test.

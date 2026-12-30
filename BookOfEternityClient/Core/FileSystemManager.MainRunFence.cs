@@ -329,7 +329,7 @@ public partial class FileSystemManager
                 if(!p._closed && p._files.CanonicalRootAuthorityIdentity==_files.CanonicalRootAuthorityIdentity && p._requested==_requested && p._access is { } borrowed)
                 {
                     if(quiescentOnly && (borrowed.Remote!=null || borrowed.Original?.Pin!=null))throw GmSessionRunPersistence.Invalid();
-                    borrowed.Remote?.Validate(_files.BasePath,closing && borrowed.Remote.Closing,p.OriginalParticipatingRecordWait);
+                    borrowed.Remote?.Validate(_files,closing && borrowed.Remote.Closing,p.OriginalParticipatingRecordWait);
                     if(_files._hooks?.BeforeMainBorrowRetainAsync is { } hook)await hook();
                     _access=borrowed.Retain(this,_worldIssuance);WasRemote=_access.Remote!=null;_retainedRemote=_access.Remote;_retainedOriginal=_access.Original;
                     // The bytes are the private immutable observation of the
