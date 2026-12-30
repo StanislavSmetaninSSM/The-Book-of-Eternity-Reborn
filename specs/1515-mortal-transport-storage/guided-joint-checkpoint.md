@@ -1391,3 +1391,61 @@ re-review of this bounded source/outcome remains pending. Next prioritize
 fresh selected guided joint actual client acceptance through local relay,
 settlement, normal shutdown, ordinary Save and cold Load; no replay of an
 old response and no further speculative microoptimization.
+
+### Actual selected native mechanical publication reached, 30 Dec 22:41 UTC
+
+Independent read-only source re-review of 99be654c→89bdb8c7 found no
+blocking issue in the bounded directory DATA change. No Windows or complete
+joint acceptance implied. Fresh IntegrationTests build 149.10s, 0 errors;
+identical deployed Client DLL 0ec8ebae...9b93. Official Linux relay seed setup
+1/1 PASS, runner 52.885s, complete cleanup; qualified test-authored QTE42
+predecessor (not an actual earlier native turn) with exact result SHA
+8679b62285ffd86d998de3f16ff3d7ddda0e18b3df2a5aebc0ed997248baf54b.
+Fresh own package from exact e7d8f3e69575e430879a9092153d79283e062e4f,
+production source 89bdb8c7, 32,318 source/723 output pins, 7 preparation
+stages all successful, exact 9/17 terminal files and pinned Node24.22.3.
+No optional heavy timing scopes; mandatory trace and original 900s work /
+1020s guardian fixed profile retained.
+
+Actual ordinary treatment menu selected Field medic guaranteed II and
+confirmed once. Native GM relay request43 e97ff7f25f6942e89a996eec63d0dc75
+SHA240beac13bf217715c6c29df39477b2296309230b3656d1915c6e25751e2bb06,
+one fresh response constructed from actual current prompt/authority, published
+and executed exactly once, exit0, child exited and I/O drained. Separate
+independent reviewer PASS42/42 docs, eight findings; exact exchange
+5dcfbb6b9a7446f9952fe3b04b38fb25 and received packet/verdict digests
+094ccf3a14f63d0e8ea856a3eadc0b4ff26c1648e23c45d7e476f4304dd608cb /
+de7abc20d8ee92292fb1a0fdacd2d106d995ffed3dc9d67f45ea7945e1fa08c0
+match actual bytes and original receipt. Prospective review did not assert
+unrelated world cycles, movement, inventory/vehicle/storage changes.
+
+Unlike the earlier native timeout before mechanical publication, the real
+client wrote the version2 `mortal_qte_decision_publication.json` marker for
+this exact request43, SHA29c8fbd468b4e849ac3721f9aedd4082cc9be01cf5b944bb405aca820cc973bd.
+Read-only after-run physical verification: all 50 published footprint entries
+match exact current hashes or signed absence; all three consumed commands
+and the consumed private hold path are absent. Two active severity II
+wounds, original stabilized at existing minute1260 (recovery anchor),
+new distinct wrist wound from the QTE42 event, exact one receipt on current
+43, pending occurrence count0, wound history has original create + new
+create + original treat (three transitions), current energy0 and health2.
+Thus mechanical publication, not mere prospective projection, is reached.
+The marker's progression phase is `unapplied`; story remains exact original
+255-byte turn42 row (SHA ca0a39eeb0b1df16540d2d2e4e2679cfed6e0f3323632a0df421d1190d8fdb43).
+Original snapshot/ready cohort remains. Actual final acceptance FAIL:
+1 genuine action, 0 accepted turns, TimeoutError at 909.436s; logically
+unknown terminal, no normal shutdown, Save or Load. Guardian ECHILD,
+driver1, emergency0, reaped6, failures0, deadline=false, relay execution
+closed, OOM0 unchanged. Do not infer a whole-turn speedup, replay the GM
+response, or rewrite any held game file. The original root is preserved.
+
+The first actual main SessionMutation hold spanned 205.319s (22:32:42.320
+→22:36:07.639); subsequent hold began22:36:46.031, not observed disposed
+before timeout. Passive idle observation refused nonblocking attempts while
+these holds were live and reported deferred-after-main, no independent
+crash proof. The next bounded investigation should target the post-mechanical,
+pre-progression/story settlement gap and existing cold-completion contract,
+using the exact qualified marker and existing tests for mechanical effects
+already committed, preserving owner guards and refusing replay. Do not
+increase arbitrary budgets or add speculative unrelated optimizations.
+Raw captures remain local. Main merge and issue closure remain unauthorized.
