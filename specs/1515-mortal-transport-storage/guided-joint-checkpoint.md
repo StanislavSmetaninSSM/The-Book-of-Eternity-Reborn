@@ -1212,3 +1212,53 @@ alongside codec/pin/production admission and nested inventory-sharing
 coverage. Direct validation sharing is an inventory contention case,
 not the Main record-open tag. Independent source/outcome review and
 adjacent verification still pending.
+
+### Adjacent exact controls and broader unresolved fixture, 30 Dec 17:09 UTC
+
+Same actual GREEN assembly, no rebuild. Serial official categories:
+gm-session-run-record 90/90 (41.865s), gm-main-operation-pins 1/1
+(49.047s), gm-main-metadata-ordering-linux 7/7 (49.782s),
+gm-main-bound-direct-validation-sharing 3/3 (89.575s; exact
+inventory constructor, not main.json), gm-main-late-cas-phase-contention
+14/14 (144.790s; actual original compare/readback constructor
+contention). Together with the earlier 6/6, 121 focused PASS, no
+duplicate/skip/runner timeout or incomplete runner cleanup, OOM1
+unchanged. Strict codec, raw metadata CAS, native original pins,
+exact waiting and ordinary nested access verified.
+
+Broader gm-main-production-admission 9/12 PASS, runner279.773s,
+all cases accounted for. Two failures are actual legacy
+NamedPipeClientStream socket constructor EACCES13, both ScopedRetired
+true; no security workaround. Distinct third real Linux FIFO
+consumer reached Ready with exact worker inventory retained but
+actual-console-health exceeded its existing 8s fixture budget
+(8.1173s, no stdout); cleanup also timed out. Guardian ECHILD
+driver1/emergencySignals3/reaped4/failures0/deadlinefalse.
+No OOM increment. File evidence before any new attempt: the
+existing local UI lock was held for console settings save, and
+trusted-local publication active.json had Committed=true with
+three members (config, game_settings, system_mods); durable Main
+Uncertain. This is reached client bootstrap/settings publication
+before ordinary idle, not evidence of a file-busy denial or proof
+of regression. Cause and normal settled terminal cleanup remain
+unqualified. No daemon consumers reached; no replay, no mutation
+of that held case. No whole-branch or all-production pass claim.
+Need a measured, narrow actual supported FIFO startup/settings
+case instead of another full production category or increasing
+the short fixture deadline. Early planning points are
+GameEngine.EnsureClientOwnedSystemFilesHealthyCoreAsync ordinary
+entry, WriteGameSettingsForGm and ConsoleSettingsSession
+TryAcceptSynchronizedSettingsAsync/SaveAsync; repeated prepare
+may be legitimate across distinct fresh admissions. Measure and
+preserve actual journal/canonical/owner checks, never reuse
+authority. This remains distinct from the selected guided
+joint live failure.
+
+Disk pressure due copied published build products, not oom-kill:
+only 252 exact duplicate DLL/PDB copies (751,700,232 bytes) from
+completed fixture ships removed after comparing size/mode/SHA256/
+original anchor; unique failed consumer root and raw evidence
+untouched. Anchor ships and exact mapping retained locally, no
+raw data Git upload. User informed verified count reduction
+and broader refusal limits. Independent source/outcome review
+pending; no merge/closure and no broader acceptance.
