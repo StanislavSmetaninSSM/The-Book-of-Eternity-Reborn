@@ -29,6 +29,30 @@ class Fences(unittest.TestCase):
         ):
             with self.subTest(profile=p,seed=s,route=r,previous=v):
                 with self.assertRaises(ValueError): evidence.mortal_live_budget(p,s,r,v)
+    def test_joint_reviewer_off_diagnostic_is_distinct_and_strictly_scoped(self):
+        seed={'kind':'linux-test-authored-qte-predecessor','setupTurn':42,'acceptedGmTurn':False}
+        route={'Route':'birth'}
+        flag='JointPostPublicationDiagnostic'
+        profile={'ReviewerChoice':False,'ExpectedTurn':43,flag:'reviewer-off'}
+        self.assertTrue(evidence.joint_postpublication_diagnostic_profile(profile,seed,route,None))
+        self.assertEqual(evidence.mortal_live_budget(profile,seed,route,None),(720,660,680,600))
+        self.assertFalse(evidence.joint_postpublication_diagnostic_profile({'ReviewerChoice':False,'ExpectedTurn':43},seed,route,None))
+        self.assertFalse(evidence.joint_postpublication_diagnostic_profile({'ReviewerChoice':True,'ExpectedTurn':43},seed,route,None))
+        for p,s,r,v in (
+            ({**profile, 'ReviewerChoice':True},seed,route,None),
+            ({**profile, 'ReviewerChoice':0},seed,route,None),
+            ({**profile, 'ExpectedTurn':42},seed,route,None),
+            ({**profile, flag:True},seed,route,None),
+            ({**profile, flag:'unknown'},seed,route,None),
+            ({**profile, 'DiagnosticBudgetProfile':'guided-joint-selected-review'},seed,route,None),
+            (profile,{**seed,'kind':'seeded-live-mortal'},route,None),
+            (profile,{**seed,'setupTurn':41},route,None),
+            (profile,{**seed,'acceptedGmTurn':True},route,None),
+            (profile,seed,{'Route':'ordinary-save'},None),
+            (profile,seed,route,{}),
+        ):
+            with self.subTest(profile=p,seed=s,route=r,previous=v):
+                with self.assertRaises(ValueError): evidence.joint_postpublication_diagnostic_profile(p,s,r,v)
     def test_exact_success_before_actual_clear(self):
         self.assertTrue(clean('✅ Игра сохранена\r\n'.encode()+b'\x1b[2J\x1b[Hplayer'))
     def test_warning_before_clear_even_when_final_cells_clean(self):
@@ -653,7 +677,7 @@ class LocalTraceFreezer(unittest.TestCase):
 
 if __name__=='__main__':
     selected=LocalTraceFreezer if sys.argv[1:]==['local-trace-freezer'] else TraceFreezer if sys.argv[1:]==['trace-freezer'] else MixedTrace if sys.argv[1:]==['mixed-trace'] else OrdinarySave if sys.argv[1:]==['ordinary-save'] else Fences
-    expected=1 if selected in (MixedTrace,TraceFreezer,LocalTraceFreezer) else 8 if selected is OrdinarySave else 14
+    expected=1 if selected in (MixedTrace,TraceFreezer,LocalTraceFreezer) else 8 if selected is OrdinarySave else 15
     suite=unittest.defaultTestLoader.loadTestsFromTestCase(selected);assert suite.countTestCases()==expected
     result=unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() and result.testsRun==expected and not result.skipped else 1)

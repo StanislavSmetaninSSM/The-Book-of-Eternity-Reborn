@@ -614,3 +614,31 @@ verdict delay while preserving actual common and post-publication
 validation. This is not selected-reviewer qualification and no old
 request or held-state replay; eventual corrected native reviewer-ON
 with story, normal shutdown and cold Load remains necessary.
+
+### Diagnostic fixture route — explicit reviewer OFF, no budget increase
+The first reviewer-OFF attempt was refused before processes or game
+work: the existing joint fixture requires reviewer true. The same
+native selected diagnostic attempt then received independent PASS
+42/42 but slower preview 247.222s/post-common 106.831s, and stopped
+before the common marker and diagnostic branch (911.583s, no accepted
+turn, no OOM increase). This is not a second reproduced postpublication
+refusal; no diagnostic emitted and no state replay. Keep all held roots.
+Add a distinct fixture-only JointPostPublicationDiagnostic=reviewer-off
+route with exact fresh joint seed kind/setup42/nonaccepted descriptor,
+expected turn43, explicit false reviewer, birth/no previous and no
+DiagnosticBudgetProfile. Existing selected reviewer admission remains
+the default; false without this explicit profile still refused for joint.
+Exact source/module/descriptor/deployed seed checks, profile hash,
+current owner/receipt/readback checks, genuine menu choice, original
+ordinary budget660s and guardian750s all remain. No product code change
+or permission; result explicitly labels SelectedReviewerQualified=false.
+Fences: new desired test failed before helper existed (14 passed of15);
+after exact helper/source wiring all15 passed, including 11 negative
+profile cases and existing package/trace/timing guards, no extra build.
+The test-only diagnostic route is UNRUN on a genuine native phase.
+Cold typed completion deliberately uses a reconstructed physical
+continuation with Plan=null: it does not exercise the warm plan-only
+postpublication authority and output-binding gates. Match future
+causal tests to the exact reported issue. OFF diagnostic is not ON
+qualification; eventual real selected accepted story/Save/cold Load
+remain required.

@@ -139,6 +139,24 @@ def load_physical_trace_profile(out, env):
     if sha(raw)!=expected:raise ValueError('Physical trace profile changed')
     return strict_settings(raw)
 
+def joint_postpublication_diagnostic_profile(profile, seed, route, previous):
+    """Explicit test-only reviewer-OFF comparison on a fresh joint predecessor.
+
+    This classification does not admit a package, owner, seed or turn.
+    The caller still checks the exact existing module, descriptor and
+    deployed source; the ordinary wall budget is never extended.
+    """
+    flag='JointPostPublicationDiagnostic'
+    if flag not in profile:
+        return False
+    if (profile[flag]!='reviewer-off' or profile.get('ReviewerChoice') is not False
+        or profile.get('ExpectedTurn')!=43 or 'DiagnosticBudgetProfile' in profile
+        or seed.get('kind')!='linux-test-authored-qte-predecessor'
+        or seed.get('setupTurn')!=42 or seed.get('acceptedGmTurn') is not False
+        or route.get('Route')!='birth' or previous is not None):
+        raise ValueError('Joint post-publication diagnostic requires explicit fresh reviewer-off original')
+    return True
+
 def mortal_live_budget(profile, seed, route, previous):
     """Fixed opt-in diagnostic allowance, not a game/provider limit or authority."""
     if 'DiagnosticBudgetProfile' not in profile:

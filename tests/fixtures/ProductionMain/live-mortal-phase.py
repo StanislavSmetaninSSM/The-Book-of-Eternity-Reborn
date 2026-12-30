@@ -943,8 +943,13 @@ else:
     package_manifest,package_sha=phase_evidence.relay_package_preflight(out,ship,__file__)
     phase_evidence.receipt_package_proved(receipt_helper,package_manifest['ReceiptHelperPins'])
     historical_session=seed['sessionId']
+# This distinct fixture route observes the ordinary post-publication refusal
+# without a selected-review preview. It grants no authority and leaves all
+# exact package/descriptor/deployed and original lifecycle checks mandatory.
+joint_postpublication_diagnostic=phase_evidence.joint_postpublication_diagnostic_profile(
+    trace_profile,seed,route,previous)
 if seed.get('kind')==joint_seed_fixture.KIND and previous is None:
-    if (reviewer_choice is not True or package_manifest.get('JointSeedModuleSHA256')!=sha(Path(joint_seed_fixture.__file__).read_bytes())
+    if ((reviewer_choice is not True and not joint_postpublication_diagnostic) or package_manifest.get('JointSeedModuleSHA256')!=sha(Path(joint_seed_fixture.__file__).read_bytes())
             or package_manifest.get('JointSeedDescriptorSHA256')!=sha(seed_bytes)):
         raise ValueError('Joint fixture requires explicit configured reviewer and matching module')
     joint_seed_fixture.validate_deployed(seed,base)
@@ -1040,6 +1045,7 @@ if relay_mode:result.update(ConfiguredModel='dots-finish-relay',TestRelay=True,O
 if controlled_refusal:result.update(ConfiguredModel='fixed-inert-no-provider',ControlledRefusal=True,ProviderCalls=0)
 result.update(SeededLiveMortal=not restored_diagnostic and not cold_loaded,SeedSessionId=historical_session,BasePath=str(base),SeedManifestSha256=hashlib.sha256(seed_bytes).hexdigest(),ExpectedTurnNumber=expected_turn,SetupMarkerIsAcceptedGmTurn=False)
 if seed.get('kind')==joint_seed_fixture.KIND:result.update(TestAuthoredJointPredecessor=True,SourceTestResultSHA256=seed['sourceResultSha256'])
+if joint_postpublication_diagnostic:result.update(JointPostPublicationDiagnostic='reviewer-off',SelectedReviewerQualified=False)
 if restored_diagnostic:result.update(RestoredAcceptedDataDiagnostic=True,DiagnosticSourceProbeSHA256=seed['SourceProbeSHA256'],RuntimeSource=seed['RuntimeSource'],NotT021Qualification=True)
 if cold_loaded:result.update(ColdLoadedFreshHosted=True,ColdOutcomeSHA256=seed['ColdOutcome']['SHA256'],ColdRebindOutcomeSHA256=seed['RebindOutcome']['SHA256'],ColdArchiveSHA256=seed['ArchiveSHA256'],ColdInitialGeneration=cold_admission['GenerationId'])
 def terminal_fixture_admission():
