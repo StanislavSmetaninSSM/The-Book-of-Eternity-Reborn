@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1800 1140" width="1800" height="1140" role="img" aria-labelledby="title description" font-family="Segoe UI, Arial, sans-serif">
+  <title id="title">Сеть постоянных врат в Море Хаоса</title>
+  <desc id="description">Схема для ГМ. Десять Хранителей и две независимые общины. Восемь пар Биржи, пять регулярных пар в обход Биржи и пять по особому допуску. В кружках указана цена одного билета в Перьях.</desc>
+  <defs>
+    <radialGradient id="night"><stop stop-color="#18344c"/><stop offset="1" stop-color="#091829"/></radialGradient>
+    <pattern id="stars" width="179" height="139" patternUnits="userSpaceOnUse" fill="#a7ceee" opacity=".29">
+      <circle cx="12" cy="13" r="1.4"/><circle cx="71" cy="87" r="1"/><circle cx="126" cy="38" r="1"/><circle cx="150" cy="100" r="1.3"/>
+    </pattern>
+    <path id="star" d="M0 -10 L2 -2 L8 0 L2 2 L0 10 L-2 2 L-8 0 L-2 -2Z"/>
+  </defs>
+  <rect width="1800" height="1140" fill="url(#night)"/>
+  <rect y="116" width="1800" height="955" fill="url(#stars)"/>
+  <g fill="none" stroke="#92b9d1" opacity=".12" transform="translate(900 605)">
+    <circle r="206"/><circle r="216"/><circle r="343" stroke-dasharray="3 9"/><circle r="452"/><ellipse rx="690" ry="434" stroke-dasharray="5 13"/>
+  </g>
+  <g fill="#afd2ef" opacity=".4"><use xlink:href="#star" x="197" y="241"/><use xlink:href="#star" x="1603" y="241"/><use xlink:href="#star" x="469" y="915"/><use xlink:href="#star" x="900" y="877"/></g>
+  <g fill="#efc37d" font-size="17" font-weight="600" letter-spacing="3"><text x="50" y="37">МОРЕ ХАОСА</text></g>
+  <text x="48" y="89" font-size="44" font-weight="700" fill="#f8f6ee">Постоянные врата</text>
+  <g stroke-width="6" fill="none">
+    <path stroke="#ffd184" d="M605 63 h68"/><path stroke="#59ddcf" d="M883 63 h68"/><path stroke="#c5acf9" d="M1308 63 h70" stroke-dasharray="13 10"/>
+  </g>
+  <g font-size="25" font-weight="600" fill="#e8f0fa"><text x="692" y="71">Через Биржу</text><text x="968" y="71">В обход Биржи</text><text x="1397" y="71">Особый допуск</text></g>
+  <path d="M50 116 H1750 M50 1075 H1750" stroke="#3d5265" fill="none"/>
+  <g id="roads" fill="none" text-anchor="middle" stroke-linecap="round" stroke-linejoin="round">
+    <g id="route-seret-brann" class="hub"><title>Серет — Бранн · 8 ч полёта, билет за 3 Пера</title>
+      <path d="M900 605 L215 605" stroke="#ffd184" stroke-width="6"/>
+      <circle cx="552" cy="605" r="21" stroke="#ffd184" stroke-width="3" fill="#0a1d31"/><text x="552" y="614" fill="#ffd184" font-size="26" font-weight="700">3</text>
+    </g>
+    <g id="route-seret-ridge" class="hub"><title>Серет — Вольная Гряда · 4 ч полёта, билет за 3 Пера</title>
+      <path d="M900 605 L1311 777" stroke="#ffd184" stroke-width="6"/>
+      <circle cx="1127" cy="700" r="21" stroke="#ffd184" stroke-width="3" fill="#0a1d31"/><text x="1127" y="709" fill="#ffd184" font-size="26" font-weight="700">3</text>
+    </g>
+    <g id="route-seret-rift" class="hub"><title>Серет — Синий Разлом · 12 ч полёта, билет за 4 Пера</title>
+      <path d="M900 605 L489 777" stroke="#ffd184" stroke-width="6"/>
+      <circle cx="673" cy="700" r="21" stroke="#ffd184" stroke-width="3" fill="#0a1d31"/><text x="673" y="709" fill="#ffd184" font-size="26" font-weight="700">4</text>
+    </g>
+    <g id="route-seret-varak" class="hub"><title>Серет — Варак · 12 ч полёта, билет за 4 Пера</title>
+      <path d="M900 605 L490 361" stroke="#ffd184" stroke-width="6"/>
+      <circle cx="695" cy="483" r="21" stroke="#ffd184" stroke-width="3" fill="#0a1d31"/><text x="695" y="492" fill="#ffd184" font-size="26" font-weight="700">4</text>
+    </g>
+    <g id="route-seret-azalia" class="hub"><title>Серет — Азалия · 16 ч полёта, билет за 4 Пера</title>
+      <path d="M900 605 L1079 905 Q1090 923 1090 944 L1090 995" stroke="#ffd184" stroke-width="6"/>
+      <circle cx="1019" cy="805" r="21" stroke="#ffd184" stroke-width="3" fill="#0a1d31"/><text x="1019" y="814" fill="#ffd184" font-size="26" font-weight="700">4</text>
+    </g>
+    <g id="route-seret-lissara" class="hub"><title>Серет — Лиссара · 8 ч полёта, билет за 3 Пера</title>
+      <path d="M900 605 L1585 605" stroke="#ffd184" stroke-width="6"/>
+      <circle cx="1248" cy="605" r="21" stroke="#ffd184" stroke-width="3" fill="#0a1d31"/><text x="1248" y="614" fill="#ffd184" font-size="26" font-weight="700">3</text>
+    </g>
+    <g id="route-seret-ilarion" class="hub"><title>Серет — Иларион · 20 ч полёта, билет за 5 Перьев</title>
+      <path d="M900 605 L721 905 Q710 923 710 944 L710 995" stroke="#ffd184" stroke-width="6"/>
+      <circle cx="781" cy="805" r="21" stroke="#ffd184" stroke-width="3" fill="#0a1d31"/><text x="781" y="814" fill="#ffd184" font-size="26" font-weight="700">5</text>
+    </g>
+    <g id="route-seret-elyara" class="hub"><title>Серет — Элиара · 12 ч полёта, билет за 4 Пера</title>
+      <path d="M900 605 L1310 361" stroke="#ffd184" stroke-width="6"/>
+      <circle cx="1105" cy="483" r="21" stroke="#ffd184" stroke-width="3" fill="#0a1d31"/><text x="1105" y="492" fill="#ffd184" font-size="26" font-weight="700">4</text>
+    </g>
+    <g id="route-brann-varak" class="road"><title>Бранн — Варак · 8 ч полёта, билет за 3 Пера</title>
+      <path d="M215 605 L490 361" stroke="#59ddcf" stroke-width="6"/>
+      <circle cx="353" cy="483" r="21" stroke="#59ddcf" stroke-width="3" fill="#0a1d31"/><text x="353" y="492" fill="#59ddcf" font-size="26" font-weight="700">3</text>
+    </g>
+    <g id="route-varak-elyara" class="road"><title>Варак — Элиара · 8 ч полёта, билет за 3 Пера</title>
+      <path d="M490 361 L1310 361" stroke="#59ddcf" stroke-width="6"/>
+      <circle cx="900" cy="361" r="21" stroke="#59ddcf" stroke-width="3" fill="#0a1d31"/><text x="900" y="370" fill="#59ddcf" font-size="26" font-weight="700">3</text>
+    </g>
+    <g id="route-elyara-lissara" class="road"><title>Элиара — Лиссара · 8 ч полёта, билет за 3 Пера</title>
+      <path d="M1310 361 L1585 605" stroke="#59ddcf" stroke-width="6"/>
+      <circle cx="1447" cy="483" r="21" stroke="#59ddcf" stroke-width="3" fill="#0a1d31"/><text x="1447" y="492" fill="#59ddcf" font-size="26" font-weight="700">3</text>
+    </g>
+    <g id="route-lissara-azalia" class="road"><title>Лиссара — Азалия · 16 ч полёта, билет за 4 Пера</title>
+      <path d="M1585 605 V837 Q1585 887 1535 887 H1251 Q1200 887 1200 938 V995" stroke="#59ddcf" stroke-width="6"/>
+      <circle cx="1381" cy="887" r="21" stroke="#59ddcf" stroke-width="3" fill="#0a1d31"/><text x="1381" y="896" fill="#59ddcf" font-size="26" font-weight="700">4</text>
+    </g>
+    <g id="route-azalia-ilarion" class="road"><title>Азалия — Иларион · 12 ч полёта, билет за 4 Пера</title>
+      <path d="M1145 995 L655 995" stroke="#59ddcf" stroke-width="6"/>
+      <circle cx="900" cy="995" r="21" stroke="#59ddcf" stroke-width="3" fill="#0a1d31"/><text x="900" y="1004" fill="#59ddcf" font-size="26" font-weight="700">4</text>
+    </g>
+    <g id="route-brann-myriel" class="restricted"><title>Бранн — Мириэль · 12 ч полёта, особый допуск</title>
+      <path d="M215 605 L215 995" stroke="#c5acf9" stroke-width="5" stroke-dasharray="14 13"/>
+    </g>
+    <g id="route-ilarion-myriel" class="restricted"><title>Иларион — Мириэль · 8 ч полёта, особый допуск</title>
+      <path d="M655 995 L215 995" stroke="#c5acf9" stroke-width="5" stroke-dasharray="14 13"/>
+    </g>
+    <g id="route-varak-lucian" class="restricted"><title>Варак — Люциан · 8 ч полёта, особый допуск</title>
+      <path d="M490 361 L900 195" stroke="#c5acf9" stroke-width="5" stroke-dasharray="14 13"/>
+    </g>
+    <g id="route-elyara-lucian" class="restricted"><title>Элиара — Люциан · 12 ч полёта, особый допуск</title>
+      <path d="M1310 361 L900 195" stroke="#c5acf9" stroke-width="5" stroke-dasharray="14 13"/>
+    </g>
+    <g id="route-azalia-veyra" class="restricted"><title>Азалия — Вейра · 8 ч полёта, особый допуск</title>
+      <path d="M1145 995 L1585 995" stroke="#c5acf9" stroke-width="5" stroke-dasharray="14 13"/>
+    </g>
+  </g>
+  <g id="sites" text-anchor="middle">
+    <g id="site-lucian" transform="translate(900 195)">
+      <rect x="-165" y="-50" width="330" height="100" rx="18" fill="#24243f" stroke="#c5acf9" stroke-width="2.5"/>
+      <text fill="#c5acf9" font-weight="700" font-size="31" y="-4">Люциан</text>
+      <text y="27" font-size="19" fill="#e3edf6">Чертог Лунного Клинка</text>
+    </g>
+    <g id="site-varak" transform="translate(490 361)">
+      <rect x="-165" y="-50" width="330" height="100" rx="18" fill="#102a40" stroke="#59ddcf" stroke-width="2.5"/>
+      <text fill="#59ddcf" font-weight="700" font-size="31" y="-4">Варак</text>
+      <text y="27" font-size="19" fill="#e3edf6">Цитадель Громового Клинка</text>
+    </g>
+    <g id="site-elyara" transform="translate(1310 361)">
+      <rect x="-165" y="-50" width="330" height="100" rx="18" fill="#102a40" stroke="#59ddcf" stroke-width="2.5"/>
+      <text fill="#59ddcf" font-weight="700" font-size="31" y="-4">Элиара</text>
+      <text y="27" font-size="19" fill="#e3edf6">Лазарет Незаживающего Света</text>
+    </g>
+    <g id="site-brann" transform="translate(215 605)">
+      <rect x="-165" y="-50" width="330" height="100" rx="18" fill="#102a40" stroke="#59ddcf" stroke-width="2.5"/>
+      <text fill="#59ddcf" font-weight="700" font-size="31" y="-4">Бранн</text>
+      <text y="27" font-size="19" fill="#e3edf6">Кузни Тихого Накала</text>
+    </g>
+    <g id="site-seret" transform="translate(900 605)">
+      <rect x="-186" y="-62" width="372" height="124" rx="18" fill="#302b25" stroke="#ffd184" stroke-width="4"/>
+      <rect x="-178" y="-54" width="356" height="108" rx="12" fill="none" stroke="#ad8956" stroke-width="1.2"/>
+      <text fill="#ffd184" font-weight="700" font-size="38" y="-4">Серет</text>
+      <text y="32" font-size="24" fill="#e3edf6">Биржа Солёных Лун</text>
+    </g>
+    <g id="site-lissara" transform="translate(1585 605)">
+      <rect x="-165" y="-50" width="330" height="100" rx="18" fill="#102a40" stroke="#59ddcf" stroke-width="2.5"/>
+      <text fill="#59ddcf" font-weight="700" font-size="31" y="-4">Лиссара</text>
+      <text y="27" font-size="19" fill="#e3edf6">Тропа Серого Тумана</text>
+    </g>
+    <g id="site-rift" transform="translate(489 777)">
+      <rect x="-151" y="-43" width="302" height="86" rx="42" fill="#102a40" stroke="#f6d898" stroke-width="2.5"/>
+      <text fill="#f6d898" font-weight="700" font-size="26" y="-4">Синий Разлом</text>
+      <text y="23" font-size="19" fill="#e3edf6">Убежище артелей</text>
+    </g>
+    <g id="site-ridge" transform="translate(1311 777)">
+      <rect x="-151" y="-43" width="302" height="86" rx="42" fill="#102a40" stroke="#f6d898" stroke-width="2.5"/>
+      <text fill="#f6d898" font-weight="700" font-size="26" y="-4">Вольная Гряда</text>
+      <text y="23" font-size="19" fill="#e3edf6">Независимый город</text>
+    </g>
+    <g id="site-myriel" transform="translate(215 995)">
+      <rect x="-165" y="-50" width="330" height="100" rx="18" fill="#24243f" stroke="#c5acf9" stroke-width="2.5"/>
+      <text fill="#c5acf9" font-weight="700" font-size="31" y="-4">Мириэль</text>
+      <text y="27" font-size="19" fill="#e3edf6">Свод Пепельных Созвездий</text>
+    </g>
+    <g id="site-ilarion" transform="translate(655 995)">
+      <rect x="-165" y="-50" width="330" height="100" rx="18" fill="#102a40" stroke="#59ddcf" stroke-width="2.5"/>
+      <text fill="#59ddcf" font-weight="700" font-size="31" y="-4">Иларион</text>
+      <text y="27" font-size="19" fill="#e3edf6">Архив Лучистых Тишин</text>
+    </g>
+    <g id="site-azalia" transform="translate(1145 995)">
+      <rect x="-165" y="-50" width="330" height="100" rx="18" fill="#102a40" stroke="#59ddcf" stroke-width="2.5"/>
+      <text fill="#59ddcf" font-weight="700" font-size="31" y="-4">Азалия</text>
+      <text y="27" font-size="19" fill="#e3edf6">Обитель Неутолимого Пламени</text>
+    </g>
+    <g id="site-veyra" transform="translate(1585 995)">
+      <rect x="-165" y="-50" width="330" height="100" rx="18" fill="#24243f" stroke="#c5acf9" stroke-width="2.5"/>
+      <text fill="#c5acf9" font-weight="700" font-size="31" y="-4">Вейра</text>
+      <text y="27" font-size="19" fill="#e3edf6">Зеркальный Двор Без Имени</text>
+    </g>
+  </g>
+  <text x="50" y="1117" fill="#d3e3ef" font-size="22">В кружках указана цена одного места в Перьях. Каждая линия соединяет две арки.</text>
+  <text x="1750" y="1117" text-anchor="end" fill="#f2cb87" font-weight="600" font-size="20" letter-spacing="2">ДЛЯ ГМ   ·   НАЧАЛО ИГРЫ</text>
+</svg>
