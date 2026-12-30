@@ -693,3 +693,31 @@ its cost and relation to the timeout are not yet established. Measure
 before changing it. Do not conflate this typed child deadline with the
 previous separate real relay ON timeout and independent PASS42/42; that
 native accepted story/normal close/Save/Load remains open.
+
+### Positive cold child deadline localized to actual owner, 30 Dec 12:36 UTC
+
+Test-only checkpoint 024d1856d2651b7675012c32fd87cd36e28e4e18 built the
+integration assembly (295.41s, 163 warnings, zero errors; same client
+production bytes). Official matched profile run
+20261230-073204-822-132-74e3bfc448a043369d996113f85687f4-categories:
+FAIL 1/1, 264.428s runner, no category timeout, duplicate or skip,
+owned-process cleanup complete, OOM remains 1. Parent profile complete
+220.718s. Child reached before-owner at 3471.384ms with 226 images;
+no owner-returned, post-owner or second-idle marker. Test wrapper again
+terminated it at 45.097s, exit137, EOF both. Actual story grew 255→1175
+bytes, but input request, ready signal, signed manifest and authority
+remained exact and all captured rollback backups remained present.
+Thus the slow stage is inside the real outer lifecycle after original
+admission, not the subsequent test-only inventory assertion. Do not
+optimize the extraneous fixture read as a claimed cure or change the
+deadline. Need actual named story/cleanup boundaries inside this owner.
+
+Use the existing nonce-gated DEBUG passive timer, selecting a finite
+allowlist of existing owning story and terminal-cleanup stages, explicitly
+excluding per-member/rollback reads and unrelated names. No physical
+read, gameplay semantics, authority change, telemetry, new observer or
+test deadline. New unit oracle is SOURCE-only at this checkpoint:
+requires exact nonce and 12 representative named stage pairs, refuses
+per-file and unknown names. Obtain causal RED before extending the
+allowlist. Next actual cold diagnostic is to read the existing stage
+prefix timestamps using a fresh original, not replay old held data.

@@ -107,6 +107,44 @@ public sealed class NamedOperationTimingTests
             nonce, _ => throw new IOException("diagnostic sink unavailable"));
         Assert.NotNull(ignored);
     }
+
+    [Fact]
+    public void JointFixtureTimingIncludesOwningStoryAndCleanupButNotPerMemberReads()
+    {
+        var nonce = Guid.NewGuid().ToString("N");
+        var rows = new List<string>();
+        foreach (var phase in new[]
+        {
+            "JointStory.TryReconcileMortalJointStoryTurnAsync",
+            "JointStory.ValidateAcceptedTurnOutcomeWithRepairLoopAsync",
+            "JointStory.AppendStoryAsync",
+            "JointStory.CleanupEligibleTerminalAsync",
+            "JointCleanup.VerifyDestructiveOriginal",
+            "JointCleanup.CaptureMembersAsync",
+            "JointCleanup.CaptureRetainedAsync",
+            "JointCleanup.VerifyBeforeImagesAsync",
+            "JointCleanup.PublishLocalFilesAsync",
+            "JointCleanup.PreparedNamespace.VerifyImagesAsync",
+            "JointCleanup.VerifyAfterImagesAsync",
+            "JointCleanup.PruneEmptySnapshotStructure"
+        })
+        {
+            Assert.Null(FileSystemManager.TryMeasureJointDiagnosticOperation(phase, null, rows.Add));
+            using (Assert.IsAssignableFrom<IDisposable>(FileSystemManager.TryMeasureJointDiagnosticOperation(phase, nonce, rows.Add))) { }
+            using var end = System.Text.Json.JsonDocument.Parse(rows[^1]);
+            Assert.Equal(phase, end.RootElement.GetProperty("operation").GetString());
+            Assert.Equal("end", end.RootElement.GetProperty("boundary").GetString());
+        }
+        Assert.Equal(24, rows.Count);
+        foreach (var name in new[]
+        {
+            "JointCleanup.CaptureMember.ReadAsync", "JointCleanup.CaptureRetained.ReadAsync",
+            "JointCleanup.Authority.ReadRollbackBytes", "JointCleanup.Unknown",
+            "JointStory.Unknown"
+        })
+            Assert.Null(FileSystemManager.TryMeasureJointDiagnosticOperation(name, nonce, rows.Add));
+        Assert.Equal(24, rows.Count);
+    }
 #endif
 
     /// <summary>
