@@ -101,6 +101,15 @@ public sealed partial class JointBundleComponentTests
                     Assert.Equal(1, counts.GetValueOrDefault("JointCommonAuthority.Bundle"));
                 }
             }
+            // Arbitrary synchronous observers keep the original exact getter
+            // sequence; the passive accumulator test above exercises reuse.
+            var observedBundles = 0;
+            using (FileSystemManager.EnterOperationTimingContext((name, boundary, _) =>
+                {
+                    if (name == "JointCommonAuthority.Bundle" && boundary == "begin") observedBundles++;
+                }))
+                Assert.True(authority.AgreesWithContext(context));
+            Assert.Equal(3, observedBundles);
             AssertNoCopySemanticOwner("ContextBundle.After");
         }
 

@@ -454,3 +454,25 @@ permission or weaken the external/live lease. Actual copy detachment
 itself was only 0.149s inclusive over 115 copies; reducing repeated whole
 admissions is the measured target, not array-copy microoptimization.
 Preserve existing graph corruption/abort and timing-tree controls.
+
+### Causal RED and narrow synchronous detached-view implementation
+Exact test-only 98a6dc8e: official singleton failed at the new count,
+expected 1, actual 3, previous fresh admission assertions passed.
+One selected and executed, no timeout or duplicate, cleanup complete.
+Build retry 276.78s, runner 108.746s. First build was killed by OOM
+(csc137, counter 0→1); relocated completed diagnostic bytes to disk,
+verified SHA256; retry and RED had counter 1 unchanged.
+The implementation retains the exact detached bundle produced by the
+fresh whole common seal only within one synchronous AgreesWithContext
+call. The same expected data feeds scalar comparison and initial
+effect-plan comparison; each independent invocation performs fresh
+resource/baseline/progression/continuation and full bundle validation.
+No persistent key, cached verdict, cross-call retention, owner reuse,
+file/lease change, or altered publication admission. Ordinary AgreesWith,
+MatchesInput outer seal and arbitrary/reentrant timing observer retain
+the original call sequence. The context's intermediate inputs are sealed
+or detached; exact resource, owner, effect, anchor and quantity comparisons
+remain. An explicit observer control expects the original three calls.
+Existing copy, damage, current-byte and abort controls remain unchanged.
+This source-only change is UNVERIFIED until official full singleton
+and independent review; no native completion or speedup claim.

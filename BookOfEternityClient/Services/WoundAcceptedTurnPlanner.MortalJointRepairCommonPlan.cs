@@ -137,12 +137,17 @@ internal static partial class WoundAcceptedTurnPlanner
         /// <returns>
         /// The deterministic fingerprint used to verify this common authority.
         /// </returns>
-        private string ComputeFingerprint()
+        private string ComputeFingerprint() => ComputeFingerprint(out _);
+
+        // Return the same fully admitted detached DATA used in the ordered
+        // seal computation, never the retained mutable graph.
+        private string ComputeFingerprint(out AcceptedMechanicsWoundStageBundle expectedBundle)
         {
             using var operationTiming = FileSystemManager.MeasureCurrentOperation("JointCommonAuthority.ComputeFingerprint");
             return WoundAcceptedTurnFingerprintWriter.Compute(new string?[] {
                 "book_of_eternity.mortal_joint_repair.common_authority.v1", _resources.Fingerprint,
-                Baseline.Fingerprint, GetJointRepairContinuationFingerprint(Continuation), Bundle.BundleFingerprint, Anchors.Fingerprint,
+                Baseline.Fingerprint, GetJointRepairContinuationFingerprint(Continuation),
+                (expectedBundle = Bundle).BundleFingerprint, Anchors.Fingerprint,
                 Progression.Fingerprint, LivingWorld.Fingerprint, OutputBasis.Fingerprint });
         }
         /// <summary>
@@ -151,14 +156,20 @@ internal static partial class WoundAcceptedTurnPlanner
         /// <returns>
         /// <see langword="true"/> when every seal agrees; otherwise, <see langword="false"/>.
         /// </returns>
-        internal bool HasValidSeal
+        internal bool HasValidSeal => ReadFreshSeal(out _);
+
+        // The view is usable only on success and only in this synchronous
+        // comparison. No verdict, authority, or view crosses a call boundary.
+        private bool ReadFreshSeal(out AcceptedMechanicsWoundStageBundle? expectedBundle)
         {
-            get
-            {
-                using var operationTiming = FileSystemManager.MeasureCurrentOperation("JointCommonAuthority.HasValidSeal");
-                return _resources.HasValidSeal() && _resources.HasRetainedCommonCalculation &&
-                    Baseline.HasValidSeal && Progression.HasValidSeal && ComputeFingerprint() == Fingerprint;
-            }
+            using var operationTiming = FileSystemManager.MeasureCurrentOperation("JointCommonAuthority.HasValidSeal");
+            expectedBundle = null;
+            if (!_resources.HasValidSeal() || !_resources.HasRetainedCommonCalculation ||
+                !Baseline.HasValidSeal || !Progression.HasValidSeal ||
+                ComputeFingerprint(out var validatedBundle) != Fingerprint)
+                return false;
+            expectedBundle = validatedBundle;
+            return true;
         }
         /// <summary>
         /// Checks the retained common seal and its exact wound, anchor and resource-owner agreement.
@@ -177,11 +188,17 @@ internal static partial class WoundAcceptedTurnPlanner
         /// </returns>
         internal bool AgreesWith(AcceptedMechanicsWoundStageBundle? bundle, MortalWoundCanonicalAnchorPlan? anchors,
             ResourceOwnerAuthority owners)
+            => AgreesWith(bundle, anchors, owners, reuseExpectedBundle: false, out _);
+
+        private bool AgreesWith(AcceptedMechanicsWoundStageBundle? bundle, MortalWoundCanonicalAnchorPlan? anchors,
+            ResourceOwnerAuthority owners, bool reuseExpectedBundle, out AcceptedMechanicsWoundStageBundle? expectedBundle)
         {
             using var operationTiming = FileSystemManager.MeasureCurrentOperation("JointCommonAuthority.AgreesWith");
-            return HasValidSeal && bundle is not null && anchors is not null &&
+            expectedBundle = null;
+            return (reuseExpectedBundle ? ReadFreshSeal(out expectedBundle) : HasValidSeal) &&
+                bundle is not null && anchors is not null &&
                 ReferenceEquals(bundle.PreparedPlan.JointRepairContinuationAuthority, Continuation) &&
-                bundle.BundleFingerprint == Bundle.BundleFingerprint && anchors.Fingerprint == Anchors.Fingerprint &&
+                bundle.BundleFingerprint == (expectedBundle ?? Bundle).BundleFingerprint && anchors.Fingerprint == Anchors.Fingerprint &&
                 anchors.AgreesWith(bundle) && owners.Fingerprint == Owners.Fingerprint;
         }
         /// <summary>
@@ -238,14 +255,18 @@ internal static partial class WoundAcceptedTurnPlanner
         internal bool AgreesWithContext(AcceptedMechanicsPlanningContext context)
         {
             using var operationTiming = FileSystemManager.MeasureCurrentOperation("JointCommonAuthority.AgreesWithContext");
-            return AgreesWith(context.WoundStageBundle, context.WoundAnchorPlan, context.Owners) && _resources.RetainedContextAgrees(context) &&
+            // All intermediate comparisons use sealed or detached DATA.
+            // An arbitrary timing observer can re-enter/mutate between calls:
+            // preserve the original fresh getter sequence for that route.
+            return AgreesWith(context.WoundStageBundle, context.WoundAnchorPlan, context.Owners,
+                !FileSystemManager.HasCurrentOperationTimingObserver, out var expectedBundle) && _resources.RetainedContextAgrees(context) &&
                 context.TreatmentResourcePublicationAuthority is null && context.DirectWoundPublicationAuthority is null &&
                 context.State.Fingerprint == State.Fingerprint && context.History.Fingerprint == History.Fingerprint &&
                 JsonNode.DeepEquals(context.DefinitionRoot, Definitions.ToCanonicalRoot()) &&
                 context.RegisteredSystemOutcomes.Count == 1 && ReferenceEquals(context.RegisteredSystemOutcomes[0], RegisteredOutcome) &&
                 ResourceMutationSourceCatalog.Create(RegisteredOutcome.SourceExports).Catalog?.Fingerprint == context.Sources.Fingerprint &&
                 JsonNode.DeepEquals(context.Commands.Root, ResourceAcceptedTurnInputComposer.Parse(null).Root) &&
-                AcceptedMechanicsCarrierAssembler.ValidateInitialEffectPlan(context.EffectPlan, Bundle).Count == 0 &&
+                AcceptedMechanicsCarrierAssembler.ValidateInitialEffectPlan(context.EffectPlan, expectedBundle ?? Bundle).Count == 0 &&
                 context.CapacityTransitions.Count == 0 && context.OwnerCapacityDrafts.Count == 0 &&
                 context.OwnerCompanionAfterImages.Count == 0 && context.OwnerTransitions.Count == 0 &&
                 context.ExecutionSequenceOffset == 0 && context.TerminalOwners.ToHashSet().SetEquals(TerminalOwners);
