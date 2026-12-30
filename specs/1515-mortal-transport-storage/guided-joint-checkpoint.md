@@ -334,3 +334,36 @@ no arbitrary forwarding, eligibility, completed timing scopes and retain the sam
 game assertions. Existing default fixture consumers and all product source stay
 unchanged. No new cache, authority reuse, scope widening or budget change.
 The sealed profile is UNRUN at this WIP; the raw TRX remains local.
+
+### Sealed positive source profile and next bounded semantic DATA proof
+
+On exact a30920409918bc4093edcd5f61a9daadad1dae70 build passed and the same
+official singleton passed 1/1 (test 236.189s, runner 269.157s), complete
+passive timing window (no late/open scopes), cleanup and OOM unchanged.
+QTE DATA already reused 24 of 27 requests (3 original source calls), 27
+fresh entry/exit pairs and 27 exit proofs; leave that contract intact.
+Both common plans total 58.674s and both prevalidations 22.475s.
+JointFinal.ReplayAgreement 163/22.653s, JointEffectInput.Compose 443/12.64s,
+whole wound bundle detached copies 115/22.77s, all inclusive/overlapping.
+Final reduction was already cached; repeated fresh admission and detached
+copies dominate the remaining semantic portion. These two typed profiles
+are different diagnostic conditions, not a production speedup claim.
+
+Next causal component RED extends the existing eight-finalization
+fr063-joint-semantic-data-controls scenario, with no added world setup:
+all fresh final handoffs, joint and effect-input admissions must still run;
+a wrong-session actual input must remain refused after warming. Require
+one deterministic expected effect-input construction for the eight calls
+instead of eight. This new test is UNRUN at the checkpoint. Only the
+expected input fingerprint is a candidate immutable DATA result; do not
+cache caller agreement, private continuation validity, physical/source
+permission or registry ownership. Use the existing StageReplayOperation
+and semantic DATA service, with the exact continuation, original frozen
+acquisition/source roots and complete actual prepared graph (including
+ordered batches, raw source definitions, hidden provenance and binding)
+as dependencies; distinguish opaque aliases or unsupported graphs and
+fall back to the original fresh source. Preserve fresh caller preparation
+admission, actual fingerprint comparison, mismatch/refusal/exception
+order, callbacks, operation close/failure/mutation and all existing
+semantic and copy-refusal controls. Assess the full capture cost before
+retaining the optimization; no production implementation yet.

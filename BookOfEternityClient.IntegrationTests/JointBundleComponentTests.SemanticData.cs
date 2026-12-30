@@ -51,6 +51,15 @@ public sealed partial class JointBundleComponentTests
                 Assert.True(counts.GetValueOrDefault("WoundPlanner.JointFinalAdmission") >= 8);
                 Assert.Equal(1, counts.GetValueOrDefault("JointPreparation.Replay"));
                 Assert.Equal(1, counts.GetValueOrDefault("JointFinal.Reduce"));
+                // The eight original final admissions must still compare the actual
+                // current effect input. Only the deterministic expected-input build
+                // may be reused inside this existing source DATA operation.
+                Assert.True(counts.GetValueOrDefault("JointEffectInput.Compose") >= 8);
+                var actual = bundle.EffectBatchPlan.EffectInput;
+                Assert.False(WoundAcceptedTurnPlanner.JointRepairEffectInputAgrees(bundle.PreparedPlan,
+                    actual with { SessionId = actual.SessionId + "_foreign" }));
+                Assert.True(WoundAcceptedTurnPlanner.JointRepairEffectInputAgrees(bundle.PreparedPlan, actual));
+                Assert.Equal(1, counts.GetValueOrDefault("JointEffectInput.Build"));
                 AssertWarmSemanticCopyContracts(bundle);
             }
             await source.CompleteAsync();
