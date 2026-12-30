@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "mortal-native-joint-actor-journal-surface-diagnostic",
+      "responsibility": "Observed native joint refusal candidate: actual Mortal NPC reasoning validator contrasts prose journal declaration with exact written surface over the same signed baseline and real append.",
+      "excludes": "No native turn acceptance or claim this is the sole post-publication refusal.",
+      "changeHints": ["BookOfEternityClient.IntegrationTests/GuardianSystemRegressionTests.ActorBrain.cs"],
+      "related": [],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [{"project": "integration", "tests": ["BookOfEternityClient.Tests.GuardianSystemRegressionTests.AcceptedTurnReasoning_MortalNpcJournalProseVersusExactSurface"]}]
+    },
+    {
       "id": "browser-original-pending-context-allocation",
       "responsibility": "Actual staged browser original pending context read, exact rollback byte growth allocation slope and same-length changed backing member refusal.",
       "excludes": "No live GM acceptance, universal memory bound, OOM attribution or Windows execution.",

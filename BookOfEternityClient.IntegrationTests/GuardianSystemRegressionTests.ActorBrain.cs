@@ -943,6 +943,50 @@ public sealed partial class GuardianSystemRegressionTests
     }
 
     [Fact]
+    public async Task AcceptedTurnReasoning_MortalNpcJournalProseVersusExactSurface()
+    {
+        const string currentJournal = """
+        {
+          "NPCJournals": [
+            {
+              "npcId": "npc_ivetta",
+              "npcName": "Иветта",
+              "journalEntries": [
+                {
+                  "entryId": "ivetta_thought_12",
+                  "description": "Я запомнила ответ и не стану раскрывать чужую тайну.",
+                  "timestamp": "2026-07-10T00:00:00Z"
+                }
+              ]
+            }
+          ]
+        }
+        """;
+        await PrepareMortalNpcActorBrainJournalFixtureAsync(currentJournal, """{ "NPCJournals": [] }""");
+        var validator = new ValidationService(_fs, NullLogger<ValidationService>.Instance);
+
+        // The exact same signed baseline and actual first-person journal delta
+        // are used for both reads. Only the actor's description of the written
+        // surface changes, as in the observed native GM response.
+        await WriteFullActorBrainDebugLogAsync("Иветта", "Коридор поместья Вальмонт",
+            explicitStateSurface: "Одна запись в собственном журнале NPC");
+        var prose = await validator.ValidateAcceptedTurnReasoningAsync(GuardianReasoningProfiles.MortalNpc);
+        var issue = Assert.Single(prose.Where(row =>
+            row.Code == "actor_brain_state_changes_missing_actual_journal_surface"));
+        Assert.Equal("Иветта", issue.Actor);
+        Assert.Equal("NPCJournals[].journalEntries[]", issue.Expected);
+        AssertDoesNotContainIssueCodes(prose, "actor_memory_invalid_validated_snapshot_context",
+            "mortal_npc_relevant_actor_missing_thought_journal_delta");
+
+        await WriteFullActorBrainDebugLogAsync("Иветта", "Коридор поместья Вальмонт");
+        var exact = await validator.ValidateAcceptedTurnReasoningAsync(GuardianReasoningProfiles.MortalNpc);
+        AssertDoesNotContainIssueCodes(exact, "actor_brain_state_changes_missing_actual_journal_surface",
+            "actor_memory_invalid_validated_snapshot_context", "mortal_npc_relevant_actor_missing_thought_journal_delta");
+        Assert.Equal(prose.Where(row => !ReferenceEquals(row, issue)).Select(row => row.Code),
+            exact.Select(row => row.Code));
+    }
+
+    [Fact]
     public async Task AcceptedTurnReasoning_MortalNpcDecisionAcceptsNewThoughtJournalEntry()
     {
         const string previousJournal = """
