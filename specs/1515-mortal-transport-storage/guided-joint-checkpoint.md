@@ -305,3 +305,32 @@ Target nested common plan/prevalidate counts/costs in this single
 profile before choosing stable DATA optimization; old historical profiles
 already show repeated resource/QTE validations, but current guided
 profile should quantify exact contributions. UNRUN at checkpoint.
+
+## Guided selected common/cold profiling, 2026-12-30 (WIP)
+
+At remote 150346e8c6b0bef659a8681c9e4a3366565e9f83, the official
+`mortal-guided-selected-common-cold-profile` passed 1/1 (test 4m49s,
+runner 319.480s, complete cleanup). The genuine guided first selected
+reviewer journey committed common changes then paused before progression;
+the fresh child reconciled the same original without a second debit or
+duplicate wound/receipt and completed the story once. This is typed cold
+completion, not recovery of the previous native root.
+
+The prior native relay reviewer passed 42/42; common changes committed
+exactly once, final story acceptance did not finish before the fixed cutoff.
+Named native preview common plan 114.791s and prevalidation 52.204s;
+actual common plan 104.910s, prevalidation 53.548s, normalization/publication
+63.224s. No further timeout extension or replay. Preserve the original native
+root until its lawful cold owner/recovery path is available.
+
+The typed profile recorded 60 fresh baseline validations, 163 final replay
+agreements, 25 resource-QTE recomputations and 27 actual QTE preparations.
+These are inclusive and overlap. The typed fixture default installed arbitrary
+read forwarders, making CanReuseSourceData false. Thus those QTE source counts
+do not by themselves establish production-eligible misses. Before a production
+optimization, repeat the same genuine selected/cold test using the existing
+sealed-source observation policy and passive OperationTimingAccumulator; assert
+no arbitrary forwarding, eligibility, completed timing scopes and retain the same
+game assertions. Existing default fixture consumers and all product source stay
+unchanged. No new cache, authority reuse, scope widening or budget change.
+The sealed profile is UNRUN at this WIP; the raw TRX remains local.

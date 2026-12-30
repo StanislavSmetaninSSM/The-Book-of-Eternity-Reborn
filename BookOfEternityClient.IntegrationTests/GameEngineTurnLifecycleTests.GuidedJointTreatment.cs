@@ -34,22 +34,17 @@ public sealed partial class GameEngineTurnLifecycleTests
     [Fact]
     public async Task GuidedFirstSelectedReviewerCommonColdCompletionProfile()
     {
-        // One ordinary real fixture both measures the named nested common
-        // stages and produces the genuine published/unapplied cold boundary.
-        var timings = new System.Collections.Concurrent.ConcurrentDictionary<string,
-            (int Begin, int End, long Ticks)>(StringComparer.Ordinal);
+        // The original profile at 150346e8 installed arbitrary read forwarders.
+        // They deliberately disable source DATA reuse, even with no attached
+        // delegate. Use the existing sealed positive policy for the comparable
+        // production-eligible journey; no functional read callback is allowed.
+        var timings = new OperationTimingAccumulator();
         using var fixture = new GameEngineTurnLifecycleTests(_directGachaOutput, null,
-            operationTimingObserver: (name, boundary, elapsed) =>
-            {
-                if (!name.StartsWith("Joint", StringComparison.Ordinal) &&
-                    !name.StartsWith("MortalJointAudit.", StringComparison.Ordinal) &&
-                    !name.StartsWith("GameEngine.", StringComparison.Ordinal) &&
-                    !name.StartsWith("ValidationReadSet.", StringComparison.Ordinal)) return;
-                var begin = boundary == "begin" ? 1 : 0;
-                var end = boundary == "end" ? 1 : 0;
-                timings.AddOrUpdate(name, (begin, end, elapsed.Ticks), (_, prior) =>
-                    (prior.Begin + begin, prior.End + end, prior.Ticks + elapsed.Ticks));
-            });
+            readObservers: LifecycleFixtureReadObservers.CreateForSealedSourceObservation(),
+            passiveOperationTimings: timings);
+        Assert.False(fixture.DiagnosticReadObservers.ForwardingEnabled);
+        Assert.True(fixture.DiagnosticFiles.CanReuseCurrentSourceData);
+        using var window = timings.StartWindow();
         try
         {
             await fixture.RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: false,
@@ -57,21 +52,21 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
         finally
         {
-            var rows = timings.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new
-            {
-                Name = pair.Key, pair.Value.Begin, pair.Value.End,
-                Seconds = TimeSpan.FromTicks(pair.Value.Ticks).TotalSeconds
-            }).ToArray();
-            _directGachaOutput?.WriteLine("GUIDED_JOINT_COMMON_PROFILE " + JsonSerializer.Serialize(rows));
-            Console.WriteLine("GUIDED_JOINT_COMMON_PROFILE " + JsonSerializer.Serialize(rows));
+            window.Dispose();
+            var observed = window.Capture();
+            var payload = JsonSerializer.Serialize(observed);
+            _directGachaOutput?.WriteLine("GUIDED_JOINT_SEALED_COMMON_PROFILE " + payload);
+            Console.WriteLine("GUIDED_JOINT_SEALED_COMMON_PROFILE " + payload);
         }
+        var snapshot = window.Capture();
+        Assert.True(snapshot.Complete);
         foreach (var name in new[] { "GameEngine.CreateJointRepairCommonPlanAsync",
             "GameEngine.PrevalidateJointRepairPublicationTransactionAsync", "JointResources.RecomputeQteAsync",
             "JointCommonAuthority.ValidateCurrentAsync" })
         {
-            Assert.True(timings.TryGetValue(name, out var row), "Missing phase: " + name);
-            Assert.True(row.Begin > 0);
-            Assert.Equal(row.Begin, row.End);
+            var row = Assert.Single(snapshot.Rows, row => row.Name == name);
+            Assert.True(row.Started > 0);
+            Assert.Equal(row.Started, row.Completed);
         }
     }
 
