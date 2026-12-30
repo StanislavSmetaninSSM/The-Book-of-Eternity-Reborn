@@ -12,9 +12,11 @@ internal static partial class MainOperationScenarioDriver
     internal static async Task<int> RunAsync(string mode,string package,string folder)
     {
         if(mode=="terminal-main-operation-child") {
-            var files=new FileSystemManager(package,NullLogger<FileSystemManager>.Instance);
-            var record=GmSessionRunRecordCodec.Decode(File.ReadAllBytes(Path.Combine(package,".boe_runtime/gm-runs/main.json")));
-            try {await SessionOperationContext.RunBoundAsync(files,record.Identity.GenerationId,()=>files.WriteFileAtomicAsync("game_state/control/f2-child.txt","two 🌌 inputs"));return 0;}
+            try
+            {
+                await MeasureOriginalParticipatingReadsAsync(package, folder);
+                return 0;
+            }
             catch(Exception e){await File.WriteAllTextAsync(Path.Combine(folder,"client-failure.json"),JsonSerializer.Serialize(new{Failure=e.ToString()}));return 1;}
         }
         var result=new Dictionary<string,object?> { ["Mode"]=mode }; object? host=null; Type? type=null; Task? server=null; Task<int>? running=null;
@@ -321,6 +323,8 @@ internal static partial class MainOperationScenarioDriver
                 foreach(var arg in new[]{typeof(MainOperationScenarioDriver).Assembly.Location,"terminal-main-operation-child",root,folder})start.ArgumentList.Add(arg);
                 using var child=System.Diagnostics.Process.Start(start)!;await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
                 if(child.ExitCode!=0 || File.ReadAllText(new FileSystemManager(root,NullLogger<FileSystemManager>.Instance).ResolvePath("game_state/control/f2-child.txt"))!="two 🌌 inputs")throw new InvalidOperationException("Separate real client did not retain participating admission through actual finalization.");
+                using var measurement=JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(folder,"remote-read-profile.json")));
+                result["RemoteReadProfile"]=measurement.RootElement.Clone();
             }
             await Call("StopShellAsync");
             if(GmSessionRunRecordCodec.Decode(File.ReadAllBytes(Path.Combine(root,".boe_runtime/gm-runs/main.json"))).Disposition!=GmSessionRunDisposition.Stopped)throw new InvalidOperationException("Closed original pin prevented durable scoped stop.");

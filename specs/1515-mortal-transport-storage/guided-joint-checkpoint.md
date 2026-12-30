@@ -1085,3 +1085,29 @@ separate fresh Main record and generation reads. Investigate only
 bounded DATA reuse retaining actual physical record opens/bytes,
 current identity, busy waiting and all closing/fresh checks. No
 permission cache, no deadline increase, no unsupported route claim.
+
+### WIP: actual remote Main admission diagnostic, 30 Dec 16:17 UTC
+
+Measurement-only extension of the existing Linux actual participating
+positive control, under #1516. The actual separate client writes its
+original expected Unicode sentinel, then, while still bound to the same
+remote Main operation and one canonical lease, reads that same sentinel
+24 times through the ordinary read API. The passive aggregate window
+reports RemoteCheck, GenerationRead and nested physical classifier
+scopes; it must be complete and contain at least 24 of each remote
+boundary. Compare Main record and generation bytes before/after; parent
+still requires separate child exit0, actual sentinel and observed
+normal scoped stop. Capture an explicitly separate 24-repeat pure
+decode calibration of the just-read original record, not a component
+timing of the live path. No callback, game change, additional native
+owner, cache, timeout increase or raw Git artifact. Existing
+gm-main-operation-native-linux category owns the same positive case
+and its adjacent activation/query/closure controls. Build TestSupport
+and owning unit deployment, then official category and exact
+independent source/outcome review. This small native control is not a
+whole-turn speed measurement. No estimate until measured; source
+inspection found ReadBoundedCore decodes fresh bytes once and remote
+Validate currently decodes those same bytes again, a candidate only
+if measurable. All live authority, physical reads, identities,
+busy/refusal, generation and closing boundaries must stay fresh.
+Uncompiled/unrun.
