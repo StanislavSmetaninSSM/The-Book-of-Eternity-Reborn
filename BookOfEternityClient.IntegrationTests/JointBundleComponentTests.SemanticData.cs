@@ -86,6 +86,7 @@ public sealed partial class JointBundleComponentTests
                 Assert.True(WoundAcceptedTurnPlanner.JointRepairEffectInputAgrees(bundle.PreparedPlan, actual));
                 AssertJointHandoffDataControls(bundle);
                 AssertEffectCompositionStructureControls(bundle);
+                AssertPreparedAgreementReadControls(bundle);
                 AssertWarmSemanticCopyContracts(bundle);
             }
             await source.CompleteAsync();
@@ -207,6 +208,42 @@ public sealed partial class JointBundleComponentTests
                 WoundAcceptedTurnPlanner.JointRepairEffectInputAgrees(invalid, actual));
             Assert.Equal(originalRefusal.Message, warmRefusal.Message);
             Assert.True(WoundAcceptedTurnPlanner.JointRepairEffectInputAgrees(prepared, actual));
+        }
+
+        /// <summary>
+        /// Measures real getter work inside eight independent prepared-agreement calls,
+        /// retaining actual seal checks, invalid candidate rejection and opaque observer parity.
+        /// </summary>
+        private void AssertPreparedAgreementReadControls(AcceptedMechanicsWoundStageBundle bundle)
+        {
+            var prepared = bundle.PreparedPlan;
+            Assert.True(WoundAcceptedTurnPlanner.CanReuseJointHandoffData(prepared));
+            var offset = ResetCandidateCapture("JointPreparedAgreementEightCalls");
+            for (var i = 0; i < 8; i++)
+                Assert.True(WoundAcceptedTurnPlanner.JointRepairPreparedAgrees(prepared));
+            var counts = CompleteCandidateCapture("JointPreparedAgreementEightCalls", offset);
+
+            var ids = prepared.AllocatedWoundIds.ToArray();
+            ids[0] += "_wrong";
+            var invalid = new WoundPreparedAcceptedTurnPlan(prepared.Binding, prepared.BindingFingerprint,
+                prepared.InputFingerprint, prepared.WoundPreparationFingerprint, ids,
+                prepared.AllocatedTransitionIds, prepared.PreparedWounds, prepared.EffectOperationBatches,
+                prepared.BaselineAuthority, jointRepairContinuationAuthority: prepared.JointRepairContinuationAuthority);
+            Assert.False(WoundAcceptedTurnPlanner.JointRepairPreparedAgrees(invalid));
+            using (FileSystemManager.EnterOperationTimingContext((_, _, _) => { }))
+            {
+                Assert.False(WoundAcceptedTurnPlanner.CanReuseJointHandoffData(prepared));
+                Assert.False(WoundAcceptedTurnPlanner.JointRepairPreparedAgrees(invalid));
+                Assert.True(WoundAcceptedTurnPlanner.JointRepairPreparedAgrees(prepared));
+            }
+            Assert.True(WoundAcceptedTurnPlanner.JointRepairPreparedAgrees(prepared));
+
+            Assert.Equal(8, counts.GetValueOrDefault("JointPreparation.PreparedAgrees"));
+            Assert.True(counts.GetValueOrDefault("JointContinuation.ValidateSeal") >= 8);
+            Assert.Equal(8, counts.GetValueOrDefault("JointPreparedAgreement.ReadWounds"));
+            Assert.Equal(8, counts.GetValueOrDefault("JointPreparedAgreement.ReadBatches"));
+            Assert.Equal(8, counts.GetValueOrDefault("JointPreparedAgreement.ReadInput"));
+            Assert.Equal(8, counts.GetValueOrDefault("JointPreparedAgreement.ReadOutcome"));
         }
 
         /// <summary>

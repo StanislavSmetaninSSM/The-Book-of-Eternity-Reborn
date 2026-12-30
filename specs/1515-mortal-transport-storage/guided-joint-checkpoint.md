@@ -1551,3 +1551,21 @@ work is to isolate actual repeated immutable data within those stages and
 retain fresh source/identity/bounds/current checks before any change. No
 source behavior, budgets, default test selection or hosted CI changed.
 Raw evidence stays outside Git. No main merge or issue closure.
+
+### Bounded source-count RED preparation (unrun)
+
+The retained exact sealed cold profile contains 899 complete timing rows.
+JointFinal.ReplayAgreement 163 calls / 14.800s includes Finalize 10.416s;
+actual JointFinal.Reduce ran only 5 times / 0.076s. Its existing reduction
+cache needs no duplicate. The independent read-only source review instead
+identified repeated deep-detached getters inside JointRepairPreparedAgrees
+(2556 calls / 11.419s inclusive): prepared wound list, effect batches,
+private acquisition input and private treatment outcome. New passive-only
+getter timing names measure real existing reads, and an eight-call positive
+check requires one acquisition per family per call, while current admission,
+changed allocated identity refusal and opaque observer parity remain required.
+This first checkpoint intentionally retains all original getter invocations;
+the test is expected to fail on source counts, not semantics. No actual
+behavior optimization, no build/run claim. A later local reuse must retain
+original first getter/order/checks and no cross-call state, and fall back
+for observer/terminal/legacy or unsupported shapes.

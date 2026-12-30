@@ -843,39 +843,60 @@ internal static partial class WoundAcceptedTurnPlanner
     internal static bool JointRepairPreparedAgrees(WoundPreparedAcceptedTurnPlan prepared)
     {
         using var operationTiming = FileSystemManager.MeasureCurrentOperation("JointPreparation.PreparedAgrees");
-        if (!TryReadJointRepair(prepared.JointRepairContinuationAuthority, out var joint) ||
+        JointRepairContinuationAuthority joint;
+        IReadOnlyList<WoundMaterializationEnvelope> ReadWounds()
+        {
+            using var timing = FileSystemManager.MeasureCurrentPassiveOperation("JointPreparedAgreement.ReadWounds");
+            return prepared.PreparedWounds;
+        }
+        IReadOnlyList<WoundEffectOperationBatch> ReadBatches()
+        {
+            using var timing = FileSystemManager.MeasureCurrentPassiveOperation("JointPreparedAgreement.ReadBatches");
+            return prepared.EffectOperationBatches;
+        }
+        WoundAcceptedTurnInput ReadInput()
+        {
+            using var timing = FileSystemManager.MeasureCurrentPassiveOperation("JointPreparedAgreement.ReadInput");
+            return joint.AcquisitionInput;
+        }
+        MortalWoundTreatmentOutcomePreparation ReadOutcome()
+        {
+            using var timing = FileSystemManager.MeasureCurrentPassiveOperation("JointPreparedAgreement.ReadOutcome");
+            return joint.Outcome;
+        }
+        if (!TryReadJointRepair(prepared.JointRepairContinuationAuthority, out joint) ||
             prepared.TreatmentContinuationAuthority is not null || prepared.RecoveryContinuationAuthority is not null || prepared.DraftBefore is not null ||
-            prepared.PreparedWounds.Count != 2 || prepared.AllocatedWoundIds.Count != 2 ||
-            prepared.AllocatedTransitionIds.Count != (joint.Outcome.PreparesTerminalHeal ? 3 : 2) ||
-            prepared.EffectOperationBatches.Count != (joint.TreatmentBatch is null ? 1 : 2) + (joint.LegacyPreparation?.EffectOperationBatches.Count ?? 0) ||
-            prepared.BindingFingerprint != WoundAcceptedTurnFingerprints.ComputeBinding(joint.AcquisitionInput.Binding) ||
-            prepared.InputFingerprint != WoundAcceptedTurnFingerprints.ComputeInput(joint.AcquisitionInput)) return false;
-        var acquisition = prepared.EffectOperationBatches[0];
-        var treatment = joint.Outcome.GetPreparedCarrierImage();
-        if (acquisition.PreparedWoundId != prepared.PreparedWounds[0].WoundId ||
+            ReadWounds().Count != 2 || prepared.AllocatedWoundIds.Count != 2 ||
+            prepared.AllocatedTransitionIds.Count != (ReadOutcome().PreparesTerminalHeal ? 3 : 2) ||
+            ReadBatches().Count != (joint.TreatmentBatch is null ? 1 : 2) + (joint.LegacyPreparation?.EffectOperationBatches.Count ?? 0) ||
+            prepared.BindingFingerprint != WoundAcceptedTurnFingerprints.ComputeBinding(ReadInput().Binding) ||
+            prepared.InputFingerprint != WoundAcceptedTurnFingerprints.ComputeInput(ReadInput())) return false;
+        var acquisition = ReadBatches()[0];
+        var treatment = ReadOutcome().GetPreparedCarrierImage();
+        if (acquisition.PreparedWoundId != ReadWounds()[0].WoundId ||
             acquisition.TransitionAuthority.TransitionKind != "create" ||
             acquisition.TransitionAuthority.PreparedInputFingerprint != prepared.InputFingerprint ||
             acquisition.SourceExportFingerprint != WoundAcceptedTurnFingerprints.ComputeSourceExport(acquisition) ||
-            prepared.AllocatedWoundIds[0] != prepared.PreparedWounds[0].WoundId ||
-            prepared.AllocatedTransitionIds[0] != prepared.PreparedWounds[0].LastTransition.TransitionId ||
-            prepared.AllocatedWoundIds[1] != treatment.WoundId || prepared.AllocatedTransitionIds[1] != joint.Outcome.TransitionId ||
-            WoundMaterializationContract.SerializeCanonical(prepared.PreparedWounds[1]) != WoundMaterializationContract.SerializeCanonical(treatment)) return false;
+            prepared.AllocatedWoundIds[0] != ReadWounds()[0].WoundId ||
+            prepared.AllocatedTransitionIds[0] != ReadWounds()[0].LastTransition.TransitionId ||
+            prepared.AllocatedWoundIds[1] != treatment.WoundId || prepared.AllocatedTransitionIds[1] != ReadOutcome().TransitionId ||
+            WoundMaterializationContract.SerializeCanonical(ReadWounds()[1]) != WoundMaterializationContract.SerializeCanonical(treatment)) return false;
         var batchAgrees = joint.TreatmentBatch is not { } expected ||
-            prepared.EffectOperationBatches[1].SourceExportFingerprint == expected.SourceExportFingerprint &&
-            WoundAcceptedTurnFingerprints.ComputeSourceExport(prepared.EffectOperationBatches[1]) == expected.SourceExportFingerprint &&
-            prepared.EffectOperationBatches[1].TransitionAuthority.AuthoritySeal == expected.TransitionAuthority.AuthoritySeal;
+            ReadBatches()[1].SourceExportFingerprint == expected.SourceExportFingerprint &&
+            WoundAcceptedTurnFingerprints.ComputeSourceExport(ReadBatches()[1]) == expected.SourceExportFingerprint &&
+            ReadBatches()[1].TransitionAuthority.AuthoritySeal == expected.TransitionAuthority.AuthoritySeal;
         if (!batchAgrees) return false;
-        if (joint.Outcome.PreparesTerminalHeal != (joint.LegacyPreparation is not null) ||
-            joint.Outcome.ReadTerminalHealIntent() is { } heal && prepared.AllocatedTransitionIds[2] != heal.HealChildCoordinates.TransitionId)
+        if (ReadOutcome().PreparesTerminalHeal != (joint.LegacyPreparation is not null) ||
+            ReadOutcome().ReadTerminalHealIntent() is { } heal && prepared.AllocatedTransitionIds[2] != heal.HealChildCoordinates.TransitionId)
             return false;
         if (joint.LegacyPreparation is { } legacies)
         {
             try
             {
                 MortalWoundHealLegacyPlanner.RequireExactBatches(legacies,
-                    prepared.EffectOperationBatches.Skip(joint.TreatmentBatch is null ? 1 : 2).ToArray());
-                MortalWoundHealLegacyPlanner.RequireDisjointCoordinates(prepared.EffectOperationBatches,
-                    joint.Outcome.ReadTerminalHealIntent());
+                    ReadBatches().Skip(joint.TreatmentBatch is null ? 1 : 2).ToArray());
+                MortalWoundHealLegacyPlanner.RequireDisjointCoordinates(ReadBatches(),
+                    ReadOutcome().ReadTerminalHealIntent());
             }
             catch (InvalidDataException) { return false; }
         }
