@@ -876,7 +876,8 @@ public partial class FileSystemManager
                 using var remoteTiming = _files.MeasureOperation("MainAdmission.Validate.Remote");
                 if(lease?.Purpose==CanonicalWritePurpose.SessionReplacement)throw GmSessionRunPersistence.Invalid();
                 using (_files.MeasureOperation("MainAdmission.Validate.RemoteCheck"))
-                    remote.Validate(_files.BasePath,finalization,OriginalParticipatingRecordWait,deferIndependentMainRecord);
+                    remote.Validate(_files,finalization,OriginalParticipatingRecordWait,deferIndependentMainRecord,
+                        allowDirectoryObservations: _access.Workers == null && !_access.WorkerObservationRequired);
                 if(OperatingSystem.IsWindows() && !(Closing && finalization))
                     using (_files.MeasureOperation("MainAdmission.Validate.WorkerInventory"))
                         _files.RequireAbsentMainWorkerInventory();

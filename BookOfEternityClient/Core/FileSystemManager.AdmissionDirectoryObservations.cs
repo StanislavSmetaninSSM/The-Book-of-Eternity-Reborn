@@ -1,3 +1,5 @@
+using BookOfEternityClient.Services.GmRuntime;
+
 namespace BookOfEternityClient.Core;
 
 public partial class FileSystemManager
@@ -48,6 +50,18 @@ public partial class FileSystemManager
             if (root.WorkerContext != null) return null;
         return new(BasePath, enableReuse: AdmissionDirectoryReuseEnabled,
             sharedReadPhase: readPathPhase?.CanShareAdmission(this) == true ? readPathPhase : null);
+    }
+
+    /// <summary>
+    /// Reads the current remote Main record with a strictly synchronous, single-attempt
+    /// directory DATA context. No such context reaches the connection validator,
+    /// worker or generation checks, or an original-owner sharing wait.
+    /// </summary>
+    internal GmSessionRunRecord? ReadRemoteMainRecordAttempt(bool allowDirectoryObservations)
+    {
+        var observations = allowDirectoryObservations ? BeginAdmissionDirectoryObservations() : null;
+        try { return GmSessionRunPersistence.ReadRecordWithTaggedFinalRecordOpen(BasePath, observations); }
+        finally { EndAdmissionDirectoryObservations(observations); }
     }
 
     /// <summary>

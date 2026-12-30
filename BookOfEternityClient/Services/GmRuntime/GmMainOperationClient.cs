@@ -108,9 +108,10 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
     }
     internal void Abort(){Interlocked.Exchange(ref _lost,1);_pipe.Dispose();}
     internal void BeginClosing(){Interlocked.Exchange(ref _closing,1);}
-    internal void Validate(string root,bool finalization,FileSystemManager.ParticipatingRecordWait? originalWait=null,
-        bool deferIndependentMainRecord=false)
+    internal void Validate(FileSystemManager files,bool finalization,FileSystemManager.ParticipatingRecordWait? originalWait=null,
+        bool deferIndependentMainRecord=false,bool allowDirectoryObservations=false)
     {
+        var root = files.BasePath;
         var backend=OperatingSystem.IsWindows()?GmSessionRunBackend.WindowsJob:GmSessionRunBackend.LinuxSupervisor;
         void VerifyOriginal()
         {
@@ -129,7 +130,7 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
             // for individual consumers with negotiated progress callbacks.
             // An authenticated independent browser frame may own that same
             // retry boundary so it refreshes its generation before each open.
-            try {record=GmSessionRunPersistence.ReadRecordWithTaggedFinalRecordOpen(root);}
+            try {record=files.ReadRemoteMainRecordAttempt(allowDirectoryObservations);}
             catch(GmSessionRunPersistence.MainRecordOpenBusy) when(!deferIndependentMainRecord)
             {
                 if(!waited)

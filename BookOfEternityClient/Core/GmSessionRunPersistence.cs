@@ -144,8 +144,9 @@ internal sealed class GmSessionRunPersistence
     /// tagged record read, with the identical namespace, sharing and refusal path.
     /// No result or permission is retained across calls or retry attempts.
     /// </summary>
-    internal static GmSessionRunRecord? ReadRecordWithTaggedFinalRecordOpen(string root) =>
-        ReadCore(root,null,null,allowReselection:true,retryableFinalRecordOpen:true)?.Record;
+    internal static GmSessionRunRecord? ReadRecordWithTaggedFinalRecordOpen(string root,
+        AdmissionDirectoryObservations? observations = null) =>
+        ReadCore(root,null,observations,allowReselection:true,retryableFinalRecordOpen:true)?.Record;
 
     internal static Task<byte[]?> ReadBeforeSendAsync(string root,CancellationToken cancellation,Func<Task>? onPreSendWait=null)
         => ReadWithPublicationWaitAsync(root,cancellation,onPreSendWait);

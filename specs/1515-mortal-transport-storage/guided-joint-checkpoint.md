@@ -1295,3 +1295,39 @@ identity, result or permission cache; no timeout change. Adjacent actual
 busy, foreign namespace, identity/drift and original pin controls and
 independent review would be necessary before acceptance. No production
 code changed here; no whole-turn speed claim or new native replay.
+
+20:15 UTC: exact test-only checkpoint 99be654c. Serial TestSupport and
+Unit builds passed (45.77s / 164.30s, zero errors). Actual native category
+completed 6 cases, 5 PASS and one intended RED in the real participating
+positive child after the original Main/generation bytes and strict-decode
+checks passed. Each 8-read phase had 32 remote admissions and 2,920
+physical attribute probes, with zero directory observation invocations
+and hits. The guardian reaped the child, no emergency signal, failure,
+or guardian deadline; runner 89.518s, complete cleanup, no runner timeout,
+global OOM unchanged at 1.
+
+Bounded GREEN candidate: the file manager owns
+ReadRemoteMainRecordAttempt, which wraps the existing strict tagged record
+read in the already implemented AdmissionDirectoryObservations service.
+The original remote validation loop calls this method on each attempt.
+The synchronous try/finally ends the context before the existing sharing
+catch, keepalive, any retry, identity/disposition revalidation, worker
+inventory, and generation read; it borrows no outer read phase. Existing
+worker-observation and arbitrary callback exclusions remain; disabled
+reuse still directly queries each requested physical entry. No change
+to fresh record bytes, namespace enumeration, exact leaf classification,
+strict decode, source generation, original connection checks, or outcome.
+No retained directory state between attempts; the existing reselection
+path still falls back to uncached. No new cache or time limit.
+
+Run the same six native cases first; require the existing exact count and
+independent phases, not merely exit status. If GREEN, separately select
+core-admission-directory-observations (actual positive, invalidation and
+fallback boundaries), gm-original-helper-active-main-record (real held
+record on the original active grant), gm-main-bound-direct-validation-sharing
+(real remote source sharing with current identity), gm-main-run-fence
+(namespace/generation refusal), and gm-main-finalization-capability-linux
+(original closing fence). Inspect existing selections for actual case
+coverage before running. No claims of improvement until measured; no full
+suite or hosted workflow. Raw evidence stays local. Other live joint
+verification remains open. GREEN is not yet built or run.
