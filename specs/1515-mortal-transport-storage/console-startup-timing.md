@@ -66,3 +66,37 @@ remain unchanged. This enables the narrow originally planned diagnostic
 without rerunning the 12/13-case categories, retains existing 8s console child
 bound and 50s daemon child bound, and does not alter the original fixture.
 The separate native probe is UNRUN. Source review is still pending.
+
+## Actual narrow native diagnostic, 30 Dec 19:20 UTC
+
+Exact metadata checkpoint d2a90807, source fd449c94. One existing native
+case selected/executed; original real FIFO run reached console process and
+8.078257s of its unchanged 8s bound. Test FAIL (guardian emergencySignals3;
+ECHILD=true, driver1, reaped4, failures0, deadline=false); runner 89.997s,
+no skip, duplicate or runner timeout, complete runner-owned cleanup. OOM1
+unchanged. Actual installed client SHA256 ab10dd83c7d77bebc6f0809171af26a83c426911002b4edee909a25245dc6b57.
+All 39 local stderr diagnostic rows use exactly the fresh nonce and one PID.
+Coarse named inclusive elapsed milliseconds:
+
+- ClassifyRecovery 15.981, Bootstrap 1765.184 (body 780.765;
+  generation confirmation 54.942; owner completion 37.064; the rest includes
+  initial admission/clock/reporting overhead, not a proven extra wire pin).
+- InitialRuntimeSettings 6.937, RefreshGameState 458.603.
+- HealthSettings 2775.388: SettingsOpen 531.110, TryAccept 646.902
+  (Prepare 300.176), Save 1578.666 (Prepare 165.584); three existing journal
+  rebinds 0.275/0.186/2.407 and cleanups 17.495/25.350/12.216.
+- Health began but did not end before kill; HealthSettings did end. Thus the
+  sampled diagnostic completed settings, not the subsequent health sequence.
+  Exact retained state has config/projection/mods all present, no active
+  trusted-local journal, no UI lock, durable Main Uncertain. No daemon was
+  run, no gameplay or Save/Load. Never replay or mutate this root.
+
+Timings are inclusive, do not add nested stages or infer exact speedup against
+prior separately sampled failure. Marker output is diagnostic overhead; it is
+local and finite coarse sections, no per-file rows. The 8s fixture remains
+unqualified: repeat confirms timeout, not sharing violation or OOM. Main
+#1516 selected actual guided game remains separate. Next diagnostic should
+separate only the unended health tail (notifications, return guard, guardian
+request, QTE state, progression schedule and outer closure), or inspect a
+measured hot pre-tail stage for safe fresh-DATA reuse. No blind widening of
+budgets, no weakening fresh checks, no replay and no new gameplay changes.
