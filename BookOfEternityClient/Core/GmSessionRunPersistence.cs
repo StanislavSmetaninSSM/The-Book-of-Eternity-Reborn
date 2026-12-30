@@ -48,9 +48,9 @@ internal sealed class GmSessionRunPersistence
     /// Invalid namespace contents and metadata read failures propagate.
     /// </returns>
     internal static byte[]? Read(string root,string? ownStage=null,AdmissionDirectoryObservations? observations=null) =>
-        ReadCore(root,ownStage,observations,allowReselection:true);
+        ReadCore(root,ownStage,observations,allowReselection:true)?.Bytes;
 
-    private static byte[]? ReadCore(string root,string? ownStage,AdmissionDirectoryObservations? observations,bool allowReselection,
+    private static (byte[] Bytes,GmSessionRunRecord Record)? ReadCore(string root,string? ownStage,AdmissionDirectoryObservations? observations,bool allowReselection,
         bool retryableFinalRecordOpen=false)
     {
         // Join tolerates null so construction retains the original invalid-root refusal before target admission.
@@ -82,7 +82,7 @@ internal sealed class GmSessionRunPersistence
                 return ReadCore(root,null,null,allowReselection:false,retryableFinalRecordOpen:retryableFinalRecordOpen);
             throw Invalid();
         }
-        return ReadBounded(scope,main,observations,retryableFinalRecordOpen);
+        return ReadBoundedCore(scope,main,observations,retryableFinalRecordOpen);
     }
 
     private static bool IsExactStageName(string name) =>
@@ -137,7 +137,15 @@ internal sealed class GmSessionRunPersistence
         : IOException("Original Main record is busy before it can be read.",inner);
 
     internal static byte[]? ReadWithTaggedFinalRecordOpen(string root,AdmissionDirectoryObservations? observations=null) =>
-        ReadCore(root,null,observations,allowReselection:true,retryableFinalRecordOpen:true);
+        ReadCore(root,null,observations,allowReselection:true,retryableFinalRecordOpen:true)?.Bytes;
+
+    /// <summary>
+    /// Returns the strict immutable interpretation computed by this exact fresh
+    /// tagged record read, with the identical namespace, sharing and refusal path.
+    /// No result or permission is retained across calls or retry attempts.
+    /// </summary>
+    internal static GmSessionRunRecord? ReadRecordWithTaggedFinalRecordOpen(string root) =>
+        ReadCore(root,null,null,allowReselection:true,retryableFinalRecordOpen:true)?.Record;
 
     internal static Task<byte[]?> ReadBeforeSendAsync(string root,CancellationToken cancellation,Func<Task>? onPreSendWait=null)
         => ReadWithPublicationWaitAsync(root,cancellation,onPreSendWait);
@@ -156,7 +164,7 @@ internal sealed class GmSessionRunPersistence
             cancellation.ThrowIfCancellationRequested();
             try
             {
-                var result=ReadCore(root,null,null,allowReselection:true,retryableFinalRecordOpen:true);
+                var result=ReadCore(root,null,null,allowReselection:true,retryableFinalRecordOpen:true)?.Bytes;
                 return witnessedExistingRecordOrStage && result==null?throw Invalid():result;
             }
             catch(MetadataPublicationBusy busy)
@@ -360,7 +368,7 @@ internal sealed class GmSessionRunPersistence
         else
         {
             try {actual=exactBeforeOnly
-                ? ReadCore(_guard.Root,p.Stage,null,allowReselection:true,retryableFinalRecordOpen:true)
+                ? ReadCore(_guard.Root,p.Stage,null,allowReselection:true,retryableFinalRecordOpen:true)?.Bytes
                 : Read(_guard.Root,p.Stage);}
             catch(MainRecordOpenBusy) when(exactBeforeOnly)
             {

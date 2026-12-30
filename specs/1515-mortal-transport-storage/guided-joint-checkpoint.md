@@ -1153,3 +1153,33 @@ codec count and cost after RED/green, no speed claim from calibration.
 Neighbor native category and codec/metadata/remote busy controls
 required; distinguish failure from expected causal count. RED source
 uncompiled/unrun.
+
+### Actual RED and bounded immutable handoff, 30 Dec 16:40 UTC
+
+Exact source f23562cfd9900bb27f589eef315edf1f50496497: four sequential
+builds succeeded, same client DLL
+3993f25298951390a3f9940155199abec46156f97e0c9cbb62d355af25a325969
+in client/bridge/support/unit, support DLL
+8c7c7c37b12f9928a4adbfb003a3d4cfba91040e87218078f07fa832076167d4.
+Native category 5 PASS / 1 exact causal FAIL, runner111.351s,
+no skips/duplicate IDs, no timeout, owned cleanup complete, OOM1
+unchanged. Child proof 5f3c3732e71a588edadf1cb3ba10bcbc20303791763bfdce55e819db098cccb9:
+"Duplicate strict Main record decoding: 192 decodes for 96 actual
+remote admissions." This assertion followed complete 24 actual
+reads and fresh byte equality. Genuine FIFO and original pin,
+guardian ECHILD driver1/emergency0/failures0/deadlinefalse.
+
+GREEN WIP: GmSessionRunPersistence.ReadCore now returns the existing
+nullable pair from ReadBoundedCore; byte-returning wrappers select
+Bytes exactly as before, including publication wait and exact CAS.
+New ReadRecordWithTaggedFinalRecordOpen selects immutable Record
+from that exact same source/selection/physical-open/length/EOF/strict
+decode; only GmMainOperationClient.Validate consumes it, eliminating
+the second strict decode. Existing VerifyOriginal, identity,
+disposition, busy wait callbacks and current generation/closing are
+unchanged. No cache beyond passing the value from this same read.
+No other consumer change, no raw upload. Same RED assertion retained.
+Repeat official native category and adjacent strict codec, original
+pin, production admission and direct-validation-sharing categories
+under serial resource-aware schedule. Need source/outcome review;
+GREEN uncompiled/unrun.

@@ -119,7 +119,7 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
         }
         var waited=false;
         var contention=new OrdinaryContentionWait();
-        byte[]? bytes;
+        GmSessionRunRecord? record;
         while(true)
         {
             VerifyOriginal();
@@ -129,7 +129,7 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
             // for individual consumers with negotiated progress callbacks.
             // An authenticated independent browser frame may own that same
             // retry boundary so it refreshes its generation before each open.
-            try {bytes=GmSessionRunPersistence.ReadWithTaggedFinalRecordOpen(root);}
+            try {record=GmSessionRunPersistence.ReadRecordWithTaggedFinalRecordOpen(root);}
             catch(GmSessionRunPersistence.MainRecordOpenBusy) when(!deferIndependentMainRecord)
             {
                 if(!waited)
@@ -148,7 +148,7 @@ internal sealed class GmMainOperationClient : IAsyncDisposable
             }
             break;
         }
-        var r=GmSessionRunRecordCodec.Decode(bytes??throw GmSessionRunPersistence.Invalid());
+        var r=record??throw GmSessionRunPersistence.Invalid();
         VerifyOriginal();
         if(!GmSessionRunValidation.IdentityMatches(r.Identity,Identity) ||
             !(finalization && Closing ? r.Disposition is GmSessionRunDisposition.Running or GmSessionRunDisposition.Stopping or GmSessionRunDisposition.Uncertain : r.Disposition==GmSessionRunDisposition.Running))
