@@ -31,9 +31,13 @@ public sealed partial class JointBundleComponentTests
         Assert.False(File.Exists(recordPath) || Directory.Exists(recordPath));
         outputScope.EnsureDirectory(Path.GetDirectoryName(recordPath)!);
         var archive = Path.Combine(Path.GetDirectoryName(recordPath)!, "applied-" + Guid.NewGuid().ToString("N") + ".zip");
-        await using (var fixture = new Fixture(_output, nameof(LinuxAppliedData_PublishesCurrentMinimalTemplate)))
+        await using (var fixture = new Fixture(_output, nameof(LinuxAppliedData_PublishesCurrentMinimalTemplate),
+            passiveTimingEvents: true, gzipRecords: true, continuingPassiveTimings: true))
         {
-            await fixture.InitializeAsync();
+            // The current complete canonical publisher also requires the client's
+            // storage-access projection. Use the already tested seed builder
+            // before either original is signed, not a repaired output or marker.
+            await fixture.InitializeLivingWorldJointAsync();
             await fixture.PublishLinuxAppliedDataAsync(archive);
         }
         // A failed publisher, capture or fixture close never publishes a selectable success record.
@@ -96,9 +100,11 @@ public sealed partial class JointBundleComponentTests
                     Assert.Equal(plan.PreparedPlanFingerprint, preflight.Validated.Plan.PreparedPlanFingerprint);
                     mutationInFlight = true;
                     var published = await normalizer.NormalizeAndValidateJointRepairAsync(preflight, Runtime.ValidationService, manifest.RollbackBackups);
-                    Assert.NotEqual(MortalJointRepairPublicationDisposition.PublicationUncertain, published.Disposition);
+                    Assert.True(published.Disposition != MortalJointRepairPublicationDisposition.PublicationUncertain,
+                        JsonSerializer.Serialize(published.Issues));
                     mutationInFlight = false;
-                    Assert.Equal(MortalJointRepairPublicationDisposition.Committed, published.Disposition);
+                    Assert.True(published.Disposition == MortalJointRepairPublicationDisposition.Committed,
+                        JsonSerializer.Serialize(new { published.Disposition, published.Issues }));
                     Assert.Empty(published.Issues);
                     var original = _jointOriginal ?? throw new InvalidOperationException("The issued original is required.");
                     var phase = await MortalQteDecisionPublication.ReadJointProgressionPhaseAsync(Files, Lease,

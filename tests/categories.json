@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "fr063-joint-linux-story-source-profile",
+      "responsibility": "#1516 current Linux applied-before-story archive, fresh independent lease and passive aggregate real phase/story append/proof/repeat profile with exact image and generation controls.",
+      "excludes": "No hosted CI dispatch, Windows qualification, guided full game or performance threshold; requires separately prepared current Linux DATA record.",
+      "changeHints": ["BookOfEternityClient.IntegrationTests/JointAppliedStoryComponentTests.cs", "BookOfEternityClient/Services/StoryService.MortalJointRepair.cs"],
+      "related": [{"id": "fr063-joint-linux-applied-preparation", "when": "Prepare one exact current Linux applied DATA archive before this local profile, and regenerate after any client binary change."}],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [{"project": "integration", "tests": ["BookOfEternityClient.Tests.JointAppliedStoryComponentTests.LinuxAppliedData_ProfilesCurrentStorySourcesPassively"]}]
+    },
+    {
       "id": "mortal-native-joint-actor-journal-surface-diagnostic",
       "responsibility": "Observed native joint refusal candidate: actual Mortal NPC reasoning validator contrasts prose journal declaration with exact written surface over the same signed baseline and real append.",
       "excludes": "No native turn acceptance or claim this is the sole post-publication refusal.",

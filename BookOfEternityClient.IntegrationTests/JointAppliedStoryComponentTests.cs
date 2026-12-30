@@ -62,6 +62,96 @@ public sealed class JointAppliedStoryComponentTests
     public Task ActualAppliedData_PhaseReaderReusesProgressionBody() => RunAsync(false, phaseOnly: true);
 
     /// <summary>
+    /// Profiles actual story-source stages on current native Linux DATA without a game engine,
+    /// arbitrary timing callback or reduced authority checks. The archive is never a grant.
+    /// </summary>
+    [Fact]
+    public async Task LinuxAppliedData_ProfilesCurrentStorySourcesPassively()
+    {
+        Assert.True(OperatingSystem.IsLinux());
+        var input = JointAppliedDataTemplate.ResolveCurrent();
+        var archiveHash = input.ArchiveSha256;
+        var owned = Path.Combine(Path.GetTempPath(), "boe-linux-story-profile-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(owned);
+        using var cleanup = new CleanupOwnedFixture(owned, _output.WriteLine);
+        var root = Path.Combine(owned, "copy");
+        var manifest = JointAppliedDataTemplate.Materialize(input, root);
+        var timings = new OperationTimingAccumulator();
+        var files = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance,
+            PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks { PassiveOperationTimings = timings });
+        Assert.True(files.CanReuseCurrentSourceData);
+        Assert.False(files.HasOperationTimingObserver);
+
+        async Task<T> Observe<T>(string stage, Func<Task<T>> execute, int expectedStoryReads)
+        {
+            using var window = timings.StartWindow();
+            T result;
+            try { result = await execute(); }
+            finally
+            {
+                window.Dispose();
+                var observed = window.Capture();
+                _output.WriteLine("JOINT_LINUX_STORY_PHASE_PROFILE " +
+                    JsonSerializer.Serialize(new { Stage = stage, Timing = observed }));
+            }
+            var completed = window.Capture();
+            Assert.True(completed.Complete);
+            var source = completed.Rows.SingleOrDefault(row => row.Name == "JointStorySource.VerifyCurrentSessionOperation");
+            Assert.Equal(expectedStoryReads, source?.Started ?? 0);
+            Assert.Equal(source?.Started ?? 0, source?.Completed ?? 0);
+            return result;
+        }
+
+        try
+        {
+            await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
+            var generation = files.ReadExistingSessionGeneration(lease);
+            Assert.False(string.IsNullOrWhiteSpace(generation));
+            var generationBefore = File.ReadAllBytes(files.SessionGenerationPath);
+            var before = CaptureImages(root);
+            await SessionOperationContext.RunBoundAsync(files, generation!, lease, async () =>
+            {
+                var tuple = manifest["Provenance"]!["Original"]!.AsObject();
+                var phase = await Observe("Phase", () => MortalQteDecisionPublication.ReadJointProgressionPhaseAsync(
+                    files, lease, tuple["SessionId"]!.GetValue<string>(), tuple["RequestId"]!.GetValue<string>(),
+                    tuple["SnapshotToken"]!.GetValue<string>(), tuple["TurnNumber"]!.GetValue<int>()), 0);
+                Assert.Equal("applied", phase.Phase);
+                var story = new StoryService(files, NullLogger<StoryService>.Instance);
+                var original = await Observe("OriginalRead", () => story.ReadMortalJointStoryAsync(lease, phase), 1);
+                Assert.Equal(StoryService.MortalJointStoryDisposition.OriginalUnappended, original.Disposition);
+                Assert.Null(original.Proof);
+                Assert.Equal(before.OrderBy(row => row.Key), CaptureImages(root).OrderBy(row => row.Key));
+
+                var append = await Observe("Append", () => story.AppendMortalJointStoryAsync(lease, phase), 3);
+                Assert.True(append.Disposition == StoryService.MortalJointStoryDisposition.AppendedAndVerified, append.Failure);
+                var proof = Assert.IsType<StoryService.MortalJointStoryProof>(append.Proof);
+                var after = CaptureImages(root);
+                var storyRelative = Path.GetRelativePath(root, files.ResolvePath(proof.StoryPath));
+                Assert.Equal(before.Where(row => row.Key != storyRelative).OrderBy(row => row.Key),
+                    after.Where(row => row.Key != storyRelative).OrderBy(row => row.Key));
+                Assert.Equal(proof.AfterBytes, File.ReadAllBytes(files.ResolvePath(proof.StoryPath)));
+                Assert.NotEqual(before.GetValueOrDefault(storyRelative), after[storyRelative]);
+
+                await Observe("ValidateProof", async () =>
+                { await proof.ValidateCurrentAsync(files, lease); return true; }, 1);
+                var repeated = await Observe("RetainedRead", () => story.ReadMortalJointStoryAsync(lease, phase), 2);
+                Assert.True(repeated.Disposition == StoryService.MortalJointStoryDisposition.AlreadyAppended, repeated.Failure);
+                Assert.Equal(proof.RowJson, Assert.IsType<StoryService.MortalJointStoryProof>(repeated.Proof).RowJson);
+                Assert.Equal(proof.AfterBytes, repeated.Proof!.AfterBytes);
+                Assert.Equal(after.OrderBy(row => row.Key), CaptureImages(root).OrderBy(row => row.Key));
+                Assert.Equal(generationBefore, File.ReadAllBytes(files.SessionGenerationPath));
+                Assert.Equal(generation, files.ReadExistingSessionGeneration(lease));
+                return true;
+            });
+        }
+        finally
+        {
+            using var savedArchive = File.OpenRead(input.ArchivePath);
+            Assert.Equal(archiveHash, Convert.ToHexString(SHA256.HashData(savedArchive)));
+        }
+    }
+
+    /// <summary>
     /// Runs one actual service case on a new physical root and a freshly issued participating lease.
     /// </summary>
     /// <param name="changeNarrativeBeforeStory">

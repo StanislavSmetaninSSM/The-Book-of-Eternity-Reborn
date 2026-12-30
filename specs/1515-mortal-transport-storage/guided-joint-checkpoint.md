@@ -781,3 +781,38 @@ standard Linux reader with fresh copies/leases; never change its
 source record or use a foreign build. Then profile nested real story
 phases with the existing passive aggregate recorder, not a reentrant
 observer or another full game test; no new production change yet.
+
+### Focused Linux producer preflight, 30 Dec 13:05 UTC
+
+Existing minimal Linux producer on unchanged game DLL 26fde6fa...
+(local run 20261230-080012-681-9-0ddca8bd73f64df8b20e6e3a97d200ed-categories)
+FAIL 1/1, actual canonical result RetryableHeld rather than Committed;
+no archive/success record issued, runner 259.898s, no category timeout,
+complete owned cleanup, OOM1. Exact issue list was not printed by the
+old assertion. Complete 1,972,264,777 B raw diagnostic retained,
+SHA256 ACC5384E535678669D2FA041E989F8227E84A9E4F9A15412C41FF4361F2E9CA1.
+No production failure attribution from the disposition alone.
+
+Source inspection identifies a known missing initial client-owned
+storage-access projection in the minimal seed relative to the current
+canonical location validator. Reuse the already-tested
+InitializeLivingWorldJointAsync seed builder *before* either original,
+without activating a living-world simulation mode. Report exact
+publication issues if the generator still refuses rather than assuming
+that was the only cause. Preserve the original publication, applied
+phase, exact binary record and owner-close requirements. Use existing
+complete passive gzip timing export instead of the old arbitrary
+callback and large uncompressed record; no diagnostic quota, no cache
+authority, no production code change.
+
+Add one explicitly Linux local profile category using independent
+current applied archive copies. Each phase (applied, original read,
+append, ValidateCurrent, retained read) captures a passive aggregate
+window, retains existing expected source counts (0/1/3/1/2), requires
+exact story bytes, all nonstory images unchanged, generation and archive
+digest unchanged. No arbitrary timing hook, GameEngine, synthetic
+authority, time threshold or skipped fresh check. Uncompiled/UNRUN
+at this WIP checkpoint. Build only IntegrationTests; prepare fresh
+standard Linux archive then profile serially if prep succeeds.
+Existing Windows metadata and default test selection unchanged; no
+hosted CI claim or upload.
