@@ -169,12 +169,14 @@ public partial class GameEngine
     private async Task EnsureClientOwnedSystemFilesHealthyCoreAsync(bool ordinaryEntry)
     {
         await CleanupOrphanedTurnRequestBeforeValidationAsync();
-        await _stateManager.RefreshGameStateAsync();
+        using (_fs.MeasureOperation("ConsoleStartup.RefreshGameState"))
+            await _stateManager.RefreshGameStateAsync();
         var preserveControlFilesForTerminalValidation =
             await ShouldPreserveClientOwnedControlFilesForTerminalValidationAsync();
 
         if (ordinaryEntry)
         {
+            using var timing = _fs.MeasureOperation("ConsoleStartup.HealthSettings");
             if (!await WriteGameSettingsForGm())
                 throw new InvalidDataException("Синхронизация настроек не подтверждена. Требуется завершить активную запись или восстановление перед продолжением.");
         }

@@ -247,11 +247,16 @@ internal static class SessionOperationContext
         Exception? failure=null;string? result=null;
         try {
             result=await bootstrap();
-            result=await RunBoundCoreAsync(files,result,()=>Task.FromResult(result!),null);
+            using (files.MeasureOperation("ConsoleStartup.BootstrapGenerationConfirmation"))
+                result=await RunBoundCoreAsync(files,result,()=>Task.FromResult(result!),null);
         } catch(Exception e){failure=e;throw;}
         finally {
             var outcome=OutcomeFor(failure);
-            try {await main.CompleteAsync(outcome,HasClosingFailure(failure));}
+            try
+            {
+                using var timing = files.MeasureOperation("ConsoleStartup.BootstrapOwnerCompletion");
+                await main.CompleteAsync(outcome,HasClosingFailure(failure));
+            }
             catch(Exception close) when(failure!=null){failure.Data["MainOperationCloseFailure"]=close;}
             catch(Exception close){throw new MainOperationContinuationException<string>(result!,outcome,main.DescribeClose(outcome,false),close);}
         }

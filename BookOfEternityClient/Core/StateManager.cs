@@ -51,6 +51,7 @@ public partial class StateManager
     public Task<string> BootstrapLocalStorageAsync()=>SessionOperationContext.RunParticipatingBootstrapAsync(_fs,BootstrapLocalStorageCoreAsync);
     private async Task<string> BootstrapLocalStorageCoreAsync()
     {
+        using var timing = _fs.MeasureOperation("ConsoleStartup.BootstrapBody");
         var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
         CoordinatedStatePublicationUncertainException? uncertainty = null;
         try

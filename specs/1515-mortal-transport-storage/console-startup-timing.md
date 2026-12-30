@@ -34,3 +34,18 @@ an existing category). Native console consumer probe must be bounded and not
 repeat the full twelve-case production admission, use fresh root, existing
 8s child deadline, original owners and cleanup. Tests and independent source
 review remain pending; no merge or broader pass claim. Raw diagnostics local.
+
+## Causal RED and diagnostic-only source WIP
+
+Test-only commit 0501ed14e: fresh unit build 181.51s, 48 warnings/0 errors.
+Official crash5-named-operation-timers completed all 7 cases, 6 PASS and the
+new exact nonce test FAIL at line 132, valid console-stage scope is null.
+52.203s runner, no skip/duplicate/timeout, complete owned cleanup, OOM1.
+This is the intended diagnostic RED, not a failure of settings publication.
+
+This source WIP adds a separate Debug-only console nonce and exact 15-name
+allowlist. Existing named timers and synchronous stderr emitter are reused;
+no external delivery, no raw content or per-file/member markers. Each new
+scope wraps an existing await/body without altering the original sequence,
+lease, callback, exception, retry or outcome. No data cache or new authority.
+Fresh build, timer GREEN, source review and actual native probe UNRUN.

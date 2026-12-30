@@ -34,6 +34,7 @@ internal sealed class ConsoleSettingsSession
     internal static async Task<ConsoleSettingsSession> OpenAsync(FileSystemManager files,
         StateManager state, SystemModService mods)
     {
+        using var timing = files.MeasureOperation("ConsoleStartup.SettingsOpen");
         await BrowserAudioService.SettingsWriteGate.WaitAsync();
         try
         {
@@ -60,6 +61,7 @@ internal sealed class ConsoleSettingsSession
 
     internal async Task<bool> TryAcceptSynchronizedSettingsAsync()
     {
+        using var timing = _files.MeasureOperation("ConsoleStartup.SettingsTryAccept");
         await BrowserAudioService.SettingsWriteGate.WaitAsync();
         try
         {
@@ -132,6 +134,7 @@ internal sealed class ConsoleSettingsSession
 
     internal async Task<BrowserPreparedWriteResult> SaveAsync(Func<Task>? refreshRuntime = null)
     {
+        using var timing = _files.MeasureOperation("ConsoleStartup.SettingsSave");
         await BrowserAudioService.SettingsWriteGate.WaitAsync();
         try
         {

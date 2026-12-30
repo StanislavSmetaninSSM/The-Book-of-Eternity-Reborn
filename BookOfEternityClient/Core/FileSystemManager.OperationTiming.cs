@@ -22,6 +22,9 @@ public partial class FileSystemManager
         if (IsJointDiagnosticTimingName(name))
             return TryMeasureJointDiagnosticOperation(name,
                 Environment.GetEnvironmentVariable("BOE_TEST_JOINT_STAGE_NONCE"), Console.Error.WriteLine);
+        if (IsConsoleStartupDiagnosticTimingName(name))
+            return TryMeasureConsoleStartupDiagnosticOperation(name,
+                Environment.GetEnvironmentVariable("BOE_TEST_CONSOLE_STARTUP_NONCE"), Console.Error.WriteLine);
 #endif
         return null;
     }
@@ -64,6 +67,27 @@ public partial class FileSystemManager
             "JointCleanup.PreparedNamespace.ValidateStoryAsync" or "JointCleanup.PreparedNamespace.VerifyImagesAsync" or
             "JointCleanup.ClassifyCommittedPublication" or "JointCleanup.ReconcileCommittedGeneration" or
             "JointCleanup.VerifyAfterImagesAsync" or "JointCleanup.PruneEmptySnapshotStructure";
+
+    private static bool IsConsoleStartupDiagnosticTimingName(string name) => name is
+        "ConsoleStartup.ClassifyRecovery" or "ConsoleStartup.Bootstrap" or
+        "ConsoleStartup.BootstrapBody" or "ConsoleStartup.BootstrapGenerationConfirmation" or
+        "ConsoleStartup.BootstrapOwnerCompletion" or "ConsoleStartup.InitialRuntimeSettings" or
+        "ConsoleStartup.Health" or "ConsoleStartup.RefreshGameState" or "ConsoleStartup.HealthSettings" or
+        "ConsoleStartup.SettingsOpen" or "ConsoleStartup.SettingsTryAccept" or "ConsoleStartup.SettingsSave" or
+        "ConsoleStartup.SettingsPrepare" or "TrustedPublication.Commit.PublishAndRebind" or
+        "TrustedPublication.Commit.Cleanup";
+
+    private static IDisposable? TryMeasureConsoleStartupDiagnosticOperation(string name, string? nonce, Action<string> emit)
+    {
+        if (!IsConsoleStartupDiagnosticTimingName(name) || !Guid.TryParseExact(nonce, "N", out var parsed) ||
+            parsed.ToString("N") != nonce) return null;
+        return new OperationTimer((operation, boundary, elapsed) => emit(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            kind = "boe-console-startup-timing", nonce, pid = Environment.ProcessId,
+            operation, boundary, elapsedMs = elapsed.TotalMilliseconds,
+            monotonicTimestamp = System.Diagnostics.Stopwatch.GetTimestamp()
+        })), name);
+    }
 
     internal static IDisposable? TryMeasureJointDiagnosticOperation(string name, string? nonce, Action<string> emit)
     {

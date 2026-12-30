@@ -246,19 +246,28 @@ public partial class GameEngine
             Console.InputEncoding = System.Text.Encoding.UTF8;
 
         var stagedBrowserRecovery = false;
-        try { stagedBrowserRecovery = (await ClassifyBrowserRecoveryAsync())?.Phase == "staged"; }
+        try
+        {
+            using var timing = _fs.MeasureOperation("ConsoleStartup.ClassifyRecovery");
+            stagedBrowserRecovery = (await ClassifyBrowserRecoveryAsync())?.Phase == "staged";
+        }
         catch (Exception failure) when (failure is (InvalidOperationException or InvalidDataException or JsonException)
             && failure is not CoordinatedStatePublicationUncertainException)
         {
             AnsiConsole.MarkupLine($"[yellow]{BrowserRecoveryMessage}[/]");
             return;
         }
-        await _stateManager.BootstrapLocalStorageAsync();
-        _loc.CurrentLanguage = _stateManager.Settings.Language;
-        _consoleAppearance.ApplyConfiguredFontSize();
-        await _audioService.ApplySettingsAsync();
+        using (_fs.MeasureOperation("ConsoleStartup.Bootstrap"))
+            await _stateManager.BootstrapLocalStorageAsync();
+        using (_fs.MeasureOperation("ConsoleStartup.InitialRuntimeSettings"))
+        {
+            _loc.CurrentLanguage = _stateManager.Settings.Language;
+            _consoleAppearance.ApplyConfiguredFontSize();
+            await _audioService.ApplySettingsAsync();
+        }
         if (!stagedBrowserRecovery)
-            await EnsureClientOwnedSystemFilesHealthyAsync(ordinaryEntry: true);
+            using (_fs.MeasureOperation("ConsoleStartup.Health"))
+                await EnsureClientOwnedSystemFilesHealthyAsync(ordinaryEntry: true);
 
         while (_isRunning)
         {

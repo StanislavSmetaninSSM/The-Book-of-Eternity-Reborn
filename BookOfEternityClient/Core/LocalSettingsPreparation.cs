@@ -31,6 +31,7 @@ internal sealed class LocalSettingsPreparation
     internal async Task<PreparedLocalSettings> PrepareAsync(FileSystemManager.CanonicalWriteLease lease,
         LocalSettingsBaseline baseline, GameSettings requested)
     {
+        using var timing = _files.MeasureOperation("ConsoleStartup.SettingsPrepare");
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(baseline.ConfigBytes);
         ArgumentNullException.ThrowIfNull(requested);
