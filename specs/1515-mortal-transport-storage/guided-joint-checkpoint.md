@@ -1449,3 +1449,36 @@ using the exact qualified marker and existing tests for mechanical effects
 already committed, preserving owner guards and refusing replay. Do not
 increase arbitrary budgets or add speculative unrelated optimizations.
 Raw captures remain local. Main merge and issue closure remain unauthorized.
+
+### Matched cold completion control GREEN, 30 Dec 22:46 UTC
+
+After the actual held native marker above (not resumed or modified), the
+existing independent fresh fixture `mortal-guided-selected-common-cold-profile`
+qualified 1/1 PASS on current exact source89bdb8c7, docs checkpoint3a62142e.
+Runner206.5887541s, actual Fact180.9471804s, no skip/duplicate/timeout,
+complete owned cleanup, OOM0. TRX identity
+20261230-174250-744-8-7a70236902f5412a94fda5cc18b85174-categories.
+Fresh parent PID130 and child181; actual outer caller invoked and entered,
+completed true, actual turn43, failure null. The child current sealed
+common marker began in unapplied phase; actual reconciliation from it
+completed in 32.225s, final materialization/cleanup15.824s, accepted outcome
+validation13.530s, story append3.410s, cleanup8.687s; named timers are
+inclusive and must not be summed. The initial 255B story became1175B and
+remained byte-identical on repeat, as did all 85 recorded after/repeat
+images. Resource-state and wound-history hashes stayed unchanged across
+cold continuation. Snapshot files, ready signal and pending wound hold
+retired. The final historical publication marker remains. No extra retained
+story append attempt, no new GM answer. Integration/support DLL pins
+2068F626...2601 and 1E812562...DDE respectively matched exact child witness.
+
+Compared with prior 45s matched child timeout this fixture now settles;
+absolute elapsed times differ across recovered cloud instances, not a
+causal whole-journey speedup claim. Main remaining inclusive parent costs:
+accepted refresh99.700s, dual common-plan37.251s, preview36.148s,
+NormalizeAndValidate25.654s, lease checks185,022/25.001s and guard
+checks192,210/24.792s. Earlier full native mechanical publication still
+held and logically unqualified; this control proves the existing cold
+continuation without reapplication in its separate test-owned fixture only,
+not the actual held root or cold Save/Load. No additional production change
+or broad rerun. Next investigate safe normal post-common continuation and
+matched native completion from a new original, not an old replay.
