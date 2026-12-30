@@ -1569,3 +1569,25 @@ the test is expected to fail on source counts, not semantics. No actual
 behavior optimization, no build/run claim. A later local reuse must retain
 original first getter/order/checks and no cross-call state, and fall back
 for observer/terminal/legacy or unsupported shapes.
+
+Causal RED verified: after the original runner's build/restore phase failed
+before test discovery, the exact already-restored project's serial no-restore
+Debug build completed with 0 errors (357.49s, matching deployed client hashes).
+The official selected no-build category executed 1/1, failed solely on the
+intended source-count assertion (expected 8, actual 40 wound reads), no skips,
+duplicates, timeout or owned cleanup failure. In the eight-call passive window
+all 8 fresh continuation seals and PreparedAgrees calls completed; measured
+wounds40, batches16, acquisition input16 and outcome40. The actual read timer
+sums were ~2.775ms in this small control against 53.428ms inclusive admission,
+so even complete reuse is not a whole-turn performance fix. Wrong allocation
+and opaque-observer parity ran before the intended assertion. TRX run
+20261230-184314-196-9-dcd6d9cefb1d44eea9bd87cead069856-categories; no OOM increase.
+
+GREEN source WIP: after successful first original private seal only the existing
+CanReuseJointHandoffData nonterminal/private/observer-free classification
+enables one lazy detached view per getter family within this synchronous
+invocation. Original first read/order and all comparisons, actual hashes,
+expected preparation replay, fresh admission and arbitrary-observer/terminal/
+legacy fallback are retained. No whole-operation or cross-lease result cache.
+No GREEN build or test claimed yet. Next exact same causal category plus
+neighbor copy/context and terminal controls and independent review.

@@ -843,29 +843,49 @@ internal static partial class WoundAcceptedTurnPlanner
     internal static bool JointRepairPreparedAgrees(WoundPreparedAcceptedTurnPlan prepared)
     {
         using var operationTiming = FileSystemManager.MeasureCurrentOperation("JointPreparation.PreparedAgrees");
-        JointRepairContinuationAuthority joint;
+        // The fresh private seal is still the first admission. Only the
+        // observer-free nonterminal shape can reuse detached, call-local DATA.
+        // Each original getter is evaluated at its first original use; later
+        // comparisons still recompute their actual fingerprints and values.
+        if (!TryReadJointRepair(prepared.JointRepairContinuationAuthority, out var joint)) return false;
+        var reuse = CanReuseJointHandoffData(prepared);
+        IReadOnlyList<WoundMaterializationEnvelope>? wounds = null;
+        IReadOnlyList<WoundEffectOperationBatch>? batches = null;
+        WoundAcceptedTurnInput? input = null;
+        MortalWoundTreatmentOutcomePreparation? outcome = null;
         IReadOnlyList<WoundMaterializationEnvelope> ReadWounds()
         {
+            if (wounds is not null) return wounds;
             using var timing = FileSystemManager.MeasureCurrentPassiveOperation("JointPreparedAgreement.ReadWounds");
-            return prepared.PreparedWounds;
+            var data = prepared.PreparedWounds;
+            if (reuse) wounds = data;
+            return data;
         }
         IReadOnlyList<WoundEffectOperationBatch> ReadBatches()
         {
+            if (batches is not null) return batches;
             using var timing = FileSystemManager.MeasureCurrentPassiveOperation("JointPreparedAgreement.ReadBatches");
-            return prepared.EffectOperationBatches;
+            var data = prepared.EffectOperationBatches;
+            if (reuse) batches = data;
+            return data;
         }
         WoundAcceptedTurnInput ReadInput()
         {
+            if (input is not null) return input;
             using var timing = FileSystemManager.MeasureCurrentPassiveOperation("JointPreparedAgreement.ReadInput");
-            return joint.AcquisitionInput;
+            var data = joint.AcquisitionInput;
+            if (reuse) input = data;
+            return data;
         }
         MortalWoundTreatmentOutcomePreparation ReadOutcome()
         {
+            if (outcome is not null) return outcome;
             using var timing = FileSystemManager.MeasureCurrentPassiveOperation("JointPreparedAgreement.ReadOutcome");
-            return joint.Outcome;
+            var data = joint.Outcome;
+            if (reuse) outcome = data;
+            return data;
         }
-        if (!TryReadJointRepair(prepared.JointRepairContinuationAuthority, out joint) ||
-            prepared.TreatmentContinuationAuthority is not null || prepared.RecoveryContinuationAuthority is not null || prepared.DraftBefore is not null ||
+        if (prepared.TreatmentContinuationAuthority is not null || prepared.RecoveryContinuationAuthority is not null || prepared.DraftBefore is not null ||
             ReadWounds().Count != 2 || prepared.AllocatedWoundIds.Count != 2 ||
             prepared.AllocatedTransitionIds.Count != (ReadOutcome().PreparesTerminalHeal ? 3 : 2) ||
             ReadBatches().Count != (joint.TreatmentBatch is null ? 1 : 2) + (joint.LegacyPreparation?.EffectOperationBatches.Count ?? 0) ||
