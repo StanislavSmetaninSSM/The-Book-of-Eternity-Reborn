@@ -2540,6 +2540,31 @@
       ]
     },
     {
+      "id": "mortal-guided-selected-common-cold-profile",
+      "responsibility": "#1515/#1516 actual guided first and selected review, scoped phase timing counts, common committed/unapplied pause before progression, fresh child completion and exact one story/debit without reapply.",
+      "excludes": "No native terminal cold recovery, actual Save/Load, detached external verdict or feature-wide qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.GuidedJointTreatment.cs",
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.JointCompletionCold.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuidedFirstSelectedReviewerCommonColdCompletionProfile"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-guided-first-selected-reviewer",
       "responsibility": "#1515/#1516 actual first legal guided guaranteed treatment with prior independent QTE and selected reviewer: projected wound evidence and current detached reviewer callback before common settlement; both wounds, one debit and one accepted story.",
       "excludes": "No actual detached relay model verdict, corrected-response selected review, cold recovery or whole feature acceptance.",

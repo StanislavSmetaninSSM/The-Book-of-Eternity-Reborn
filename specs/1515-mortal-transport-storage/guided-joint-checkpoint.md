@@ -259,3 +259,49 @@ ConsumeCurrentMortalJointInterfaceAsync despite a caller-owned lease;
 existing explicit leased reader APIs can retain fresh proof without
 repeating public read recovery. Do not implement a cache or reduction
 until exact phase data and causal evidence justify it.
+
+### Actual measured common publication, interrupted before accepted story
+
+At exact bf575049eac5f94bbf54d12a8263db1782b85e6b the optional named
+timing receiver passed 5/5 official passive timer cases (0 duplicate or
+timeout, cleanup complete); client and unit builds 0 errors. Independent
+read-only review no blocker; actively drained diagnostic stderr is
+required; these observations are not timing-neutral certification.
+Fresh native measured request 635c949125264e9abfe4780e6a19aebe, legal II,
+actual GM exact packet 1d8c89286efc1f283588e6f012ab2499ce9765c9c163c667cb2533d2103bb585
+executed once exit0 with child/IO drain; actual detached reviewer PASS
+42/42 eight findings, digest 3f6e015deb59d94b6701497694bb4c3edf40efe112125071dc4334ad94504848,
+received verdict SHA556ab1de57b9d3aa0bbb376b5bbd1c038952b126be8f498e04dfa6372be018c7.
+
+Actual inclusive preview224.859s: common plan114.791s, transaction
+prevalidation52.204s, together166.995s (~74.3%); prepare packet1.635s,
+acquire .027s, close/source complete .015s. After actual reviewer receipt
+fresh common publication285.474s: same plan104.910s, prevalidation53.548s,
+normalize/publication63.224s, completed witness2.10s. Actual common
+after-images committed: old wound II stabilized, separate new II wound,
+history +create/+treat, occurrence consumed, receipt appended once,
+energy2→0, health5→2. Private held graph retired; durable actual common
+publication marker schema2 SHA
+e810a3bb0389c8cf38b6467c0646df6b9a38aba54bb5d08d81335d832547c7a7.
+At final timeout, last named stage JointCompletion.ValidateGameStateAsync
+had begun; single story row still turn42. Driver911.388s, 1 action,
+0 accepted turns, logical cleanup UNKNOWN, guardian ECHILD/reaped6,
+driver1, no emergency/failure/deadline, relay closed/drained. Never
+replay or erase this actual committed native root. OOM0. Raw source,
+marker, after-image digests and named rows retained locally.
+
+Separate test-only WIP combines one actual typed first-guided selected
+review fixture with existing timing observer aggregate and a controlled
+cut after settled common readback, before progression. Existing genuine
+cold completion child receives actual same request, marker and original
+story prefix. Context adds only original PlayerAction value for precise
+legacy/guided comparison (old fixtures retain their existing explicit
+text), not any new authority. Check one resource/story, fresh actual
+completion, unchanged committed bytes and no replay. This typed
+diagnostic cannot claim native recovery of the held actual root. Native
+root remains frozen while a lawful recovery route is verified (stale
+logical Main not hand-edited). No new production change or cache.
+Target nested common plan/prevalidate counts/costs in this single
+profile before choosing stable DATA optimization; old historical profiles
+already show repeated resource/QTE validations, but current guided
+profile should quantify exact contributions. UNRUN at checkpoint.

@@ -31,8 +31,52 @@ public sealed partial class GameEngineTurnLifecycleTests
         RunGuidedJointTreatmentAsync(repairFirst, cutAfterFirstGraph: false,
             selectedReviewer: true, wrongDigest: wrongDigest);
 
+    [Fact]
+    public async Task GuidedFirstSelectedReviewerCommonColdCompletionProfile()
+    {
+        // One ordinary real fixture both measures the named nested common
+        // stages and produces the genuine published/unapplied cold boundary.
+        var timings = new System.Collections.Concurrent.ConcurrentDictionary<string,
+            (int Begin, int End, long Ticks)>(StringComparer.Ordinal);
+        using var fixture = new GameEngineTurnLifecycleTests(_directGachaOutput, null,
+            operationTimingObserver: (name, boundary, elapsed) =>
+            {
+                if (!name.StartsWith("Joint", StringComparison.Ordinal) &&
+                    !name.StartsWith("MortalJointAudit.", StringComparison.Ordinal) &&
+                    !name.StartsWith("GameEngine.", StringComparison.Ordinal) &&
+                    !name.StartsWith("ValidationReadSet.", StringComparison.Ordinal)) return;
+                var begin = boundary == "begin" ? 1 : 0;
+                var end = boundary == "end" ? 1 : 0;
+                timings.AddOrUpdate(name, (begin, end, elapsed.Ticks), (_, prior) =>
+                    (prior.Begin + begin, prior.End + end, prior.Ticks + elapsed.Ticks));
+            });
+        try
+        {
+            await fixture.RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: false,
+                selectedReviewer: true, pauseCommonForCold: true);
+        }
+        finally
+        {
+            var rows = timings.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new
+            {
+                Name = pair.Key, pair.Value.Begin, pair.Value.End,
+                Seconds = TimeSpan.FromTicks(pair.Value.Ticks).TotalSeconds
+            }).ToArray();
+            _directGachaOutput?.WriteLine("GUIDED_JOINT_COMMON_PROFILE " + JsonSerializer.Serialize(rows));
+            Console.WriteLine("GUIDED_JOINT_COMMON_PROFILE " + JsonSerializer.Serialize(rows));
+        }
+        foreach (var name in new[] { "GameEngine.CreateJointRepairCommonPlanAsync",
+            "GameEngine.PrevalidateJointRepairPublicationTransactionAsync", "JointResources.RecomputeQteAsync",
+            "JointCommonAuthority.ValidateCurrentAsync" })
+        {
+            Assert.True(timings.TryGetValue(name, out var row), "Missing phase: " + name);
+            Assert.True(row.Begin > 0);
+            Assert.Equal(row.Begin, row.End);
+        }
+    }
+
     private async Task RunGuidedJointTreatmentAsync(bool repairFirst, bool cutAfterFirstGraph,
-        bool selectedReviewer = false, bool wrongDigest = false)
+        bool selectedReviewer = false, bool wrongDigest = false, bool pauseCommonForCold = false)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         IDisposable? predecessorInput = null;
@@ -63,6 +107,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         JsonObject? decision = null;
         JsonNode? guidedHold = null;
         Dictionary<string, byte[]?>? before = null;
+        Dictionary<string, byte[]?>? coldBefore = null;
+        string? coldScene = null;
         Dictionary<string, byte[]?>? gmOutputs = null;
         var codes = new List<string>();
         var repairs = 0;
@@ -104,6 +150,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                 {
                     settledCalls++;
                     if (selectedReviewer) Assert.Equal(1, reviewCalls);
+                    if (pauseCommonForCold)
+                        throw new InvalidDataException("guided-known-common-unapplied test pause");
                 }
                 if (cutAfterFirstGraph && checkpoint == SessionFinalizationCheckpoint.MortalGuidedFirstGraphCommittedBeforeReadback)
                 {
@@ -162,6 +210,12 @@ public sealed partial class GameEngineTurnLifecycleTests
                 foreach (var path in new[] { "game_state/npcs/npc_journals.json", "output/narrative_response.json",
                     "output/interface_updates.json", "output/debug_logs.json" })
                     gmOutputs[path] = Assert.IsType<byte[]>(await _fs.ReadFileBytesAsync(lease, path));
+                if (pauseCommonForCold)
+                {
+                    coldBefore = await CaptureConfirmedClaimReadImagesAsync(_fs, lease);
+                    coldScene = JsonNode.Parse(Assert.IsType<string>(await _fs.ReadFileAsync(lease,
+                        "output/narrative_response.json")))!["response"]!.GetValue<string>();
+                }
             }
         }, logger: log, explorerConsole: console);
         try
@@ -227,6 +281,17 @@ public sealed partial class GameEngineTurnLifecycleTests
                 "Selected audit callback count mismatch. " + log.Describe());
             Assert.True(repairFailure is null, repairFailure?.ToString() + "\n" + log.Describe());
             Assert.Equal(repairFirst ? 1 : 0, repairs);
+            if (pauseCommonForCold)
+            {
+                Assert.Equal(1, settledCalls);
+                Assert.Equal(42, runtime.GameLoop.TurnNumber);
+                Assert.Contains("guided-known-common-unapplied test pause", log.Describe());
+                Assert.NotNull(coldBefore);
+                Assert.False(string.IsNullOrWhiteSpace(coldScene));
+                await RunJointAppliedBeforeStoryColdAsync(runtime.Engine, original!, held!.RequestFingerprint,
+                    coldBefore!, coldScene!, expectedPhase: "unapplied");
+                return;
+            }
             if (wrongDigest)
             {
                 Assert.Equal(42, runtime.GameLoop.TurnNumber);

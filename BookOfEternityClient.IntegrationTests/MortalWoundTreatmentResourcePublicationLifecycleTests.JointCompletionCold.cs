@@ -152,7 +152,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             ["parentProcessId"] = Environment.ProcessId, ["sessionId"] = original.SessionId,
             ["requestId"] = original.RequestId, ["snapshotToken"] = original.SnapshotToken,
-            ["requestFingerprint"] = requestFingerprint, ["scene"] = scene, ["expectedPhase"] = expectedPhase, ["expectedWorldCycles"] = expectedWorldCycles,
+            ["requestFingerprint"] = requestFingerprint, ["scene"] = scene,
+            ["expectedPlayerAction"] = originalRequest.PlayerAction, ["expectedPhase"] = expectedPhase, ["expectedWorldCycles"] = expectedWorldCycles,
             ["refusalScenario"] = refusalScenario,
             ["newPhysicalRoot"] = newPhysicalRoot, ["sourceRoot"] = _fs.BasePath, ["expectedRoot"] = childRoot,
             ["generationSha256"] = initialAuthorityRefusal && paused["$sessionGeneration"] is null
@@ -534,7 +535,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                     expectedStoryDerivedTurn = retainedRow.Turn;
                     Assert.Equal(original.RequestId, retainedRow.RequestId); Assert.Equal(actualGeneration, retainedRow.SessionGeneration);
                     Assert.Equal(observedMarker["progression"]!["preparedAtUtc"]!.GetValue<string>(), retainedRow.Timestamp);
-                    Assert.Equal("Осмотреть ушиб.", retainedRow.Player); Assert.Equal(context["scene"]!.GetValue<string>(), retainedRow.Narrative);
+                    Assert.Equal(context["expectedPlayerAction"]?.GetValue<string>() ?? "Осмотреть ушиб.", retainedRow.Player); Assert.Equal(context["scene"]!.GetValue<string>(), retainedRow.Narrative);
                 }
                 else Assert.Equal(originalStoryPrefix, storyBefore);
                 await GetPrivateField<StateManager>(engine, "_stateManager").RefreshGameStateReadOnlyAsync(lease);
@@ -836,7 +837,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.True(story.AsSpan().StartsWith(storyPrefix));
                 var suffix = Encoding.UTF8.GetString(story.AsSpan(storyPrefix.Length)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
                 var row = StrictJsonAuthority.Deserialize<StoryEntry>(Assert.Single(suffix), SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed, "cold exact joint story");
-                Assert.NotNull(row); Assert.Equal(43, row!.Turn); Assert.Equal("Осмотреть ушиб.", row.Player);
+                Assert.NotNull(row); Assert.Equal(43, row!.Turn); Assert.Equal(context["expectedPlayerAction"]?.GetValue<string>() ?? "Осмотреть ушиб.", row.Player);
                 if (scenario == 8)
                 {
                     Assert.Equal(original.RequestId, row.RequestId); Assert.Equal(actualGeneration, row.SessionGeneration);
