@@ -84,36 +84,49 @@ public partial class GameEngine
         MortalTurnAuditPacket? packet = null;
         try
         {
-            await RefreshCurrentMortalJointAuditNarrativeAsync(frame);
+            using (var narrativeTiming = _fs.MeasureOperation("MortalJointAudit.RefreshNarrative"))
+                await RefreshCurrentMortalJointAuditNarrativeAsync(frame);
+            using var acquireTiming = _fs.MeasureOperation("MortalJointAudit.AcquirePreviewLease");
             await using (var lease = await _fs.AcquireCanonicalWriteLeaseAsync())
             {
+                acquireTiming?.Dispose();
                 RequireOrdinaryJointRepairLease(lease);
                 using var sourceOperation = _fs.BeginSourceDataOperationIfNeeded();
                 using var recoveryValidation = _fs.BeginRecoveryValidation(lease);
+                using var intakeTiming = _fs.MeasureOperation("MortalJointAudit.InspectIntake");
                 var intake = await InspectOrdinaryMortalJointRepairAsync(lease, frame, frame.TurnNumber);
+                intakeTiming?.Dispose();
                 if (intake.Disposition != MortalJointRepairRawDisposition.Owned)
                     throw new MortalJointPreparationRejectedException(intake.Issues);
-                await intake.ValidateCurrentAsync(_fs, lease, frame.SessionId, frame.RequestId,
-                    frame.Payload.ManifestPayloadHash, frame.TurnNumber);
+                using (var currentTiming = _fs.MeasureOperation("MortalJointAudit.ValidateIntake"))
+                    await intake.ValidateCurrentAsync(_fs, lease, frame.SessionId, frame.RequestId,
+                        frame.Payload.ManifestPayloadHash, frame.TurnNumber);
+                using var captureTiming = _fs.MeasureOperation("MortalJointAudit.ReadCapture");
                 var capture = await ReadCurrentJointRejectedCaptureAsync(lease, checkpoint.ToJsonObject());
+                captureTiming?.Dispose();
                 attempt = BeginCurrentJointAttempt(lease, frame, capture);
                 try
                 {
                     var (preflight, effectAllocations) = await BuildCurrentMortalJointPreflightAsync(
                         lease, frame, capture, attempt, _normalizer.BindTo(lease), requestAuditEffectData: true);
-                    data = CaptureMortalJointAuditCandidate(preflight, effectAllocations);
+                    using (var candidateTiming = _fs.MeasureOperation("MortalJointAudit.DetachCandidate"))
+                        data = CaptureMortalJointAuditCandidate(preflight, effectAllocations);
                     if (reviewAttempt > 0)
                     {
+                        using var packetTiming = _fs.MeasureOperation("MortalJointAudit.ProjectPacket");
                         packet = await CaptureProjectedJointAuditPacketAsync(lease, frame, preflight, reviewAttempt, pagedHistory);
                         data = data with { ReviewDigest = packet.Digest, ReviewAttempt = reviewAttempt, PagedHistory = pagedHistory };
                     }
                     if (_mortalJointAuditExpected is { } expected && data != expected)
                         throw new MortalJointAuditCandidateChangedException(expected, data);
+                    using var recheckTiming = _fs.MeasureOperation("MortalJointAudit.FinalRechecks");
                     await preflight.Preparation.ValidateInventoryCurrentAsync(_fs, lease);
                     await RecheckMortalJointNarrativeBeforePreparationAsync(attempt, lease, frame);
                     await attempt.RecheckPreflightDebugPrefixAsync(JointAttemptIssuer, preflight);
+                    recheckTiming?.Dispose();
                     // Closing the unattempted reservation performs fresh source reads.
                     // Complete the source operation only after that owner has closed.
+                    using var closeTiming = _fs.MeasureOperation("MortalJointAudit.CloseAndSourceComplete");
                     CloseCurrentJointAttempt(attempt, lease);
                     if (attempt.CloseDisposition != "ClosedNoNativeAttempt" || attempt.Delegated)
                         throw new InvalidDataException("joint_audit_preview_unattempted_close_unavailable: " + attempt.CloseDisposition);

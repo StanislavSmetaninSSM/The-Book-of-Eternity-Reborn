@@ -212,3 +212,50 @@ BOE_TERMINAL_NODE, three fixture-only errors; exact pinned Node fixed).
 No product timers, cache, authority, validation, or game behavior changed.
 New actual diagnostic run still unrun. If it stalls again identify measured
 source phase before any further adjustment; do not keep raising bounds.
+
+### Fixed-profile live measurement and next causal diagnostic, 30 Dec 00:36 UTC
+
+At exact 1fd7ab7d545bfe3bf8495b3c445db8db345b0b84 the opt-in
+diagnostic profile was actually active (900s work, 960s total). First fresh
+test had an unrelated provider-wait client failure after 164.832s; driver
+179.883s, GM packet published/started, NPC journal changed but no complete
+adapter receipt, terminal signal or reviewer. No replay; guardian ECHILD,
+reaped9, driver1, closure not confirmed, OOM0. Debug game-loop failure
+nonce was absent, no exact exception logged, cause unproved.
+Fresh independent diagnostic fixture with existing Debug exception nonce
+did not repeat that failure: actual menu, real request
+3e04400f8f8149aab1dd4fa099220d3b, GM packet
+4bb8d6a4e052e062ef7e8682e29ec12326c3f46ec11026597ac9beaa5e10d1a1
+executed once exit0/child exited/drained. I Published reviewer required.
+Actual client physical SessionMutation lease (PID28 occurrence437)
+granted 00:27:25.3451758, matching close 00:32:34.9301035:
+309.585 seconds; separate status and mutation owners observed
+minute-spaced contention waiting. This proves a prolonged lease,
+not a permanent deadlock. Actual detached PASS 42/42 nine findings,
+digest 7720e802f2934a6f6c1addef34007753eb83b0adc7dd6dfebca0c2707ec5cf14,
+received verdict hash 66ac97eba37220d55da7413ab1c0f4a4d6e8102c9e00250563cd88259b212324
+at about elapsed775s. Remaining 125s was insufficient; common second
+physical lease occurrence442 started 00:33:38.087302 and no close marker
+before driver ended at912.776s. No accepted turn; same six protected
+wound/receipt/resource/occurrence files byte-identical to original, single
+story row remains42, held graph/I and ready retained. Relay closed/drained
+and guardian ECHILD reaped6 driver1, no emergency/failures/deadline;
+normal client shutdown not proved. OOM0. Raw evidence local only.
+
+No further timer inflation. The observed 309.6s is the whole preview
+lease, not evidence of a specific slow algorithm. Add a strictly Debug,
+explicit nonce-gated, small named stage timing receiver via the existing
+OperationTimer; no file read/write, no owner contention or current DATA
+cache, no changes to acceptance/ownership. Existing test observers keep
+priority. Ordinary per-file timings do not consult the environment or
+emit rows. New inclusive scopes distinguish RefreshNarrative, lease
+acquisition, intake, source capture, candidate projection, packet, final
+rechecks and close/source complete; use the existing named preparation
+and completion stages to identify the real repeated work under actual
+lease. Unit controls validate exact nonce, allowed scope, begin/end and
+sink failure isolation. Source-only diagnostic until built and tested.
+A candidate worth checking is the public snapshot reauthentication in
+ConsumeCurrentMortalJointInterfaceAsync despite a caller-owned lease;
+existing explicit leased reader APIs can retain fresh proof without
+repeating public read recovery. Do not implement a cache or reduction
+until exact phase data and causal evidence justify it.

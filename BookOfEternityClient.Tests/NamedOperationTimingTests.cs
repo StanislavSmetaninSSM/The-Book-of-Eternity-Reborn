@@ -80,6 +80,35 @@ public sealed class NamedOperationTimingTests
         Assert.Equal(1, ends);
     }
 
+#if DEBUG
+    [Fact]
+    public void JointFixtureTimingOnlyEmitsNamedPhasesForExactNonce()
+    {
+        var nonce = Guid.NewGuid().ToString("N");
+        var rows = new List<string>();
+        Assert.Null(FileSystemManager.TryMeasureJointDiagnosticOperation("CanonicalExists.FileExists", nonce, rows.Add));
+        Assert.Null(FileSystemManager.TryMeasureJointDiagnosticOperation("MortalJointAudit.ReadCapture", "invalid", rows.Add));
+        Assert.Empty(rows);
+        var timer = Assert.IsAssignableFrom<IDisposable>(FileSystemManager.TryMeasureJointDiagnosticOperation(
+            "MortalJointAudit.ReadCapture", nonce, rows.Add));
+        timer.Dispose();
+        timer.Dispose();
+        Assert.Equal(2, rows.Count);
+        using var first = System.Text.Json.JsonDocument.Parse(rows[0]);
+        using var last = System.Text.Json.JsonDocument.Parse(rows[1]);
+        Assert.Equal("boe-joint-stage-timing", first.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(nonce, first.RootElement.GetProperty("nonce").GetString());
+        Assert.Equal("MortalJointAudit.ReadCapture", first.RootElement.GetProperty("operation").GetString());
+        Assert.Equal("begin", first.RootElement.GetProperty("boundary").GetString());
+        Assert.Equal("end", last.RootElement.GetProperty("boundary").GetString());
+        Assert.True(last.RootElement.GetProperty("monotonicTimestamp").GetInt64() >=
+            first.RootElement.GetProperty("monotonicTimestamp").GetInt64());
+        using var ignored = FileSystemManager.TryMeasureJointDiagnosticOperation("MortalJointAudit.ReadCapture",
+            nonce, _ => throw new IOException("diagnostic sink unavailable"));
+        Assert.NotNull(ignored);
+    }
+#endif
+
     /// <summary>
     /// Owns only the temporary manager namespace needed to observe timer behavior.
     /// </summary>
