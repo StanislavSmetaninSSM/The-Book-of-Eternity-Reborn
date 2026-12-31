@@ -2187,3 +2187,36 @@ default-OFF due step, not selected performance or cold Load. Next new
 actual owner on this same strictly settled world: explicit menu ON,
 one neutral minute and independent review; OFF again and actual cold Load
 remain. No change to reference budget. No main merge or issue closure.
+
+### Current same-world Firefox second turn: selected reviewer fully PASS
+
+After strictly settled default-OFF P01, actual new original on same
+generation fc1ff0a5a46d4940b8c9212c2018900c, turn43, exact request
+7c596e6ee5b74b69be0b7aa012980127. Real browser checkbox false->true,
+one settings POST200 and one actual composer POST200. Signed time1926,
+last world/faction1920/1920, due0/0. All 16 scoped prior world/NPC/faction
+pins exact before action. Fresh neutral GM response SHA256
+381b6317fb4ad1073e132e8f79ccbb654b1665101dae8982c39aa7868a15b50a
+published once, four writes with no new progression/living-world report,
+original consumer exit0 child/IO drained. Independent detached live
+PASS22/22 (20 packet docs + actual complete original/readback history
+ordinal0), nine findings, current exchange bd678cacf9e84576a7cd1a52af752653,
+packet 8745aad0b9cbba05a7f9fe5dcd6db6bb101a7f9e97df4a8e5f0712376b37dbbb,
+exact received verdict SHA256
+054f88cc44a6bfa0c085093b58e5e799064a621c1636458e7c9f42005175b4c4.
+Only clock1926->1927 changed among 16 scoped files; seven prior effects
+retained, no event duplication, player stays in chamber. Typed NotRequired
+valid, history count1->1 and bytes SHA256
+77ee454e099b588e55f22944944f20be94b0d499be753c8feb56c6f77abf6c67 exact.
+Actual probe SHA256 cff3db045310ea41d1f8215aa2ecbb4c665c589a3f231149dcb57d14abaed3a8:
+Success true, genuine1 accepted1, 584.805s; same browser tab accepted narrative
+and enabled composer, browser/web host exit0; client/bridge/daemon exit0,
+EOF/termios restored, one shutdown, exact Main epoch2 Stopped OwnedScopeEmpty,
+guardian ECHILD driver0/reaped5/emergency0/failures0/deadlinefalse. Autosave43
+SHA256 90ae1434d6aacb6b5d6434a9a7eee7e3f0a5009e2b3d8a5ec914828c4316cf96,
+108 unique members CRC good, all 16 scoped files equal to final state, no
+pending. No OOM increase. Two current browser game turns qualify in the
+same game, under separate correctly settled owners. Selected neutral
+pass is not a selected due cycle performance qualification. Next true->false
+P03, selected deliberate refusal/corrective original response, actual browser
+cold Load. No game limit change, no main/closure.
