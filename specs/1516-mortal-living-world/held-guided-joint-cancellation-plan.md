@@ -691,3 +691,61 @@ stored 164,380,573 bytes, 3,091,115 decoded rows. Existing neighbor candidate
 and actual menu successor tests are next, then measured remaining expensive
 current operations and the genuine native acceptance/normal close/Load.
 No full live qualification, issue closure or merge.
+
+## 31 December 22:46 UTC — optimized live cancellation and new accepted turn
+
+The post-optimization neighbor candidate and actual typed menu-successor
+categories both passed 1/1 with complete cleanup (runner 94.8070677s and
+281.2028921s respectively). Current exact client DLL
+`d07c3ceed819d99f8437aa4851c00d77385c1340570b545bb1eeee26e4e08e74`;
+all owning client DLL copies match.
+
+- Fresh actual p01 intentional unsupported transport claim: independent
+  UNCERTAIN 40/40, held unaccepted original and normal native closure proved,
+  612.774s, probe `3edd6ca263cf148f046c3deedc5b70c510282f3d641b4d6bf6f21f612727e961`.
+- Fresh actual p02 ordinary explicit cancel: 110 original world files, both
+  histories, 231 declared artifacts retired, current daemon owner preserved;
+  no GM/player action, normal three peers and guardian, 89.232s. Probe
+  `f911c045ff26656b0fd0c38ce8578647c2da04fe3fecb4ce401bb3897467b71f`.
+- Actual p03 ordinary Continue and newly selected guided treatment: original
+  request `ade4061ee97d4f70ac612a7176352b46`, different from the cancelled
+  `c270ad1cdfc148ca99b936871f31097f`; one genuine new GM action, fresh
+  independent PASS 40/40 and six supported findings, exact consumed receipt
+  (packet SHA `3a5214fc4ee11cd61a1db99a9808568de6118b586161e434ae481c9b13fb96a5`,
+  verdict SHA `33894a8f1820a38fdbd884cd97667a250a293e2b49213b0f192614d1b800685c`).
+  Actual Success=true, accepted turns=1, genuine actions=1, returned fresh
+  player prompt and original retirement, clean client/bridge/daemon exit0+EOF
+  and restored terminal settings, Main epoch3 Stopped/OwnedScopeEmpty, guardian
+  ECHILD driver0, no emergency/deadline/failures. Probe SHA
+  `64c31f3a56575a141fc8ae1251432834e61705f6dc5bf347a0179cd31cd0de16`.
+  Direct final readback all 118 world pins and config; prior story42 retained,
+  exactly one new story43 request; old active II stabilized, independent new
+  untreated forearm wound, resource energy 2→0, health 5→2, resource history
+  4→6 and wound history 1→3 with exact prior prefixes. No pending original,
+  terminal signal or held control remains. This is a real accepted successor,
+  not a prospective review claim. Actual total1075.574s and accepted evidence
+  at1069.748s under existing1080s completion diagnostic. The 900s reference
+  performance benchmark remains unqualified; the modest measured component
+  improvement and variable real/harness timing cannot be assigned sole causal
+  credit for live elapsed difference. No product deadline change.
+
+Ordinary manual Save and independent cold Load are next, not yet executed.
+The unchanged existing Save probe accepted only an actual false→true reviewer
+menu toggle; the precise native p03 uses the already enabled retained selected
+reviewer, so it correctly refused old admission. Test-only RED focused
+retained-successor positive and refusal alternatives; GREEN11/11 extends the
+finite admission by requiring retained true selection plus exact successor
+profile, distinct original/current identity, generation and accepted story,
+authentic result digests and consumed fresh PASS40 receipt. The original
+explicit toggle path stays unchanged. Existing full archive/physical owner,
+reader, scoped 28 file and nine absence contracts are unchanged. No game
+policy changes; no replay or arbitrary rewriting of accepted state.
+
+Browser actual cancellation and successor coverage remains separate; no full
+issue closure or main merge is claimed. Unique diagnostic data stays local.
+
+Independent read-only review tightened the new test-only retained-route
+admission: exact Python boolean types are mandatory (numeric equivalents
+refused), as is the exact 32 lower-hex relay exchange identity. Five bounded
+negative substitutions reproduced the gaps before correction; all 11 fixture
+contract tests now pass. No production code or accepted game bytes changed.

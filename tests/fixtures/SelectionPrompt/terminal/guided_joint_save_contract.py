@@ -66,6 +66,35 @@ def owner_semantic_digest(data):
     value=json.loads(data)
     return sha(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False).encode())
 
+def selected_review_path(accepted, actual, reviewer):
+    # Original explicitly toggled selection stays admissible unchanged. The
+    # distinct cancelled-successor route must prove its own retained selection,
+    # retired/new original identities and consumed fresh independent review.
+    if reviewer.get('Before') is False and reviewer.get('After') is True and reviewer.get('ActualToggle') is True:
+        return True
+    if (set(reviewer)!={'Before','After','ActualToggle','RetainedPriorSelectedChoice'} or
+        reviewer.get('Before') is not True or reviewer.get('After') is not True or
+        reviewer.get('ActualToggle') is not False or reviewer.get('RetainedPriorSelectedChoice') is not True):
+        return False
+    budget=accepted.get('DiagnosticBudget'); successor=accepted.get('CancelledSuccessorAdmission')
+    story=accepted.get('AcceptedStory'); stopped=accepted.get('StoppedRecord')
+    if not all(type(v) is dict for v in (budget,successor,story,stopped)) or budget.get('Profile')!='guided-joint-after-held-cancel':
+        return False
+    retired=successor.get('RetiredOriginal'); receipt=successor.get('ReviewReceipt'); identity=stopped.get('Identity')
+    if not all(type(v) is dict for v in (retired,receipt,identity)):
+        return False
+    current=actual.get('requestId'); previous=retired.get('requestId'); session=actual.get('sessionId'); generation=identity.get('GenerationId')
+    if not all(type(v) is str and v.strip() for v in (current,previous,session,generation,receipt.get('RequestId'))):
+        return False
+    return (current!=previous and retired.get('sessionId')==session and integer(retired.get('turnNumber'),43)
+        and digest(successor.get('RetiredRequestSHA256')) and digest(successor.get('PriorCancellationProbeSHA256'))
+        and successor.get('CurrentGenerationId')==generation and successor.get('NewRequestId')==current
+        and digest(successor.get('NewRequestSHA256')) and successor['NewRequestSHA256']==accepted.get('ActualRequestSHA256')
+        and story.get('requestId')==current and story.get('sessionGeneration')==generation and integer(story.get('turn'),43)
+        and re.fullmatch('[0-9a-f]{32}',receipt['RequestId']) is not None
+        and receipt.get('Verdict')=='pass' and integer(receipt.get('ReviewedDocumentCount'),40)
+        and digest(receipt.get('PacketDigest')) and digest(receipt.get('VerdictSHA256')))
+
 def accepted_scope(accepted):
     if accepted.get('Success') is not True or not integer(accepted.get('AcceptedGameTurns'),1) or not integer(accepted.get('GenuineActionsSent'),1) or not integer(accepted.get('AcceptedTurnNumber'),43) or accepted.get('RelayExecutionClosed') is not True or accepted.get('LogicalLifecycleVerified') is not True or not integer(accepted.get('ShutdownAttempts'),1):
         raise ValueError('Exact accepted guided turn43 required')
@@ -74,7 +103,7 @@ def accepted_scope(accepted):
     treatment=actual.get('mortalTreatment',{})
     selection=treatment.get('selection',{})
     reviewer=accepted.get('ReviewerChoice',{})
-    if accepted.get('TestAuthoredJointPredecessor') is not True or accepted.get('ConsoleRoute')!={'Route':'birth'} or capture.get('CurrentPhysicalAndOriginalWitnessesMatched') is not True or capture.get('OriginalDeliveryMatched') is not True or not digest(capture.get('FinalRequestSHA256')) or capture['FinalRequestSHA256']!=accepted.get('ActualRequestSHA256') or not integer(actual.get('turnNumber'),43) or treatment.get('kind')!='mortal_guided_treatment_input' or selection.get('treatmentMode')!='guaranteed' or type(actual.get('woundOpportunities')) is not list or len(actual['woundOpportunities'])!=1 or reviewer.get('Before') is not False or reviewer.get('After') is not True or reviewer.get('ActualToggle') is not True:
+    if accepted.get('TestAuthoredJointPredecessor') is not True or accepted.get('ConsoleRoute')!={'Route':'birth'} or capture.get('CurrentPhysicalAndOriginalWitnessesMatched') is not True or capture.get('OriginalDeliveryMatched') is not True or not digest(capture.get('FinalRequestSHA256')) or capture['FinalRequestSHA256']!=accepted.get('ActualRequestSHA256') or not integer(actual.get('turnNumber'),43) or treatment.get('kind')!='mortal_guided_treatment_input' or selection.get('treatmentMode')!='guaranteed' or type(actual.get('woundOpportunities')) is not list or len(actual['woundOpportunities'])!=1 or not selected_review_path(accepted,actual,reviewer):
         raise ValueError('Exact guided joint request/actual reviewer path required')
     terminals=accepted['Terminals']
     if set(terminals)!={'client','bridge','daemon'} or any(not integer(t.get('ExitCode'),0) or t.get('EOF') is not True or t.get('TermiosRestored') is not True for t in terminals.values()):

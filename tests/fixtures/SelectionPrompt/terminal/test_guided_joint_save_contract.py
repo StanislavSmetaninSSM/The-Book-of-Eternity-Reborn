@@ -1,5 +1,5 @@
 """Cheap admission negative controls, no process/game or save replay."""
-import base64, unittest
+import base64, copy, unittest
 from guided_joint_save_contract import SCOPE, ABSENT, OWNER, SAVE_STAGE, validate_proof, owner_semantic_digest, sha
 
 class AdmissionTests(unittest.TestCase):
@@ -72,6 +72,50 @@ class AdmissionTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.validate()
     def test_non_guided_accepted_turn_refused(self):
         self.accepted['GuidedFinalRequestCapture']['OriginalDeliveryMatched']=False
+        with self.assertRaises(ValueError):self.validate()
+    def retained_successor(self):
+        a=self.accepted
+        a['ActualRequest'].update(sessionId='session',requestId='new_original')
+        a['AcceptedStory']={'requestId':'new_original','sessionGeneration':'generation','turn':43}
+        a['StoppedRecord']['Identity']['GenerationId']='generation'
+        a['ReviewerChoice']={'Before':True,'After':True,'ActualToggle':False,'RetainedPriorSelectedChoice':True}
+        a['DiagnosticBudget']={'Profile':'guided-joint-after-held-cancel'}
+        a['CancelledSuccessorAdmission']={
+            'RetiredOriginal':{'sessionId':'session','requestId':'old_original','turnNumber':43},
+            'RetiredRequestSHA256':'1'*64,'PriorCancellationProbeSHA256':'2'*64,
+            'CurrentGenerationId':'generation','NewRequestId':'new_original','NewRequestSHA256':'f'*64,
+            'ReviewReceipt':{'RequestId':'5'*32,'PacketDigest':'3'*64,'VerdictSHA256':'4'*64,
+                'Verdict':'pass','ReviewedDocumentCount':40}}
+    def test_exact_retained_successor_review_admitted(self):
+        self.retained_successor()
+        self.assertIs(self.validate(),self.proof)
+    def test_retained_successor_requires_fresh_exact_bound_review(self):
+        self.retained_successor()
+        baseline=copy.deepcopy(self.accepted)
+        paths=[(('ReviewerChoice','RetainedPriorSelectedChoice'),False),
+            (('ReviewerChoice','RetainedPriorSelectedChoice'),1),
+            (('ReviewerChoice','Before'),1), (('ReviewerChoice','After'),1.0),
+            (('ReviewerChoice','ActualToggle'),0),
+            (('CancelledSuccessorAdmission','ReviewReceipt','RequestId'),'not_a_relay_id'),
+            (('DiagnosticBudget','Profile'),'guided-joint-selected-completion'),
+            (('CancelledSuccessorAdmission','RetiredOriginal','requestId'),'new_original'),
+            (('CancelledSuccessorAdmission','RetiredOriginal','turnNumber'),42),
+            (('CancelledSuccessorAdmission','PriorCancellationProbeSHA256'),'bad'),
+            (('CancelledSuccessorAdmission','CurrentGenerationId'),'other'),
+            (('CancelledSuccessorAdmission','NewRequestSHA256'),'0'*64),
+            (('CancelledSuccessorAdmission','ReviewReceipt','Verdict'),'uncertain'),
+            (('CancelledSuccessorAdmission','ReviewReceipt','ReviewedDocumentCount'),True),
+            (('CancelledSuccessorAdmission','ReviewReceipt','PacketDigest'),''),
+            (('AcceptedStory','requestId'),'old_original')]
+        for keys,value in paths:
+            with self.subTest(keys=keys,value=value):
+                self.accepted=copy.deepcopy(baseline)
+                current=self.accepted
+                for key in keys[:-1]:current=current[key]
+                current[keys[-1]]=value
+                with self.assertRaises(ValueError):self.validate()
+        self.accepted=copy.deepcopy(baseline)
+        del self.accepted['CancelledSuccessorAdmission']
         with self.assertRaises(ValueError):self.validate()
     def test_owner_semantic_digest_invariant_and_distinct(self):
         self.assertEqual(owner_semantic_digest(b'{"a":1,"b":2}'),owner_semantic_digest(b'{ "b": 2, "a": 1 }'))
