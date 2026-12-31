@@ -625,3 +625,29 @@ never reuse the unknown stopped p03 as a normally settled predecessor. Then a
 fresh full live successor and ordinary cold Load remain required. Browser
 actual cancellation/successor coverage remains separate. No main merge or
 issue closure.
+
+### Candidate projection measured-data reuse — test-first next block (WIP)
+
+The existing genuine small candidate miss/hit category passed 1/1 (70s test,
+98.434s runner; complete diagnostic and fixture closing), with the original
+miss 6.729s and hit 4.771s. The miss performed 23 detached wound-bundle copies,
+the hit 13; complete copy counts are not wall-time savings. Raw capture
+completed (3,754,130 rows, 1,910,948,417 decoded bytes); no raw is committed.
+The observed common authority seal, input agreement and bundle detachment are
+substantial nested work. This subset will target actual candidate projection
+rather than broad cross-review plan/authority caching.
+
+Test-first hypothesis: `ValidateCandidateProjection` currently obtains its own
+fresh seal (which already constructs a fully admitted detached expected bundle),
+then detaches that same retained expected bundle again for a fingerprint and
+again for the pure companion assembly. In the synchronous non-arbitrary-observer
+path, one detached DATA view local to that call could serve those consumers.
+Use the existing `ReadFreshSeal`/`AgreesWithContext` pattern, not an authority
+cache. All original candidate/source checks, fresh seal, resource projection,
+anchors, before-image comparisons, and externally observable arbitrary observer
+getter sequence must remain. No reuse across callback, call, generation, lease,
+review boundary or owner. No raw source or timing quotas. Independent design
+review is pending. Test-only dedicated case uses genuine fixture preparation and
+a real unsealed candidate, two calls, original observer 3-copy control and
+canonical before-images, then asserts one expected bundle per call. Unbuilt,
+unrun; production remains unchanged until causal RED and review.

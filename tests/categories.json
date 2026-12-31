@@ -26650,6 +26650,31 @@
       ]
     },
     {
+      "id": "fr063-joint-candidate-projection-data",
+      "responsibility": "#1516 genuine raw joint candidate projection consumes its own fresh detached expected bundle once per synchronous passive call; independent calls retain fresh complete stage checks, arbitrary observer keeps original getter sequence and canonical source bytes stay exact.",
+      "excludes": "No cross-call or cross-owner authority/cache reuse, candidate publication, native completion, whole common planner or wall-clock speed claim.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/JointBundleComponentTests.CandidateProjectionData.cs",
+        "BookOfEternityClient/Services/WoundAcceptedTurnPlanner.MortalJointRepairCommonPlan.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.JointBundleComponentTests.JointCandidateProjection_ConsumesOneFreshDetachedExpectedBundlePerCall"
+          ]
+        }
+      ]
+    },
+    {
       "id": "fr063-joint-bundle-candidate",
       "responsibility": "One genuinely issued small joint fixture: actual candidate miss and hit, complete nested timings/counters, retained plan, unchanged canonical bytes, foreign-input refusal and stale-fence controls. Explicit existing passive timing and lossless gzip preserve full original capture; copy subcontrols retain actual null-owner boundaries without imposing that assertion on candidate-owned phases. Shared copy subcontrols persist their existing three tail-phase ends via finite finally boundaries; no candidate miss/hit/fence source or owner lifetime changes.",
       "excludes": "No game loop/full world/full Stage42/source42 package/crash five/Linux; no fake authority/reflection/diagnostic quotas. This is diagnostic qualification, not a production optimization.",
