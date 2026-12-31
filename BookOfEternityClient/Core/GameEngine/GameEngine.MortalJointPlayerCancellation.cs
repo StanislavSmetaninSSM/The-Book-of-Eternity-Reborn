@@ -61,7 +61,9 @@ public partial class GameEngine
             if (settlement.Disposition != MortalJointRepairPublicationDisposition.TerminalReleased)
             {
                 ReportMortalJointInterfaceFrozenIssues(settlement.Issues);
-                AnsiConsole.MarkupLine("[yellow]Не удалось завершить безопасную отмену хода; требуется восстановление сессии.[/]");
+                AnsiConsole.MarkupLine(settlement.Disposition == MortalJointRepairPublicationDisposition.RetryableHeld
+                    ? "[yellow]Отмена не завершилась; исходный непринятый ход сохранён. Можно повторить отмену.[/]"
+                    : "[yellow]Не удалось завершить безопасную отмену хода; требуется восстановление сессии.[/]");
                 return;
             }
 

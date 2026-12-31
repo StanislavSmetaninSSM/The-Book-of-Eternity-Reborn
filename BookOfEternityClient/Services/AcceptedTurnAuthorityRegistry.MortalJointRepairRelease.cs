@@ -14,9 +14,13 @@ internal static partial class AcceptedTurnAuthorityRegistry
 
     internal static async Task<JointRepairReleasePreparation> PrepareMortalJointRepairReleaseAsync(
         FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
-        MortalJointRepairCheckpoint.RejectedCapture capture, string reason)
+        MortalJointRepairCheckpoint.RejectedCapture capture, string reason, object? playerCancellationIssuer = null)
     {
         capture.EnsureCurrent(files, lease);
+        var playerCancellation = playerCancellationIssuer is not null;
+        if (playerCancellation && (!GameEngine.IsMortalJointRepairTerminalBatchIssuer(playerCancellationIssuer!) ||
+            reason != "cancelled" || !capture.Checkpoint.IsFirstAcceptedGuided))
+            return new(null, JointReleaseIssue("Only the actual player cancellation owner may prepare this release."));
         if (!capture.Accepted.IsLeaseBoundTo(files, lease))
             return new(null, JointReleaseIssue("Terminal preparation requires its actual current participating accepted-state lease."));
         if (reason is not ("cancelled" or "validation_failed"))
@@ -47,7 +51,7 @@ internal static partial class AcceptedTurnAuthorityRegistry
             JointReleaseHash(guards[PendingTurnSnapshotAuthority.AuthorityPath]) != checkpoint["originalAuthorityHash"]!.GetValue<string>())
             return new(null, JointReleaseIssue("The entire current owned wave/command/draft/scene/original must agree before terminal preparation."));
         capture.EnsureCurrent(files, lease);
-        return GetState(files, lease).PrepareMortalJointRepairRelease(files, lease, capture, finalization.Finalization, reason, guards);
+        return GetState(files, lease).PrepareMortalJointRepairRelease(files, lease, capture, finalization.Finalization, reason, guards, playerCancellation);
     }
 
     internal static bool IsCurrentMortalJointRepairRelease(FileSystemManager files,
@@ -58,6 +62,15 @@ internal static partial class AcceptedTurnAuthorityRegistry
         FileSystemManager.CanonicalWriteLease lease, MortalJointRepairReleaseToken token,
         MortalJointRepairReleaseToken.RemovalReadbackProof proof) =>
         GetState(files, lease).CompleteMortalJointRepairRelease(files, lease, token, proof);
+
+    // A known failed player cancellation can retire its one-shot release
+    // token without releasing the confirmed claim or granting a new one.
+    internal static bool AbandonPlayerCancellationRelease(FileSystemManager files,
+        FileSystemManager.CanonicalWriteLease lease, MortalJointRepairReleaseToken token, object issuer)
+    {
+        lease.EnsureNoPendingLocalDecision();
+        return GetState(files, lease).AbandonPlayerCancellationRelease(files, lease, token, issuer);
+    }
 
     // This token owns terminal removal only. It is neither a common take receipt
     // nor accepted contribution/publication authority. No parsed checkpoint mints it.
@@ -75,17 +88,21 @@ internal static partial class AcceptedTurnAuthorityRegistry
         private CanonicalLocalFileChange[]? _members;
         private CanonicalLocalFileChange[]? _rollbackMembers;
         internal bool RetiresOriginal { get; private set; }
+        private bool PlayerCancellation { get; }
         private RemovalReadbackProof? _readback;
+        private int _batchAttempted;
         private int _batchCommitted;
+        private int _compensationVerified;
         private int _consumed;
         internal MortalJointRepairReleaseToken(object issuer, FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
             object stateToken, string generation, long revision, MortalJointRepairCheckpoint.RejectedCapture capture,
             MortalWoundTreatmentResourceFinalization finalization, MortalWoundTreatmentResourcePreparedRelease prepared,
-            IReadOnlyDictionary<string, byte[]?> guards)
+            IReadOnlyDictionary<string, byte[]?> guards, bool playerCancellation)
         {
             if (!ReferenceEquals(issuer, JointRepairReleaseIssuer)) throw new InvalidOperationException("Joint release requires its private registry issuer.");
             _files = files; _lease = lease; StateToken = stateToken; Generation = generation; Revision = revision;
             Capture = capture; Finalization = finalization; Prepared = prepared;
+            PlayerCancellation = playerCancellation;
             _guards = guards.ToDictionary(pair => pair.Key, pair => pair.Value?.ToArray(), StringComparer.Ordinal);
         }
         internal object StateToken { get; }
@@ -113,11 +130,11 @@ internal static partial class AcceptedTurnAuthorityRegistry
             if (!GameEngine.IsMortalJointRepairTerminalBatchIssuer(issuer) || IsConsumed)
                 throw new InvalidOperationException("Only the exact owning terminal rollback may bind removal members.");
             var retire = retirement is { Count: > 0 };
-            if (retire && (Prepared.Reason != "cancelled" || !Capture.Checkpoint.IsFirstAcceptedGuided ||
+            if (retire != PlayerCancellation || retire && (Prepared.Reason != "cancelled" || !Capture.Checkpoint.IsFirstAcceptedGuided ||
                 retirement!.Any(member => member.Before is null || member.After is not null) ||
                 !new[] { LiveTurnPreparationService.PendingTurnSnapshotManifestPath, PendingTurnSnapshotAuthority.AuthorityPath,
                     LiveTurnPreparationService.TurnRequestPath, "ready/turn_complete.json" }.All(path =>
-                        retirement.Any(member => member.RelativePath == path))))
+                        retirement!.Any(member => member.RelativePath == path))))
                 throw new InvalidDataException("Only explicit guided cancellation may retire the exact original controls.");
             var all = members.Concat(retirement ?? Array.Empty<CanonicalLocalFileChange>()).ToArray();
             var byPath = all.ToDictionary(row => row.RelativePath, StringComparer.Ordinal);
@@ -138,9 +155,21 @@ internal static partial class AcceptedTurnAuthorityRegistry
             _rollbackMembers = frozen.Take(members.Count).ToArray();
             RetiresOriginal = retire;
         }
+        internal void ObservePlayerCancellationAttempted(object issuer)
+        {
+            if (!GameEngine.IsMortalJointRepairTerminalBatchIssuer(issuer) || !PlayerCancellation || !RetiresOriginal ||
+                IsConsumed || Volatile.Read(ref _members) is null ||
+                Interlocked.CompareExchange(ref _batchAttempted, 1, 0) != 0)
+                throw new InvalidOperationException("Only the actual bound player cancellation may attempt removal once.");
+        }
+        internal bool MayAbandonPlayerCancellation(object issuer) =>
+            GameEngine.IsMortalJointRepairTerminalBatchIssuer(issuer) && PlayerCancellation && !IsConsumed &&
+            (Volatile.Read(ref _batchAttempted) == 0 || Volatile.Read(ref _compensationVerified) == 1);
+
         internal void ObserveCommitted(object issuer)
         {
-            if (!GameEngine.IsMortalJointRepairTerminalBatchIssuer(issuer) || Volatile.Read(ref _members) is null)
+            if (!GameEngine.IsMortalJointRepairTerminalBatchIssuer(issuer) || Volatile.Read(ref _members) is null ||
+                PlayerCancellation && Volatile.Read(ref _batchAttempted) != 1)
                 throw new InvalidOperationException("Joint terminal commit must come from its bound rollback publisher.");
             Volatile.Write(ref _batchCommitted, 1);
         }
@@ -153,13 +182,15 @@ internal static partial class AcceptedTurnAuthorityRegistry
                 _token = token;
             }
             internal bool Agrees(MortalJointRepairReleaseToken token) => ReferenceEquals(_token, token) &&
-                ReferenceEquals(token._readback, this) && Volatile.Read(ref token._batchCommitted) == 1 && !token.IsConsumed;
+                ReferenceEquals(token._readback, this) && Volatile.Read(ref token._batchCommitted) == 1 &&
+                Volatile.Read(ref token._compensationVerified) == 0 && !token.IsConsumed;
         }
         internal async Task<RemovalReadbackProof> ValidateRemovalReadbackAsync(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease)
         {
             EnsureOwner(files, lease);
             var members = Volatile.Read(ref _members) ?? throw new InvalidOperationException("Joint terminal cohort is not bound.");
-            if (Volatile.Read(ref _batchCommitted) != 1) throw new InvalidDataException("Joint terminal removal is not known committed.");
+            if (Volatile.Read(ref _batchCommitted) != 1 || Volatile.Read(ref _compensationVerified) != 0)
+                throw new InvalidDataException("Joint terminal removal is not known committed.");
             foreach (var member in members)
                 if (!JointReleaseSame(await files.ReadFileBytesAsync(lease, member.RelativePath), member.After))
                     throw new InvalidDataException("Joint terminal readback differs: " + member.RelativePath);
@@ -190,12 +221,14 @@ internal static partial class AcceptedTurnAuthorityRegistry
                     {
                         EnsureOwner(files, lease); RequireNoUnlistedRollbackPaths(files, lease, members);
                         RequireCurrentClaim(files, lease); return Task.CompletedTask;
-                    }));
+                    }, allowLegacyUnclassifiedRetry: !PlayerCancellation));
             foreach (var member in members)
                 if (!JointReleaseSame(await files.ReadFileBytesAsync(lease, member.RelativePath), member.Before))
                     throw new InvalidDataException("Joint terminal compensation readback differs: " + member.RelativePath);
             RequireInventory(files, lease, _rollbackMembers!, after: false);
             await ValidateBeforeRemovalAsync(files, lease);
+            if (PlayerCancellation)
+                Volatile.Write(ref _compensationVerified, 1);
         }
         private static void RequireNoUnlistedRollbackPaths(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
             IReadOnlyList<CanonicalLocalFileChange> members)
@@ -238,7 +271,8 @@ internal static partial class AcceptedTurnAuthorityRegistry
         private MortalJointRepairReleaseToken? _openJointRepairReleaseToken;
         internal JointRepairReleasePreparation PrepareMortalJointRepairRelease(FileSystemManager files,
             FileSystemManager.CanonicalWriteLease lease, MortalJointRepairCheckpoint.RejectedCapture capture,
-            MortalWoundTreatmentResourceFinalization finalization, string reason, IReadOnlyDictionary<string, byte[]?> guards)
+            MortalWoundTreatmentResourceFinalization finalization, string reason, IReadOnlyDictionary<string, byte[]?> guards,
+            bool playerCancellation)
         {
             lock (_gate)
             {
@@ -251,7 +285,7 @@ internal static partial class AcceptedTurnAuthorityRegistry
                 if (!prepared.IsValid || prepared.PreparedRelease is null)
                     return new(null, prepared.Issues.Select(MortalWoundOpportunityAdapter.PrivateSourceIssue).ToArray());
                 var token = new MortalJointRepairReleaseToken(JointRepairReleaseIssuer, files, lease, _authorityStateToken,
-                    _sessionGeneration, _sessionGenerationRevision, capture, finalization, prepared.PreparedRelease, guards);
+                    _sessionGeneration, _sessionGenerationRevision, capture, finalization, prepared.PreparedRelease, guards, playerCancellation);
                 _openJointRepairReleaseToken = token;
                 return new(token, Array.Empty<ValidationIssue>());
             }
@@ -259,6 +293,20 @@ internal static partial class AcceptedTurnAuthorityRegistry
         internal bool IsCurrentMortalJointRepairRelease(FileSystemManager files,
             FileSystemManager.CanonicalWriteLease lease, MortalJointRepairReleaseToken token)
         { lock (_gate) { return JointReleaseCurrent(files, lease, token); } }
+        internal bool AbandonPlayerCancellationRelease(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
+            MortalJointRepairReleaseToken token, object issuer)
+        {
+            lock (_gate)
+            {
+                if (!JointReleaseCurrent(files, lease, token) || !token.MayAbandonPlayerCancellation(issuer) ||
+                    !token.Consume(JointRepairReleaseIssuer))
+                    return false;
+                // The resource agreement is still the exact active confirmed
+                // claim. Only the failed one-shot removal attempt is retired.
+                _openJointRepairReleaseToken = null;
+                return true;
+            }
+        }
         internal MortalJointRepairPublicationSettlement CompleteMortalJointRepairRelease(FileSystemManager files,
             FileSystemManager.CanonicalWriteLease lease, MortalJointRepairReleaseToken token,
             MortalJointRepairReleaseToken.RemovalReadbackProof proof)

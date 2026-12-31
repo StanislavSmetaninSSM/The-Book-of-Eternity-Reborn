@@ -231,3 +231,34 @@ all other owner state unchanged. Uncertain decisions must not clear a
 token or replay. New bounded official category
 `mortal-guided-selected-refused-menu-cancel-retry`. No gameplay or
 external provider change, no broad suite, raw upload or issue closure.
+
+## 31 December 18:47 UTC — causal interruption RED and candidate
+
+Exact retry test instrumented checkpoint `6832d001e51e3735dbee21bd3103c351b37258f5`
+built 0 errors/223 warnings, 403.51 seconds. Official retry singleton FAIL
+1/1 (102.6037485 seconds test; 139.2591668 runner), no skip, duplicate,
+timeout, or incomplete cleanup, TRX SHA256
+`1e1882b8a9907bf8ef1f2b21620a4a900e9c627b2be6389e8af648030733f736`.
+First actual menu selected cancellation and reached prepublication
+fault, full held byte/generation comparison passed with no review,
+terminal or common publication. Second genuine menu selection refused
+before the known committed checkpoint:
+`joint_cancel_live_owner: open or uncertain treatment/joint settlement`.
+No OOM increment.
+
+Source candidate (unbuilt): explicit player cancellation now obtains a
+release token with a distinct actual GameEngine issuer, not the legacy
+repair caller. The token records its actual publication attempt before
+invocation; its own successful compensation readback authorizes closure
+only after the owning cancellation also verifies complete original and
+retirement images. Closure consumes only that still-current one-shot
+token (exact participating lease, generation, accepted owner and
+confirmed claim), never releases the claim, changes another owner,
+or clears uncertain recovery. A verified preeffect failure or
+compensated known failure returns RetryableHeld and permits a fresh
+explicit selection. A failed compensation or uncertain transaction
+stays blocked; explicit compensation is no longer retried twice. The
+existing trusted-local sharing classifier remains authoritative.
+Legacy terminal release has its old flag/default behavior. Need the
+official RED-to-GREEN retry and original successor regression, actual
+foreign/unknown owner refusal and cold/native/browser qualification.

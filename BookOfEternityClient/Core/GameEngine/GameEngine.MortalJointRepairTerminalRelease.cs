@@ -21,6 +21,7 @@ public partial class GameEngine
         CanonicalLocalFileChange[]? cohort = null;
         CanonicalLocalFileChange[] retirement = [];
         var attempted = false;
+        var compensationAttempted = false;
         var wrote = false;
         Exception? operationFailure = null;
         try
@@ -83,7 +84,8 @@ public partial class GameEngine
             {
                 // Complete the read-only source and UI-owner admission before
                 // opening a one-shot prepared claim release.
-                var prepared = await AcceptedTurnAuthorityRegistry.PrepareMortalJointRepairReleaseAsync(_fs, lease, capture, reason);
+                var prepared = await AcceptedTurnAuthorityRegistry.PrepareMortalJointRepairReleaseAsync(_fs, lease,
+                    capture, reason, MortalJointRepairTerminalBatchIssuer);
                 if (prepared.Token is null)
                     return new(MortalJointRepairPublicationDisposition.PublicationUncertain, prepared.Issues);
                 token = prepared.Token;
@@ -97,7 +99,10 @@ public partial class GameEngine
             if (changes.Length == 0)
                 throw new InvalidDataException("A genuine owned command/private wave cannot have an empty terminal removal.");
             if (retireSelectedOriginal)
+            {
                 await InvokeSessionFinalizationCheckpointAsync(SessionFinalizationCheckpoint.MortalJointPlayerCancellationPreparedBeforePublication);
+                token.ObservePlayerCancellationAttempted(MortalJointRepairTerminalBatchIssuer);
+            }
             attempted = true;
             var outcome = await _fs.PublishLocalFilesAsync(lease, changes, validatePreparedNamespace: async () =>
             {
@@ -122,9 +127,16 @@ public partial class GameEngine
             {
                 // This is not a successful release. Compensation may proceed only
                 // while the token still proves its exact original confirmed claim.
+                compensationAttempted = true;
                 await token.CompensateRemovalAsync(_fs, lease);
                 await RequireJointRestoreImagesAsync(lease, cohort, after: false);
                 await RequireMortalRetirementImagesAsync(lease, retirement, after: false);
+                if (retireSelectedOriginal)
+                {
+                    await RequireJointOriginalBytesAsync(lease, expected);
+                    RequireAbandonPlayerCancellationRelease(lease, token);
+                    return new(MortalJointRepairPublicationDisposition.RetryableHeld, settlement.Issues);
+                }
                 return new(MortalJointRepairPublicationDisposition.PublicationUncertain, settlement.Issues);
             }
             if (retireSelectedOriginal)
@@ -155,14 +167,26 @@ public partial class GameEngine
             ArgumentException or System.Text.Json.JsonException or AggregateException)
         {
             operationFailure = error;
-            if (attempted && token is not null && cohort is not null)
+            if (token is not null && cohort is not null &&
+                (attempted && (!retireSelectedOriginal || !compensationAttempted) || retireSelectedOriginal && !attempted))
             {
                 try
                 {
-                    await token.CompensateRemovalAsync(_fs, lease);
+                    if (attempted)
+                    {
+                        compensationAttempted = true;
+                        await token.CompensateRemovalAsync(_fs, lease);
+                    }
+                    else
+                        await token.ValidateBeforeRemovalAsync(_fs, lease);
                     await RequireJointRestoreImagesAsync(lease, cohort, after: false);
                     await RequireJointOriginalBytesAsync(lease, expected);
                     await RequireMortalRetirementImagesAsync(lease, retirement, after: false);
+                    if (retireSelectedOriginal)
+                    {
+                        RequireAbandonPlayerCancellationRelease(lease, token);
+                        return new(MortalJointRepairPublicationDisposition.RetryableHeld, JointTerminalBlocked(error).Issues);
+                    }
                 }
                 catch (Exception compensationError) when (compensationError is CoordinatedStatePublicationUncertainException or
                     InvalidDataException or IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException)
@@ -179,6 +203,13 @@ public partial class GameEngine
         }
         // The actual lifecycle caller must refresh ordinary runtime projections
         // only after this lease is released, and preserve typed blocked evidence.
+    }
+
+    private void RequireAbandonPlayerCancellationRelease(FileSystemManager.CanonicalWriteLease lease,
+        AcceptedTurnAuthorityRegistry.MortalJointRepairReleaseToken token)
+    {
+        if (!AcceptedTurnAuthorityRegistry.AbandonPlayerCancellationRelease(_fs, lease, token, MortalJointRepairTerminalBatchIssuer))
+            throw new InvalidDataException("joint_cancel_prepared_release_cannot_be_safely_abandoned");
     }
 
     private async Task RequireMortalRetirementImagesAsync(FileSystemManager.CanonicalWriteLease lease,
