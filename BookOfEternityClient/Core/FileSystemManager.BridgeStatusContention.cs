@@ -90,7 +90,7 @@ public partial class FileSystemManager
         while(closing is {Closed:true,OwnsRemote:false})closing=closing.Parent;
         if(closing!=null && closing.IsIssuedBy(this) && closing.RootIdentity==CanonicalRootAuthorityIdentity &&
             closing.Acquired && closing.BoundClosing && !closing.PhysicalScope && !closing.MetadataOnly &&
-            CanonicalRootAuthorityIdentity.WorkerContext==null && CanWaitForIndependentReplacementPhysicalScope(null))
+            CanWaitForIndependentReplacementPhysicalScope(null))
         {
             for(var owner=closing;owner!=null;owner=owner.Parent)
             {
@@ -108,7 +108,18 @@ public partial class FileSystemManager
                 // still checked under the actual finalization lease by
                 // RunBoundBodyAsync. No new guard/grant, recovery, body
                 // replay or cancellation of an established result.
-                return AcquireParticipatingFinalizationWaitLeaseAsync(()=>Task.CompletedTask);
+                var registration = CanonicalRootAuthorityIdentity.WorkerContext;
+                if (registration == null)
+                    return AcquireParticipatingFinalizationWaitLeaseAsync(()=>Task.CompletedTask);
+                // Local-to-remote readmission can intentionally retain a
+                // retired durable registration. Only this existing exact
+                // remote closing pair may wait; active/foreign or local
+                // worker authority is not made eligible by a busy file.
+                if (originalRemote && registration.IsRetired)
+                {
+                    var retained = closing.CaptureRetiredWorkerFinalizationWait(registration, owner, expectedGeneration);
+                    return AcquireParticipatingFinalizationWaitLeaseAsync(()=>Task.CompletedTask, retained);
+                }
             }
         }
 #if DEBUG
@@ -198,20 +209,25 @@ public partial class FileSystemManager
 
     // The explicit original close is already in its bound closing frame.
     // No new Ready, mutation, recovery or grant is issued during this wait.
-    internal Task<CanonicalWriteLease> AcquireParticipatingFinalizationWaitLeaseAsync(Func<Task> onOriginalWait)
+    internal Task<CanonicalWriteLease> AcquireParticipatingFinalizationWaitLeaseAsync(Func<Task> onOriginalWait,
+        RetiredWorkerFinalizationWait? retiredWorkerWait = null)
     {
         long last=0;
         return AcquireCanonicalWriteLeaseWithAmbientAsync(CanonicalWritePurpose.SessionFinalization,default,
             onBoundLaunchSharing:async()=>{
+                // This local identity check is not an extra physical attempt.
+                // Do not let the remote progress throttle accept a changed
+                // registration, and bind the same one at actual acquisition.
+                var original=MainAdmissions.Value;
+                retiredWorkerWait?.RequirePhysicalFrame(original);
                 var now=System.Diagnostics.Stopwatch.GetTimestamp();
                 if(last!=0&&System.Diagnostics.Stopwatch.GetElapsedTime(last,now)<TimeSpan.FromSeconds(1))return;
-                var original=MainAdmissions.Value;
                 if(original==null||original.RootIdentity!=CanonicalRootAuthorityIdentity)
                     throw GmSessionRunPersistence.Invalid();
                 original.ValidateOriginalFinalizationWait();
                 last=now;
                 await onOriginalWait();
-            });
+            },retiredWorkerFinalizationWait:retiredWorkerWait);
     }
 
     // Only the physical open of this bootstrap occurrence may defer. Recovery,

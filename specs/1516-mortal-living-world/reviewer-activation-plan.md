@@ -2046,3 +2046,34 @@ The full previous actual browser selected test without retained worker
 registration remains a neighboring control. Production fix still UNRUN,
 new test build/causal RED not yet observed. No game timeout or common
 backoff change.
+
+Second independent native test WIP74a2de8a: fresh Unit Debug build
+283.62s zero errors/99 warnings, PlanOnly exact two cases; official
+causal RED 0/2, 92.5249s runner, no skips/duplicates/timeouts, complete
+owned cleanup. Both separate warm clients proved actual local retirement
+before original remote Main and fresh-client native control, retiredAtCut
+true, body1/close1, 200 actual constructor attempts, zero premature opens;
+independent canonical holder13.9987s/14.0038s. Legacy wait exhausted while
+held in both nullable-result cases, CanonicalLockContention wrapped in
+MainOperationContinuationException (already established result, no replay);
+actual exact close observed Completed with ClosingFailed=true, unmodified
+config/generation/Main bytes; separate parent hosts exact original Stopped,
+guardian ECHILD driver1 reaped1 emergency0 failures0 deadlinefalse. This
+is causal RED for generic original close, not additional gameplay.
+
+WIP common fix: original bound finalization now considers only an exact
+retired durable registration on the existing shared remote closing pair.
+Capture registration/closing borrower/owning remote frame/access/remote
+client/expected generation; verify current retired candidate and all exact
+closing identities before selecting and during common incremental wait.
+No new worker or original Main admission, no mutation, no replay, no
+different physical scope, no eligibility for active/local/foreign/uncertain
+registrations. Carry this per-original identity into physical acquisition:
+bind the actual acquired finalization lease exclusively to the captured
+registration and original access (never a freshly replaced registration).
+Existing TryBindRetiredWorker, fresh MainAdmission.Validate/lease generation
+check, original close, inode validation and supported-constructor-only
+OrdinaryContentionWait remain. No new cache or timetable; repeated local
+identity checks are required for correctness, remote progress retains its
+existing throttle. Neither wait nor captured registration grants authority.
+GREEN and neighboring controls pending; source review separately requested.

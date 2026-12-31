@@ -7,6 +7,34 @@
       "contracts": [
         "No established outcome replay; no new Main, worker or generation authority. Exact current original is retained until physical close."
       ]
+    },
+    {
+      "category": "gm-retired-worker-registration-data",
+      "reason": "Existing exact active, uncertain, swapped and foreign registration refusal predicates used by original closing wait.",
+      "contracts": [
+        "Exact registration cannot be replaced or used as authority."
+      ]
+    },
+    {
+      "category": "gm-local-remote-worker-readmission",
+      "reason": "Existing real local-to-remote consumer and remote refusal controls remain unchanged.",
+      "contracts": [
+        "Same original grant/generation; forbidden purpose and late ordinary close access refuse."
+      ]
+    },
+    {
+      "category": "canonical-bound-quiescent-finalization-held",
+      "reason": "Adjacent local no-worker original bound close and disposed physical head controls.",
+      "contracts": [
+        "Long physical sharing wait and replacement precedence without replay."
+      ]
+    },
+    {
+      "category": "gm-browser-original-inspection-close-held",
+      "reason": "Existing actual native browser staged signal inspection close with no retained worker context, both Ready/idle values.",
+      "contracts": [
+        "No regression to original browser stage, exact wait/body/close and scope."
+      ]
     }
   ]
 }

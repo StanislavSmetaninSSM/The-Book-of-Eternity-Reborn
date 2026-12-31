@@ -31,8 +31,62 @@ public partial class FileSystemManager
         }
     }
 
+    // A one-original close wait captures DATA about its already admitted
+    // retired registration and shared remote access. It does not grant
+    // worker, generation, or Main authority. The physical lease must still
+    // bind that exact registration and run the ordinary fresh validation.
+    internal sealed class RetiredWorkerFinalizationWait
+    {
+        private readonly GmWorkerRootContext _registration;
+        private readonly MainAdmission _closing;
+        private readonly MainAdmission _owner;
+        private readonly Action _requireOriginal;
+        internal RetiredWorkerFinalizationWait(GmWorkerRootContext registration, MainAdmission closing,
+            MainAdmission owner, Action requireOriginal)
+        {
+            _registration = registration; _closing = closing; _owner = owner; _requireOriginal = requireOriginal;
+        }
+        internal void RequireOriginal() => _requireOriginal();
+        internal void RequirePhysicalFrame(MainAdmission? physical)
+        {
+            RequireOriginal();
+            if (physical is not { PhysicalScope: true, Acquired: true, Closed: false, BoundClosing: true } ||
+                !physical.SharesAccess(_closing) || !physical.SharesAccess(_owner))
+                throw GmSessionRunPersistence.Invalid();
+        }
+        internal void Bind(CanonicalWriteLease lease)
+        {
+            var physical = lease.MainAdmission;
+            RequirePhysicalFrame(physical);
+            if (lease.Purpose != CanonicalWritePurpose.SessionFinalization ||
+                !physical!.TryBindRetiredWorker(lease, _registration))
+                throw GmSessionRunPersistence.Invalid();
+        }
+    }
+
     internal sealed partial class MainAdmission
     {
+        internal RetiredWorkerFinalizationWait CaptureRetiredWorkerFinalizationWait(
+            GmWorkerRootContext registration, MainAdmission owner, string expectedGeneration)
+        {
+            var access = _access ?? throw GmSessionRunPersistence.Invalid();
+            var remote = access.Remote ?? throw GmSessionRunPersistence.Invalid();
+            void RequireOriginal()
+            {
+                registration.RequireRetiredRemoteCandidate(_files);
+                if (_closed || !Acquired || !BoundClosing || !Closing || PhysicalScope || MetadataOnly ||
+                    !WasRemote || _workerPurpose != null || !access.WorkerObservationRequired ||
+                    !ReferenceEquals(_access, access) || !ReferenceEquals(_access?.Remote, remote) ||
+                    remote.Identity.GenerationId != expectedGeneration || ActiveGeneration != expectedGeneration ||
+                    owner.Closed || !owner.Acquired || !owner.OwnsRemote ||
+                    owner.RootIdentity != RootIdentity || !ReferenceEquals(owner._access, access) ||
+                    owner.ActiveGeneration != expectedGeneration)
+                    throw GmSessionRunPersistence.Invalid();
+            }
+            RequireOriginal();
+            return new RetiredWorkerFinalizationWait(registration, this, owner, RequireOriginal);
+        }
+
         internal bool TryBindRetiredWorker(CanonicalWriteLease lease, GmWorkerRootContext registration)
         {
             if (!registration.IsRetired) return false;

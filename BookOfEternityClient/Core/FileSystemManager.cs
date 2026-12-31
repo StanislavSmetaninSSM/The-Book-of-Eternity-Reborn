@@ -4752,8 +4752,15 @@ public partial class FileSystemManager
             CanonicalWritePurpose purpose,
             CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose = null, ValidationReadReservation? worldIssuance = null, object? acquisitionOccurrence = null, bool tryPhysicalLockOnce = false,
             Func<Task>? onBoundLaunchSharing = null,bool deferBusyDiagnosticMainRecord = false,Action? validateReplacementLifecycle=null,
-            bool waitForIndependentOrdinarySharing=false,Func<Task>? onOriginalCommandSharing=null,Action? validateOriginalCommandWait=null)
+            bool waitForIndependentOrdinarySharing=false,Func<Task>? onOriginalCommandSharing=null,Action? validateOriginalCommandWait=null,
+            RetiredWorkerFinalizationWait? retiredWorkerFinalizationWait=null)
     {
+        if (retiredWorkerFinalizationWait != null)
+        {
+            if (purpose != CanonicalWritePurpose.SessionFinalization || workerPurpose != null || onBoundLaunchSharing == null)
+                throw GmSessionRunPersistence.Invalid();
+            retiredWorkerFinalizationWait.RequireOriginal();
+        }
         // Select before installing the new frame. Inherited physical owners may
         // be waiting for this caller; retain their existing bounded semantics.
         var ordinaryWait=waitForIndependentOrdinarySharing && workerPurpose==null &&
@@ -4797,14 +4804,14 @@ public partial class FileSystemManager
         return CompleteCanonicalWriteLeaseAcquisitionAsync(
             registration,
             purpose,
-            cancellationToken, workerPurpose, mainAdmission, acquisitionOccurrence ?? new object(), tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord,validateReplacementLifecycle,ordinaryWait,onOriginalCommandSharing,validateOriginalCommandWait);
+            cancellationToken, workerPurpose, mainAdmission, acquisitionOccurrence ?? new object(), tryPhysicalLockOnce,onBoundLaunchSharing,deferBusyDiagnosticMainRecord,validateReplacementLifecycle,ordinaryWait,onOriginalCommandSharing,validateOriginalCommandWait,retiredWorkerFinalizationWait);
     }
 
     private async Task<CanonicalWriteLease>
         CompleteCanonicalWriteLeaseAcquisitionAsync(
             AmbientCanonicalLeaseRegistration registration,
             CanonicalWritePurpose purpose,
-        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, MainAdmission mainAdmission, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord,Action? validateReplacementLifecycle,bool ordinaryWait,Func<Task>? onOriginalCommandSharing,Action? validateOriginalCommandWait)
+        CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, MainAdmission mainAdmission, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord,Action? validateReplacementLifecycle,bool ordinaryWait,Func<Task>? onOriginalCommandSharing,Action? validateOriginalCommandWait,RetiredWorkerFinalizationWait? retiredWorkerFinalizationWait)
     {
         try
         {
@@ -4819,7 +4826,7 @@ public partial class FileSystemManager
                 ordinaryWait&&!mainAdmission.WasRemote&&mainAdmission.ActiveGeneration==null&&CanonicalRootAuthorityIdentity.WorkerContext==null&&
                 !HasBrowserOriginalOperation&&!SessionOperationContext.TryGetExpectedGeneration(_basePath,out _),
                 onOriginalCommandSharing,validateOriginalCommandWait,
-                ordinaryWait||purpose==CanonicalWritePurpose.PublicationReadQuiescence);
+                ordinaryWait||purpose==CanonicalWritePurpose.PublicationReadQuiescence,retiredWorkerFinalizationWait);
             writeLease.MainAdmission=mainAdmission;
             registration.Activate();
             writeLease.AmbientRegistration = registration;
@@ -4852,7 +4859,7 @@ public partial class FileSystemManager
     private async Task<CanonicalWriteLease> AcquireCanonicalWriteLeaseCoreAsync(
         CanonicalWritePurpose purpose,
         CancellationToken cancellationToken, GmWorkerCanonicalPurpose? workerPurpose, object acquisitionOccurrence, bool tryPhysicalLockOnce,Func<Task>? onBoundLaunchSharing,bool deferBusyDiagnosticMainRecord,Action? validateReplacementLifecycle,bool waitForColdOrdinarySharing,Func<Task>? onOriginalCommandSharing,Action? validateOriginalCommandWait,
-        bool separateCommandProgress)
+        bool separateCommandProgress,RetiredWorkerFinalizationWait? retiredWorkerFinalizationWait)
     {
         EnsureCanonicalSessionRootIsNotReparsePoint();
         var lockPath = CanonicalWriteLockPath;
@@ -5001,12 +5008,17 @@ public partial class FileSystemManager
                     writeLease.MainAdmission.Validate(writeLease);MainOperationFailureDiagnostic.ReportPhysical(physicalObservation, "lease-granted", attempt + 1);return writeLease;
                 }
                 workerPurpose?.ValidateRoot(this);
-                var workerContext = CanonicalRootAuthorityIdentity.WorkerContext;
-                if (workerContext == null || !writeLease.MainAdmission!.TryBindRetiredWorker(writeLease, workerContext))
+                if (retiredWorkerFinalizationWait != null)
+                    retiredWorkerFinalizationWait.Bind(writeLease);
+                else
                 {
-                    workerContext?.ValidateCanonical(this, writeLease);
-                    workerContext?.ValidateBeforeRecovery();
-                    writeLease.WorkerRootPin = workerContext?.PinCanonical();
+                    var workerContext = CanonicalRootAuthorityIdentity.WorkerContext;
+                    if (workerContext == null || !writeLease.MainAdmission!.TryBindRetiredWorker(writeLease, workerContext))
+                    {
+                        workerContext?.ValidateCanonical(this, writeLease);
+                        workerContext?.ValidateBeforeRecovery();
+                        writeLease.WorkerRootPin = workerContext?.PinCanonical();
+                    }
                 }
                 if(purpose==CanonicalWritePurpose.SessionFinalization) {
                     // Closing verifies the current generation without replaying
