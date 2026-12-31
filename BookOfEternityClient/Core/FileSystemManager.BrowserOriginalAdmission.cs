@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using BookOfEternityClient.Services;
+using BookOfEternityClient.Services.GmRuntime;
 
 namespace BookOfEternityClient.Core;
 
@@ -783,14 +784,19 @@ public partial class FileSystemManager
         var repairRole = _browserRepairParticipation.Value;
         if (repairRole?.PendingJson != null && pendingJson != repairRole.PendingJson)
         {
-            // The original client may retire repairWait between the selection
-            // and the independent observer's first held preflight. This is a
-            // before-effect refusal, not authority to follow a different
-            // repair or adopt newly selected bytes. Recognize only the exact
-            // inverse of the genuine client transition, on the same owner,
-            // while the observer has not yet obtained its physical proof.
-            if (scope == null && !repairRole.PhysicalProof && physicalLease != null &&
-                cut == BrowserPhaseCut.BeforeRecovery && pendingJson != null)
+            // The original client may retire repairWait before the first held
+            // preflight, or after the same remote repair helper already obtained
+            // Ready and is attempting another read. Neither is authority to
+            // follow a different repair or adopt newly selected bytes.
+            var retiredBeforeReady = !repairRole.PhysicalProof && physicalLease != null &&
+                cut == BrowserPhaseCut.BeforeRecovery;
+            var lateOriginalParent = repairRole.PhysicalProof && admission.PhysicalScope &&
+                !admission.BoundClosing &&
+                admission.Parent is { Closed: false, BoundClosing: false, WasRemote: true } parent &&
+                (cut == BrowserPhaseCut.InitialAdmission ||
+                    cut == BrowserPhaseCut.BeforeRecovery && physicalLease != null)
+                ? parent : null;
+            if (scope == null && (retiredBeforeReady || lateOriginalParent != null) && pendingJson != null)
             {
                 var selected = PendingPlayerActionService.Parse(repairRole.PendingJson,
                     ObserveExistingHelperGeneration());
@@ -802,9 +808,22 @@ public partial class FileSystemManager
                         PendingPlayerActionService.StagingProof(stagedSelection));
                     if (pendingJson == retired)
                     {
-                        // Under the real held lease, authenticate the unchanged
-                        // signed original; retirement cannot mask source drift.
-                        ValidateOriginalBrowserAdmission(stagedSelection, verifyPhysical: true, physicalLease,waitContext);
+                        // Authenticate the unchanged signed original using the
+                        // same fresh pre-effect verification already used for
+                        // admission. Late refusal additionally binds the live
+                        // original remote grant; it never grants a new lease.
+                        var manifest = ValidateOriginalBrowserAdmission(stagedSelection,
+                            verifyPhysical: true, physicalLease, waitContext);
+                        if (lateOriginalParent != null)
+                        {
+                            var condition = manifest.BrowserOriginalMainCondition!;
+                            var identity = lateOriginalParent.RequireLiveRepairRefusalIdentity(this);
+                            if (condition.ActiveIdentity == null ||
+                                !GmSessionRunValidation.IdentityMatches(condition.ActiveIdentity, identity) ||
+                                ReadOriginalBrowserText(PendingPlayerActionService.PendingPath,
+                                    null, null, waitContext: waitContext) != retired)
+                                throw BrowserOriginalMainCondition.Invalid();
+                        }
                         throw new BrowserOriginalPhaseRefusal(this, cut, selected.Binding.Generation,
                             selected.Phase, selected.Binding.ActionId);
                     }

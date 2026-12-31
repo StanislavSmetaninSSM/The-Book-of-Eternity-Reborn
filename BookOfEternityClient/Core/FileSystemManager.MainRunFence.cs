@@ -163,6 +163,38 @@ public partial class FileSystemManager
         private CancellationToken _originalQuiescentBrowserWaitToken;
         private ParticipatingRecordWait? OriginalParticipatingRecordWait =>
             _participatingRecordWaitScope is {Active:true} scope ? scope.Current : null;
+        // A late retired repair may report only a refusal from its original
+        // still-live remote command owner. This is not a new admission or a
+        // diagnostic grant observation.
+        internal GmSessionRunIdentity RequireLiveRepairRefusalIdentity(FileSystemManager files)
+        {
+            var access = _access;
+            if (!IsIssuedBy(files) || !Acquired || !WasRemote ||
+                PhysicalScope || MetadataOnly || Closing || BoundClosing ||
+                access?.Remote is not { } remote)
+                throw BrowserOriginalMainCondition.Invalid();
+            // The bound generation frame borrows the original participating
+            // admission. Follow that actual same-access chain, not a newly
+            // selected owner or an observed diagnostic record.
+            MainAdmission? owner = null;
+            for (var frame = this; frame != null; frame = frame._parent)
+            {
+                if (!frame.IsIssuedBy(files) || frame.RootIdentity != RootIdentity ||
+                    !frame.Acquired || frame.PhysicalScope || frame.MetadataOnly ||
+                    frame.Closing || frame.BoundClosing ||
+                    !ReferenceEquals(frame._access, access) ||
+                    !ReferenceEquals(frame._retainedRemote, remote))
+                    throw BrowserOriginalMainCondition.Invalid();
+                if (frame._ownsRemote) { owner = frame; break; }
+            }
+            if (owner == null) throw BrowserOriginalMainCondition.Invalid();
+            owner.Validate(null);
+            if (!ReferenceEquals(_access, access) || !ReferenceEquals(owner._access, access) ||
+                !ReferenceEquals(access.Remote, remote) || Closed || Closing || BoundClosing ||
+                owner.Closed || owner.Closing || owner.BoundClosing)
+                throw BrowserOriginalMainCondition.Invalid();
+            return remote.Identity;
+        }
         internal bool WasRemote {get;private set;}
         internal bool OwnsRemote=>_ownsRemote;
         // The original independent, quiescent Main guard may be borrowed

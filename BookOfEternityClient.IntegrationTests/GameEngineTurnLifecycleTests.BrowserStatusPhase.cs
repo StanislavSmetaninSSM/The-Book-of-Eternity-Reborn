@@ -124,13 +124,13 @@ public sealed partial class GameEngineTurnLifecycleTests
         var package = Path.Combine(own, "package");
         await RunBrowserColdChildAsync("pwsh", ["-NoLogo", "-NoProfile", "-File",
             Path.Combine(TestRepoPaths.RepoRoot, "scripts/build-linux-supervisor.ps1"), "-OutputDirectory", package,
-            "-IncludeHostGuardian", "-IncludeTerminalFixture", "-TerminalFixtureLifetimeSeconds", mode is 12 or 13 ? "120" : mode == 14 ? "90" : "30"],
+            "-IncludeHostGuardian", "-IncludeTerminalFixture", "-TerminalFixtureLifetimeSeconds", mode is 5 or 12 or 13 ? "120" : mode is 2 or 6 or 14 ? "90" : "30"],
             Path.Combine(own, "native.log"), 25);
         var support = Path.Combine(Path.GetDirectoryName(typeof(GameEngineTurnLifecycleTests).Assembly.Location)!, "BookOfEternityClient.TestSupport.dll");
-        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode is 12 or 13 ? "110000" : mode is 5 or 7 or 8 or 9 or 10 or 11 or 14 ? "85000" : mode != 0 ? "50000" : "25000",
+        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode is 5 or 12 or 13 ? "110000" : mode is 2 or 6 or 7 or 8 or 9 or 10 or 11 or 14 ? "85000" : mode != 0 ? "50000" : "25000",
             Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!, "dotnet"), support, "engine-browser-status-phase",
             typeof(GameEngineTurnLifecycleTests).Assembly.Location, package, Path.Combine(own, "result.json"), mode.ToString(System.Globalization.CultureInfo.InvariantCulture), own],
-            Path.Combine(own, "probe.log"), mode is 12 or 13 ? 115 : mode is 5 or 7 or 8 or 9 or 10 or 11 or 14 ? 90 : mode != 0 ? 55 : 30);
+            Path.Combine(own, "probe.log"), mode is 5 or 12 or 13 ? 115 : mode is 2 or 6 or 7 or 8 or 9 or 10 or 11 or 14 ? 90 : mode != 0 ? 55 : 30);
         var guardian = JsonNode.Parse(File.ReadAllText(Path.Combine(own, "guardian.json")))!;
         Assert.True(guardian["echild"]!.GetValue<bool>());
         Assert.Equal(0, guardian["driverExitCode"]!.GetValue<int>());
@@ -327,7 +327,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             // A separate shipping helper avoids inheriting the engine's original
             // operation scope. Ready must be obtained before the real phase claim.
             using var heartbeat = mode == 1 ? StartBrowserHeartbeatHelper(root, configuration) : null;
-            using var helperBudget = new CancellationTokenSource(TimeSpan.FromSeconds(mode is 12 or 13 ? 85 : mode is 7 or 8 or 9 or 10 or 11 or 14 ? 50 : 18));
+            using var helperBudget = new CancellationTokenSource(TimeSpan.FromSeconds(mode is 12 or 13 ? 85 : mode is 2 or 6 or 7 or 8 or 9 or 10 or 11 or 14 ? 50 : 18));
             var heartbeatErrors = heartbeat?.StandardError.ReadToEndAsync();
             var ready = heartbeat == null ? null : await ReadHeartbeatReplyAsync(heartbeat, helperBudget.Token);
             if (ready != null)
@@ -1323,13 +1323,17 @@ public sealed partial class GameEngineTurnLifecycleTests
             "Controlled ordinary validation repair request.", code: "validation_error") };
         var wait = InvokePrivateAsync<bool>(engine, "WaitForContractRepairAsync", "browser original repair wait probe",
             issues, 1, null, staged.Binding.Generation);
-        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(occupyRepairSource ? 58 : retireAfterRead ? 30 : 12));
+        using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(occupyRepairSource ? 58 : retireBeforeReady || retireAfterRead ? 30 : 12));
+        var fixtureClock = Stopwatch.StartNew();
+        void Observe(string stage) => Console.Error.WriteLine($"repair-fixture {fixtureClock.Elapsed.TotalSeconds:F3}s {stage}");
+        Exception? primaryFailure = null;
         try
         {
             var repairAbsolute = files.ResolvePath(repairPath);
             while (!File.Exists(repairAbsolute) && !wait.IsCompleted)
                 await Task.Delay(60, budget.Token);
             Assert.False(wait.IsCompleted, "Client must be waiting for its actual repair.");
+            Observe("request-created");
             var originalRepair = await File.ReadAllBytesAsync(repairAbsolute, budget.Token);
             var repair = JsonNode.Parse(Encoding.UTF8.GetString(originalRepair).TrimStart('\uFEFF'))!;
             Assert.Equal(request.RequestId, repair["requestId"]!.GetValue<string>());
@@ -1340,6 +1344,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 await File.ReadAllTextAsync(files.ResolvePath(PendingPlayerActionService.PendingPath), budget.Token),
                 staged.Binding.Generation)) == null)
                 await Task.Delay(60, budget.Token);
+            Observe("wait-phase-current");
             using (var ordinary = StartBrowserHeartbeatHelper(root, configuration))
             {
                 var refusal = await ReadHeartbeatReplyAsync(ordinary, budget.Token);
@@ -1348,6 +1353,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 ordinary.StandardInput.Close();
                 await ordinary.WaitForExitAsync(budget.Token);
             }
+            Observe("ordinary-refusal-closed");
             if (retireBeforeReady)
             {
                 // Pause the actual separate helper after its original phase
@@ -1355,6 +1361,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 // retires the wait in this window; no forged Ready or pending bytes.
                 var selected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var preGateCut = 0;
                 Task<(int Exit, string Output, long InputPosition)> RunObserver()
                 {
                     using var flow = ExecutionContext.SuppressFlow();
@@ -1363,8 +1370,9 @@ public sealed partial class GameEngineTurnLifecycleTests
                         var fresh = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance,
                             PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
                             {
-                                BeforeCanonicalWriteLockOpenAsync = async () =>
+                                BeforeCanonicalOpeningGateAsync = async () =>
                                 {
+                                    if (Interlocked.Increment(ref preGateCut) != 1) return;
                                     selected.TrySetResult();
                                     await resume.Task.WaitAsync(budget.Token);
                                 }
@@ -1380,6 +1388,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 try
                 {
                     await selected.Task.WaitAsync(budget.Token);
+                    Observe("pre-gate-cut");
                     input.Enqueue(Key(ConsoleKey.Escape));
                     Assert.False(await wait.WaitAsync(TimeSpan.FromSeconds(8)));
                     var retired = PendingPlayerActionService.Parse(await File.ReadAllTextAsync(
@@ -1417,31 +1426,34 @@ public sealed partial class GameEngineTurnLifecycleTests
                     pulses.Enqueue(System.Diagnostics.Stopwatch.GetTimestamp());
                 }
             }
-            var originalReady = ReadOriginalReady();
-            if (held != null)
-            {
-                // More than two actual daemon read deadlines, not a short poll.
-                // One original helper must stay alive and report wait progress.
-                await Task.Delay(TimeSpan.FromSeconds(26), budget.Token);
-                Assert.False(daemon.HasExited, "Repair helper exited while its original source was occupied.");
-                Assert.False(originalReady.IsCompleted, "No admission/changing original while the source is held.");
-                var observed = pulses.ToArray();
-                Assert.True(observed.Length >= 3, "The negotiated readiness channel starved during contention.");
-                var cuts = new[] { start }.Concat(observed).Append(System.Diagnostics.Stopwatch.GetTimestamp()).ToArray();
-                for (var i = 1; i < cuts.Length; i++)
-                    Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(cuts[i - 1], cuts[i]) <
-                        TimeSpan.FromSeconds(10), "Actual daemon readiness deadline would expire.");
-                held.Dispose();
-            }
-            var ready = await originalReady;
-            if (ready["ok"]!.GetValue<bool>() == false)
-            {
-                daemon.StandardInput.Close();
-                await daemon.WaitForExitAsync(budget.Token);
-                Assert.True(false, $"Actual repair still waiting while real helper refused: {ready.ToJsonString()}; {await errors}");
-            }
+            Observe(held == null ? "repair-helper-started" : "repair-helper-started-source-held");
             try
             {
+                var originalReady = ReadOriginalReady();
+                if (held != null)
+                {
+                    // More than two actual daemon read deadlines, not a short poll.
+                    // One original helper must stay alive and report wait progress.
+                    await Task.Delay(TimeSpan.FromSeconds(26), budget.Token);
+                    Assert.False(daemon.HasExited, "Repair helper exited while its original source was occupied.");
+                    Assert.False(originalReady.IsCompleted, "No admission/changing original while the source is held.");
+                    var observed = pulses.ToArray();
+                    Assert.True(observed.Length >= 3, "The negotiated readiness channel starved during contention.");
+                    var cuts = new[] { start }.Concat(observed).Append(System.Diagnostics.Stopwatch.GetTimestamp()).ToArray();
+                    for (var i = 1; i < cuts.Length; i++)
+                        Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(cuts[i - 1], cuts[i]) <
+                            TimeSpan.FromSeconds(10), "Actual daemon readiness deadline would expire.");
+                    held.Dispose();
+                    Observe($"source-released-pulses-{observed.Length}");
+                }
+                var ready = await originalReady;
+                Observe("original-ready-received");
+                if (ready["ok"]!.GetValue<bool>() == false)
+                {
+                    daemon.StandardInput.Close();
+                    await daemon.WaitForExitAsync(budget.Token);
+                    Assert.True(false, $"Actual repair still waiting while real helper refused: {ready.ToJsonString()}; {await errors}");
+                }
                 var projection = ready["originalClose"]!;
                 long sequence = 0;
                 async Task<JsonNode> FrameAsync(Dictionary<string, object?> frame)
@@ -1486,40 +1498,53 @@ public sealed partial class GameEngineTurnLifecycleTests
                     expectedRepairAfter = File.Exists(repairAbsolute)
                         ? await File.ReadAllBytesAsync(repairAbsolute, budget.Token) : null;
 
-                    foreach (var (actionId, generation, expected) in new (string, string, bool)[]
+                    foreach (var (actionId, generation, expected, drift) in new (string, string, bool, bool)[]
                     {
-                        (staged.Binding.ActionId, staged.Binding.Generation, true),
-                        (Guid.Empty.ToString("N"), staged.Binding.Generation, false),
-                        (staged.Binding.ActionId, Guid.Empty.ToString("N"), false)
+                        (staged.Binding.ActionId, staged.Binding.Generation, true, false),
+                        (Guid.Empty.ToString("N"), staged.Binding.Generation, false, false),
+                        (staged.Binding.ActionId, Guid.Empty.ToString("N"), false, false),
+                        (staged.Binding.ActionId, staged.Binding.Generation, false, true)
                     })
                     {
-                        var candidate = JsonSerializer.SerializeToUtf8Bytes(new
+                        // Deliberate fixture-only source drift is not a genuine
+                        // retirement handoff even with the exact action/generation.
+                        var requestPath = files.ResolvePath("input/turn_request.json");
+                        try
                         {
-                            action = "snapshot", paths = new[] { repairPath },
-                            terminalWait = new { actionId, generation }
-                        });
-                        var candidateTransfer = Guid.NewGuid().ToString("N");
-                        Assert.True((await FrameAsync(new() { ["action"] = "daemon-request-begin",
-                            ["transfer"] = candidateTransfer, ["length"] = candidate.Length,
-                            ["hash"] = Convert.ToHexString(SHA256.HashData(candidate)).ToLowerInvariant() }))["ok"]!.GetValue<bool>());
-                        Assert.True((await FrameAsync(new() { ["action"] = "daemon-request-chunk",
-                            ["transfer"] = candidateTransfer, ["offset"] = 0,
-                            ["bytes"] = Convert.ToBase64String(candidate) }))["ok"]!.GetValue<bool>());
-                        var refused = await FrameAsync(new() { ["action"] = "daemon-request-end", ["transfer"] = candidateTransfer });
-                        Assert.False(refused["ok"]!.GetValue<bool>());
-                        Assert.True(refused["daemonReadRefused"]!.GetValue<bool>());
-                        Assert.Null(refused["publicationDisposition"]);
-                        Assert.Null(refused["initialOwnerContention"]);
-                        Assert.Null(refused["bytes"]);
-                        Assert.Null(refused["length"]);
-                        if (expected)
-                        {
-                            var handoff = refused["terminalProcessingHandoff"]!;
-                            Assert.Equal("post-dispatch-snapshot", handoff["scope"]!.GetValue<string>());
-                            Assert.Equal(staged.Binding.ActionId, handoff["actionId"]!.GetValue<string>());
-                            Assert.Equal(staged.Binding.Generation, handoff["generation"]!.GetValue<string>());
+                            if (drift) await File.WriteAllBytesAsync(requestPath, [.. actualRequest, (byte)' '], budget.Token);
+                            var candidate = JsonSerializer.SerializeToUtf8Bytes(new
+                            {
+                                action = "snapshot", paths = new[] { repairPath },
+                                terminalWait = new { actionId, generation }
+                            });
+                            var candidateTransfer = Guid.NewGuid().ToString("N");
+                            Assert.True((await FrameAsync(new() { ["action"] = "daemon-request-begin",
+                                ["transfer"] = candidateTransfer, ["length"] = candidate.Length,
+                                ["hash"] = Convert.ToHexString(SHA256.HashData(candidate)).ToLowerInvariant() }))["ok"]!.GetValue<bool>());
+                            Assert.True((await FrameAsync(new() { ["action"] = "daemon-request-chunk",
+                                ["transfer"] = candidateTransfer, ["offset"] = 0,
+                                ["bytes"] = Convert.ToBase64String(candidate) }))["ok"]!.GetValue<bool>());
+                            var refused = await FrameAsync(new() { ["action"] = "daemon-request-end", ["transfer"] = candidateTransfer });
+                            Assert.False(refused["ok"]!.GetValue<bool>());
+                            Assert.True(refused["daemonReadRefused"]!.GetValue<bool>());
+                            Assert.Null(refused["publicationDisposition"]);
+                            Assert.Null(refused["initialOwnerContention"]);
+                            Assert.Null(refused["bytes"]);
+                            Assert.Null(refused["length"]);
+                            if (expected)
+                            {
+                                var handoff = refused["terminalProcessingHandoff"];
+                                Assert.True(handoff != null, refused.ToJsonString());
+                                Assert.Equal("post-dispatch-snapshot", handoff!["scope"]!.GetValue<string>());
+                                Assert.Equal(staged.Binding.ActionId, handoff["actionId"]!.GetValue<string>());
+                                Assert.Equal(staged.Binding.Generation, handoff["generation"]!.GetValue<string>());
+                            }
+                            else Assert.Null(refused["terminalProcessingHandoff"]);
                         }
-                        else Assert.Null(refused["terminalProcessingHandoff"]);
+                        finally
+                        {
+                            if (drift) await File.WriteAllBytesAsync(requestPath, actualRequest);
+                        }
                     }
                 }
                 var closed = await FrameAsync(new() { ["action"] = "close", ["outcome"] = retireAfterRead ? 1 : 0 });
@@ -1542,19 +1567,49 @@ public sealed partial class GameEngineTurnLifecycleTests
             }
             finally
             {
-                if (!daemon.HasExited) daemon.StandardInput.Close();
+                // Release the fixture's physical hold before joining the real
+                // helper on every path, including failure before Ready.
+                held?.Dispose();
+                if (!daemon.HasExited)
+                {
+                    daemon.StandardInput.Close();
+                    try { await daemon.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
+                    catch (TimeoutException) { Observe("helper-join-timeout"); }
+                }
+                if (daemon.HasExited)
+                    Observe($"helper-exited-{daemon.ExitCode}");
+                if (errors.IsCompletedSuccessfully && errors.Result.Length != 0)
+                    Console.Error.WriteLine(errors.Result);
             }
+        }
+        catch (Exception failure)
+        {
+            primaryFailure = failure;
+            Observe($"primary-failure-{failure.GetType().Name}");
+            Console.Error.WriteLine(failure);
+            throw;
         }
         finally
         {
             // Escape is test-owned cancellation, never a second game action or
             // synthetic Ready. Let the actual original client settle its wait.
-            if (!wait.IsCompleted) input.Enqueue(Key(ConsoleKey.Escape));
-            Assert.False(await wait.WaitAsync(TimeSpan.FromSeconds(8)));
-            var final = PendingPlayerActionService.Parse(await File.ReadAllTextAsync(
-                files.ResolvePath(PendingPlayerActionService.PendingPath)), staged.Binding.Generation);
-            Assert.Equal("terminalProcessing", final.Phase);
-            Assert.Null(PendingPlayerActionService.ReadRepairWait(final));
+            // If an earlier assertion failed, preserve both failures in the
+            // diagnostic instead of replacing the first with a cleanup timeout.
+            try
+            {
+                if (!wait.IsCompleted) input.Enqueue(Key(ConsoleKey.Escape));
+                Assert.False(await wait.WaitAsync(TimeSpan.FromSeconds(8)));
+                var final = PendingPlayerActionService.Parse(await File.ReadAllTextAsync(
+                    files.ResolvePath(PendingPlayerActionService.PendingPath)), staged.Binding.Generation);
+                Assert.Equal("terminalProcessing", final.Phase);
+                Assert.Null(PendingPlayerActionService.ReadRepairWait(final));
+                Observe("client-wait-retired");
+            }
+            catch (Exception cleanup) when (primaryFailure != null)
+            {
+                Observe("client-cleanup-failure");
+                Console.Error.WriteLine(cleanup);
+            }
         }
     }
 
