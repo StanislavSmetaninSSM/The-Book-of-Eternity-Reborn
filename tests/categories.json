@@ -3676,8 +3676,14 @@
         "BookOfEternityClient/Services/GmRuntime/GmMainParticipatingControl.Daemon.cs"
       ],
       "related": [
-        "gm-daemon-repair-watch-deferral",
-        "mortal-browser-repair-wait-admission"
+        {
+          "id": "gm-daemon-repair-watch-deferral",
+          "when": "Check source-derived exact watch deferral policy separately."
+        },
+        {
+          "id": "mortal-browser-repair-wait-admission",
+          "when": "Check neighboring native repair admission controls."
+        }
       ],
       "requirements": {
         "frontendBuild": false,
@@ -3705,9 +3711,18 @@
         "tests/fixtures/GmMainOperation/repair-watch-deferral.ps1"
       ],
       "related": [
-        "gm-daemon-return-observation-data",
-        "mortal-browser-repair-wait-admission",
-        "gm-daemon-browser-heartbeat-phase"
+        {
+          "id": "gm-daemon-return-observation-data",
+          "when": "Check existing exact original close and read return proofs."
+        },
+        {
+          "id": "mortal-browser-repair-wait-admission",
+          "when": "Check neighboring native repair wait admission."
+        },
+        {
+          "id": "gm-daemon-browser-heartbeat-phase",
+          "when": "Check existing daemon heartbeat phase controls."
+        }
       ],
       "requirements": {
         "frontendBuild": false,
