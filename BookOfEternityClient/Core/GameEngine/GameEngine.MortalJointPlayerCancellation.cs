@@ -174,6 +174,33 @@ public partial class GameEngine
         return members.ToArray();
     }
 
+    // The UI lease is runtime custody, not world state. Restoring the old
+    // signed technical before-image can strand a lawful fresh console
+    // (which does not own that old in-memory lease token) until timeout.
+    // Only the exact old signed console lease may be retired here, as part
+    // of the same cancellation publication. Never recreate an absent lease
+    // or replace/retire unrelated current ownership.
+    private async Task<(byte[]? Before, byte[]? After)> ReadMortalCancellationUiLeaseAsync(
+        FileSystemManager.CanonicalWriteLease lease, IReadOnlyDictionary<string, byte[]> baseline, string generation)
+    {
+        var file = await _fs.ReadFileBytesAsync(lease, LocalUiSessionLockService.LockPath);
+        if (file is null) return (null, null);
+        var current = await new LocalUiSessionLockService(_fs).InspectForSessionReplacementAsync(lease);
+        if (current is not { IsReadable: true })
+            throw new InvalidDataException("joint_cancel_unknown_ui_lease");
+        var exactOriginal = baseline.TryGetValue(LocalUiSessionLockService.LockPath, out var original) &&
+            JointRestoreBytesEqual(file, original);
+        if (exactOriginal && current.SessionGeneration == generation && current.OwnerKind == "console" &&
+            (current.IsStale || _explorer.IsCurrentConsoleUiLockOwner(current)))
+            return (file, null);
+        // A different stale lease is not part of this cancellation and may
+        // be handled later by ordinary UI admission. A new proven current
+        // console lease is likewise preserved, not rolled back.
+        if (current.IsStale || _explorer.HasExactCurrentUiLockLease(current))
+            return (file, file);
+        throw new InvalidDataException("joint_cancel_other_active_ui_lease");
+    }
+
     private static bool IsMortalCancellationRetirementArtifact(string path) =>
         path.StartsWith(PendingTurnSnapshotDirectory + "/", StringComparison.Ordinal) ||
         ConsoleLocalTurnRollbackArtifacts.IsMarker(path) ||

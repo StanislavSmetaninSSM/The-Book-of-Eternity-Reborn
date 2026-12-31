@@ -314,8 +314,14 @@ public sealed partial class GameEngineTurnLifecycleTests
             {
                 var inventory = GameEngine.EnumerateOriginalBrowserRollbackTrackedFiles(files.EnumerateFiles(after, "*").ToArray())
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                Assert.True(inventory.SetEquals(baseline.Keys));
-                foreach (var (path, value) in baseline)
+                // The old signed UI lease is technical custody rather than
+                // world state; its exact retirement is what makes the new
+                // current console usable without waiting for the old timeout.
+                Assert.True(baseline.ContainsKey(LocalUiSessionLockService.LockPath));
+                Assert.Null(await files.ReadFileBytesAsync(after, LocalUiSessionLockService.LockPath));
+                Assert.True(inventory.SetEquals(baseline.Keys.Where(path =>
+                    path != LocalUiSessionLockService.LockPath)));
+                foreach (var (path, value) in baseline.Where(pair => pair.Key != LocalUiSessionLockService.LockPath))
                     Assert.Equal(value, await files.ReadFileBytesAsync(after, path));
                 foreach (var path in retired)
                     Assert.Null(await files.ReadFileBytesAsync(after, path));

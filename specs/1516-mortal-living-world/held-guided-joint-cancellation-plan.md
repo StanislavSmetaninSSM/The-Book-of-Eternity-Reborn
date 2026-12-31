@@ -153,3 +153,30 @@ classification. The existing rollback inventory includes a technical
 UI-lease file (excluded from the signed GM-visible snapshot and saves);
 do not restore an obsolete lease or delete an unrelated current owner.
 Do not change the global UI lock policy without the exact reached cause.
+
+## 31 December 18:12 UTC — actual UI custody cause; narrow source candidate
+
+Diagnostic build on `5d6f980ec110465cc9578249fc3d838dd584782e`:
+0 errors, 169 warnings, 201.28 seconds. Official singleton FAIL 1/1,
+109.8327440 seconds test, 148.0286060 seconds runner; no skip, duplicate,
+timeout or incomplete cleanup. TRX SHA256
+`44f66d309156029ddaa3e4262670aa576e3ca311e853c6e7a4fe429303f31241`.
+The actual refusal is the existing active local UI lease; zero selection
+or confirmation prompts. The signed baseline contained the UI lock;
+the restored lock is readable, not stale, same console owner identity,
+but the new Explorer has no matching lease capability. No new OOM.
+
+Candidate (unbuilt): cancellation's signed rollback compares the actual
+technical UI lock to the authenticated original backup. It retires only
+the exact original console lease with current generation whose owner is
+the current console or whose lease is stale. An absent lease is never
+resurrected; unrelated stale or genuinely currently owned new lease is
+preserved, and an unrelated active or unknown lease refuses before
+preparing the one-shot claim release. No global lock expiry or general
+owner validation changes. The same exact atomic cohort restores game
+world state but retires its obsolete technical lease. The test now
+requires the old lock absence separately from every gameplay rollback
+member and keeps the actual successor assertions. Explicit cancellation
+also finishes all read-only rollback/member admission before preparing
+the release token. Remaining pre-effect/confirmed-compensation token
+closure and negative/current-lease tests still required.

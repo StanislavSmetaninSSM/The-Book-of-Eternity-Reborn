@@ -43,10 +43,13 @@ public partial class GameEngine
                 if (AcceptedTurnAuthorityRegistry.ResetClosedProjectionCachesForRetainedJointInspection(_fs, lease, capture) is { } conflict)
                     throw new InvalidDataException("joint_cancel_live_owner: " + conflict);
             }
-            var prepared = await AcceptedTurnAuthorityRegistry.PrepareMortalJointRepairReleaseAsync(_fs, lease, capture, reason);
-            if (prepared.Token is null)
-                return new(MortalJointRepairPublicationDisposition.PublicationUncertain, prepared.Issues);
-            token = prepared.Token;
+            if (!retireSelectedOriginal)
+            {
+                var prepared = await AcceptedTurnAuthorityRegistry.PrepareMortalJointRepairReleaseAsync(_fs, lease, capture, reason);
+                if (prepared.Token is null)
+                    return new(MortalJointRepairPublicationDisposition.PublicationUncertain, prepared.Issues);
+                token = prepared.Token;
+            }
             var baseline = await ReadValidatedRollbackBeforeImagesAsync(lease, snapshot);
             if (!snapshot.BaselineFiles.SetEquals(baseline.Keys))
                 throw new InvalidDataException("Joint terminal rollback requires the complete validated original baseline.");
@@ -58,15 +61,34 @@ public partial class GameEngine
             desired[AcceptedMechanicsPlan.WoundCommandPath] = null;
             desired[WoundAcceptedTurnSnapshotContract.PendingResolutionPath] = null;
             desired[MortalWoundOpportunityAdapter.DecisionPath] = null;
+            (byte[]? Before, byte[]? After)? uiLease = null;
+            if (retireSelectedOriginal)
+            {
+                uiLease = await ReadMortalCancellationUiLeaseAsync(lease, baseline, generation);
+                desired[LocalUiSessionLockService.LockPath] = uiLease.Value.After;
+            }
             var members = new List<CanonicalLocalFileChange>();
             foreach (var (path, after) in desired.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
             {
                 if (!_fs.UsesTrustedLocalWriter(lease, path))
                     throw new InvalidDataException("Joint terminal removal requires one declared ordinary local batch: " + path);
-                members.Add(new(path, await _fs.ReadFileBytesAsync(lease, path), after));
+                var before = await _fs.ReadFileBytesAsync(lease, path);
+                if (uiLease is { } admittedUi && path == LocalUiSessionLockService.LockPath &&
+                    !JointRestoreBytesEqual(before, admittedUi.Before))
+                    throw new InvalidDataException("joint_cancel_ui_lease_drift");
+                members.Add(new(path, before, after));
             }
             cohort = members.ToArray();
-            await token.ValidateBeforeRemovalAsync(_fs, lease);
+            if (retireSelectedOriginal)
+            {
+                // Complete the read-only source and UI-owner admission before
+                // opening a one-shot prepared claim release.
+                var prepared = await AcceptedTurnAuthorityRegistry.PrepareMortalJointRepairReleaseAsync(_fs, lease, capture, reason);
+                if (prepared.Token is null)
+                    return new(MortalJointRepairPublicationDisposition.PublicationUncertain, prepared.Issues);
+                token = prepared.Token;
+            }
+            await token!.ValidateBeforeRemovalAsync(_fs, lease);
             await RequireJointRestoreImagesAsync(lease, cohort, after: false);
             await RequireJointOriginalBytesAsync(lease, expected);
             await RequireMortalRetirementImagesAsync(lease, retirement, after: false);

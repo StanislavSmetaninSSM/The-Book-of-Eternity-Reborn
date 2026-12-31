@@ -312,6 +312,18 @@ public partial class ExplorerMode
         "/обучение"
     };
 
+    // Cancellation may retire the exact signed old console lease, not a
+    // live unrelated UI. Identity is insufficient to refresh a lease; these
+    // predicates are only for the original-bound terminal rollback decision.
+    internal bool IsCurrentConsoleUiLockOwner(LocalUiSessionLockSnapshot snapshot) =>
+        snapshot.OwnerKind == "console" && _localUiSessionLockOwner.OwnerKind == "console" &&
+        snapshot.OwnerId == _localUiSessionLockOwner.OwnerId;
+
+    internal bool HasExactCurrentUiLockLease(LocalUiSessionLockSnapshot snapshot) =>
+        IsCurrentConsoleUiLockOwner(snapshot) && _localUiSessionLockLease is { } lease &&
+        snapshot.OwnerId == lease.OwnerId && snapshot.SessionGeneration == lease.SessionGeneration &&
+        snapshot.LeaseToken == lease.LeaseToken;
+
     private async Task<bool> TryAcquireLocalUiSessionMutationLockAsync(string commandName)
     {
         if (!LocalUiSessionMutatingCommands.Contains(commandName))
