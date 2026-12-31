@@ -2473,3 +2473,82 @@ Final direct scope controls also pass for a different path and different
 session (each starts its own one-second advisory wait). Existing direct
 source repair-close-unconfirmed and repair-revisions executed with exit 0;
 the former retained exact unconfirmed close and no daemon error.
+
+### Repair dispatch cadence — official and genuine browser requalification
+
+Exact production/fixture checkpoint 28a50f1fb0cbaba9fe8121d64415d766054ea905,
+tree baad37c93f64c26428d4fefe2ff99cae80aca0ca. Local HEAD88 was unchanged
+because direct Git was unavailable, but the four changed local file blobs
+matched the remote comparison and each fetched blob. Actual daemon
+source and all three owning Debug output copies SHA256
+7349ed0908a69efe69cc7953a1ad03113a96725fb0997d96cf05366eaa9c469e.
+Initial runner default restore/build failed with zero executed tests; the
+fresh serial offline build then passed (97.72 s, 48 warnings, 0 errors).
+Official unit 3/3 PASS, runner 50.0161904 s,
+20261231-082954-257-155-c518ad427497428f918cc043de63b91a-categories.
+Fresh integration build 5.41 s, zero errors/warnings; official native
+heartbeat 3/3, repair wait 3/3, late retirement 1/1, total 7/7 PASS,
+runner 189.8203847 s,
+20261231-083308-387-33-0c4abed3843f4c1fba4e2d99fe380b30-categories.
+All planned cases completed, no skips/duplicates/timeouts, cleanup complete.
+
+Fresh matched scout scenario (new session and original request, same
+one-minute player action); verified 32,333 source and 1,059 output pins.
+All seven preparation stages settled. Initial p01 diagnostic preflight
+refused missing private owner-nonce before any action or client; all 760
+seed file pins remained exact, no config/input/ready/Main. Fresh p02
+corrected the test-only profile marker and entered the actual client.
+
+One actual Firefox settings POST enabled reviewer, one player-action POST
+200. New original f0df8c0b679c49faa188f0a292ce8015, turn 42. Original
+GM consumer executed once exit 0, child exited and IO drained. Independent
+actual exchange 4291a6ee462f45678579849fb9e9babd FAIL, 20/20 required
+documents, eight findings/four unsupported cart ownership/usability and
+installed personal chest/full-access claims. Exact received verdict
+8ba4d458faa510e75714280e73fb093243a34b91fd3d8293ce49345a0364333f.
+Client produced same-original full resubmission attempt 1 with four
+mortal_living_world_audit_disagreement errors. All ten signed source
+pins and initial story bytes restored; false narrative absent. Separate
+real corrective GM packet executed once exit 0, IO drained. New independent
+exchange b272b8782156459d93bdf12f4432d62b PASS 20/20 documents/eight
+findings and exact received verdict
+8895978c0eb387f7dc1b8b6e3d26dcf800bcb08c52a83a2ca0221ae175fd096d.
+Truthful response: no owned ready cart, no installed personal accessible
+chest, no movement, acquisition, new NPC/faction/project or skill change.
+Original and readback history absent, no required progression cycles;
+clock 480 -> 481, one accepted story row.
+
+Actual direct dispatcher cadence: seven distinct typed clean pre-body
+refusal events from 13:50:24.7328338 through 13:51:35.5396623 UTC,
+span 70.807 s; measured consecutive gaps 2.067, 2.675, 4.910, 11.362,
+16.918, 32.874 s. All meet minimum shared 1/2/4/8/16/32 schedule,
+including observed transport/loop overhead. Zero
+daemon-main-loop-browser-phase-deferred events. These seven are actual
+fresh repair-dispatch admissions, not progress pulses, idle observations
+or separate repair-watch attempts. Previous pre-fix matched scenario had
+50 attempts over 72.840 s (another earlier run 38 over 49.706 s).
+The repair retired before another minute-spaced attempt; minute cap
+remains demonstrated by source fixture only. This is route-specific
+cadence evidence, not a universal speedup or all contention paths.
+
+Actual p02 probe PASS, one accepted turn/one genuine action, logical
+lifecycle verified, 896.470 s under the selected 900 s diagnostic work
+budget (not ordinary 660 s). Same-tab accepted response, original Main
+Stopped with OwnedScopeEmpty, one shutdown. Client/bridge/daemon exit 0,
+EOF and termios restored; daemon Turns 1 Errors 0; Firefox and web host
+exit 0; guardian ECHILD driver 0, reaped 5, emergency/failures 0,
+deadline false. Probe SHA256
+b1dfb260c4780cbef508ae0f6a727fe4fcb5c3ea645b723ba0009d2b9e2782be.
+Final auto-save CRC all107 unique members, SHA256
+c9beecdbd2d3d48c4cc62bc267841d760e2efbf7f1c5b236fafb19b09d7ffd83.
+
+Independent ordinary cold Firefox Load PASS 27.669 s. One exact
+Autosave42 card, one genuine POST /api/saves/load 200; no load-complete,
+cancel or game action. 20/20 scoped files byte-identical; archive SHA
+unchanged; same-tab accepted narrative and composer enabled. Local
+reviewer OFF and autostart OFF retained despite archived reviewer ON;
+no Main/pending. Firefox/web host normal exit, guardian ECHILD driver0,
+reaped5, emergency/failure0, deadline false. Result SHA256
+409386eb78863a68542aca64ef47a2bf41c73bb1607cce623b0ccc7feabe2a58.
+No raw diagnostic artifacts published. The shared audit task and other
+native routes remain distinct and not closed.
