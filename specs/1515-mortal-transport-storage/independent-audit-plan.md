@@ -3211,3 +3211,28 @@ terminal images, ordinary error dialog Enter or specific protocol
 failure, original rollback, zero debit and no false hold. No new
 authorization, no new cache, no arbitrary wait deadline or normal
 success read. Build/runtime evidence pending.
+
+### Remaining destructive terminal matrix actual GREEN
+
+Exact source `a7b86bc776615772d1fa3524c163858f86b4e4f5` tree
+`2779485baa76a3b9b4b58a3e7074f10069b4a6de`, Debug integration build
+355.93s, 188 warnings/zero errors; equal client/deployed SHA256
+`fe92a3e7b1f99188d77c16cc9ff10746eef4b21a1118db511318f7a2da5290b3`.
+Official cold matrix 5/5 PASS, runner235.1437s,
+TRX `20261231-021930-513-221-07d9a6ad36e1480c9826c36e605fc074-categories`.
+Distinct native children 426 matching error with foreign completion, 545
+lone foreign error, 465 dual foreign, 506 lone malformed error, 391
+valid completion with invalid matching error, each actual original
+prerequisites/caller/injection and one terminal capture, stopped at turn41,
+precise `rejected terminal Ready combination: exact_same_frame_guaranteed_treatment`
+(not generic integrity refusal). Relative to intentional Ready mutations,
+zero further changed bytes, trusted committed writes, reviews or accepted
+checkpoints, no replay. Five pristine counterparts PASS5/5 runner74.5302s,
+TRX `20261231-022330-921-574-3e1f6bd14f2d482e9bdc0a7c8a565c3f-categories`,
+actual same captures and ordinary protocol refusal/rollback, zero debit,
+same prior resource/wound/history bytes and pending cleanup. Both complete,
+no skips/duplicates/timeouts, owned-tree cleanup, OOM0. No new verification
+of normal matching completion with irrelevant competing signal, or live
+menu/browser recovery and generic project-wide races; continue those actual
+paths. Shared-resource proof retained prior independently reviewed scope,
+no new cache or positive acceptance authority.
