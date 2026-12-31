@@ -2,6 +2,33 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "fr063-guaranteed-ordinary-held-selected-audit",
+      "responsibility": "#1515/#1516 actual ordinary held guaranteed owner via current accepted validation, distinct selected reviewer and opt-out controls; original/candidate wound and resource DATA and exact successful settlement, one debit and History.",
+      "excludes": "No full player/menu or native relay, reviewer-failure/repair or Windows qualification, no physical publication uncertainty override.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryOwner.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.ValidationAndRepair.Part02.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.ValidationAndRepair.Part04.cs",
+        "BookOfEternityClient/Services/CanonicalStateNormalizer/CanonicalStateNormalizer.MortalItems.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_OrdinaryHeldOwnerObservesSelectedReviewerBeforeSettlement"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-main-console-startup-native-diagnostic",
       "responsibility": "#1516 bounded real shipped console startup/health under original Linux FIFO Main owner and inert daemon consumers, including optional local startup-stage timing.",
       "excludes": "No other production-admission cases, general game performance claim, provider/API, Windows qualification or timeout increase.",

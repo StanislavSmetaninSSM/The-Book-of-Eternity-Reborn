@@ -1976,3 +1976,41 @@ once. New source unbuilt/unrun at this checkpoint. If measured capture
 cost is small or complete mutable dependency stability cannot be proven,
 retain the original source and do not implement reuse. Raw logs local;
 no hosted run, main merge or closure.
+
+### Structural capture measurement GREEN; no speculative cache, 2026-12-31
+
+Exact passive-only source 9aeea19d built serial Debug Integration in
+321.55s, 214 warnings, zero errors; deployed client SHA256
+015bcaa48728c916191e1025c9ee2eeed21ebe1618c436ac12a1a8987dd76a33,
+integration SHA256
+996dbd9f60d6e2cab585cca967c9f0c885d520effd1562d737dd873b400de4b2.
+Independent review PASS. Official focused semantic DATA category PASS1/1,
+29.005s Fact, runner56.645s, no duplicate/skip/timeout, complete owned
+cleanup; TRX20261230-210248-988-277-a838970f725e4b89bc3afe76f9ad0010.
+The complete passive fixture reports 3759/471.701ms whole structural
+captures, same 3759 each resolution350.959ms, owned50.372ms and definition
+facts47.891ms, no missing/late events. Local giant raw is retained.
+
+Matched full current selected profile PASS1/1, Fact175.045s,
+runner199.665s, no duplicate/skip/timeout, complete cleanup.
+TRX20261230-210350-384-455-0faa2ca4d3df4a46b513546949a4d5da-categories.
+910 complete aggregate rows, no open/late; 174.509s measurement.
+56,508 complete semantic captures total8.238s (4.72% inclusive),
+the original resolution JSON56,508/7.321s, owned56,508/0.239s,
+definition facts56,508/0.093s. Continuation seal8049/9.372s, accepted
+guard192210/22.685s, fresh common plans2/37.031s, baseline163/16.291s,
+pure final actual reduction5/0.060s. These scopes overlap and are local
+typed observations, not comparable native wall-speedup proof.
+
+Serialization is a measured cost but even completely removing it would
+not explain the native ~105s reference miss. The capture traverses the
+externally reachable current sealed resolution/request and provenance
+fields; no evidence justifies replacing repeated current structural
+capture with an identity or cached verdict, or moving other fresh
+checks across distinct owners. Retain original capture and existing
+pure computation reuse rather than introduce speculative cache. No
+production speedup or reference qualification is asserted. Next address
+the concrete ordinary selected held-treatment reviewer gap in the shared
+audit plan while preserving all existing live guided-joint and cold
+results. No game action replay, broad claim, raw upload, CI, merge or
+closure.

@@ -2180,3 +2180,47 @@ version-3 History, so changing a guard is insufficient. Reuse common effect,
 resource, wound, progression, audit, publication and rollback mechanisms.
 No cached authority, no independent writer, no new generic cache. Measure
 fresh read/reduction work and retain current operation-local source reuse.
+
+
+## 2026-12-31 — actual selected guided joint positive, remaining ordinary held reviewer gate
+
+The earlier T3 matrix is historical: one actual guided guaranteed treatment
+and independent pending QTE in the existing Linux relay now reached
+independent 42/42 review, accepted exactly once as turn43, and clean original
+client/relay/daemon shutdown. Ordinary manual Save displayed success and the
+archive was verified; an isolated Save-driver failure after publication did
+not qualify normal Save closure. Two independent fresh cold Loads of that
+exact archive passed, preserving canonical 28-file scope plus expected
+absences. See [guided joint evidence](guided-joint-checkpoint.md). This is a
+positive selected joint qualification, not reference 900s performance,
+selected native contradiction/repair coverage, ordinary held treatment,
+Windows or full shared T3 acceptance.
+
+The current ordinary held-resource transaction is still explicitly
+excluded in GameEngine.ValidationAndRepair.Part02 (reviewOrdinary
+requires transaction null); Part04 held return does not pass a detached
+slice, and CanonicalStateNormalizer.MortalItems gates the ordinary
+living-world capture and detach on no treatment preflight. Do not fix by
+simply removing these predicates: the ordinary living-world slice lacks
+wound/resource originals and candidates, and the held owner has its own
+compensation/settlement and progression boundaries. A verdict remains DATA,
+not authority, and an uncertain outcome cannot be replayed or dispatched to
+destructive repair.
+
+First bounded causal test (WIP, UNBUILT/UNRUN): existing genuine ordinary
+held guaranteed treatment component producer, selected and opt-out cases
+using actual ValidateAcceptedTurnOutcomeWithRepairLoopAsync, explicit
+detached test reviewer on the selected case (not a transport qualification).
+Both must reach successful existing owner settlement with one energy debit,
+one treatment History transition, no held request and stabilized wound.
+The selected case additionally requires exactly one reviewer before return,
+own original request/turn and exact original and changed candidate wound
+and resource DATA, matching accepted readback. No additional action,
+replay, externally created authority or source mutation. Independent
+callback reacquires the existing lease without writes. Existing mandatory
+fresh guards, normal opt-out behavior and all prior tests retained. This
+test is expected to expose the current omitted selected callback, not
+claim a new positive case. Separate category only, existing catalog entries
+unchanged. Review and exact RED required before designing product change.
+Native reviewer failure/repair and actual ordinary held relay remain
+separate, as do unsupported elapsed cycles and Windows.

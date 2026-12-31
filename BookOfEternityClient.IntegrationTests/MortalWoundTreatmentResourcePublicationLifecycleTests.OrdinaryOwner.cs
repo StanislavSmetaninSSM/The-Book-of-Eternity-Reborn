@@ -8,6 +8,90 @@ namespace BookOfEternityClient.Tests;
 
 public sealed partial class GameEngineTurnLifecycleTests
 {
+    /// <summary>
+    /// The actual ordinary held resource-treatment owner must not bypass a selected
+    /// independent review before returning successful settlement. The opt-out
+    /// keeps the same genuine request, debit, and treatment History.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GuaranteedTreatment_OrdinaryHeldOwnerObservesSelectedReviewerBeforeSettlement(bool selectedReviewer)
+    {
+        await using var held = await CreateHeldTreatmentPipelineContextAsync(
+            fault: null, withRollbackAuthority: true, composePublication: false,
+            configureBeforePreparation: PrepareGuaranteedNativeNpcReceiptShapeAsync);
+        using var owned = new CleanupOwnedFixture(held.Root, line => _directGachaOutput?.WriteLine(line));
+        var fs = held.FileSystem;
+        var originalWounds = ParseJsonObjectBytes(Assert.IsType<byte[]>(await held.ReadFileBytesAsync(WoundCarrierCatalog.PlayerPath)));
+        var originalResources = ParseJsonObjectBytes(Assert.IsType<byte[]>(await held.ReadFileBytesAsync(ResourceMaterializationContract.StatePath)));
+        Assert.Equal(2, await ReadCurrentTreatmentEnergyAsync(held));
+        Assert.Single(ReadCurrentTreatmentHistory(fs).State!.Transitions);
+        var calls = 0;
+        JsonNode? reviewedWounds = null;
+        JsonNode? reviewedResources = null;
+        var settlementReturned = false;
+        await held.ReleaseLeaseAsync();
+        var runtime = CreateGameEngineRuntime(fs, new QueuedConsoleInputSource(new[] { Key(ConsoleKey.Escape) }),
+            settings =>
+            {
+                settings.GmBridgeAutoStart = false;
+                settings.MortalIndependentReviewerEnabled = selectedReviewer;
+            }, selectedReviewer ? new GameEngineSessionFinalizationHooks
+            {
+                ReviewOrdinaryLivingWorldAuditAsync = async packet =>
+                {
+                    calls++;
+                    Assert.False(settlementReturned);
+                    var input = JsonNode.Parse(packet.InputJson)!.AsObject();
+                    Assert.Equal("session_t070b3_game_engine", input["session"]!.GetValue<string>());
+                    Assert.Equal("request_t070b3_game_engine", input["request"]!.GetValue<string>());
+                    Assert.Equal(42, input["turn"]!.GetValue<int>());
+                    JsonNode Document(string role, string path) => JsonNode.Parse(Assert.Single(packet.Documents,
+                        document => document.Role == role && document.Path == path).Text)!;
+                    Assert.True(JsonNode.DeepEquals(originalWounds, Document("original", WoundCarrierCatalog.PlayerPath)));
+                    Assert.True(JsonNode.DeepEquals(originalResources, Document("original", ResourceMaterializationContract.StatePath)));
+                    reviewedWounds = Document("candidate", WoundCarrierCatalog.PlayerPath);
+                    reviewedResources = Document("candidate", ResourceMaterializationContract.StatePath);
+                    Assert.False(JsonNode.DeepEquals(originalWounds, reviewedWounds));
+                    Assert.False(JsonNode.DeepEquals(originalResources, reviewedResources));
+                    await using var reviewLease = await fs.AcquireCanonicalWriteLeaseAsync();
+                    return new MortalTurnAuditResult(MortalTurnAuditVerdict.Pass, packet.Digest, [], string.Empty);
+                }
+            } : null);
+        try
+        {
+            var engine = runtime.Engine;
+            var manifest = await InvokePrivateTaskResultAsync(engine, "LoadPendingTurnSnapshotManifestAsync");
+            var snapshot = await InvokePrivateTaskResultAsync(engine, "LoadValidatedPendingTurnSnapshotContextAsync", manifest, true);
+            Assert.Empty(await InvokePrivateAsync<IReadOnlyList<ValidationIssue>>(engine,
+                "ValidateResourceAndMortalGuaranteedTreatmentAsync", true, snapshot, 42));
+            await held.AcquireLeaseAsync();
+            _ = AssertOrdinaryTreatmentOwnerPlan(held);
+            await held.ReleaseLeaseAsync();
+            var disposition = await InvokePrivateAsync<AcceptedTurnValidationDisposition>(engine,
+                "ValidateAcceptedTurnOutcomeWithRepairLoopAsync", "ordinary held selected audit component", snapshot, null, 42, null);
+            settlementReturned = true;
+            Assert.Equal(AcceptedTurnValidationDisposition.Accepted, disposition);
+            await AssertOrdinaryTreatmentOwnerPublishedAsync(held);
+            WritePhysicalInjuryDiagnostic("ordinary_held_selected_audit", new { selectedReviewer, calls, disposition });
+            // Causal RED: the genuinely accepted held owner currently bypasses the callback.
+            Assert.Equal(selectedReviewer ? 1 : 0, calls);
+            if (selectedReviewer)
+            {
+                Assert.True(JsonNode.DeepEquals(reviewedWounds,
+                    JsonNode.Parse(Assert.IsType<string>(await fs.ReadFileAsync(WoundCarrierCatalog.PlayerPath)))));
+                Assert.True(JsonNode.DeepEquals(reviewedResources,
+                    JsonNode.Parse(Assert.IsType<string>(await fs.ReadFileAsync(ResourceMaterializationContract.StatePath)))));
+            }
+        }
+        finally
+        {
+            await held.ReleaseLeaseAsync();
+            await runtime.AudioService.DisposeAsync();
+        }
+    }
+
     [Theory]
     [InlineData("request_quantity")]
     [InlineData("resolved_result")]
