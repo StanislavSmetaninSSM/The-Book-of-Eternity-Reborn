@@ -3038,3 +3038,29 @@ request checks exact session/request/turn plus signed action, timestamp,
 and progression control; this does not claim equality to all request
 bytes or grant publication authority. Detached purpose/realm checked.
 No cache or new positive recovery. R2 build and actual tests pending.
+
+### Actual bound changed Ready GREEN, pristine controls preserved
+
+Exact source `53cfd1d1989e3883b1ec519856bae14ac583bd3f`, tree
+`7e3bb61f48043f7ba3070bfe385f600d7f1843fd`; independent R2 source
+review found no further bounded blocker. Debug integration build412.48s,
+215 warnings/zero errors, equal client/deployed SHA256
+`e69d3d295bdd916405384de25a5fbbcdf34e5489f30e57c3f151233283bd73ae`.
+Official cold changed Ready PASS2/2, runner109.8745s, TRX
+`20261231-011409-212-319-61f4b50e5f454b51bb31fbed602d0958-categories`.
+Native child527 foreign and child493 malformed each proved valid original,
+actual binding and intentional Ready change, one actual terminal resolution,
+specific exact same-frame guaranteed treatment and debit proof (not generic
+integrity conflict), stopped at turn41, zero additional trusted writes,
+review, accepted checkpoint or any changed file relative to deliberate
+Ready replacement. No second invalid-context operation. Exact original
+mechanics retained, no replay. Official pristine changed Ready PASS2/2,
+runner51.8677s, TRX
+`20261231-011604-951-559-3b096dbc957e44fe8d3dc49bbe3eb7c4-categories`:
+same altered signal before publication preserves ordinary error protocol,
+rollback, exact original mechanics, energy2/no debit and pending cleanup
+instead of a false hold. Both complete, no skipped/duplicate/timed-out
+tests, owned cleanup complete, OOM0. Other correlated, cold, pristine
+and original joint resource verifier neighbors running separately.
+No claim about dual invalid signals, missing terminal, positive automatic
+recovery, menu Continue, full browser native relay or project-wide races.
