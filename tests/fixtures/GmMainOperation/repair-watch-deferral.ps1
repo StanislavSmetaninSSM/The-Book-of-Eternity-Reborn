@@ -5,7 +5,7 @@ function Require($Condition,[string]$Message){if(-not $Condition){throw $Message
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $RepoRoot 'BookOfEternityClient/game_master_daemon.ps1'),[ref]$tokens,[ref]$errors)
 Require (!$errors.Count) 'Daemon parse failure.'
-foreach($name in @('Read-GmPromptPending','New-GmValidationRepairArtifactWatchState','ConvertTo-GmValidationRepairSnapshotSignature','Get-GmValidationRepairWatchCorrelation','Test-GmValidationRepairWatchStillCurrent','Test-GmValidationRepairArtifactWritingStall','Set-GmRepairWatchHandoffProof','Test-GmRepairWatchClosedHandoff','Set-GmRepairWatchPacedDeferral','Watch-ActiveValidationRepairProgress','Watch-ActiveValidationRepairProgressCore','Process-RepairRequest')){
+foreach($name in @('Read-GmPromptPending','New-GmValidationRepairArtifactWatchState','ConvertTo-GmValidationRepairSnapshotSignature','Get-GmValidationRepairWatchCorrelation','Test-GmValidationRepairWatchStillCurrent','Test-GmValidationRepairArtifactWritingStall','Set-GmRepairWatchHandoffProof','Test-GmRepairWatchClosedHandoff','Set-GmRepairWatchPacedDeferral','Watch-ActiveValidationRepairProgress','Watch-ActiveValidationRepairProgressCore','Process-RepairRequest','Process-QteEffectResolutionRequest','Process-TerminalProtocolFailureRequest')){
     $fn=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true))
     Require ($fn.Count -eq 1) "Missing exact daemon function: $name"
     . ([scriptblock]::Create($fn[0].Extent.Text))
@@ -21,6 +21,7 @@ $repair=[pscustomobject]@{sessionId='test_mortal';requestId=$action;turnNumber=4
 $identity=[pscustomobject]@{rootKey=$root;runId='1'*32;generationId=$gen;epoch=4;backend=2;hostInstanceId='3'*32;bootId='current-test-boot'}
 $projection=[pscustomobject]@{pinId='4'*32;closeId='5'*32;operationId='6'*32;identity=$identity;outcome=0;closingFailed=$false}
 $script:LinuxDaemonGuard=[pscustomobject]@{OwnerId='8'*32}
+$script:GmRepairDispatchDeferredWait=$null;$script:GmQteDispatchDeferredWait=$null;$script:GmTerminalDispatchDeferredWait=$null
 $script:clock=0L;$script:opens=0;$script:closes=0;$script:reads=0;$script:effects=0
 $script:ValidationRepairArtifactStallMinimumSeconds=30
 $script:ValidationRepairArtifactStallNoProgressSeconds=20
@@ -29,7 +30,8 @@ function Write-GmOperationDiagnostic {param($Stage,$ErrorRecord=$null,$Context=$
 function Write-Log {param($Message,$Level,$Color)}
 function Open-GmParticipatingOperation {
     param($Session,[switch]$IdleHeartbeat,[switch]$LegacyReadiness,[switch]$RepairWait)
-    Require $RepairWait 'Watcher lost the repair participation role.'
+    if($script:expectOrdinaryDispatch){Require (!$RepairWait) 'Nonrepair dispatch acquired repair role.'}
+    else{Require $RepairWait 'Watcher lost the repair participation role.'}
     $script:opens++
     if($script:mode -ceq 'hard-open'){throw 'Controlled permanent admission failure.'}
     if($script:mode -ceq 'before-body'){
@@ -234,3 +236,87 @@ $before=$script:opens;$GameSessionPath=Join-Path $root 'second/game_session'
 Process-RepairRequest -RepairPath $otherPath
 Require ($script:opens -eq ($before+1) -and $script:GmRepairDispatchDeferredWait.session -ceq $GameSessionPath -and $script:GmRepairDispatchDeferredWait.delay -eq 1000L) 'Different session inherited advisory wait.'
 Write-Output 'PASS distinct dispatch route scope.'
+
+
+# Adjacent request dispatches can encounter the same clean typed browser
+# refusal. They use ordinary ready-wait, never the repair participation role.
+# A control wire runs production outer consumers while the core effects remain
+# unentered on refusal. Check both independently before aggregating failures.
+$script:expectOrdinaryDispatch=$true
+$GameSessionPath=Join-Path $root 'game_session'
+$script:qteBodies=0;$script:terminalBodies=0
+function Process-QteEffectResolutionRequestCore {param($RequestPath);$script:qteBodies++}
+function Process-TerminalProtocolFailureRequestCore {param($FailurePath);$script:terminalBodies++}
+$failures=[Collections.Generic.List[string]]::new()
+foreach($route in @('qte','terminal')){
+    Reset-Watch 'before-body'
+    $routePath=Join-Path $ControlDir $(if($route -ceq 'qte'){'pending_qte_effect_resolution_request.json'}else{'terminal_protocol_failure_request.json'})
+    $call=if($route -ceq 'qte'){{Process-QteEffectResolutionRequest -RequestPath $routePath}}else{{Process-TerminalProtocolFailureRequest -FailurePath $routePath}}
+    $priorQte=$script:qteBodies;$priorTerminal=$script:terminalBodies
+    try{& $call}catch{Require (Test-GmBrowserPhaseDeferral $_) "$route failed for a different reason: $_";$failures.Add("$route escaped typed clean before-body deferral");continue}
+    Require ($script:opens -eq 1 -and $script:closes -eq 0 -and $script:qteBodies -eq $priorQte -and $script:terminalBodies -eq $priorTerminal) "$route refusal reached an admitted core."
+    $due=1000L;$attempts=1
+    foreach($delay in @(2000L,4000L,8000L,16000L,32000L,60000L,60000L)){
+        $script:clock=$due-1;& $call
+        Require ($script:opens -eq $attempts) "$route reopened before due."
+        $script:clock=$due;& $call
+        $attempts++;$due+=$delay
+        Require ($script:opens -eq $attempts -and $script:closes -eq 0) "$route did not use one fresh opening at due."
+    }
+    $script:clock=$due;$script:mode='quiet';& $call
+    Require ($script:opens -eq ($attempts+1) -and $script:closes -eq 1) "$route did not resume its admitted core."
+    if($route -ceq 'qte'){Require ($script:qteBodies -eq 1 -and $script:terminalBodies -eq 0) 'QTE core did not run exactly once.'}
+    else{Require ($script:qteBodies -eq 1 -and $script:terminalBodies -eq 1) 'Terminal core did not run exactly once.'}
+}
+Require ($failures.Count -eq 0) ($failures -join '; ')
+Write-Output 'PASS adjacent QTE and terminal-protocol before-body common pacing.'
+
+# Both control requests may coexist. Each gets its own wait and a fresh due
+# admission; a failed or nested unrelated caller cannot change another wait.
+Reset-Watch 'before-body'
+$script:GmQteDispatchDeferredWait=$null
+$script:GmTerminalDispatchDeferredWait=$null
+$qtePath=Join-Path $ControlDir 'pending_qte_effect_resolution_request.json'
+$terminalPath=Join-Path $ControlDir 'terminal_protocol_failure_request.json'
+Process-QteEffectResolutionRequest -RequestPath $qtePath
+Process-TerminalProtocolFailureRequest -FailurePath $terminalPath
+Require ($script:opens -eq 2 -and $script:GmQteDispatchDeferredWait.due -eq 1000L -and $script:GmTerminalDispatchDeferredWait.due -eq 1000L) 'Concurrent visible routes shared one wait.'
+$script:clock=999L
+Process-QteEffectResolutionRequest -RequestPath $qtePath
+Process-TerminalProtocolFailureRequest -FailurePath $terminalPath
+Require ($script:opens -eq 2) 'Separate routes did not each honor due.'
+$script:clock=1000L;$script:mode='hard-open'
+$caught=$null;try{Process-QteEffectResolutionRequest -RequestPath $qtePath}catch{$caught=$_}
+Require ($caught.Exception.Message -ceq 'Controlled permanent admission failure.' -and $null -eq $script:GmQteDispatchDeferredWait -and $script:GmTerminalDispatchDeferredWait.due -eq 1000L) 'QTE refusal reset another route or swallowed hard failure.'
+$script:mode='before-body';Process-TerminalProtocolFailureRequest -FailurePath $terminalPath
+Require ($script:opens -eq 4 -and $script:GmTerminalDispatchDeferredWait.due -eq 3000L) 'Terminal due admission starved behind QTE.'
+$script:clock=3000L;$script:mode='hard-open'
+$caught=$null;try{Process-TerminalProtocolFailureRequest -FailurePath $terminalPath}catch{$caught=$_}
+Require ($caught.Exception.Message -ceq 'Controlled permanent admission failure.' -and $null -eq $script:GmTerminalDispatchDeferredWait) 'Terminal hard refusal was converted to a wait.'
+function Process-QteEffectResolutionRequestCore {
+    param($RequestPath)
+    $failure=[IO.IOException]::new('Controlled QTE tagged body error.')
+    $failure.Data['GmBrowserPhaseDeferredBeforeCommand']=$true
+    throw $failure
+}
+function Process-TerminalProtocolFailureRequestCore {
+    param($FailurePath)
+    $failure=[IO.IOException]::new('Controlled terminal tagged body error.')
+    $failure.Data['GmBrowserPhaseDeferredBeforeCommand']=$true
+    throw $failure
+}
+foreach($route in @('qte','terminal')){
+    $call=if($route -ceq 'qte'){{Process-QteEffectResolutionRequest -RequestPath $qtePath}}else{{Process-TerminalProtocolFailureRequest -FailurePath $terminalPath}}
+    $script:mode='before-body';& $call
+    $wait=if($route -ceq 'qte'){$script:GmQteDispatchDeferredWait}else{$script:GmTerminalDispatchDeferredWait}
+    $script:mode='quiet';$outer=Open-GmParticipatingOperation $GameSessionPath
+    $global:BoeMainOperationContext=$outer
+    $caught=$null;try{& $call}catch{$caught=$_}finally{$global:BoeMainOperationContext=$null}
+    $current=if($route -ceq 'qte'){$script:GmQteDispatchDeferredWait}else{$script:GmTerminalDispatchDeferredWait}
+    Require ($null -ne $caught -and (Test-GmBrowserPhaseDeferral $caught) -and !$outer.closed -and [object]::ReferenceEquals($current,$wait)) "$route nested tagged body error was swallowed or touched independent wait."
+    $script:clock=$wait.due;$caught=$null;$closesBefore=$script:closes
+    try{& $call}catch{$caught=$_}
+    $current=if($route -ceq 'qte'){$script:GmQteDispatchDeferredWait}else{$script:GmTerminalDispatchDeferredWait}
+    Require ($null -ne $caught -and (Test-GmBrowserPhaseDeferral $caught) -and $null -eq $current -and $script:closes -eq ($closesBefore+1)) "$route admitted tagged body failure was turned into a retry."
+}
+Write-Output 'PASS independent route scope, hard admission failures, and nested/admitted tagged body refusal.'

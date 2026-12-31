@@ -652,14 +652,50 @@ function Dispose-GmOperationTransport {
 }
 
 function Invoke-GmParticipatingConsumer {
-    param([string]$SessionPath,[scriptblock]$Body,[switch]$IdleHeartbeat,[switch]$LegacyReadiness,[ref]$Observation,[switch]$RepairWait)
+    param([string]$SessionPath,[scriptblock]$Body,[switch]$IdleHeartbeat,[switch]$LegacyReadiness,[ref]$Observation,[switch]$RepairWait,
+        [ref]$BrowserDispatchWait,[string]$BrowserDispatchPath,[string]$BrowserDispatchStage)
     if($null -ne $Observation){$Observation.Value=$null}
     $session = [IO.Path]::GetFullPath($SessionPath).TrimEnd([IO.Path]::DirectorySeparatorChar)
     if ($global:BoeMainOperationContext) {
         if ($global:BoeMainOperationContext.session -cne $session -or $global:BoeMainOperationContext.closed -or $global:BoeMainOperationContext.lost) { throw 'Enclosing original operation is unavailable; no reconnect.' }
         return (& $Body)
     }
-    $context = if($IdleHeartbeat){Open-GmParticipatingOperation $session -IdleHeartbeat}else{Open-GmParticipatingOperation $session -LegacyReadiness:$LegacyReadiness -RepairWait:$RepairWait}
+    # Advisory wait for optional, owning Linux browser request dispatch.
+    # It is never an admitted result, source snapshot or generation authority;
+    # a fresh due attempt executes the original open and its full checks.
+    # Nested consumers above always use their enclosing original.
+    $prior = $null
+    if ($null -ne $BrowserDispatchWait) {
+        if ([string]::IsNullOrWhiteSpace($BrowserDispatchPath) -or [string]::IsNullOrWhiteSpace($BrowserDispatchStage)) {
+            throw 'Browser dispatch advisory pacing requires its original path and diagnostic stage.'
+        }
+        $prior = $BrowserDispatchWait.Value
+        if ($prior -and ($prior.session -cne $session -or $prior.path -cne $BrowserDispatchPath -or $prior.stage -cne $BrowserDispatchStage)) {
+            $prior = $null
+            $BrowserDispatchWait.Value = $null
+        }
+        if ($prior -and (Get-GmContentionClockMilliseconds) -lt $prior.due) { return }
+    }
+    try {
+        $context = if($IdleHeartbeat){Open-GmParticipatingOperation $session -IdleHeartbeat}else{Open-GmParticipatingOperation $session -LegacyReadiness:$LegacyReadiness -RepairWait:$RepairWait}
+    } catch {
+        if ($null -ne $BrowserDispatchWait) {
+            # This catch encloses only admission, not the body or completion.
+            # The original helper supplied the typed no-command refusal and
+            # its own confirmed exit. A body/close failure never enters it.
+            if (Test-GmBrowserPhaseDeferral $_) {
+                $previous = if ($prior) { $prior.delay } else { 0L }
+                $delay = Get-GmNextContentionDelayMilliseconds $previous
+                $BrowserDispatchWait.Value = [pscustomobject]@{session=$session;path=$BrowserDispatchPath;stage=$BrowserDispatchStage;
+                    delay=$delay;due=((Get-GmContentionClockMilliseconds)+$delay)}
+                Write-GmOperationDiagnostic $BrowserDispatchStage $_
+                return
+            }
+            $BrowserDispatchWait.Value = $null
+        }
+        throw
+    }
+    if ($null -ne $BrowserDispatchWait) { $BrowserDispatchWait.Value = $null }
     $global:BoeMainOperationContext = $context
     $failure = $null; $result = $null
     try { $result = & $Body }

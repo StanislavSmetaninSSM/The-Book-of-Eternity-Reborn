@@ -67,6 +67,8 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "Launcher/gm_daemon_instance.ps1")
 $script:LinuxDaemonGuard = $null
 $script:GmRepairDispatchDeferredWait = $null
+$script:GmQteDispatchDeferredWait = $null
+$script:GmTerminalDispatchDeferredWait = $null
 $script:LinuxDaemonGracefulStop = $null
 $script:DaemonTerminalSettled = $false
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -6146,7 +6148,12 @@ function Process-QteEffectResolutionRequest {
     param([string]$RequestPath)
     if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Validate() }
     $ownsConsumer = $null -eq $global:BoeMainOperationContext
-    $deferred = Invoke-GmParticipatingConsumer $GameSessionPath { Process-QteEffectResolutionRequestCore -RequestPath $RequestPath }
+    $dispatchOptions = @{}
+    if ($ownsConsumer -and $script:LinuxDaemonGuard) {
+        $dispatchOptions = @{BrowserDispatchWait=([ref]$script:GmQteDispatchDeferredWait);BrowserDispatchPath=$RequestPath;
+            BrowserDispatchStage='daemon-qte-dispatch-before-body-deferred'}
+    }
+    $deferred = Invoke-GmParticipatingConsumer $GameSessionPath { Process-QteEffectResolutionRequestCore -RequestPath $RequestPath } @dispatchOptions
     if ($ownsConsumer -and $deferred -is [hashtable] -and $deferred.DeferredInputOperation) {
         $deferred.DeferredInputOperation.DeferredInputClosePending = $false
     }
@@ -6943,37 +6950,15 @@ function Process-RepairRequest {
     param([string]$RepairPath)
     if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Validate() }
     $ownsConsumer = $null -eq $global:BoeMainOperationContext
-    $pacedOwner = $ownsConsumer -and $null -ne $script:LinuxDaemonGuard
-    # Only a confirmed before-body refusal establishes this advisory wait.
-    # Neither a pending path nor its wait admits any command or identifies a
-    # generation. The next due attempt still authenticates the fresh source.
-    $prior = $null
-    if ($pacedOwner) {
-        $prior = $script:GmRepairDispatchDeferredWait
-        if ($prior -and ($prior.session -cne $GameSessionPath -or $prior.path -cne $RepairPath)) {
-            $prior = $null
-            $script:GmRepairDispatchDeferredWait = $null
-        }
-        if ($prior -and (Get-GmContentionClockMilliseconds) -lt $prior.due) { return }
+    $dispatchOptions = @{}
+    if ($ownsConsumer -and $script:LinuxDaemonGuard) {
+        $dispatchOptions = @{BrowserDispatchWait=([ref]$script:GmRepairDispatchDeferredWait);BrowserDispatchPath=$RepairPath;
+            BrowserDispatchStage='daemon-repair-dispatch-before-body-deferred'}
     }
-    $admission = @{ BodyStarted = $false }
     try {
-        $deferred = Invoke-GmParticipatingConsumer $GameSessionPath {
-            $admission.BodyStarted = $true
-            Process-RepairRequestCore -RepairPath $RepairPath
-        } -RepairWait
-        if ($pacedOwner) { $script:GmRepairDispatchDeferredWait = $null }
+        $deferred = Invoke-GmParticipatingConsumer $GameSessionPath { Process-RepairRequestCore -RepairPath $RepairPath } -RepairWait @dispatchOptions
     }
     catch {
-        if ($pacedOwner -and !$admission.BodyStarted -and (Test-GmBrowserPhaseDeferral $_)) {
-            $previous = if ($prior) { $prior.delay } else { 0L }
-            $delay = Get-GmNextContentionDelayMilliseconds $previous
-            $script:GmRepairDispatchDeferredWait = [pscustomobject]@{session=$GameSessionPath;path=$RepairPath;
-                delay=$delay;due=((Get-GmContentionClockMilliseconds)+$delay)}
-            Write-GmOperationDiagnostic 'daemon-repair-dispatch-before-body-deferred' $_
-            return
-        }
-        if ($pacedOwner) { $script:GmRepairDispatchDeferredWait = $null }
         $watch = $script:ActiveValidationRepairWatch
         if ($ownsConsumer -and $script:LinuxDaemonGuard -and $watch -and
             (Test-GmRepairWatchClosedHandoff $_ $watch)) {
@@ -7258,7 +7243,12 @@ function Process-TerminalProtocolFailureRequest {
     param([string]$FailurePath)
     if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Validate() }
     $ownsConsumer = $null -eq $global:BoeMainOperationContext
-    $deferred = Invoke-GmParticipatingConsumer $GameSessionPath { Process-TerminalProtocolFailureRequestCore -FailurePath $FailurePath }
+    $dispatchOptions = @{}
+    if ($ownsConsumer -and $script:LinuxDaemonGuard) {
+        $dispatchOptions = @{BrowserDispatchWait=([ref]$script:GmTerminalDispatchDeferredWait);BrowserDispatchPath=$FailurePath;
+            BrowserDispatchStage='daemon-terminal-dispatch-before-body-deferred'}
+    }
+    $deferred = Invoke-GmParticipatingConsumer $GameSessionPath { Process-TerminalProtocolFailureRequestCore -FailurePath $FailurePath } @dispatchOptions
     # Only the top-level confirmed consumer return can release this claim. An
     # uncertain close or an enclosing consumer has not proved safe continuation.
     if ($ownsConsumer -and $deferred -is [hashtable] -and $deferred.TerminalRepairDeferred -eq $true -and

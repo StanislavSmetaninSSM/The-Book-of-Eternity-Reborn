@@ -2552,3 +2552,47 @@ reaped5, emergency/failure0, deadline false. Result SHA256
 409386eb78863a68542aca64ef47a2bf41c73bb1607cce623b0ccc7feabe2a58.
 No raw diagnostic artifacts published. The shared audit task and other
 native routes remain distinct and not closed.
+
+### Shared pre-body dispatch pacing across repair, QTE and terminal requests (WIP)
+
+The two retained actual main-loop deferral series were on Process-RepairRequest.
+A source audit found QTE-effect and terminal-protocol-failure dispatch wrappers
+still use the same original optional ready-wait admission but would throw the
+same clean before-body refusal to the main poll. No actual live deferral of
+those two routes is inferred from the earlier repair logs. Causal direct
+source RED on both actual wrapper functions with controlled exact typed
+no-command wire refusal: both escaped, while every prior repair/watch control
+passed. Preserve this as a source-level RED, not a native QTE/terminal run.
+
+The common Invoke-GmParticipatingConsumer now accepts optional advisory
+session/path/stage wait references. Only the three owning Linux dispatch
+wrappers supply independent references. The existing nested original is
+checked before pacing. Catch only the actual Open-GmParticipatingOperation
+call; only the existing exact typed browser-phase deferral after clean
+helper exit schedules the next shared 1/2/4/8/16/32/60 s (then minute)
+attempt. A successful Open or hard refusal clears that advisory wait.
+Neither the path nor the wait is source data, authority, an admitted result,
+or a publication decision. Each due fresh admission keeps all current
+original checks. No admitted body/read/close/uncertain result is replayed
+or suppressed. Existing repair exact closed handoff and diagnostic stage
+remain unchanged, independent watcher and main loop remain runnable.
+No cache or gameplay timing changes; a same-path replacement may wait
+until due, not inherit admission or outcomes.
+
+Direct official-source GREEN: all previously qualified repair/watch cases
+retained; new QTE/terminal full cadence incl twice 60 s cap, no body/close
+on refusal, fresh admitted return, hard errors, nested and admitted-body
+tagged refusal, scope/route isolation all pass. Independent source review
+accepted (no blocking issue). Fresh offline Unit build 5.55 s, zero
+warnings/errors. Official repair-watch source test PASS1/1. First adjacent
+return-observation category hit its fixed diagnostic wire filenames
+already present in a reused root, not a failed behavior assertion;
+retained original raw and reran in a distinct root: PASS2/2. Native
+nested helper close neighbor PASS1/1. The separate existing five-case
+native QTE storage cohort failed at the original fixture admission or
+15-second fixture guardian deadline before the new optional wrapper
+could run: one captured failure at original active-reply-read with
+zero canonical reads/recoveries; four existing guardian deadlines
+(driver137/emergency1). No claim of OOM, new wrapper regression, or
+native PASS. Baseline/control localization and other adjacent checks
+remain pending. No raw output uploaded or deadline increased.
