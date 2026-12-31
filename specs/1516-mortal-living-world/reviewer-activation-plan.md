@@ -1727,3 +1727,41 @@ history reads. This is a virtual source-only measurement, not actual
 physical save capture, production role transport, or whole-turn
 performance. Wire/owner/required record coverage and actual GM/reviewer
 read commands still need the implementation in the delivery plan.
+
+### 31 December — current native selected dual-due retry (not accepted)
+
+Live source d63cbdcb5061fad3c35800220ad66f5b26fb94f4, exact current
+client build b4a6ad15f67159f10dc865205a71eb900c748d2ec643925033b918468bec4346.
+Fresh native package 32328 source and 723 output pins; seven preparation
+stages qualified, exact terminal fixture/dependencies. Earlier launcher
+preflight refusals for absent trace marker, LF in action and missing
+terminal fixture were separate (zero actual gameplay); new fresh session
+used exact corrected launcher.
+Actual Linux console through real FIFO/daemon, selected reviewer, one player
+action in chambers, request 21b27aa815b045e2a447b5b06027c277 / turn42.
+Authentic first GM packet 4d857aab9e18263fd552b7c794b37017e5713c52926adaf4c430b068d287e900
+13 writes/four private events; initial validation correctly rejected seven
+authored-shape issues: bounded existing NPC/faction commands had omitted
+the unchanged current carrier, NPC move omitted explicit null initialLocationId,
+and faction purpose/principles group was incomplete. Actual in-place
+repair1 f579b1c833d80189846ebbb761b1103e21c107430178e5356260f7b386c4037f
+retained original carriers and supplied only missing group members, two
+files. Both real relay executions exit0, child exited and I/O drained.
+Candidate actual readback already showed clock1926, captain task240,
+courier in exact Alderwood location, forest infectionStage1 and threat2,
+guild agenda and road240. Candidate is not accepted.
+A subsequent validation refused stale narrative/interface after repair and
+two missing NPC thought journal deltas: GM had replaced, rather than
+appended to, the prior per-actor journal arrays. Each contained a fresh
+thought but lost the original one, so no count delta. Before any detached
+review dispatch the unchanged test budget expired, probe 669.126s,
+one genuine action, zero accepted, one setup story row41 only, original
+cleanup/normal shutdown UNKNOWN; guardian ECHILD driver1 reaped7,
+no emergency/failure/deadline flag. Independent reviewer confirmed no
+packet or verdict. Preserve held root, never rerun it. Fresh new seed
+and actual new request; initial GM output must retain unchanged original
+core carriers, supply complete bounded groups and preserve journal
+prefix/append one exact fresh thought per owner. No change to product
+rules or harness budgets. No authored repair errors are evidence of a
+file contention defect; no feature or main/issue closure. Raw remains
+external.
