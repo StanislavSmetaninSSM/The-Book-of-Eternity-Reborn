@@ -749,3 +749,36 @@ admission: exact Python boolean types are mandatory (numeric equivalents
 refused), as is the exact 32 lower-hex relay exchange identity. Five bounded
 negative substitutions reproduced the gaps before correction; all 11 fixture
 contract tests now pass. No production code or accepted game bytes changed.
+
+## 31 December 22:49 UTC — actual ordinary Save and cold Load qualified
+
+On the exact normally settled accepted p03 (client runtime 351 pinned files),
+ordinary console Continue → local Options → manual Save `s` → acknowledgement
+→ actual player prompt → local Options → normal main-menu Exit completed with
+no gameplay action. Save25.490827s, actual archive `s_20261231_174826.zip`,
+969704 bytes, turn43 in Field clinic; archive CRC and complete finite protected
+scope passed, previous archives unchanged. Archive SHA256
+`e6634762a1a19d9df293036ef582c6d4091c9cf7f78119f9c4c2270dbbfe5ad7`;
+proof `9be6fa5f9742387e1b1765a3096db347919f68d03842aa9e61c7b82899fb0029`;
+result `574f76111976d5ad031e411e25156b83d5bc1c7fc2fdef90abe7cdad9491fd3a`.
+Client/terminal exit0, EOF, both terminal settings restored; guardian ECHILD
+and driver0/reaped1/emergency0/failures0/no deadline.
+
+Separate cold namespace contained only the exact copied archive and inert
+muted config before actual new client process. Ordinary menu New Game → Load
+→ sole exact Save43 → clean player prompt → local Options/menu Exit completed
+in12.233598s. All28 protected roots verified (27 exact bytes plus resource
+owner semantic equality), 9 expected absences, no active Main, no gameplay
+input, archive untouched; story42 prefix and one exact new turn43 request
+`ade4061ee97d4f70ac612a7176352b46` preserved. Independent direct readback
+confirmed all28 resulting hashes against proof and nine absences. Client and
+terminal exit0/EOF/settings restored, guardian ECHILD driver0, no failures.
+Cold result SHA256
+`b8f5a859279863215d634bdf652bce6dbb5498b63cb74eafc0266c730869f5d3`,
+loaded proof `c59999013ad205f523dfdc2b0c04da4bdab268a15877b8f3368279eea7d57a6e`.
+
+The actual console refusal → explicit cancel → new accepted guided turn →
+ordinary Save → cold Load is now qualified with current bounded evidence.
+The prior 900s reference performance result is still not a PASS; browser
+explicit cancellation/successor and any remaining actual mortal world scope
+are independent. No issue closure, main merge, raw upload or hosted CI here.
