@@ -39,9 +39,18 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.Equal(mapBefore, await files.ReadFileBytesAsync(MortalLocationMaterializationContract.WorldMapPath));
                 WritePhysicalInjuryDiagnostic("ordinary_held_pre_original_storage_projection",
                     new { BeforeOriginalRequestAndClaims = true, CanonicalMatchesAcceptedMap = true });
-            });
+            }, prepareActualProgressionControl: true);
         using var owned = new CleanupOwnedFixture(held.Root, line => _directGachaOutput?.WriteLine(line));
         var fs = held.FileSystem;
+        var progressionOriginal = PendingTurnSnapshotReader.ReadCurrent(fs, held.Lease,
+            [MortalLivingWorldSource.WorldTimePath, ProgressionScheduleService.SchedulePath]);
+        Assert.True(progressionOriginal.Success, DescribeValidationIssues(progressionOriginal.Issues));
+        var signedProgression = progressionOriginal.Snapshot!;
+        Assert.Equal(signedProgression.ReadRequiredBytes(ProgressionScheduleService.SchedulePath),
+            await held.ReadFileBytesAsync(ProgressionScheduleService.SchedulePath));
+        var originalClock = ParseJsonObjectBytes(signedProgression.ReadRequiredBytes(MortalLivingWorldSource.WorldTimePath));
+        Assert.Equal(originalClock["currentTimeInMinutes"]!.GetValue<int>(),
+            signedProgression.ReadOriginalControl()!["currentWorldTimeInMinutes"]!.GetValue<int>());
         var originalWounds = ParseJsonObjectBytes(Assert.IsType<byte[]>(await held.ReadFileBytesAsync(WoundCarrierCatalog.PlayerPath)));
         var originalResources = ParseJsonObjectBytes(Assert.IsType<byte[]>(await held.ReadFileBytesAsync(ResourceMaterializationContract.StatePath)));
         Assert.Equal(2, await ReadCurrentTreatmentEnergyAsync(held));

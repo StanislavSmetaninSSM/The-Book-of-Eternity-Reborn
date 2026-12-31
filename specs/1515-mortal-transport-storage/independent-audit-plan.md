@@ -2282,3 +2282,29 @@ held owner; selected-only reviewer invocation RED still unqualified.
 New source UNBUILT/UNRUN pending exact targeted verification. No changes
 to production logic, source authority policy, test budget, catalog or
 historical evidence.
+
+### Ordinary held audit: genuine progression original prerequisite (WIP)
+
+4c7bd6bb built serial Debug Integration 298.40s, 214 warnings and zero errors.
+Identical client/deployed SHA256
+ba4ccdf31dd74fcf7ab8d0556c3a8908d73b83801ea58701ebe7c17e6cd36307.
+Both cases cleared the preceding raw refusal and reached a later actual
+post-seal validation failure (1 error each), preserving both outcome logs
+and the repair payload before Escape. The exact shared refusal is
+`pending_turn_snapshot_reader_coverage_missing` for
+`game_state/control/progression_schedule.json`. The ordinary held fixture
+previously initialized the scheduler only after signed-original preparation;
+the living-world assessment requires that original's actual schedule and
+its corresponding control. Runner62.540s, 2/2 executed, 2 failed, no skip,
+duplicate or timeout, owned cleanup complete, OOM counter unchanged at 0.
+TRX20261230-213141-054-267-b2ebaa0f58314342ad91c19450e0f816-categories.
+
+Only the new full held-audit test opts into the existing real
+BuildControlForNextTurnAsync("Mortal World") before original signing
+and supplies the returned control to LiveTurnPreparationService. Assert
+zero pending cycles for this supported case and authenticate exact signed
+schedule/current byte equality and original clock/control agreement.
+All other fixture callers retain the previous behavior. No production
+guard, policy, timeout, catalog, or previously accepted evidence changed.
+New test fixture unbuilt/unrun at this checkpoint. Neither the selected
+reviewer causal RED nor ordinary opt-out acceptance is yet qualified.

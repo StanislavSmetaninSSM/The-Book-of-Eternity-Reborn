@@ -3077,7 +3077,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         FileSystemManagerHooks? hooks = null,
         MortalItemPublicationBaselineFixture baselineFixture =
             MortalItemPublicationBaselineFixture.None,
-        Func<FileSystemManager, Task>? configureBeforePreparation = null)
+        Func<FileSystemManager, Task>? configureBeforePreparation = null,
+        bool prepareActualProgressionControl = false)
     {
         Assert.True(
             fault is null || hooks is null,
@@ -3106,6 +3107,19 @@ public sealed partial class GameEngineTurnLifecycleTests
                 baselineFixture);
             if (configureBeforePreparation is not null)
                 await configureBeforePreparation(fileSystem);
+            // Only the full ordinary held-audit fixture opts into the real
+            // progression producer before its immutable original is signed.
+            var progressionControl = prepareActualProgressionControl
+                ? await new ProgressionScheduleService(fileSystem, NullLogger<ProgressionScheduleService>.Instance)
+                    .BuildControlForNextTurnAsync("Mortal World")
+                : null;
+            if (progressionControl is not null)
+            {
+                Assert.Equal(0, progressionControl.WorldCyclesAlreadyPendingBeforeTurn);
+                Assert.Equal(0, progressionControl.FactionCyclesAlreadyPendingBeforeTurn);
+                Assert.False(progressionControl.MustEvaluateWorldProgression);
+                Assert.False(progressionControl.MustEvaluateFactionProgression);
+            }
             var prepared = await new LiveTurnPreparationService(fileSystem)
                 .PrepareAsync(new LiveTurnPreparationOptions
                 {
@@ -3115,7 +3129,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                     PlayerAction =
                         "Stabilize the accepted wound with the exact held energy resource.",
                     CurrentRealm = "Mortal World",
-                    PreGeneratedDices1d20 = new[] { 17, 4, 1, 20 }
+                    PreGeneratedDices1d20 = new[] { 17, 4, 1, 20 },
+                    ProgressionControl = progressionControl
                 });
             Assert.Equal("input/turn_request.json", prepared.TurnRequestPath);
             if (withRollbackAuthority)
