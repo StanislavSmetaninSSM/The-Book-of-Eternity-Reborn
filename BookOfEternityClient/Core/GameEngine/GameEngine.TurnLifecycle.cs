@@ -92,7 +92,10 @@ public partial class GameEngine
     // and do not perform recovery writes in a cancellation branch.
     private async Task<bool> TryHoldPublishedMortalWaitCancellationAsync(ValidatedPendingTurnSnapshotContext? frame)
     {
-        if (frame is null) return false;
+        // This new hold applies to the current Mortal progression original.
+        // An unrelated afterlife/bootstrap rollback keeps its own existing
+        // failure contract even if that separate original becomes unreadable.
+        if (frame is null || !RealmSemantics.IsMortalRealm(frame.ProgressionControl?.CurrentRealm)) return false;
         MortalQteDecisionPublication.CurrentPublicationInspection inspection;
         await using (var lease = await _fs.AcquireCanonicalWriteLeaseAsync())
             inspection = await MortalQteDecisionPublication.InspectCurrentAsync(_fs, lease,

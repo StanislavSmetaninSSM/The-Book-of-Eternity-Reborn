@@ -161,6 +161,31 @@
       ]
     },
     {
+      "id": "fr063-ordinary-held-pristine-mortal-wait-cancel",
+      "responsibility": "#1515/#1516 actual pristine signed Mortal held attempt has no mechanics publication; real Escape still rolls back original owner, cleans pending artifacts and leaves resource/wound/history exact.",
+      "excludes": "No native live relay, Chaos Sea bootstrap, published/uncertain original, or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryHeldAuditCold.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.TurnLifecycle.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_PristineMortalWaitCancellationRestoresOriginalWithoutPublishing"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-main-console-startup-native-diagnostic",
       "responsibility": "#1516 bounded real shipped console startup/health under original Linux FIFO Main owner and inert daemon consumers, including optional local startup-stage timing.",
       "excludes": "No other production-admission cases, general game performance claim, provider/API, Windows qualification or timeout increase.",

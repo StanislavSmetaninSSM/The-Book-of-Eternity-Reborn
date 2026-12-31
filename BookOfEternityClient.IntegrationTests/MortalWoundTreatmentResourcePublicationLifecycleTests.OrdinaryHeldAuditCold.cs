@@ -13,6 +13,60 @@ public sealed partial class GameEngineTurnLifecycleTests
     public Task GuaranteedTreatment_SelectedOrdinaryHeldColdOriginalNeverReplaysOrRollsBack() =>
         AssertOrdinaryHeldFinalizedPresentationAsync(true, false, false, true, false, verifyColdHold: true);
 
+    [Fact]
+    public async Task GuaranteedTreatment_PristineMortalWaitCancellationRestoresOriginalWithoutPublishing()
+    {
+        await using var held = await CreateOrdinaryHeldAuditFixtureAsync();
+        using var owned = new CleanupOwnedFixture(held.Root, line => _directGachaOutput?.WriteLine(line));
+        var files = held.FileSystem;
+        var source = PendingTurnSnapshotReader.ReadCurrent(files, held.Lease, GuaranteedNativeSnapshotPaths);
+        Assert.True(source.Success, DescribeValidationIssues(source.Issues));
+        var original = Assert.IsType<PendingTurnSnapshotReadAuthority>(source.Snapshot);
+        Assert.Equal("mortal_world", original.Realm);
+        Assert.Equal(42, original.TurnNumber);
+        Assert.Equal(2, await ReadCurrentTreatmentEnergyAsync(held));
+        Assert.Single(ReadCurrentTreatmentHistory(files).State!.Transitions);
+        var paths = new[] { ResourceMaterializationContract.StatePath, ResourceMaterializationContract.HistoryPath,
+            WoundCarrierCatalog.PlayerPath, WoundHistoryState.HistoryPath };
+        var originalImages = paths.ToDictionary(path => path, original.ReadRequiredBytes, StringComparer.Ordinal);
+        foreach (var (path, bytes) in originalImages) Assert.Equal(bytes, await held.ReadFileBytesAsync(path));
+        await held.ReleaseLeaseAsync();
+        var input = new ColdWaitEscapeInput();
+        var logger = new SpiritualLifecycleTestLogger();
+        var waitEntries = 0;
+        var runtime = CreateGameEngineRuntime(files, input,
+            settings => { InertRealmSettings(settings); settings.GmBridgeAutoStart = false; settings.AutosaveIntervalTurns = 0; },
+            new GameEngineSessionFinalizationHooks
+            {
+                AtCheckpointAsync = async checkpoint =>
+                {
+                    if (checkpoint == SessionFinalizationCheckpoint.TerminalWaitStarted) waitEntries++;
+                    if (checkpoint == SessionFinalizationCheckpoint.TerminalSignalInspectionLeaseAcquired)
+                        await input.EscapeRead.WaitAsync(TimeSpan.FromSeconds(5));
+                }
+            }, logger: logger);
+        try
+        {
+            runtime.GameLoop.SetSession(original.SessionId, 41);
+            await runtime.Engine.RefreshRuntimeStateAsync();
+            SetPrivateField(runtime.Engine, "_inGame", true);
+            input.Arm();
+            Assert.False(await runtime.Engine.WaitForGmResponse());
+            input.AssertCompleted();
+            Assert.Equal(1, waitEntries);
+            Assert.Equal(41, runtime.GameLoop.TurnNumber);
+            Assert.DoesNotContain("Mortal completed publication retained before wait cancellation", logger.Describe(), StringComparison.Ordinal);
+            foreach (var path in new[] { "input/turn_request.json", "ready/turn_complete.json", "ready/turn_error.json",
+                         LiveTurnPreparationService.PendingTurnSnapshotManifestPath, PendingTurnSnapshotAuthority.AuthorityPath })
+                Assert.Null(await files.ReadFileBytesAsync(path));
+            foreach (var (path, bytes) in originalImages) Assert.Equal(bytes, await files.ReadFileBytesAsync(path));
+            Assert.Equal(2m, await ReadGuaranteedNativeEnergyAsync(files));
+            Assert.Equal(0, CountHeldTreatmentEnergySpends(await ReadTreatmentResourceHistoryAsync(files)));
+            Assert.Single(ReadCurrentTreatmentHistory(files).State!.Transitions);
+        }
+        finally { await runtime.AudioService.DisposeAsync(); await held.ReleaseLeaseAsync(); }
+    }
+
     private async Task AssertSelectedOrdinaryHeldColdOriginalAsync(HeldTreatmentPipelineContext held,
         PendingTurnSnapshotReadAuthority original, string generation)
     {
@@ -89,8 +143,12 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.Equal(0, result["acceptedCheckpoints"]!.GetValue<int>());
             Assert.Equal(0, result["committedPublications"]!.GetValue<int>());
             Assert.Equal(2, result["terminalEntries"]!.GetValue<int>());
-            Assert.Equal(2, result["diagnostics"]!.GetValue<string>().Split('\n').Count(line =>
+            var diagnostics = result["diagnostics"]!.GetValue<string>().Split('\n');
+            Assert.Equal(2, diagnostics.Count(line =>
                 line.Contains("mortal_qte_completed_publication_invalid: missing", StringComparison.Ordinal)));
+            if (mode.EndsWith("-cancel", StringComparison.Ordinal))
+                Assert.Equal(2, diagnostics.Count(line => line.Contains(
+                    "Mortal completed publication retained before wait cancellation:", StringComparison.Ordinal)));
             Assert.True(result["firstHeld"]?.GetValue<bool>() == true, resultText);
             Assert.True(result["secondHeld"]?.GetValue<bool>() == true, resultText);
             Assert.True(result["firstStopped"]?.GetValue<bool>() == true, resultText);
@@ -239,9 +297,11 @@ public sealed partial class GameEngineTurnLifecycleTests
         async Task<bool> RunActualAsync()
         {
             if (cancelWait) cancelInput.Arm();
-            if (useRawWait) return !await InvokePrivateAsync<bool>(runtime.Engine, "WaitForGmResponseRaw");
-            return useWait ? !await runtime.Engine.WaitForGmResponse() :
+            var held = useRawWait ? !await InvokePrivateAsync<bool>(runtime.Engine, "WaitForGmResponseRaw") :
+                useWait ? !await runtime.Engine.WaitForGmResponse() :
                 await InvokePrivateAsync<bool>(runtime.Engine, "ProcessLateTerminalAndIdleTransitionsForCurrentSessionAsync");
+            if (cancelWait) cancelInput.AssertCompleted();
+            return held;
         }
     }
 
@@ -264,6 +324,11 @@ public sealed partial class GameEngineTurnLifecycleTests
             return Key(ConsoleKey.Escape);
         }
         public string? ReadLine() => throw new InvalidOperationException("A held cold wait must not ask for a new action.");
+        public void AssertCompleted()
+        {
+            Assert.Equal(0, Volatile.Read(ref _armed));
+            Assert.True(EscapeRead.IsCompletedSuccessfully);
+        }
     }
 
     private static string[] CompareColdImages(IReadOnlyDictionary<string, byte[]?> before, IReadOnlyDictionary<string, byte[]?> after) =>

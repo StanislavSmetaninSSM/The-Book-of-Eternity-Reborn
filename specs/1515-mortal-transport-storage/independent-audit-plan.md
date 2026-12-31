@@ -2814,3 +2814,46 @@ fixture handshake observes the key without modifying production pacing.
 Existing initial cold late and two persisted-setting results retained.
 Active error/mismatch, ordinary Continue, post-story accepted cleanup,
 positive recovery and actual native relay still separately open.
+
+First GREEN build stopped at test-only compile CS0535 (the deterministic
+Escape source omitted required IConsoleInputSource.AssertCompleted),
+204.68s, 51 warnings/1 error, no workload. Add actual assertion of consumed
+Escape for each canceled wait and exact cancellation-specific logger
+reason twice, in addition to existing signed-partition reason. Product
+unchanged from WIP a190ead9; rebuild exact tests, no timeout changes.
+
+### Cold Escape GREEN; preserve unrelated cancellation scope
+
+Build360.96s, 214 warnings/zero errors, exact client/deployed SHA256
+`6d83c5884e0228f44fad414c88ab5e005832e6a75eede8131cfe02de0061beeb`.
+Official current native cold scenario1 PASS1/1 runner99.440s; TRX
+`20261231-000303-647-320-ef005716ec1f4724ae8b26def5aabfb1-categories`.
+Five separate native children 486/499/514/531/547, each two original
+entries, stopped both, turn41, zero review/checkpoint/committed publication,
+exact complete inventory and generation; no skips/duplicates/timeout,
+owned cleanup complete. Both Escape variants consumed actual key and
+logged new cancellation-specific hold plus exact missing proof twice;
+normal ready uses existing prevalidation hold; late on/off existing joint
+inspection. Prior actual 178 publications/131 changes now zero. Raw method
+direct coverage is not a genuine Mortal raw route. No proof against a new
+racing publication after negative classification.
+
+Neighbor `gm-console-newgame-cancel-validation` FAIL1/1 runner36.692s,
+TRX20261231-000448-301-580-110064154df544c384cf7ed3e1998455-categories:
+actual cancellation Escape1 and request retirement occurred, then
+preflight rejected the **same two guardian-network missing edges** already
+reported before cancellation. Outside this Mortal block; preserve failure.
+`gm-console-player-cancel-authority` FAIL2/2 runner33.917s, TRX
+20261231-000536-557-8-3a7c2986e6eb4f97b9d76cc3e8500bf8-categories.
+OrdinaryPlayer=true failed callback before actual new player request
+staged (request absent) after Chaos Sea bootstrap; no valid cancellation
+of that ordinary request observed. False (Chaos Sea transition)
+expected an existing InvalidDataException on corrupted own rollback
+backup; generic new hold incorrectly absorbed it as IntegrityConflict.
+Narrow guard to the applicable authenticated original Mortal progression
+control (same scope as ordinary selected reviewer); non-Mortal/bootstrap
+retains exact existing behavior. Actual pristine signed Mortal held
+attempt before publication (no debit/new History) now tested separately:
+Escape must restore original, retire original artifacts and preserve exact
+resource/wound/history bytes. No new global cache or authority; one fresh
+partition check on cancellation only. Rebuild all targeted controls.
