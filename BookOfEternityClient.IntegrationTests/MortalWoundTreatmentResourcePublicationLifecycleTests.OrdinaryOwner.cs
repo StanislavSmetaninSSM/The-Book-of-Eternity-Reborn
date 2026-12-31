@@ -140,6 +140,25 @@ public sealed partial class GameEngineTurnLifecycleTests
                     var chat = ParseJsonObjectBytes(Assert.IsType<byte[]>(await files.ReadFileBytesAsync(chatPath)));
                     chat["sessionId"] = "session_t070b3_game_engine";
                     await files.WriteFileAtomicAsync(chatPath, chat.ToJsonString());
+
+                    // A normal console session publishes its settings projection
+                    // before admitting a turn. Do not create an intentionally
+                    // unsynchronized settings draft in the cold Continue fixture.
+                    var settingsRuntime = CreateGameEngineRuntime(files, new QueuedConsoleInputSource([]),
+                        settings =>
+                        {
+                            InertRealmSettings(settings);
+                            settings.GmBridgeAutoStart = false;
+                            settings.AutosaveIntervalTurns = 0;
+                            settings.MortalIndependentReviewerEnabled = true;
+                        });
+                    try
+                    {
+                        await settingsRuntime.StateManager.BootstrapLocalStorageAsync();
+                        await settingsRuntime.StateManager.SaveSettingsAsync();
+                        Assert.True(await InvokePrivateAsync<bool>(settingsRuntime.Engine, "WriteGameSettingsForGm"));
+                    }
+                    finally { await settingsRuntime.AudioService.DisposeAsync(); }
                 }
                 // The seeded clinic map replaces the fixture's old world map.
                 // Derive the current client-owned projection before signing the

@@ -289,12 +289,14 @@ public sealed partial class GameEngineTurnLifecycleTests
             // Settings are a deliberate player-controlled change, physically
             // inside this fixture's session. Publish and pin them before the
             // child exists; no other current bytes may change between modes.
+            var actualContinue = mode == "continue-actual";
             var settings = StateManager.PrepareLocalLoadSettings(before.GetValueOrDefault("config.json"));
             InertRealmSettings(settings);
             settings.GmBridgeAutoStart = false;
             settings.AutosaveIntervalTurns = 0;
             settings.MortalIndependentReviewerEnabled = mode != "late-disabled";
-            await new StateManager(files, settings, NullLogger<StateManager>.Instance).SaveSettingsAsync();
+            if (!actualContinue)
+                await new StateManager(files, settings, NullLogger<StateManager>.Instance).SaveSettingsAsync();
             // Model a late GM signal disagreement only; the original accepted
             // handoff and its previously published canonical bytes stay exact.
             var allowedModeChanges = new HashSet<string>(StringComparer.Ordinal) { "config.json" };
@@ -321,7 +323,8 @@ public sealed partial class GameEngineTurnLifecycleTests
             if (mode == "wait-dual") Assert.Equal(before[completionPath], modeBefore[completionPath]);
             Assert.Equal(settings.MortalIndependentReviewerEnabled,
                 StateManager.PrepareLocalLoadSettings(modeBefore["config.json"]).MortalIndependentReviewerEnabled);
-            var actualContinue = mode == "continue-actual";
+            if (actualContinue)
+                Assert.Empty(CompareColdImages(before, modeBefore));
             var injectChangedReady = IsInjectedColdReadyMode(mode);
             var storageFault = mode == "wait-foreign-storage-uncertain";
             var expectedAfter = new Dictionary<string, byte[]?>(modeBefore, StringComparer.Ordinal);

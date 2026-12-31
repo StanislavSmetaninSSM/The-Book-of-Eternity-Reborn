@@ -3258,3 +3258,16 @@ positive recovery and browser durable classifier distinct.
 
 Initial test-only build stopped with CS0535 (missing input completion assertion);
 added the explicit zero-input assertion. No runtime test ran on that assembly.
+
+R2 builds (161.03s, 167 warnings, zero errors); original 47s native menu
+case failed before runtime binding (terminal entries zero) at ordinary settings
+health: local config alone was explicitly rewritten by the old per-mode fixture,
+while the ordinary console requires the client-owned settings and mod projections
+to be synchronized before a turn. No late terminal behavior was reached or
+credited; parent had one review and published mechanics, child had zero commits,
+reviews or accepted checkpoints. Official runner 78.2885920s, TRX
+20261231-023428-947-116-3a0fba23f4824ff28b6336928bea5c50-categories, cleanup complete.
+R3 prepares actual synchronized console settings before original signing and
+keeps the in-use config exact for actual Continue rather than simulating a late
+local config edit. All existing direct-mode controls retain their original paths.
+No product or settings guard change, no extra authority, no cache. Test pending.
