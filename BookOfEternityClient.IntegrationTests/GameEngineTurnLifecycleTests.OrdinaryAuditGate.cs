@@ -5,6 +5,7 @@ using BookOfEternityClient.Models;
 using BookOfEternityClient.Services;
 using BookOfEternityClient.WebUi;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace BookOfEternityClient.Tests;
@@ -54,6 +55,178 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.False(_fs.FileExists(PendingPlayerActionService.PendingPath));
         Assert.Equal(originalActors, File.ReadAllBytes(actorsPath));
         Assert.Contains(narrative, (await _fs.ReadFileAsync("stories/mortal_life_2.jsonl"))!);
+    }
+
+    [Theory]
+    [InlineData("terminalProcessing")]
+    [InlineData("accepted")]
+    public async Task OrdinaryAuditGate_ActualBrowserReceiptCutColdClassificationPreservesReviewedWorld(string cutPhase)
+    {
+        const string storyPath = "stories/mortal_life_2.jsonl";
+        const string narrative = "В покоях тихо. Прошло пять минут.";
+        const string actorsPath = "game_state/npcs/npc_core.json";
+        var root = Path.Combine(Path.GetTempPath(), "boe-reviewed-browser-cut-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        using var owned = new CleanupOwnedFixture(root, line => _directGachaOutput?.WriteLine(line));
+        int cutHits = 0, gmCalls = 0, reviewerCalls = 0;
+        var readyForCut = false;
+        byte[]? pendingAtCut = null, storyAtCut = null;
+        var files = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance,
+            PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+            {
+                BeforeCanonicalMutationBoundaryAsync = path =>
+                {
+                    if (!readyForCut || path != PendingPlayerActionService.PendingPath) return Task.CompletedTask;
+                    var pendingPath = Path.Combine(root, "game_session", path);
+                    var current = File.ReadAllBytes(pendingPath);
+                    var phase = JsonNode.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(current))!["status"]!.GetValue<string>();
+                    if (phase != cutPhase ||
+                        !File.Exists(Path.Combine(root, "game_session", storyPath)) ||
+                        File.Exists(Path.Combine(root, "game_session", "input/turn_request.json")) ||
+                        File.Exists(Path.Combine(root, "game_session", "ready/turn_complete.json")) ||
+                        File.Exists(Path.Combine(root, "game_session", LiveTurnPreparationService.PendingTurnSnapshotManifestPath)))
+                        return Task.CompletedTask;
+                    pendingAtCut = current;
+                    storyAtCut = File.ReadAllBytes(Path.Combine(root, "game_session", storyPath));
+                    readyForCut = false;
+                    cutHits++;
+                    // At the actual pending slot mutation, after a real story and
+                    // cleanup, but before the accepted receipt or its retirement.
+                    throw new InvalidDataException("Controlled reviewed browser receipt boundary: " + cutPhase);
+                }
+            });
+        var runtime = await CreateMortalLivingWorldJourneyAsync(async request =>
+        {
+            gmCalls++;
+            var time = JsonNode.Parse((await files.ReadFileAsync(MortalLivingWorldSource.WorldTimePath))!)!.AsObject();
+            time["currentTimeInMinutes"] = time["currentTimeInMinutes"]!.GetValue<long>() + 5;
+            time["timeOfDay"] = "08:05";
+            await files.WriteFileAtomicAsync(MortalLivingWorldSource.WorldTimePath, time.ToJsonString());
+            await WriteMortalLivingWorldJourneyOutputAsync(request, narrative,
+                [MortalLivingWorldSource.WorldTimePath], omitNoDueProgressionReport: true, filesOverride: files);
+        }, seed: MortalLiveSeedBuilder.SeedOffscreenActorsAsync, reviewAudit: packet =>
+        {
+            reviewerCalls++;
+            Assert.Equal(narrative, Assert.Single(packet.Documents,
+                doc => doc.Role == "narrative" && doc.Path == "output/narrative_response.json#/response").Text);
+            readyForCut = true;
+            return Task.FromResult<string?>(JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1, packetDigest = packet.Digest, verdict = "pass",
+                reviewedDocuments = packet.Documents.Select(doc => doc.Id), findings = Array.Empty<object>()
+            }));
+        }, filesOverride: files);
+        try
+        {
+            var priorStory = File.Exists(files.ResolvePath(storyPath)) ? File.ReadAllBytes(files.ResolvePath(storyPath)) : null;
+            var priorActors = File.ReadAllBytes(files.ResolvePath(actorsPath));
+            var binding = await QueueBrowserInputAsync(files);
+            var generation = File.ReadAllBytes(files.SessionGenerationPath);
+            var parentFailure = await Record.ExceptionAsync(() =>
+                runtime.Engine.ProcessPlayerTurn(binding.Action, browserAction: binding));
+            WritePhysicalInjuryDiagnostic("reviewed_browser_receipt_cut", new
+            {
+                cutPhase, cutHits, gmCalls, reviewerCalls, Turn = runtime.GameLoop.TurnNumber,
+                Failure = parentFailure?.ToString(), Diagnostics = _journeyLogger.Describe()
+            });
+            Assert.NotNull(parentFailure);
+            Assert.Equal(1, cutHits);
+            Assert.Equal(1, gmCalls);
+            Assert.Equal(1, reviewerCalls);
+            Assert.Equal(42, runtime.GameLoop.TurnNumber);
+            Assert.Equal(generation, File.ReadAllBytes(files.SessionGenerationPath));
+            Assert.Equal(priorActors, File.ReadAllBytes(files.ResolvePath(actorsPath)));
+            var time = ParseJsonObjectBytes(File.ReadAllBytes(files.ResolvePath(MortalLivingWorldSource.WorldTimePath)));
+            Assert.Equal(485L, time["currentTimeInMinutes"]!.GetValue<long>());
+            var story = Assert.IsType<byte[]>(storyAtCut);
+            Assert.Equal(story, File.ReadAllBytes(files.ResolvePath(storyPath)));
+            var prefix = priorStory ?? System.Text.Encoding.UTF8.GetPreamble();
+            Assert.True(story.AsSpan().StartsWith(prefix));
+            var suffix = CanonicalJsonUtf8.DecodeOneOptionalBom(story.AsSpan(prefix.Length).ToArray());
+            var row = JsonNode.Parse(Assert.Single(suffix.Split('\n', StringSplitOptions.RemoveEmptyEntries)))!.AsObject();
+            Assert.Equal(42, row["turn"]!.GetValue<int>());
+            Assert.Equal(binding.ActionId, row["requestId"]!.GetValue<string>());
+            Assert.Equal(binding.Generation, row["sessionGeneration"]!.GetValue<string>());
+            Assert.Equal(binding.Action, row["player"]!.GetValue<string>());
+            Assert.Equal(narrative, row["narrative"]!.GetValue<string>());
+            var pending = Assert.IsType<byte[]>(pendingAtCut);
+            Assert.Equal(pending, File.ReadAllBytes(files.ResolvePath(PendingPlayerActionService.PendingPath)));
+            var state = PendingPlayerActionService.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(pending), binding.Generation);
+            Assert.Equal(cutPhase, state.Phase);
+            Assert.Equal(binding.ActionId, state.Binding.ActionId);
+            Assert.Equal(binding.Generation, state.Binding.Generation);
+            Assert.Equal(binding.Action, state.Binding.Action);
+            Assert.Equal(binding.Source, state.Binding.Source);
+            var manifest = GameEngine.ValidateDetachedBrowserBinding(PendingPlayerActionService.ReadStaged(state));
+            Assert.Equal(binding.ActionId, manifest.RequestId);
+            Assert.Equal(42, manifest.TurnNumber);
+            foreach (var path in manifest.Files.Values.Concat(manifest.RollbackBackups.Values).Concat(new[]
+                     {
+                         LiveTurnPreparationService.PendingTurnSnapshotManifestPath, PendingTurnSnapshotAuthority.AuthorityPath,
+                         "input/turn_request.json", "ready/turn_complete.json", "ready/turn_error.json"
+                     }).Distinct(StringComparer.Ordinal))
+                Assert.False(File.Exists(files.ResolvePath(path)), path);
+
+            var before = Snapshot();
+            var evidence = Path.Combine(Path.GetTempPath(), "boe-review-browser-cold-" + Guid.NewGuid().ToString("N")[..12]);
+            Directory.CreateDirectory(evidence);
+            _directGachaOutput?.WriteLine("Owned reviewed browser cold evidence: " + evidence);
+            var package = Path.Combine(evidence, "package");
+            await RunBrowserColdChildAsync("pwsh", ["-NoLogo", "-NoProfile", "-File",
+                Path.Combine(TestRepoPaths.RepoRoot, "scripts/build-linux-supervisor.ps1"),
+                "-OutputDirectory", package, "-IncludeHostGuardian"], Path.Combine(evidence, "native.log"), 25);
+            var probePath = Path.Combine(evidence, "cold.json");
+            var guardianPath = Path.Combine(evidence, "guardian.json");
+            var dotnet = Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT") ??
+                throw new InvalidOperationException("DOTNET_ROOT required"), "dotnet");
+            var integration = typeof(GameEngineTurnLifecycleTests).Assembly.Location;
+            var support = Path.Combine(Path.GetDirectoryName(integration)!, "BookOfEternityClient.TestSupport.dll");
+            await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", guardianPath,
+                "15000", dotnet, support, "engine-browser-recovery-cold", integration, root, probePath],
+                Path.Combine(evidence, "cold.log"), 20);
+            using var guardian = JsonDocument.Parse(File.ReadAllBytes(guardianPath));
+            Assert.True(guardian.RootElement.GetProperty("echild").GetBoolean());
+            Assert.Equal(0, guardian.RootElement.GetProperty("driverExitCode").GetInt32());
+            Assert.Equal(0, guardian.RootElement.GetProperty("failures").GetInt32());
+            Assert.Equal(0, guardian.RootElement.GetProperty("emergencySignals").GetInt32());
+            Assert.False(guardian.RootElement.GetProperty("deadline").GetBoolean());
+            using var probe = JsonDocument.Parse(File.ReadAllBytes(probePath));
+            Assert.NotEqual(Environment.ProcessId, probe.RootElement.GetProperty("ProcessId").GetInt32());
+            var expectedHold = cutPhase == "terminalProcessing";
+            Assert.Equal(expectedHold, probe.RootElement.GetProperty("Blocked").GetBoolean());
+            Assert.Equal(expectedHold, probe.RootElement.GetProperty("OriginalBrowserPhaseRefusal").GetBoolean());
+            Assert.Null(probe.RootElement.GetProperty("ClassifiedPhase").GetString());
+            if (!expectedHold) Assert.Null(probe.RootElement.GetProperty("ErrorType").GetString());
+            var after = Snapshot();
+            var pendingKey = Path.GetRelativePath(root, files.ResolvePath(PendingPlayerActionService.PendingPath)).Replace(Path.DirectorySeparatorChar, '/');
+            var expected = new Dictionary<string, byte[]?>(before, StringComparer.Ordinal);
+            if (!expectedHold) Assert.True(expected.Remove(pendingKey));
+            var changed = CompareColdImages(expected, after);
+            WritePhysicalInjuryDiagnostic("reviewed_browser_receipt_cold", new
+            {
+                cutPhase, binding.ActionId, Child = probe.RootElement.GetProperty("ProcessId").GetInt32(),
+                expectedHold, RemainingPending = after.ContainsKey(pendingKey), Changed = changed,
+                OriginalFiles = before.Count, RetainedFiles = after.Count,
+                GenerationUnchanged = generation.AsSpan().SequenceEqual(File.ReadAllBytes(files.SessionGenerationPath)),
+                StoryUnchanged = story.AsSpan().SequenceEqual(File.ReadAllBytes(files.ResolvePath(storyPath))),
+                Guardian = guardian.RootElement.Clone()
+            });
+            Assert.Empty(changed);
+            Assert.Equal(generation, File.ReadAllBytes(files.SessionGenerationPath));
+            Assert.Equal(story, File.ReadAllBytes(files.ResolvePath(storyPath)));
+            Assert.Equal(expectedHold, File.Exists(files.ResolvePath(PendingPlayerActionService.PendingPath)));
+        }
+        finally { await runtime.AudioService.DisposeAsync(); }
+
+        Dictionary<string, byte[]?> Snapshot()
+        {
+            var result = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+                .Where(path => !Path.GetRelativePath(root, path).StartsWith(".boe_runtime", StringComparison.Ordinal))
+                .ToDictionary(path => Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/'),
+                    path => (byte[]?)File.ReadAllBytes(path), StringComparer.Ordinal);
+            result.Add("$sessionGeneration", File.ReadAllBytes(files.SessionGenerationPath));
+            return result;
+        }
     }
 
     [Theory]

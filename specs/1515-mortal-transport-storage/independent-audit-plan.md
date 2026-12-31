@@ -3323,3 +3323,41 @@ TRX 20261231-025320-866-306-0c322a5914304218a33c05b7c2fdc6da-categories.
 Correct the test-only separator oracle for a prior row with terminal LF:
 insert a separator only for a nonempty non-BOM-only prefix without LF.
 Existing missing-LF and BOM-only assertions retain their prior behavior.
+
+### Actual Continue post-story dispatch PASS
+
+Source 87d269b1f15744aa887262d439ba7e4dbcd6df85/tree
+772b3846a39fb031d6029dd20eae737679c48add; Debug build 393.62s,
+218 warnings/zero errors, client and deployed SHA256
+b53c5e72e2e948290fbe7a9b171f064fa9fbfc66c2e8a8366ed8363efa13d0c5.
+Official singleton 1/1 PASS, runner 78.9207589s/case46s,
+TRX 20261231-030823-899-314-274c36a953c54701b36d93fe579aa70f-categories;
+no skips, duplicates, timeouts, complete owned cleanup. One selected
+review, one actual finalized story then one injected accepted dice rotation
+fault, false/42, original control/Ready/manifest, history, exact spent
+resource and two story rows preserved with exact prefix and row binding.
+Child479 fresh actual Continue bound original session/turn42, one late
+terminal entry, exact prior guard diagnostic, stopped, no gameplay/menu
+input, no new review/acceptance/committed publication, unchanged complete
+root. No automatic terminal retirement, no actual physical uncertainty or
+visible launch menu qualification. No new cache, production unchanged.
+
+### Actual generic reviewed browser durable receipt cuts — test-only
+
+Reuse existing #1516 selected ordinary browser player-turn journey and
+offscreen actor seed, actual queued and staged original, one GM output
+and one detached reviewer callback, exact clock 480 to 485, unchanged
+offscreen actor identity and one reviewed bound story. Two fresh roots:
+target actual pending-slot mutation only after story and cleanup; inject
+a single pre-mutation failure on terminalProcessing before accepted receipt
+or on actual accepted before retirement. Validate exact parent phase proof,
+detached original, generation, artifact absence, reviewed row binding and
+full before-image; independent native classifier via established host
+guardian must refuse and retain exact root when no accepted receipt, or
+retire only the exact pending slot when accepted receipt exists. No synthetic
+receipt. Same current fixture/harness reused; each branch requires fresh owner
+and root, no cache or repeated expensive validation added. This is actual
+ordinary selected browser engine and cold classifier, not browser UI,
+full relay or wound-specific browser acceptance. New category
+mortal-reviewed-browser-cold-receipt-cuts, two cases, five-minute bound.
+No product change; runtime pending.

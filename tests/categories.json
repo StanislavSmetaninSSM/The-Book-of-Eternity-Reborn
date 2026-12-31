@@ -311,6 +311,31 @@
       ]
     },
     {
+      "id": "mortal-reviewed-browser-cold-receipt-cuts",
+      "responsibility": "#1516 actual queued ordinary browser turn with selected reviewer, world clock and actor readback; fault at terminalProcessing before actual accepted receipt or at accepted before original slot retirement, fresh native cold classifier preserves reviewed world and story.",
+      "excludes": "Physical uncertainty, wound-specific browser owner, full real browser UI/relay, Windows or actual RunAsync startup.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.OrdinaryAuditGate.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.BrowserPlayerInput.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.OrdinaryAuditGate_ActualBrowserReceiptCutColdClassificationPreservesReviewedWorld"
+          ]
+        }
+      ]
+    },
+    {
       "id": "fr063-ordinary-held-cold-continue-post-story",
       "responsibility": "#1515/#1516 genuine selected ordinary held story publication followed by actual accepted dice rotation failure; cold Continue retains exact durable row and mechanics without replay.",
       "excludes": "Physical unknown commit, post-receipt browser recovery, positive automated cleanup, full native relay or Windows qualification.",
