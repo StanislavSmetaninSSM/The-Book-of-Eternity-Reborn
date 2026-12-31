@@ -3361,3 +3361,27 @@ ordinary selected browser engine and cold classifier, not browser UI,
 full relay or wound-specific browser acceptance. New category
 mortal-reviewed-browser-cold-receipt-cuts, two cases, five-minute bound.
 No product change; runtime pending.
+
+### Actual selected ordinary browser durable receipt cuts PASS
+
+Exact source 8078b3a17ecfda49c8306da4408a10543ed59c3f/tree
+22182094a65653ce94d1898ab1f2d865bb0cda36, Debug build 499.95s,
+218 warnings, zero errors; client/deployed SHA256
+b4a6ad15f67159f10dc865205a71eb900c748d2ec643925033b918468bec4346.
+Official category 2/2 PASS, cases 86s total, runner 125.2454333s,
+TRX 20261231-032656-810-324-3fe082b4624e4c3a88e20ef483db3044-categories;
+no skip/duplicates/timeouts, complete owned cleanup. Distinct actual
+selected queued/staged browser originals, GM1/reviewer1, clock480→485,
+unchanged offscreen actor bytes, runtime42, exact one reviewed bound story,
+original artifacts already cleaned. Each injected one actual pending-slot
+boundary InvalidDataException. Before receipt: terminalProcessing child589
+blocked on original phase and retained exact 77/77 checked images including
+generation. After receipt: accepted child523 removed only its exact pending
+slot (77→76 images, zero remaining changes), story/generation unchanged.
+Both guardian ECHILD true, driver0, reaped1, emergency/failure0,
+deadline false. No synthesized accepted receipt, no actual browser UI/relay
+or full startup claim, no new production code or cache. Next return to
+actual native multi-phase mortal world under existing relay budget; each
+phase fresh author/reviewer on its specific request and accepted original
+settlement before continuation. Do not mistake safety hold for automatic
+completion, or qualify Windows/physical 1GiB.
