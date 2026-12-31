@@ -180,3 +180,22 @@ member and keeps the actual successor assertions. Explicit cancellation
 also finishes all read-only rollback/member admission before preparing
 the release token. Remaining pre-effect/confirmed-compensation token
 closure and negative/current-lease tests still required.
+
+## 31 December 18:24 UTC — UI custody fix reached accepted successor; oracle correction
+
+Exact source `42f15720cfe01b5d945b96974676beeb3a6397e0`: build
+0 errors, 223 warnings, 390.12 seconds. Official extended singleton
+FAIL 1/1 (273.5136239 seconds test, 314.8054406 seconds runner),
+no skip, duplicate, timeout, or incomplete cleanup. TRX SHA256
+`f8cb125817582e8a61c0d2639a0036ecc19c1d7cb5fab667aa82ad22ee6af125`.
+The failure is *after* actual cancellation and successful new guided
+turn: old UI lock absent, full restored world inventory checked,
+new /лечить command selected/confirmed and new request issued, one
+terminal wait, one fresh reviewer call, one common settlement and
+GameLoop turn 43. Valid canonical receipt for new turn 43 returned.
+The test compared the public offer ref with the different persisted
+occurrence ID. This is a test-oracle error, not a successful full
+verification; later history/debit/story/cleanup assertions did not
+run. The test-only correction binds to the actual occurrence ID parsed
+from the original authenticated snapshot, matching its public offer
+ref; preserves all remaining assertions. No production change, no OOM.

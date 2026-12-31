@@ -216,6 +216,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         TurnRequest? successor = null;
         MortalWoundTreatmentAttemptRequest? successorHold = null;
         string? successorOpportunity = null;
+        string? successorOccurrenceId = null;
         var fresh = CreateGameEngineRuntime(files, input, settings =>
         {
             InertRealmSettings(settings); settings.GmBridgeAutoStart = false; settings.AutosaveIntervalTurns = 0;
@@ -239,6 +240,15 @@ public sealed partial class GameEngineTurnLifecycleTests
                 var source = MortalQteWoundOpportunityProjection.ReadSnapshot(files, lease);
                 var offer = Assert.Single(MortalQteWoundOpportunityProjection.Project(source));
                 successorOpportunity = offer["opportunityRef"]!.GetValue<string>();
+                // The public offer ref is not the persisted occurrence ID.
+                // Bind the receipt oracle to the actual signed occurrence
+                // corresponding to that offer, rather than guessing its id.
+                var occurrence = MortalWoundOccurrenceState.Parse(
+                    MortalQteWoundOpportunityProjection.ReadObservedRoot(source, MortalWoundOccurrenceState.StatePath),
+                    MortalWoundOccurrenceState.StatePath);
+                Assert.True(occurrence.IsValid, DescribeValidationIssues(occurrence.Issues));
+                successorOccurrenceId = Assert.Single(occurrence.State!.Occurrences,
+                    row => row.OpportunityRef == successorOpportunity).OccurrenceId;
                 var context = new SpiritualSelfTreatmentStageContext(successor.SessionId, successor.RequestId,
                     successor.TurnNumber, successor.ProgressionControl!);
                 var admission = await WoundApplicationService.ResolveMortalTreatmentInputAsync(files, lease, context, requireRetained: true);
@@ -382,8 +392,10 @@ public sealed partial class GameEngineTurnLifecycleTests
             var receipt = MortalWoundOpportunityReceiptState.Parse(await files.ReadFileAsync(successorLease,
                 MortalWoundOpportunityReceiptState.StatePath), MortalWoundOpportunityReceiptState.StatePath);
             Assert.True(receipt.IsValid, DescribeValidationIssues(receipt.Issues));
-            var created = Assert.Single(receipt.State!.Receipts, row => row.OpportunityId == successorOpportunity);
+            Assert.False(string.IsNullOrWhiteSpace(successorOccurrenceId));
+            var created = Assert.Single(receipt.State!.Receipts, row => row.OpportunityId == successorOccurrenceId);
             Assert.Equal(successor!.RequestId, created.RequestId);
+            Assert.Equal(42, created.SourceTurn);
             Assert.Equal(43, created.Turn);
             var history = WoundHistoryState.Parse(await files.ReadFileAsync(successorLease, WoundHistoryState.HistoryPath), WoundHistoryState.HistoryPath);
             Assert.True(history.IsValid, DescribeValidationIssues(history.Issues));
