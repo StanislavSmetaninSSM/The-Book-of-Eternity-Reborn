@@ -37,6 +37,11 @@ public sealed partial class GameEngineTurnLifecycleTests
             selectedReviewer: true, coldReviewAfterRefusal: true);
 
     [Fact]
+    public Task GuidedFirstSelectedReviewerRefusalFreshMenuCanCancelOriginal() =>
+        RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: false,
+            selectedReviewer: true, coldCancelAfterRefusal: true);
+
+    [Fact]
     public async Task RetainedGuidedJointInspectionRefusesMissingAndForeignOwnersBeforePreparation()
     {
         var validator = new ValidationService(_fs,
@@ -196,9 +201,104 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
     }
 
+    private async Task AssertGuidedFreshMenuCancellationAsync(byte[] storyBefore)
+    {
+        var files = new FileSystemManager(_rootPath,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<FileSystemManager>.Instance,
+            PhysicalLoadTransactionOperations.Instance);
+        var input = new QueuedConsoleInputSource([]);
+        var logger = new SpiritualLifecycleTestLogger();
+        var freshReviews = 0;
+        var freshSettled = 0;
+        var terminalWaits = 0;
+        var fresh = CreateGameEngineRuntime(files, input, settings =>
+        {
+            InertRealmSettings(settings); settings.GmBridgeAutoStart = false; settings.AutosaveIntervalTurns = 0;
+            settings.MortalIndependentReviewerEnabled = true;
+        }, logger: logger, finalizationHooks: new GameEngineSessionFinalizationHooks
+        {
+            AtCheckpointAsync = checkpoint =>
+            {
+                if (checkpoint == SessionFinalizationCheckpoint.MortalJointCommonReadbackSettledBeforeProgression) freshSettled++;
+                if (checkpoint == SessionFinalizationCheckpoint.TerminalWaitStarted) terminalWaits++;
+                return Task.CompletedTask;
+            },
+            ReviewOrdinaryLivingWorldAuditAsync = packet =>
+            {
+                freshReviews++;
+                return Task.FromResult(new MortalTurnAuditResult(MortalTurnAuditVerdict.Uncertain, packet.Digest, [], string.Empty));
+            }
+        });
+        await using var audio = fresh.AudioService;
+        var baseline = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        string[] retired;
+        byte[] generation;
+        await using (var before = await files.AcquireCanonicalWriteLeaseAsync())
+        {
+            var manifest = JsonNode.Parse(Assert.IsType<string>(await files.ReadFileAsync(before,
+                LiveTurnPreparationService.PendingTurnSnapshotManifestPath)))!.AsObject();
+            Assert.Equal(43, manifest["turnNumber"]!.GetValue<int>());
+            foreach (var (path, backup) in manifest["rollbackBackups"]!.AsObject())
+                baseline.Add(path, Assert.IsType<byte[]>(await files.ReadFileBytesAsync(before, backup!.GetValue<string>())));
+            Assert.NotEmpty(baseline);
+            Assert.True(baseline.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(
+                manifest["rollbackBaselineFiles"]!.AsArray().Select(item => item!.GetValue<string>())));
+            retired = manifest["files"]!.AsObject().Select(pair => pair.Value!.GetValue<string>())
+                .Concat(manifest["rollbackBackups"]!.AsObject().Select(pair => pair.Value!.GetValue<string>()))
+                .Concat(new[] { LiveTurnPreparationService.PendingTurnSnapshotManifestPath, PendingTurnSnapshotAuthority.AuthorityPath,
+                    LiveTurnPreparationService.TurnRequestPath, "ready/turn_complete.json",
+                    WoundAcceptedTurnSnapshotContract.PendingResolutionPath, AcceptedMechanicsPlan.WoundCommandPath,
+                    MortalWoundOpportunityAdapter.DecisionPath }).Distinct(StringComparer.Ordinal).ToArray();
+            Assert.Equal(storyBefore, await files.ReadFileBytesAsync(before, QteStoryPath));
+            generation = File.ReadAllBytes(files.SessionGenerationPath);
+        }
+        var previousConsole = Spectre.Console.AnsiConsole.Console;
+        using var console = new LoadMenuAnsiConsole(_ => throw new InvalidOperationException("Cancellation unexpectedly requested another input."));
+        Spectre.Console.AnsiConsole.Console = console;
+        try
+        {
+            var menu = Assert.IsAssignableFrom<System.Collections.IEnumerable>(
+                await InvokePrivateTaskResultAsync(fresh.Engine, "BuildMainMenuOptionsAsync"));
+            var keys = menu.Cast<object>().Select(option => (string)option.GetType().GetProperty("Key")!.GetValue(option)!).ToArray();
+            // Causal RED: retained owner is lawful and the existing Continue is
+            // available, but there is no player cancellation in the real menu.
+            Assert.Contains("continue_game", keys);
+            var cancelIndex = Array.IndexOf(keys, "cancel_held_mortal_turn");
+            Assert.True(cancelIndex >= 0, "An unaccepted selected guided joint must expose explicit cancellation.");
+            for (var i = 0; i < cancelIndex; i++) input.Enqueue(Key(ConsoleKey.DownArrow));
+            input.Enqueue(Key(ConsoleKey.Enter));
+            SetPrivateField(fresh.Engine, "_isRunning", true);
+            await InvokePrivateTaskAsync(fresh.Engine, "ShowMainMenu");
+            Assert.Equal(0, freshReviews);
+            Assert.Equal(0, freshSettled);
+            Assert.Equal(0, terminalWaits);
+            Assert.False(GetPrivateFieldValue<bool>(fresh.Engine, "_inGame"));
+            Assert.Equal(0, console.Reads);
+
+            await using (var after = await files.AcquireCanonicalWriteLeaseAsync())
+            {
+                var inventory = GameEngine.EnumerateOriginalBrowserRollbackTrackedFiles(files.EnumerateFiles(after, "*").ToArray())
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                Assert.True(inventory.SetEquals(baseline.Keys));
+                foreach (var (path, value) in baseline)
+                    Assert.Equal(value, await files.ReadFileBytesAsync(after, path));
+                foreach (var path in retired)
+                    Assert.Null(await files.ReadFileBytesAsync(after, path));
+                Assert.Equal(storyBefore, await files.ReadFileBytesAsync(after, QteStoryPath));
+                Assert.Equal(generation, File.ReadAllBytes(files.SessionGenerationPath));
+            }
+            var next = Assert.IsAssignableFrom<System.Collections.IEnumerable>(
+                await InvokePrivateTaskResultAsync(fresh.Engine, "BuildMainMenuOptionsAsync"));
+            var nextKeys = next.Cast<object>().Select(option => (string)option.GetType().GetProperty("Key")!.GetValue(option)!).ToArray();
+            Assert.Contains("continue_game", nextKeys);
+            Assert.DoesNotContain("cancel_held_mortal_turn", nextKeys);
+        }
+        finally { Spectre.Console.AnsiConsole.Console = previousConsole; }
+    }
+
     private async Task RunGuidedJointTreatmentAsync(bool repairFirst, bool cutAfterFirstGraph,
         bool selectedReviewer = false, bool wrongDigest = false, bool pauseCommonForCold = false,
-        bool coldReviewAfterRefusal = false)
+        bool coldReviewAfterRefusal = false, bool coldCancelAfterRefusal = false)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         IDisposable? predecessorInput = null;
@@ -263,7 +363,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.Equal(before![WoundCarrierCatalog.PlayerPath],
                     await _fs.ReadFileBytesAsync(reviewLease, WoundCarrierCatalog.PlayerPath));
                 Assert.Equal(storyBefore, await _fs.ReadFileBytesAsync(reviewLease, QteStoryPath));
-                return new MortalTurnAuditResult(coldReviewAfterRefusal ? MortalTurnAuditVerdict.Uncertain : MortalTurnAuditVerdict.Pass,
+                return new MortalTurnAuditResult((coldReviewAfterRefusal || coldCancelAfterRefusal) ? MortalTurnAuditVerdict.Uncertain : MortalTurnAuditVerdict.Pass,
                     wrongDigest ? new string('0', 64) : packet.Digest, [], string.Empty);
             } : null,
             AtCheckpointAsync = async checkpoint =>
@@ -344,7 +444,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             runtime.GameLoop.SetSession(source.Source!.SessionId, 42);
             await runtime.StateManager.RefreshGameStateAsync();
-            if (coldReviewAfterRefusal)
+            if (coldReviewAfterRefusal || coldCancelAfterRefusal)
             {
                 // The real console synchronizes the local/GM settings projection before admitting an original.
                 // A later held Continue must be a no-write synchronized read, not a settings repair.
@@ -423,7 +523,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                     coldBefore!, coldScene!, expectedPhase: "unapplied");
                 return;
             }
-            if (wrongDigest || coldReviewAfterRefusal)
+            if (wrongDigest || coldReviewAfterRefusal || coldCancelAfterRefusal)
             {
                 Assert.Equal(42, runtime.GameLoop.TurnNumber);
                 Assert.Equal(0, settledCalls);
@@ -454,7 +554,12 @@ public sealed partial class GameEngineTurnLifecycleTests
                     Assert.Equal(prior, await _fs.ReadFileBytesAsync(heldLease, path));
                 }
                 Assert.Equal(storyBefore, await _fs.ReadFileBytesAsync(heldLease, QteStoryPath));
-                if (coldReviewAfterRefusal)
+                if (coldCancelAfterRefusal)
+                {
+                    await heldLease.DisposeAsync();
+                    await AssertGuidedFreshMenuCancellationAsync(storyBefore);
+                }
+                else if (coldReviewAfterRefusal)
                 {
                     var images = await CaptureConfirmedClaimReadImagesAsync(_fs, heldLease);
                     var expectedSession = original!.SessionId;
