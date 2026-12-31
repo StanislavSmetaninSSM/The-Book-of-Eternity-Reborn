@@ -9,6 +9,88 @@ node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='cle
 namespace={};exec(compile(ast.Module(body=[node],type_ignores=[]),'<actual-driver-function>','exec'),namespace)
 clean=namespace['clean_save_player_interval']
 class Fences(unittest.TestCase):
+    def test_joint_hold_review_receipt_requires_current_exact_nonpass(self):
+        owner={'RunId':'1'*32,'Generation':'2'*32,'Session':'s','Request':'r','Turn':43,'Attempt':1}
+        packet={'schemaVersion':1,'session':'s','generation':'2'*32,'request':'r','turn':43,'attempt':1,
+                'documents':[{'id':'joint.presence','role':'candidate','path':'audit://joint-projected/presence',
+                              'text':'{"scope":"joint-projected-common-publication"}'},
+                             {'id':'narrative','role':'narrative','path':'output/narrative_response.json','text':'{}'}]}
+        wire=lambda value:json.dumps(value,separators=(',',':')).encode()
+        raw=wire(packet); digest=evidence.sha(raw); exchange='3'*32
+        request={'RequestId':exchange,'PacketDigest':digest,'Owner':owner}
+        verdict={'schemaVersion':1,'packetDigest':digest,'verdict':'uncertain',
+                 'reviewedDocuments':['joint.presence','narrative'],'findings':[{'assessment':'uncertain'}]}
+        def inputs(v=verdict,**changes):
+            verdict_raw=wire(v); join={'RequestId':exchange,'PacketDigest':digest,'VerdictSHA256':evidence.sha(verdict_raw)}
+            args={'request':request,'packet_bytes':raw,'verdict_bytes':verdict_raw,
+                  'reply':{'Role':'reviewer','Adapter':'independent',**join},'received':join,'expected_owner':owner}
+            return {**args,**changes}
+        self.assertEqual(evidence.joint_review_refusal_received(**inputs())['Verdict'],'uncertain')
+        self.assertEqual(evidence.joint_review_refusal_received(**inputs({**verdict,'verdict':'fail','findings':[{'assessment':'contradicted'}]}))['Verdict'],'fail')
+        bad=[inputs({**verdict,'verdict':'pass'}),inputs({**verdict,'reviewedDocuments':['narrative']}),inputs({**verdict,'findings':[]}),
+             inputs({**verdict,'reviewedDocuments':['narrative','narrative']}),
+             inputs({**verdict,'packetDigest':'0'*64}), inputs(received=None),
+             inputs(packet_bytes=raw+b' '),inputs(expected_owner={**owner,'Generation':'4'*32}),
+             inputs(request={**request,'Owner':{**owner,'Attempt':2}}),
+             inputs(reply={**inputs()['reply'],'VerdictSHA256':'0'*64}),
+             inputs(received={**inputs()['received'],'RequestId':'4'*32})]
+        for wrong in bad:
+            with self.subTest(wrong=wrong):
+                with self.assertRaises(ValueError):evidence.joint_review_refusal_received(**wrong)
+
+    def test_joint_hold_current_source_fence_refuses_drift(self):
+        import base64
+        wire=lambda x:json.dumps(x,separators=(',',':')).encode()
+        identity={'sessionId':'s','requestId':'r','turnNumber':43};gen='2'*32;token='A'*64
+        inputs={'kind':'mortal_guided_treatment_input','inputFingerprint':'sha256:'+'1'*64,
+                'heldRequestPath':'game_state/control/pending_wound_resolutions.json'}
+        request=wire({**identity,'mortalTreatment':inputs})
+        paths=('game_state/player/wounds.json','game_state/npcs/npc_wounds.json','game_state/npcs/npc_core.json',
+               'game_state/resources/resource_state.json','game_state/resources/resource_history.json','game_state/wounds/wound_history.json',
+               'game_state/history/qte_history.json','game_state/world/world_time.json','game_state/world/current_location.json',
+               'game_state/misc/storage_access.json','game_state/control/pending_mortal_wound_occurrences.json','game_state/control/progression_schedule.json')
+        source={k:wire({'fixture':k}) for k in paths}; story=b'\xef\xbb\xbfprior story\n'
+        manifest=wire({**identity,'manifestPayloadHash':token,'snapshotFileHashes':{k:evidence.sha(v).upper() for k,v in source.items()},
+                       'clientOwnedValidationHashes':{'stories/mortal_life_2.jsonl':evidence.sha(story[3:]).upper()}})
+        authority=b'original authority';guided={'kind':'guided_treatment_hold','inputFingerprint':inputs['inputFingerprint'],
+              'operationKey':'op','attemptId':'attempt','requestFingerprint':'sha256:'+'4'*64}
+        before={'schemaVersion':1,'sessionId':'s','requestId':'r','snapshotToken':token,'repairPackets':[],
+                 'repairReceipts':[],'guidedTreatmentRequest':guided};held=wire(before)
+        checkpoint={**identity,'sessionGeneration':gen,'snapshotToken':token,'guidedInputFingerprint':inputs['inputFingerprint'],
+                    'originalManifestHash':evidence.sha(manifest).upper(),'originalAuthorityHash':evidence.sha(authority).upper(),
+                    'guidedHoldHash':evidence.sha(held).upper(),'guidedHoldBase64':base64.b64encode(held).decode(),
+                    'fingerprint':'sha256:'+'5'*64,**{k:guided[k] for k in ('operationKey','attemptId','requestFingerprint')}}
+        interface={'state':'Published','reviewRequired':True,'issues':[], 'binding':{**identity,'sessionGeneration':gen,'snapshotToken':token,
+                    'realm':'mortal_world','checkpointFingerprint':checkpoint['fingerprint'],
+                    **{k:guided[k] for k in ('operationKey','attemptId','requestFingerprint')}}}
+        current={**before,'jointRepairCheckpoint':checkpoint,'jointInterfacePublication':interface}
+        args=dict(request_bytes=request,current_request=request,manifest_bytes=manifest,current_manifest=manifest,authority_bytes=authority,
+                  current_authority=authority,held_bytes=held,current_pending=wire(current),source_bytes=source,story_path='stories/mortal_life_2.jsonl',
+                  story_before=story,story_after=story,generation=gen)
+        self.assertEqual(evidence.joint_hold_source_readback(**args)['ProtectedSourceCount'],12)
+        for delta in ({'current_request':request+b' '},{'current_manifest':manifest+b' '},{'current_authority':authority+b' '},
+                      {'story_after':story+b'new'},{'story_after':story[3:]},{'held_bytes':held+b' '},{'generation':'3'*32},
+                      {'source_bytes':{**source,paths[1]:b'drift'}},{'source_bytes':{k:v for k,v in source.items() if k!=paths[0]}},
+                      {'current_pending':wire({**current,'jointInterfacePublication':{**interface,'reviewRequired':False}})},
+                      {'current_pending':wire({**current,'jointRepairCheckpoint':{**checkpoint,'originalAuthorityHash':'0'*64}})},
+                      {'current_pending':wire({**current,'repairReceipts':[{}]})}):
+            with self.subTest(delta=delta):
+                with self.assertRaises(ValueError):evidence.joint_hold_source_readback(**{**args,**delta})
+
+    def test_guided_joint_refusal_profile_and_fresh_warning(self):
+        seed={'kind':'linux-test-authored-qte-predecessor','setupTurn':42,'acceptedGmTurn':False}
+        profile={'ReviewerChoice':True,'ExpectedTurn':43,'DiagnosticBudgetProfile':'guided-joint-selected-refusal'}
+        route={'Route':'birth'}
+        self.assertEqual(evidence.mortal_live_budget(profile,seed,route,None),(960,900,920,900))
+        for changed in ({**profile,'ReviewerChoice':False},{**profile,'ExpectedTurn':42}):
+            with self.assertRaises(ValueError):evidence.mortal_live_budget(changed,seed,route,None)
+        with self.assertRaises(ValueError):evidence.mortal_live_budget(profile,seed,route,None,browser_actual=True)
+        warning='Совместное исправление смертного хода заблокировано. Текущее состояние оставлено без дальнейшего \nотката; требуется безопасное восстановление.'
+        self.assertTrue(evidence.joint_hold_menu_warning(warning))
+        self.assertFalse(evidence.joint_hold_menu_warning(warning+warning))
+        self.assertFalse(evidence.joint_hold_menu_warning('Главное меню'))
+        self.assertFalse(evidence.joint_hold_menu_warning(warning.replace('без дальнейшего','после')))
+
     def test_guided_selected_review_diagnostic_budget_is_explicit_and_scoped(self):
         seed={'kind':'linux-test-authored-qte-predecessor','setupTurn':42,'acceptedGmTurn':False}
         profile={'ReviewerChoice':True,'ExpectedTurn':43}
@@ -732,7 +814,7 @@ class LocalTraceFreezer(unittest.TestCase):
 
 if __name__=='__main__':
     selected=LocalTraceFreezer if sys.argv[1:]==['local-trace-freezer'] else TraceFreezer if sys.argv[1:]==['trace-freezer'] else MixedTrace if sys.argv[1:]==['mixed-trace'] else OrdinarySave if sys.argv[1:]==['ordinary-save'] else Fences
-    expected=1 if selected in (MixedTrace,TraceFreezer,LocalTraceFreezer) else 8 if selected is OrdinarySave else 17
+    expected=1 if selected in (MixedTrace,TraceFreezer,LocalTraceFreezer) else 8 if selected is OrdinarySave else 20
     suite=unittest.defaultTestLoader.loadTestsFromTestCase(selected);assert suite.countTestCases()==expected
     result=unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() and result.testsRun==expected and not result.skipped else 1)

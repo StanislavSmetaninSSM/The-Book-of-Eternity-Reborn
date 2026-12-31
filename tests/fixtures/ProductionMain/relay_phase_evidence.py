@@ -3,7 +3,7 @@
 Immutable inventories are passed explicitly per phase; mutable world and terminal
 proofs are freshly checked at boundaries. No cross-phase cache.
 """
-import hashlib, json, re, stat, sys
+import base64, hashlib, json, re, stat, sys
 from pathlib import Path
 
 def parse_observed_diagnostic_trace_row(filename, raw, nonce, root, pids, owner):
@@ -177,16 +177,19 @@ def mortal_live_budget(profile, seed, route, previous, *, browser_actual=False):
         # the second exchange and closure. This does not qualify 660s or
         # alter any ordinary console/game/provider budget.
         return 960,900,920,900
-    if (mode not in ('guided-joint-selected-review','guided-joint-selected-completion')
+    if (mode not in ('guided-joint-selected-review','guided-joint-selected-completion','guided-joint-selected-refusal')
         or profile.get('ReviewerChoice') is not True or profile.get('ExpectedTurn')!=43
         or seed.get('kind')!='linux-test-authored-qte-predecessor'
         or seed.get('setupTurn')!=42 or seed.get('acceptedGmTurn') is not False
         or route.get('Route')!='birth' or previous is not None):
         raise ValueError('Diagnostic budget requires a fresh selected guided joint fixture')
-    if mode=='guided-joint-selected-completion':
+    if mode in ('guided-joint-selected-completion','guided-joint-selected-refusal'):
         if (type(profile.get('ExpectedTurn')) is not int or type(seed.get('setupTurn')) is not int
             or 'JointPostPublicationDiagnostic' in profile or sys.flags.optimize):
             raise ValueError('Completion diagnostic requires the exact fresh selected original and enabled assertions')
+        if mode=='guided-joint-selected-refusal':
+            if browser_actual:raise ValueError('Joint refusal diagnostic requires actual console fixture')
+            return 960,900,920,900
         # The 900s reference test includes actual startup and both live roles.
         # It reached verified mechanical publication and closed the first
         # post-publication check. Separate settlement takes 32–35s in the
@@ -498,6 +501,105 @@ def rejected_restored_for_cleanup(request, keys_before, keys_after, action_text,
         executions=relay_observation['Executions']
         return bool(executions) and all(execution_closed(x) for x in executions)
     except (KeyError,TypeError,ValueError):return False
+
+
+def joint_review_refusal_received(*, request, packet_bytes, verdict_bytes, reply, received, expected_owner):
+    """Detached current non-PASS receipt DATA; not admission, menu or recovery authority.
+
+    The owning driver separately uses the existing relay's bounded original
+    request/instruction reader and exact current GM/session/UI proofs. This
+    narrow readback never calls the reviewer or alters queue or game files.
+    """
+    def require(condition):
+        if not condition:raise ValueError('Current joint reviewer refusal receipt unproved')
+    try:
+        require(type(request) is dict and set(request)=={'RequestId','PacketDigest','Owner'})
+        require(type(expected_owner) is dict and set(expected_owner)=={'RunId','Generation','Session','Request','Turn','Attempt'})
+        require(request['Owner']==expected_owner and type(expected_owner['Turn']) is int and expected_owner['Turn']==43
+                and type(expected_owner['Attempt']) is int and expected_owner['Attempt']==1)
+        require(all(type(expected_owner[k]) is str and re.fullmatch('[0-9a-f]{32}',expected_owner[k]) for k in ('RunId','Generation'))
+                and all(type(expected_owner[k]) is str and bool(expected_owner[k].strip()) for k in ('Session','Request')))
+        require(type(request['RequestId']) is str and re.fullmatch('[0-9a-f]{32}',request['RequestId']))
+        require(type(packet_bytes) is bytes and type(verdict_bytes) is bytes and request['PacketDigest']==sha(packet_bytes))
+        packet=strict_settings(packet_bytes); verdict=strict_settings(verdict_bytes)
+        require(type(packet['schemaVersion']) is int and packet['schemaVersion'] in (1,2)
+                and all(packet[k]==expected_owner[o] for k,o in (('session','Session'),('generation','Generation'),('request','Request'),('turn','Turn'),('attempt','Attempt')))
+                and type(packet['turn']) is int and type(packet['attempt']) is int)
+        docs=packet['documents'];require(type(docs) is list and bool(docs))
+        ids=[d['id'] for d in docs];require(all(type(i) is str and bool(i) for i in ids) and len(set(ids))==len(ids))
+        selected=[d for d in docs if d['id']=='joint.presence'];require(len(selected)==1 and selected[0]['role']=='candidate'
+                     and selected[0]['path']=='audit://joint-projected/presence'
+                     and strict_settings(selected[0]['text'])['scope']=='joint-projected-common-publication')
+        require(set(verdict)=={'schemaVersion','packetDigest','verdict','reviewedDocuments','findings'}
+                and type(verdict['schemaVersion']) is int and verdict['schemaVersion']==1 and verdict['packetDigest']==request['PacketDigest']
+                and verdict['verdict'] in ('fail','uncertain') and type(verdict['reviewedDocuments']) is list
+                and len(verdict['reviewedDocuments'])==len(ids) and set(verdict['reviewedDocuments'])==set(ids)
+                and type(verdict['findings']) is list and any(f.get('assessment') in ('missing','contradicted','uncertain') for f in verdict['findings']))
+        join={'RequestId':request['RequestId'],'PacketDigest':request['PacketDigest'],'VerdictSHA256':sha(verdict_bytes)}
+        require(type(reply) is dict and set(reply)==set(join)|{'Role','Adapter'} and reply['Role']=='reviewer'
+                and type(reply['Adapter']) is str and bool(reply['Adapter'].strip()) and all(reply[k]==v for k,v in join.items()))
+        require(type(received) is dict and received==join)
+        return {**join,'Verdict':verdict['verdict'],'ReviewedDocumentCount':len(ids)}
+    except (KeyError,TypeError,AttributeError,UnicodeError) as error:
+        raise ValueError('Current joint reviewer refusal receipt unproved') from error
+
+
+def joint_hold_menu_warning(action_text):
+    """Scoped warning after the actual action; main-screen structure is separate."""
+    if type(action_text) is not str:return False
+    warning='Совместное исправление смертного хода заблокировано. Текущее состояние оставлено без дальнейшего отката; требуется безопасное восстановление.'
+    return ' '.join(action_text.split()).count(warning)==1
+
+
+JOINT_HOLD_PROTECTED_PATHS=(
+    'game_state/player/wounds.json','game_state/npcs/npc_wounds.json','game_state/npcs/npc_core.json',
+    'game_state/resources/resource_state.json','game_state/resources/resource_history.json','game_state/wounds/wound_history.json',
+    'game_state/history/qte_history.json','game_state/world/world_time.json','game_state/world/current_location.json',
+    'game_state/misc/storage_access.json','game_state/control/pending_mortal_wound_occurrences.json','game_state/control/progression_schedule.json')
+
+
+def joint_hold_source_readback(*, request_bytes,current_request,manifest_bytes,current_manifest,authority_bytes,current_authority,
+                               held_bytes,current_pending,source_bytes,story_path,story_before,story_after,generation):
+    """Exact scoped current hold DATA; no rollback, authority issuance or owner recovery."""
+    def require(condition):
+        if not condition:raise ValueError('Current joint hold source differs or is unproved')
+    try:
+        require(all(type(x) is bytes and bool(x) for x in (request_bytes,manifest_bytes,authority_bytes,held_bytes,current_pending,story_before))
+                and current_request==request_bytes and current_manifest==manifest_bytes and current_authority==authority_bytes and story_before==story_after)
+        require(type(generation) is str and re.fullmatch('[0-9a-f]{32}',generation))
+        req=strict_settings(request_bytes); manifest=strict_settings(manifest_bytes); held=strict_settings(held_bytes); pending=strict_settings(current_pending)
+        identity={k:req[k] for k in ('sessionId','requestId','turnNumber')}; token=manifest['manifestPayloadHash']
+        require(type(identity['turnNumber']) is int and identity['turnNumber']==43 and all(type(identity[k]) is str and bool(identity[k].strip()) for k in ('sessionId','requestId'))
+                and all(manifest[k]==v for k,v in identity.items()) and type(token) is str and re.fullmatch('[0-9A-F]{64}',token))
+        require(type(story_path) is str and re.fullmatch(r'stories/mortal_life_[0-9]+\.jsonl',story_path)
+                and manifest['clientOwnedValidationHashes'][story_path]==sha(story_before.decode('utf-8-sig').encode('utf-8')).upper())
+        require(type(source_bytes) is dict and set(source_bytes)==set(JOINT_HOLD_PROTECTED_PATHS))
+        pins={}
+        for path in JOINT_HOLD_PROTECTED_PATHS:
+            raw=source_bytes[path];require(type(raw) is bytes and bool(raw)); pins[path]=sha(raw)
+            require(manifest['snapshotFileHashes'][path]==pins[path].upper())
+        require(set(held)=={'schemaVersion','sessionId','requestId','snapshotToken','repairPackets','repairReceipts','guidedTreatmentRequest'}
+                and set(pending)==set(held)|{'jointRepairCheckpoint','jointInterfacePublication'}
+                and all(pending[k]==v for k,v in held.items()) and type(held['schemaVersion']) is int and held['schemaVersion']==1
+                and held['sessionId']==identity['sessionId'] and held['requestId']==identity['requestId'] and held['snapshotToken']==token
+                and held['repairPackets']==[] and held['repairReceipts']==[])
+        guided=held['guidedTreatmentRequest']; treatment=req['mortalTreatment']; checkpoint=pending['jointRepairCheckpoint']; interface=pending['jointInterfacePublication']; binding=interface['binding']
+        require(treatment['kind']=='mortal_guided_treatment_input' and treatment['heldRequestPath']=='game_state/control/pending_wound_resolutions.json'
+                and guided['kind']=='guided_treatment_hold' and guided['inputFingerprint']==treatment['inputFingerprint']==checkpoint['guidedInputFingerprint'])
+        require(checkpoint['guidedHoldHash']==sha(held_bytes).upper() and base64.b64decode(checkpoint['guidedHoldBase64'],validate=True)==held_bytes
+                and checkpoint['originalManifestHash']==sha(manifest_bytes).upper() and checkpoint['originalAuthorityHash']==sha(authority_bytes).upper())
+        require(interface['state']=='Published' and interface['reviewRequired'] is True and interface['issues']==[] and binding['realm']=='mortal_world'
+                and binding['checkpointFingerprint']==checkpoint['fingerprint'] and type(checkpoint['fingerprint']) is str
+                and re.fullmatch('sha256:[0-9a-f]{64}',checkpoint['fingerprint']))
+        current_binding={**identity,'snapshotToken':token,'sessionGeneration':generation,
+                         **{k:guided[k] for k in ('operationKey','attemptId','requestFingerprint')}}
+        require(all(checkpoint[k]==v and binding[k]==v for k,v in current_binding.items())
+                and type(checkpoint['turnNumber']) is int and type(binding['turnNumber']) is int)
+        return {'ProtectedSourceCount':len(pins),'ProtectedSHA256':pins,'StorySHA256':sha(story_before),
+                'OriginalGuidedHoldSHA256':sha(held_bytes),'CurrentPendingSHA256':sha(current_pending),
+                'OriginalRequestSHA256':sha(request_bytes),'OriginalManifestSHA256':sha(manifest_bytes),'OriginalAuthoritySHA256':sha(authority_bytes)}
+    except (KeyError,TypeError,AttributeError,UnicodeError) as error:
+        raise ValueError('Current joint hold source differs or is unproved') from error
 
 
 TERMINAL_LEDGER_PATH = 'game_state/control/gm_observed_terminal_requests.json'

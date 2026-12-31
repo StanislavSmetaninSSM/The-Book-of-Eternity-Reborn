@@ -2686,3 +2686,30 @@ admission guard): failed before actual canonical reads or recovery at the
 original admitted marker, then the helper lost caller and Stop timed out.
 Guardian emergency1, no outer deadline. This does not qualify the legacy
 fixture or demonstrate a regression from the new optional dispatch pacing.
+
+### Guided joint refusal owner-cleanup fixture (test-only WIP)
+
+The negative console run reached an explicit held main menu but the existing
+acceptance driver deliberately refused generic menu cleanup. This new opt-in
+fixture uses the same selected 900 s work / 920 s client cleanup bounds; no
+game or provider timeout changes. It admits a hold only after the exact final
+original request and dispatch, pre-execution held bytes, one drained original
+GM execution, exact terminal ledger increment, one bound actual non-PASS
+review receipt, specific post-action warning and freshly acknowledged main
+menu. A small local pre-execution receipt allows a human GM to wait until the
+held bytes have been captured. It compares twelve signed protected paths,
+original request/manifest/authority, frozen guided hold/checkpoint, Published
+reviewRequired and raw unchanged story before and after original cleanup.
+Story signature uses the existing decoded UTF-8 hash (including BOM handling),
+while raw equality remains mandatory. This is scoped evidence, not rollback
+or global proof of every common member's absence. No Save or accepted turn.
+
+The fixture reuses the existing exact main-menu Exit 8/Enter tail, then all
+normal client EOF/termios, original daemon and Main ownership checks. A hold
+result is separate from accepted Success, cannot admit ordinary continuation
+and never replays the action. No production changes. Cheap Python controls
+20/20 PASS with the approved pinned Node; prior recorded real review and
+protected sources were independently read back by the new pure DATA helpers.
+Independent read-only source review found no blocker; native owner cleanup
+itself remains unrun. Cold exact owner recovery/cancellation is still a
+separate required check; no frozen-source editing or reviewer bypass.

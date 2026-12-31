@@ -747,6 +747,40 @@ def observed_rejected_cleanup(request_bytes, queue, binding, session, baseline, 
         [p for p in pending if (session/p).exists()],observation)
 
 
+def observed_joint_hold_sources(request_bytes,session,baseline,held_bytes,story_before,story,generation):
+    def read(path):return phase_evidence._restored_plain_path(path).read_bytes()
+    manifest='game_state/control/pending_turn_snapshot.json';authority='game_state/control/pending_turn_snapshot.authority.json'
+    return phase_evidence.joint_hold_source_readback(request_bytes=request_bytes,current_request=read(session/'input/turn_request.json'),
+        manifest_bytes=read(baseline/manifest),current_manifest=read(session/manifest),authority_bytes=read(baseline/authority),current_authority=read(session/authority),
+        held_bytes=held_bytes,current_pending=read(session/'game_state/control/pending_wound_resolutions.json'),
+        source_bytes={path:read(session/path) for path in phase_evidence.JOINT_HOLD_PROTECTED_PATHS},
+        story_path=story.relative_to(session).as_posix(),story_before=story_before,story_after=read(story),generation=generation)
+
+
+def observed_joint_hold_cleanup(request_bytes,queue,binding,session,baseline,held_bytes,story_before,story,ledger_witness,ledger_binding,original_record):
+    # The caller proves the fresh foreground main menu and specific warning separately.
+    rows=relay_response_evidence(queue,request_bytes,binding,session,None,baseline)
+    if len(rows)!=1 or rows[0]['Kind']!='turn':raise ValueError('Joint refusal requires just one executed GM original')
+    req=strict_settings(request_bytes);keys_before=phase_evidence.terminal_ledger_witness_keys(ledger_witness,ledger_binding,session,request_bytes)
+    keys_after=phase_evidence._terminal_ledger_keys(phase_evidence._restored_plain_path(session/phase_evidence.TERMINAL_LEDGER_PATH).read_bytes())
+    key=f"{req['sessionId']}|{req['requestId']}|{req['turnNumber']}"
+    if keys_before is None or key in keys_before or set(keys_after)!=set(keys_before)|{key} or len(keys_after)!=len(keys_before)+1:
+        raise ValueError('Joint refusal terminal ledger is not the original completion')
+    import relay_review
+    if Path(relay_review.__file__).resolve()!=queue.parent/'relay'/'relay_review.py':
+        raise RuntimeError('Wrong maintained reviewer module')
+    reviews=list(queue.glob('review-*'))
+    if len(reviews)!=1:raise ValueError('Joint refusal requires exactly one detached review')
+    review=relay_review.read_review(queue,reviews[0]);expected={'RunId':original_record['RunId'],'Generation':original_record['GenerationId'],
+        'Session':req['sessionId'],'Request':req['requestId'],'Turn':req['turnNumber'],'Attempt':1}
+    def read_review_file(name,limit):return relay_contract.read_bounded(review.directory/name,limit=limit,label=name)
+    receipt=phase_evidence.joint_review_refusal_received(request={'RequestId':review.request_id,'PacketDigest':review.digest,'Owner':review.owner.fields()},
+        packet_bytes=review.packet,verdict_bytes=read_review_file('review-verdict.json',review.verdict_bytes),
+        reply=strict_settings(read_review_file('review-reply.json',relay_contract.HEADER_BYTES)),
+        received=strict_settings(read_review_file('review-received.json',relay_contract.HEADER_BYTES)),expected_owner=expected)
+    return {'OriginalQueue':rows[0],'ReviewReceipt':receipt,'SourceReadback':observed_joint_hold_sources(request_bytes,session,baseline,held_bytes,story_before,story,expected['Generation'])}
+
+
 def receipt_check_budget(deadline,now):
     remaining=deadline-now
     if remaining<=0:raise TimeoutError('Original evidence work bound exhausted; preserve cleanup reserve')
@@ -1420,6 +1454,9 @@ def exit_client(client):
     assert not client_exit_attempted,'Do not replay ambiguous UI close'
     client_exit_attempted=True
     cut=options_choice(4,'🏠 Выйти в главное меню',cleanup=True);fresh_main(client,cut)
+    exit_client_main_tail(client,cut)
+
+def exit_client_main_tail(client,cut):
     prior=cut;cut=client.send(b'8','main select Exit',lambda:client.console.main(prior,0),cleanup=True)
     until(lambda:client.console.main(cut,7),8,'actual selected main Exit')
     prior=cut;client.send(b'\r','main Exit Enter',lambda:client.console.main(prior,7),cleanup=True)
@@ -2062,6 +2099,8 @@ try:
         guided_final_required=(seed.get('kind')==joint_seed_fixture.KIND and previous is None
                                and route['Route']=='birth' and expected_turn==43 and not controlled_refusal)
         guided_capture=None;final_request_bound=not guided_final_required
+        joint_refusal_profile=trace_profile.get('DiagnosticBudgetProfile')=='guided-joint-selected-refusal'
+        joint_original_held=None; joint_hold_cut=None
         if guided_final_required:
             # The actual ordinary client may publish a provisional empty
             # wound opportunity list before its private exact final CAS.
@@ -2174,7 +2213,25 @@ try:
                         'InitialRequestSHA256':result['ObservedInitialRequestSHA256'],
                         'FinalRequestSHA256':result['ActualRequestSHA256'],
                         'CurrentPhysicalAndOriginalWitnessesMatched':True,'OriginalDeliveryMatched':True}
+                    if joint_refusal_profile:
+                        folder=relay_queue/guided_capture['QueueId']
+                        def already_started():return any((folder/name).exists() for name in ('started.json','executing-response.json','execution.json'))
+                        if already_started():raise ValueError('Original GM execution began before guided hold capture')
+                        joint_original_held=phase_evidence._restored_plain_path(session/'game_state/control/pending_wound_resolutions.json').read_bytes()
+                        initial_held=strict_settings(joint_original_held)
+                        if (already_started() or 'jointRepairCheckpoint' in initial_held or 'jointInterfacePublication' in initial_held
+                            or initial_held.get('requestId')!=request['requestId'] or initial_held.get('sessionId')!=request['sessionId']):
+                            raise ValueError('Original guided hold capture is not pre-execution')
+                        result['JointOriginalHeldSHA256']=sha(joint_original_held)
+                        (out/'joint-original-held-witness.json').write_text(json.dumps({'QueueId':guided_capture['QueueId'],'RequestSHA256':sha(request_bytes),'HeldSHA256':result['JointOriginalHeldSHA256']})+'\n')
                     final_request_bound=True
+            if joint_refusal_profile and final_request_bound and phase_evidence.joint_hold_menu_warning(client.text(action_cut)) and client.console.main(action_cut,0):
+                if joint_original_held is None:raise ValueError('Original held source not captured')
+                result['JointHoldProof']=observed_joint_hold_cleanup(request_bytes,relay_queue,result['TurnRunningStatus']['status']['inputBindingId'],session,
+                    baseline,joint_original_held,story_before,story,ledger_witness,ledger_binding,original_record)
+                joint_hold_cut=action_cut
+                client_wait=False;client_prompt=False
+                break
             if relay_mode and ((relay_queue/'failure.json').exists() or 'RELAY ERROR' in provider_text):
                 raise RuntimeError('Actual relay consumer/transport failure; no retry')
             if story.exists():
@@ -2227,8 +2284,10 @@ try:
                 raise RuntimeError('Unexpected CLI access/auth gate; no answer supplied')
             if (session/'ready/turn_error.json').exists():
                 result['ActualTerminalError']=read_json(session/'ready/turn_error.json');raise RuntimeError('Actual game terminal error; no automatic replay')
-        if result['AcceptedGameTurns']!=1:raise TimeoutError('One-turn phase ended without actual game acceptance')
-        ordinary_save_after_acceptance()
+        if not (joint_refusal_profile and result.get('JointHoldProof')):
+            if result['AcceptedGameTurns']!=1:raise TimeoutError('One-turn phase ended without actual game acceptance')
+            if joint_refusal_profile:raise ValueError('Joint refusal diagnostic unexpectedly accepted')
+            ordinary_save_after_acceptance()
     # The shared finally performs client exit under its reserved cleanup bound.
 except Exception as ex:
     result['Failure']=type(ex).__name__+': '+str(ex)
@@ -2267,14 +2326,19 @@ finally:
                     client_wait=False;client_prompt=True
             # Unqualified error-pause/provider-wait shapes are not input authority.
             # In particular, never replay Escape/Enter or force Ctrl+C on uncertain UI.
-            if not inventory_cleanup_required and not client.console.player(0):
+            if result.get('JointHoldProof'):
+                if client_exit_attempted or not client.console.main(joint_hold_cut,0):raise RuntimeError('Original joint hold menu changed before cleanup')
+                client_exit_attempted=True
+                exit_client_main_tail(client,joint_hold_cut)
+            elif not inventory_cleanup_required and not client.console.player(0):
                 raise RuntimeError('Client cleanup state UNKNOWN; no blind input or owner shutdown')
-            client_prompt=client.console.player(0)
-            if inventory_cleanup_required and not client_prompt:settle_inventory_cleanup()
-            if client_prompt and not client_exit_attempted:exit_client(client)
-            elif client.process.poll() is None:
-                if inventory_cleanup_required:raise RuntimeError('Inventory cleanup unconfirmed; no forced input')
-                raise RuntimeError('Client did not reach qualified exit; original owner UNKNOWN')
+            if not result.get('JointHoldProof'):
+                client_prompt=client.console.player(0)
+                if inventory_cleanup_required and not client_prompt:settle_inventory_cleanup()
+                if client_prompt and not client_exit_attempted:exit_client(client)
+                elif client.process.poll() is None:
+                    if inventory_cleanup_required:raise RuntimeError('Inventory cleanup unconfirmed; no forced input')
+                    raise RuntimeError('Client did not reach qualified exit; original owner UNKNOWN')
         except Exception as ex:result['ClientCleanupFailure']=type(ex).__name__+': '+str(ex)
         finally:active_phase_deadline=None
     if client is not None and client.console is not None and not result.get('ClientCleanupFailure'):
@@ -2374,6 +2438,9 @@ finally:
         result['FinalWorldPins']=phase_evidence.relay_world_inventory(session)
         if result.get('AcceptedGameTurns')==1:assert phase_evidence.history_witness_matches_pins(result['TypedReceiptEvidence']['historyAfter'],result['FinalWorldPins']), 'History changed after typed outcome'
         result['FinalConfigSHA256']=sha((session/'config.json').read_bytes())
+        if result.get('JointHoldProof'):
+            result['JointHoldClosingSourceReadback']=observed_joint_hold_sources(request_bytes,session,baseline,joint_original_held,story_before,story,original_record['GenerationId'])
+            if result['JointHoldClosingSourceReadback']!=result['JointHoldProof']['SourceReadback']:raise ValueError('Joint hold source changed during owner cleanup')
         if route['Route']=='self-save-load-turn' and self_save_load_context is not None:
             saved=self_save_load_context
             result['SelfSaveLoadProof']['FinalArchiveReadback']=phase_evidence.self_save_archive_pin(session,Path(saved['ArchivePath']),saved['ArchiveBytes'],final=True)
@@ -2393,9 +2460,13 @@ finally:
         if route_name=='ordinary-save-with-storage-retrieve':
             result['StorageDecisionSettled']=(result.get('StorageDecision') in ('Deny','Defer') and
                 'StorageRetrieveProof' not in result and 'OrdinarySaveProof' not in result and phase_cleanup_proved(result))
+    if result.get('JointHoldProof'):
+        result['JointHoldCleanupVerified']=(result['AcceptedGameTurns']==0 and result['GenuineActionsSent']==1 and
+            result.get('JointHoldClosingSourceReadback')==result['JointHoldProof']['SourceReadback'] and
+            phase_evidence.relay_owned_cleanup_proved(result,result['OriginalRunningRecord'],result['OriginalRunningStatus']))
     if controlled_refusal:
         result['ControlledCleanupVerified']=daemon_settlement_proved(result.get('DaemonSettlement')) and rpc_helper_closed(result) and bool(result.get('ObservedProviderFailure')) and result['LogicalLifecycleVerified'] and result['ShutdownAttempts']==1 and result.get('ClientSettlement')=='actual cancellation and fresh screen with request absent' and not any(k in result for k in ['ClientCleanupFailure','CleanupFailure','DaemonCleanupFailure','IoCleanupFailure']) and all(v['ExitCode']==0 and v['EOF'] and v['TermiosRestored'] for v in result['Terminals'].values())
     (out/'rpc-journal.json').write_text(json.dumps(journal,indent=2,ensure_ascii=False)+'\n')
     (out/'probe-result.json').write_text(json.dumps(result,indent=2,ensure_ascii=False)+'\n')
     print(json.dumps({k:result.get(k) for k in ['Success','AcceptedGameTurns','GenuineActionsSent','Failure','CleanupFailure','ElapsedSeconds','StorageDecision','StorageDecisionSettled']}))
-sys.exit(0 if result['Success'] or result.get('StorageDecisionSettled') is True or result.get('ControlledCleanupVerified',False) else 1)
+sys.exit(0 if result['Success'] or result.get('StorageDecisionSettled') is True or result.get('ControlledCleanupVerified',False) or result.get('JointHoldCleanupVerified',False) else 1)
