@@ -815,3 +815,9 @@ review and acceptance must preserve browser's same original authority.
 
 Two dedicated fixture categories are saved test-only before running. No
 production modification, no actual Firefox/relay claim, no main merge/closure.
+
+Independent fixture review found no setup blocker and requested stronger
+final oracles: exact browser request/generation in the single new story
+suffix, complete original declared artifact/backup and terminal retirement,
+and raw refusal staged request/manifest/authority plus QTE/runtime/repair
+controls. These test-only assertions are included before the first run.

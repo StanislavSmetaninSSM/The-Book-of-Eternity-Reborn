@@ -803,6 +803,9 @@ public sealed partial class GameEngineTurnLifecycleTests
                     var manifest = GameEngine.ValidateDetachedBrowserBinding(staged);
                     Assert.Equal(browserBinding.ActionId, manifest.RequestId);
                     Assert.Equal(browserBinding.Generation, manifest.BrowserSessionGeneration);
+                    Assert.Equal(staged.RequestJson, CanonicalJsonUtf8.DecodeOneOptionalBom(Assert.IsType<byte[]>(Physical(LiveTurnPreparationService.TurnRequestPath))));
+                    Assert.Equal(staged.ManifestJson, CanonicalJsonUtf8.DecodeOneOptionalBom(Assert.IsType<byte[]>(Physical(LiveTurnPreparationService.PendingTurnSnapshotManifestPath))));
+                    Assert.Equal(staged.AuthorityJson, CanonicalJsonUtf8.DecodeOneOptionalBom(Assert.IsType<byte[]>(Physical(PendingTurnSnapshotAuthority.AuthorityPath))));
                     var pending = JsonNode.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(Assert.IsType<byte[]>(Physical(
                         WoundAcceptedTurnSnapshotContract.PendingResolutionPath))))!.AsObject();
                     Assert.True(JsonNode.DeepEquals(guidedHold, pending["guidedTreatmentRequest"]));
@@ -813,13 +816,15 @@ public sealed partial class GameEngineTurnLifecycleTests
                     Assert.Equal("Published", published.State);
                     Assert.True(published.ReviewRequired);
                     Assert.False(published.HasErrors);
+                    Assert.Empty(pending["repairPackets"]!.AsArray());
+                    Assert.Empty(pending["repairReceipts"]!.AsArray());
                     Assert.Null(Physical(MortalQteDecisionPublication.StatePath));
                     Assert.Equal(storyBefore, Physical(QteStoryPath));
                     foreach (var path in new[] { LiveTurnPreparationService.TurnRequestPath,
                         LiveTurnPreparationService.PendingTurnSnapshotManifestPath, PendingTurnSnapshotAuthority.AuthorityPath,
                         AcceptedMechanicsPlan.WoundCommandPath, WoundHistoryState.HistoryPath, ResourceMaterializationContract.HistoryPath,
                         ResourceMaterializationContract.StatePath, WoundCarrierCatalog.PlayerPath, MortalWoundOccurrenceState.StatePath,
-                        MortalWoundOpportunityReceiptState.StatePath })
+                        MortalWoundOpportunityReceiptState.StatePath, QteSceneService.QteRuntimePath })
                     {
                         before!.TryGetValue(path, out var prior);
                         Assert.Equal(prior, Physical(path));
@@ -828,6 +833,22 @@ public sealed partial class GameEngineTurnLifecycleTests
                 }
                 Assert.True(runtime.GameLoop.TurnNumber == 43 && !_fs.FileExists(PendingPlayerActionService.PendingPath),
                     "Selected browser joint must settle the exact original and return the ordinary player state. " + log.Describe());
+                var browserStory = Assert.IsType<byte[]>(await _fs.ReadFileBytesAsync(QteStoryPath));
+                Assert.True(browserStory.AsSpan().StartsWith(storyBefore));
+                var row = JsonNode.Parse(Assert.Single(CanonicalJsonUtf8.DecodeOneOptionalBom(browserStory[storyBefore.Length..])
+                    .Split('\n', StringSplitOptions.RemoveEmptyEntries)))!.AsObject();
+                Assert.Equal(browserBinding.ActionId, row["requestId"]!.GetValue<string>());
+                Assert.Equal(browserBinding.Generation, row["sessionGeneration"]!.GetValue<string>());
+                Assert.Equal(43, row["turn"]!.GetValue<int>());
+                var originalManifest = JsonNode.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(
+                    Assert.IsType<byte[]>(before![LiveTurnPreparationService.PendingTurnSnapshotManifestPath])))!.AsObject();
+                var retired = originalManifest["files"]!.AsObject().Select(pair => pair.Value!.GetValue<string>())
+                    .Concat(originalManifest["rollbackBackups"]!.AsObject().Select(pair => pair.Value!.GetValue<string>()))
+                    .Concat(new[] { LiveTurnPreparationService.TurnRequestPath, LiveTurnPreparationService.PendingTurnSnapshotManifestPath,
+                        PendingTurnSnapshotAuthority.AuthorityPath, "ready/turn_complete.json", "ready/turn_error.json" });
+                foreach (var path in retired.Distinct(StringComparer.Ordinal))
+                    Assert.False(File.Exists(_fs.ResolvePath(path)), "Retired browser artifact remains: " + path);
+                Assert.False(Directory.Exists(_fs.ResolvePath("game_state/control/pending_turn_snapshot")));
             }
             Assert.NotNull(held);
             if (cutAfterFirstGraph)
