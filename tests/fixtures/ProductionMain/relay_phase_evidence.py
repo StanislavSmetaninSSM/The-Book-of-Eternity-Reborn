@@ -169,6 +169,16 @@ def mortal_live_budget(profile, seed, route, previous, *, browser_actual=False):
             or 'JointPostPublicationDiagnostic' in profile or sys.flags.optimize):
             raise ValueError('Held reentry requires exact selected stopped original')
         return 960,900,920,900
+    if mode=='guided-joint-after-held-cancel':
+        if (browser_actual or profile.get('ReviewerChoice') is not True or type(profile.get('ExpectedTurn')) is not int
+            or profile['ExpectedTurn']!=43 or seed.get('kind')!='linux-test-authored-qte-predecessor'
+            or type(seed.get('setupTurn')) is not int or seed['setupTurn']!=42 or seed.get('acceptedGmTurn') is not False
+            or route.get('Route')!='birth' or type(previous) is not dict or previous.get('JointHeldCancellationVerified') is not True
+            or 'JointPostPublicationDiagnostic' in profile or sys.flags.optimize):
+            raise ValueError('Cancelled successor needs exact explicit selected original retirement')
+        # Same bounded completion diagnostic as a fresh guided joint. No
+        # new runtime/provider allowance or ordinary turn budget change.
+        return 1140,1080,1100,1080
     if mode=='selected-browser-repair-completion':
         if (browser_actual is not True or profile.get('ReviewerChoice') is not True
             or type(profile.get('ExpectedTurn')) is not int or profile['ExpectedTurn']!=42
@@ -587,9 +597,70 @@ def held_cancellation_readback(plan,pins,*,after_owner_shutdown=False):
             'RetiredArtifactCount':len(plan['Retired']),'AfterOwnerShutdown':after_owner_shutdown}
 
 
+def cancelled_successor_original(previous,plan_bytes,request_bytes):
+    """Only a strictly qualified earlier cancellation can admit a new action.
+    This is immutable observation DATA, not admission of a runtime owner."""
+    if (previous.get('Success') is not False or previous.get('JointHeldCancellationVerified') is not True
+        or type(previous.get('AcceptedGameTurns')) is not int or previous['AcceptedGameTurns']!=0
+        or type(previous.get('GenuineActionsSent')) is not int or previous['GenuineActionsSent']!=0
+        or previous.get('DiagnosticBudget',{}).get('Profile')!='guided-joint-held-cancel'):
+        raise ValueError('Previous actual cancellation is not qualified')
+    proof=previous['JointHeldCancellationProof'];closing=previous['JointHeldCancellationClosingProof']
+    if (proof['RetainedOriginalSHA256']!=sha(request_bytes) or proof['RollbackPlanSHA256']!=sha(plan_bytes)
+        or proof['GenerationId']!=previous['StoppedRecord']['Identity']['GenerationId']
+        or proof['Notice']!='Ход отменён. Состояние перед этим ходом восстановлено.'):
+        raise ValueError('Cancelled predecessor witness changed')
+    original=strict_settings(request_bytes)
+    identity={key:original[key] for key in ('sessionId','requestId','turnNumber')}
+    if (identity['sessionId']!=previous['SeedSessionId'] or type(identity['requestId']) is not str
+        or not identity['requestId'].strip() or identity['requestId']!=proof['RetainedOriginalRequestId']
+        or type(identity['turnNumber']) is not int or identity['turnNumber']!=43):
+        raise ValueError('Cancelled predecessor identity changed')
+    plan=strict_settings(plan_bytes)
+    current=held_cancellation_readback(plan,previous['FinalWorldPins'],after_owner_shutdown=True)
+    if closing!=current or any(proof.get(key)!=value for key,value in current.items() if key!='AfterOwnerShutdown') or proof.get('AfterOwnerShutdown') is not False:
+        raise ValueError('Cancelled predecessor original restoration not proved')
+    if held_cancellation_current_daemon(previous['DaemonSettlement'],proof['CurrentDaemonRaw'])!=proof['CurrentDaemon']:
+        raise ValueError('Cancelled predecessor fresh daemon not proved')
+    return identity
+
+def require_cancelled_successor_new_request(retired,current):
+    if (current.get('sessionId')!=retired['sessionId'] or type(current.get('turnNumber')) is not int
+        or current['turnNumber']!=retired['turnNumber'] or type(current.get('requestId')) is not str
+        or not current['requestId'].strip() or current['requestId']==retired['requestId']):
+        raise ValueError('Successor must issue one genuinely new original, never the cancelled request')
+    return True
+
+def require_joint_cancelled_predecessor(profile,seed,previous_bytes,guardian_bytes,plan_bytes,request_bytes,
+                                        package,current_max,base,session):
+    """Separate stopped cancelled route. Ordinary accepted admission is unchanged."""
+    previous=strict_settings(previous_bytes);guardian=strict_settings(guardian_bytes)
+    if (profile.get('DiagnosticBudgetProfile')!='guided-joint-after-held-cancel'
+        or profile.get('PriorProbeSHA256')!=sha(previous_bytes) or profile.get('PriorGuardianSHA256')!=sha(guardian_bytes)
+        or type(current_max) is not int or current_max!=42 or seed['setupTurn']!=42
+        or previous['SeedSessionId']!=seed['sessionId'] or previous['BasePath']!=str(base)
+        or not guardian_proved(guardian) or not relay_owned_cleanup_proved(previous,previous['OriginalRunningRecord'],previous['OriginalRunningStatus'])):
+        raise ValueError('Prior cancelled owner and cleanup are not exact')
+    identity=cancelled_successor_original(previous,plan_bytes,request_bytes)
+    old=previous['PhasePackage'];allowed={'DriverSHA256','EvidenceModuleSHA256'}
+    if set(old)!=set(package) or any(old[k]!=package[k] for k in old if k not in allowed):
+        raise ValueError('Cancelled successor immutable package differs')
+    if strict_settings(_restored_plain_path(base/'.boe_runtime/gm-runs/main.json').read_bytes())!=previous['StoppedRecord']:
+        raise ValueError('Prior stopped cancelled owner changed')
+    # Rehash the complete actual retained world/config/runtime once. Exact
+    # equality joins the cancellation readback already validated above.
+    retained_bytes_proved(session,previous)
+    pair=previous['DaemonSettlement']
+    if pair.get('SessionPath')!=str(session) or not daemon_settlement_proved(pair):
+        raise ValueError('Cancelled predecessor daemon not exactly settled')
+    for key,path in (('FinalStatusSHA256',session/'game_state/control/gm_daemon_status.json'),
+                     ('FinalGuardSHA256',base/'.boe_runtime/locks/gm-daemon-instance.lock')):
+        if sha(_restored_plain_path(path).read_bytes())!=pair[key]:raise ValueError('Prior cancelled daemon record changed')
+    return identity
+
 def retained_selected_reviewer_for_held_continue(previous,current_config):
     """Prior observed selection plus fresh persisted read; no Settings save."""
-    if (type(previous) is not dict or previous.get('JointHoldCleanupVerified') is not True
+    if (type(previous) is not dict or (previous.get('JointHoldCleanupVerified') is not True and previous.get('JointHeldCancellationVerified') is not True)
         or previous.get('ReviewerChoice',{}).get('After') is not True or type(current_config) is not dict):
         raise ValueError('Prior selected reviewer not proved')
     keys=[k for k in current_config if k.casefold()=='mortalindependentreviewerenabled']
@@ -651,14 +722,22 @@ def rejected_restored_for_cleanup(request, keys_before, keys_after, action_text,
 
 
 def joint_review_refusal_received(*, request, packet_bytes, verdict_bytes, reply, received, expected_owner):
-    """Detached current non-PASS receipt DATA; not admission, menu or recovery authority.
+    return _joint_review_received(request=request,packet_bytes=packet_bytes,verdict_bytes=verdict_bytes,
+        reply=reply,received=received,expected_owner=expected_owner,require_pass=False)
+
+def joint_review_acceptance_received(*, request, packet_bytes, verdict_bytes, reply, received, expected_owner):
+    return _joint_review_received(request=request,packet_bytes=packet_bytes,verdict_bytes=verdict_bytes,
+        reply=reply,received=received,expected_owner=expected_owner,require_pass=True)
+
+def _joint_review_received(*, request, packet_bytes, verdict_bytes, reply, received, expected_owner, require_pass):
+    """Detached current receipt DATA; not admission, menu or recovery authority.
 
     The owning driver separately uses the existing relay's bounded original
     request/instruction reader and exact current GM/session/UI proofs. This
     narrow readback never calls the reviewer or alters queue or game files.
     """
     def require(condition):
-        if not condition:raise ValueError('Current joint reviewer refusal receipt unproved')
+        if not condition:raise ValueError('Current joint reviewer receipt unproved')
     try:
         require(type(request) is dict and set(request)=={'RequestId','PacketDigest','Owner'})
         require(type(expected_owner) is dict and set(expected_owner)=={'RunId','Generation','Session','Request','Turn','Attempt'})
@@ -679,16 +758,21 @@ def joint_review_refusal_received(*, request, packet_bytes, verdict_bytes, reply
                      and strict_settings(selected[0]['text'])['scope']=='joint-projected-common-publication')
         require(set(verdict)=={'schemaVersion','packetDigest','verdict','reviewedDocuments','findings'}
                 and type(verdict['schemaVersion']) is int and verdict['schemaVersion']==1 and verdict['packetDigest']==request['PacketDigest']
-                and verdict['verdict'] in ('fail','uncertain') and type(verdict['reviewedDocuments']) is list
-                and len(verdict['reviewedDocuments'])==len(ids) and set(verdict['reviewedDocuments'])==set(ids)
-                and type(verdict['findings']) is list and any(f.get('assessment') in ('missing','contradicted','uncertain') for f in verdict['findings']))
+                and type(verdict['reviewedDocuments']) is list and len(verdict['reviewedDocuments'])==len(ids)
+                and set(verdict['reviewedDocuments'])==set(ids) and type(verdict['findings']) is list)
+        if require_pass:
+            require(verdict['verdict']=='pass' and bool(verdict['findings']) and
+                    all(f.get('assessment')=='supported' for f in verdict['findings']))
+        else:
+            require(verdict['verdict'] in ('fail','uncertain') and
+                    any(f.get('assessment') in ('missing','contradicted','uncertain') for f in verdict['findings']))
         join={'RequestId':request['RequestId'],'PacketDigest':request['PacketDigest'],'VerdictSHA256':sha(verdict_bytes)}
         require(type(reply) is dict and set(reply)==set(join)|{'Role','Adapter'} and reply['Role']=='reviewer'
                 and type(reply['Adapter']) is str and bool(reply['Adapter'].strip()) and all(reply[k]==v for k,v in join.items()))
         require(type(received) is dict and received==join)
         return {**join,'Verdict':verdict['verdict'],'ReviewedDocumentCount':len(ids)}
     except (KeyError,TypeError,AttributeError,UnicodeError) as error:
-        raise ValueError('Current joint reviewer refusal receipt unproved') from error
+        raise ValueError('Current joint reviewer receipt unproved') from error
 
 
 def joint_hold_menu_warning(action_text):

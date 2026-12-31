@@ -769,16 +769,17 @@ def observed_joint_hold_cleanup(request_bytes,queue,binding,session,baseline,hel
     receipt=observed_joint_review_receipt(req,queue,original_record)
     return {'OriginalQueue':rows[0],'ReviewReceipt':receipt,'SourceReadback':observed_joint_hold_sources(request_bytes,session,baseline,held_bytes,story_before,story,original_record['GenerationId'])}
 
-def observed_joint_review_receipt(req,queue,original_record):
+def observed_joint_review_receipt(req,queue,original_record,*,require_pass=False):
     import relay_review
     if Path(relay_review.__file__).resolve()!=queue.parent/'relay'/'relay_review.py':
         raise RuntimeError('Wrong maintained reviewer module')
     reviews=list(queue.glob('review-*'))
-    if len(reviews)!=1:raise ValueError('Joint refusal requires exactly one detached review')
+    if len(reviews)!=1:raise ValueError('Joint original requires exactly one detached review')
     review=relay_review.read_review(queue,reviews[0]);expected={'RunId':original_record['RunId'],'Generation':original_record['GenerationId'],
         'Session':req['sessionId'],'Request':req['requestId'],'Turn':req['turnNumber'],'Attempt':1}
     def read_review_file(name,limit):return relay_contract.read_bounded(review.directory/name,limit=limit,label=name)
-    receipt=phase_evidence.joint_review_refusal_received(request={'RequestId':review.request_id,'PacketDigest':review.digest,'Owner':review.owner.fields()},
+    validate=phase_evidence.joint_review_acceptance_received if require_pass else phase_evidence.joint_review_refusal_received
+    receipt=validate(request={'RequestId':review.request_id,'PacketDigest':review.digest,'Owner':review.owner.fields()},
         packet_bytes=review.packet,verdict_bytes=read_review_file('review-verdict.json',review.verdict_bytes),
         reply=strict_settings(read_review_file('review-reply.json',relay_contract.HEADER_BYTES)),
         received=strict_settings(read_review_file('review-received.json',relay_contract.HEADER_BYTES)),expected_owner=expected)
@@ -1007,6 +1008,7 @@ guardian=strict_settings(guardian_bytes) if previous else None
 joint_held_reentry=trace_profile.get('DiagnosticBudgetProfile')=='guided-joint-held-reentry'
 joint_held_cancel=trace_profile.get('DiagnosticBudgetProfile')=='guided-joint-held-cancel'
 joint_held_original=joint_held_reentry or joint_held_cancel
+joint_cancelled_successor=trace_profile.get('DiagnosticBudgetProfile')=='guided-joint-after-held-cancel'
 if joint_held_original:
     if not previous or restored_diagnostic or cold_loaded or reviewer_choice is not True:raise ValueError('Cold held route needs prior exact selected original')
     phase_evidence.require_joint_hold_predecessor(trace_profile,seed,previous_bytes,guardian_bytes,package_manifest,max(row['turn'] for row in all_entries),base,session)
@@ -1024,8 +1026,21 @@ if joint_held_original:
         cancel_plan=phase_evidence.held_cancellation_readback_plan(
             phase_evidence._restored_plain_path(session/phase_evidence._HELD_CANCEL_MANIFEST).read_bytes(),
             phase_evidence._restored_plain_path(session/phase_evidence._HELD_CANCEL_AUTHORITY).read_bytes(),previous)
+        cancel_plan_bytes=json.dumps(cancel_plan,sort_keys=True,separators=(',',':')).encode('utf-8')
+        with (out/'held-cancel-plan.json').open('xb') as target:target.write(cancel_plan_bytes)
+        with (out/'cancelled-original-request.json').open('xb') as target:target.write(prior_request_bytes)
+elif joint_cancelled_successor:
+    if not previous or restored_diagnostic or cold_loaded or reviewer_choice is not True:
+        raise ValueError('Cancelled successor requires its exact selected retained base')
+    source=Path(sys.argv[5])
+    cancelled_plan_bytes=phase_evidence._restored_plain_path(source.with_name('held-cancel-plan.json')).read_bytes()
+    cancelled_request_bytes=phase_evidence._restored_plain_path(source.with_name('cancelled-original-request.json')).read_bytes()
+    retired_original=phase_evidence.require_joint_cancelled_predecessor(trace_profile,seed,previous_bytes,guardian_bytes,
+        cancelled_plan_bytes,cancelled_request_bytes,package_manifest,max(row['turn'] for row in all_entries),base,session)
+    if sha(seed_bytes)!=previous['SeedManifestSha256']:raise ValueError('Cancelled successor seed changed')
+    expected_turn=43
 elif not restored_diagnostic and not cold_loaded:expected_turn=phase_admission(seed,previous,max(row['turn'] for row in all_entries),guardian)
-if previous and not joint_held_original:
+if previous and not joint_held_original and not joint_cancelled_successor:
     assert package_manifest==previous['PhasePackage'], 'Immutable phase package changed'
     assert previous['ReceiptHelperPins']==package_manifest['ReceiptHelperPins'], 'Receipt helper changed between phases'
     assert previous['SeedManifestSha256']==hashlib.sha256(seed_bytes).hexdigest()
@@ -1038,7 +1053,7 @@ if previous and not joint_held_original:
     assert phase_evidence.history_witness_matches_pins(previous['TypedReceiptEvidence']['historyAfter'],phase_evidence.relay_world_inventory(session)), 'Prior accepted history changed'
     current_owner=strict_settings((base/'.boe_runtime/gm-runs/main.json').read_bytes())
     assert current_owner==previous['StoppedRecord'], 'Previous complete stopped owner evidence changed'
-elif not joint_held_original:
+elif not joint_held_original and not joint_cancelled_successor:
     assert not (base/'.boe_runtime/gm-runs/main.json').exists(), 'Initial export unexpectedly contains main authority'
 for pending in ['input/turn_request.json','game_state/control/pending_turn_snapshot.json','game_state/control/pending_turn_snapshot.authority.json','game_state/control/pending_turn_snapshot','ready/turn_complete.json','ready/turn_error.json']:
     if not joint_held_original:assert not (session/pending).exists(), 'Pending state is not a new phase: '+pending
@@ -2124,14 +2139,19 @@ try:
         if sha(accepted_raw)!=seed['SourceProbeSHA256']:raise ValueError('Diagnostic accepted source changed before owner join')
         phase_evidence.require_restored_diagnostic_owner(record['Identity'],strict_settings(accepted_raw),base,daemon_owner)
         result['DiagnosticFreshOwnerQualified']=True
-    if joint_held_original:
+    if joint_held_original or joint_cancelled_successor:
         # An already persisted selected reviewer must stay enabled. Opening
         # Options just to save an unchanged draft is forbidden by the active
         # pending-turn snapshot guard; it is not part of ordinary Continue.
         persisted=strict_settings(config_path.read_bytes())
         result['ReviewerChoice']=phase_evidence.retained_selected_reviewer_for_held_continue(previous,persisted)
-        if not client.console.held_main(0,0):raise RuntimeError('Fresh actual held Continue menu unavailable')
+        observed_menu=client.console.held_main if joint_held_original else client.console.main
+        if not observed_menu(0,0):raise RuntimeError('Fresh actual retained Continue menu unavailable')
         main_cut=0
+        if joint_cancelled_successor:
+            result['CancelledSuccessorAdmission']={'RetiredOriginal':retired_original,
+                'RetiredRequestSHA256':sha(cancelled_request_bytes),'PriorCancellationProbeSHA256':sha(previous_bytes),
+                'CurrentGenerationId':original_record['GenerationId']}
     else:
         main_cut=configure_reviewer_choice(client,reviewer_choice)
     if joint_held_cancel:
@@ -2151,6 +2171,8 @@ try:
             result['DaemonSettlement'],observed_daemon)
         proof['CurrentDaemonRaw']=observed_daemon
         proof['RetainedOriginalSHA256']=sha(prior_request_bytes)
+        proof['RetainedOriginalRequestId']=previous['ActualRequest']['requestId']
+        proof['RollbackPlanSHA256']=sha(cancel_plan_bytes)
         proof['GenerationId']=original_record['GenerationId']
         proof['Notice']=notice
         result['JointHeldCancellationProof']=proof
@@ -2200,7 +2222,7 @@ try:
             action_cut=offset;result['GenuineActionsSent']=1;client_prompt=False;client_wait=True
             current_request(offset)
             request_bytes=(session/'input/turn_request.json').read_bytes();request=json.loads(request_bytes)
-            guided_final_required=(seed.get('kind')==joint_seed_fixture.KIND and previous is None
+            guided_final_required=(seed.get('kind')==joint_seed_fixture.KIND and (previous is None or joint_cancelled_successor)
                                    and route['Route']=='birth' and expected_turn==43 and not controlled_refusal)
             guided_capture=None;final_request_bound=not guided_final_required
             joint_refusal_profile=trace_profile.get('DiagnosticBudgetProfile')=='guided-joint-selected-refusal'
@@ -2218,6 +2240,7 @@ try:
                 if not isinstance(request.get('mortalTreatment'),dict):raise ValueError('Guided treatment original not staged')
             if route['Route']=='self-save-load-turn':result['ActualRequestRawHex']=request_bytes.hex()
             assert request['sessionId']==historical_session
+            if joint_cancelled_successor:phase_evidence.require_cancelled_successor_new_request(retired_original,request)
             if restored_diagnostic and not phase_evidence.restored_diagnostic_request_proved(seed,request_bytes):raise ValueError('Diagnostic request identity refused')
             assert not any(row.get('requestId')==request['requestId'] for row in all_entries)
             ledger_binding=phase_evidence.bind_terminal_ledger_witness(ledger_witness,request_bytes)
@@ -2308,6 +2331,10 @@ try:
                             phase_evidence._restored_plain_path(dispatch_path).read_bytes(),retained_delivery,
                             result['TurnRunningStatus']['status']['inputBindingId'])
                         request=strict_settings(request_bytes)
+                        if joint_cancelled_successor:
+                            phase_evidence.require_cancelled_successor_new_request(retired_original,request)
+                            result['CancelledSuccessorAdmission']['NewRequestId']=request['requestId']
+                            result['CancelledSuccessorAdmission']['NewRequestSHA256']=sha(request_bytes)
                         ledger_binding=phase_evidence.bind_terminal_ledger_witness(ledger_witness,request_bytes)
                         (out/'terminal-ledger-request-binding.json').write_bytes(ledger_binding)
                         (out/'actual-turn-request.json').write_bytes(request_bytes)
@@ -2360,6 +2387,11 @@ try:
                             result['SelfSaveQueue']=phase_evidence.require_self_save_queue(relay_queue,request_bytes,complete=True)
                         result['RelayResponseEvidence']=relay_response_evidence(relay_queue,request_bytes,result['TurnRunningStatus']['status']['inputBindingId'],session,accepted_row['narrative'],baseline,expected_birth_lines=expected_birth_lines)
                         if expected_birth_lines:result['ExpectedBirthConfirmationLines']=list(expected_birth_lines)
+                        if joint_cancelled_successor:
+                            if len(result['RelayResponseEvidence'])!=1 or result['RelayResponseEvidence'][0]['Kind']!='turn':
+                                raise ValueError('Cancelled successor requires exactly one new executed GM original')
+                            result['CancelledSuccessorAdmission']['ReviewReceipt']=observed_joint_review_receipt(
+                                request,relay_queue,original_record,require_pass=True)
                         phase_evidence.receipt_package_proved(receipt_helper,package_manifest['ReceiptHelperPins'])
                         phase_evidence.require_physical_trace_admission(base,out,trace_profile,env)
                         helper=subprocess.run(['dotnet',str(receipt_helper),'mortal-live-evidence',str(baseline),str(session),str(out/'actual-turn-request.json')],capture_output=True,timeout=receipt_check_budget(start+work_seconds,time.monotonic()),env=env)
@@ -2373,7 +2405,7 @@ try:
                         result.update(StoryPath=str(story),StoryBeforeSHA256=sha(story_before),StoryAfterSHA256=sha(story_after))
                         result['AcceptedTurnNumber']=expected_turn
                         result['AcceptedGameTurns']=1;result['AcceptedStory']=accepted[0]
-                        if trace_profile.get('DiagnosticBudgetProfile')=='guided-joint-selected-completion':
+                        if trace_profile.get('DiagnosticBudgetProfile') in ('guided-joint-selected-completion','guided-joint-after-held-cancel'):
                             accepted_elapsed=time.monotonic()-start
                             result['DiagnosticBudget'].update(ReferenceWorkSeconds=900,
                                 AcceptedEvidenceElapsedSeconds=round(accepted_elapsed,3),
@@ -2550,6 +2582,9 @@ finally:
             result['JointHoldClosingSourceReadback']=observed_joint_hold_sources(request_bytes,session,baseline,joint_original_held,story_before,story,original_record['GenerationId'])
             if result['JointHoldClosingSourceReadback']!=result['JointHoldProof']['SourceReadback']:raise ValueError('Joint hold source changed during owner cleanup')
         if result.get('JointHeldCancellationProof'):
+            if ((out/'held-cancel-plan.json').read_bytes()!=cancel_plan_bytes or
+                (out/'cancelled-original-request.json').read_bytes()!=prior_request_bytes):
+                raise ValueError('Cancelled original diagnostic witness changed during closure')
             result['JointHeldCancellationClosingProof']=phase_evidence.held_cancellation_readback(cancel_plan,result['FinalWorldPins'],after_owner_shutdown=True)
             if list(relay_queue.glob('request-*')) or list(relay_queue.glob('review-*')):
                 raise ValueError('Held cancellation produced a relay exchange')

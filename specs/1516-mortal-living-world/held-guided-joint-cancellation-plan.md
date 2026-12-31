@@ -513,3 +513,35 @@ independently, rather than treating an obsolete signed status as world
 success. The bounded Python fence and adjacent Save checks 27/27 pass.
 New integration build/runs and independent review are pending; this is a WIP
 candidate, not native cancellation or gameplay qualification.
+
+### Shared owner boundary GREEN and explicit accepted successor evidence (2026-12-31)
+
+On exact d92bc2e8, full IntegrationTests built in 320.68s, zero errors.
+Official `rollback-runtime-owner-boundary` 5/5 PASS, runner 36.041s,
+TRX SHA256 `9f8dced8461e12368f7825a48eb5d6295e9b0f92ce688735f6ee4c2b83872fec`.
+Exact causal `mortal-guided-selected-cancel-daemon-owner` 1/1 PASS,
+runner 122.993s, TRX
+`d3b022ea7d0dc11c7b871c09738cfc25ddcb64fa3db47a171017506759fcdbe8`.
+Both complete, no skips, duplicate tests or timeout, runner-owned cleanup
+complete. Independent review accepted the shared boundary. This proves the
+specific typed regression, not the new native route.
+
+Test-only p03 profile `guided-joint-after-held-cancel` requires a separate
+actual p02 qualified cancellation, zero accepted/action counts, exact pinned
+original and rollback plan, exact fresh active daemon evidence at cancellation
+and normal closure, independent guardian cleanup, exact stopped Main record,
+same base/seed and current raw world/runtime/config and stopped daemon pair.
+p02 captures the inert original request and plan before fresh owner, and
+rechecks both at closure. p03 must acquire new same-generation higher epoch
+and a different native daemon; selecting Continue from the ordinary menu then
+actual guided input yields a new request ID (both provisional and final)
+at the same next turn43. It cannot resubmit the old request. Exactly one new
+executed GM original, independent current PASS receipt with all packet
+documents reviewed and actual typed accepted story/history evidence
+must agree before acceptance. No general admission predicate weakened,
+no new game/provider time budget, existing guided completion profile only.
+Two focused tests first failed (missing admission/profile), then passed;
+29/29 bounded Python tests, independent source review PASS. World and
+runtime hashes evaluated only as needed for immutable prior evidence; live
+owner, delivery and review proof remain current and uncached.
+Actual native p01→p02→p03 remains pending, followed by ordinary cold Load.

@@ -27,6 +27,11 @@ class Fences(unittest.TestCase):
             return {**args,**changes}
         self.assertEqual(evidence.joint_review_refusal_received(**inputs())['Verdict'],'uncertain')
         self.assertEqual(evidence.joint_review_refusal_received(**inputs({**verdict,'verdict':'fail','findings':[{'assessment':'contradicted'}]}))['Verdict'],'fail')
+        positive={**verdict,'verdict':'pass','findings':[{'assessment':'supported'}]}
+        self.assertEqual(evidence.joint_review_acceptance_received(**inputs(positive))['Verdict'],'pass')
+        for bad_pass in (inputs(),inputs({**positive,'findings':[]}),inputs({**positive,'findings':[{'assessment':'uncertain'}]}),
+                         inputs({**positive,'reviewedDocuments':['narrative']}),inputs(positive,received=None)):
+            with self.assertRaises(ValueError):evidence.joint_review_acceptance_received(**bad_pass)
         bad=[inputs({**verdict,'verdict':'pass'}),inputs({**verdict,'reviewedDocuments':['narrative']}),inputs({**verdict,'findings':[]}),
              inputs({**verdict,'reviewedDocuments':['narrative','narrative']}),
              inputs({**verdict,'packetDigest':'0'*64}), inputs(received=None),
@@ -164,6 +169,53 @@ class Fences(unittest.TestCase):
         for bad in (None,{}, {'JointHoldCleanupVerified':False},{'JointHoldCleanupVerified':1}):
             with self.assertRaises(ValueError):evidence.mortal_live_budget(profile,seed,route,bad)
         with self.assertRaises(ValueError):evidence.mortal_live_budget(profile,seed,route,prior,browser_actual=True)
+
+    def test_cancelled_successor_profile_never_admits_failed_or_ordinary_phase(self):
+        seed={'kind':'linux-test-authored-qte-predecessor','setupTurn':42,'acceptedGmTurn':False}
+        profile={'ReviewerChoice':True,'ExpectedTurn':43,'DiagnosticBudgetProfile':'guided-joint-after-held-cancel'}
+        route={'Route':'birth'};prior={'JointHeldCancellationVerified':True}
+        self.assertEqual(evidence.mortal_live_budget(profile,seed,route,prior),(1140,1080,1100,1080))
+        for wrong in (None,{}, {'JointHeldCancellationVerified':False},{'JointHeldCancellationVerified':1},{'Success':True}):
+            with self.assertRaises(ValueError):evidence.mortal_live_budget(profile,seed,route,wrong)
+        for wrong in ({**profile,'ExpectedTurn':42},{**profile,'ReviewerChoice':False}):
+            with self.assertRaises(ValueError):evidence.mortal_live_budget(wrong,seed,route,prior)
+        with self.assertRaises(ValueError):evidence.mortal_live_budget(profile,seed,route,prior,browser_actual=True)
+
+    def test_cancelled_successor_verifies_exact_retired_original_and_never_replays_request(self):
+        wire=lambda x:json.dumps(x,separators=(',',':')).encode()
+        state='game_state/player/wounds.json'; story='stories/mortal_life_2.jsonl'
+        pins={state:evidence.sha(b'world'),story:evidence.sha(b'history')}
+        plan={'Baseline':{state:pins[state]},'Histories':{story:pins[story]},
+              'Retired':['input/turn_request.json'],'UiAllowed':None}
+        raw=wire({'sessionId':'s','requestId':'old','turnNumber':43})
+        plan_raw=wire(plan);owner='1'*32;session='/test/session'
+        status=wire(dict(status='running',pid=42,sessionPath=session,daemonGuardVersion=1,
+                         daemonGuardOwnerId=owner,terminalSettled=False,turnCount=0,errorCount=0))
+        guard=wire(dict(version=1,sessionPath=session,ownerId=owner,settled=False))
+        pair={'SessionPath':session,'OriginalStatusRawHex':status.hex(),'OriginalStatusSHA256':evidence.sha(status),
+              'OriginalGuardRawHex':guard.hex(),'OriginalGuardSHA256':evidence.sha(guard)}
+        current=evidence.held_cancellation_current_daemon(pair,pair)
+        previous={'Success':False,'JointHeldCancellationVerified':True,'AcceptedGameTurns':0,'GenuineActionsSent':0,
+                  'DiagnosticBudget':{'Profile':'guided-joint-held-cancel'},'SeedSessionId':'s',
+                  'StoppedRecord':{'Identity':{'GenerationId':'g'}},'FinalWorldPins':pins,'DaemonSettlement':pair,
+                  'JointHeldCancellationProof':{**evidence.held_cancellation_readback(plan,pins),
+                    'RetainedOriginalSHA256':evidence.sha(raw),'RetainedOriginalRequestId':'old','GenerationId':'g',
+                    'RollbackPlanSHA256':evidence.sha(plan_raw),'CurrentDaemon':current,'CurrentDaemonRaw':pair,
+                    'Notice':'Ход отменён. Состояние перед этим ходом восстановлено.'},
+                  'JointHeldCancellationClosingProof':evidence.held_cancellation_readback(plan,pins,after_owner_shutdown=True)}
+        old=evidence.cancelled_successor_original(previous,plan_raw,raw)
+        self.assertEqual(old,{'sessionId':'s','requestId':'old','turnNumber':43})
+        good={'sessionId':'s','requestId':'new','turnNumber':43}
+        evidence.require_cancelled_successor_new_request(old,good)
+        for bad in ({**good,'requestId':'old'},{**good,'requestId':''},{**good,'sessionId':'foreign'},{**good,'turnNumber':44}):
+            with self.assertRaises(ValueError):evidence.require_cancelled_successor_new_request(old,bad)
+        for bad in ({**previous,'JointHeldCancellationVerified':False},{**previous,'GenuineActionsSent':1},
+                    {**previous,'FinalWorldPins':{**pins,'input/turn_request.json':evidence.sha(raw)}},
+                    {**previous,'JointHeldCancellationProof':{**previous['JointHeldCancellationProof'],'RetainedOriginalRequestId':'foreign'}},
+                    {**previous,'JointHeldCancellationClosingProof':{}}):
+            with self.assertRaises(ValueError):evidence.cancelled_successor_original(bad,plan_raw,raw)
+        for wrong_plan,wrong_raw in ((plan_raw+b' ',raw),(plan_raw,raw+b' ')):
+            with self.assertRaises(ValueError):evidence.cancelled_successor_original(previous,wrong_plan,wrong_raw)
 
     def test_held_continue_retains_prior_enabled_reviewer_without_options_save(self):
         prior={'JointHoldCleanupVerified':True,'ReviewerChoice':{'After':True}}
