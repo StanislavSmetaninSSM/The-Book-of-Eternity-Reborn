@@ -2713,3 +2713,30 @@ protected sources were independently read back by the new pure DATA helpers.
 Independent read-only source review found no blocker; native owner cleanup
 itself remains unrun. Cold exact owner recovery/cancellation is still a
 separate required check; no frozen-source editing or reviewer bypass.
+
+### Native guided joint held-menu owner cleanup — verified 31 Dec
+
+Fresh actual selected turn43 original using the opt-in refusal fixture from
+`5b74ff8ff8d9d950f2ee6daa8d99df856948ad62`. The driver signalled capture of
+original guided hold before the new actual GM response. One executed GM turn,
+one independent review, UNCERTAIN 40/40 documents, ten findings (eight supported
+projected mechanics, two uncertain actual cart ownership/readiness assertions;
+original vehicles data unobserved). The review receipt was consumed exactly:
+packet `f9620489c28dd31220b28990d4860700dc826d46d85b299fdf62b849514cf7b1`,
+verdict `f6b1472b4ca6890131550ea69bb17c11253968eccdab8a0da88536efedf3c183`.
+Actual specific hold warning and fresh main-menu exit; no player action replay,
+no accepted turn or Save. `JointHoldCleanupVerified=true`, accepted `Success=false`,
+0 accepted/1 genuine action, elapsed 802.103s under selected 900s work reference.
+Exact twelve signed source file hashes, original request/manifest/authority,
+frozen original guided hold, Published reviewRequired and raw story unchanged
+through closing readback. This remains a scoped hold, not rollback or total
+absence of all provisional state. Client / bridge / daemon all exit0, EOF and
+termios restored, one original Main shutdown, relay execution closed, durable
+logical lifecycle verified. Guardian ECHILD driver0 emergency0 reaped1
+failures0 deadline=false. No cleanup/integrity failures. Result SHA256
+`06589745e3bd5784d24ab84b2890c6dc95477deb03a3e20effb94234d4b5c185`.
+
+The held workspace is not an accepted or Load-qualified state; retain the
+same frozen original for a separately scoped actual cold recovery witness.
+No second GM action, new verdict reuse, source editing or review bypass.
+No production code/timer changes, no hosted CI or raw artifacts uploaded.
