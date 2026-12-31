@@ -1907,3 +1907,66 @@ This is console, not browser UI or uninterrupted owner qualification.
 Next fresh browser current-version selected/opt-out/refusal qualification,
 with actual UI, separate original reviewer when enabled, ordinary reload.
 No production change, main merge, issue closure or raw diagnostics.
+
+### Current real Firefox selected offscreen dual-due turn42 PASS
+
+Actual source 0479b842, fresh Debug builds Client/Bridge/Support zero errors
+and current React typecheck/Vite build; deployed index SHA
+b9d43ae9ac4d917d8255db53c779eeef183a75071a8b241b3c237a673d98b026,
+client DLL edfaafbb53ef44e2ca8371414999f67fc07de3ae7a30b8fec7aee9990b94e417.
+Mozilla Firefox153.7 ESR restored from exact supplied archive and normal
+private profile; real headless screenshot and WebDriver BiDi smoke both
+closed0. No product API/provider, no UI/security bypass. Native original
+Linux FIFO relay, current frontend, actual DOM/pointer/keyboard. Derived
+local test adapter only (not claimed unchanged maintained console driver):
+adapter388919cf56601c9a1cdab3d35d82f9902b6e1b1ab8e9c826ce0faa5cddd2dfd3,
+driver b6dd5bd762eeb196def5f3dbfdd88ef5eaf8104aea588830a7269e8eab068a54,
+exact phase package56f3802e6572382df5a8ced7fabd4041e02f3997741f12a30f810fd44d0fdc3e.
+First setup refused missing private trace nonce before any child; next
+fixture moved-driver RPC helper path missing before original identity join,
+genuine0/accepted0, no browser UI, logical stop unproved. Fresh separate
+B seed after fixing fixture-only helper path/pin, not owner/action replay.
+
+Actual browser main menu settings changed reviewer false→true, sole
+settings POST200; exact local config
+a29388dba4575ae015f1b38455f892608c658ddbafd1509fcb05f8dbbafaf605.
+Actual typed five-minute neutral wait via browser composer, single
+ordinary player-action POST200, no console action input.
+Fresh request a63c5a5b74324737ae43601bf75f3c8c, signed browserActionId
+same, generation6ded47e6d2cd4efca7fe8f74da19d9d6, source clocks
+1921/1680/480, due1+1. Thirteen exact authored current writes,
+packet bd7070ac5e785ad151793cc206178cd39da13ee9ce9e7ba63f0ca0b94347d4d0,
+four hidden events/seven canonical effects. One real relay execution
+exit0/child exited/I-O drained. Separate independent reviewer actual
+exchange414722cbea4741b98d3c932468afac39, digest
+8acf09fd07ac5f7486bb6d8f0545fb5ed549c295554eaecff9ba85564164aa83;
+22 detached documents + required complete readback history ordinal0,
+23 sources, original history absent; PASS nine findings, independently
+confirmed captain's 240-minute/step1 investigation, courier reaches
+Alderwood along 120-minute open path (handoff not yet performed), forest
+infection stage1 and spore intensity2/activity240, guild agenda and
+road project's 240 minutes (not completed), unchanged player scene.
+Exact consumed verdict
+6a893c898afb155a7dad289f57868aeb143d31ffce3f29c2586a92408dca4cf8.
+Actual production typed ReceiptAppended valid history0→1,
+2763f20e78207a5c001d990ef90ae1fcceaf41ef9c8f4bcccf7c39d91571c836,
+receipt fingerprint sha256:d614e3294aede10ebd17ffdbefbc7c89da81bf2c3879cc7ee1b05ae190e22753.
+World time1926; exact story41→42 after
+ea43e12fbe807b011ae334cad6fa80d7f3e4c59d1a3b2c76c03f2e49c7fdf3f3.
+Original pending browser/turn/snapshot/ready retired. Same actual tab
+displayed exact accepted narrative and fresh enabled composer without
+manual refresh; exactly one action POST total. Browser close reply,
+Firefox and actual web host exit0. Console/bridge/daemon exit0, EOF,
+termios restored, cooperative original daemon settlement, one shutdown
+and Main Stopped OwnedScopeEmpty. Guardian ECHILD driver0, reaped5,
+zero emergencies/failures/deadline. Probe
+ee20fc236a467eb1a5506db56529cb9870fd5c93df6ecf1cdd29db8fc2b7d84b,
+Success=true, 1 actual/1 accepted, elapsed659.099s, inside 660s work
+reference but little timing headroom (not a product deadline claim).
+Real autosave42 7708ddd6d550e06f8a9c554e006d946dbe865d0341e1e724fce30dc96d596656,
+108 unique entries, CRC clean, 11 exact story/history/scheduler/world/
+NPC/journal/faction/project/chronicle bytes, absent pending/ready.
+No ordinary browser Load or second same-world browser phase yet.
+Next actual same-world opt-out then selected-refusal/repair and Load,
+with identical canonical objects, no duplicate events, no raw Git logs.
+No main merge, issue closure, Windows or full physical1GiB claim.
