@@ -47,6 +47,11 @@ public sealed partial class GameEngineTurnLifecycleTests
             selectedReviewer: true, coldCancelAfterRefusal: true, cancelRetryFaults: true);
 
     [Fact]
+    public Task GuidedSelectedCancellationRefusesChangedOriginalHistory() =>
+        RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: false,
+            selectedReviewer: true, coldCancelAfterRefusal: true, cancelHistoryRefusal: true);
+
+    [Fact]
     public async Task RetainedGuidedJointInspectionRefusesMissingAndForeignOwnersBeforePreparation()
     {
         var validator = new ValidationService(_fs,
@@ -206,7 +211,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
     }
 
-    private async Task AssertGuidedFreshMenuCancellationAsync(byte[] storyBefore, bool cancelRetryFaults)
+    private async Task AssertGuidedFreshMenuCancellationAsync(byte[] storyBefore, bool cancelRetryFaults, bool cancelHistoryRefusal)
     {
         var files = new FileSystemManager(_rootPath,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<FileSystemManager>.Instance,
@@ -219,6 +224,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         var terminalWaits = 0;
         var beforePublicationFaults = 0;
         var afterCommitFaults = 0;
+        var cancellationPrepares = 0;
         string? cancelledRequest = null;
         TurnRequest? successor = null;
         MortalWoundTreatmentAttemptRequest? successorHold = null;
@@ -233,6 +239,8 @@ public sealed partial class GameEngineTurnLifecycleTests
             AtCheckpointAsync = async checkpoint =>
             {
                 if (checkpoint == SessionFinalizationCheckpoint.MortalJointCommonReadbackSettledBeforeProgression) freshSettled++;
+                if (checkpoint == SessionFinalizationCheckpoint.MortalJointPlayerCancellationPreparedBeforePublication)
+                    cancellationPrepares++;
                 if (cancelRetryFaults && checkpoint == SessionFinalizationCheckpoint.MortalJointPlayerCancellationPreparedBeforePublication && beforePublicationFaults == 0)
                 {
                     beforePublicationFaults++;
@@ -333,6 +341,44 @@ public sealed partial class GameEngineTurnLifecycleTests
                 input.Enqueue(Key(ConsoleKey.Enter));
                 SetPrivateField(fresh.Engine, "_isRunning", true);
                 await InvokePrivateTaskAsync(fresh.Engine, "ShowMainMenu");
+            }
+            if (cancelHistoryRefusal)
+            {
+                // The original before-image of story is signed as client-owned
+                // history, not part of the mutable world rollback inventory.
+                // Only changing the last-turn number is not a sufficient oracle.
+                async Task RefuseChangedHistoryAsync(byte[] changed)
+                {
+                    await files.WriteFileAtomicBytesAsync(QteStoryPath, changed);
+                    Dictionary<string, byte[]?> heldBefore;
+                    await using (var heldLease = await files.AcquireCanonicalWriteLeaseAsync())
+                        heldBefore = await CaptureConfirmedClaimReadImagesAsync(files, heldLease);
+                    var current = Assert.IsAssignableFrom<System.Collections.IEnumerable>(
+                        await InvokePrivateTaskResultAsync(fresh.Engine, "BuildMainMenuOptionsAsync"));
+                    var currentKeys = current.Cast<object>().Select(option => (string)option.GetType().GetProperty("Key")!.GetValue(option)!).ToArray();
+                    Assert.Equal(cancelIndex, Array.IndexOf(currentKeys, "cancel_held_mortal_turn"));
+                    await SelectCancellationAsync();
+                    Assert.True(cancellationPrepares == 0,
+                        "Changed original story must refuse before cancellation release preparation. " + logger.Describe());
+                    Assert.Equal(0, freshReviews);
+                    Assert.Equal(0, freshSettled);
+                    Assert.Equal(0, terminalWaits);
+                    await using (var heldLease = await files.AcquireCanonicalWriteLeaseAsync())
+                        await AssertConfirmedClaimReadImagesAsync(files, heldLease, heldBefore);
+                    await files.WriteFileAtomicBytesAsync(QteStoryPath, storyBefore);
+                }
+
+                var malformed = storyBefore.Concat(System.Text.Encoding.UTF8.GetBytes("{\"turn\":43\n")).ToArray();
+                await RefuseChangedHistoryAsync(malformed);
+                var prior = JsonNode.Parse(Assert.Single(CanonicalJsonUtf8.DecodeOneOptionalBom(storyBefore)
+                    .Split('\n', StringSplitOptions.RemoveEmptyEntries)))!.AsObject();
+                Assert.Equal(42, prior["turn"]!.GetValue<int>());
+                prior["player"] = prior["player"]!.GetValue<string>() + " test changed prior action";
+                var changed = System.Text.Encoding.UTF8.GetBytes(prior.ToJsonString() + "\n");
+                if (storyBefore.AsSpan().StartsWith(System.Text.Encoding.UTF8.GetPreamble()))
+                    changed = System.Text.Encoding.UTF8.GetPreamble().Concat(changed).ToArray();
+                await RefuseChangedHistoryAsync(changed);
+                return;
             }
             if (cancelRetryFaults)
             {
@@ -472,7 +518,8 @@ public sealed partial class GameEngineTurnLifecycleTests
 
     private async Task RunGuidedJointTreatmentAsync(bool repairFirst, bool cutAfterFirstGraph,
         bool selectedReviewer = false, bool wrongDigest = false, bool pauseCommonForCold = false,
-        bool coldReviewAfterRefusal = false, bool coldCancelAfterRefusal = false, bool cancelRetryFaults = false)
+        bool coldReviewAfterRefusal = false, bool coldCancelAfterRefusal = false, bool cancelRetryFaults = false,
+        bool cancelHistoryRefusal = false)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         IDisposable? predecessorInput = null;
@@ -731,7 +778,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 if (coldCancelAfterRefusal)
                 {
                     await heldLease.DisposeAsync();
-                    await AssertGuidedFreshMenuCancellationAsync(storyBefore, cancelRetryFaults);
+                    await AssertGuidedFreshMenuCancellationAsync(storyBefore, cancelRetryFaults, cancelHistoryRefusal);
                 }
                 else if (coldReviewAfterRefusal)
                 {

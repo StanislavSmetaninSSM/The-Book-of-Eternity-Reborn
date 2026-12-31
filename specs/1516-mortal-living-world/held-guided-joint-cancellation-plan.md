@@ -281,3 +281,36 @@ No OOM. Original positive successor regression now running on the
 same exact binaries to exclude a happy-path regression; legacy
 settlement and current foreign/unknown owner checks follow, then
 native cancellation + successor and browser routing.
+
+## 31 December 19:01 UTC — successor regression and independent history review
+
+On the exact retry GREEN source `5c368bb420167216043a5cddf25fa3e053170bc2`
+the unchanged positive cancellation + new guided successor singleton
+passed 1/1 in 287.5544286 seconds runner wall, with zero skipped,
+duplicate, timeout or incomplete cleanup. TRX SHA256
+`920b2581ee1d2a4f826a1e9afcbc24326ffddf20d7a3ff5b025197ed57d89ea2`.
+The prior end-to-end typed acceptance therefore remains intact.
+
+Independent read-only review checked the exact release/terminal/cancel
+blobs and found a concrete original-history admission gap. The existing
+`ReadLatestTurnStrictAsync` propagates IO errors but uses the permissive
+row decoder that skips malformed rows; equal maximum turn also cannot
+prove unchanged valid original history. The existing signed
+`ClientOwnedValidationHashes` contains every original story and chat
+log (decoded-text hash, not raw binary hash), with original path
+inventory. Cancellation must compare this exact original history set
+and each streamed hash, avoiding new unbounded allocation or duplicate
+whole-story scans. No other blocker found in the token owner/retry
+boundary. A known release followed by empty-only directory cleanup
+failure is optional follow-up for a separate classification test, not
+permission to repeat rollback.
+
+Test-only RED packet (unbuilt) exercises actual held original menu
+cancellation twice: a malformed appended would-be turn 43 row, and a
+valid changed prior action retaining turn 42. In both cases the test
+expects no cancellation prepare checkpoint, no review/terminal/common
+settlement and exact entire current held byte set plus generation
+unchanged. The disposable fixture restores its intentionally modified
+story only after each verified refusal. No player save anti-tampering
+policy, no fake user-world state, no new gameplay behavior. Dedicated
+category `mortal-guided-selected-refused-menu-cancel-history`.
