@@ -608,6 +608,121 @@ def _restored_plain_path(path, directory=False):
     elif not path.is_file() or path.stat().st_nlink!=1:raise ValueError('Not one owned regular DATA file')
     return path
 
+def _guided_relay_stable_file(path):
+    """Read one published relay member, not its exact temporary hardlink."""
+    path=Path(path)
+    try: info=path.lstat()
+    except FileNotFoundError:return None
+    if not stat.S_ISREG(info.st_mode) or any(p.is_symlink() for p in (path,*path.parents)):
+        raise ValueError('Linked or special relay request member')
+    if info.st_nlink==2:
+        companions=[]
+        for candidate in path.parent.glob(path.name+'.tmp.*'):
+            try:other=candidate.lstat()
+            except FileNotFoundError:continue
+            if stat.S_ISREG(other.st_mode) and (other.st_dev,other.st_ino)==(info.st_dev,info.st_ino):
+                companions.append(candidate)
+        if len(companions)==1:return None
+        try:info=path.lstat()
+        except FileNotFoundError:return None
+    if info.st_nlink!=1:raise ValueError('Aliased relay request member')
+    return _restored_plain_path(path).read_bytes()
+
+
+def capture_guided_final_relay_request(initial_raw, queue, session, baseline, seed):
+    """Join the final physical request to the fresh joint seed and original relay capture.
+
+    Return None only before complete queue publication, never a loose accepted
+    hash. This is detached test DATA, not a game authority or input/replay claim.
+    """
+    queue=_restored_plain_path(Path(queue),True)
+    session=_restored_plain_path(Path(session),True)
+    baseline=_restored_plain_path(Path(baseline),True)
+    folders=list(queue.glob('request-*'))
+    if not folders:return None
+    if len(folders)!=1 or re.fullmatch(r'request-1-[0-9a-f]{32}',folders[0].name) is None:
+        raise ValueError('Expected one original guided relay request')
+    folder=_restored_plain_path(folders[0],True)
+    observed=[_guided_relay_stable_file(folder/name) for name in ('request.json','prompt.txt','game-request.json')]
+    if any(row is None for row in observed):return None
+    header_raw,prompt,final_raw=observed
+    path='input/turn_request.json'
+    manifest='game_state/control/pending_turn_snapshot.json'
+    authority='game_state/control/pending_turn_snapshot.authority.json'
+    occurrence_path='game_state/control/pending_mortal_wound_occurrences.json'
+    def current(name):return _restored_plain_path(session/name).read_bytes()
+    def before(name):return _restored_plain_path(baseline/name).read_bytes()
+    def same(left,right):
+        # Exact JSON types, ordered arrays and all nested values; Python
+        # equality alone conflates bool/int and int/float.
+        return json.dumps(left,sort_keys=True,ensure_ascii=False,separators=(',',':'))==json.dumps(right,sort_keys=True,ensure_ascii=False,separators=(',',':'))
+    try:
+        if current(path)!=final_raw:raise ValueError('Final guided physical request differs from relay')
+        header=strict_settings(header_raw);initial=strict_settings(initial_raw);final=strict_settings(final_raw)
+        identity={k:initial[k] for k in ('sessionId','requestId','turnNumber')}
+        if (type(identity['turnNumber']) is not int or identity['turnNumber']!=43
+            or any(type(identity[k]) is not str or not identity[k] for k in ('sessionId','requestId'))
+            or not same(identity,header['TurnIdentity'])
+            or header['QueueId']!=folder.name or header['Kind']!='turn'
+            or header['RequestPath']!=path or header['SessionPath']!=str(session)
+            or header['RequestSHA256']!=sha(final_raw) or header['TurnRequestSHA256']!=sha(final_raw)
+            or header['PromptSHA256']!=sha(prompt)):
+            raise ValueError('Guided relay original metadata mismatch')
+        witnesses=header['Witnesses']
+        if set(witnesses)!={path,manifest,authority} or witnesses[path]!=sha(final_raw):
+            raise ValueError('Guided relay source witnesses differ')
+        originals={}
+        for name in (manifest,authority):
+            original=before(name)
+            if current(name)!=original or sha(original)!=witnesses[name]:
+                raise ValueError('Guided relay original snapshot witness changed')
+            originals[name]=original
+        if (seed['kind']!='linux-test-authored-qte-predecessor' or type(seed['setupTurn']) is not int
+            or seed['setupTurn']!=42 or seed['acceptedGmTurn'] is not False or seed['sessionId']!=identity['sessionId']):
+            raise ValueError('Guided final capture requires exact setup')
+        seed_manifest=seed['sourceManifest'];metadata=seed_manifest['metadata'];occurrence_raw=before(occurrence_path)
+        pins=[row for row in seed_manifest['files'] if row['path']=='game_session/'+occurrence_path]
+        if len(pins)!=1 or pins[0]['length']!=len(occurrence_raw) or pins[0]['sha256'].lower()!=sha(occurrence_raw):
+            raise ValueError('Guided baseline occurrence pin changed')
+        occurrences=strict_settings(occurrence_raw)['occurrences']
+        if not isinstance(occurrences,list) or len(occurrences)!=1:raise ValueError('Guided baseline occurrence count')
+        occurrence=occurrences[0];context=occurrence['safeContext']
+        if (metadata['sessionId']!=identity['sessionId'] or metadata['turnNumber']!=42
+            or occurrence['sourceSessionId']!=metadata['sessionId'] or occurrence['sourceRequestId']!=metadata['requestId']
+            or occurrence['sourceSnapshotToken']!=metadata['snapshotToken'] or type(occurrence['sourceTurn']) is not int
+            or occurrence['sourceTurn']!=42 or occurrence['opportunityRef']!=metadata['opportunityRef']
+            or occurrence['domain']!='physical' or type(occurrence['outcome']['maximumSeverityRank']) is not int
+            or occurrence['outcome']['maximumSeverityRank']!=2 or set(context)!={'target','cause','allowedLocationKinds'}):
+            raise ValueError('Guided baseline opportunity differs')
+        expected=[{'opportunityRef':metadata['opportunityRef'],'domain':'physical','maximumSeverity':'II','safeContext':context}]
+        if not same(final['woundOpportunities'],expected):raise ValueError('Final guided opportunity differs')
+        if initial_raw!=final_raw:
+            if not same(initial['woundOpportunities'],[]):raise ValueError('Provisional guided opportunity already selected')
+            old={k:v for k,v in initial.items() if k!='woundOpportunities'}
+            new={k:v for k,v in final.items() if k!='woundOpportunities'}
+            if not same(old,new):raise ValueError('Guided projection changed non-opportunity request DATA')
+        if current(path)!=final_raw:raise ValueError('Final guided physical request changed during capture')
+        if any(current(name)!=original or before(name)!=original for name,original in originals.items()):
+            raise ValueError('Guided original snapshot changed during capture')
+        return {'RequestBytes':final_raw,'QueueId':folder.name,'PromptSHA256':sha(prompt),
+                'DispatchContentHash':sha(b'1\n'+prompt).upper()}
+    except (KeyError,TypeError,OSError,AttributeError) as error:
+        raise ValueError('Incomplete guided final request evidence') from error
+
+
+def require_guided_final_relay_delivery(observed,dispatch_raw,retained,binding):
+    """Join independent actual bridge submission; original strict downstream checks remain."""
+    dispatch=strict_settings(dispatch_raw)
+    if (not isinstance(retained,dict)
+        or json.dumps(dispatch,sort_keys=True,ensure_ascii=False)!=json.dumps(retained,sort_keys=True,ensure_ascii=False)
+        or not isinstance(binding,str) or not binding
+        or dispatch.get('disposition')!='submission-observed' or dispatch.get('inputBindingId')!=binding
+        or dispatch.get('operationKind')!='turn' or dispatch.get('operationRevision')!='live'
+        or dispatch.get('contentHash')!=observed['DispatchContentHash']):
+        raise ValueError('Guided final request original delivery differs')
+    return observed['RequestBytes']
+
+
 def restored_mortal_diagnostic_admission(descriptor, source_probe_bytes, source_guardian_bytes,
         source_request_bytes, source_config_bytes, data_root, new_base, nonce):
     """Validate detached historical DATA only. Does not acquire or transfer authority."""

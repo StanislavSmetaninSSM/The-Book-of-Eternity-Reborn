@@ -2058,7 +2058,18 @@ try:
             offset=client.send((action+'\r').encode(),'one genuine game action',lambda:client.console.player(0))
         action_cut=offset;result['GenuineActionsSent']=1;client_prompt=False;client_wait=True
         current_request(offset)
-        request_bytes=(session/'input/turn_request.json').read_bytes();request=json.loads(request_bytes);result['ActualRequest']=request;result['ActualRequestSHA256']=sha(request_bytes)
+        request_bytes=(session/'input/turn_request.json').read_bytes();request=json.loads(request_bytes)
+        guided_final_required=(seed.get('kind')==joint_seed_fixture.KIND and previous is None
+                               and route['Route']=='birth' and expected_turn==43 and not controlled_refusal)
+        guided_capture=None;final_request_bound=not guided_final_required
+        if guided_final_required:
+            # The actual ordinary client may publish a provisional empty
+            # wound opportunity list before its private exact final CAS.
+            # Retain this observation independently, not as GM-ready evidence.
+            (out/'observed-initial-turn-request.json').write_bytes(request_bytes)
+            result['ObservedInitialRequestSHA256']=sha(request_bytes)
+        else:
+            result['ActualRequest']=request;result['ActualRequestSHA256']=sha(request_bytes)
         assert request['playerAction']==action and request['turnNumber']==expected_turn
         if seed.get('kind')==joint_seed_fixture.KIND:
             if not isinstance(request.get('mortalTreatment'),dict):raise ValueError('Guided treatment original not staged')
@@ -2067,8 +2078,12 @@ try:
         if restored_diagnostic and not phase_evidence.restored_diagnostic_request_proved(seed,request_bytes):raise ValueError('Diagnostic request identity refused')
         assert not any(row.get('requestId')==request['requestId'] for row in all_entries)
         ledger_binding=phase_evidence.bind_terminal_ledger_witness(ledger_witness,request_bytes)
-        (out/'terminal-ledger-request-binding.json').write_bytes(ledger_binding)
-        (out/'actual-turn-request.json').write_bytes(request_bytes)
+        if guided_final_required:
+            (out/'observed-initial-terminal-ledger-binding.json').write_bytes(ledger_binding)
+            ledger_binding=None
+        else:
+            (out/'terminal-ledger-request-binding.json').write_bytes(ledger_binding)
+            (out/'actual-turn-request.json').write_bytes(request_bytes)
         for name in ('pending_turn_snapshot.json','pending_turn_snapshot.authority.json','pending_turn_snapshot'):
             source=session/'game_state/control'/name;target=baseline/'game_state/control'/name
             assert not target.exists(), 'Pre-action baseline unexpectedly had pending state'
@@ -2081,6 +2096,12 @@ try:
         status_observation=OriginalStatusObservation()
         while time.monotonic()<provider_deadline:
             pump()
+            # Complete named queue publication can lag the provisional file.
+            # Capture current physical final data while present, independently
+            # of bridge status delivery, without blocking the existing pump.
+            if guided_final_required and guided_capture is None:
+                guided_capture=phase_evidence.capture_guided_final_relay_request(
+                    request_bytes,relay_queue,session,baseline,seed)
             if route['Route']==STORAGE_RETRIEVE_ROUTE:
                 observe_initial_storage_decision(provider_deadline)
             # Capture transient client rejection evidence before a later rollback can
@@ -2096,7 +2117,7 @@ try:
             if re.search(r'(?m)^\s*Forbidden: Domain forbidden[ \r]*$',provider_text):
                 result['ObservedProviderFailure']={'Text':'Forbidden: Domain forbidden','At':elapsed(),'BridgeCut':provider_bridge_offset}
                 raise RuntimeError('Actual current provider refusal; no automatic retry')
-            if current_player_prompt_at(client.text(action_cut))>=0:
+            if final_request_bound and current_player_prompt_at(client.text(action_cut))>=0:
                 try:
                     rejected=observed_rejected_cleanup(request_bytes,relay_queue,
                         result['TurnRunningStatus']['status']['inputBindingId'],session,baseline,
@@ -2136,12 +2157,31 @@ try:
                     (refused.get('disposition')=='not-written' and refused.get('reason')=='unsupported-draft-shape')):
                     result['OriginalPromptDelivery']=refused
                     raise RuntimeError('Actual original automatic input refused; no manual reconstruction or replay')
+            if guided_final_required and guided_capture is not None and not final_request_bound:
+                dispatch_path=relay_queue/guided_capture['QueueId']/'dispatch.json'
+                retained_delivery=result.get('OriginalTurnDelivery')
+                if dispatch_path.is_file() and retained_delivery is not None:
+                    request_bytes=phase_evidence.require_guided_final_relay_delivery(guided_capture,
+                        phase_evidence._restored_plain_path(dispatch_path).read_bytes(),retained_delivery,
+                        result['TurnRunningStatus']['status']['inputBindingId'])
+                    request=strict_settings(request_bytes)
+                    ledger_binding=phase_evidence.bind_terminal_ledger_witness(ledger_witness,request_bytes)
+                    (out/'terminal-ledger-request-binding.json').write_bytes(ledger_binding)
+                    (out/'actual-turn-request.json').write_bytes(request_bytes)
+                    result['ActualRequest']=request;result['ActualRequestSHA256']=sha(request_bytes)
+                    result['GuidedFinalRequestCapture']={'QueueId':guided_capture['QueueId'],
+                        'PromptSHA256':guided_capture['PromptSHA256'],
+                        'InitialRequestSHA256':result['ObservedInitialRequestSHA256'],
+                        'FinalRequestSHA256':result['ActualRequestSHA256'],
+                        'CurrentPhysicalAndOriginalWitnessesMatched':True,'OriginalDeliveryMatched':True}
+                    final_request_bound=True
             if relay_mode and ((relay_queue/'failure.json').exists() or 'RELAY ERROR' in provider_text):
                 raise RuntimeError('Actual relay consumer/transport failure; no retry')
             if story.exists():
                 entries=story_suffix_candidates(story,len(story_before))
                 accepted=[e for e in entries if e.get('turn')==expected_turn and e.get('realm')=='Mortal World' and e.get('player')==action and e.get('narrative','').strip()]
                 if accepted:
+                    if not final_request_bound:raise ValueError('Actual guided final request and original delivery were not observed before acceptance')
                     fresh_player(client,offset,original_terminal_settlement_budget(provider_deadline,time.monotonic()))
                     assert not (session/'input/pending_player_action.json').exists()
                     assert not (session/'input/turn_request.json').exists()

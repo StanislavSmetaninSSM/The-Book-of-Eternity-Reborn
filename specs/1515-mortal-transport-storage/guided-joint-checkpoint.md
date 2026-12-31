@@ -1754,3 +1754,62 @@ remain local. Next fresh actual GM with exact pinned Russian headings,
 serialized payload preflight, independent reviewer, existing fixture
 rejection nonce for exact issue evidence. No old held root changes,
 replay, further budget escalation, main merge or issue closure.
+
+## 2026-12-31 01:17 UTC — corrected GM and actual final-request capture (WIP)
+
+The corrected fresh native run request 0c944a4bb1e145fd8940763d7a26ce8c
+used the actual pinned actor template headings and serialized preflight.
+Independent reviewer PASS42/42/10 findings, original receipt matched;
+official GM consumer executed exactly once, exit0, child/I/O closed.
+No nonce-matched validation refusal row. **Actual new behavior:** progression
+phase applied, story contains exact turns42/43 once (1546 bytes), old active
+II wound stabilized, separate untreated palm II, energy0/health2. Request,
+snapshot and ready signals retired. Actual story cleanup closed, original
+client exit0/EOF/termios. This is real story/mechanics publication, but the
+whole harness remains FAIL: ValueError Foreign relay request before its
+typed outcome, normal daemon stop skipped after consumer return timeout,
+probe1109.161s, driver1 ECHILD/emergency0/reaped6/failures0/deadlinefalse.
+AcceptedGameTurns=0 in harness; no new Save, no Load. No OOM. Do not
+reinterpret a post hoc replay as a qualified live result.
+
+Exact cause: the fixture read input/turn_request.json on first existence.
+The initial observed 66350-byte request SHA783da6a0... had empty
+woundOpportunities; the actual captured GM request 66726 bytes
+SHA53f78efa... had one projected safe QTE opportunity. All other strict
+JSON fields and exact original turn identity agree. Original manifest and
+authority hashes match the actual queue witnesses; GameEngine.TurnLifecycle
+publishes a provisional request and then exact final opportunity CAS before
+dispatch. This is a fixture observation-order defect, not a legitimate
+reason to relax current production source or relay-response hash checks.
+
+New test-only capture requires one original fresh guided relay request,
+all complete atomic queue members (the exact temporary hardlink publication
+window remains pending), strict exact current physical final bytes, original
+manifest/authority witnesses and pre-action baseline pinned occurrence.
+Only the single seed-bound safe projection may change an initial empty list;
+already-final must match exact raw bytes. Reject every unrelated field/type,
+identity, projection, witness, path and delivery mismatch. Join retained
+bridge original submission with exact prompt hash, live revision, binding;
+persist both initial observation and final actual request, rebind the same
+pre-action ledger to the latter before accepted/rejected observation.
+Original proof checks stay unchanged; non-guided routes unchanged.
+
+Causal RED: new required capture did not exist (prior real actual failure).
+Cheap fixture GREEN4/4 plus negative subtests including wrong raw current,
+source, snapshots, identity/type/fields, duplicates, altered seeded projection,
+linked queue, dispatch, incomplete atomic publication; terminal fences
+16/16 pass. Actual previous raw DATA in a **new disposable detached fixture**
+structurally joined the exact 66726 bytes; not a live current-source proof.
+Existing deployed read-only typed helper separately checked the previous
+actual final data with exact original capture: valid NotRequired, turn43,
+clock1260→1260, no history in before/after, publicationAuthority=false.
+Raw evidence and both actual roots stay local and untouched. Fresh live
+qualified original acceptance/cleanup and subsequent Save/Load remain
+outstanding. No production source/game deadline change or arbitrary retries.
+
+Independent review scope correction: select the new join only for a fresh
+joint seed with previous absent, birth route and expected turn43; later
+continuations retain their original path. Added actual driver AST scope
+and capture/delivery-before-story assertion, final focused Python tests
+5/5. Existing relay evidence, cleanup-order and story+typed-receipt
+self-checks pass unchanged (including eight negative correlations).
