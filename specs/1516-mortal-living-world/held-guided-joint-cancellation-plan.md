@@ -314,3 +314,34 @@ unchanged. The disposable fixture restores its intentionally modified
 story only after each verified refusal. No player save anti-tampering
 policy, no fake user-world state, no new gameplay behavior. Dedicated
 category `mortal-guided-selected-refused-menu-cancel-history`.
+
+## 31 December 19:10 UTC — actual original-history RED and candidate
+
+The exact test-only packet `c7e6b2e962fbaaa29ba89518fb90577852dbc35a`
+built 0 errors/169 warnings in 233.50 seconds. Official history singleton
+FAIL 1/1, test 93.7125408 seconds, runner 132.0386827 seconds; complete
+owned cleanup, zero skip/duplicate/timeout, no OOM. TRX SHA256
+`e7d7d7ebe0f02922190a1e8fe16656eed17851192a91be547eee1eef28ac9488`.
+The malformed appended row was present in the disposable original and
+an actual menu cancellation reached the forbidden prepared release
+checkpoint: “Changed original story must refuse before cancellation
+release preparation.” The second valid-modified-row control was not
+reached on this RED.
+
+Candidate (unbuilt): actual authenticated authority payload's
+`ClientOwnedValidationHashes` is now the read-only prepublication
+history boundary. It validates the existing history inventory shape,
+requires exact present story path spelling/set with no aliases or
+unlisted files, and compares the actual original chat and all story
+paths using the same existing leased BOM-aware decoded-text SHA256
+as signed at original preparation (empty expected means absence).
+In the actual ordinary cancellation lease the existing trusted local
+streaming projection applies; no separate full predecessor parse or
+cache is added. This replaces the weaker max-turn-only reader added
+for this cancellation (removed; ordinary story reads unchanged).
+The signed current original, exact terminal, uncommitted common
+partition plus complete unchanged signed history prove no later
+client history publication. Both malformed and well-formed changed
+originals refuse before release preparation. The check is not a
+legacy-save migration requirement or anti-cheat policy; it guards
+against runtime original history drift during abandonment.

@@ -119,8 +119,7 @@ public partial class GameEngine
         if (inspection.State != MortalQteDecisionPublication.CurrentPublicationState.NotCommitted ||
             inspection.Reason != "original_baseline")
             throw new InvalidDataException("joint_cancel_common_publication_not_original");
-        if (await _storyService.ReadLatestTurnStrictAsync(lease) != frame.TurnNumber - 1)
-            throw new InvalidDataException("joint_cancel_prior_story_turn_changed");
+        await _storyService.RequireUnchangedMortalJointOriginalHistoriesAsync(lease, frame.Payload.ClientOwnedValidationHashes);
         return frame;
     }
 

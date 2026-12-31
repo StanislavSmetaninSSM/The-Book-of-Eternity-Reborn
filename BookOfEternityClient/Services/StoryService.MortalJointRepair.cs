@@ -301,6 +301,34 @@ public partial class StoryService
         return (prefix, appended);
     }
 
+    // Before common publication there must be no new client-owned history
+    // suffix at all. The already authenticated original inventory and
+    // decoded-text hashes are stronger than comparing the last parsed turn:
+    // malformed appended rows and valid changed prior rows both differ.
+    // Reuse the producer's leased streaming hash, without a second full
+    // story scan or materializing the history.
+    internal async Task RequireUnchangedMortalJointOriginalHistoriesAsync(
+        FileSystemManager.CanonicalWriteLease lease, IReadOnlyDictionary<string, string> histories)
+    {
+        _fs.VerifyCurrentSessionOperation(lease);
+        RequireJointStoryHistoryInventory(histories);
+        var expected = histories.Where(pair => pair.Key != "game_state/history/chat_log.json" && pair.Value.Length != 0)
+            .Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
+        var observed = GameEngine.SelectOriginalStoryContinuityFiles(_fs.EnumerateFiles(lease, "*")).ToArray();
+        PendingTurnSnapshotAuthority.RequireExactSignedPaths(observed);
+        if (observed.Length != expected.Count || !expected.SetEquals(observed))
+            throw new InvalidDataException("joint_cancel_original_history_inventory_changed");
+
+        foreach (var (path, hash) in histories)
+        {
+            var actual = await _fs.ReadDecodedTextSha256Async(lease, path);
+            if (hash.Length == 0 ? actual is not null : actual is null ||
+                !string.Equals(hash, actual, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("joint_cancel_original_history_changed: " + path);
+        }
+        _fs.VerifyCurrentSessionOperation(lease);
+    }
+
     private static bool MatchesJointStoryOriginalText(string? hash, byte[]? bytes) =>
         string.IsNullOrEmpty(hash) ? bytes is null : bytes is not null && string.Equals(hash,
             PendingTurnSnapshotAuthority.ComputeSha256(CanonicalJsonUtf8.DecodeOneOptionalBom(bytes)), StringComparison.OrdinalIgnoreCase);
