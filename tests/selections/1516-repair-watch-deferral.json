@@ -12,6 +12,11 @@
       "contracts": ["A closed failed original read is not acceptance and cannot be replayed."]
     },
     {
+      "category": "mortal-browser-repair-watch-late-retirement",
+      "reason": "Actual native original after repair Ready and current marker read, real cancellation retires wait, scoped refusal and precise Failed closure.",
+      "contracts": ["No forged terminal signal; wrong action/generation get no handoff metadata."]
+    },
+    {
       "category": "mortal-browser-repair-wait-admission",
       "reason": "Genuine browser repair wait and original independent participating native helper; actual wait retirement and held-source controls.",
       "contracts": ["Exact current repair admission only; no stale browser wait authority or bypass."]

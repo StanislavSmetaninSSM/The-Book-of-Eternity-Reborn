@@ -3668,6 +3668,34 @@
       ]
     },
     {
+      "id": "mortal-browser-repair-watch-late-retirement",
+      "responsibility": "#1516 actual native original repair helper Ready and one admitted repair marker read, real client wait retirement, exact scoped typed post-dispatch snapshot refusal and Failed original close.",
+      "excludes": "No fabricated repair Ready, full GM repair acceptance or actual PowerShell watcher policy (separately selected).",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserStatusPhase.cs",
+        "BookOfEternityClient/Services/GmRuntime/GmMainParticipatingControl.Daemon.cs"
+      ],
+      "related": [
+        "gm-daemon-repair-watch-deferral",
+        "mortal-browser-repair-wait-admission"
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_RepairWatcherReadRefusalAfterExactWaitRetires"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-daemon-repair-watch-deferral",
       "responsibility": "#1516 source-derived actual repair watch consumer/close policy; exact pre-effect handoff, pacing, true absence and Ready; unsafe refusals preserved.",
       "excludes": "Controlled wire leaves only; no game owner, native transport, live gameplay or repair acceptance qualification.",

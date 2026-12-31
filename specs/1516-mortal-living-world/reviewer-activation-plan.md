@@ -2346,3 +2346,40 @@ escaped: Controlled original admitted daemon read refused." No native
 fixture claim from this source-only gate. New official unit category and
 dedicated selection include existing original close/actual native browser
 repair and terminal controls. Production still unchanged in this checkpoint.
+
+WIP common pre-effect repair watcher correction, direct source GREEN.
+Capture the actual dispatched Linux sent repair action/generation, never
+clipboard or a later generation. Initial identified watch baseline waits
+for the first admitted watch sample; other routes retain their old
+baseline. Inspect the marker with the existing one-source Read-GmPromptPending
+rather than existence then text, retire only on fresh actual absence,
+different correlation or different generation. Existing typed terminalWait
+covers current/ready/target read-only snapshots and the optional repair
+dispatch trajectory before publication (cleared before the ledger write).
+Reuse the original exact close matcher on the owning wrapper with
+Outcome1 and no lost/uncertain close; a typed before-body deferral does
+not imply an admitted operation. Retain the same watch and dispatch
+claim; no reentry before shared 1,2,4,8,16,32,60s then 60s; no false
+missing, progress, stall or replay from unavailable DATA. First fresh
+admitted post-deferral observation restarts the observed no-progress
+interval, not counting denied time as inactivity. True observed stall
+and hard/mismatched/uncertain failures remain. No new cache, authority,
+timer or mutation. Source scope review accepted with generation, elapsed
+observation and nested original fences; included.
+
+Expanded direct official-source PowerShell fixture GREEN: first baseline
+(no source read for qualified watch), late target (after marker/Ready
+absence), exact closed and before-body deferrals, all seven pacing
+intervals incl 60 cap, fresh absence/Ready/new generation, resumed
+same-current no false stall, genuine stall, nested scope, six unsafe
+refusals, controlled repair dispatch wrapper exact/unproved close.
+Existing direct source delivery repair-close-unconfirmed and
+repair-revisions controls ran without error. A separate new native
+mode14 test actually admits repair helper and reads current marker,
+actual client Escape retires the exact wait, then same remote helper
+exact typed snapshot refusal and wrong action/generation controls with
+Failed original close. Capture post-cancel marker presence/bytes, not
+the pre-cancel marker (lawful client cleanup may remove it). No fabricated
+repair Ready or actual live acceptance claim. Fresh official Unit and
+Integration builds/tests still pending. Prior original live reference
+timeout remains unqualified.

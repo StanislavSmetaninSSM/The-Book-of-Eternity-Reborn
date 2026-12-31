@@ -3573,11 +3573,17 @@ function ConvertTo-GmValidationRepairSnapshotSignature {
 function New-GmValidationRepairArtifactWatchState {
     param(
         [object]$RepairRequest,
-        [string]$DispatchStatus
+        [string]$DispatchStatus,
+        $TerminalWaitIdentity = $null
     )
 
     $targetFiles = @(Get-GmValidationRepairTargetFiles -RepairRequest $RepairRequest)
-    $snapshot = Get-GmValidationRepairTargetSnapshot -TargetFiles $targetFiles
+    # An exact sent Linux repair already has its own terminal wait
+    # identity. Its first separately admitted watch read defines the
+    # baseline; keep the prior baseline for other launch paths.
+    $signature = if ($TerminalWaitIdentity) { $null } else {
+        ConvertTo-GmValidationRepairSnapshotSignature -Snapshot (Get-GmValidationRepairTargetSnapshot -TargetFiles $targetFiles)
+    }
     $now = (Get-Date).ToUniversalTime()
     return @{
         request = $RepairRequest
@@ -3585,7 +3591,11 @@ function New-GmValidationRepairArtifactWatchState {
         startedAtUtc = $now
         lastProgressUtc = $now
         targetFiles = $targetFiles
-        lastSnapshotSignature = ConvertTo-GmValidationRepairSnapshotSignature -Snapshot $snapshot
+        # First admitted progress observation establishes the baseline. Do
+        # not open an optional snapshot just after dispatch while the
+        # actual repair response can already transfer ownership.
+        lastSnapshotSignature = $signature
+        terminalWaitIdentity = $TerminalWaitIdentity
     }
 }
 
@@ -3610,12 +3620,19 @@ function Test-GmValidationRepairWatchStillCurrent {
         return $false
     }
 
-    if (-not (Test-GmDaemonPath $RepairRequestFile)) {
-        return $false
-    }
-
     try {
-        $currentRepairRequest = Get-GmDaemonText $RepairRequestFile | ConvertFrom-Json
+        # One admitted read distinguishes Missing from present bytes.
+        # A second existence/text open could cross the client's repair
+        # retirement and turn a lawful observation into a stale command.
+        $current = Read-GmPromptPending -Path $RepairRequestFile -AllowMissing
+        if ($null -eq $current) { return $false }
+        if ($WatchState.terminalWaitIdentity -and
+            $current.Observation.generation -cne $WatchState.terminalWaitIdentity.generation) {
+            # A fresh, admitted replacement is not the watched owner,
+            # even if its logical repair correlation was reused.
+            return $false
+        }
+        $currentRepairRequest = $current.Request
     }
     catch {
         Assert-GmNotDaemonReadFailure $_
@@ -3664,9 +3681,11 @@ function Test-GmValidationRepairArtifactWritingStall {
     $bridgeOutputChanged = -not $WatchState.ContainsKey("lastBridgeOutputVersion") -or
         [int]$WatchState.lastBridgeOutputVersion -ne $bridgeOutputVersion
 
-    if ($targetSnapshotChanged -or $bridgeOutputChanged) {
+    if ($targetSnapshotChanged -or $bridgeOutputChanged -or $WatchState.ContainsKey('deferredDue')) {
         $WatchState.lastSnapshotSignature = $signature
         $WatchState.lastBridgeOutputVersion = $bridgeOutputVersion
+        # Time without an admitted observation is not evidence of a
+        # stall. Start the new observed no-progress interval only now.
         $WatchState.lastProgressUtc = $now
     }
 
@@ -3693,23 +3712,101 @@ function Test-GmValidationRepairArtifactWritingStall {
     })
 }
 
+# One repair-specific adapter to the existing original terminal snapshot and
+# close proof. It only records a typed, exact, pre-publication read refusal;
+# it gives neither permission to read nor permission to replay a command.
+function Set-GmRepairWatchHandoffProof {
+    param($Failure, $Watch, $WaitIdentity)
+    $context = $global:BoeMainOperationContext
+    $handoff = $Failure.Exception.Data['GmTerminalProcessingHandoff']
+    if ($script:LinuxDaemonGuard -and $WaitIdentity -and $Watch -and
+        [object]::ReferenceEquals($Watch, $script:ActiveValidationRepairWatch) -and
+        (Test-GmDaemonReadFailure $Failure) -and
+        $context -and !$context.closed -and !$context.lost -and !$context.publicationUncertain -and
+        $context.originalClose -and $handoff.scope -ceq 'post-dispatch-snapshot' -and
+        $handoff.actionId -ceq $Watch.request.requestId -and
+        $handoff.actionId -ceq $WaitIdentity.actionId -and
+        $handoff.generation -ceq $WaitIdentity.generation -and
+        $handoff.generation -ceq $context.originalClose.identity.generationId) {
+        $Failure.Exception.Data['GmRepairWatchHandoffOriginalProjection'] = $context.originalClose
+        $Failure.Exception.Data['GmRepairWatchHandoffCorrelation'] = Get-GmValidationRepairWatchCorrelation -RepairRequest $Watch.request
+    }
+}
+
+function Test-GmRepairWatchClosedHandoff {
+    param($Failure, $Watch)
+    $data = $Failure.Exception.Data
+    $original = $data['GmRepairWatchHandoffOriginalProjection']
+    return $script:LinuxDaemonGuard -and $Watch -and
+        [object]::ReferenceEquals($Watch, $script:ActiveValidationRepairWatch) -and
+        $Watch.terminalWaitIdentity -and $original -and
+        $data['GmRepairWatchHandoffCorrelation'] -ceq (Get-GmValidationRepairWatchCorrelation -RepairRequest $Watch.request) -and
+        (Test-GmClosedOriginalDeferral -FailureData $data -Original $original -SessionPath $GameSessionPath -Outcome 1)
+}
+
+function Set-GmRepairWatchPacedDeferral {
+    param($Watch, $Failure, [bool]$BeforeBody = $false)
+    $delay = Get-GmNextContentionDelayMilliseconds $Watch.deferredDelay
+    $Watch.deferredDelay = $delay
+    $Watch.deferredDue = (Get-GmContentionClockMilliseconds) + $delay
+    Write-GmOperationDiagnostic $(if($BeforeBody){'daemon-repair-watch-before-body-deferred'}else{'daemon-repair-watch-terminal-handoff-deferred'}) $Failure
+}
+
 function Watch-ActiveValidationRepairProgress {
-    if ($null -eq $script:ActiveValidationRepairWatch) { return }
-    Invoke-GmParticipatingConsumer $GameSessionPath { Watch-ActiveValidationRepairProgressCore } -RepairWait
+    $watch = $script:ActiveValidationRepairWatch
+    if ($null -eq $watch) { return }
+    if ($watch.ContainsKey('deferredDue') -and
+        (Get-GmContentionClockMilliseconds) -lt $watch.deferredDue) { return }
+
+    $ownsConsumer = $null -eq $global:BoeMainOperationContext
+    $admission = @{ BodyStarted = $false }
+    try {
+        Invoke-GmParticipatingConsumer $GameSessionPath {
+            $admission.BodyStarted = $true
+            Watch-ActiveValidationRepairProgressCore
+        } -RepairWait
+    }
+    catch {
+        $beforeBody = $ownsConsumer -and !$admission.BodyStarted -and (Test-GmBrowserPhaseDeferral $_)
+        $closedHandoff = $ownsConsumer -and $admission.BodyStarted -and (Test-GmRepairWatchClosedHandoff $_ $watch)
+        # Before-body refusal has no admitted read. An already admitted
+        # optional observation can defer only after its exact participant
+        # positively closes as Failed. No absence, completion or stall
+        # evidence, and no acceptance, follows from either refusal.
+        if ($script:LinuxDaemonGuard -and [object]::ReferenceEquals($watch, $script:ActiveValidationRepairWatch) -and
+            $watch.terminalWaitIdentity -and ($beforeBody -or $closedHandoff)) {
+            Set-GmRepairWatchPacedDeferral $watch $_ -BeforeBody $beforeBody
+            return
+        }
+        throw
+    }
 }
 
 function Watch-ActiveValidationRepairProgressCore {
-    if ($null -eq $script:ActiveValidationRepairWatch) {
-        return
-    }
+    $watch = $script:ActiveValidationRepairWatch
+    if ($null -eq $watch) { return }
 
-    if (-not (Test-GmValidationRepairWatchStillCurrent -WatchState $script:ActiveValidationRepairWatch)) {
-        Write-Log "  Active validation repair request disappeared or changed; clearing artifact watch." -Level "INFO" -Color DarkGray
-        $script:ActiveValidationRepairWatch = $null
-        return
+    # Same original post-dispatch snapshot marker used by terminal
+    # observation, scoped only to read-only work before any stall action.
+    $gmTerminalWaitIdentity = $watch.terminalWaitIdentity
+    try {
+        if (-not (Test-GmValidationRepairWatchStillCurrent -WatchState $watch)) {
+            Write-Log "  Active validation repair request disappeared or changed; clearing artifact watch." -Level "INFO" -Color DarkGray
+            $script:ActiveValidationRepairWatch = $null
+            return
+        }
+        $stall = Test-GmValidationRepairArtifactWritingStall -WatchState $watch
     }
+    catch {
+        Set-GmRepairWatchHandoffProof $_ $watch $gmTerminalWaitIdentity
+        throw
+    }
+    finally { $gmTerminalWaitIdentity = $null }
 
-    $stall = Test-GmValidationRepairArtifactWritingStall -WatchState $script:ActiveValidationRepairWatch
+    # A fresh admitted observation ends the prior advisory backoff. Stall
+    # timers remain tied to actual progress rather than a denied read.
+    [void]$watch.Remove('deferredDue')
+    [void]$watch.Remove('deferredDelay')
     if ($null -eq $stall) {
         return
     }
@@ -6845,7 +6942,20 @@ function Process-RepairRequest {
     param([string]$RepairPath)
     if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Validate() }
     $ownsConsumer = $null -eq $global:BoeMainOperationContext
-    $deferred = Invoke-GmParticipatingConsumer $GameSessionPath { Process-RepairRequestCore -RepairPath $RepairPath } -RepairWait
+    try {
+        $deferred = Invoke-GmParticipatingConsumer $GameSessionPath { Process-RepairRequestCore -RepairPath $RepairPath } -RepairWait
+    }
+    catch {
+        $watch = $script:ActiveValidationRepairWatch
+        if ($ownsConsumer -and $script:LinuxDaemonGuard -and $watch -and
+            (Test-GmRepairWatchClosedHandoff $_ $watch)) {
+            # A real repair was already sent. A refused optional diagnostic
+            # must not redispatch it; keep the existing claimed watch.
+            Set-GmRepairWatchPacedDeferral $watch $_
+            return
+        }
+        throw
+    }
     if ($ownsConsumer -and $deferred -is [hashtable] -and $deferred.DeferredInputOperation) {
         $deferred.DeferredInputOperation.DeferredInputClosePending = $false
     }
@@ -7040,9 +7150,18 @@ function Process-RepairRequestCore {
             $script:LastRepairRequestDeferredInput = $dispatchDiagnostics.FrozenOperation
             return @{ DeferredInputOperation = $dispatchDiagnostics.FrozenOperation }
         }
+        $repairWaitIdentity = $null
+        $dispatchedWatch = $null
         if ($dispatchDiagnostics.Status -eq "sent" -or $dispatchDiagnostics.Status -eq "clipboard") {
-            $script:ActiveValidationRepairWatch = New-GmValidationRepairArtifactWatchState -RepairRequest $repair -DispatchStatus ([string]$dispatchDiagnostics.Status)
+            if ($script:LinuxDaemonGuard -and $dispatchDiagnostics.Status -ceq 'sent' -and
+                $repair.requestId -cmatch '^[0-9a-f]{32}$' -and
+                $pendingSnapshot.Observation.generation -cmatch '^[0-9a-f]{32}$') {
+                $repairWaitIdentity = @{actionId=$repair.requestId;generation=$pendingSnapshot.Observation.generation}
+            }
+            $dispatchedWatch = New-GmValidationRepairArtifactWatchState -RepairRequest $repair -DispatchStatus ([string]$dispatchDiagnostics.Status) -TerminalWaitIdentity $repairWaitIdentity
+            $script:ActiveValidationRepairWatch = $dispatchedWatch
         }
+        try {
         Write-GmTrajectoryRecord `
             -Kind "repair" `
             -Mode "validation_repair" `
@@ -7055,7 +7174,17 @@ function Process-RepairRequestCore {
             -RepairPacketDiagnostics (Get-GmTrajectoryRepairPacketDiagnostics -RequestObject $repair) `
             -RepairAttempts $attempt `
             -RepairStatus "requested" `
-            -StartedAtUtc $fileInfo.LastWriteTimeUtc
+            -StartedAtUtc $fileInfo.LastWriteTimeUtc `
+            -PrePublicationTerminalWait $repairWaitIdentity
+        } catch {
+            # Write-GmTrajectoryRecord removes its terminalWait before
+            # publishing. Thus only the typed pre-publication read refusal
+            # can mark this already dispatched watch for closed deferral.
+            if ($repairWaitIdentity -and $dispatchedWatch) {
+                Set-GmRepairWatchHandoffProof $_ $dispatchedWatch $repairWaitIdentity
+            }
+            throw
+        }
     }
     catch {
         Assert-GmNotDaemonReadFailure $_
