@@ -2281,3 +2281,57 @@ reaped5 emergency0/failures0/deadline=false. OOM unchanged. No claim of
 an active hosted replacement, no GM action or external API. Remaining
 current browser independent reviewer negative/refusal and same-original
 truthful repair before claiming that separate acceptance boundary.
+
+### Current selected browser negative, real rollback and correction execution
+
+Fourth real action on the previously strictly settled turn44 game, actual
+menu OFF->ON one settings POST200 and one player-action POST200. Same
+generation and new epoch4, request9badf6582cf24db38479de84f8093e34 turn45.
+Signed time1928/last1920/1920 due0/0, 19 exact prior world/NPC/faction/
+vehicle/storage/item pins. Deliberate negative GM response SHA256
+908ff469ba5258b13f9d70a615b74273c557720427ecdd01ded6318c2f5b28cf
+falsely claimed existing owned ready cart and installed accessible chest
+with only clock and mandatory output writes. Independent real reviewer
+FAIL22/22, nine findings and four exact contradictory assertions, both
+complete original/readback prior history ordinal0. Actual exchange
+7fb686b8c77842bfbbcefc16c0d1dfbe; packet
+437703bc47fe2dd8b2dd813c9640ef4229cd78e8a51a48ea22bfefe505b7dc78;
+exact received verdict
+713aecb6e1fbd3de3013dfcbff5d17c8789102e7f0d50352138bd081456bc97c.
+Client produced authentic full-turn repair attempt1 same original,
+four mortal_living_world_audit_disagreement errors, restored clock1928,
+all19 original pins and accepted story exact. Actual repair relay request
+2-6a03899cc57e48c5a219d9f8bef954b6, fresh Completion=repair truthfully
+corrected complete response SHA256
+b3ef42d044152a790bf8018a5e21b00d8b4d0fe6e6da02974400c868f4bf9da8.
+Both actual GM consumers executed once, exit0/child exited/IO drained.
+Distinct real second review exchange2dce6df21a224ccc8e3554138c85f2a8,
+packet c551c8c0c0141c5fb47ed685b5a5cbcf5f355edb08b72270289939e8ac4ecb21,
+attempt2, appeared near the 660s reference cutoff: observed file times
+first repair queue520.396s, repair execution615.802s, second review
+request657.655s from profile creation. No verdict was published after
+the original expired. Probe fe2ba0f983defcf9f9b6bdd56f07f02b947b9b0ab55d88c15ebe663cc9c89ab4:
+Success=false, GenuineActionsSent1/Accepted0, elapsed673.4s, reference
+timeout; prior story SHA256
+9b98291d8480617bb79d2cceccda3c0d8abf4f5c33055eec4da86e0fc17fec93
+and history unchanged, clock restored1928, no false/duplicate accepted row.
+Browser and local web host exit0; guardian ECHILD driver1 reaped11,
+no emergency/failures/deadline. Original game owner UNKNOWN, never replay.
+Negative detection/rollback and exact correction child execution qualified
+separately, not final correction acceptance or original normal closure.
+
+A new exact daemon read failure needs independent causality. Ordinary
+pre-publication optional trajectory read at 11:32:53 occurred but existing
+closed terminal handoff returned. A second actual refused snapshot at
+11:37:26 occurred in Test-GmValidationRepairWatchStillCurrent, after
+repair marker path-exists observation and before second text read;
+Watch-ActiveValidationRepairProgressCore. Main loop logged recovered
+Original admitted daemon read refused rather than the pre-effect optional
+deferral. No previous canonical physical sharing-exhausted marker, OOM
+unchanged. Subsequent pre-body terminalProcessing admissions defer under
+existing guard; do not confuse them with this already admitted read or
+the final reference deadline. Investigate authenticated exact repair
+watch owner handoff/common waiting, preserve original close receipt,
+no clearing watch on an unobserved read, no extra stall/retry/mutation
+or weakened identity. Independent source review and focused causal
+RED/GREEN required. No closure or main merge.
