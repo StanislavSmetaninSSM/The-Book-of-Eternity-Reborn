@@ -3105,6 +3105,58 @@
       ]
     },
     {
+      "id": "mortal-guided-browser-selected-refusal",
+      "responsibility": "#1516 real browser guided guaranteed form and original timed QTE source; selected independent refusal retains authenticated browser terminal phase and published interface without applying mechanics or story.",
+      "excludes": "No native Firefox/relay qualification, arbitrary recovery/rollback authorization, browser cancellation UI or complete feature acceptance.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.GuidedJointTreatment.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.BrowserPlayerInput.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.TurnLifecycle.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserGuidedJointSelectedReviewerRefusalRetainsExactTerminalOriginal"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mortal-guided-browser-selected-acceptance",
+      "responsibility": "#1516 real browser guided guaranteed form and independent QTE selected PASS; exact original must settle through browser owner, append one story and retire the pending browser phase.",
+      "excludes": "No native Firefox/relay qualification, arbitrary recovery/rollback authorization, browser cancellation UI or complete feature acceptance.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.GuidedJointTreatment.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.BrowserPlayerInput.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.TurnLifecycle.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserGuidedJointSelectedReviewerPassSettlesExactOriginal"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-guided-selected-reviewer-repair-and-digest",
       "responsibility": "#1515/#1516 actual guided guaranteed treatment and independent QTE with selected reviewer: real III-to-II same-original correction accepted after callback, separate first valid response held on a wrong digest with exact originals/no settlement.",
       "excludes": "No external detached reviewer verdict, abrupt restart, cold Load or full issue qualification.",

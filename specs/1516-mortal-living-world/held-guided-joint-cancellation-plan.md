@@ -782,3 +782,36 @@ ordinary Save → cold Load is now qualified with current bounded evidence.
 The prior 900s reference performance result is still not a PASS; browser
 explicit cancellation/successor and any remaining actual mortal world scope
 are independent. No issue closure, main merge, raw upload or hosted CI here.
+
+## 31 December 22:55 UTC — browser prerequisite test-only plan
+
+Read-only independent source mapping confirms the ordinary browser command
+form for guided mortal treatment and its exact staged original exist. The
+selected guided *joint* completion path currently explicitly excludes a
+browser staged owner; unscoped `terminalProcessing` is intentionally refused,
+and the initial console player cancellation explicitly excludes browser
+originals. Do not remove these fences or substitute generic browser Load or
+prompt cancellation. No local web host direct original rollback or cold owner
+adoption; the web host is not the participating GameEngine.
+
+First isolate two real integration observations using existing genuine QTE42
+source and ordinary guided setup (no duplicate expensive preparation within a
+case): actual browser `/лечить` form, exact confirmed guaranteed field-medic
+selection, actual queued binding consumed by the same `ProcessPlayerTurn`
+owner, one genuine correlated terminal, selected reviewer. Refusal case
+requires exactly one real selected callback, prior story/resources unchanged,
+exact authenticated browser terminalProcessing, exact retained Published
+review-required guided graph, no common settlement. Observe physical test DATA
+after browser owner closes, without attempting unscoped recovery. PASS case
+requires exact original retirement plus one accepted story and existing full
+resource/wound/receipt checks. This is the prerequisite for a later explicit
+player-visible cancellation route, not yet a UI or native acceptance test.
+If either fails before its target boundary, diagnose the actual earlier
+refusal, not a speculative guard relaxation. Preserve normal console and
+ordinary browser controls. Later browser cancellation needs explicitly bound
+live owner intent, exact signed browser original and phase admission,
+authenticated original retirement + typed recoverable browser settlement; later
+review and acceptance must preserve browser's same original authority.
+
+Two dedicated fixture categories are saved test-only before running. No
+production modification, no actual Firefox/relay claim, no main merge/closure.

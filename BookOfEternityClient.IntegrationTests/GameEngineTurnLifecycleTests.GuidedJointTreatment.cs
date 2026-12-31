@@ -1,6 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BookOfEternityClient.Configuration;
+using BookOfEternityClient.CommandProtocol;
+using BookOfEternityClient.WebUi;
+using BookOfEternityClient.UI;
 using BookOfEternityClient.Core;
 using BookOfEternityClient.Models;
 using BookOfEternityClient.Services;
@@ -41,6 +44,16 @@ public sealed partial class GameEngineTurnLifecycleTests
     public Task GuidedFirstSelectedReviewerRefusalFreshMenuCanCancelOriginal() =>
         RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: false,
             selectedReviewer: true, coldCancelAfterRefusal: true);
+
+    [Fact]
+    public Task BrowserGuidedJointSelectedReviewerRefusalRetainsExactTerminalOriginal() =>
+        RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: false,
+            selectedReviewer: true, browserJointReview: false);
+
+    [Fact]
+    public Task BrowserGuidedJointSelectedReviewerPassSettlesExactOriginal() =>
+        RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: false,
+            selectedReviewer: true, browserJointReview: true);
 
     [Fact]
     public Task GuidedSelectedCancellationPreservesFreshDaemonOwner() =>
@@ -536,7 +549,7 @@ public sealed partial class GameEngineTurnLifecycleTests
     private async Task RunGuidedJointTreatmentAsync(bool repairFirst, bool cutAfterFirstGraph,
         bool selectedReviewer = false, bool wrongDigest = false, bool pauseCommonForCold = false,
         bool coldReviewAfterRefusal = false, bool coldCancelAfterRefusal = false, bool cancelRetryFaults = false,
-        bool cancelHistoryRefusal = false, bool cancelDaemonOwner = false)
+        bool cancelHistoryRefusal = false, bool cancelDaemonOwner = false, bool? browserJointReview = null)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         IDisposable? predecessorInput = null;
@@ -620,7 +633,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.Equal(before![WoundCarrierCatalog.PlayerPath],
                     await _fs.ReadFileBytesAsync(reviewLease, WoundCarrierCatalog.PlayerPath));
                 Assert.Equal(storyBefore, await _fs.ReadFileBytesAsync(reviewLease, QteStoryPath));
-                return new MortalTurnAuditResult((coldReviewAfterRefusal || coldCancelAfterRefusal) ? MortalTurnAuditVerdict.Uncertain : MortalTurnAuditVerdict.Pass,
+                return new MortalTurnAuditResult((coldReviewAfterRefusal || coldCancelAfterRefusal || browserJointReview == false) ? MortalTurnAuditVerdict.Uncertain : MortalTurnAuditVerdict.Pass,
                     wrongDigest ? new string('0', 64) : packet.Digest, [], string.Empty);
             } : null,
             AtCheckpointAsync = async checkpoint =>
@@ -717,21 +730,105 @@ public sealed partial class GameEngineTurnLifecycleTests
             var choices = selected.Choices.Where(candidate => candidate.Available).ToArray();
             var choice = Assert.Single(choices, candidate => candidate.Selection.MortalTreatment?.Mode == "guaranteed" &&
                 candidate.Selection.MortalTreatment.Provider.OwnerId == "field_medic_01");
-            var selections = new List<string>();
-            if (menu.IsTargetSelection)
+            string? action;
+            PendingPlayerActionService.Binding? browserBinding = null;
+            if (browserJointReview.HasValue)
             {
-                var self = Assert.Single(available, target => target.Owner.OwnerKind == "player");
-                selections.Add((Array.IndexOf(available, self) + 1) + ". " + self.Label);
+                var service = new ExplorerWebCommandService(_fs, runtime.StateManager, new LocalizationManager(),
+                    new ValidationService(_fs, Microsoft.Extensions.Logging.Abstractions.NullLogger<ValidationService>.Instance));
+                const string owner = "browser-guided-joint-fixture";
+                var promptResult = await service.ExecuteAsync(new("/лечить", owner));
+                Assert.Equal(CommandExecutionState.RequiresInput, promptResult.State);
+                if (promptResult.Prompts.OfType<UiSelectionPrompt>().SingleOrDefault(prompt => prompt.Id == "wound_target") is { } targets)
+                {
+                    var self = Assert.Single(targets.Options, option => !option.Disabled && option.Label == "Себя");
+                    promptResult = await service.SubmitPromptSessionAsync(new(promptResult.InteractiveSession!.SessionId,
+                        new() { ["wound_target"] = JsonValue.Create(self.Value) }, owner));
+                }
+                var prompt = Assert.IsType<UiSelectionPrompt>(Assert.Single(promptResult.Prompts, value => value.Id == "wound_selection"));
+                var option = Assert.Single(prompt.Options, value => !value.Disabled && value.Label.Contains(choice.Name, StringComparison.Ordinal));
+                var submitted = await service.SubmitPromptSessionAsync(new(promptResult.InteractiveSession!.SessionId,
+                    new() { ["wound_selection"] = JsonValue.Create(option.Value), ["confirm_wound_treatment"] = JsonValue.Create(true) }, owner));
+                Assert.DoesNotContain(submitted.Notifications, notification => notification.Severity == UiNotificationSeverity.Error);
+                await using var queuedLease = await _fs.AcquireCanonicalWriteLeaseAsync();
+                var queued = Assert.IsType<PendingPlayerActionService.State>(await PendingPlayerActionService.ReadAsync(_fs, queuedLease));
+                Assert.Equal("queued", queued.Phase);
+                Assert.Equal(choice.Selection, queued.Binding.SpiritualSelfTreatment);
+                Assert.Equal("browser-wound-action", JsonNode.Parse(queued.Json)!["source"]!.GetValue<string>());
+                browserBinding = queued.Binding;
+                action = browserBinding.Action;
+                Assert.Empty(console.ConfirmPrompts);
             }
-            selections.Add((Array.IndexOf(choices, choice) + 1) + ". " + choice.Name + " — " + choice.Severity);
-            console.QueueAnySelection(selections.ToArray());
-            console.QueueAnyConfirmResponse(true);
-            var action = await runtime.Explorer.TryProcessCommand("/лечить");
+            else
+            {
+                var selections = new List<string>();
+                if (menu.IsTargetSelection)
+                {
+                    var self = Assert.Single(available, target => target.Owner.OwnerKind == "player");
+                    selections.Add((Array.IndexOf(available, self) + 1) + ". " + self.Label);
+                }
+                selections.Add((Array.IndexOf(choices, choice) + 1) + ". " + choice.Name + " — " + choice.Severity);
+                console.QueueAnySelection(selections.ToArray());
+                console.QueueAnyConfirmResponse(true);
+                action = await runtime.Explorer.TryProcessCommand("/лечить");
+                Assert.Single(console.ConfirmPrompts);
+            }
             Assert.Equal(WoundApplicationService.MortalTreatmentActionText, action);
-            Assert.Single(console.ConfirmPrompts);
 
             _consolePublicationObserver = ObserveRepair;
-            await runtime.Engine.ProcessPlayerTurn(action);
+            await runtime.Engine.ProcessPlayerTurn(action!, browserAction: browserBinding);
+            if (browserJointReview.HasValue)
+            {
+                Assert.True(held is not null, "Actual selected guided source was not reached. " + log.Describe());
+                Assert.Equal(browserBinding!.ActionId, turn!.RequestId);
+                Assert.Equal(1, reviewCalls);
+                Assert.True(repairFailure is null, repairFailure?.ToString() + "\n" + log.Describe());
+                Assert.Equal(0, repairs);
+                if (browserJointReview == false)
+                {
+                    Assert.Equal(42, runtime.GameLoop.TurnNumber);
+                    Assert.Equal(0, settledCalls);
+                    // Test-only physical observation: once the original browser
+                    // operation closes, unscoped terminalProcessing is not a
+                    // recovery authority. Do not reacquire or mutate it here.
+                    byte[]? Physical(string relative)
+                    {
+                        var physical = _fs.ResolvePath(relative);
+                        return File.Exists(physical) ? File.ReadAllBytes(physical) : null;
+                    }
+                    var state = PendingPlayerActionService.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(
+                        Assert.IsType<byte[]>(Physical(PendingPlayerActionService.PendingPath))), browserBinding.Generation);
+                    Assert.Equal("terminalProcessing", state.Phase);
+                    var staged = PendingPlayerActionService.ReadStaged(state);
+                    var manifest = GameEngine.ValidateDetachedBrowserBinding(staged);
+                    Assert.Equal(browserBinding.ActionId, manifest.RequestId);
+                    Assert.Equal(browserBinding.Generation, manifest.BrowserSessionGeneration);
+                    var pending = JsonNode.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(Assert.IsType<byte[]>(Physical(
+                        WoundAcceptedTurnSnapshotContract.PendingResolutionPath))))!.AsObject();
+                    Assert.True(JsonNode.DeepEquals(guidedHold, pending["guidedTreatmentRequest"]));
+                    var joint = MortalJointRepairCheckpoint.Parse(JsonSerializer.SerializeToElement(pending["jointRepairCheckpoint"]));
+                    Assert.True(joint.IsValid, DescribeValidationIssues(joint.Issues));
+                    Assert.True(joint.Checkpoint!.IsFirstAcceptedGuided);
+                    var published = MortalJointInterfacePublication.Read(JsonSerializer.SerializeToElement(pending[MortalJointInterfacePublication.PendingField]));
+                    Assert.Equal("Published", published.State);
+                    Assert.True(published.ReviewRequired);
+                    Assert.False(published.HasErrors);
+                    Assert.Null(Physical(MortalQteDecisionPublication.StatePath));
+                    Assert.Equal(storyBefore, Physical(QteStoryPath));
+                    foreach (var path in new[] { LiveTurnPreparationService.TurnRequestPath,
+                        LiveTurnPreparationService.PendingTurnSnapshotManifestPath, PendingTurnSnapshotAuthority.AuthorityPath,
+                        AcceptedMechanicsPlan.WoundCommandPath, WoundHistoryState.HistoryPath, ResourceMaterializationContract.HistoryPath,
+                        ResourceMaterializationContract.StatePath, WoundCarrierCatalog.PlayerPath, MortalWoundOccurrenceState.StatePath,
+                        MortalWoundOpportunityReceiptState.StatePath })
+                    {
+                        before!.TryGetValue(path, out var prior);
+                        Assert.Equal(prior, Physical(path));
+                    }
+                    return;
+                }
+                Assert.True(runtime.GameLoop.TurnNumber == 43 && !_fs.FileExists(PendingPlayerActionService.PendingPath),
+                    "Selected browser joint must settle the exact original and return the ordinary player state. " + log.Describe());
+            }
             Assert.NotNull(held);
             if (cutAfterFirstGraph)
             {
