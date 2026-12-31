@@ -528,9 +528,18 @@ internal static partial class MortalQteDecisionPublication
             throw Invalid("joint_continuation_changed_decision");
     }
 
-    private static async Task ValidateJointPublishedResourcesAsync(FileSystemManager fs, FileSystemManager.CanonicalWriteLease lease,
+    private static Task ValidateJointPublishedResourcesAsync(FileSystemManager fs, FileSystemManager.CanonicalWriteLease lease,
         PendingTurnSnapshotReadAuthority original, MortalWoundTreatmentPersistedResult result,
-        MortalWoundTreatmentResourceComposer.PersistedGuaranteedFinalizationProof finalization)
+        MortalWoundTreatmentResourceComposer.PersistedGuaranteedFinalizationProof finalization) =>
+        ValidatePublishedTreatmentResourcesAsync(fs, lease, () => original.ReadRequiredBytes(ResourceMaterializationContract.HistoryPath),
+            original.TurnNumber, result, finalization);
+
+    // Shared read-only verification of the exact registered treatment debit;
+    // the caller independently authenticates its original and result. This
+    // neither reconstructs a live reservation nor authorizes any publication.
+    private static async Task ValidatePublishedTreatmentResourcesAsync(FileSystemManager fs, FileSystemManager.CanonicalWriteLease lease,
+        Func<byte[]> readOriginalHistory, int turn, MortalWoundTreatmentPersistedResult result,
+        MortalWoundTreatmentResourceComposer.PersistedGuaranteedFinalizationProof finalization, bool requireNewReceiptSuffix = false)
     {
         using var t326Resources0 = fs.MeasureOperation("JointProofResources.ReadDefinitionsAsync");
         var definitions = ResourceDefinitionCatalog.ParseCanonical(await fs.ReadFileAsync(lease, ResourceMaterializationContract.DefinitionsPath), false);
@@ -544,7 +553,7 @@ internal static partial class MortalQteDecisionPublication
         t326Resources1?.Dispose();
         using var t326Resources2 = fs.MeasureOperation("JointProofResources.ValidateHistoryPrefix");
         var originalHistory = ResourceHistoryState.ParseCanonical(CanonicalJsonUtf8.DecodeOneOptionalBom(
-            original.ReadRequiredBytes(ResourceMaterializationContract.HistoryPath)), catalog, false);
+            readOriginalHistory()), catalog, false);
         if (originalHistory.History is not { } prior || originalHistory.Issues.Count != 0) throw Invalid("joint_original_resource_history");
         var priorRows = JsonNode.Parse(prior.ToCanonicalJson())!.AsObject()["entries"]!.AsArray();
         var currentRows = JsonNode.Parse(transitions.ToCanonicalJson())!.AsObject()["entries"]!.AsArray();
@@ -566,7 +575,8 @@ internal static partial class MortalQteDecisionPublication
             var owner = owners.Authority.Resolve(new ResourceOwnerRequest(consumption.Realm, kind, consumption.AuthorityRef, consumption.OwnerId, null));
             if (!owner.Success || owner.Entry is null) throw Invalid("joint_resource_owner_coordinate");
             var coordinate = new ResourceCoordinate(owner.Entry.Key.Realm, owner.Entry.Key.OwnerKind, owner.Entry.Key.ResourceOwnerId, consumption.AuthorityRef);
-            var matches = transitions.Transitions.Where(row => row.Turn == original.TurnNumber &&
+            var receiptRows = requireNewReceiptSuffix ? transitions.Transitions.Skip(prior.Transitions.Count) : transitions.Transitions;
+            var matches = receiptRows.Where(row => row.Turn == turn &&
                 row.Phase == ResourceMutationPhase.RegisteredSystemOutcome && row.Operation == ResourceTransitionOperation.Spend &&
                 row.Coordinate == coordinate && row.RequestedAmount == consumption.Quantity && row.AppliedAmount == consumption.Quantity &&
                 row.Outcome == ResourceTransitionOutcome.Applied && row.ReceiptId is null && row.OriginKind == "registered_system_outcome" &&

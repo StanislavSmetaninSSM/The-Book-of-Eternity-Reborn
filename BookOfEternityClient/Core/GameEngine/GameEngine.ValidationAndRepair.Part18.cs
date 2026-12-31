@@ -324,6 +324,15 @@ public partial class GameEngine
                 IsMatchingReadySignal(completionSignal, snapshotContext) && HasValidTerminalSignalContract("turn_complete", completionSignal)) &&
             await TryHoldPublishedMortalBeforeDestructiveWaitOutcomeAsync(snapshotContext, "terminal error resolution"))
             return new ActiveTerminalOutcomeResolution { Kind = "failure" };
+        // A single invalid or foreign success captured after a legitimate
+        // original was bound cannot authorize removal of exact, already
+        // published ordinary held treatment. A malformed signal by itself
+        // establishes nothing; reauthenticate the bound original and result.
+        if (snapshotContext is not null && terminalSignals.CompletionExists && !terminalSignals.ErrorExists &&
+            (completionSignal is null || !IsMatchingReadySignal(completionSignal, snapshotContext) ||
+             !HasValidTerminalSignalContract("turn_complete", completionSignal)) &&
+            await TryHoldBoundOrdinaryMortalTreatmentAfterInvalidReadyAsync(snapshotContext))
+            return new ActiveTerminalOutcomeResolution { Kind = "failure" };
         var concurrentResolution = await ResolveConcurrentActiveTerminalSignalsAsync(
             terminalSignals,
             completionSignal,

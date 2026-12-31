@@ -2985,3 +2985,56 @@ Continue, Windows or full gameplay claim. Global OOM counter remained 0.
 Independent final R2 source review: no concrete blocker in the two
 correlated pristine shapes or separate Escape oracle; broader scope remains
 unqualified.
+
+### Actual altered Ready after original binding RED and bounded candidate
+
+Source `41ce94cefa9fb0df4fd989046732f32ee4e4f0fd` plus two test-only
+paths: Debug build386.08s, 214 warnings/0 errors; equal client/deployed
+SHA256 `b029722e8752477dabde874ea9c8ab1fe1251f92bfeb629099cabe498f9a0470`.
+Official two actual native cold cases FAIL2/2, runner125.245s, TRX
+`20261231-005815-446-318-84383b46f3ab4d61bcd74c8f26dac8ab-categories`.
+Each fresh genuine held parent and pinned child authenticates the original
+with matching success Ready, then changes only that Ready under owned
+lease at actual TerminalWaitStarted after original binding. Child492
+malformed, child537 foreign: prerequisites, actual caller, injection and
+one terminal resolution reached, no review/checkpoint, each 123 trusted
+commits beyond intentional mutation and 132 files changed/removed, turn41,
+not stopped. No repeated invocation on now-invalid current context.
+Independent source review confirmed causal setup; no skips/duplicates/
+timeouts, full cleanup; no OOM increase.
+
+Candidate scoped single invalid/foreign success before resolver, no
+authority granted by the invalid Ready. Fresh same-lease authenticated
+manifest/authority with exact prior token and coordinates, current strict
+request identity and generation; fresh exact signed wound/resource member
+bytes only. Actual immutable wound history prefix and exactly one appended
+same-frame guaranteed, held, terminal treatment result with consumed wound
+command; detached finalization recomputed, exact registered resource
+consumption confirmed with the already-existing joint resource verifier
+(shared read-only tail, original joint argument mapping preserved).
+Ordinary resource-only consumption scope; no new positive acceptance or
+cache/shared authority. A proved appended terminal result with inconsistent
+resource readback is separately classified, not rollback permission. Other
+cases (including pristine before image) keep prior protocol failure; no
+global strict-reader relaxation or hold on bad Ready alone. Single matching
+normal success unchanged, no cost on it. New pristine controls stage same
+foreign/malformed change after actual binding and require exact original
+bytes, specific protocol failure and controls retired. Selected cold
+requires exact debit proof log, zero new writes. Build/review/results
+pending; missing-after-observation, conflicting pair variations, browser,
+native relay, positive recovery and Windows separate.
+
+Independent candidate review identified ordinary ordinal (preexisting
+NextOrdinal is next, not last), new resource receipt suffix membership,
+and typed storage uncertainty propagation requirements. First candidate
+build stopped on missing logging namespace (CS1061; no test execution).
+R2 corrects ordinal, requires newly appended resource receipt match for
+ordinary proof only (joint call unchanged), explicitly preserves typed
+publication uncertainty, and reuses existing leased authority validator
+with an opt-in storage-failure propagation mode only for this no-write
+probe. A physical callback failure is retained and rethrown after the
+validator, not mistaken for absence and permission to roll back. Bound
+request checks exact session/request/turn plus signed action, timestamp,
+and progression control; this does not claim equality to all request
+bytes or grant publication authority. Detached purpose/realm checked.
+No cache or new positive recovery. R2 build and actual tests pending.

@@ -211,6 +211,56 @@
       ]
     },
     {
+      "id": "fr063-ordinary-held-pristine-ready-after-binding",
+      "responsibility": "#1515/#1516 pristine signed Mortal original with foreign/malformed Ready after actual original binding retains ordinary protocol refusal and rollback, not a mistaken published-treatment hold.",
+      "excludes": "No published foreign Ready, missing-after-observation, browser or native live relay qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryHeldAuditCold.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalHeldTerminalPreservation.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_PristineMortalChangedReadyAfterBindingRestoresOriginalWithoutPublishing"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fr063-ordinary-held-cold-ready-after-binding",
+      "responsibility": "#1515/#1516 two separate actual selected postpublication cold owners authenticate valid original before real waiter boundary then replace only success Ready with foreign or malformed bytes; no destructive terminal rollback.",
+      "excludes": "No repeat on invalid current context, missing-after-observation, menu Continue, positive recovery, native live relay or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryHeldAuditCold.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.ValidationAndRepair.Part18.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_SelectedOrdinaryHeldColdChangedReadyAfterBindingNeverDiscardsPublishedState"
+          ]
+        }
+      ]
+    },
+    {
       "id": "fr063-ordinary-held-cold-terminal-signal-disagreement",
       "responsibility": "#1515/#1516 distinct actual selected postpublication cold originals with matching error alone and matching dual Ready; ordinary real Wait cannot recover or discard published state via terminal resolution.",
       "excludes": "No mismatched/malformed/missing-after-capture, ordinary Continue, active browser lifecycle, native live relay, positive recovery or Windows qualification.",

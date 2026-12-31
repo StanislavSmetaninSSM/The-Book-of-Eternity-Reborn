@@ -1431,8 +1431,11 @@ public partial class GameEngine
     private async Task<ValidatedPendingTurnSnapshotContext?> LoadValidatedPendingTurnSnapshotContextCoreAsync(
         PendingTurnSnapshotManifest? manifest,
         bool requireCurrentContext,
-        FileSystemManager.CanonicalWriteLease? writeLease)
+        FileSystemManager.CanonicalWriteLease? writeLease,
+        bool preserveStorageFailure = false)
     {
+        if (preserveStorageFailure && writeLease is null)
+            throw new InvalidOperationException("Preserving source read failures requires its actual lease.");
         if (manifest == null)
             return null;
 
@@ -1449,9 +1452,22 @@ public partial class GameEngine
                 .Select(static row => row.Value)
                 .ToHashSet(StringComparer.Ordinal)
             : null;
-        byte[]? ReadBytes(string path) => writeLease is null
-            ? ReadRelativeFileBytesFromWorkspace(path)
-            : ReadRelativeFileBytesFromWorkspace(writeLease, path);
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? storageFailure = null;
+        byte[]? ReadBytes(string path)
+        {
+            if (!preserveStorageFailure)
+                return writeLease is null ? ReadRelativeFileBytesFromWorkspace(path) : ReadRelativeFileBytesFromWorkspace(writeLease, path);
+            if (!PendingTurnSnapshotAuthority.IsSafeRelativePath(path)) return null;
+            try { return _fs.ReadFileBytesAsync(writeLease!, path).GetAwaiter().GetResult(); }
+            catch (Exception error)
+            {
+                // Existing validator can turn a callback refusal into false.
+                // The no-write terminal preservation caller must not interpret
+                // a physical read failure as absence of published evidence.
+                storageFailure ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error);
+                return null;
+            }
+        }
 
         string? ReadExactHash(string path)
         {
@@ -1464,13 +1480,15 @@ public partial class GameEngine
                 var bytes = ReadBytes(path);
                 return bytes == null ? null : ComputeSha256(bytes);
             }
-            catch
+            catch (Exception error)
             {
+                if (preserveStorageFailure)
+                    storageFailure ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error);
                 return null;
             }
         }
 
-        if (!PendingTurnSnapshotAuthority.TryValidateManifestForDestructiveAuthority(
+        var validated = PendingTurnSnapshotAuthority.TryValidateManifestForDestructiveAuthority(
                 manifest,
                 authorityJson,
                 SnapshotHashJsonOpts,
@@ -1489,10 +1507,9 @@ public partial class GameEngine
                 out var payload,
                 out _,
                 exactRollbackHash: browserRollbackReader != null || streamedRollbackPaths is { Count: > 0 }
-                    ? ReadExactHash : null))
-        {
-            return null;
-        }
+                    ? ReadExactHash : null);
+        storageFailure?.Throw();
+        if (!validated) return null;
 
         if (requireCurrentContext && !await IsCurrentPendingTurnSnapshotCoreAsync(manifest, writeLease))
             return null;
