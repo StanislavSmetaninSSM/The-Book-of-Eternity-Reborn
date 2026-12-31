@@ -1487,10 +1487,11 @@ def exit_client(client):
     cut=options_choice(4,'🏠 Выйти в главное меню',cleanup=True);fresh_main(client,cut)
     exit_client_main_tail(client,cut)
 
-def exit_client_main_tail(client,cut):
-    prior=cut;cut=client.send(b'8','main select Exit',lambda:client.console.main(prior,0),cleanup=True)
-    until(lambda:client.console.main(cut,7),8,'actual selected main Exit')
-    prior=cut;client.send(b'\r','main Exit Enter',lambda:client.console.main(prior,7),cleanup=True)
+def exit_client_main_tail(client,cut,*,held=False):
+    predicate=client.console.held_main if held else client.console.main
+    prior=cut;cut=client.send(b'8','main select Exit',lambda:predicate(prior,0),cleanup=True)
+    until(lambda:predicate(cut,7),8,'actual selected main Exit')
+    prior=cut;client.send(b'\r','main Exit Enter',lambda:predicate(prior,7),cleanup=True)
     until(lambda:client.process.poll() is not None,8,'client normal exit');assert client.process.returncode==0
 
 def finite_select(menu,label,cut,maximum_rows,commit=True,*,cleanup=False):
@@ -2058,7 +2059,8 @@ try:
         phase_evidence.require_cold_loaded_namespace(base)
         if config_path.read_bytes()!=cold_admission['ConfigBytes']:raise ValueError('Cold config changed before first child')
     client=Terminal('client',['dotnet',str(ship/'BookOfEternityClient/BookOfEternityClient.dll'),str(base),'--plain-output'],captured_output=True)
-    until(lambda:client.console.main(0,0),12,'actual startup Continue menu')
+    startup_main=client.console.held_main if joint_held_reentry else client.console.main
+    until(lambda:startup_main(0,0),12,'actual startup Continue menu')
     launcher=str(ship/'BookOfEternityClient/Launcher/bookofeternity.ps1')
     bridge=Terminal('bridge',['pwsh','-NoLogo','-NoProfile','-File',launcher,'start-bridge','visible','-SessionPath',str(session)])
     record_path=base/'.boe_runtime/gm-runs/main.json';status_path=session/'game_state/control/gm_bridge_status.json'
@@ -2113,11 +2115,11 @@ try:
         # pending-turn snapshot guard; it is not part of ordinary Continue.
         persisted=strict_settings(config_path.read_bytes())
         result['ReviewerChoice']=phase_evidence.retained_selected_reviewer_for_held_continue(previous,persisted)
-        if not client.console.main(0,0):raise RuntimeError('Fresh actual held Continue menu unavailable')
+        if not client.console.held_main(0,0):raise RuntimeError('Fresh actual held Continue menu unavailable')
         main_cut=0
     else:
         main_cut=configure_reviewer_choice(client,reviewer_choice)
-    offset=client.send(b'\r','observed Continue selected',lambda:client.console.main(main_cut,0))
+    offset=client.send(b'\r','observed Continue selected',lambda:startup_main(main_cut,0))
     if joint_held_reentry:
         action_cut=offset;client_wait=True;client_prompt=False;request_bytes=prior_request_bytes
         result['RetainedOriginalRequestSHA256']=sha(request_bytes)
@@ -2128,7 +2130,7 @@ try:
             if client.console.player(offset):raise RuntimeError('Cold held Continue exposed a gameplay prompt before approved recovery')
             # A second complete original menu must be fresh after Continue, and
             # there must be a NEW consumed detached refusal for this Main owner.
-            if client.console.main(offset,0):
+            if client.console.held_main(offset,0):
                 reviews=list(relay_queue.glob('review-*'))
                 if len(reviews)!=1 or not (reviews[0]/'review-received.json').is_file():raise RuntimeError('Cold held Continue returned without fresh consumed review')
                 receipt=observed_joint_review_receipt(req,relay_queue,original_record)
@@ -2288,7 +2290,7 @@ try:
                             result['JointOriginalHeldSHA256']=sha(joint_original_held)
                             (out/'joint-original-held-witness.json').write_text(json.dumps({'QueueId':guided_capture['QueueId'],'RequestSHA256':sha(request_bytes),'HeldSHA256':result['JointOriginalHeldSHA256']})+'\n')
                         final_request_bound=True
-                if joint_refusal_profile and final_request_bound and phase_evidence.joint_hold_menu_warning(client.text(action_cut)) and client.console.main(action_cut,0):
+                if joint_refusal_profile and final_request_bound and phase_evidence.joint_hold_menu_warning(client.text(action_cut)) and client.console.held_main(action_cut,0):
                     if joint_original_held is None:raise ValueError('Original held source not captured')
                     result['JointHoldProof']=observed_joint_hold_cleanup(request_bytes,relay_queue,result['TurnRunningStatus']['status']['inputBindingId'],session,
                         baseline,joint_original_held,story_before,story,ledger_witness,ledger_binding,original_record)
@@ -2390,9 +2392,9 @@ finally:
             # Unqualified error-pause/provider-wait shapes are not input authority.
             # In particular, never replay Escape/Enter or force Ctrl+C on uncertain UI.
             if result.get('JointHoldProof') or result.get('JointHeldReentryProof'):
-                if client_exit_attempted or not client.console.main(joint_hold_cut,0):raise RuntimeError('Original joint hold menu changed before cleanup')
+                if client_exit_attempted or not client.console.held_main(joint_hold_cut,0):raise RuntimeError('Original joint hold menu changed before cleanup')
                 client_exit_attempted=True
-                exit_client_main_tail(client,joint_hold_cut)
+                exit_client_main_tail(client,joint_hold_cut,held=True)
             elif not inventory_cleanup_required and not client.console.player(0):
                 raise RuntimeError('Client cleanup state UNKNOWN; no blind input or owner shutdown')
             if not (result.get('JointHoldProof') or result.get('JointHeldReentryProof')):

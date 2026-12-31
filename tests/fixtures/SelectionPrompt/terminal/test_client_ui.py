@@ -1,9 +1,12 @@
 """Closed actual-source main/player DATA. No Node, child, provider or world."""
 import json,types,unittest
+import client_ui
 from client_ui import MAIN_CHOICES,MAIN_HEADING,MAIN_FOOTER,main_ready,player_ready
 
-def grid(selected):
-    lines=[MAIN_HEADING,'']+[('➤ ' if i==selected else '◆ ')+str(i+1)+'. '+name for i,name in enumerate(MAIN_CHOICES)]+[MAIN_FOOTER]
+def grid(selected,held=False):
+    choices=MAIN_CHOICES+('Отменить непринятый ход',) if held else MAIN_CHOICES
+    footer='↑/↓ • W/S • 1-9 • Enter' if held else MAIN_FOOTER
+    lines=[MAIN_HEADING,'']+[('➤ ' if i==selected else '◆ ')+str(i+1)+'. '+name for i,name in enumerate(choices)]+[footer]
     return ('\r\n'.join(lines)).encode(),[s for s in lines if s]+['']*15
 
 def view(raw,lines,cursor=None):return types.SimpleNamespace(pending=False,cut=len(raw),lines=lines,cursor=cursor or {'x':0,'y':0})
@@ -16,6 +19,26 @@ class ClientUiData(unittest.TestCase):
             styled=raw.replace(('➤ '+str(selected+1)+'. '+MAIN_CHOICES[selected]).encode(),('\x1b[1m  ➤ '+str(selected+1)+'. '+MAIN_CHOICES[selected]+'  \x1b[0m').encode())
             self.assertTrue(main_ready(view(styled,lines),styled,0,selected))
             self.assertFalse(main_ready(v,raw,0,7-selected))
+    def test_exact_held_menu_continue_exit_and_cancel(self):
+        predicate=getattr(client_ui,'held_main_ready',None)
+        self.assertTrue(callable(predicate),'missing explicit held-menu predicate')
+        for selected in (0,7,8):
+            raw,lines=grid(selected,held=True);v=view(raw,lines)
+            self.assertTrue(predicate(v,raw,0,selected))
+            self.assertFalse(main_ready(v,raw,0,selected))
+            self.assertFalse(predicate(v,raw,0,5))
+            self.assertFalse(predicate(v,raw,0,7 if selected!=7 else 8))
+        raw,lines=grid(0);self.assertFalse(predicate(view(raw,lines),raw,0,0))
+    def test_held_menu_refuses_wrong_raw_cells_and_stale_ack(self):
+        predicate=getattr(client_ui,'held_main_ready',None)
+        self.assertTrue(callable(predicate),'missing explicit held-menu predicate')
+        raw,lines=grid(8,held=True)
+        for broken in (raw.replace(b'1-9',b'1-8'),raw.replace('Отменить непринятый ход'.encode(),b'Cancel'),raw.replace(b'9. ',b'8. ')):
+            self.assertFalse(predicate(view(broken,lines),broken,0,8))
+        v=view(raw,lines);v.pending=True;self.assertFalse(predicate(v,raw,0,8))
+        v.pending=False;v.cut-=1;self.assertFalse(predicate(v,raw,0,8))
+        v.cut=len(raw);v.lines=grid(7,held=True)[1];self.assertFalse(predicate(v,raw,0,8))
+        whole=raw+raw[:-9];self.assertFalse(predicate(view(whole,lines),whole,len(raw),8))
     def test_missing_reordered_duplicate_rows_refuse(self):
         raw,lines=grid(0)
         for broken in (raw.replace(MAIN_CHOICES[1].encode(),b''),raw.replace(b'2. ',b'3. ',1),raw.replace(b'3. ',b'2. ',1)):
@@ -55,7 +78,7 @@ class ClientUiData(unittest.TestCase):
         self.assertFalse(player_ready(v,raw,0))
 
 if __name__=='__main__':
-    suite=unittest.defaultTestLoader.loadTestsFromTestCase(ClientUiData);assert suite.countTestCases()==8
+    suite=unittest.defaultTestLoader.loadTestsFromTestCase(ClientUiData);assert suite.countTestCases()==10
     result=unittest.TextTestRunner(verbosity=2).run(suite)
-    print(json.dumps({'Suite':'client-main-player-data','Expected':8,'Executed':result.testsRun,'Success':result.wasSuccessful() and not result.skipped}))
-    raise SystemExit(0 if result.wasSuccessful() and result.testsRun==8 and not result.skipped else 1)
+    print(json.dumps({'Suite':'client-main-player-data','Expected':10,'Executed':result.testsRun,'Success':result.wasSuccessful() and not result.skipped}))
+    raise SystemExit(0 if result.wasSuccessful() and result.testsRun==10 and not result.skipped else 1)

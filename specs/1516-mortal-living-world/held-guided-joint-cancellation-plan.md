@@ -345,3 +345,42 @@ client history publication. Both malformed and well-formed changed
 originals refuse before release preparation. The check is not a
 legacy-save migration requirement or anti-cheat policy; it guards
 against runtime original history drift during abandonment.
+
+## 31 December 19:36 UTC — exact history GREEN and regression checks
+
+Remote candidate `5513e3071c2163c940a75cc245036f020f49db36`
+compiled in 386.09 seconds, 0 errors, 222 warnings. Official serial
+runner (`-NoBuild -Parallelism 1`) reports these exact current-source
+results, with all planned cases completed, no skips, duplicates or
+timeouts and complete owned-tree cleanup:
+
+| Category | Result | Runner seconds | TRX SHA256 |
+| --- | --- | ---: | --- |
+| `mortal-guided-selected-refused-menu-cancel-history` | 1/1 PASS | 138.2793012 | `b1c383c1629fd21da8f6150a2f2e7ab7ae8b8d62a2d74963585f396ce2e06a58` |
+| `mortal-guided-selected-refused-menu-cancel` | 1/1 PASS | 282.9153462 | `60e7b50d733871f5a2847c0f350a9fa4a0c9267ece299eb2da7ea64c986096f5` |
+| `mortal-guided-selected-refused-menu-cancel-retry` | 1/1 PASS | 142.2658126 | `6d57856c51066c0eee06c674e71ddde074cdd7c375f9252c55d20af8f6aa8522` |
+| `mortal-guided-selected-refused-cold-continue` | 2/2 PASS | 165.4900912 | `dcea02836b1e55aca42ffff8f6041063e20af12c409c172a3b9468f68d46e34a` |
+
+Both malformed append and changed valid prior line refuse before
+cancellation prepare; held inventory and generation remain unchanged.
+The positive path retires the held original and accepts precisely one
+new guided successor, with one history row and one two-energy debit.
+Both known interrupted cancellation attempts remain safely repeatable;
+third attempt releases the original. The cold Continue neighbor and
+foreign/missing-owner control also pass. Global OOM counter remains 0.
+Legacy `fr063-joint-interface-settlement` runs serially; no result yet.
+No real native acceptance or Save/Load claim derives from these tests.
+
+Native harness adaptation WIP, test-only: the new actual nine-choice
+held menu must not be confused with the ordinary eight-choice main menu.
+Separate exact acknowledged `held_main_ready` admits only Continue,
+Exit and Cancel, requires the ninth Russian title and 1-9 footer, and
+rejects mismatched raw/cells, incomplete refresh and stale ack. The
+ordinary predicate is not broadened; the exact same grid validator
+is reused, with no new I/O or authority cache. Causal DATA RED (2 of 10
+failed for the missing explicit predicate) -> GREEN 10/10; existing
+terminal fences 22/22 PASS with pinned Node after an initial env-only
+setup failure (missing BOE_TERMINAL_NODE). Existing native held-refusal,
+held-Continue and Exit use the explicit nine-choice predicate. New
+actual cancel phase and exact restoration/readback are not yet implemented
+nor run. No new game/provider timeout, no hosted CI or raw log publication.

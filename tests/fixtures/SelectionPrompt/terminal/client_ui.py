@@ -3,22 +3,31 @@ import re
 MAIN_CHOICES=('▶️ Продолжить','🌟 Новая игра','📂 Загрузить профиль','Тренировка QTE','Вылазка Дарена','⚙️ Опции','ℹ️ Об игре','🚪 Выход')
 MAIN_HEADING='Выберите следующий шаг'
 MAIN_FOOTER='↑/↓ • W/S • 1-8 • Enter'
+HELD_MAIN_CHOICES=MAIN_CHOICES+('Отменить непринятый ход',)
+HELD_MAIN_FOOTER='↑/↓ • W/S • 1-9 • Enter'
 _EDGE=r'(?:\x1b\[(?:0|1|2|3|4|9|22|23|24|29)(?:;(?:0|1|2|3|4|9|22|23|24|29))*m)*'
 def _line(text):return r' *'+_EDGE+r' *'+re.escape(text)+r' *'+_EDGE+r' *\r?\n'
 def main_ready(view,raw,cut,selected):
-    if view.pending or view.cut!=len(raw) or not 0<=cut<len(raw) or selected not in (0,5,7):return False
+    return _main_grid_ready(view,raw,cut,selected,MAIN_CHOICES,MAIN_FOOTER,(0,5,7))
+
+def held_main_ready(view,raw,cut,selected):
+    # Explicitly separate held-only Continue, Exit or Cancel; no Settings action.
+    return _main_grid_ready(view,raw,cut,selected,HELD_MAIN_CHOICES,HELD_MAIN_FOOTER,(0,7,8))
+
+def _main_grid_ready(view,raw,cut,selected,choices,footer,allowed):
+    if view.pending or view.cut!=len(raw) or not 0<=cut<len(raw) or selected not in allowed:return False
     try:text=raw[cut:].decode('utf-8')
     except UnicodeError:return False
     # Dynamic hero/status precede the grid. A complete fresh source grid is mandatory.
     rows=[]
-    for i,title in enumerate(MAIN_CHOICES):
+    for i,title in enumerate(choices):
         marker='➤ ' if i==selected else '◆ '
         # Spectre styles marker/number separately on unselected rows.
         rows.append(r' *'+_EDGE+r' *'+re.escape(marker.rstrip())+_EDGE+r' '+_EDGE+re.escape(str(i+1)+'. '+title)+r' *'+_EDGE+r' *\r?\n')
-    grid=_line(MAIN_HEADING)+r'(?: *\r?\n)*'+''.join(rows)+r' *'+_EDGE+r' *'+re.escape(MAIN_FOOTER)+r' *'+_EDGE+r' *(?:\r?\n)?$'
+    grid=_line(MAIN_HEADING)+r'(?: *\r?\n)*'+''.join(rows)+r' *'+_EDGE+r' *'+re.escape(footer)+r' *'+_EDGE+r' *(?:\r?\n)?$'
     match=re.search(grid,text)
     if not match:return False
-    expected=[MAIN_HEADING]+[('➤ ' if i==selected else '◆ ')+str(i+1)+'. '+title for i,title in enumerate(MAIN_CHOICES)]+[MAIN_FOOTER]
+    expected=[MAIN_HEADING]+[('➤ ' if i==selected else '◆ ')+str(i+1)+'. '+title for i,title in enumerate(choices)]+[footer]
     cells=[s.strip() for s in view.lines if s.strip()]
     return cells[-len(expected):]==expected
 
