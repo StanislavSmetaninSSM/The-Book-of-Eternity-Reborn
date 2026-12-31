@@ -1808,3 +1808,69 @@ action and selected reviewer, signed next due markers to verify; no
 repeat of the accepted hidden events. This is continuity across fresh
 original relay owners rather than uninterrupted owner/queue claim.
 No product change, main merge, issue closure or raw logs committed.
+
+### Same-world accepted neutral turn43 and exact cold autosave Load PASS
+
+Actual P02 on the exact accepted P01 world and fresh relay owner, request
+da9368784e0a471189b777bd76f3d040. Original signed clocks1926/1920/1920,
+cycles240/1440 and due0/0; nine original world/actor/faction/history paths
+byte-join prior settled P01. Fresh one-minute quiet action, fresh GM packet
+f2744c851aceb0e556c3fc13a3649fc312ad1ad8ef2a5237ed445d0bf34b8ebc,
+four writes (world clock and actual output surfaces), one relay execution,
+no repair. Independent selected real reviewer exchange
+5feb0c9e59774f3195eea8befc8bcaa9 digest
+005f8d20902b3cc7d8017727256ab65819bc311eb007b10127a5327253eeaf6e;
+20 documents plus both required complete original/readback history ordinal0,
+22 sources, PASS/9 findings. Exact consumed verdict
+a2193f26a8541d8c3f079a52ca65213e3f51a4c98b7a50ed3ca2f6fa90cfc91c.
+Typed production NotRequired receipt history1→1 with identical original
+hash fef792a396a23ccdf9fcfaeb4a7203108e08fb632383d7d83d860800c57589c9.
+Clock1927; markers1920/1920, no pending cycles, no duplicate autonomous
+event or point-in-time actor/item/faction/location effect. NPC core and
+thought journals, map/current location, faction core/projects/chronicle
+all identical to P01 after-image. Three story rows41/42/43; P02 story
+before joins P01 after b9ad41a7606e61ee671ef42b3bf1d465cdddf3f1082b70b2ade24e393d01f953
+and after SHA6af7c266cb58bc76eb78180631ecf488e2955815ab89d800b9fff710e026cd9c.
+Actual probe 3e6ba8edee8368fd3d8b10ef8cea2db36cba67820ff228e548da7b25c47c9a3c,
+success=true, genuine1/accepted1, elapsed372.621s, logical lifecycle verified.
+Original new Main epoch2 same world generation8b4a11156c4e4980a27bea5178ba1a25
+and distinct owner RunId, Stopped OwnedScopeEmpty; all three processes exit0,
+EOF and termios; guardian ECHILD driver0 reaped1 zero emergency/failures/deadline.
+Together P01+P02 prove two actual accepted actions across distinct original
+relay owners, not uninterrupted owner/queue qualification.
+
+Autosave43 2af056a4e5ff3ca3bd4002d196b62a475216f40a40910824509066f5f1bce452,
+110 members, full CRC and exact accepted scoped input17 (story/history,
+world/scheduler, location/index, NPC/journal, faction/project/chronicle,
+storage/item/index/journal/vehicle files); no pending original bytes, absent
+location storage contents retained absent. New isolated destination has only
+the exact unmodified ZIP and inert settings, no canonical state or runtime
+authority copied. Actual ordinary Load UI selected observed sole autosave43,
+clean Load and fresh player prompt; local Options→main→Exit, no gameplay
+or bridge/daemon. Initial test harness completed all real UI actions,
+normal child/EOF and termios, but after return its inherited local variable
+`prior` shadowed the accepted-probe DATA (TypeError in post-run proof).
+Independent direct readback: 17/17 exact, no pending/main authority,
+configuration differed solely in local reviewer preference, as intended by
+SaveLoadService.Loading.cs current-preference contract. Fresh R2 fixed
+only test harness local variable and explicit current OFF preference
+(expected exact archive config with that one prescribed override).
+Actual cold R2 normal Load+prompt+local normal exit, 9.71093s, all 17 scoped
+bytes exact, one history receipt and all three story rows, no active
+original/pending/GM authority, optional absent data preserved, archive hash
+unchanged; exact local reviewer OFF retained despite archive ON. Guardian
+ECHILD driver0 reaped1 emergency0 failures0 deadlinefalse; terminal and child
+exit0, EOF, owner and child configured original termios restored.
+Result SHA3f12251a130c7471ea453368d15e134e209e87897ea17363765f71d9d76b0e9b,
+readback proof b12c218213f3b095695d8e30307bfd1209732bb1c1f94a136fb6d3ffa023dcfe.
+Bounded actual trace helper retained at
+`tests/fixtures/SelectionPrompt/terminal/mortal_living_world_cold_load_console.py`,
+SHA a428d8216cbbb7cfbed15efee0fcfee9153eae304224426f222ad66f664a9ff8.
+It reuses existing acknowledged terminal/menu navigation and exact archive
+DATA, with separate finite autosave label (100-column real PTY), checks
+settled prior proof and guardian, pins deployed client and immutable archive
+before/after; no new product cache or behavior. Actual measured cold run
+qualifies this selected console world on Linux, not browser UI, Windows,
+arbitrary scope/caps or hosted replacement. The helper still needs separate
+source review and ordinary choice/profile regression if reused generally.
+No source rules or test budget relaxed; no main/closure/raw logs.
