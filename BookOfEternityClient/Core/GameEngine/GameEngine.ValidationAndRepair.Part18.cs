@@ -313,6 +313,17 @@ public partial class GameEngine
         var errorSignal = ParseReadySignalMetadata(
             terminalSignals.ErrorJson,
             "ready/turn_error.json");
+        // A correlated ordinary error, including the impossible pair of two
+        // matching terminal signals, is not proof that previously published
+        // mechanics were absent. Protect that exact original before the
+        // resolver can retire either signal, recover a response or roll back.
+        // A sole valid success continues through its existing accepted guard.
+        if (snapshotContext is not null && errorSignal is not null &&
+            IsMatchingReadySignal(errorSignal, snapshotContext) && HasValidTerminalSignalContract("turn_error", errorSignal) &&
+            (!terminalSignals.CompletionExists || completionSignal is not null &&
+                IsMatchingReadySignal(completionSignal, snapshotContext) && HasValidTerminalSignalContract("turn_complete", completionSignal)) &&
+            await TryHoldPublishedMortalBeforeDestructiveWaitOutcomeAsync(snapshotContext, "terminal error resolution"))
+            return new ActiveTerminalOutcomeResolution { Kind = "failure" };
         var concurrentResolution = await ResolveConcurrentActiveTerminalSignalsAsync(
             terminalSignals,
             completionSignal,

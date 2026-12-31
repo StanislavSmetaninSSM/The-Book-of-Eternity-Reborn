@@ -2857,3 +2857,68 @@ attempt before publication (no debit/new History) now tested separately:
 Escape must restore original, retire original artifacts and preserve exact
 resource/wound/history bytes. No new global cache or authority; one fresh
 partition check on cancellation only. Rebuild all targeted controls.
+
+### Scoped cancellation requalification; terminal disagreement test-only
+
+Exact `f49105a9d8f1aa2f66c1eae73491f109053b9512` tree
+`e54e6ca7cd8438498cb95e404415130cc352c7f8` product. Build282.60s,
+185 warnings, zero errors, equal client/deployed SHA256
+`ffeb46aab3e9163b0d0274c029bf4973120802638fb29d29454e211f099917cb`.
+Official cold 1/1 PASS runner100.225s (TRX20261231-001213-337-212-
+6a505dcd96704b4d9466927ca9a7a919-categories); genuine pristine Mortal
+cancel 1/1 PASS runner45.666s (TRX20261231-001358-131-482-
+a7fb575897d04dab990f476728670e6a-categories). Exact original mechanics,
+2 energy, no debit or hold; pending retired. Scoped Chaos Sea corrupted
+rollback neighbor false PASS restored prior exception/evidence contract;
+ordinaryPlayer=true still FAIL before player request staging, runner42.628s
+(TRX20261231-001450-013-657-3302bd033cce445091c4b1087f42c185-categories,
+1/2). Guardian bootstrap preflight had same missing network edges before
+and after cancellation in prior explicit test; this remaining neighbor
+is not qualified. No skip/duplicate/timeout and all cleanup complete.
+
+Next test-only block: three independent selected ordinary parent roots,
+each actual finalized mechanics and late story hold, then exact current
+GM terminal disagreement introduced only on intended Ready paths before
+fresh binary-pinned native child. Matching error alone, mismatched success,
+and dual Ready. Actual Wait without initial Escape; only after terminal
+snapshot capture may Escape become available to bound unexpected downstream
+repair wait, disarmed afterward. Assert exact per-mode original inventory
+including actual deliberate ready/config bytes, zero reviewer/publication/
+rollback, stopped loop, no replay; second only if first preserved exactly.
+Use same existing source fixture and runner, no added cache or classifier.
+Causal RED expected may be before shared accepted guard in terminal signal
+resolution; no production change until actual result. No native browser,
+missing-after-capture, Continue or full recovery qualification yet.
+
+### Actual correlated error / dual Ready RED
+
+Build335.04s, 214 warnings/zero errors, equal client/deployed SHA256
+`ef77977c9e0469b5ef4ed096fca5b6a7988f7ce9a3e8511e2e87cda5b7de682f`.
+Official category 0 PASS/3 FAIL, runner153.508s, TRX
+`20261231-002247-633-286-01dd71d176924805bf3a5a64c6493652-categories`,
+all completed without skip/duplicate/timeout, cleanup complete.
+Matching error child prerequisites/actual caller/terminal entry true;
+120 committed publications, 131 changed/removed current files, turn41,
+not stopped; actual terminal UI reports operator-side error then previous
+world restored. Matching dual child likewise actual entry true; 124
+committed publications, 133 changed/removed, turn41/not stopped and
+actual dual conflict rollback. No review, no second unsafe retry. Both
+are causal pre-accepted-resolution defects. Foreign-ready child failed
+before actual caller because the signed snapshot reader refuses conflicting
+live context (`pending_turn_snapshot_reader_context_conflict`), zero changes;
+not causal RED. Remove that non-admitted fixture row from this bounded
+category, preserve its evidence, retest mismatch only after establishing
+actual original frame then controlled signal handoff. Do not treat a
+foreign-ready snapshot refusal alone as proof of mechanical publication.
+
+GREEN candidate: reuse same scoped Mortal signed partition hold for
+both cancellation and actual correlated error resolution, immediately
+before concurrent terminal resolver can mutate. Matching error-only or
+a pair of both matching valid terminal signals only; sole valid success
+and unrelated/conflicting context retain original paths; mismatch/malformed/
+missing-after-capture require separate causal qualification. Fresh owner
+inspection under same lease, no additional cache, no authority reuse or
+recovery writes on hold, exact proof absent or already completed. No extra
+work on normal success. Child oracle checks exact new terminal-error hold
+reason twice and raw root unchanged. Existing cancellation proof neighbors
+remain. Test/build/review pending.

@@ -67,8 +67,15 @@ public sealed partial class GameEngineTurnLifecycleTests
         finally { await runtime.AudioService.DisposeAsync(); await held.ReleaseLeaseAsync(); }
     }
 
+    [Theory]
+    [InlineData("wait-error")]
+    [InlineData("wait-dual")]
+    public Task GuaranteedTreatment_SelectedOrdinaryHeldColdTerminalSignalsNeverDiscardPublishedState(string mode) =>
+        AssertOrdinaryHeldFinalizedPresentationAsync(true, false, false, true, false,
+            verifyColdHold: true, coldModes: [mode]);
+
     private async Task AssertSelectedOrdinaryHeldColdOriginalAsync(HeldTreatmentPipelineContext held,
-        PendingTurnSnapshotReadAuthority original, string generation)
+        PendingTurnSnapshotReadAuthority original, string generation, string[]? coldModes)
     {
         // The real parent already proved: reviewer1 PASS, finalized owner,
         // later changed prose, false/turn41, no story row, exact controls.
@@ -95,7 +102,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         };
         // Each native child starts independently from the same certified
         // materialized original. Proceed only if the previous one preserved it.
-        foreach (var mode in new[] { "late-enabled", "late-disabled", "wait-enabled", "wait-cancel", "raw-cancel" })
+        foreach (var mode in coldModes ?? ["late-enabled", "late-disabled", "wait-enabled", "wait-cancel", "raw-cancel"])
         {
             // Settings are a deliberate player-controlled change, physically
             // inside this fixture's session. Publish and pin them before the
@@ -106,10 +113,30 @@ public sealed partial class GameEngineTurnLifecycleTests
             settings.AutosaveIntervalTurns = 0;
             settings.MortalIndependentReviewerEnabled = mode != "late-disabled";
             await new StateManager(files, settings, NullLogger<StateManager>.Instance).SaveSettingsAsync();
+            // Model a late GM signal disagreement only; the original accepted
+            // handoff and its previously published canonical bytes stay exact.
+            var allowedModeChanges = new HashSet<string>(StringComparer.Ordinal) { "config.json" };
+            const string completionPath = "ready/turn_complete.json";
+            const string errorPath = "ready/turn_error.json";
             Dictionary<string, byte[]?> modeBefore;
             await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
+            {
+                if (mode is "wait-error" or "wait-dual")
+                {
+                    await files.WriteFileAtomicAsync(lease, errorPath, JsonSerializer.Serialize(new
+                    {
+                        sessionId = original.SessionId, requestId = original.RequestId, turnNumber = original.TurnNumber,
+                        timestamp = DateTime.UtcNow.ToString("O"), status = "error", error = "A later correlated terminal error."
+                    }));
+                    allowedModeChanges.Add(errorPath);
+                    if (mode == "wait-error") { files.DeleteFile(lease, completionPath); allowedModeChanges.Add(completionPath); }
+                }
                 modeBefore = await CaptureConfirmedClaimReadImagesAsync(files, lease);
-            Assert.All(CompareColdImages(before, modeBefore), path => Assert.Equal("config.json", path));
+            }
+            Assert.All(CompareColdImages(before, modeBefore), path => Assert.Contains(path, allowedModeChanges));
+            if (mode is "wait-error" or "wait-dual") Assert.NotNull(modeBefore[errorPath]);
+            if (mode == "wait-error") Assert.False(modeBefore.ContainsKey(completionPath));
+            if (mode == "wait-dual") Assert.Equal(before[completionPath], modeBefore[completionPath]);
             Assert.Equal(settings.MortalIndependentReviewerEnabled,
                 StateManager.PrepareLocalLoadSettings(modeBefore["config.json"]).MortalIndependentReviewerEnabled);
             context["resumeMode"] = mode;
@@ -149,6 +176,9 @@ public sealed partial class GameEngineTurnLifecycleTests
             if (mode.EndsWith("-cancel", StringComparison.Ordinal))
                 Assert.Equal(2, diagnostics.Count(line => line.Contains(
                     "Mortal completed publication retained before wait cancellation:", StringComparison.Ordinal)));
+            if (mode is "wait-error" or "wait-dual")
+                Assert.Equal(2, diagnostics.Count(line => line.Contains(
+                    "Mortal completed publication retained before terminal error resolution:", StringComparison.Ordinal)));
             Assert.True(result["firstHeld"]?.GetValue<bool>() == true, resultText);
             Assert.True(result["secondHeld"]?.GetValue<bool>() == true, resultText);
             Assert.True(result["firstStopped"]?.GetValue<bool>() == true, resultText);
@@ -177,6 +207,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         var useRawWait = mode == "raw-cancel";
         var useWait = mode.StartsWith("wait-", StringComparison.Ordinal) || useRawWait;
         var cancelWait = mode.EndsWith("-cancel", StringComparison.Ordinal);
+        var terminalDisagreement = mode is "wait-error" or "wait-dual";
         var cancelInput = new ColdWaitEscapeInput();
         var logger = new SpiritualLifecycleTestLogger();
         var files = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance,
@@ -187,7 +218,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                     if (countPublications && phase == TrustedLocalPublicationPhase.Committed) committedPublications++;
                 }
             });
-        var runtime = CreateGameEngineRuntime(files, cancelWait ? cancelInput : new QueuedConsoleInputSource([]),
+        var runtime = CreateGameEngineRuntime(files, cancelWait || terminalDisagreement ? cancelInput : new QueuedConsoleInputSource([]),
             settings => { InertRealmSettings(settings); settings.GmBridgeAutoStart = false;
                 settings.AutosaveIntervalTurns = 0; settings.MortalIndependentReviewerEnabled = resumeEnabled; },
             new GameEngineSessionFinalizationHooks
@@ -208,6 +239,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                             SessionFinalizationCheckpoint.LateTerminalAndIdleOperationBound)) terminalEntries++;
                     if (cancelWait && checkpoint == SessionFinalizationCheckpoint.TerminalSignalInspectionLeaseAcquired)
                         await cancelInput.EscapeRead.WaitAsync(TimeSpan.FromSeconds(5));
+                    if (terminalDisagreement && checkpoint == SessionFinalizationCheckpoint.TerminalSignalSnapshotCapturedBeforeResolution)
+                        cancelInput.Arm(); // only a downstream repair wait, never the original ready wait
                 }
             }, logger: logger);
         bool prerequisitesValidated = false, actualCallerEntered = false;
@@ -301,6 +334,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 useWait ? !await runtime.Engine.WaitForGmResponse() :
                 await InvokePrivateAsync<bool>(runtime.Engine, "ProcessLateTerminalAndIdleTransitionsForCurrentSessionAsync");
             if (cancelWait) cancelInput.AssertCompleted();
+            if (terminalDisagreement) cancelInput.Disarm();
             return held;
         }
     }
@@ -317,6 +351,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             _escape = new(TaskCreationOptions.RunContinuationsAsynchronously);
             Volatile.Write(ref _armed, 1);
         }
+        public void Disarm() => Volatile.Write(ref _armed, 0);
         public ConsoleKeyInfo ReadKey(bool intercept = true)
         {
             Assert.Equal(1, Interlocked.Exchange(ref _armed, 0));

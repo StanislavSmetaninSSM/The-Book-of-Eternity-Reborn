@@ -102,7 +102,7 @@ public sealed partial class GameEngineTurnLifecycleTests
 
     private async Task AssertOrdinaryHeldFinalizedPresentationAsync(bool lateDrift, bool afterResponse,
         bool materializationError, bool storyCut, bool historyDrift, byte[]? initialStory = null,
-        bool verifyColdHold = false)
+        bool verifyColdHold = false, string[]? coldModes = null)
     {
         await using var held = await CreateOrdinaryHeldAuditFixtureAsync(initialStory);
         using var owned = new CleanupOwnedFixture(held.Root, line => _directGachaOutput?.WriteLine(line));
@@ -264,6 +264,6 @@ public sealed partial class GameEngineTurnLifecycleTests
             await runtime.AudioService.DisposeAsync();
         }
         if (verifyColdHold)
-            await AssertSelectedOrdinaryHeldColdOriginalAsync(held, original, originalGeneration);
+            await AssertSelectedOrdinaryHeldColdOriginalAsync(held, original, originalGeneration, coldModes);
     }
 }

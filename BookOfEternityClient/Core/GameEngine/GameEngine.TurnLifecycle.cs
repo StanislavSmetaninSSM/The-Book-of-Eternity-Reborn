@@ -89,8 +89,8 @@ public partial class GameEngine
     // Escape or an absent GM must not turn an already published Mortal owner
     // into an ordinary rollback. Reuse the same signed-partition inspection
     // as actual late/accepted finalization, but grant no completion authority
-    // and do not perform recovery writes in a cancellation branch.
-    private async Task<bool> TryHoldPublishedMortalWaitCancellationAsync(ValidatedPendingTurnSnapshotContext? frame)
+    // and do not perform recovery writes in a destructive terminal branch.
+    private async Task<bool> TryHoldPublishedMortalBeforeDestructiveWaitOutcomeAsync(ValidatedPendingTurnSnapshotContext? frame, string outcome)
     {
         // This new hold applies to the current Mortal progression original.
         // An unrelated afterlife/bootstrap rollback keeps its own existing
@@ -102,7 +102,7 @@ public partial class GameEngine
                 frame.SessionId, frame.RequestId, frame.Payload.ManifestPayloadHash, frame.TurnNumber);
         if (inspection.State is not (MortalQteDecisionPublication.CurrentPublicationState.IntegrityConflict or
             MortalQteDecisionPublication.CurrentPublicationState.VerifiedCompleted)) return false;
-        _logger.LogWarning("Mortal completed publication retained before wait cancellation: {Reason}", inspection.Reason);
+        _logger.LogWarning("Mortal completed publication retained before {Outcome}: {Reason}", outcome, inspection.Reason);
         return PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
     }
 
@@ -122,7 +122,7 @@ public partial class GameEngine
         if (await WaitForTerminalSignalAsync() == TerminalSignalWaitOutcome.Cancelled)
         {
             _pendingMemoryLegacyAwaitingConsumption = false;
-            if (await TryHoldPublishedMortalWaitCancellationAsync(snapshotContext)) return false;
+            if (await TryHoldPublishedMortalBeforeDestructiveWaitOutcomeAsync(snapshotContext, "wait cancellation")) return false;
             AnsiConsole.MarkupLine($"[yellow]{_loc.T("turn_cancelled")}[/]");
             _fs.AllowBrowserOriginalCleanup();
             _fs.DeleteFile("input/turn_request.json");
@@ -360,7 +360,7 @@ public partial class GameEngine
             PlayerSafeWaitingText);
         if (await WaitForTerminalSignalAsync() == TerminalSignalWaitOutcome.Cancelled)
         {
-            if (await TryHoldPublishedMortalWaitCancellationAsync(snapshotContext)) return false;
+            if (await TryHoldPublishedMortalBeforeDestructiveWaitOutcomeAsync(snapshotContext, "wait cancellation")) return false;
             AnsiConsole.MarkupLine($"[yellow]{_loc.T("turn_cancelled")}[/]");
             _fs.AllowBrowserOriginalCleanup();
             _fs.DeleteFile("input/turn_request.json");
