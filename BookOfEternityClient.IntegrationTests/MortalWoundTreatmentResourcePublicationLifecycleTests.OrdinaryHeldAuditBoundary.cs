@@ -80,9 +80,11 @@ public sealed partial class GameEngineTurnLifecycleTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task GuaranteedTreatment_OrdinaryHeldFinalizedReviewerPresentationDoesNotAcceptChangedNarrative(bool lateDrift)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task GuaranteedTreatment_OrdinaryHeldFinalizedReviewerPresentationDoesNotAcceptChangedNarrative(
+        bool lateDrift, bool afterResponse)
     {
         await using var held = await CreateOrdinaryHeldAuditFixtureAsync();
         using var owned = new CleanupOwnedFixture(held.Root, line => _directGachaOutput?.WriteLine(line));
@@ -109,6 +111,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         var readyBytes = Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(readyPath));
         var reviews = 0;
         var checkpoints = 0;
+        var driftCount = 0;
         byte[]? finalizedResources = null;
         byte[]? finalizedHistory = null;
         byte[]? finalizedWounds = null;
@@ -126,14 +129,20 @@ public sealed partial class GameEngineTurnLifecycleTests
                 },
                 AtCheckpointAsync = async point =>
                 {
-                    if (point != SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization) return;
-                    checkpoints++;
-                    Assert.Equal(1, reviews);
-                    await AssertOrdinaryTreatmentOwnerPublishedAsync(held);
-                    finalizedResources = Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(ResourceMaterializationContract.StatePath));
-                    finalizedHistory = Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(WoundHistoryState.HistoryPath));
-                    finalizedWounds = Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(WoundCarrierCatalog.PlayerPath));
-                    if (!lateDrift) return;
+                    if (point == SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization)
+                    {
+                        checkpoints++;
+                        Assert.Equal(1, reviews);
+                        await AssertOrdinaryTreatmentOwnerPublishedAsync(held);
+                        finalizedResources = Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(ResourceMaterializationContract.StatePath));
+                        finalizedHistory = Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(WoundHistoryState.HistoryPath));
+                        finalizedWounds = Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(WoundCarrierCatalog.PlayerPath));
+                    }
+                    var cut = afterResponse ? SessionFinalizationCheckpoint.PostAcceptedMaterializedStateBeforeValidation
+                        : SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization;
+                    if (!lateDrift || point != cut) return;
+                    Assert.Equal(1, checkpoints);
+                    driftCount++;
                     var narrative = ParseJsonObjectBytes(Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(narrativePath)));
                     narrative["response"] = unexpectedProse;
                     await fs.WriteFileAtomicAsync(narrativePath, narrative.ToJsonString());
@@ -149,9 +158,10 @@ public sealed partial class GameEngineTurnLifecycleTests
             var beforeStory = await fs.ReadFileBytesAsync(storyPath);
             var accepted = await runtime.Engine.WaitForGmResponse();
             WritePhysicalInjuryDiagnostic("ordinary_held_finalized_presentation_boundary",
-                new { lateDrift, reviews, checkpoints, accepted, turn = runtime.GameLoop.TurnNumber, Diagnostics = logger.Describe() });
+                new { lateDrift, afterResponse, reviews, checkpoints, driftCount, accepted, turn = runtime.GameLoop.TurnNumber, Diagnostics = logger.Describe() });
             Assert.Equal(1, reviews);
             Assert.Equal(1, checkpoints);
+            Assert.Equal(lateDrift ? 1 : 0, driftCount);
             await AssertOrdinaryTreatmentOwnerPublishedAsync(held);
             Assert.Equal(finalizedResources, await fs.ReadFileBytesAsync(ResourceMaterializationContract.StatePath));
             Assert.Equal(finalizedHistory, await fs.ReadFileBytesAsync(WoundHistoryState.HistoryPath));

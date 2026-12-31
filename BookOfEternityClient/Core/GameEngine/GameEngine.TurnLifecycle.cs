@@ -139,6 +139,7 @@ public partial class GameEngine
             var signal = terminalOutcome.Signal;
             var expectedTurn = signal?.TurnNumber ?? snapshotContext?.TurnNumber ?? (_gameLoop.TurnNumber + 1);
             OrdinaryAuditPresentation? reviewedPresentation = null;
+            OrdinaryHeldFinalizedPresentation? reviewedHeldPresentation = null;
             var validationDisposition =
                 await ValidateAcceptedTurnOutcomeWithPresentationAsync(
                     "ответа GM",
@@ -146,7 +147,8 @@ public partial class GameEngine
                     rollbackSnapshot,
                     expectedTurn,
                     snapshotContext?.ProgressionControl,
-                    presentation => reviewedPresentation = presentation);
+                    presentation => reviewedPresentation = presentation,
+                    presentation => reviewedHeldPresentation = presentation);
             if (validationDisposition !=
                 AcceptedTurnValidationDisposition.Accepted)
             {
@@ -173,20 +175,29 @@ public partial class GameEngine
             GameResponse? response = null;
             var repairedAfterResponse = false;
             var materialized = false;
-            if (await IsOrdinaryAuditPresentationCurrentAsync(reviewedPresentation))
+            if (await IsOrdinaryAuditPresentationCurrentAsync(reviewedPresentation) &&
+                await IsFinalizedOrdinaryHeldPresentationCurrentAsync(reviewedHeldPresentation))
             {
                 _audioService.PlayCue(AudioCue.TurnReady);
-                response = await BuildGameResponseFromFiles();
+                response = reviewedHeldPresentation is null ? await BuildGameResponseFromFiles() :
+                    await BuildFinalizedOrdinaryHeldResponseAsync(reviewedHeldPresentation);
                 CleanupAfterAcceptedChaosSeaMarkerTurn(snapshotContext?.PlayerAction);
                 await _pendingTurnState.RotateAfterAcceptedTurnAsync();
                 await NormalizeRuntimeUiArtifactsAsync();
                 materialized = await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(rollbackSnapshot,
-                    onRepairStarted: () => repairedAfterResponse = true);
+                    onRepairStarted: () => repairedAfterResponse = true,
+                    preserveFinalizedHeldOwner: reviewedHeldPresentation is not null);
             }
-            var (presentationAccepted, refreshBirthAfterRepair) = await PrepareFinalOrdinaryAuditPresentationAsync(
-                materialized, reviewedPresentation, response, repairedAfterResponse, snapshotContext?.ProgressionControl);
+            var (presentationAccepted, refreshBirthAfterRepair) = await PrepareFinalAcceptedAuditPresentationAsync(
+                materialized, reviewedPresentation, reviewedHeldPresentation, response, repairedAfterResponse, snapshotContext?.ProgressionControl);
             if (!presentationAccepted)
             {
+                if (reviewedHeldPresentation is not null)
+                {
+                    _pendingMemoryLegacyAwaitingConsumption = false;
+                    PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
+                    return false;
+                }
                 _pendingMemoryLegacyAwaitingConsumption = false;
                 _fs.DeleteFile("ready/turn_complete.json");
                 _fs.DeleteFile("ready/turn_error.json");
@@ -203,6 +214,13 @@ public partial class GameEngine
             }
 
             await ApplyAcceptedMortalBirthConfirmationsAsync(response, snapshotContext, refreshBirthAfterRepair);
+
+            if (!await IsFinalizedOrdinaryHeldPresentationCurrentAsync(reviewedHeldPresentation))
+            {
+                _pendingMemoryLegacyAwaitingConsumption = false;
+                PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
+                return false;
+            }
             var retainSourceForQte = _fs.FileExists(QteSceneService.QteOfferPath);
             if (!retainSourceForQte && HasRollbackCapability(rollbackSnapshot))
                 CleanupBackup(rollbackSnapshot!);
@@ -1098,6 +1116,7 @@ public partial class GameEngine
 
                 var acceptedLateResponse = false;
                 OrdinaryAuditPresentation? reviewedPresentation = null;
+                OrdinaryHeldFinalizedPresentation? reviewedHeldPresentation = null;
                 var validationDisposition =
                     await ValidateAcceptedTurnOutcomeWithPresentationAsync(
                         "late response GM",
@@ -1105,7 +1124,8 @@ public partial class GameEngine
                         rollbackSnapshot,
                         signalTurn ?? expectedTurn,
                         snapshotContext?.ProgressionControl,
-                        presentation => reviewedPresentation = presentation);
+                        presentation => reviewedPresentation = presentation,
+                        presentation => reviewedHeldPresentation = presentation);
                 if (validationDisposition == AcceptedTurnValidationDisposition.MortalJointRepairCompletionReady)
                 {
                     if (lateBrowserStaged == null && await TryReconcileMortalJointStoryTurnAsync(
@@ -1128,9 +1148,11 @@ public partial class GameEngine
                     var lateAction = snapshotContext?.PlayerAction ?? string.Empty;
                     var repairedAfterResponse = false;
                     var materialized = false;
-                    if (await IsOrdinaryAuditPresentationCurrentAsync(reviewedPresentation))
+                    if (await IsOrdinaryAuditPresentationCurrentAsync(reviewedPresentation) &&
+                        await IsFinalizedOrdinaryHeldPresentationCurrentAsync(reviewedHeldPresentation))
                     {
-                        lateResponse = await BuildGameResponseFromFiles();
+                        lateResponse = reviewedHeldPresentation is null ? await BuildGameResponseFromFiles() :
+                            await BuildFinalizedOrdinaryHeldResponseAsync(reviewedHeldPresentation);
                         if (lateResponse == null || string.IsNullOrEmpty(lateResponse.Response))
                             _logger.LogWarning("Accepted late-turn narrative is empty.");
                         _pendingImagePrompt = null;
@@ -1138,12 +1160,18 @@ public partial class GameEngine
                         await _pendingTurnState.RotateAfterAcceptedTurnAsync();
                         await NormalizeRuntimeUiArtifactsAsync();
                         materialized = await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(rollbackSnapshot,
-                            onRepairStarted: () => repairedAfterResponse = true);
+                            onRepairStarted: () => repairedAfterResponse = true,
+                            preserveFinalizedHeldOwner: reviewedHeldPresentation is not null);
                     }
-                    var (presentationAccepted, refreshBirthAfterRepair) = await PrepareFinalOrdinaryAuditPresentationAsync(
-                        materialized, reviewedPresentation, lateResponse, repairedAfterResponse, snapshotContext?.ProgressionControl);
+                    var (presentationAccepted, refreshBirthAfterRepair) = await PrepareFinalAcceptedAuditPresentationAsync(
+                        materialized, reviewedPresentation, reviewedHeldPresentation, lateResponse, repairedAfterResponse, snapshotContext?.ProgressionControl);
                     if (!presentationAccepted)
                     {
+                        if (reviewedHeldPresentation is not null)
+                        {
+                            PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
+                            return true;
+                        }
                         _fs.DeleteFile("ready/turn_complete.json");
                         if (!await RollbackRejectedAcceptedTurnAsync(
                                 rollbackSnapshot,
@@ -1155,6 +1183,12 @@ public partial class GameEngine
                     }
 
                     await ApplyAcceptedMortalBirthConfirmationsAsync(lateResponse, snapshotContext, refreshBirthAfterRepair);
+
+                    if (!await IsFinalizedOrdinaryHeldPresentationCurrentAsync(reviewedHeldPresentation))
+                    {
+                        PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
+                        return true;
+                    }
                     _lastResponse = lateResponse;
                     _gameLoop.IncrementTurn();
 
@@ -2187,6 +2221,7 @@ public partial class GameEngine
 
         // Read and validate the response before accepting the turn
         OrdinaryAuditPresentation? reviewedPresentation = null;
+        OrdinaryHeldFinalizedPresentation? reviewedHeldPresentation = null;
         var validationDisposition =
             await ValidateAcceptedTurnOutcomeWithPresentationAsync(
                 "обработки хода",
@@ -2194,7 +2229,8 @@ public partial class GameEngine
                 backedUpFiles,
                 request.TurnNumber,
                 request.ProgressionControl,
-                presentation => reviewedPresentation = presentation);
+                presentation => reviewedPresentation = presentation,
+                presentation => reviewedHeldPresentation = presentation);
         if (validationDisposition == AcceptedTurnValidationDisposition.MortalJointRepairCompletionReady)
         {
             if (browserStaged == null && await TryReconcileMortalJointStoryTurnAsync(
@@ -2236,12 +2272,14 @@ public partial class GameEngine
         GameResponse? response = null;
         var repairedAfterResponse = false;
         var materialized = false;
-        if (await IsOrdinaryAuditPresentationCurrentAsync(reviewedPresentation))
+        if (await IsOrdinaryAuditPresentationCurrentAsync(reviewedPresentation) &&
+            await IsFinalizedOrdinaryHeldPresentationCurrentAsync(reviewedHeldPresentation))
         {
 #if DEBUG
             if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-presentation-fence-finished");
 #endif
-            response = await BuildGameResponseFromFiles();
+            response = reviewedHeldPresentation is null ? await BuildGameResponseFromFiles() :
+                await BuildFinalizedOrdinaryHeldResponseAsync(reviewedHeldPresentation);
 #if DEBUG
             if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-response-built");
 #endif
@@ -2255,15 +2293,21 @@ public partial class GameEngine
 #endif
             materialized = await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(
                 backedUpFiles, browserStaged == null ? null : activeSnapshotContext,
-                onRepairStarted: () => repairedAfterResponse = true);
+                onRepairStarted: () => repairedAfterResponse = true,
+                preserveFinalizedHeldOwner: reviewedHeldPresentation is not null);
 #if DEBUG
             if (materialized && reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-materialization-finished");
 #endif
         }
-        var (presentationAccepted, refreshBirthAfterRepair) = await PrepareFinalOrdinaryAuditPresentationAsync(
-            materialized, reviewedPresentation, response, repairedAfterResponse, request.ProgressionControl);
+        var (presentationAccepted, refreshBirthAfterRepair) = await PrepareFinalAcceptedAuditPresentationAsync(
+            materialized, reviewedPresentation, reviewedHeldPresentation, response, repairedAfterResponse, request.ProgressionControl);
         if (!presentationAccepted)
         {
+            if (reviewedHeldPresentation is not null)
+            {
+                PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
+                return;
+            }
             _fs.DeleteFile("ready/turn_complete.json");
             _fs.DeleteFile("ready/turn_error.json");
             _fs.DeleteFile("output/ink_feather_action_result.json");
@@ -2289,6 +2333,11 @@ public partial class GameEngine
         if (playerFacingTurn)
         {
             await ApplyAcceptedMortalBirthConfirmationsAsync(response, activeSnapshotContext, refreshBirthAfterRepair);
+            if (!await IsFinalizedOrdinaryHeldPresentationCurrentAsync(reviewedHeldPresentation))
+            {
+                PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
+                return;
+            }
             _gameLoop.IncrementTurn();
             _lastResponse = response;
             _pendingImagePrompt = null;

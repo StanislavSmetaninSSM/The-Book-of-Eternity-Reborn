@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BookOfEternityClient.Services;
+using BookOfEternityClient.Models;
 using Microsoft.Extensions.Logging;
 
 namespace BookOfEternityClient.Core;
@@ -18,6 +19,44 @@ public partial class GameEngine
         IReadOnlyDictionary<string, byte[]?> Originals,
         IReadOnlyDictionary<string, byte[]?> Current,
         string Narrative);
+
+    // Constructed only after the actual receipt owner returns Finalized.
+    // This handoff cannot authorize a second settlement or generic repair.
+    private sealed record OrdinaryHeldFinalizedPresentation(
+        OrdinaryHeldAuditReadback Readback, ValidatedPendingTurnSnapshotContext Frame);
+
+    private async Task<bool> IsFinalizedOrdinaryHeldPresentationCurrentAsync(OrdinaryHeldFinalizedPresentation? held)
+    {
+        if (held is null) return true;
+        await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
+        return await RequireOrdinaryHeldAuditClosingFenceAsync(lease, held.Frame, held.Readback);
+    }
+
+    private async Task<GameResponse> BuildFinalizedOrdinaryHeldResponseAsync(OrdinaryHeldFinalizedPresentation held)
+    {
+        // Feed the actual previously approved bytes into the same response
+        // parser; never substitute a later mutable player-facing output.
+        var frozen = new[] { OrdinaryAuditNarrativePath, OrdinaryAuditInterfacePath, OrdinaryAuditDebugPath,
+                "game_state/combat/combat_log.json" }
+            .ToDictionary(path => path, path => held.Readback.Current[path] is { } raw
+                ? CanonicalJsonUtf8.DecodeOneOptionalBom(raw) : null, StringComparer.Ordinal);
+        return await SessionOperationContext.RunParticipatingCurrentSessionAsync(_fs,
+            () => BuildGameResponseFromFilesCoreAsync(frozen));
+    }
+
+    private async Task<(bool Accepted, bool RefreshBirthAfterRepair)> PrepareFinalAcceptedAuditPresentationAsync(
+        bool materialized, OrdinaryAuditPresentation? ordinary, OrdinaryHeldFinalizedPresentation? held,
+        GameResponse? response, bool repairedAfterResponse, ProgressionControl? progression)
+    {
+        if (held is null)
+            return await PrepareFinalOrdinaryAuditPresentationAsync(materialized, ordinary,
+                response, repairedAfterResponse, progression);
+        if (ordinary is not null || !materialized || repairedAfterResponse || response is null ||
+            response.HasMortalBirthConfirmation ||
+            !string.Equals(response.Response, held.Readback.Narrative, StringComparison.Ordinal))
+            return (false, false);
+        return (await IsFinalizedOrdinaryHeldPresentationCurrentAsync(held), false);
+    }
 
     private async Task<OrdinaryHeldAuditReadback?> ReviewOrdinaryHeldTreatmentAsync(
         MortalWoundTreatmentResourcePublicationTransaction transaction,
@@ -80,7 +119,8 @@ public partial class GameEngine
             .Distinct(StringComparer.Ordinal).ToArray();
         var paths = MortalLivingWorldSource.ObservedPaths.Concat(MortalLivingWorldSource.TransportAuditPaths)
             .Concat([MortalLocationMaterializationContract.CurrentLocationPath, MortalItemIdentityState.StatePath,
-                "game_state/meta/soul_state.json", ProgressionScheduleService.ReportPath])
+                "game_state/meta/soul_state.json", ProgressionScheduleService.ReportPath,
+                "game_state/combat/combat_log.json"])
             .Concat(critical)
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         // Use the manifest only to choose what the authenticated original

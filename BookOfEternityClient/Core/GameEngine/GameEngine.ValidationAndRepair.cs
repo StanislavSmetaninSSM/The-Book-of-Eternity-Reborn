@@ -292,8 +292,11 @@ public partial class GameEngine
         bool ordinaryPreSend = false, string? loadedCanonicalGeneration = null,
         Func<Task<bool>>? beforeSuccessfulSettlement = null,
         Action<ProgressionScheduleService.AcceptedProgressionReadback>? onVerifiedProgressionReadback = null,
-        bool browserPreSend = false)
+        bool browserPreSend = false,
+        bool preserveFinalizedHeldOwner = false)
     {
+        if (preserveFinalizedHeldOwner && (allowRepairLoop || rollbackSnapshot is not null || progressionControl is not null))
+            throw new ArgumentException("Finalized held owner validation cannot restore, repair or advance progression.");
         using var stateTiming = _fs.MeasureOperation("PlayerTurn.ValidateCurrentState.Total");
         var repairAttempt = 0;
         List<ValidationIssue>? lastRepairErrors = null;
@@ -311,8 +314,9 @@ public partial class GameEngine
             if (browserPreSend) _fs.RequireBrowserPreparingCanonicalState();
             if (loadedCanonicalGeneration is not null)
                 await _validator.RequireLoadedCanonicalIdleAsync(loadedCanonicalGeneration);
-            using (_fs.MeasureOperation("PlayerTurn.ValidateCurrentState.SystemHealth"))
-                await EnsureClientOwnedSystemFilesHealthyAsync();
+            if (!preserveFinalizedHeldOwner)
+                using (_fs.MeasureOperation("PlayerTurn.ValidateCurrentState.SystemHealth"))
+                    await EnsureClientOwnedSystemFilesHealthyAsync();
             // Install in this flow after the fresh read-only lease has closed.
             // Each genuine repair completion permits exactly one validation iteration.
             using var repairedMusingsScope = repairResubmissionCompleted && guardianMusingsForRepair is not null
@@ -348,7 +352,8 @@ public partial class GameEngine
                     // callers return this rejection to their terminal owner, which restores and
                     // removes the backup once. Keep its evidence intact until that owner runs.
                     if (beforeTerminalRepairReturn is not null) await beforeTerminalRepairReturn();
-                    await _progressionSchedule.DeleteTransientReportAsync();
+                    if (!preserveFinalizedHeldOwner)
+                        await _progressionSchedule.DeleteTransientReportAsync();
                     _logger.LogError(refused, "mortal_location_completed_comparison_refused");
                     ShowContractValidationErrors(source, [new ValidationIssue(
                         MortalLocationMaterializationContract.WorldMapPath, IssueSeverity.Error,
@@ -415,6 +420,7 @@ public partial class GameEngine
 
             if (errors.Count == 0)
             {
+                if (preserveFinalizedHeldOwner) return true;
                 if (beforeSuccessfulSettlement is not null && !await beforeSuccessfulSettlement())
                     return false;
 #if DEBUG
@@ -471,6 +477,11 @@ public partial class GameEngine
 
             if (!allowRepairLoop)
             {
+                if (preserveFinalizedHeldOwner)
+                {
+                    ShowContractValidationErrors(source, errors);
+                    return false;
+                }
                 if (HasRollbackCapability(rollbackSnapshot))
                 {
                     await RestorePreTurnBackup(rollbackSnapshot!);

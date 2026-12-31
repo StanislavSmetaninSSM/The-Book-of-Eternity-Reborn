@@ -38,16 +38,19 @@ public partial class GameEngine
     /// <returns>The actual response reconstructed from current accepted output.</returns>
     internal async Task<GameResponse> BuildGameResponseFromFiles()
     {
-        return await SessionOperationContext.RunParticipatingCurrentSessionAsync(_fs, BuildGameResponseFromFilesCoreAsync);
+        return await SessionOperationContext.RunParticipatingCurrentSessionAsync(_fs, () => BuildGameResponseFromFilesCoreAsync());
     }
 
-    private async Task<GameResponse> BuildGameResponseFromFilesCoreAsync()
+    private async Task<GameResponse> BuildGameResponseFromFilesCoreAsync(
+        IReadOnlyDictionary<string, string?>? ordinaryHeldOutputs = null)
     {
         var response = new GameResponse();
         var spiritualOutput = Interlocked.Exchange(ref _acceptedTurnSpiritualOutput, null);
-        IReadOnlyDictionary<string, string?>? acceptedOutputs = null;
+        IReadOnlyDictionary<string, string?>? acceptedOutputs = ordinaryHeldOutputs;
         if (spiritualOutput is not null)
         {
+            if (ordinaryHeldOutputs is not null)
+                throw new InvalidDataException("Competing accepted response owners.");
             try
             {
                 acceptedOutputs = await spiritualOutput.ReadCurrentTextsAsync(_fs);
@@ -73,6 +76,8 @@ public partial class GameEngine
             }
             catch (Exception ex)
             {
+                if (ordinaryHeldOutputs is not null)
+                    throw new InvalidDataException("Approved held presentation is invalid: output/narrative_response.json", ex);
                 _logger.LogDebug(ex, "Не удалось прочитать output/narrative_response.json при сборке ответа.");
             }
         }
@@ -122,6 +127,8 @@ public partial class GameEngine
             }
             catch (Exception ex)
             {
+                if (ordinaryHeldOutputs is not null)
+                    throw new InvalidDataException("Approved held presentation is invalid: output/interface_updates.json", ex);
                 _logger.LogDebug(ex, "Не удалось прочитать output/interface_updates.json при сборке ответа.");
             }
         }
@@ -141,12 +148,16 @@ public partial class GameEngine
             }
             catch (Exception ex)
             {
+                if (ordinaryHeldOutputs is not null)
+                    throw new InvalidDataException("Approved held presentation is invalid: output/debug_logs.json", ex);
                 _logger.LogDebug(ex, "Не удалось прочитать output/debug_logs.json при сборке ответа.");
             }
         }
 
         // 4. Read combat log from distributed combat state if exists
-        var combatJson = await _fs.ReadFileAsync("game_state/combat/combat_log.json");
+        var combatJson = ordinaryHeldOutputs is null
+            ? await _fs.ReadFileAsync("game_state/combat/combat_log.json")
+            : ordinaryHeldOutputs["game_state/combat/combat_log.json"];
         if (combatJson != null)
         {
             try
@@ -157,6 +168,8 @@ public partial class GameEngine
             }
             catch (Exception ex)
             {
+                if (ordinaryHeldOutputs is not null)
+                    throw new InvalidDataException("Approved held presentation is invalid: game_state/combat/combat_log.json", ex);
                 _logger.LogDebug(ex, "Не удалось прочитать game_state/combat/combat_log.json при сборке ответа.");
             }
         }

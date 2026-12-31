@@ -2531,3 +2531,41 @@ source unbuilt/unrun; later finalized presentation handoff still not
 implemented, so new corrected lifecycle test is intended to establish
 the actual late boundary before its fix. All original evidence retained.
 No main merge or issue closure.
+
+### Late finalized presentation causal RED; typed handoff WIP
+
+d3d2143 serial integration build 265.02s, 214 warnings/0 errors,
+client/deployed identical SHA256
+f99c038bf97855be6226babcf5b91cb0b9c58322cf6c42ad4123049447399a01.
+Official boundaries 4 PASS/1 FAIL, normal WaitForGmResponse accepted with
+exact appended row42 and no other new row, both forged reviewer storage
+exception cases correctly compensated, actual replacement complete byte
+preservation. Late narrative case actual independent reviews1,
+post-finalization checkpoints1, mechanics exact, but accepted=true/turn42
+despite changed narrative. Failure is solely the expected rejection
+assertion; this is actual late causal RED, no earlier fixture refusal.
+Runner176.351s, 5/5 executed, no skip/duplicate/timeout, complete cleanup.
+TRX20261230-221945-487-253-e263a6160d274d958199de810bd6a66d-categories.
+Separate official selected/opt-out 2/2 PASS runner80.792s; refusal 6/6 PASS
+runner207.574s, exact counts and complete cleanup; OOM0.
+TRX20261230-222247-627-517-df8388680ec3464cbd6239672a09074d-categories
+and TRX20261230-222412-447-714-6b49adac46894e1d80fe3b4756ed9ffe-categories.
+These verify the narrower provenance/critical evidence correction, not
+end-to-end late acceptance.
+
+New WIP typed finalized held presentation handoff issued only after the
+actual successful receipt completion. All three relevant active/terminal/
+late caller routes receive it separately from ordinary unheld review, read
+the frozen reviewed narrative/interface/debug and combat readback through
+the existing parser, and verify actual current signed/effect/presentation
+evidence before/after materialization. Narrow preserve-finalized-owner
+validation disallows repair, backup restoration and transient report
+deletion; late refusal uses existing completed-owner hold without generic
+rollback or original deletion. Adds another late drift control after
+response read at actual post-materialization checkpoint, preserving
+originals and finalized mechanics. New source unbuilt/unrun at checkpoint.
+Still need same actual story writer lease guard and proven append (ordinary
+streaming writer where appropriate), cold durable finalized hold/continuation,
+genuine GM relay and Save/Load, separate browser/late callers and Windows.
+Do not confuse in-flight presentation fencing with durable story proof.
+No main merge, closure, raw diagnostics or arbitrary budget changes.

@@ -270,7 +270,8 @@ public partial class GameEngine
     private async Task<bool> ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(
         RollbackSnapshot? rollbackSnapshot,
         ValidatedPendingTurnSnapshotContext? originalBrowserSnapshotContext = null,
-        Action? onRepairStarted = null)
+        Action? onRepairStarted = null,
+        bool preserveFinalizedHeldOwner = false)
     {
         await InvokeSessionFinalizationCheckpointAsync(
             SessionFinalizationCheckpoint.PostAcceptedMaterializedStateBeforeValidation);
@@ -288,9 +289,9 @@ public partial class GameEngine
         using var completedItemsScope = _validator.UseCompletedTreatmentItemValidationScope(completedItems);
         var accepted = await ValidateCurrentGameStateOrShowErrorsAsync(
             PostAcceptedMaterializedStateValidationSource,
-            rollbackSnapshot,
+            preserveFinalizedHeldOwner ? null : rollbackSnapshot,
             progressionControl: null,
-            allowRepairLoop: true,
+            allowRepairLoop: !preserveFinalizedHeldOwner,
             beforeRepairMutation: () =>
             {
                 originalBrowserSnapshotScope?.Dispose();
@@ -299,7 +300,8 @@ public partial class GameEngine
                 onRepairStarted?.Invoke();
                 return Task.CompletedTask;
             },
-            guardianMusingsForRepair: guardianMusings, completedLocation: locations);
+            guardianMusingsForRepair: guardianMusings, completedLocation: locations,
+            preserveFinalizedHeldOwner: preserveFinalizedHeldOwner);
 
         originalBrowserSnapshotScope?.Dispose();
 

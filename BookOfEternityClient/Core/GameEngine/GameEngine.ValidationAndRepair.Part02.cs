@@ -31,7 +31,8 @@ public partial class GameEngine
     private async Task<AcceptedTurnValidationDisposition> ValidateAcceptedTurnOutcomeWithPresentationAsync(
         string source, ValidatedPendingTurnSnapshotContext? activeSnapshotContext, RollbackSnapshot? rollbackSnapshot,
         int expectedTurn, ProgressionControl? progressionControl,
-        Action<OrdinaryAuditPresentation>? onOrdinaryPresentationAccepted)
+        Action<OrdinaryAuditPresentation>? onOrdinaryPresentationAccepted,
+        Action<OrdinaryHeldFinalizedPresentation>? onOrdinaryHeldPresentationAccepted = null)
     {
         using var acceptedTiming = _fs.MeasureOperation("PlayerTurn.AcceptedValidation.Total");
         if (_mortalJointRepairCanonicalRefresh?.Frame is { } detachedFrame &&
@@ -110,7 +111,8 @@ public partial class GameEngine
             if (uncertainJointDiagnostic)
                 return AcceptedTurnValidationDisposition.MortalJointRepairPublicationHeldBlocked;
             var result = await ValidateAcceptedTurnOutcomeWithRepairLoopCoreAsync(source, activeSnapshotContext, rollbackSnapshot,
-                expectedTurn, progressionControl, BeforeDestructiveRefusalAsync, onOrdinaryPresentationAccepted,ordinaryReviewer);
+                expectedTurn, progressionControl, BeforeDestructiveRefusalAsync, onOrdinaryPresentationAccepted,
+                ordinaryReviewer, onOrdinaryHeldPresentationAccepted);
             if (result is not (AcceptedTurnValidationDisposition.Accepted or AcceptedTurnValidationDisposition.MortalJointRepairCompletionReady))
                 await BeforeDestructiveRefusalAsync();
             return result;
@@ -141,7 +143,8 @@ public partial class GameEngine
         string source, ValidatedPendingTurnSnapshotContext? activeSnapshotContext, RollbackSnapshot? rollbackSnapshot,
         int expectedTurn, ProgressionControl? progressionControl, Func<Task> beforeDestructiveRefusal,
         Action<OrdinaryAuditPresentation>? onOrdinaryPresentationAccepted,
-        OrdinaryAuditReviewer? ordinaryReviewer)
+        OrdinaryAuditReviewer? ordinaryReviewer,
+        Action<OrdinaryHeldFinalizedPresentation>? onOrdinaryHeldPresentationAccepted)
     {
         using var coreTiming = _fs.MeasureOperation("PlayerTurn.AcceptedValidation.Core");
         _acceptedTurnWoundNotifications = Array.Empty<WoundPlayerNotification>();
@@ -951,6 +954,8 @@ public partial class GameEngine
                         settlement);
                 }
                 _acceptedTurnCompletedTreatmentItems = treatmentResourcePublicationTransaction.ReadCompletedItemValidation();
+                if (heldReview is not null)
+                    onOrdinaryHeldPresentationAccepted?.Invoke(new(heldReview, activeSnapshotContext!));
                 _acceptedTurnWoundNotifications = canonicalRefresh.WoundNotifications
                     .Select(static value => value with
                     {
