@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-browser-original-inspection-retired-worker-close-held",
+      "reason": "#1516 actual B43 browser original close, exact retired worker registration and independent physical sharing, both idle and Ready outcomes.",
+      "contracts": [
+        "No established outcome replay; no new Main, worker or generation authority. Exact current original is retained until physical close."
+      ]
+    }
+  ]
+}

@@ -12,6 +12,7 @@ using BookOfEternityClient.Core;
 using BookOfEternityClient.Models;
 using BookOfEternityClient.Services;
 using BookOfEternityClient.Services.GmRuntime;
+using BookOfEternityClient.Services.GmWorkers;
 using Microsoft.Extensions.Logging.Abstractions;
 using Spectre.Console;
 using Xunit;
@@ -96,6 +97,12 @@ public sealed partial class GameEngineTurnLifecycleTests
     public Task BrowserOriginalAdmission_StagedSignalInspectionEstablishedCloseWaitsOriginalPhysicalHolder(bool ready) =>
         CheckBrowserStatusPhaseAsync(mode: ready ? 12 : 13);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task BrowserOriginalAdmission_StagedSignalInspectionRetainsRetiredWorkerCloseWait(bool ready) =>
+        CheckBrowserStatusPhaseAsync(mode: ready ? 14 : 15);
+
     [Fact]
     public Task BrowserOriginalAdmission_RemoteBrowserReadDefersLateTerminalPhase() =>
         CheckBrowserStatusPhaseAsync(mode: 7);
@@ -120,13 +127,13 @@ public sealed partial class GameEngineTurnLifecycleTests
         var package = Path.Combine(own, "package");
         await RunBrowserColdChildAsync("pwsh", ["-NoLogo", "-NoProfile", "-File",
             Path.Combine(TestRepoPaths.RepoRoot, "scripts/build-linux-supervisor.ps1"), "-OutputDirectory", package,
-            "-IncludeHostGuardian", "-IncludeTerminalFixture", "-TerminalFixtureLifetimeSeconds", mode is 12 or 13 ? "120" : "30"],
+            "-IncludeHostGuardian", "-IncludeTerminalFixture", "-TerminalFixtureLifetimeSeconds", mode is 12 or 13 or 14 or 15 ? "120" : "30"],
             Path.Combine(own, "native.log"), 25);
         var support = Path.Combine(Path.GetDirectoryName(typeof(GameEngineTurnLifecycleTests).Assembly.Location)!, "BookOfEternityClient.TestSupport.dll");
-        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode is 12 or 13 ? "110000" : mode is 5 or 7 or 8 or 9 or 10 or 11 ? "85000" : mode != 0 ? "50000" : "25000",
+        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode is 12 or 13 or 14 or 15 ? "110000" : mode is 5 or 7 or 8 or 9 or 10 or 11 ? "85000" : mode != 0 ? "50000" : "25000",
             Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!, "dotnet"), support, "engine-browser-status-phase",
             typeof(GameEngineTurnLifecycleTests).Assembly.Location, package, Path.Combine(own, "result.json"), mode.ToString(System.Globalization.CultureInfo.InvariantCulture), own],
-            Path.Combine(own, "probe.log"), mode is 12 or 13 ? 115 : mode is 5 or 7 or 8 or 9 or 10 or 11 ? 90 : mode != 0 ? 55 : 30);
+            Path.Combine(own, "probe.log"), mode is 12 or 13 or 14 or 15 ? 115 : mode is 5 or 7 or 8 or 9 or 10 or 11 ? 90 : mode != 0 ? 55 : 30);
         var guardian = JsonNode.Parse(File.ReadAllText(Path.Combine(own, "guardian.json")))!;
         Assert.True(guardian["echild"]!.GetValue<bool>());
         Assert.Equal(0, guardian["driverExitCode"]!.GetValue<int>());
@@ -155,7 +162,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         if (mode == 9) Assert.True(result["StagedRetirementVerified"]!.GetValue<bool>(), result.ToJsonString());
         if (mode == 10) Assert.True(result["StagedCancellationVerified"]!.GetValue<bool>(), result.ToJsonString());
         if (mode == 11) Assert.True(result["StagedForeignRefused"]!.GetValue<bool>(), result.ToJsonString());
-        if (mode is 12 or 13) Assert.True(result["OriginalInspectionCloseWaitVerified"]!.GetValue<bool>(), result.ToJsonString());
+        if (mode is 12 or 13 or 14 or 15) Assert.True(result["OriginalInspectionCloseWaitVerified"]!.GetValue<bool>(), result.ToJsonString());
+        if (mode is 14 or 15) Assert.True(result["RetiredRegistrationAtOriginalClose"]!.GetValue<bool>(), result.ToJsonString());
         Assert.True(result["Deferred"]!.GetValue<bool>(), result.ToJsonString());
         Assert.True(result["EvidenceRetained"]!.GetValue<bool>(), result.ToJsonString());
         Assert.True(result["RepublishedAfterStage"]!.GetValue<bool>(), result.ToJsonString());
@@ -165,6 +173,8 @@ public sealed partial class GameEngineTurnLifecycleTests
 
     public static async Task WriteBrowserStatusPhaseProbeAsync(string package, string output, int mode, string own)
     {
+        var retiredWorkerCloseMode = mode is 14 or 15;
+        if (retiredWorkerCloseMode) mode -= 2;
         using var factory = new GameEngineTurnLifecycleTests();
         var launch = NeutralTerminalLaunch.Create(package, own);
         var root = Directory.GetParent(launch.Scratch)!.FullName;
@@ -179,6 +189,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         var finalizationPrematureOpens = 0;
         var finalizationHolderWasReleased = false;
         var exactClosingFrame = false;
+        GmWorkerRootContext? initialRetiredRegistration = null;
+        var retiredRegistrationAtOriginalClose = false;
         bool originalInspectionCloseWaitVerified = false;
         bool inspectionArmed = false;
         bool inspectionCompletedBeforeRelease = false;
@@ -204,6 +216,14 @@ public sealed partial class GameEngineTurnLifecycleTests
                 {
                     if (mode is not (12 or 13) || !inspectionArmed || Volatile.Read(ref inspectionCount) != 1 ||
                         Interlocked.Increment(ref finalizationCloseCount) != 1) return;
+                    if (retiredWorkerCloseMode)
+                    {
+                        var currentRegistration = hookedFiles!.CanonicalRootAuthorityIdentity.WorkerContext;
+                        Assert.Same(initialRetiredRegistration, currentRegistration);
+                        Assert.NotNull(currentRegistration);
+                        currentRegistration!.RequireRetiredRemoteCandidate(hookedFiles);
+                        retiredRegistrationAtOriginalClose = true;
+                    }
                     var admissions = (AsyncLocal<FileSystemManager.MainAdmission?>)typeof(FileSystemManager)
                         .GetField("MainAdmissions", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
                     var head = admissions.Value;
@@ -237,6 +257,25 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             soulName = "Проверочная душа", sessionId, currentRealm = "Mortal World", currentIncarnation = 1
         }));
+        if (retiredWorkerCloseMode)
+        {
+            // Establish the same ordinary local menu-to-remote lifetime as the
+            // actual second browser client: empty durable worker ledger before
+            // the local admission, then fully retire that exact registration.
+            await using (var inventory = await GmWorkerRunLedger.OpenCoordinatorAsync(new(root)))
+            {
+                Assert.NotNull(inventory);
+                Assert.True(await inventory!.InitializeAsync() is WorkerLedgerMutationKind.Applied or WorkerLedgerMutationKind.AlreadyExact);
+            }
+            bool localRemote = true;
+            await SessionOperationContext.RunParticipatingCurrentSessionAsync(files, () => Task.FromResult(true),
+                observeOriginalClose: (_, _, remote) => localRemote = remote);
+            Assert.False(localRemote);
+            initialRetiredRegistration = files.CanonicalRootAuthorityIdentity.WorkerContext;
+            Assert.NotNull(initialRetiredRegistration);
+            Assert.True(initialRetiredRegistration!.IsRetired);
+            initialRetiredRegistration.RequireRetiredRemoteCandidate(files);
+        }
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         var type = Assembly.LoadFrom(Path.Combine(TestRepoPaths.RepoRoot, "BookOfEternityGMBridge/bin", configuration, "net8.0/BookOfEternityGMBridge.dll"))
             .GetType("BookOfEternityGMBridge.BridgeHost", true)!;
@@ -597,7 +636,10 @@ public sealed partial class GameEngineTurnLifecycleTests
                         originalInspectionCloseWaitVerified = result == GameEngine.TerminalSignalWaitOutcome.Completed &&
                             finalizationInspectionFailure == null && !inspectionCompletedBeforeRelease &&
                             finalizationHeldSeconds >= 13.8 && inspectionCount == 1 && finalizationCloseCount == 1 &&
-                            exactClosingFrame && finalizationHeldOpenAttempts >= 2 && finalizationPrematureOpens == 0 &&
+                            exactClosingFrame && (!retiredWorkerCloseMode || retiredRegistrationAtOriginalClose &&
+                                ReferenceEquals(initialRetiredRegistration, files.CanonicalRootAuthorityIdentity.WorkerContext) &&
+                                initialRetiredRegistration!.IsRetired) &&
+                            finalizationHeldOpenAttempts >= 2 && finalizationPrematureOpens == 0 &&
                             inspectedRemoteOwner?.CloseObserved == true && close is { Outcome: MainOperationOutcome.Completed, ClosingFailed: false } &&
                             close.Identity == owner!.Record!.Identity && originalPaths.All(path => before[path].AsSpan().SequenceEqual(File.ReadAllBytes(files.ResolvePath(path)))) &&
                             savedMain.AsSpan().SequenceEqual(GmSessionRunPersistence.Read(files.BasePath)) &&
@@ -678,7 +720,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                 InspectionCount = inspectionCount, FinalizationCloseCount = finalizationCloseCount,
                 InspectionCompletedBeforeRelease = inspectionCompletedBeforeRelease, FinalizationHeldSeconds = finalizationHeldSeconds,
                 FinalizationInspectionFailure = finalizationInspectionFailure, ClosingFrames = closingFrames,
-                ExactClosingFrame = exactClosingFrame, FinalizationHeldOpenAttempts = finalizationHeldOpenAttempts,
+                ExactClosingFrame = exactClosingFrame, RetiredRegistrationAtOriginalClose = retiredRegistrationAtOriginalClose,
+                FinalizationHeldOpenAttempts = finalizationHeldOpenAttempts,
                 FinalizationPrematureOpens = finalizationPrematureOpens,
                 Scope = "Actual GameEngine preparing claim and original NativeLineage Bridge status publisher; controlled pause, no Program/relay/model"
             }));

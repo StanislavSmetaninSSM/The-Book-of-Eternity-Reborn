@@ -630,6 +630,32 @@
       ]
     },
     {
+      "id": "gm-browser-original-inspection-retired-worker-close-held",
+      "responsibility": "#1516 actual original staged browser inspection close with a retained exact retired durable worker registration and an independent canonical lock holder; idle and Ready outcomes close once beyond legacy budget without replay.",
+      "excludes": "No active worker authority, full game acceptance, hosted CI or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserStatusPhase.cs",
+        "BookOfEternityClient/Core/FileSystemManager.BridgeStatusContention.cs",
+        "BookOfEternityClient/Core/FileSystemManager.RetiredWorkerAdmission.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_StagedSignalInspectionRetainsRetiredWorkerCloseWait"
+          ]
+        }
+      ]
+    },
+    {
       "id": "ordinary-json-integrity-streaming",
       "responsibility": "#1516 actual ordinary enumerated JSON integrity: large syntax-only allocation budget, existing decoding/whitespace/default syntax, partial tokens and late malformed input unchanged.",
       "excludes": "No domain or signed-history semantic acceptance, new file size cap, actual native game, or performance guarantee for a single arbitrary-size token.",

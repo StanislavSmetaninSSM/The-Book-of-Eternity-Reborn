@@ -1970,3 +1970,52 @@ No ordinary browser Load or second same-world browser phase yet.
 Next actual same-world opt-out then selected-refusal/repair and Load,
 with identical canonical objects, no duplicate events, no raw Git logs.
 No main merge, issue closure, Windows or full physical1GiB claim.
+
+### Browser same-world opt-out turn43: actual original close contention (WIP)
+
+Fresh actual B P02 same accepted42 world (current exact runtime/package above).
+Browser Settings true→false with sole settings POST200; one actual typed
+one-minute wait POST200, exact current request
+30fbb10f21d944da88cede31bed996c0, source signed clock1926, due0/0, all16
+prior scoped original paths exact. Four fresh GM writes from exact source,
+packet c1f15189bffd0dd8c627ba8c1087fbc501e8e05f99a3bb32334d7b3cbbca3508.
+Response published once; child started, original execution receipt absent.
+No reviewer queue, no second browser POST, no accepted turn43. Browser
+and web host closed0, but original remaining owner/relay settlement UNKNOWN,
+guardian ECHILD driver1 reaped13 no emergency/deadline. Probe 271.598s,
+actual current client failure at253.611s. Preserve this owner and raw
+evidence; no replay/cleanup mutation or cold Load of failed owner.
+
+Exact DEBUG physical fallback captured Linux errno11 canonical-write.lock
+sharing exhaustion in original bound finalization, not a permanent path
+error, not a proven OOM. Client original terminal observation had already
+established a result; MainOperationContinuationException retained it and
+refused replay. Two exact frames were present: acquired closing remote
+borrower, nonphysical, no metadata, same-root/manager/generation and shares
+the actual retained owner frame; actual original Main epoch2, generation
+6ded47e6d2cd4efca7fe8f74da19d9d6, same live remote pin. No active ambient
+canonical lease. WorkerContextPresent=true. The existing common selector
+only promotes independent already-closing bound operations with
+WorkerContext==null; it consequently took bounded legacy acquisition.
+Worker registration lifetime must be established, not inferred solely
+from this Boolean. A previously retired exact durable registration is a
+normal local-to-remote client case (#1589), while active/uncertain/replaced/
+foreign registration must not be admitted by a new wait.
+
+Bounded RED first: use existing real staged browser terminal inspection
+native fixture for both idle/Ready cuts; in each new variant establish the
+actual durable empty inventory and local participating admission, prove
+the original registration retires, then start the same real remote original,
+hold the independent canonical descriptor across the established close.
+Assert exact retained retired registration at target cut, original
+body once, no premature opens/result, same closed grant and unchanged
+artefacts/generation. New separate category
+gm-browser-original-inspection-retired-worker-close-held; default and old
+existing categories intact. Existing positive no-worker fixture and
+retired-registration predicates are neighboring controls. No production
+fix yet, compile/RED/independent source review UNRUN. Reuse this cheap
+targeted actual existing fixture instead of another expensive full UI turn.
+No authority/cache or extra worker context is to be invented; each sharing
+attempt and final physical grant must freshly revalidate original exact
+registration/owner/identity. Existing common increasing delay should be
+reused; no timeout/cadence change, new local cache, or replay.
