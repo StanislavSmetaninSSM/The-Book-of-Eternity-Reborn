@@ -2220,3 +2220,28 @@ same game, under separate correctly settled owners. Selected neutral
 pass is not a selected due cycle performance qualification. Next true->false
 P03, selected deliberate refusal/corrective original response, actual browser
 cold Load. No game limit change, no main/closure.
+
+### Current same-world Firefox third turn: actual ON->OFF passes
+
+New exact original epoch3 in same game generation fc1ff0a5a46d4940b8c9212c2018900c.
+Turn44 request191217a83bc04ac6b7060c4a5d274322. Actual browser menu true->false,
+one settings POST200 and one genuine player-action POST200. Signed clock
+1927, last world/faction1920/1920, due0/0; all16 prior world/NPC/faction
+pins matched immutable originals. Fresh GM response SHA256
+add6fbfc6a8a97fe2b4693becd8c3819ba00621f49ca1d7493b0db71374f42c9
+published once, sole consumer exit0/child exited/IO drained, no review
+or repair. Actual valid typed NotRequired clock1927->1928, history1->1
+same exact SHA256 77ee454e099b588e55f22944944f20be94b0d499be753c8feb56c6f77abf6c67;
+only world_time differs across16 scoped pins; prior seven effects retained.
+Probe SHA256 f4848a38d9c819f89b163bcd1031885cd7201e6cfea8e9d916f111f440646e9b
+Success true, genuine1 accepted1, 499.494s. Actual same tab accepted
+narrative and enabled composer; Firefox/local host close reply true/exits0;
+all client/bridge/daemon exit0/EOF/termios, one original shutdown exact
+Stopped OwnedScopeEmpty, guardian ECHILD driver0 reaped5 emergency0
+failures0 deadlinefalse. Autosave44 SHA256
+e567271e22a0e273d32d0bc84d8cf868f599cf08fd744396d45faae052a0b47a,
+108 unique members CRC good, 16/16 scoped final bytes exact, no pending.
+No OOM increment. Current OFF->ON->OFF three actual browser turns in
+same world fully pass across separately settled original owners, without
+repeating actions or history. Next actual cold browser Load of exact
+settled archive and separate selected reviewer refusal/repair. No closure.
