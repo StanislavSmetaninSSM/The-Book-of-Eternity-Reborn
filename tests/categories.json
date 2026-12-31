@@ -236,6 +236,31 @@
       ]
     },
     {
+      "id": "fr063-ordinary-held-pristine-missing-ready",
+      "responsibility": "#1515/#1516 pristine signed Mortal original after actual Ready observation then disappearance at pre-capture boundary: normal missing-terminal protocol rollback, no falsely held publication.",
+      "excludes": "No prior published treatment, late unbound recovery, browser, native relay or full feature qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryHeldAuditCold.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.ValidationAndRepair.Part18.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_PristineMortalDisappearedReadyAfterObservationRestoresOriginalWithoutPublishing"
+          ]
+        }
+      ]
+    },
+    {
       "id": "fr063-ordinary-held-cold-missing-ready",
       "responsibility": "#1515/#1516 genuine published cold original, real wait observed Ready then exact capture boundary removes it, no destructive missing-terminal rollback.",
       "excludes": "No pristine missing terminal, broader signal pair, game-loop Continue, native browser or positive recovery.",
@@ -30547,6 +30572,30 @@
           "project": "integration",
           "tests": [
             "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_InitiallyForeignDraftOrAuthorityFreshProcessRefusesWithoutMutation"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fr063-joint-late-nonzero-world-assessment",
+      "responsibility": "#1516 actual staged severity-repair joint nonzero original: both public progression and exact living-world quiet assessment are consumed once; one canonical history receipt retains prior prefix.",
+      "excludes": "Zero-cycle companion, arbitrary living-world event changes, native relay, broader joint ownership, browser or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.JointCompletion.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_LiveSeverityRepairConsumesMatchingNonzeroReportExactlyOnce"
           ]
         }
       ]

@@ -324,14 +324,18 @@ public partial class GameEngine
                 IsMatchingReadySignal(completionSignal, snapshotContext) && HasValidTerminalSignalContract("turn_complete", completionSignal)) &&
             await TryHoldPublishedMortalBeforeDestructiveWaitOutcomeAsync(snapshotContext, "terminal error resolution"))
             return new ActiveTerminalOutcomeResolution { Kind = "failure" };
-        // A single invalid or foreign success captured after a legitimate
-        // original was bound cannot authorize removal of exact, already
-        // published ordinary held treatment. A malformed signal by itself
-        // establishes nothing; reauthenticate the bound original and result.
-        if (snapshotContext is not null && terminalSignals.CompletionExists && !terminalSignals.ErrorExists &&
-            (completionSignal is null || !IsMatchingReadySignal(completionSignal, snapshotContext) ||
-             !HasValidTerminalSignalContract("turn_complete", completionSignal)) &&
-            await TryHoldBoundOrdinaryMortalTreatmentAfterInvalidReadyAsync(snapshotContext))
+        // This active resolver is reached only after the real waiter completed.
+        // A lost signal, or a sole invalid/foreign success, cannot authorize
+        // removal of exact already-published ordinary held treatment. Neither
+        // absence nor malformed Ready alone establishes publication: re-
+        // authenticate the bound original, exact receipt and resource debit.
+        var missingAfterObservation = !terminalSignals.CompletionExists && !terminalSignals.ErrorExists;
+        var invalidSingleSuccess = terminalSignals.CompletionExists && !terminalSignals.ErrorExists &&
+            (completionSignal is null || snapshotContext is not null && !IsMatchingReadySignal(completionSignal, snapshotContext) ||
+             !HasValidTerminalSignalContract("turn_complete", completionSignal));
+        if (snapshotContext is not null && (missingAfterObservation || invalidSingleSuccess) &&
+            await TryHoldBoundOrdinaryMortalTreatmentBeforeTerminalRefusalAsync(snapshotContext,
+                missingAfterObservation ? "missing terminal Ready after observation" : "invalid terminal Ready resolution"))
             return new ActiveTerminalOutcomeResolution { Kind = "failure" };
         var concurrentResolution = await ResolveConcurrentActiveTerminalSignalsAsync(
             terminalSignals,

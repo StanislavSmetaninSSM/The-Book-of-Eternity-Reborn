@@ -3106,3 +3106,38 @@ changes. First integration build stopped at CS0136 due local name collision
 in the new history assertion (324.09s, zero executions, no OOM increase).
 Renamed the new fixture local to livingReport; no product or test-body
 assertion changed. Rebuild pending.
+
+R2 exact source `66764c0b8b4c292bf66a0a07d511c9f4f24b35a5` tree
+`0637ea4fb16d146dba9616ee7d891076cead86b4`, Debug IT build145.28s,
+165w/0 errors, equal client/deployed SHA256
+`e3966ef56fc8f5d8f1b52fc7b346b0dcd0fbb17b91e46ed2d26a0aee2255f8c8`.
+Actual signed rollback read fault PASS1/1, runner67.107s TRX
+`20261231-013653-509-145-621c53c9632d432bb16c334cba41ccac-categories`.
+Native child310 actual caller and one captured terminal, exact deliberate
+foreign Ready; hook hit exactly once; same preconstructed typed exception
+instance propagated, zero trusted additional commits/changed files beyond
+the deliberate replacement, no review, accepted checkpoint or replay.
+Direct Wait exception is not a game-loop-stop test.
+Actual missing Ready causal RED0/1 runner66.277s TRX
+`20261231-013804-749-339-e439b93161364099a32584b030cf89ee-categories`.
+Child507 genuine original, actual completed waiter, deliberate delete at
+pre-capture boundary and one captured terminal; 122 new committed writes,
+131 changed/removed beyond planned deletion, turn41 and not stopped.
+Both complete, no skips, duplicates/timeouts, owned cleanup complete.
+Joint-late-completion combined rerun reached original category budget:
+runner317.4945s, exit124, timed-out, zero completed descriptors/cases,
+no TRX qualification, full owned cleanup, OOM0. It is UNKNOWN, not
+evidence of fixture or product failure. Split nonzero-only selection
+with unchanged five-minute case category budget (combined old retained),
+no arbitrary increase; zero had independent previous PASS. No extra
+joint product change.
+
+Missing candidate shares the already verified strict bound same-frame
+ordinary guaranteed no-write preservation helper only in actual active
+resolver after observed terminal with both snapshot channels absent.
+Specific diagnostic distinguishes exact debit proof from generic refusal.
+Current request/original still authenticate under fresh lease; no authority
+granted by missing Ready, no new cache, no new normal success overhead.
+Pristine missing control observes matching success then deletes it at the
+same real capture boundary, expects ordinary missing-terminal protocol
+and exact rolled-back state/no debit. Actual proof and review pending.

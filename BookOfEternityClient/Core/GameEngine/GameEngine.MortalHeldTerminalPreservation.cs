@@ -9,10 +9,10 @@ public partial class GameEngine
 {
     // This branch is not a general reader mode: it cannot accept a turn or
     // return detached authority. A genuine live original was already bound
-    // before Ready changed. Require the exact current input and freshly
-    // authenticated same original independently of that invalid Ready.
-    private async Task<bool> TryHoldBoundOrdinaryMortalTreatmentAfterInvalidReadyAsync(
-        ValidatedPendingTurnSnapshotContext frame)
+    // before Ready changed or disappeared. Require the exact current input
+    // and freshly authenticated same original independently of that signal.
+    private async Task<bool> TryHoldBoundOrdinaryMortalTreatmentBeforeTerminalRefusalAsync(
+        ValidatedPendingTurnSnapshotContext frame, string outcome)
     {
         if (!RealmSemantics.IsMortalRealm(frame.ProgressionControl?.CurrentRealm) ||
             frame.Manifest.BrowserActionId is not null) return false;
@@ -60,7 +60,7 @@ public partial class GameEngine
             }
         }
         if (reason is null) return false;
-        _logger.LogWarning("Mortal completed publication retained before invalid terminal Ready resolution: {Reason}", reason);
+        _logger.LogWarning("Mortal completed publication retained before {Outcome}: {Reason}", outcome, reason);
         return PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
     }
 }

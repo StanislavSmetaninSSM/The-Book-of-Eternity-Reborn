@@ -29,6 +29,10 @@ public sealed partial class GameEngineTurnLifecycleTests
     public Task GuaranteedTreatment_PristineMortalChangedReadyAfterBindingRestoresOriginalWithoutPublishing(string mode) =>
         AssertPristineMortalWaitRestoresOriginalAsync(mode);
 
+    [Fact]
+    public Task GuaranteedTreatment_PristineMortalDisappearedReadyAfterObservationRestoresOriginalWithoutPublishing() =>
+        AssertPristineMortalWaitRestoresOriginalAsync("wait-missing");
+
     private static byte[] BuildChangedReadyBytes(PendingTurnSnapshotReadAuthority original, string mode) =>
         mode == "wait-malformed" ? System.Text.Encoding.UTF8.GetBytes("{invalid-ready") :
         JsonSerializer.SerializeToUtf8Bytes(new
@@ -40,7 +44,8 @@ public sealed partial class GameEngineTurnLifecycleTests
     private async Task AssertPristineMortalWaitRestoresOriginalAsync(string mode)
     {
         var cancel = mode == "cancel";
-        var changedReady = mode is "wait-foreign" or "wait-malformed";
+        var missingReady = mode == "wait-missing";
+        var changedReady = mode is "wait-foreign" or "wait-malformed" || missingReady;
         await using var held = await CreateOrdinaryHeldAuditFixtureAsync();
         using var owned = new CleanupOwnedFixture(held.Root, line => _directGachaOutput?.WriteLine(line));
         var files = held.FileSystem;
@@ -85,12 +90,22 @@ public sealed partial class GameEngineTurnLifecycleTests
             settings => { InertRealmSettings(settings); settings.GmBridgeAutoStart = false; settings.AutosaveIntervalTurns = 0; },
             new GameEngineSessionFinalizationHooks
             {
+                BeforeBoundTerminalSignalCaptureAsync = missingReady ? async () =>
+                {
+                    Assert.False(readyChanged);
+                    await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
+                    Assert.True(PendingTurnSnapshotReader.ReadCurrent(files, lease, GuaranteedNativeSnapshotPaths).Success);
+                    Assert.NotNull(await files.ReadFileBytesAsync(lease, "ready/turn_complete.json"));
+                    files.DeleteFile(lease, "ready/turn_complete.json");
+                    Assert.Null(await files.ReadFileBytesAsync(lease, "ready/turn_complete.json"));
+                    readyChanged = true;
+                } : null,
                 AtCheckpointAsync = async checkpoint =>
                 {
                     if (checkpoint == SessionFinalizationCheckpoint.TerminalWaitStarted)
                     {
                         waitEntries++;
-                        if (changedReady)
+                        if (changedReady && !missingReady)
                         {
                             Assert.False(readyChanged);
                             await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
@@ -133,7 +148,8 @@ public sealed partial class GameEngineTurnLifecycleTests
             {
                 var protocol = Assert.IsType<byte[]>(await files.ReadFileBytesAsync("game_state/control/terminal_protocol_failure_request.json"));
                 var expected = mode == "wait-dual" ? "dual_terminal_ready_signals" :
-                    mode == "wait-foreign" ? "mismatched_terminal_ready_context" : "invalid_terminal_ready_json";
+                    mode == "wait-foreign" ? "mismatched_terminal_ready_context" :
+                    missingReady ? "missing_correlated_terminal_signal_after_wait" : "invalid_terminal_ready_json";
                 Assert.Contains(expected, System.Text.Encoding.UTF8.GetString(protocol), StringComparison.Ordinal);
             }
             foreach (var path in new[] { "input/turn_request.json", "ready/turn_complete.json", "ready/turn_error.json",
@@ -307,7 +323,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.Equal(1, result["faultHits"]!.GetValue<int>());
             }
             else if (mode == "wait-missing")
-                Assert.Single(diagnostics.Where(line => line.Contains("Mortal completed publication retained before", StringComparison.Ordinal)));
+                Assert.Single(diagnostics.Where(line => line.Contains(
+                    "Mortal completed publication retained before missing terminal Ready after observation: exact_same_frame_guaranteed_treatment", StringComparison.Ordinal)));
             else if (injectChangedReady)
                 Assert.Single(diagnostics.Where(line => line.Contains(
                     "Mortal completed publication retained before invalid terminal Ready resolution: exact_same_frame_guaranteed_treatment",
