@@ -29,6 +29,32 @@ class Fences(unittest.TestCase):
         ):
             with self.subTest(profile=p,seed=s,route=r,previous=v):
                 with self.assertRaises(ValueError): evidence.mortal_live_budget(p,s,r,v)
+    def test_guided_selected_completion_budget_is_distinct_from_reference_and_scoped(self):
+        seed={'kind':'linux-test-authored-qte-predecessor','setupTurn':42,'acceptedGmTurn':False}
+        profile={'ReviewerChoice':True,'ExpectedTurn':43}
+        route={'Route':'birth'}
+        completion={**profile,'DiagnosticBudgetProfile':'guided-joint-selected-completion'}
+        self.assertEqual(evidence.mortal_live_budget(profile,seed,route,None),(720,660,680,600))
+        self.assertEqual(evidence.mortal_live_budget({**profile,'DiagnosticBudgetProfile':'guided-joint-selected-review'},seed,route,None),(960,900,920,900))
+        self.assertEqual(evidence.mortal_live_budget(completion,seed,route,None),(1140,1080,1100,1080))
+        for p,s,r,v in (
+            ({**completion,'ReviewerChoice':False},seed,route,None),
+            ({**completion,'ReviewerChoice':1},seed,route,None),
+            ({**completion,'ExpectedTurn':42},seed,route,None),
+            ({**completion,'ExpectedTurn':43.0},seed,route,None),
+            ({**completion,'DiagnosticBudgetProfile':True},seed,route,None),
+            ({**completion,'DiagnosticBudgetProfile':'unknown'},seed,route,None),
+            ({**completion,'JointPostPublicationDiagnostic':'reviewer-off'},seed,route,None),
+            (completion,{**seed,'kind':'seeded-live-mortal'},route,None),
+            (completion,{**seed,'setupTurn':41},route,None),
+            (completion,{**seed,'acceptedGmTurn':True},route,None),
+            (completion,seed,{'Route':'ordinary-save'},None),
+            (completion,seed,route,{}),
+        ):
+            with self.subTest(profile=p,seed=s,route=r,previous=v):
+                with self.assertRaises(ValueError): evidence.mortal_live_budget(p,s,r,v)
+        with patch.object(evidence.sys,'flags',types.SimpleNamespace(optimize=1)):
+            with self.assertRaises(ValueError): evidence.mortal_live_budget(completion,seed,route,None)
     def test_joint_reviewer_off_diagnostic_is_distinct_and_strictly_scoped(self):
         seed={'kind':'linux-test-authored-qte-predecessor','setupTurn':42,'acceptedGmTurn':False}
         route={'Route':'birth'}
@@ -677,7 +703,7 @@ class LocalTraceFreezer(unittest.TestCase):
 
 if __name__=='__main__':
     selected=LocalTraceFreezer if sys.argv[1:]==['local-trace-freezer'] else TraceFreezer if sys.argv[1:]==['trace-freezer'] else MixedTrace if sys.argv[1:]==['mixed-trace'] else OrdinarySave if sys.argv[1:]==['ordinary-save'] else Fences
-    expected=1 if selected in (MixedTrace,TraceFreezer,LocalTraceFreezer) else 8 if selected is OrdinarySave else 15
+    expected=1 if selected in (MixedTrace,TraceFreezer,LocalTraceFreezer) else 8 if selected is OrdinarySave else 16
     suite=unittest.defaultTestLoader.loadTestsFromTestCase(selected);assert suite.countTestCases()==expected
     result=unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() and result.testsRun==expected and not result.skipped else 1)

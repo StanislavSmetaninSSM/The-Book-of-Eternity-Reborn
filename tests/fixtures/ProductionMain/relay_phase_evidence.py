@@ -161,12 +161,24 @@ def mortal_live_budget(profile, seed, route, previous):
     """Fixed opt-in diagnostic allowance, not a game/provider limit or authority."""
     if 'DiagnosticBudgetProfile' not in profile:
         return 720,660,680,600
-    if (profile['DiagnosticBudgetProfile']!='guided-joint-selected-review'
+    mode=profile['DiagnosticBudgetProfile']
+    if (mode not in ('guided-joint-selected-review','guided-joint-selected-completion')
         or profile.get('ReviewerChoice') is not True or profile.get('ExpectedTurn')!=43
         or seed.get('kind')!='linux-test-authored-qte-predecessor'
         or seed.get('setupTurn')!=42 or seed.get('acceptedGmTurn') is not False
         or route.get('Route')!='birth' or previous is not None):
         raise ValueError('Diagnostic budget requires a fresh selected guided joint fixture')
+    if mode=='guided-joint-selected-completion':
+        if (type(profile.get('ExpectedTurn')) is not int or type(seed.get('setupTurn')) is not int
+            or 'JointPostPublicationDiagnostic' in profile or sys.flags.optimize):
+            raise ValueError('Completion diagnostic requires the exact fresh selected original and enabled assertions')
+        # The 900s reference test includes actual startup and both live roles.
+        # It reached verified mechanical publication and closed the first
+        # post-publication check. Separate settlement takes 32–35s in the
+        # matched typed journey; observed native work is about 4x. Reserve
+        # a bounded extra 180s to observe completion, NOT to pass the reference
+        # performance benchmark. The test-only guardian cap is 1200s.
+        return 1140,1080,1100,1080
     # Prior real run received the reviewer verdict at ~551 s but had only
     # ~109 s remaining for the independent common rebuild/settlement.
     # Use the existing --relay-profile-turn guardian allowance (1020 s).

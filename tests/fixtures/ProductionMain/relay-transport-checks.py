@@ -46,9 +46,20 @@ relay_cli.save=save
 sys.exit(relay_cli.main())
 ''')
 if mode=='guardian-budgets':
-    for prefix,limit,expected in [([],30000,0),([],30001,64),(['--live-turn'],300000,0),(['--live-turn'],300001,64),(['--relay-turn'],750000,0),(['--relay-turn'],750001,64)]:
-        p=subprocess.run([guardian,*prefix,str(own/('g-'+str(limit)+'.json')),str(limit),'/usr/bin/true','owned-budget-probe'],capture_output=True,timeout=3)
+    cases=[([],30000,0),([],30001,64),(['--live-turn'],300000,0),(['--live-turn'],300001,64),
+           (['--relay-turn'],750000,0),(['--relay-turn'],750001,64),
+           (['--relay-profile-turn'],1020000,0),(['--relay-profile-turn'],1020001,64),
+           (['--relay-completion-profile-turn'],1200000,0),(['--relay-completion-profile-turn'],1200001,64)]
+    for index,(prefix,limit,expected) in enumerate(cases):
+        report=own/('g-'+str(index)+'-'+str(limit)+'.json')
+        assert not report.exists()
+        p=subprocess.run([guardian,*prefix,str(report),str(limit),'/usr/bin/true','owned-budget-probe'],capture_output=True,timeout=3)
         assert p.returncode==expected,(prefix,limit,p.returncode,p.stderr)
+        if expected==0:
+            proof=json.loads(report.read_bytes())
+            assert proof['echild'] is True and proof['driverExitCode']==0 and proof['emergencySignals']==0 and proof['failures']==0 and proof['deadline'] is False,proof
+        else:
+            assert not report.exists(),report
     print('budget boundaries passed');sys.exit(0)
 assert relay.exists(),'Missing real persistent relay; immutable submit queue/closure not implemented'
 session=own/'game_session';queue=own/'queue';(session/'input').mkdir(parents=True);(session/'game_state/control').mkdir(parents=True);queue.mkdir()

@@ -2172,6 +2172,11 @@ try:
                     result.update(StoryPath=str(story),StoryBeforeSHA256=sha(story_before),StoryAfterSHA256=sha(story_after))
                     result['AcceptedTurnNumber']=expected_turn
                     result['AcceptedGameTurns']=1;result['AcceptedStory']=accepted[0]
+                    if trace_profile.get('DiagnosticBudgetProfile')=='guided-joint-selected-completion':
+                        accepted_elapsed=time.monotonic()-start
+                        result['DiagnosticBudget'].update(ReferenceWorkSeconds=900,
+                            AcceptedEvidenceElapsedSeconds=round(accepted_elapsed,3),
+                            AcceptedEvidenceWithinReferenceWorkBudget=accepted_elapsed<900)
                     if route['Route']=='self-save-load-turn':result['AcceptedStoryAfterRawHex']=story_after.hex()
                     delivery=result.get('OriginalTurnDelivery');result['OriginalPromptDelivery']=delivery
                     result['InputQualified']=bool(delivery and delivery.get('disposition')=='submission-observed' and

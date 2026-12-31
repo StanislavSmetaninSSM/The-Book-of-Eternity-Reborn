@@ -1670,3 +1670,39 @@ external cutoff. Assess a bounded role-aware completion diagnostic with
 measured timing allowance and unchanged ordinary profile, product deadlines,
 ownership and actual acceptance criteria. No speculative change, no native
 replay and no claim of qualification; the held root remains unmodified.
+
+## 2026-12-31 00:20 UTC — bounded completion-only live diagnostic (WIP)
+
+Independent source/design review accepted a separate explicit fresh selected
+turn-43 joint completion diagnostic; this is **not** the previous 900s
+performance benchmark. That failed at 908.929s despite exact actual mechanical
+publication and closed post-publication proof. The real driver includes
+startup and both live roles in its wall clock. The matched typed reconciliation
+takes 32–35s; actual common/proof phases observed about four times typed.
+A separate fixed 180s extra work allowance is bounded evidence for settlement,
+not a performance target or game timeout change.
+
+Only the exact selected fresh authored setup42/turn43 birth, reviewer on,
+no previous phase, and enabled Python assertions may use
+`guided-joint-selected-completion`: total1140/work1080/client cleanup1100/
+provider observation1080. Ordinary and reference tuples remain unchanged.
+A separate fixture-only guardian mode `--relay-completion-profile-turn`
+allows up to1200000ms; old 30000/300000/750000/1020000ms caps stay exact.
+No engine, bridge, daemon, owner, retry, gameplay, admission or product
+deadline changes. Actual accepted evidence time is reported separately
+against 900s; no thresholds participate in the semantic acceptance decision.
+
+Causal RED: the new exact Python profile was refused by the old classifier,
+and the old compiled actual guardian returned64 for the new mode at1200000
+while existing caps passed. Current Python fences PASS16/16 with exact verified
+Node; test checks explicit gate/refusal, old and ordinary profiles, and
+optimized-Python refusal. Native cap GREEN/review and fresh actual GM/reviewer
+still outstanding at this checkpoint. No old held root replay.
+
+Existing ordinary-save oracle requires vehicles root (absent on this exact
+joint seed) and lacks wound/resource/effect byte coverage. Do not weaken it
+or fabricate data. Keep this first test focused on actual acceptance/normal
+settlement. If it passes, use a distinct ordinary Continue→Save→cold Load
+proof (or actual existing autosave if available), with exact accepted
+wound/effect/energy/history/identity and world/story presence/absence.
+Neither behavioral settlement nor Save/Load is claimed yet.
