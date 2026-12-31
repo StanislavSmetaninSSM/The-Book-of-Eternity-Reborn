@@ -49,8 +49,12 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.Equal(signedProgression.ReadRequiredBytes(ProgressionScheduleService.SchedulePath),
             await held.ReadFileBytesAsync(ProgressionScheduleService.SchedulePath));
         var originalClock = ParseJsonObjectBytes(signedProgression.ReadRequiredBytes(MortalLivingWorldSource.WorldTimePath));
+        var originalControl = signedProgression.ReadOriginalControl()!;
+        var progressionControl = originalControl.Deserialize<BookOfEternityClient.Models.ProgressionControl>()!;
         Assert.Equal(originalClock["currentTimeInMinutes"]!.GetValue<int>(),
-            signedProgression.ReadOriginalControl()!["currentWorldTimeInMinutes"]!.GetValue<int>());
+            progressionControl.CurrentWorldTimeInMinutes);
+        Assert.False(progressionControl.MustEvaluateWorldProgression);
+        Assert.False(progressionControl.MustEvaluateFactionProgression);
         var originalWounds = ParseJsonObjectBytes(Assert.IsType<byte[]>(await held.ReadFileBytesAsync(WoundCarrierCatalog.PlayerPath)));
         var originalResources = ParseJsonObjectBytes(Assert.IsType<byte[]>(await held.ReadFileBytesAsync(ResourceMaterializationContract.StatePath)));
         Assert.Equal(2, await ReadCurrentTreatmentEnergyAsync(held));
@@ -100,7 +104,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             _ = AssertOrdinaryTreatmentOwnerPlan(held);
             await held.ReleaseLeaseAsync();
             var disposition = await InvokePrivateAsync<AcceptedTurnValidationDisposition>(engine,
-                "ValidateAcceptedTurnOutcomeWithRepairLoopAsync", "ordinary held selected audit component", snapshot, null, 42, null);
+                "ValidateAcceptedTurnOutcomeWithRepairLoopAsync", "ordinary held selected audit component", snapshot, null, 42, progressionControl);
             settlementReturned = true;
             WritePhysicalInjuryDiagnostic("ordinary_held_selected_audit_disposition", new
             {

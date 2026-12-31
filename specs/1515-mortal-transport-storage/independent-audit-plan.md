@@ -2368,3 +2368,26 @@ a second time.
    ordinary living-world and guided diagnosis/joint reviewer neighbors
    by their official selectors. Independent source and result review,
    native console/browser held relay and cold Load are separate gates.
+
+Independent design review accepted the narrow transaction seam, with
+two important refinements. Capture after reversible progression and
+existing cleanup/runtime refresh, immediately before CompleteAsync; the
+ordinary no-repair cleanup has no generation check by default and must
+not run after the external reviewer wait. Make the final check under the
+same real completion lease. A replaced generation must be propagated
+without restoring any old before-image in the replacement session; no
+generic repair, stale cleanup or silent replay. Add explicit generation
+replacement and review exception/cancellation controls. The ordinary
+living-world source cannot be prepared again after progression because
+it expects the opening schedule to equal the signed original. Use the
+actual authenticated reader and separate held packet family instead.
+Do not claim ordinary diagnosis already reviewed: it remains distinct.
+
+The original causal RED evaluated the ordinary held transaction with
+a current signed progression baseline but the component passed null
+to the outer optional progression parameter. Before changing production
+behavior, run a second causal control with the actual signed
+ProgressionControl passed into the real engine call, so the genuine
+existing reversible schedule advancement is exercised by both cases.
+The old causal RED remains immutable evidence. New focused source
+unbuilt/unrun pending exact result; no production changes.
