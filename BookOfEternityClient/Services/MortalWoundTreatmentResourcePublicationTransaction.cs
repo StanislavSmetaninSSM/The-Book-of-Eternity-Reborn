@@ -733,6 +733,12 @@ internal sealed partial class MortalWoundTreatmentResourcePublicationTransaction
                 _receipt.SessionGeneration, generation);
     }
 
+    internal async Task VerifyOrdinaryHeldAuditGenerationAsync(FileSystemManager files)
+    {
+        await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
+        RequireOrdinaryHeldAuditGeneration(files, lease);
+    }
+
     internal void ObserveOrdinaryHeldAuditSessionReplacement(SessionReplacedException replacement)
     {
         ArgumentNullException.ThrowIfNull(replacement);
@@ -755,7 +761,20 @@ internal sealed partial class MortalWoundTreatmentResourcePublicationTransaction
             !await PublishedAgreementStillExactAsync(files, lease))
             throw new InvalidDataException("The ordinary held review lacks its exact advanced, still-open owner.");
         RequireOrdinaryHeldAuditGeneration(files, lease);
-        return _plan.TouchedPaths.ToArray();
+        // Consumed transport/command surfaces are not authoritative
+        // canonical actor roots. Require every materialized touched root and
+        // the target actor's wound/effect carriers even when unchanged.
+        var actors = _receipt.Request.Coordinates.TargetKind switch
+        {
+            "player" => new[] { WoundCarrierCatalog.PlayerPath, EffectCarrierCatalog.PlayerPath },
+            "npc" => new[] { WoundCarrierCatalog.NpcPath, EffectCarrierCatalog.NpcPath },
+            _ => throw new InvalidDataException("Ordinary held audit target carrier is unsupported.")
+        };
+        var provider = _receipt.Request.Coordinates.ProviderKind == "npc"
+            ? new[] { NpcCoreChangesContract.NpcCorePath, PendingTurnSnapshotPathPresenceV1.MortalNpcSkillsPath }
+            : Array.Empty<string>();
+        return _plan.TouchedPaths.Except(_plan.ConsumedPaths, StringComparer.Ordinal)
+            .Concat(actors).Concat(provider).Distinct(StringComparer.Ordinal).ToArray();
     }
 
     internal Task<MortalWoundTreatmentPublicationOperationResult> CompleteReviewedOrdinaryHeldAsync(
@@ -803,6 +822,14 @@ internal sealed partial class MortalWoundTreatmentResourcePublicationTransaction
                 RequireOrdinaryHeldAuditGeneration(fileSystem, writeLease);
             if (ownedLeaseCloseContext is not null)
                 closeReservation = fileSystem.AttachOwnedLeaseCloseContext(writeLease, ownedLeaseCloseContext);
+            if (Volatile.Read(ref _ordinaryHeldAuditOpen) != 0)
+            {
+                if (exactOrdinaryHeldClosingCheck is null || !await exactOrdinaryHeldClosingCheck(writeLease))
+                    return PublishedAgreementChangedFailure();
+                RequireOrdinaryHeldAuditGeneration(fileSystem, writeLease);
+            }
+            // Actual receipt and published agreement are still freshly proved
+            // immediately before completion, after any detached-audit fence.
             result = ToOperationFailure(AcceptedTurnAuthorityRegistry
                 .ProbeTakenMortalWoundTreatmentPublication(
                     fileSystem,
@@ -817,9 +844,6 @@ internal sealed partial class MortalWoundTreatmentResourcePublicationTransaction
             {
                 return PublishedAgreementChangedFailure();
             }
-            if (Volatile.Read(ref _ordinaryHeldAuditOpen) != 0 &&
-                (exactOrdinaryHeldClosingCheck is null || !await exactOrdinaryHeldClosingCheck(writeLease)))
-                return PublishedAgreementChangedFailure();
             result = AcceptedTurnAuthorityRegistry
                 .CompleteTakenMortalWoundTreatmentPublication(
                     fileSystem,

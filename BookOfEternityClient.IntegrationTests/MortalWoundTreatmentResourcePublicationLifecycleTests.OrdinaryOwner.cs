@@ -69,6 +69,14 @@ public sealed partial class GameEngineTurnLifecycleTests
                     Assert.False(JsonNode.DeepEquals(originalWounds, reviewedWounds));
                     Assert.False(JsonNode.DeepEquals(originalResources, reviewedResources));
                     await using var reviewLease = await fs.AcquireCanonicalWriteLeaseAsync();
+                    foreach (var path in new[] { WoundIdentityState.StatePath, EffectIdentityState.StatePath,
+                                 EffectCarrierCatalog.PlayerPath, ResourceMaterializationContract.DefinitionsPath,
+                                 CanonicalResourceOwnerAuthorityComposer.AuthorityPath, NpcCoreChangesContract.NpcCorePath })
+                    {
+                        _ = Document("original", path);
+                        var actual = Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(reviewLease, path));
+                        Assert.True(JsonNode.DeepEquals(Document("candidate", path), ParseJsonObjectBytes(actual)));
+                    }
                     return new MortalTurnAuditResult(MortalTurnAuditVerdict.Pass, packet.Digest, [], string.Empty);
                 }
             } : null, logger: logger);

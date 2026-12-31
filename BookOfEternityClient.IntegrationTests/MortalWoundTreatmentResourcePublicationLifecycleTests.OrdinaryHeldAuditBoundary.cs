@@ -92,21 +92,20 @@ public sealed partial class GameEngineTurnLifecycleTests
         const string inputPath = "input/turn_request.json";
         const string originalPath = LiveTurnPreparationService.PendingTurnSnapshotManifestPath;
         const string unexpectedProse = "Unreviewed late claim: the patient lost an additional resource.";
-        var readyText = new JsonObject
-        {
-            ["sessionId"] = "session_t070b3_game_engine",
-            ["requestId"] = "request_t070b3_game_engine",
-            ["turnNumber"] = 42,
-            ["timestamp"] = DateTime.UtcNow.ToString("o"),
-            ["status"] = "success",
-            ["filesModified"] = new JsonArray(narrativePath, AcceptedMechanicsPlan.WoundCommandPath)
-        }.ToJsonString();
+        var originalRead = PendingTurnSnapshotReader.ReadCurrent(fs, held.Lease,
+            [MortalLivingWorldSource.WorldTimePath, ProgressionScheduleService.SchedulePath]);
+        Assert.True(originalRead.Success, DescribeValidationIssues(originalRead.Issues));
+        var original = originalRead.Snapshot!;
         var originalRequest = Assert.IsType<byte[]>(await held.ReadFileBytesAsync(inputPath));
         var originalManifest = Assert.IsType<byte[]>(await held.ReadFileBytesAsync(originalPath));
-        var expectedNarrative = ParseJsonObjectBytes(Assert.IsType<byte[]>(
-            await held.ReadFileBytesAsync(narrativePath)))["response"]!.GetValue<string>();
         await held.ReleaseLeaseAsync();
-        await fs.WriteFileAtomicAsync(readyPath, readyText);
+        await WriteGuaranteedNativeOrdinaryOutputsAsync(fs, original);
+        const string debugPath = "output/debug_logs.json";
+        var debug = ParseJsonObjectBytes(Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(debugPath)));
+        debug["npcSkillClaims"] = new JsonArray();
+        await fs.WriteFileAtomicAsync(debugPath, debug.ToJsonString());
+        var expectedNarrative = ParseJsonObjectBytes(Assert.IsType<byte[]>(
+            await fs.ReadFileBytesAsync(narrativePath)))["response"]!.GetValue<string>();
         var readyBytes = Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(readyPath));
         var reviews = 0;
         var checkpoints = 0;
@@ -114,7 +113,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         byte[]? finalizedHistory = null;
         byte[]? finalizedWounds = null;
         var logger = new SpiritualLifecycleTestLogger();
-        var runtime = CreateGameEngineRuntime(fs, new NpcTreatmentRepairDiagnosticInput(fs),
+        var runtime = CreateGameEngineRuntime(fs, new MortalLivingWorldJourneyInput(fs),
             settings => { InertRealmSettings(settings); settings.AutosaveIntervalTurns = 0; settings.MortalIndependentReviewerEnabled = true; },
             new GameEngineSessionFinalizationHooks
             {
@@ -170,9 +169,15 @@ public sealed partial class GameEngineTurnLifecycleTests
             {
                 Assert.True(accepted);
                 Assert.Equal(42, runtime.GameLoop.TurnNumber);
-                var story = Assert.IsType<string>(await fs.ReadFileAsync(storyPath));
-                Assert.Contains(expectedNarrative, story);
-                Assert.DoesNotContain(unexpectedProse, story);
+                var afterStory = Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(storyPath));
+                var prefix = beforeStory ?? System.Text.Encoding.UTF8.GetPreamble();
+                Assert.True(afterStory.Length > prefix.Length && afterStory.AsSpan(0, prefix.Length).SequenceEqual(prefix));
+                var appended = CanonicalJsonUtf8.DecodeOneOptionalBom(afterStory.AsSpan(prefix.Length).ToArray());
+                var row = JsonNode.Parse(Assert.Single(appended.Split('\n', StringSplitOptions.RemoveEmptyEntries)))!.AsObject();
+                Assert.Equal(42, row["turn"]!.GetValue<int>());
+                Assert.Equal("Stabilize the accepted wound with the exact held energy resource.", row["player"]!.GetValue<string>());
+                Assert.Equal(expectedNarrative, row["narrative"]!.GetValue<string>());
+                Assert.DoesNotContain(unexpectedProse, appended);
                 Assert.Null(await fs.ReadFileBytesAsync(readyPath));
             }
         }

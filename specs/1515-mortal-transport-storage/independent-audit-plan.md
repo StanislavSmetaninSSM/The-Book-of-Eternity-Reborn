@@ -2494,3 +2494,40 @@ rollback of already-finalized receipt. Earlier component tests unchanged
 except shared helper extraction, no gameplay/authority code changed
 here. New tests unbuilt/unrun. This still does not qualify other caller
 routes or durable restart. No raw upload or main merge.
+
+### Exception provenance RED and lifecycle fixture refinement
+
+5af2572c serial integration build 287.31s, 214 warnings, zero errors,
+client/deployed SHA256 abc7f2eee85a06921f174c49998670eb5611a708520e5a4cf829c02f5996781c.
+Official boundary category 1 PASS/4 FAIL, 5 complete, no skip/duplicate or
+timeout, owned cleanup complete, runner118.545s, OOM0.
+TRX20261230-221206-494-274-b616901bab9c4284935bac294324defa-categories.
+Actual generation replacement PASS: all current replacement bytes and
+generation preserved, no old-owner restore. Two fabricated detached
+reviewer exception cases failed by propagating their own exact
+SessionReplacedException / CoordinatedStatePublicationUncertainException
+rather than compensating the still-current owner. This is causal RED.
+Two late narrative cases both failed earlier at reviews0/checkpoints0,
+accepted=false/turn41: neither is a late-drift RED. Independent review
+identified the Ready polling Escape race and lack of fresh complete
+narrative/interface/debug payload. Test-only correction reuses the actual
+signed original and existing native ordinary output helper, explicit empty
+NPC skill claims, repair-only scripted input; normal story oracle
+requires exactly one appended row42, original action and reviewed prose
+with preserved before-prefix. No relaxation of production validation.
+
+Provenance/critical evidence WIP: separate trusted storage capture and
+same-lease finalization from detached semantic review exceptions; a
+reviewer exception is a failed review, with a fresh actual generation
+probe through the owner (actual replacement still throws). Complete's
+actual receipt and exact agreement now rechecked immediately after the
+closing audit fence inside the original completion lease. Add explicit
+target wound/effect carriers even if unchanged, provider NPC core/skills,
+resource definitions/owner authority, wound/effect identity and materialized
+touched state excluding consumed command surfaces; critical originals
+must have authenticated presence or absence. Existing positive callback
+asserts exact new required original/candidate documents. New production
+source unbuilt/unrun; later finalized presentation handoff still not
+implemented, so new corrected lifecycle test is intended to establish
+the actual late boundary before its fix. All original evidence retained.
+No main merge or issue closure.

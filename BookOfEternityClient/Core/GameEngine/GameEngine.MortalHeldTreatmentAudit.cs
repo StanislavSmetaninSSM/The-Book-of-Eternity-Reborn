@@ -23,28 +23,42 @@ public partial class GameEngine
         MortalWoundTreatmentResourcePublicationTransaction transaction,
         ValidatedPendingTurnSnapshotContext frame, OrdinaryAuditReviewer reviewer, int attempt)
     {
+        OrdinaryHeldAuditReadback capture;
         try
         {
-            OrdinaryHeldAuditReadback capture;
-            await using (var lease = await _fs.AcquireCanonicalWriteLeaseAsync())
-            {
-                var ownerPaths = await transaction.ReadOrdinaryHeldAuditPathsAsync(_fs, lease);
-                capture = await CaptureOrdinaryHeldAuditReadbackAsync(lease, frame, ownerPaths, attempt,
-                    reviewer.PagedHistory);
-            }
-            // Always outside the owner lease. The returned semantic verdict
-            // still has no authority to finalize the treatment transaction.
-            var verdict = await reviewer.Review(capture.Packet);
-            return verdict is { IsConsistent: true } &&
-                string.Equals(verdict.PacketDigest, capture.Packet.Digest, StringComparison.Ordinal)
-                ? capture : null;
+            await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
+            var ownerPaths = await transaction.ReadOrdinaryHeldAuditPathsAsync(_fs, lease);
+            capture = await CaptureOrdinaryHeldAuditReadbackAsync(lease, frame, ownerPaths, attempt,
+                reviewer.PagedHistory);
         }
         catch (SessionReplacedException) { throw; }
         catch (CoordinatedStatePublicationUncertainException) { throw; }
         catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or
             OperationCanceledException or JsonException or ArgumentException)
         {
-            _logger.LogWarning(error, "The selected ordinary held treatment reviewer did not establish consistency.");
+            _logger.LogWarning(error, "The actual ordinary held audit readback could not be established.");
+            return null;
+        }
+
+        // Always outside the owner lease. The reviewer is a semantic source,
+        // not a trusted storage or generation authority. Even a typed storage
+        // exception originating here cannot by itself suppress compensation.
+        try
+        {
+            var verdict = await reviewer.Review(capture.Packet);
+            return verdict is { IsConsistent: true } &&
+                string.Equals(verdict.PacketDigest, capture.Packet.Digest, StringComparison.Ordinal)
+                ? capture : null;
+        }
+        catch (Exception error) when (error is SessionReplacedException or IOException or InvalidDataException or
+            InvalidOperationException or OperationCanceledException or JsonException or ArgumentException)
+        {
+            // Ask the actual transaction/lease again. A real replacement
+            // throws from this trusted probe and forbids old-session disposal;
+            // a claimed replacement or uncertainty in the same session is a
+            // review refusal, to be compensated by the actual owner.
+            await transaction.VerifyOrdinaryHeldAuditGenerationAsync(_fs);
+            _logger.LogWarning(error, "The detached ordinary held treatment reviewer did not establish consistency.");
             return null;
         }
     }
@@ -56,14 +70,18 @@ public partial class GameEngine
         using var fresh = FileSystemManager.SuppressValidationReuse();
         var generation = _fs.ReadLocalGenerationSnapshot(lease).Binding.Id
             ?? throw new InvalidDataException("Held audit has no current session.");
+        var critical = ownerPaths.Where(path => path.StartsWith("game_state/", StringComparison.Ordinal) &&
+                !path.StartsWith("game_state/control/", StringComparison.Ordinal) &&
+                path.EndsWith(".json", StringComparison.Ordinal))
+            .Concat([MortalLivingWorldSource.WorldTimePath, ProgressionScheduleService.SchedulePath,
+                WoundIdentityState.StatePath, WoundHistoryState.HistoryPath, EffectIdentityState.StatePath,
+                ResourceMaterializationContract.DefinitionsPath, ResourceMaterializationContract.StatePath,
+                ResourceMaterializationContract.HistoryPath, CanonicalResourceOwnerAuthorityComposer.AuthorityPath])
+            .Distinct(StringComparer.Ordinal).ToArray();
         var paths = MortalLivingWorldSource.ObservedPaths.Concat(MortalLivingWorldSource.TransportAuditPaths)
             .Concat([MortalLocationMaterializationContract.CurrentLocationPath, MortalItemIdentityState.StatePath,
-                "game_state/meta/soul_state.json", ProgressionScheduleService.ReportPath,
-                WoundCarrierCatalog.PlayerPath, WoundHistoryState.HistoryPath, ResourceMaterializationContract.StatePath,
-                ResourceMaterializationContract.HistoryPath])
-            .Concat(ownerPaths.Where(path => path.StartsWith("game_state/", StringComparison.Ordinal) &&
-                !path.StartsWith("game_state/control/", StringComparison.Ordinal) &&
-                path.EndsWith(".json", StringComparison.Ordinal)))
+                "game_state/meta/soul_state.json", ProgressionScheduleService.ReportPath])
+            .Concat(critical)
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         // Use the manifest only to choose what the authenticated original
         // reader can observe. An unobserved original is not absent evidence.
@@ -72,11 +90,14 @@ public partial class GameEngine
             frame.Manifest.OriginalPathPresenceV1?.TryGetValue(path, out var present) == true && !present).ToArray();
         var selection = PendingTurnSnapshotPathSelection.CreateWithObservedOptionalPaths(required, observed);
         var originals = ReadOrdinaryHeldAuditOriginals(lease, frame, selection);
-        foreach (var requiredPath in new[] { WoundCarrierCatalog.PlayerPath, ResourceMaterializationContract.StatePath,
+        foreach (var path in critical)
+            if (!originals.ContainsKey(path))
+                throw new InvalidDataException("Held audit lacks required signed presence or absence: " + path);
+        foreach (var requiredPath in new[] { ResourceMaterializationContract.StatePath,
                      WoundHistoryState.HistoryPath, MortalLivingWorldSource.WorldTimePath,
                      ProgressionScheduleService.SchedulePath })
             if (!originals.TryGetValue(requiredPath, out var bytes) || bytes is null)
-                throw new InvalidDataException("Held audit lacks required signed evidence: " + requiredPath);
+                throw new InvalidDataException("Held audit lacks required signed bytes: " + requiredPath);
 
         var current = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
         foreach (var path in paths.Concat([OrdinaryAuditNarrativePath, OrdinaryAuditInterfacePath, OrdinaryAuditDebugPath,
