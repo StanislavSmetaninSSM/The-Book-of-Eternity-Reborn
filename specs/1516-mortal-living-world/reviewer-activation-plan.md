@@ -2245,3 +2245,39 @@ No OOM increment. Current OFF->ON->OFF three actual browser turns in
 same world fully pass across separately settled original owners, without
 repeating actions or history. Next actual cold browser Load of exact
 settled archive and separate selected reviewer refusal/repair. No closure.
+
+### Ordinary cold Firefox Load of exact settled turn44
+
+Fresh distinct cold base admitted only exact autosave44 archive and local
+muted inert configuration before separate web host startup. Actual Firefox
+launcher showed no active character and sole Autosave44 card. R1 failed
+before any Load POST because CSS renders the button text uppercase; ordinary
+browser and host exit0, no product failure. R2 corrected selector case
+handling and actually loaded one POST200, same-tab correct scene,
+22/22 scoped bytes posthoc, but the test oracle wrongly waited for a
+load-complete POST. The current frontend calls that only on an active
+replacement with freshLaunchRequired=true, not successful cold
+NoActiveSession Load. R2 guard driver1 due the test oracle, not a product
+failure; no second click on that root.
+
+R3 new independent cold base, corrected finite no-active oracle and
+UTF-8 BOM config read: PASS in 28.118s. Actual ordinary sole correct
+Autosave44 card, exactly one /api/saves/load POST200, zero
+/api/saves/load-complete, cancel or player-action POST, no bridge
+Main created. Actual same-tab game turn44, 1928 minutes, correct accepted
+story and enabled empty composer; local reviewer=true preference retained
+over archived false. All22 scoped story/history/scheduler, NPC/journals/
+skills, factions/project/chronicle, location/map/index, item/storage/vehicle
+bytes match exact previously settled pins and archive; history unchanged
+77ee454e099b588e55f22944944f20be94b0d499be753c8feb56c6f77abf6c67,
+story rows41/42/43/44. Optional absent members remain absent, no pending
+authority, exact archive SHA256
+e567271e22a0e273d32d0bc84d8cf868f599cf08fd744396d45faae052a0b47a unchanged.
+Result SHA256 bc49e369a085d99c177b22fa38163ee6f6b73f99aea5f637a26c88fc0b727428,
+local derived diagnostic driver SHA256
+3cfbb018ea8d9d98a4b7ee768362048d8fb78edd3b51e45f8aa0dfd3fc15c938.
+BrowserCloseReply true, Firefox/host exits0, guardian ECHILD driver0
+reaped5 emergency0/failures0/deadline=false. OOM unchanged. No claim of
+an active hosted replacement, no GM action or external API. Remaining
+current browser independent reviewer negative/refusal and same-original
+truthful repair before claiming that separate acceptance boundary.
