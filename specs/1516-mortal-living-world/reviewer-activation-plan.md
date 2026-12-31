@@ -2847,3 +2847,59 @@ Independent scope review accepted the actual installed-graph route. This is
 not a new native-process/relay qualification, positive settlement, playable
 correction or cancellation, nor issue-wide acceptance. Adjacent original
 guided/ordinary controls and fresh native negative→cold reentry remain pending.
+
+### Native negative → exact same-original cold re-review passed — 31 Dec
+
+Adjacent official selection on 318843f9cde0a615587b7489895ed53a1b554667:
+three descriptors, four distinct cases passed (guided first selected positive,
+guided severity repair, wrong digest refusal, ordinary resumed failure), no
+skip/duplicate/timeout, owned cleanup complete; runner 705.7518957 seconds.
+Together with the dedicated retained-guided selection: 6/6. No hosted CI.
+Three TRX SHA256 values in order:
+`ce94a50036b4767d719c14f75112d5189772b1cb9b0fe2fc9803010bf6866f74`,
+`fb010ece277fdc95e5c4722204a025c77ed2cd5f141fce0b957c1488e848c29a`,
+`8339aa13fcfdf7f8c22147fe981dd2f2264bf40ae60a7e3bc0d06c31396f09fd`.
+
+Fresh actual Linux native-lineage/FIFO relay pair, exact Debug client
+SHA256 `e54e8bb6348422e356aa5ae24d79c44fcba83d71d8fbc46499dd8454ca647dce`,
+package `ee27fcd34c59bfe18e1ca5bf58711ad33fdd693b3d45eaeaed28d50b1ddcf437`.
+The setup QTE42 remains a test-authored predecessor, not a native GM acceptance.
+P01 real confirmed guided treatment and actual GM draft had one fresh genuine
+action; the independent reviewer inspected 40/40 documents and found the
+intentionally unsupported owned/travel-ready cart assertion unobserved.
+UNCERTAIN was delivered once; accepted turns zero, JointHoldCleanupVerified true,
+690.940s; probe SHA256
+`19be04446ce3630b5f624ba2c720503f78d5e9868de6e04935eadd4774c4807c`.
+P02 genuine cold Continue in a new Main owner (epoch 2 after epoch 1, same
+physical generation and original) retained selected reviewer without an Options
+save/toggle. A genuinely NEW independent request, packet, and verdict were
+generated and delivered, rather than replaying the previous exchange. The
+reviewer independently found the same two unobserved cart claims, UNCERTAIN,
+40/40 documents, no paged history source for this fixture. P02 zero new player/GM
+actions, zero accepted turns, daemon idle, JointHeldReentryVerified true,
+351.717s; probe SHA256
+`b00b3c43525e316ab44c37dfdff9c42eb3e0e0ecceada69e6c56b435d9b87f86`.
+Exact review packet/receipt joins:
+P01 packet `5ab3faca8e1436368bb844d4fb265e97e4ffbfce5eb6293ef122f34de7f1f160`,
+verdict `0f0cc9e0d39fea4ffc2564fa8bf6f9e66443e74b13f798ee647a1fad0b5db7b8`;
+P02 packet `e3815268e7f68a1f5f6f7bae4bfbe9aeaab9effae87cffacff29c6b9f6dc987b`,
+verdict `822827c638387edc42eee2d568a67c4b52f5393a7b43ce0a99662be6abc06576`.
+P02 has one review queue and no GM queue; the original GM execution in P01
+exited 0 and drained IO. Both original Main stops OwnedScopeEmpty, one shutdown
+each; all six actual client/bridge/daemon terminal exits0 with EOF and termios
+restoration, both RPC helpers exit0 with EOF, guardian ECHILD driver0/reaped1/
+emergency0/failures0/deadline false. OOM counter 0 on this environment.
+
+Independently rehashed all 12 protected current sources against P01 and P02
+and actual saved-held copy. Both source readbacks equal each other in full,
+including original request/manifest/authority/hold/pending. Story remains one
+255-byte line for turn42; no durable wound/energy/effect publication or replay.
+P02 current 349/349 world pins rehashed; the six inter-phase differences are
+only bridge/daemon status and four context-pack generatedAtUtc fields; config
+differs solely in explicit fresh bridge pipe/relay command. Projected old active
+II stabilization and energy2→0, distinct QTE cut/bleeding health5→2 with two
+remaining turns agree in both independent reviews; these are projected,
+not committed. Original clock1260, no due cycles. This closes the bounded
+native negative→cold re-review proof only. Safe player-initiated cancellation
+or corrective continuation of persistently unapproved original still needs
+implementation/proof; no broader gameplay acceptance or issue closure.
