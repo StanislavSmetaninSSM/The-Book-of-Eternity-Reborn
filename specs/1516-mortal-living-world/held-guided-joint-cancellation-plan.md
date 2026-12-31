@@ -262,3 +262,22 @@ existing trusted-local sharing classifier remains authoritative.
 Legacy terminal release has its old flag/default behavior. Need the
 official RED-to-GREEN retry and original successor regression, actual
 foreign/unknown owner refusal and cold/native/browser qualification.
+
+## 31 December 18:56 UTC — exact retry GREEN
+
+Exact source `5c368bb420167216043a5cddf25fa3e053170bc2` build:
+0 errors, 222 warnings, 324.65 seconds. Official retry singleton PASS
+1/1, runner 150.6871099 seconds, no skip, duplicate, timeout or
+incomplete cleanup. TRX SHA256
+`396aa040c9d8872cb50101c1807dff772a7a1b7176b7a54b9240e17c2f74e1bc`.
+Both real player cancellation injection points reached (first before
+publication and second after actual known commit before readback).
+The exact complete held original and generation were retained after
+each failure, no GM/terminal/reviewer/common settlement; the third
+actual selection restored the exact pre-turn world and retired only
+its original artifacts and old technical UI lease. The old held
+token was never released as a resource effect on either failure.
+No OOM. Original positive successor regression now running on the
+same exact binaries to exclude a happy-path regression; legacy
+settlement and current foreign/unknown owner checks follow, then
+native cancellation + successor and browser routing.
