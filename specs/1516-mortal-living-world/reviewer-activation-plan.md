@@ -2632,3 +2632,57 @@ only for the comparison and then exact current bytes verified restored.
 This does not establish a new central-pacing regression, an OOM, or
 a PASS at the previous native fixture limit. No production deadline or
 gameplay rule changed. Raw native diagnostics retained locally.
+
+### Native guided joint semantic refusal — actual relay, 31 Dec
+
+Fresh selected Linux console profile with the genuine actual guided turn 43
+and separate detached reviewer. The test-authored QTE42 predecessor is a
+setup marker, not an earlier live GM acceptance. One confirmed player action,
+one actual original GM response, no provider APIs. Current deployed source
+and output pins match remote `36bb584b46b91ccad542ebdec6b706991271e2d0`;
+no gameplay or production timeout change. The intentionally unsupported
+narrative asserted ownership and travel-readiness of a cart; the actual
+mechanical proposal exercised the valid guided guaranteed treatment and
+separate QTE wound. Independent review returned UNCERTAIN, 40/40 documents
+and ten findings, not PASS or a proven cart contradiction: the original
+vehicle path was unobserved. Eight findings supported the projected
+mechanics (old wound active II stabilized, energy 2 -> 0, distinct untreated
+QTE wound, linked bleeding health 5 -> 2 and two remaining turns, no time
+advance). Packet digest `3ab61b0042e2af4006c009db40842746d5f759ac2113c2aa63f9efd826b4f678`;
+verdict `e38309e200583906dd125dcba89305529486b134db7405069dc01421257a19dc`;
+exact receipt confirmed one delivery.
+
+Actual client refused common publication and visibly returned to the menu
+with the joint recovery hold message. Post-process readback preserved 12/13
+scoped original byte pins: original request, manifest and authority; player
+and NPC wounds, NPC core, resource state, time, location, storage access,
+pending occurrence and the one 255-byte turn42 story row. The NPC journal
+contains the provisional GM change, so this is a hold, not complete rollback.
+The original guided hold bytes are retained in the joint checkpoint with
+exact matching digest, the interface publication is Published and
+ReviewRequired=true; no repair packets or receipts. Zero accepted turn43,
+no new story or vehicle object. Do not present the projected injury/resource
+changes as committed effects. Readback SHA256
+`302432f9fe8021115e9ca2dae1fd4bf9c14950429e9616cafc000005f5df932d`.
+
+The acceptance-specific driver correctly did not observe acceptance; it
+expired at 909.267 s (separate selected 900 s work profile), with zero
+shutdown attempts because original client cleanup was unknown, foreground
+EOF and daemon terminal settlement unconfirmed. Guardian ECHILD, driver1,
+reaped7, emergency0, failures0, deadline false; probe SHA256
+`8070378c67205939cf336a3bb12e92855ff18c2945fcd0d86363beb44ba354f8`.
+No normal settlement, Save/Load, automatic repair, replay, whole-route PASS
+or ordinary 660 s qualification claimed. The next bounded work must
+exercise actual held-menu exit and a fresh owner on the same retained
+original; distinguish a fresh re-review from authorized correction/cancel,
+without changing the frozen source or approving unsupported facts. Existing
+ordinary browser refusal/repair and selected-joint typed resume controls
+are separate evidence. No new cache; repeat source/owner/decision integrity
+must be fresh; preparation artifacts may only be reused under existing
+exact pin checks. Raw diagnostic artifacts remain local.
+
+Separate 50 s outer legacy QTE fixture diagnostic (unchanged 4 s inner
+admission guard): failed before actual canonical reads or recovery at the
+original admitted marker, then the helper lost caller and Stop timed out.
+Guardian emergency1, no outer deadline. This does not qualify the legacy
+fixture or demonstrate a regression from the new optional dispatch pacing.
