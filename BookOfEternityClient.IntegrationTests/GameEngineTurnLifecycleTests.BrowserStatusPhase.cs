@@ -124,13 +124,13 @@ public sealed partial class GameEngineTurnLifecycleTests
         var package = Path.Combine(own, "package");
         await RunBrowserColdChildAsync("pwsh", ["-NoLogo", "-NoProfile", "-File",
             Path.Combine(TestRepoPaths.RepoRoot, "scripts/build-linux-supervisor.ps1"), "-OutputDirectory", package,
-            "-IncludeHostGuardian", "-IncludeTerminalFixture", "-TerminalFixtureLifetimeSeconds", mode is 5 or 12 or 13 ? "120" : mode is 2 or 6 or 14 ? "90" : "30"],
+            "-IncludeHostGuardian", "-IncludeTerminalFixture", "-TerminalFixtureLifetimeSeconds", mode == 5 ? "180" : mode is 12 or 13 ? "120" : mode is 2 or 6 or 14 ? "90" : "30"],
             Path.Combine(own, "native.log"), 25);
         var support = Path.Combine(Path.GetDirectoryName(typeof(GameEngineTurnLifecycleTests).Assembly.Location)!, "BookOfEternityClient.TestSupport.dll");
-        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode is 5 or 12 or 13 ? "110000" : mode is 2 or 6 or 7 or 8 or 9 or 10 or 11 or 14 ? "85000" : mode != 0 ? "50000" : "25000",
+        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode == 5 ? "165000" : mode is 12 or 13 ? "110000" : mode is 2 or 6 or 7 or 8 or 9 or 10 or 11 or 14 ? "85000" : mode != 0 ? "50000" : "25000",
             Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!, "dotnet"), support, "engine-browser-status-phase",
             typeof(GameEngineTurnLifecycleTests).Assembly.Location, package, Path.Combine(own, "result.json"), mode.ToString(System.Globalization.CultureInfo.InvariantCulture), own],
-            Path.Combine(own, "probe.log"), mode is 5 or 12 or 13 ? 115 : mode is 2 or 6 or 7 or 8 or 9 or 10 or 11 or 14 ? 90 : mode != 0 ? 55 : 30);
+            Path.Combine(own, "probe.log"), mode == 5 ? 170 : mode is 12 or 13 ? 115 : mode is 2 or 6 or 7 or 8 or 9 or 10 or 11 or 14 ? 90 : mode != 0 ? 55 : 30);
         var guardian = JsonNode.Parse(File.ReadAllText(Path.Combine(own, "guardian.json")))!;
         Assert.True(guardian["echild"]!.GetValue<bool>());
         Assert.Equal(0, guardian["driverExitCode"]!.GetValue<int>());
@@ -1009,7 +1009,26 @@ public sealed partial class GameEngineTurnLifecycleTests
             start.ArgumentList.Add(arg);
         if (repairWait) start.ArgumentList.Add("--repair-wait");
         // Diagnostics are test evidence, never a production classification.
-        start.Environment["BOE_MAIN_STOP_DIAGNOSTIC_NONCE"] = Guid.NewGuid().ToString("N");
+        var nonce = Guid.NewGuid().ToString("N");
+        start.Environment["BOE_MAIN_STOP_DIAGNOSTIC_NONCE"] = nonce;
+        // A genuine helper has its own nonce. Preserve its external trace
+        // separately when the owned fixture requested external diagnostics.
+        // Otherwise the parent's nonce marker correctly rejects its records.
+        if (repairWait && OperatingSystem.IsLinux() &&
+            Environment.GetEnvironmentVariable("BOE_TEST_CANONICAL_LEASE_TRACE_ROUTE") == "external" &&
+            Environment.GetEnvironmentVariable("BOE_TEST_CANONICAL_LEASE_TRACE_DIR") is { } trace &&
+            Path.IsPathFullyQualified(trace) &&
+            Environment.GetEnvironmentVariable("BOE_MAIN_STOP_DIAGNOSTIC_NONCE") is { } parentNonce &&
+            Guid.TryParseExact(parentNonce, "N", out _) &&
+            File.ReadAllText(Path.Combine(trace, "owner-nonce")) == parentNonce)
+        {
+            var helperTrace = Path.Combine(trace, "repair-helper-" + nonce);
+            Directory.CreateDirectory(helperTrace, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var ownerNonce = Path.Combine(helperTrace, "owner-nonce");
+            File.WriteAllText(ownerNonce, nonce);
+            File.SetUnixFileMode(ownerNonce, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            start.Environment["BOE_TEST_CANONICAL_LEASE_TRACE_DIR"] = helperTrace;
+        }
         return Process.Start(start)!;
     }
 
@@ -1454,16 +1473,46 @@ public sealed partial class GameEngineTurnLifecycleTests
                     await daemon.WaitForExitAsync(budget.Token);
                     Assert.True(false, $"Actual repair still waiting while real helper refused: {ready.ToJsonString()}; {await errors}");
                 }
+                // The held-source probe previously reached Ready at 33.6 s,
+                // while an original client canonical waiter did not acquire
+                // until about 64 s. The old 58 s combined watchdog ended
+                // before the existing 1..60 s retry schedule could finish.
+                // Start a separate bounded post-Ready observation window and
+                // negotiate the same exact command progress as the daemon.
+                // This is fixture-only; no game/readiness/command limit changes.
+                if (occupyRepairSource) budget.CancelAfter(TimeSpan.FromSeconds(75));
                 var projection = ready["originalClose"]!;
                 long sequence = 0;
                 async Task<JsonNode> FrameAsync(Dictionary<string, object?> frame)
                 {
                     frame.Add("sequence", ++sequence);
+                    var action = (string)frame["action"]!;
+                    var negotiate = occupyRepairSource && action is ("daemon-request-end" or "close");
+                    if (negotiate) frame.Add("contentionProgress", true);
+                    Observe($"command-{sequence}-{action}-sent");
                     await daemon.StandardInput.WriteLineAsync(JsonSerializer.Serialize(frame));
                     await daemon.StandardInput.FlushAsync(budget.Token);
-                    var reply = await ReadHeartbeatReplyAsync(daemon, budget.Token);
-                    Assert.Equal(sequence, reply["sequence"]!.GetValue<long>());
-                    return reply;
+                    var progressCount = 0;
+                    while (true)
+                    {
+                        // The actual daemon permits ten seconds of quiet for
+                        // each original reply; authenticated progress renews
+                        // only that interval, never sends another command.
+                        using var quiet = CancellationTokenSource.CreateLinkedTokenSource(budget.Token);
+                        if (negotiate) quiet.CancelAfter(TimeSpan.FromSeconds(10));
+                        var reply = await ReadHeartbeatReplyAsync(daemon, quiet.Token);
+                        Assert.Equal(sequence, reply["sequence"]!.GetValue<long>());
+                        if (reply["state"]?.GetValue<string>() == "command-sharing-wait")
+                        {
+                            Assert.True(negotiate);
+                            Assert.Equal(3, reply.AsObject().Count);
+                            Assert.Equal(action, reply["action"]!.GetValue<string>());
+                            progressCount++;
+                            continue;
+                        }
+                        Observe($"command-{sequence}-{action}-reply-pulses-{progressCount}");
+                        return reply;
+                    }
                 }
                 // Same real participating daemon snapshot protocol used to
                 // inspect current repair metadata before an actual relay dispatch.
