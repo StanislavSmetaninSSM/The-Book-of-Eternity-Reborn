@@ -131,7 +131,7 @@ public partial class GameEngine
             await _storyService.AppendFinalizedOrdinaryHeldStoryAsync(lease,
                 held.Readback.Generation, held.Frame.RequestId, held.Frame.TurnNumber,
                 state.CurrentRealm!, state.Incarnation, action, held.Readback.Narrative,
-                state.CurrentLocation, refs);
+                state.CurrentLocation, refs, held.Readback.StoryPrefix?.RequiresSeparator == true);
             return true;
         }
         catch (SessionReplacedException) { throw; }
@@ -294,7 +294,8 @@ public partial class GameEngine
             {
                 schemaVersion = 1, scope = "ordinary-held-treatment-provisional-readback",
                 snapshotToken = frame.Payload.ManifestPayloadHash,
-                storyPrefix = new { path = storyPath, bytes = storyPrefix?.Bytes, sha256 = storyPrefix?.Sha256 },
+                storyPrefix = new { path = storyPath, bytes = storyPrefix?.Bytes, sha256 = storyPrefix?.Sha256,
+                    requiresSeparator = storyPrefix?.RequiresSeparator ?? false },
                 semantics = "Candidate documents are exact actual still-reversible held-owner readback, including advanced progression. Not an irreversible settlement. Unobserved original paths are unavailable, not absent.",
                 unobservedOriginalPaths = unobserved, files = inventory
             })));

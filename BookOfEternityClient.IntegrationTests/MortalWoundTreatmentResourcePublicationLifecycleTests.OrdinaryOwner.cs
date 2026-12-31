@@ -119,12 +119,21 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
     }
 
-    private Task<HeldTreatmentPipelineContext> CreateOrdinaryHeldAuditFixtureAsync() =>
+    private Task<HeldTreatmentPipelineContext> CreateOrdinaryHeldAuditFixtureAsync(byte[]? initialStory = null) =>
         CreateHeldTreatmentPipelineContextAsync(
             fault: null, withRollbackAuthority: true, composePublication: false,
             configureBeforePreparation: async files =>
             {
                 await PrepareGuaranteedNativeNpcReceiptShapeAsync(files);
+                if (initialStory is not null)
+                {
+                    var soul = ParseJsonObjectBytes(Assert.IsType<byte[]>(await files.ReadFileBytesAsync(
+                        "game_state/meta/soul_state.json")));
+                    var realm = soul["currentRealm"]!.GetValue<string>();
+                    Assert.True(RealmSemantics.IsMortalRealm(realm));
+                    var storyPath = StoryService.GetStoryPath(realm, soul["currentIncarnation"]!.GetValue<int>());
+                    await files.WriteFileAtomicBytesAsync(storyPath, initialStory);
+                }
                 // The seeded clinic map replaces the fixture's old world map.
                 // Derive the current client-owned projection before signing the
                 // original, as the existing genuine QTE predecessor fixture does.

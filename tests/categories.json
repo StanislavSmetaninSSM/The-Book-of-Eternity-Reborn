@@ -84,6 +84,57 @@
       ]
     },
     {
+      "id": "fr063-guaranteed-ordinary-held-story-separator",
+      "responsibility": "#1515/#1516 real selected ordinary held terminal lifecycle preserves existing story bytes including valid no-LF and BOM-only chapters, appends one independently reviewed row with a genuine delimiter.",
+      "excludes": "No native browser relay, cold restart, legacy QTE story or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryHeldAuditBoundary.cs",
+        "BookOfEternityClient/Core/BrowserAcceptedHistoryScan.cs",
+        "BookOfEternityClient/Services/StoryService.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_OrdinaryHeldAppendsValidExistingStoryWithoutCorruption"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fr063-held-browser-story-separator-writer",
+      "responsibility": "#1515/#1516 actual selected held browser story writer exact absent/empty/BOM/no-LF/CR/LF prefix and one framed row with raw byte readback, changed original refusal.",
+      "excludes": "No full pending browser lifecycle, QTE, native relay or cold recovery qualification.",
+      "changeHints": [
+        "BookOfEternityClient.Tests/StoryServiceTests.cs",
+        "BookOfEternityClient/Services/StoryService.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.StoryServiceTests.ReviewedHeldBrowserAppend_PreservesExactPrefixAndSingleRow"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-main-console-startup-native-diagnostic",
       "responsibility": "#1516 bounded real shipped console startup/health under original Linux FIFO Main owner and inert daemon consumers, including optional local startup-stage timing.",
       "excludes": "No other production-admission cases, general game performance claim, provider/API, Windows qualification or timeout increase.",

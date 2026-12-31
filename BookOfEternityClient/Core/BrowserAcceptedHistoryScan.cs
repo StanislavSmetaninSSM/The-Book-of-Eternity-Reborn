@@ -11,7 +11,10 @@ namespace BookOfEternityClient.Core;
 /// digest nor this scanner authorizes publication, cleanup, or reuse under another owner.</remarks>
 internal static class BrowserAcceptedHistoryScan
 {
-    internal sealed record Prefix(long Bytes, string Sha256);
+    internal sealed record Prefix(long Bytes, string Sha256, bool RequiresSeparator = false);
+    // The outer witness distinguishes the selected held writer from the
+    // legacy writer; a null raw prefix is the explicitly observed absence.
+    internal sealed record HeldStoryAppendExpectation(Prefix? Prefix);
 
     /// <summary>Checks raw prefix bytes without retaining the chapter or its unwitnessed tail.</summary>
     internal static bool VerifyPrefix(Stream source, long length, Prefix expected)
@@ -74,11 +77,14 @@ internal static class BrowserAcceptedHistoryScan
                 }
                 offset += read;
             }
-            if (line.WrittenCount != 0) Observe();
+            // An existing valid final JSON row need not end in LF. The
+            // suffix must separate it without altering any original bytes.
+            // A BOM-only (or empty) chapter contains no preceding line.
+            var requiresSeparator = line.WrittenCount != 0 && Observe();
             if (source.ReadByte() != -1) throw new InvalidDataException("Held story prefix changed extent.");
-            return new Prefix(length, Convert.ToHexString(hash.GetHashAndReset()));
+            return new Prefix(length, Convert.ToHexString(hash.GetHashAndReset()), requiresSeparator);
 
-            void Observe()
+            bool Observe()
             {
                 var text = Encoding.UTF8.GetString(line.WrittenSpan);
                 if (lineStart == 0) text = text.TrimStart('\uFEFF');
@@ -90,6 +96,7 @@ internal static class BrowserAcceptedHistoryScan
                         throw new InvalidDataException("Held original already has a corresponding or later story row.");
                 }
                 line.ResetWrittenCount();
+                return text.Length != 0;
             }
         }
         finally { ArrayPool<byte>.Shared.Return(buffer, clearArray: true); }

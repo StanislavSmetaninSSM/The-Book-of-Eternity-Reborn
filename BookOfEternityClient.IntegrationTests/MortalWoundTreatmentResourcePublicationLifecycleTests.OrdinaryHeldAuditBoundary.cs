@@ -86,10 +86,24 @@ public sealed partial class GameEngineTurnLifecycleTests
     [InlineData(true, true, true, false, false)]
     [InlineData(true, false, false, true, false)]
     [InlineData(true, false, false, true, true)]
-    public async Task GuaranteedTreatment_OrdinaryHeldFinalizedReviewerPresentationDoesNotAcceptChangedNarrative(
-        bool lateDrift, bool afterResponse, bool materializationError, bool storyCut, bool historyDrift)
+    public Task GuaranteedTreatment_OrdinaryHeldFinalizedReviewerPresentationDoesNotAcceptChangedNarrative(
+        bool lateDrift, bool afterResponse, bool materializationError, bool storyCut, bool historyDrift) =>
+        AssertOrdinaryHeldFinalizedPresentationAsync(lateDrift, afterResponse, materializationError, storyCut, historyDrift);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task GuaranteedTreatment_OrdinaryHeldAppendsValidExistingStoryWithoutCorruption(bool bomOnly)
     {
-        await using var held = await CreateOrdinaryHeldAuditFixtureAsync();
+        const string oldRow = """{"turn":41,"player":"Прежний ход","narrative":"Существующая история"}""";
+        var bytes = System.Text.Encoding.UTF8.GetBytes("\uFEFF" + (bomOnly ? string.Empty : oldRow));
+        return AssertOrdinaryHeldFinalizedPresentationAsync(false, false, false, false, false, bytes);
+    }
+
+    private async Task AssertOrdinaryHeldFinalizedPresentationAsync(bool lateDrift, bool afterResponse,
+        bool materializationError, bool storyCut, bool historyDrift, byte[]? initialStory = null)
+    {
+        await using var held = await CreateOrdinaryHeldAuditFixtureAsync(initialStory);
         using var owned = new CleanupOwnedFixture(held.Root, line => _directGachaOutput?.WriteLine(line));
         var fs = held.FileSystem;
         const string narrativePath = "output/narrative_response.json";
@@ -185,6 +199,8 @@ public sealed partial class GameEngineTurnLifecycleTests
             var storyPath = StoryService.GetStoryPath(state.CurrentRealm!, state.Incarnation);
             activeStoryPath = storyPath;
             var beforeStory = await fs.ReadFileBytesAsync(storyPath);
+            if (initialStory is not null)
+                Assert.Equal(initialStory, beforeStory);
             var accepted = await runtime.Engine.WaitForGmResponse();
             preservedControl.TryGetValue(PendingTurnStateService.PendingDiceStatePath, out var diceBefore);
             var diceAfter = await fs.ReadFileBytesAsync(PendingTurnStateService.PendingDiceStatePath);
@@ -220,6 +236,17 @@ public sealed partial class GameEngineTurnLifecycleTests
                 var prefix = beforeStory ?? System.Text.Encoding.UTF8.GetPreamble();
                 Assert.True(afterStory.Length > prefix.Length && afterStory.AsSpan(0, prefix.Length).SequenceEqual(prefix));
                 var appended = CanonicalJsonUtf8.DecodeOneOptionalBom(afterStory.AsSpan(prefix.Length).ToArray());
+                if (initialStory is not null)
+                {
+                    var bomOnly = initialStory.AsSpan().SequenceEqual(System.Text.Encoding.UTF8.GetPreamble());
+                    var rawStory = CanonicalJsonUtf8.DecodeOneOptionalBom(afterStory);
+                    var storyRows = rawStory.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                    Assert.Equal(bomOnly ? 1 : 2, storyRows.Length);
+                    Assert.Equal(!bomOnly, appended.StartsWith('\n'));
+                    if (!bomOnly)
+                        Assert.Equal(41, JsonNode.Parse(storyRows[0])!["turn"]!.GetValue<int>());
+                    Assert.Equal(42, JsonNode.Parse(storyRows[^1])!["turn"]!.GetValue<int>());
+                }
                 var row = JsonNode.Parse(Assert.Single(appended.Split('\n', StringSplitOptions.RemoveEmptyEntries)))!.AsObject();
                 Assert.Equal(42, row["turn"]!.GetValue<int>());
                 Assert.Equal("Stabilize the accepted wound with the exact held energy resource.", row["player"]!.GetValue<string>());

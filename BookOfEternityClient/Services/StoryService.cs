@@ -75,7 +75,7 @@ public partial class StoryService
     internal async Task AppendFinalizedOrdinaryHeldStoryAsync(
         FileSystemManager.CanonicalWriteLease lease, string generation, string request, int turn,
         string realm, int incarnation, string action, string narrative, string? location,
-        IReadOnlyCollection<StoryEntityRef>? entityRefs)
+        IReadOnlyCollection<StoryEntityRef>? entityRefs, bool requiresSeparator)
     {
         _fs.VerifyCurrentSessionOperation(lease);
         if (!_fs.IsCurrentSessionGeneration(lease, generation))
@@ -94,14 +94,15 @@ public partial class StoryService
             EntityRefs = entityRefs?.Where(reference => reference != null).ToList(),
             RequestId = request, SessionGeneration = generation
         }, JsonOpts);
-        await _fs.AppendOrdinaryStoryFileAtomicAsync(lease, path, row + "\n");
+        await _fs.AppendOrdinaryStoryFileAtomicAsync(lease, path, (requiresSeparator ? "\n" : "") + row + "\n");
         _fs.VerifyCurrentSessionOperation(lease);
     }
 
     internal async Task<PendingPlayerActionService.StoryProof> AppendOriginalBrowserTurnAsync(
         FileSystemManager.CanonicalWriteLease lease, PendingPlayerActionService.Binding binding,
         int turnNumber, string realm, int incarnation, string? narrative, string? location,
-        IReadOnlyCollection<StoryEntityRef>? entityRefs)
+        IReadOnlyCollection<StoryEntityRef>? entityRefs,
+        BrowserAcceptedHistoryScan.HeldStoryAppendExpectation? heldStory = null)
     {
         _fs.VerifyCurrentSessionOperation(lease);
         if (_fs.GetOrCreateSessionGeneration(lease) != binding.Generation)
@@ -109,14 +110,31 @@ public partial class StoryService
                 _fs.GetOrCreateSessionGeneration(lease));
         var path = GetStoryPath(realm, incarnation);
         var rawBefore = await _fs.ReadFileBytesAsync(lease, path);
-        var qteSource = await CaptureAcceptedQteStorySourceAsync(lease, turnNumber, realm, incarnation, binding.Action, path, rawBefore);
         var before = rawBefore ?? Encoding.UTF8.GetPreamble();
-        var previousText = Encoding.UTF8.GetString(before).TrimStart('\uFEFF');
-        foreach (var line in previousText.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        var qteSource = heldStory is null
+            ? await CaptureAcceptedQteStorySourceAsync(lease, turnNumber, realm, incarnation, binding.Action, path, rawBefore)
+            : null;
+        if (heldStory is not null)
         {
-            var previous = StrictJsonAuthority.Deserialize<StoryEntry>(line, JsonOpts, "story entry")!;
-            if (previous.RequestId == binding.ActionId && previous.SessionGeneration == binding.Generation)
-                throw new InvalidDataException("Исходный браузерный ход уже записан; повтор остановлен.");
+            // Rejoin the actual writer input to the authenticated capture.
+            // Exact matching raw DATA already proved the absence of this
+            // frame/later turns; do not parse that same chapter yet again.
+            if (_fs.FileExists(lease, QteSceneService.QteOfferPath) ||
+                (heldStory.Prefix is { } expected
+                    ? rawBefore is null || rawBefore.LongLength != expected.Bytes ||
+                        PendingPlayerActionService.Hash(rawBefore) != expected.Sha256
+                    : rawBefore is not null))
+                throw new InvalidDataException("Reviewed held browser story prefix or QTE owner changed.");
+        }
+        else
+        {
+            var previousText = Encoding.UTF8.GetString(before).TrimStart('\uFEFF');
+            foreach (var line in previousText.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var previous = StrictJsonAuthority.Deserialize<StoryEntry>(line, JsonOpts, "story entry")!;
+                if (previous.RequestId == binding.ActionId && previous.SessionGeneration == binding.Generation)
+                    throw new InvalidDataException("Исходный браузерный ход уже записан; повтор остановлен.");
+            }
         }
         var row = JsonSerializer.Serialize(new StoryEntry
         {
@@ -125,11 +143,12 @@ public partial class StoryService
             EntityRefs = entityRefs?.ToList(), RequestId = binding.ActionId,
             SessionGeneration = binding.Generation
         }, JsonOpts);
-        await _fs.AppendFileAtomicAsync(lease, path, row + "\n");
+        var suffix = (heldStory?.Prefix?.RequiresSeparator == true ? "\n" : "") + row + "\n";
+        await _fs.AppendFileAtomicAsync(lease, path, suffix);
         var actual = await _fs.ReadFileBytesAsync(lease, path)
             ?? throw new IOException("Accepted story readback is absent.");
-        var expected = before.Concat(Encoding.UTF8.GetBytes(row + "\n")).ToArray();
-        if (!actual.AsSpan().SequenceEqual(expected))
+        var expectedBytes = before.Concat(Encoding.UTF8.GetBytes(suffix)).ToArray();
+        if (!actual.AsSpan().SequenceEqual(expectedBytes))
             throw new IOException("Accepted story readback did not preserve the original prefix and exact row.");
         return new(path, actual.Length, PendingPlayerActionService.Hash(actual), row)
         {

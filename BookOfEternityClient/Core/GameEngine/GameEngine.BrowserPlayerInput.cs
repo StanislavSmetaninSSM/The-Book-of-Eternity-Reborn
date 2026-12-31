@@ -397,7 +397,8 @@ public partial class GameEngine
                 var state = _stateManager.CurrentState;
                 return await _storyService.AppendOriginalBrowserTurnAsync(lease, staged.Binding,
                     held.Frame.TurnNumber, state.CurrentRealm!, state.Incarnation,
-                    held.Readback.Narrative, state.CurrentLocation, refs);
+                    held.Readback.Narrative, state.CurrentLocation, refs,
+                    new BrowserAcceptedHistoryScan.HeldStoryAppendExpectation(held.Readback.StoryPrefix));
             });
         }
         catch (SessionReplacedException) { throw; }

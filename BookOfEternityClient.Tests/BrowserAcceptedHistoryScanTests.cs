@@ -104,6 +104,22 @@ public sealed class BrowserAcceptedHistoryScanTests
     }
 
     [Theory]
+    [InlineData("", false)]
+    [InlineData("\uFEFF", false)]
+    [InlineData(Older, true)]
+    [InlineData("\uFEFF" + Older + "\r", true)]
+    [InlineData(Older + "\n", false)]
+    [InlineData(Older + "\r\n" + Older, true)]
+    public void HeldUnpublishedStoryPrefix_BindsRequiredSeparatorWithoutAnExtraRead(string text, bool needsSeparator)
+    {
+        using var file = new ShortReadStream(Encoding.UTF8.GetBytes(text), 3);
+        var proof = BrowserAcceptedHistoryScan.CaptureUnpublishedHeldStoryPrefix(file, file.SourceLength,
+            "action", "current", 2);
+        Assert.Equal(Prefix(text) with { RequiresSeparator = needsSeparator }, proof);
+        Assert.Equal(file.SourceLength, file.Consumed);
+    }
+
+    [Theory]
     [InlineData("duplicate")]
     [InlineData("same-turn")]
     [InlineData("future-turn")]

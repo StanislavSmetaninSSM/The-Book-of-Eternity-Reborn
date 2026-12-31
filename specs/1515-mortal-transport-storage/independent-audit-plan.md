@@ -2646,3 +2646,63 @@ Source unbuilt/unrun, independent review pending. This is bounded
 ordinary guaranteed/no-new-QTE support, not native all caller routes,
 not cold durable finalized recovery. No main merge, raw upload, issue
 closure or game save-size restriction.
+
+### Exact held story owner: boundary tests passed; separator RED next
+
+Exact `4fdfcafd`: serial Integration Debug build 316.71s (214 warnings,
+zero errors); client/deployed SHA256
+`329a27bdaf1276acf8aeddd79b73fb83ecf8a6116f8f5f321b98649c7412d4e3`.
+Official boundary category 9/9 PASS, runner 259.829s; unit build 264.64s
+(99 warnings, zero errors), browser history scanner 23/23 PASS, runner
+32.766s. Neither run had skips, duplicates, deadline or owned cleanup
+failure; OOM counter unchanged at zero. Prior control and materialization
+causal RED are now green. This does not establish durable cold recovery.
+
+Independent source review found a valid existing chapter with its final
+JSON row not terminated by LF is accepted by the current capture but
+would be concatenated with the next row by the held writer. Test-first
+actual selected terminal lifecycle: seed exact supported prior row before
+original creation, or a BOM-only chapter, then require actual accepted
+frame, exact preserved bytes, one appropriate separator and one parsed
+frame-bound row. Existing normal absent input and refusal controls remain.
+The new test category is separate to avoid repeatedly running expensive
+unrelated preparation. Expected correction: capture the last-row delimiter
+as detached immutable DATA with the already streamed exact raw prefix
+(single scan; no new cache/read), bind it in the reviewed packet, require
+fresh exact prefix on the actual writer lease. Add a single LF only when
+needed; BOM-only or absent chapters get no redundant LF. Browser selected
+writer must match exactly the same suffix/readback; existing QTE paths
+are not covered. RED not yet executed; no production change.
+
+Initial test-only execution compiled (173.67s, zero errors) but both
+seeds were absent at the active runtime story path, so neither failure
+was causal. The fixture had assumed incarnation 1; derive realm and
+incarnation from actual canonical soul before original preparation. Also
+return the actual shared helper Task directly from the existing theory
+wrapper (independent test-source review). Retain the first failed evidence,
+repeat unchanged product with corrected fixture, no production change yet.
+
+Corrected exact same-product RED: 150.88s Integration build, 163 warnings,
+zero errors; identical client/deployed SHA256
+`53fbf73252092df346abcc3c19a9d38cd3ba5ed2cfb156f77e4772062a76cb90`.
+Official 1 PASS (BOM-only), 1 FAIL (valid old row without LF); runner
+84.809s, both complete, no skip/duplicate/timeout, cleanup complete.
+TRX `20261230-231010-326-137-e57e198f523145e68bcac6d9aae7d237-categories`.
+Actual selected lowercase terminal fixture independently observed review
+once, finalized checkpoint once, accepted=true turn42, exact original
+prefix retained, yet only one physical nonempty JSONL row instead of two.
+This is the intended cause, not preparation failure.
+
+GREEN candidate: propagate separator DATA in same one-pass capture and
+reviewed presence document, no extra reader/cache. Existing closing
+hash/extent and original frame/lease checks remain. Actual selected console
+uses existing trusted streaming append with one separator only if required;
+selected browser writer gets explicit same-owner expectation (including
+observed absence), proves actual fresh raw source existence/length/SHA,
+refuses QTE, and verifies exact prefix + suffix readback. Exact already
+reviewed DATA no longer repeats the browser's whole chapter parse; the
+legacy unselected/QTE path and proof remain unchanged. Such DATA dies with
+attempt; no freshness/authority result cached. Add six cheap one-pass
+separator cases and nine direct actual browser writer cases (absent, empty,
+BOM, no LF, CR, LF; same-length drift, appeared, disappeared). Full native
+browser lifecycle and cold recovery remain open. Build/test/review pending.
