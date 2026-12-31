@@ -1350,6 +1350,57 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
         });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WorldScopeClosesWithAmbientOrdinarySourceOperation(bool primeOrdinarySource)
+    {
+        await using var fixture = await Fixture.CreateAsync(actorSource: true, saveSourceFileCount: 1);
+        await fixture.WithOriginalAsync(async manifest =>
+        {
+            var before = fixture.Tree();
+            using var operation = Assert.IsType<FileSystemManager.SourceDataOperation>(
+                fixture.Files.BeginSourceDataOperationIfNeeded());
+            if (primeOrdinarySource)
+            {
+                await using var ordinary = await fixture.Files.AcquireCanonicalWriteLeaseAsync();
+                Assert.NotNull(await fixture.Files.ReadFileAsync(ordinary, ResourceMaterializationContract.StatePath));
+                await operation.VerifyAsync(ordinary);
+            }
+            var scope = Assert.IsType<FileSystemManager.WorldValidationReadScope>(fixture.Files.BeginGameStateSourceReadReservation());
+            await scope.OpenAsync();
+            var physical = Assert.IsType<FileSystemManager.CanonicalWriteLease>(scope.Lease);
+            Assert.Equal(CanonicalWritePurpose.PublicationReadQuiescence, physical.Purpose);
+            scope.RequireFullEndProof();
+            scope.RequireNoPublicationDebt();
+            var failure = await Record.ExceptionAsync(() => scope.DisposeAsync().AsTask());
+            var retainedPhysical = physical.IsActive;
+            if (retainedPhysical)
+            {
+                // Test-only owned cleanup after the actual scope has withdrawn
+                // its reservation. Do not leave the RED blocked on finalization.
+                operation.Dispose();
+                await physical.DisposeAsync();
+            }
+            Assert.Null(failure);
+            Assert.False(retainedPhysical);
+            Assert.True(scope.Closed);
+            scope.RequireOwnerAfterClose();
+            Assert.Null(fixture.Files.BorrowWorldValidationRead());
+            // Real RequiredFields under the same original and still-live DATA
+            // operation is the downstream path seen in the browser joint turn.
+            using (fixture.Runtime.ValidationService.UsePrevalidatedPendingTurnSnapshotScope(manifest))
+                _ = await fixture.Runtime.ValidationService.ValidateGameStateAsync(GameStateValidationPhase.RequiredFields);
+            Assert.Null(fixture.Files.BorrowWorldValidationRead());
+            await using (var successor = await fixture.Files.AcquireCanonicalWriteLeaseAsync())
+            {
+                Assert.NotNull(await fixture.Files.ReadFileAsync(successor, ResourceMaterializationContract.StatePath));
+                await operation.CompleteAsync();
+            }
+            Assert.Equal(before, fixture.Tree());
+        });
+    }
+
     private sealed class CloseFailure(Exception failure) : IDisposable
     {
         internal int Calls;

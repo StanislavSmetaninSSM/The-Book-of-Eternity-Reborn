@@ -893,6 +893,31 @@
       ]
     },
     {
+      "id": "browser-world-read-close-with-source-owner",
+      "responsibility": "#1516 actual browser World read-only lease closes inside an empty or primed ordinary source DATA operation; real RequiredFields and subsequent ordinary lease return without leaked lock.",
+      "excludes": "Full joint publication, browser story settlement, native relay, unrelated mutation or timing qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/BrowserGameStateReadReservationTests.cs",
+        "BookOfEternityClient/Core/FileSystemManager.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.BrowserGameStateReadReservationTests.WorldScopeClosesWithAmbientOrdinarySourceOperation"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-required-fields-browser-source-reservation",
       "responsibility": "#1516 compare actual RequiredFields browser phase and same original physical reservation with valid/missing-money canonical candidate, exact ordered issues, source reads, tree and physical proof count.",
       "excludes": "Other validation phases, full game/relay and altered resource authority.",

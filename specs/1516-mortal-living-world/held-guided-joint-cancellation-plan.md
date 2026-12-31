@@ -875,3 +875,35 @@ timeout change. Do not re-run arbitrary unsuccessful variants, cache live
 authority, skip the lease, or call a speculative browser story route; diagnose
 the two boundaries causally before changing production. New source/build/run
 pending. No raw diagnostics or isolated session artifacts in Git.
+
+### 31 December 23:33 UTC — causal real browser exception, bounded RED plan
+
+On actual sealed positive `dc74c330`, event log captures common readback
+settled 23:32:41.475Z; at 23:32:43.884Z *Original access is reserved by a
+World read phase* from `CanonicalWriteLease.DisposeAsync` line473, through
+`WorldValidationReadScope.DisposeAsync`, RequiredFields and joint postcommon
+validator. Physical trace occurrence858 `PublicationReadQuiescence` opened
+23:32:43.589Z and granted 23:32:43.773Z, no dispose-completed at this point;
+predecessor857 read-quiescence did close. Original common publication retained,
+not a second approval or accepted turn. Earlier 1s guard counts are not file
+access attempts. No claim of finalization trace completion yet.
+
+Actual `CanonicalWriteLease.DisposeAsync` falls back to ambient ordinary
+source DATA operation even for read-quiescence leases, although both `Observe`
+and declared `EnterRead` explicitly reject non-SessionMutation adapter binding.
+That incidental ambient operation attempts the ordinary source close guard
+while the original World reservation is open; WorldRecoveryIssuance is null
+outside Opening, so the exception precedes physical close. World scope then
+withdraws its reservation but the retained physical handle remains occupied.
+Bounded causal test uses actual staged browser original/terminalProcessing,
+empty and previously primed ordinary source operation, actual World
+reservation/readback, its owning close, then (only if successful) actual
+RequiredFields and next ordinary lease/operation completion. On RED, test-only
+recovery disposes the exact retained lease after the original reservation is
+withdrawn and operation disposed, before the assertion; do not add game-side
+fallback or weaken existing lock guards. No new cache, ownership or authority.
+Proposed minimal fix after actual RED: only allow ambient source-close fallback
+for its supported SessionMutation purpose; retain every explicitly attached
+actual source owner regardless, preserve ordinary source completion/abort and
+World reservation checks. Use fresh read-only lease proofs, not cached owner.
+Review test and production separately. No change of timer or game data.
