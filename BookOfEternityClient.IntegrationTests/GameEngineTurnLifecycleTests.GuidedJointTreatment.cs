@@ -80,11 +80,23 @@ public sealed partial class GameEngineTurnLifecycleTests
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
             await writer.WriteLineAsync(JsonSerializer.Serialize(window.Capture()));
         }
+        // A companion sparse event stream records actual checkpoint/error
+        // observations before the outer session-close await can stall. It is
+        // independent of the timed aggregate and never reads the game root.
+        using var events = string.IsNullOrWhiteSpace(profilePath) ? null : new StreamWriter(
+            new FileStream(profilePath + ".events.jsonl", FileMode.CreateNew, FileAccess.Write, FileShare.Read)) { AutoFlush = true };
+        void Report(string message)
+        {
+            if (events is null) return;
+            try { lock (events) events.WriteLine(JsonSerializer.Serialize(new { Utc = DateTime.UtcNow, Message = message })); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            { /* Diagnostic transport is not game authority. */ }
+        }
         var sample = string.IsNullOrWhiteSpace(profilePath) ? Task.CompletedTask : SampleAsync(profilePath);
         try
         {
             await fixture.RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: false,
-                selectedReviewer: true, browserJointReview: true);
+                selectedReviewer: true, browserJointReview: true, browserProfileEvent: events is null ? null : Report);
         }
         finally
         {
@@ -590,7 +602,8 @@ public sealed partial class GameEngineTurnLifecycleTests
     private async Task RunGuidedJointTreatmentAsync(bool repairFirst, bool cutAfterFirstGraph,
         bool selectedReviewer = false, bool wrongDigest = false, bool pauseCommonForCold = false,
         bool coldReviewAfterRefusal = false, bool coldCancelAfterRefusal = false, bool cancelRetryFaults = false,
-        bool cancelHistoryRefusal = false, bool cancelDaemonOwner = false, bool? browserJointReview = null)
+        bool cancelHistoryRefusal = false, bool cancelDaemonOwner = false, bool? browserJointReview = null,
+        Action<string>? browserProfileEvent = null)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         IDisposable? predecessorInput = null;
@@ -633,7 +646,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.True(historyBefore.IsValid, DescribeValidationIssues(historyBefore.Issues));
         var input = new QueuedConsoleInputSource([]);
         var console = new TestExplorerConsole();
-        var log = new SpiritualLifecycleTestLogger();
+        var log = new SpiritualLifecycleTestLogger(onError: browserProfileEvent);
         TurnRequest? turn = null;
         PendingTurnSnapshotReadAuthority? original = null;
         MortalWoundTreatmentAttemptRequest? held = null;
@@ -679,6 +692,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             } : null,
             AtCheckpointAsync = async checkpoint =>
             {
+                browserProfileEvent?.Invoke("Checkpoint: " + checkpoint);
                 if (checkpoint == SessionFinalizationCheckpoint.MortalJointCommonReadbackSettledBeforeProgression)
                 {
                     settledCalls++;
@@ -817,7 +831,14 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.Equal(WoundApplicationService.MortalTreatmentActionText, action);
 
             _consolePublicationObserver = ObserveRepair;
-            await runtime.Engine.ProcessPlayerTurn(action!, browserAction: browserBinding);
+            browserProfileEvent?.Invoke("ProcessPlayerTurn enter");
+            try { await runtime.Engine.ProcessPlayerTurn(action!, browserAction: browserBinding); }
+            catch (Exception error)
+            {
+                browserProfileEvent?.Invoke("ProcessPlayerTurn failed: " + error);
+                throw;
+            }
+            browserProfileEvent?.Invoke("ProcessPlayerTurn returned, runtime turn: " + runtime.GameLoop.TurnNumber);
             if (browserJointReview.HasValue)
             {
                 Assert.True(held is not null, "Actual selected guided source was not reached. " + log.Describe());

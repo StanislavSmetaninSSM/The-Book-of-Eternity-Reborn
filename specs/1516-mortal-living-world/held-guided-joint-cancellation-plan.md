@@ -844,3 +844,34 @@ runner termination, distinguishes postcommon active scopes from completed work,
 and will identify the actual next boundary. The previous timeout remains
 recorded and will not count as a RED or speedup baseline. No production change,
 review/build/run pending; preserve the previous readiness/refusal tests.
+
+### 31 December 23:25 UTC — sealed positive prerequisite profile (WIP)
+
+At `f24e3f6f` fresh integration build zero errors (168 warnings, 182.94s),
+independent SOURCE review passed. Official selected positive test still
+stopped after600.148s (runner632.432s, exit124, owned cleanup complete,
+zero completed cases). Neither timeout is a completed causal RED. Twenty
+external passive snapshots SHA256
+`3d2e64e515fc66414d5c47e3b524e5659cc451c1a89677b8b169f7e356f046cd`
+observed actual common publication, then postcommon validation only2.250s:
+GameState277.231ms, ending in `RequiredFields` (232.83ms). No later narrative,
+phase or story scope started. Physical common marker is still `unapplied`,
+terminalProcessing, original one-row history, request59e4199aa2c34d7ab2310c9af8b8bd29.
+At240s `PlayerTurn.Finalize.Total` completed with zero active named scopes;
+through570s zero open scopes, MainAdmission guard completions432133→432405.
+These are **not** evidence of 272 distinct file opens; they are consistent
+with original finalization wait pulses. Independent source review identifies
+the separate RequiredFields exception catch preserving the published original
+and the bound session finalization acquisition as plausible boundaries.
+Actual exception and physical acquired/contended occurrence still needed.
+
+The same unchanged sealed positive case now optionally writes sparse existing
+checkpoint and `SpiritualLifecycleTestLogger` error/stack observations and
+ProcessPlayerTurn entry/return/failure to an explicit fresh external companion
+file. Use existing DEBUG physical lease trace with private directory and
+original nonce to identify exact acquisition and contention; preserve original
+wait pacing. No game code, source authority, report/assertion, category or
+timeout change. Do not re-run arbitrary unsuccessful variants, cache live
+authority, skip the lease, or call a speculative browser story route; diagnose
+the two boundaries causally before changing production. New source/build/run
+pending. No raw diagnostics or isolated session artifacts in Git.
