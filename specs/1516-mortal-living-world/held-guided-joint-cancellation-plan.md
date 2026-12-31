@@ -973,3 +973,38 @@ no unmatched physical-open/granted receipts, and actual game assertions.
 Full actual browser/relay acceptance remains separately unqualified; no
 new cancellation or cold owner adoption by this fix. No main merge, closure,
 raw artifact upload or hosted CI.
+
+### 31 December 23:56 UTC — actual positive browser next causal RED
+
+Fresh official `mortal-guided-browser-selected-acceptance` on `5cd1e7be`
+completed **1/1 FAIL** (not timeout; test223.764s, wall249.191s, complete
+owned cleanup, no skipped/duplicate). The exact awaited ProcessPlayerTurn
+returned with runtime42 at23:55:55.276Z following common readback at
+23:55:41.883Z. Full `JointCompletion.ValidatePostPublicationAsync`
+13.382s completed including valid GameState, narrative/interface/reasoning,
+progression publication, applied proof and derived projection. Passive window
+complete, zero active/late scopes. All 2,703 external physical records parsed,
+901 occurrences, **zero unmatched opened/granted** versus prior unmatched858;
+no failure logged by the engine. Actual test now reaches assertion line896
+(browser runtime43 and pending absent) and refuses. TRX SHA256
+`978b98cc56abcd98e3914ca31f79a87409448ead1474a9b1fe167d97fe60a66d`;
+external event SHA `a9253d84af60dd638b81aeef2acaf38358780d6974b2aa3cba3c31fb4994995a`,
+profile SHA `b16e1b1b2351d806732667ff57373a768eee6a8c2018cbbaefbcc974f582a352`.
+The actual existing active finalizer explicitly excludes browser staged owner
+at the MortalJointRepairCompletionReady branch. Now the next causal problem
+is story/terminal/receipt settlement, not the fixed lock or a performance timeout.
+
+Before production edits, reconcile existing exact browser original owner,
+proof-bearing deterministic joint row and ordinary browser accepted receipt.
+Never append a second row through ordinary browser story writer. Same active
+processing original and exact pending phase/request/generation must qualify
+joint story work; already active terminal claim must not be replaced or
+adopted cold. Keep existing postcommon proof, turn and projection checks.
+The only final byte decision must bind the accepted browser phase receipt to
+the original deletion cohort and private cleanup receipt; a sequential phase
+publication after deletion would leave an unrecoverable gap. Apply existing
+browser cleanup scope and original inventory only after final authoritative
+proof reads, not by broad guard relaxation. Check cold recovery/committed
+journal versus incomplete/unknown mutation, exact afterimages, failure
+before commit and after commit, and refusal of foreign tuples. Source review
+of design pending. No browser acceptance or follow-up user action yet.
