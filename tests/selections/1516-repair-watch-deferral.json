@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "selections": [
+    {
+      "category": "gm-daemon-repair-watch-deferral",
+      "reason": "Current actual #1516 browser repair watch before-effect daemon read refusal: controlled source-level typed exact handoff and original closure, pacing and refusal controls.",
+      "contracts": ["Preserve the exact same watch until fresh admitted observation; no mutation, replay, false absence or premature stall."]
+    },
+    {
+      "category": "gm-daemon-return-observation-data",
+      "reason": "Adjacent original close and disposal proof, transport uncertainty and source-derived consumer return.",
+      "contracts": ["A closed failed original read is not acceptance and cannot be replayed."]
+    },
+    {
+      "category": "mortal-browser-repair-wait-admission",
+      "reason": "Genuine browser repair wait and original independent participating native helper; actual wait retirement and held-source controls.",
+      "contracts": ["Exact current repair admission only; no stale browser wait authority or bypass."]
+    },
+    {
+      "category": "gm-daemon-browser-heartbeat-phase",
+      "reason": "Existing actual terminalProcessing and preparing read/heartbeat typed pre-effect refusal controls.",
+      "contracts": ["Original before-effect identity and failed close remain authoritative; no invented DATA."]
+    }
+  ]
+}

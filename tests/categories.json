@@ -3668,6 +3668,36 @@
       ]
     },
     {
+      "id": "gm-daemon-repair-watch-deferral",
+      "responsibility": "#1516 source-derived actual repair watch consumer/close policy; exact pre-effect handoff, pacing, true absence and Ready; unsafe refusals preserved.",
+      "excludes": "Controlled wire leaves only; no game owner, native transport, live gameplay or repair acceptance qualification.",
+      "changeHints": [
+        "BookOfEternityClient/game_master_daemon.ps1",
+        "BookOfEternityClient/Launcher/gm_main_operation.ps1",
+        "tests/fixtures/GmMainOperation/repair-watch-deferral.ps1"
+      ],
+      "related": [
+        "gm-daemon-return-observation-data",
+        "mortal-browser-repair-wait-admission",
+        "gm-daemon-browser-heartbeat-phase"
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 1,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.GmMainOperationLinuxTests.ActualRepairWatch_ExactPreEffectHandoffDefersOnlyAfterOriginalClose"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-daemon-return-observation-data",
       "responsibility": "#1589/#1515 source-scoped actual consumer/transport disposal post-return observation, no acceptance authority.",
       "excludes": "No native owner, IPC, game world or live shutdown qualification.",

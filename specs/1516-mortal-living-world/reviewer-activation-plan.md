@@ -2335,3 +2335,14 @@ watch owner handoff/common waiting, preserve original close receipt,
 no clearing watch on an unobserved read, no extra stall/retry/mutation
 or weakened identity. Independent source review and focused causal
 RED/GREEN required. No closure or main merge.
+
+WIP repair-watch regression: source-derived fixture loads actual watcher,
+artifact stall, original participating consumer and close matcher with
+controlled wire leaves. Current exact test first admitted repair marker
+read then refuses the next snapshot; no captured exact terminalWait on
+old watch means generic original read error escapes. Direct PowerShell
+RED exit1, exact expected assertion "Exact pre-effect repair-watch handoff
+escaped: Controlled original admitted daemon read refused." No native
+fixture claim from this source-only gate. New official unit category and
+dedicated selection include existing original close/actual native browser
+repair and terminal controls. Production still unchanged in this checkpoint.
