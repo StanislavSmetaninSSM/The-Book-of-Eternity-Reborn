@@ -14,8 +14,18 @@ public sealed partial class GameEngineTurnLifecycleTests
         AssertOrdinaryHeldFinalizedPresentationAsync(true, false, false, true, false, verifyColdHold: true);
 
     [Fact]
-    public async Task GuaranteedTreatment_PristineMortalWaitCancellationRestoresOriginalWithoutPublishing()
+    public Task GuaranteedTreatment_PristineMortalWaitCancellationRestoresOriginalWithoutPublishing() =>
+        AssertPristineMortalWaitRestoresOriginalAsync("cancel");
+
+    [Theory]
+    [InlineData("wait-error")]
+    [InlineData("wait-dual")]
+    public Task GuaranteedTreatment_PristineMortalTerminalFailureRestoresOriginalWithoutPublishing(string mode) =>
+        AssertPristineMortalWaitRestoresOriginalAsync(mode);
+
+    private async Task AssertPristineMortalWaitRestoresOriginalAsync(string mode)
     {
+        var cancel = mode == "cancel";
         await using var held = await CreateOrdinaryHeldAuditFixtureAsync();
         using var owned = new CleanupOwnedFixture(held.Root, line => _directGachaOutput?.WriteLine(line));
         var files = held.FileSystem;
@@ -30,10 +40,30 @@ public sealed partial class GameEngineTurnLifecycleTests
             WoundCarrierCatalog.PlayerPath, WoundHistoryState.HistoryPath };
         var originalImages = paths.ToDictionary(path => path, original.ReadRequiredBytes, StringComparer.Ordinal);
         foreach (var (path, bytes) in originalImages) Assert.Equal(bytes, await held.ReadFileBytesAsync(path));
+        if (!cancel)
+        {
+            await files.WriteFileAtomicAsync(held.Lease, "ready/turn_error.json", JsonSerializer.Serialize(new
+            {
+                sessionId = original.SessionId, requestId = original.RequestId, turnNumber = original.TurnNumber,
+                timestamp = DateTime.UtcNow.ToString("O"), status = "error", error = "Ordinary uncommitted turn failed."
+            }));
+            if (mode == "wait-error") files.DeleteFile(held.Lease, "ready/turn_complete.json");
+            else
+            {
+                await files.WriteFileAtomicAsync(held.Lease, "ready/turn_complete.json", JsonSerializer.Serialize(new
+                {
+                    sessionId = original.SessionId, requestId = original.RequestId, turnNumber = original.TurnNumber,
+                    timestamp = DateTime.UtcNow.ToString("O"), status = "success", filesModified = Array.Empty<string>()
+                }));
+                Assert.NotNull(await held.ReadFileBytesAsync("ready/turn_complete.json"));
+            }
+            Assert.True(PendingTurnSnapshotReader.ReadCurrent(files, held.Lease, GuaranteedNativeSnapshotPaths).Success);
+        }
         await held.ReleaseLeaseAsync();
         var input = new ColdWaitEscapeInput();
         var logger = new SpiritualLifecycleTestLogger();
         var waitEntries = 0;
+        var terminalEntries = 0;
         var runtime = CreateGameEngineRuntime(files, input,
             settings => { InertRealmSettings(settings); settings.GmBridgeAutoStart = false; settings.AutosaveIntervalTurns = 0; },
             new GameEngineSessionFinalizationHooks
@@ -41,8 +71,16 @@ public sealed partial class GameEngineTurnLifecycleTests
                 AtCheckpointAsync = async checkpoint =>
                 {
                     if (checkpoint == SessionFinalizationCheckpoint.TerminalWaitStarted) waitEntries++;
-                    if (checkpoint == SessionFinalizationCheckpoint.TerminalSignalInspectionLeaseAcquired)
+                    if (cancel && checkpoint == SessionFinalizationCheckpoint.TerminalSignalInspectionLeaseAcquired)
                         await input.EscapeRead.WaitAsync(TimeSpan.FromSeconds(5));
+                    if (checkpoint == SessionFinalizationCheckpoint.TerminalSignalSnapshotCapturedBeforeResolution)
+                    {
+                        terminalEntries++;
+                        // The ordinary error dialog explicitly asks for a key.
+                        // A dual conflict should not need input; arm Escape to
+                        // bound an unexpected downstream repair only.
+                        if (!cancel) input.Arm(mode == "wait-error" ? ConsoleKey.Enter : ConsoleKey.Escape);
+                    }
                 }
             }, logger: logger);
         try
@@ -50,12 +88,23 @@ public sealed partial class GameEngineTurnLifecycleTests
             runtime.GameLoop.SetSession(original.SessionId, 41);
             await runtime.Engine.RefreshRuntimeStateAsync();
             SetPrivateField(runtime.Engine, "_inGame", true);
-            input.Arm();
+            if (cancel) input.Arm();
             Assert.False(await runtime.Engine.WaitForGmResponse());
-            input.AssertCompleted();
+            if (cancel || mode == "wait-error") input.AssertCompleted();
+            else
+            {
+                Assert.False(input.EscapeRead.IsCompleted);
+                input.Disarm();
+            }
             Assert.Equal(1, waitEntries);
+            Assert.Equal(cancel ? 0 : 1, terminalEntries);
             Assert.Equal(41, runtime.GameLoop.TurnNumber);
-            Assert.DoesNotContain("Mortal completed publication retained before wait cancellation", logger.Describe(), StringComparison.Ordinal);
+            Assert.DoesNotContain("Mortal completed publication retained before", logger.Describe(), StringComparison.Ordinal);
+            if (mode == "wait-dual")
+            {
+                var protocol = Assert.IsType<byte[]>(await files.ReadFileBytesAsync("game_state/control/terminal_protocol_failure_request.json"));
+                Assert.Contains("dual_terminal_ready_signals", System.Text.Encoding.UTF8.GetString(protocol), StringComparison.Ordinal);
+            }
             foreach (var path in new[] { "input/turn_request.json", "ready/turn_complete.json", "ready/turn_error.json",
                          LiveTurnPreparationService.PendingTurnSnapshotManifestPath, PendingTurnSnapshotAuthority.AuthorityPath })
                 Assert.Null(await files.ReadFileBytesAsync(path));
@@ -342,12 +391,14 @@ public sealed partial class GameEngineTurnLifecycleTests
     private sealed class ColdWaitEscapeInput : IConsoleInputSource
     {
         private int _armed;
+        private ConsoleKey _key = ConsoleKey.Escape;
         private TaskCompletionSource _escape = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool IsScripted => true;
         public bool KeyAvailable => Volatile.Read(ref _armed) != 0;
         public Task EscapeRead => _escape.Task;
-        public void Arm()
+        public void Arm(ConsoleKey key = ConsoleKey.Escape)
         {
+            _key = key;
             _escape = new(TaskCreationOptions.RunContinuationsAsynchronously);
             Volatile.Write(ref _armed, 1);
         }
@@ -356,7 +407,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             Assert.Equal(1, Interlocked.Exchange(ref _armed, 0));
             _escape.TrySetResult();
-            return Key(ConsoleKey.Escape);
+            return Key(_key);
         }
         public string? ReadLine() => throw new InvalidOperationException("A held cold wait must not ask for a new action.");
         public void AssertCompleted()

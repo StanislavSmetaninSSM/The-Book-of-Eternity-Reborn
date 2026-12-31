@@ -186,6 +186,31 @@
       ]
     },
     {
+      "id": "fr063-ordinary-held-pristine-mortal-terminal-failure",
+      "responsibility": "#1515/#1516 actual pristine signed Mortal error-only and dual terminal signals retain ordinary prepublication rollback and protocol failure behavior without mistaken completed-publication hold.",
+      "excludes": "No published original, native live relay, Chaos Sea bootstrap, unrelated terminal signals or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryHeldAuditCold.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.ValidationAndRepair.Part18.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_PristineMortalTerminalFailureRestoresOriginalWithoutPublishing"
+          ]
+        }
+      ]
+    },
+    {
       "id": "fr063-ordinary-held-cold-terminal-signal-disagreement",
       "responsibility": "#1515/#1516 distinct actual selected postpublication cold originals with matching error alone and matching dual Ready; ordinary real Wait cannot recover or discard published state via terminal resolution.",
       "excludes": "No mismatched/malformed/missing-after-capture, ordinary Continue, active browser lifecycle, native live relay, positive recovery or Windows qualification.",

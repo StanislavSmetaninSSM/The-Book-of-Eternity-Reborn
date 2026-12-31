@@ -2922,3 +2922,66 @@ recovery writes on hold, exact proof absent or already completed. No extra
 work on normal success. Child oracle checks exact new terminal-error hold
 reason twice and raw root unchanged. Existing cancellation proof neighbors
 remain. Test/build/review pending.
+
+### Correlated terminal disagreement GREEN; pristine controls pending
+
+Exact source `6c238da82c070aa1f11956e7e0127d74ee98a40a`, tree
+`af0a2f137d9dbc7d2831722433782f72b4d0a528`; independent source review
+found no blocker within the correlated scope. Debug integration build
+337.38s, 214 warnings/zero errors, equal client/deployed SHA256
+`d4683cb92bab614ea1f47fc012aa14f4d3381c35215dae7f752905cce0afe8f6`.
+Official disagreement 2/2 PASS, runner106.421s, TRX
+`20261231-003224-567-305-dead608da4854abda8f55124c6032a21-categories`.
+Separate actual child 513 error, 476 dual: each twice reached the
+terminal resolution, stopped with turn41, exact whole-root bytes and
+generation, zero additional review/checkpoint/publication. Both specific
+hold diagnostics report missing completed proof. The earlier five-mode
+cold neighbor also PASS1/1, runner92.032s, TRX
+`20261231-003414-980-546-e7b2991a26134a3fb74da74d01707eae-categories`.
+Both categories complete, no skips/duplicates/timeouts, cleanup complete.
+No broad race/recovery claim, no native live relay or positive acceptance.
+
+Next test-only addition uses the existing pristine fixture/setup and actual
+Wait survivor, two separate pristine signed roots with matching error only
+and matching dual. The signed original is confirmed before and after staging
+only Ready signals; no initial Escape, no downstream Escape consumption,
+exact wound/resource/history original, ordinary cleanup, and dual protocol
+report. No new product, cache, or repeated expensive baseline composition;
+separate genuine roots are needed for destructive rollback. Existing pristine
+Escape remains separately selected. Build and verification pending.
+
+Pristine test-only first run: build339.40s zero errors, two failures
+runner44.155s, TRX
+`20261231-004257-929-287-0da99a22c5de464db7e56af7444b8262-categories`;
+no skip/duplicate/timeout, cleanup complete. Independent source review
+identified dual missing completion in fixture, which the actual precondition
+confirmed before caller. Error-only actual Wait returned false but test's
+post-terminal key assertion failed: ordinary ShowTurnErrorMessage explicitly
+prompts press-any-key. Correct test by explicitly writing matching valid
+success (no file changes, empty filesModified array) for dual, and delivering
+Enter after terminal capture only for ordinary error's expected dialog.
+Dual should still consume no key; prior initial cancellation remains Escape.
+Neither first failed fixture/control oracle establishes production regression.
+Retain exact original/cleanup and dual protocol assertions. No new product
+changes; corrected test run pending.
+
+Corrected pristine controls: Debug integration build171.45s, 163 warnings,
+zero errors, same client/deployed SHA256
+`5d5e6a86da6464672c9cd855181e7d039887094ae301b8d1ba943cf82bdad140`.
+Official terminal failure PASS2/2, runner53.791s, TRX
+`20261231-004705-871-126-3125e6e855674203b02602d990094076-categories`;
+original pristine cancel PASS1/1, runner45.863s, TRX
+`20261231-004804-028-320-6ee56d8345454f44aa55067302b55ea3-categories`.
+Both invocations complete with zero skip/duplicate/timeout, cleanup complete.
+Each uses genuine authenticated original and actual waiter; error dialog
+accepts Enter only after captured terminal, dual writes protocol refusal
+with no key, prior Escape stays actual cancellation. All retire pending
+request, Ready, manifest and authority; exact original wound/resource/history
+bytes retained, turn41, energy2, zero debit, no completed-publication hold.
+No change to production source in these controls; no new caching, no
+positive resumed acceptance, malformed/foreign/missing terminal, menu
+Continue, Windows or full gameplay claim. Global OOM counter remained 0.
+
+Independent final R2 source review: no concrete blocker in the two
+correlated pristine shapes or separate Escape oracle; broader scope remains
+unqualified.
