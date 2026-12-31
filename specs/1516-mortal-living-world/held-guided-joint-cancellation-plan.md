@@ -672,3 +672,22 @@ fallback. No mutable authority cache or storage, no cross-call/await reuse,
 no removed physical validation, no changes to other methods. Product edit is
 unbuilt/unrun pending exact GREEN and independent source review. It is not a
 claim of improved full live settlement or completed issue.
+
+Candidate projection GREEN on `b1863d91b7b47235dd2674cf91708ac4f2f2863f`:
+independent exact source review accepted; build 0 errors/24 warnings, 135.04s.
+The same singleton passed 1/1 (62s test/93.5345006s runner), no skips,
+duplicates, timeout or incomplete cleanup. TRX SHA256
+`8cfa39a09a1b5e8efe614ce58ef5ab6f3bf0671934aee665fd5b4245c5d8c609`.
+Both independent actual passive invocations now have one fresh own seal and
+one expected detached bundle each, versus three expected bundles before.
+The actual complete bundle copy counts 5→3 per call; prepared/effect/final
+admission still reached in each call. The arbitrary observer still sees three
+expected copies; canonical before-images unchanged. No authority reuse.
+Exact expected bundle inclusive time for the two scopes changed from
+2.529641377s + 2.255760088s to 0.547307336s + 0.580157308s; timing is
+nested, on the small component only, not a predicted native wall-time win.
+Both complete raw captures closed/validated, retained outside Git; GREEN
+stored 164,380,573 bytes, 3,091,115 decoded rows. Existing neighbor candidate
+and actual menu successor tests are next, then measured remaining expensive
+current operations and the genuine native acceptance/normal close/Load.
+No full live qualification, issue closure or merge.
