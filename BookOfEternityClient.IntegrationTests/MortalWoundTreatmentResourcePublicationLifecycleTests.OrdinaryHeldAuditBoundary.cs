@@ -273,7 +273,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                     var rawStory = CanonicalJsonUtf8.DecodeOneOptionalBom(afterStory);
                     var storyRows = rawStory.Split('\n', StringSplitOptions.RemoveEmptyEntries);
                     Assert.Equal(bomOnly ? 1 : 2, storyRows.Length);
-                    Assert.Equal(!bomOnly, appended.StartsWith('\n'));
+                    Assert.Equal(!bomOnly && initialStory.Length > 0 && initialStory[^1] != (byte)'\n',
+                        appended.StartsWith('\n'));
                     if (!bomOnly)
                         Assert.Equal(41, JsonNode.Parse(storyRows[0])!["turn"]!.GetValue<int>());
                     Assert.Equal(42, JsonNode.Parse(storyRows[^1])!["turn"]!.GetValue<int>());

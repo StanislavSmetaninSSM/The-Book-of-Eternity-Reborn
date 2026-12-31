@@ -3310,3 +3310,16 @@ and binary-pinned cold child; two distinct cold roots required to prove
 pre/post boundary, no shared mutable state or new cache. New category
 fr063-ordinary-held-cold-continue-post-story, four-minute budget, old
 pre-story category unchanged. Runtime unverified.
+
+Initial post-story source ee08926a, build 407.87s / 218 warnings / zero errors;
+actual parent reached one reviewer, one finalized checkpoint, one injected
+dice boundary fault, false/42; pending dice unchanged, specific real UI
+cleanup warning. Actual story prefix and exactly two rows verified; the
+inherited fixture assertion wrongly required an inserted LF even when the
+new original already ends in LF (Cold boundary line 276). No cold child
+launched, no product failure or full post-story qualification. Official
+runner 68.0869085s, case 37s, no skip/timeout/duplicate, cleanup complete,
+TRX 20261231-025320-866-306-0c322a5914304218a33c05b7c2fdc6da-categories.
+Correct the test-only separator oracle for a prior row with terminal LF:
+insert a separator only for a nonempty non-BOM-only prefix without LF.
+Existing missing-LF and BOM-only assertions retain their prior behavior.
