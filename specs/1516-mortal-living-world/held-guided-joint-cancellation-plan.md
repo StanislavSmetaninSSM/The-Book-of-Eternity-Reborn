@@ -114,3 +114,25 @@ source review, adjacent regression and real console/browser native runs.
 No browser support or completion claimed here. No change to GM contract
 or prompts: this is client-side abandonment of an unaccepted turn, not
 an alteration of its mechanics or GM response protocol.
+
+## 31 December 17:54 UTC — initial bounded GREEN; successor test extended
+
+Exact first candidate `a748c662d26a39ed9242926d445a4bd6420773de` built:
+0 errors, 222 warnings, 395.84 seconds. Official singleton PASS 1/1: actual
+selected refusal, real menu cancellation in a fresh runtime sharing the
+same in-process root registry, exact authenticated rollback inventory and
+every captured original before-image restored, signed artifacts removed,
+previous story unchanged, original generation unchanged, zero new terminal,
+review, or settlement callbacks, Continue visible, cancellation absent.
+Runner 148.2009671 seconds, exact TRX SHA256
+`3c4eb945b3dea2b308ec81780b926cfa0a0906c74b542e756192875ae1144a23`,
+no skip, duplicate, timeout or cleanup debt. No new OOM.
+
+Test-only extension (unbuilt): after those unchanged cancellation assertions,
+the *same* fresh engine and shared root registry select the lawful original
+medic through the actual treatment menu and Explorer. A new request at turn
+43 must reoffer the same previous QTE, reserve a fresh guaranteed treatment,
+pass one selected audit, publish one common settlement, produce one new story
+row and exactly one two-energy debit, preserve the previous story prefix,
+and remove the new command and pending resolution. This is not live relay
+acceptance, a cold process recovery claim, browser support, or completion.

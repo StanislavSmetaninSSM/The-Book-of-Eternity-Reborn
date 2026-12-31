@@ -207,28 +207,61 @@ public sealed partial class GameEngineTurnLifecycleTests
             Microsoft.Extensions.Logging.Abstractions.NullLogger<FileSystemManager>.Instance,
             PhysicalLoadTransactionOperations.Instance);
         var input = new QueuedConsoleInputSource([]);
+        var explorer = new TestExplorerConsole();
         var logger = new SpiritualLifecycleTestLogger();
         var freshReviews = 0;
         var freshSettled = 0;
         var terminalWaits = 0;
+        string? cancelledRequest = null;
+        TurnRequest? successor = null;
+        MortalWoundTreatmentAttemptRequest? successorHold = null;
+        string? successorOpportunity = null;
         var fresh = CreateGameEngineRuntime(files, input, settings =>
         {
             InertRealmSettings(settings); settings.GmBridgeAutoStart = false; settings.AutosaveIntervalTurns = 0;
             settings.MortalIndependentReviewerEnabled = true;
         }, logger: logger, finalizationHooks: new GameEngineSessionFinalizationHooks
         {
-            AtCheckpointAsync = checkpoint =>
+            AtCheckpointAsync = async checkpoint =>
             {
                 if (checkpoint == SessionFinalizationCheckpoint.MortalJointCommonReadbackSettledBeforeProgression) freshSettled++;
-                if (checkpoint == SessionFinalizationCheckpoint.TerminalWaitStarted) terminalWaits++;
-                return Task.CompletedTask;
+                if (checkpoint != SessionFinalizationCheckpoint.TerminalWaitStarted) return;
+                terminalWaits++;
+                Assert.Equal(1, terminalWaits);
+                await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
+                successor = JsonSerializer.Deserialize<TurnRequest>(
+                    Assert.IsType<string>(await files.ReadFileAsync(lease, LiveTurnPreparationService.TurnRequestPath)),
+                    SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)!;
+                Assert.Equal(43, successor.TurnNumber);
+                Assert.NotEqual(cancelledRequest, successor.RequestId);
+                Assert.NotNull(successor.MortalTreatment);
+                Assert.Contains("QTE SUMMARY FROM PREVIOUS LOCAL SCENE:", successor.SystemReminder);
+                var source = MortalQteWoundOpportunityProjection.ReadSnapshot(files, lease);
+                var offer = Assert.Single(MortalQteWoundOpportunityProjection.Project(source));
+                successorOpportunity = offer["opportunityRef"]!.GetValue<string>();
+                var context = new SpiritualSelfTreatmentStageContext(successor.SessionId, successor.RequestId,
+                    successor.TurnNumber, successor.ProgressionControl!);
+                var admission = await WoundApplicationService.ResolveMortalTreatmentInputAsync(files, lease, context, requireRetained: true);
+                successorHold = admission.Request;
+                Assert.Equal("guaranteed", successorHold.Mode);
+                Assert.Equal("field_medic_01", successorHold.Coordinates.ProviderId);
+                admission.Owner.RequireOriginalGuidedTreatmentRequest(successorHold);
+                var proposal = CreateMortalComponentProposal();
+                proposal["severity"] = "II";
+                var decision = new JsonObject { ["opportunityRef"] = successorOpportunity, ["decision"] = "materialize",
+                    ["woundRef"] = "guided_joint_successor_cut", ["proposal"] = proposal };
+                await ExplorerWoundSelfTreatmentTests.WriteMortalTreatmentJourneyResponseAsync(files, lease, successor, null,
+                    decision, MortalComponentAcquisition);
             },
             ReviewOrdinaryLivingWorldAuditAsync = packet =>
             {
                 freshReviews++;
-                return Task.FromResult(new MortalTurnAuditResult(MortalTurnAuditVerdict.Uncertain, packet.Digest, [], string.Empty));
+                Assert.NotNull(successor);
+                Assert.Equal(43, JsonNode.Parse(packet.InputJson)!["turn"]!.GetValue<int>());
+                Assert.Equal(0, freshSettled);
+                return Task.FromResult(new MortalTurnAuditResult(MortalTurnAuditVerdict.Pass, packet.Digest, [], string.Empty));
             }
-        });
+        }, explorerConsole: explorer);
         await using var audio = fresh.AudioService;
         var baseline = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         string[] retired;
@@ -238,6 +271,8 @@ public sealed partial class GameEngineTurnLifecycleTests
             var manifest = JsonNode.Parse(Assert.IsType<string>(await files.ReadFileAsync(before,
                 LiveTurnPreparationService.PendingTurnSnapshotManifestPath)))!.AsObject();
             Assert.Equal(43, manifest["turnNumber"]!.GetValue<int>());
+            cancelledRequest = manifest["requestId"]!.GetValue<string>();
+            Assert.False(string.IsNullOrWhiteSpace(cancelledRequest));
             foreach (var (path, backup) in manifest["rollbackBackups"]!.AsObject())
                 baseline.Add(path, Assert.IsType<byte[]>(await files.ReadFileBytesAsync(before, backup!.GetValue<string>())));
             Assert.NotEmpty(baseline);
@@ -292,6 +327,73 @@ public sealed partial class GameEngineTurnLifecycleTests
             var nextKeys = next.Cast<object>().Select(option => (string)option.GetType().GetProperty("Key")!.GetValue(option)!).ToArray();
             Assert.Contains("continue_game", nextKeys);
             Assert.DoesNotContain("cancel_held_mortal_turn", nextKeys);
+
+            // The same in-process root registry must admit a fresh guided
+            // request after cancellation; a restarted process would hide
+            // a stale in-memory held owner. Exercise the genuine treatment
+            // menu/Explorer handoff and real turn pipeline again.
+            Assert.Equal(42, fresh.GameLoop.TurnNumber);
+            var historyBefore = ReadCurrentTreatmentHistory(files);
+            Assert.True(historyBefore.IsValid, DescribeValidationIssues(historyBefore.Issues));
+            var opened = await WoundApplicationService.OpenAsync(files, "/лечить", treatment: true);
+            var treatmentMenu = Assert.IsType<WoundCommandState>(opened.WoundCommandState);
+            var available = treatmentMenu.Targets.Where(target => target.Available).ToArray();
+            var selected = treatmentMenu.IsTargetSelection
+                ? treatmentMenu.ForTarget(Assert.Single(available, target => target.Owner.OwnerKind == "player"))
+                : treatmentMenu;
+            var choices = selected.Choices.Where(candidate => candidate.Available).ToArray();
+            var choice = Assert.Single(choices, candidate => candidate.Selection.MortalTreatment?.Mode == "guaranteed" &&
+                candidate.Selection.MortalTreatment.Provider.OwnerId == "field_medic_01");
+            var selections = new List<string>();
+            if (treatmentMenu.IsTargetSelection)
+            {
+                var self = Assert.Single(available, target => target.Owner.OwnerKind == "player");
+                selections.Add((Array.IndexOf(available, self) + 1) + ". " + self.Label);
+            }
+            selections.Add((Array.IndexOf(choices, choice) + 1) + ". " + choice.Name + " — " + choice.Severity);
+            explorer.QueueAnySelection(selections.ToArray());
+            explorer.QueueAnyConfirmResponse(true);
+            var action = await fresh.Explorer.TryProcessCommand("/лечить");
+            Assert.Equal(WoundApplicationService.MortalTreatmentActionText, action);
+            Assert.Single(explorer.ConfirmPrompts);
+            await fresh.Engine.ProcessPlayerTurn(action);
+            Assert.NotNull(successor);
+            Assert.NotNull(successorHold);
+            Assert.Equal(1, terminalWaits);
+            Assert.Equal(1, freshReviews);
+            Assert.Equal(1, freshSettled);
+            Assert.True(fresh.GameLoop.TurnNumber == 43, "Fresh guided successor did not settle. " + logger.Describe());
+
+            await using var successorLease = await files.AcquireCanonicalWriteLeaseAsync();
+            var receipt = MortalWoundOpportunityReceiptState.Parse(await files.ReadFileAsync(successorLease,
+                MortalWoundOpportunityReceiptState.StatePath), MortalWoundOpportunityReceiptState.StatePath);
+            Assert.True(receipt.IsValid, DescribeValidationIssues(receipt.Issues));
+            var created = Assert.Single(receipt.State!.Receipts, row => row.OpportunityId == successorOpportunity);
+            Assert.Equal(successor!.RequestId, created.RequestId);
+            Assert.Equal(43, created.Turn);
+            var history = WoundHistoryState.Parse(await files.ReadFileAsync(successorLease, WoundHistoryState.HistoryPath), WoundHistoryState.HistoryPath);
+            Assert.True(history.IsValid, DescribeValidationIssues(history.Issues));
+            var newRows = history.State!.Transitions.Skip(historyBefore.State!.Transitions.Count).ToArray();
+            Assert.Equal(2, newRows.Length);
+            Assert.All(newRows, row => Assert.Equal(43, row.Turn));
+            Assert.Single(newRows, row => row.Kind == "create" && row.WoundId == created.WoundId);
+            var treatment = Assert.IsType<MortalWoundTreatmentPersistedResult>(Assert.Single(newRows,
+                row => row.Kind == "treat" && row.WoundId == successorHold!.Coordinates.WoundId).TransitionResult);
+            Assert.True(treatment.HasGuidedPublicationWitness);
+            Assert.Equal(successorHold!.RequestFingerprint, treatment.Request.RequestFingerprint);
+            var definitions = ResourceDefinitionCatalog.ParseCanonical(await files.ReadFileAsync(successorLease, ResourceMaterializationContract.DefinitionsPath), false);
+            Assert.True(definitions.IsValid, DescribeValidationIssues(definitions.Issues));
+            var resourceHistory = ResourceHistoryState.ParseCanonical(await files.ReadFileAsync(successorLease, ResourceMaterializationContract.HistoryPath), definitions.Catalog!, false);
+            Assert.True(resourceHistory.IsValid, DescribeValidationIssues(resourceHistory.Issues));
+            var spend = Assert.Single(resourceHistory.History!.Transitions, row => row.Turn == 43 &&
+                row.Coordinate.ResourceKey == "energy" && row.Operation == ResourceTransitionOperation.Spend);
+            Assert.Equal(2m, spend.AppliedAmount);
+            var story = Assert.IsType<byte[]>(await files.ReadFileBytesAsync(successorLease, QteStoryPath));
+            Assert.True(story.AsSpan().StartsWith(storyBefore));
+            Assert.Single(CanonicalJsonUtf8.DecodeOneOptionalBom(story[storyBefore.Length..]).Split('\n', StringSplitOptions.RemoveEmptyEntries));
+            Assert.Null(await files.ReadFileBytesAsync(successorLease, AcceptedMechanicsPlan.WoundCommandPath));
+            Assert.Null(await files.ReadFileBytesAsync(successorLease, WoundAcceptedTurnSnapshotContract.PendingResolutionPath));
+            Assert.Equal(generation, File.ReadAllBytes(files.SessionGenerationPath));
         }
         finally { Spectre.Console.AnsiConsole.Console = previousConsole; }
     }
