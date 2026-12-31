@@ -2155,3 +2155,35 @@ to exercise common settlement without selected overhead, then real ON
 and OFF on the strictly settled same new game. Prior selected completed
 baseline remains valid for its own source; no use of uncertain prior owner.
 Raw retained locally. No close/merge.
+
+### Fresh actual browser default-OFF due original passes
+
+Same corrected current runtime (client SHA256
+ddd811dd867b2797ffc81392beae29cb3467c873e108bc4d18e59698b4498b53),
+documentation checkpoint593c9cba. New independent seed/request
+b3752f0c526140298165fc4911068ca5, turn42, same due1+1 fixture. Real Firefox
+menu before/after false, default OFF retained, no settings POST required;
+one actual composer POST200. Fresh GM response SHA256
+15ba07fd0e6663de9864d8c36daf83f177ac35e1411a1acf77727f617e3754aa
+published once, execution exit0/child exited/IO drained, no detached
+review queue. Actual 7 canonical effects confirmed from current game:
+captain step1 and 240 minutes, courier physically at Alderwood, threat
+intensity2/activity240, forest infection1, guild agenda and road project
+240 without a completion claim. Four private events; no player relocation.
+Typed ReceiptAppended valid (no publication authority), history 0->1 SHA256
+77ee454e099b588e55f22944944f20be94b0d499be753c8feb56c6f77abf6c67,
+receipt sha256:975a64f97540ae9c195de292bec6b81c390f00b5df1274a8626bc48aa9b866ee.
+Probe SHA256 e28f7e84c54101edbda663521529c02543f692fbcf104f2579f17ec968b5f278:
+Success=true, 1 genuine and 1 accepted, 613.776s; same tab accepted
+narrative and enabled composer, Firefox and local web host normal exit0,
+all client/bridge/daemon exits0 EOF/termios restored, one shutdown,
+exact Main Stopped OwnedScopeEmpty, guardian ECHILD driver0 reaped5
+emergency0/failures0/deadline=false. Autosave42 SHA256
+2b7369e7ef729a47ed8127cb7356f8ef966e5db76a901ab73aa34d05cb880597,
+108 unique members, CRC passed, nine scoped story/history/clock/NPC/world/
+faction/project/journal/chronicle paths exact to current bytes, no pending
+paths. No OOM increase. This qualifies the current corrected browser
+default-OFF due step, not selected performance or cold Load. Next new
+actual owner on this same strictly settled world: explicit menu ON,
+one neutral minute and independent review; OFF again and actual cold Load
+remain. No change to reference budget. No main merge or issue closure.
