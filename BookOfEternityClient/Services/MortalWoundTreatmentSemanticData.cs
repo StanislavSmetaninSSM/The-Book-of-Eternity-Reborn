@@ -113,6 +113,7 @@ internal sealed partial class MortalWoundTreatmentSemanticData
     /// </returns>
     private OperationStructuralSnapshot? CaptureCurrent()
     {
+        using var captureTiming = FileSystemManager.MeasureCurrentPassiveOperation("TreatmentSemantic.CaptureCurrent");
         var request = _resolution.RequestAuthority;
         // These closed cases have no private deterioration preparation or selected graph
         // aliased through an intent. Other game cases keep their original computation.
@@ -126,12 +127,15 @@ internal sealed partial class MortalWoundTreatmentSemanticData
             _resolution.OutcomeIntents[0] is not MortalWoundStabilizeOutcomeIntent) return null;
         var wound = request.RouteSourceWound;
         var owned = wound.Consequences.OwnedEffectSources;
-        var values = new List<string?>
-        {
-            JsonSerializer.Serialize(_resolution, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed),
-            JsonSerializer.Serialize(owned, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed),
-            JsonSerializer.Serialize(owned.DefinitionFacts, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)
-        };
+        // Passive measurement only: keep the original three source reads,
+        // serializer options, order and exact stored comparison DATA.
+        var values = new List<string?>();
+        using (FileSystemManager.MeasureCurrentPassiveOperation("TreatmentSemantic.CaptureResolutionJson"))
+            values.Add(JsonSerializer.Serialize(_resolution, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
+        using (FileSystemManager.MeasureCurrentPassiveOperation("TreatmentSemantic.CaptureOwnedJson"))
+            values.Add(JsonSerializer.Serialize(owned, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
+        using (FileSystemManager.MeasureCurrentPassiveOperation("TreatmentSemantic.CaptureDefinitionFactsJson"))
+            values.Add(JsonSerializer.Serialize(owned.DefinitionFacts, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
         values.AddRange(wound.Treatment.DiagnosisPaths.Select(path => path.SourcePath));
         values.AddRange(wound.Treatment.Routes.Select(route => route.SourcePath));
         // Public JSON omits these provenance values. They are immutable get-only

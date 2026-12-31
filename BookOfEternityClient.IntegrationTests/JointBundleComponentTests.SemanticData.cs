@@ -51,6 +51,14 @@ public sealed partial class JointBundleComponentTests
                 counts = CompleteCandidateCapture("SemanticStageSources", offset);
                 Assert.True(counts.GetValueOrDefault("WoundPlanner.FinalizationHandoff") >= 8);
                 Assert.True(counts.GetValueOrDefault("WoundPlanner.JointFinalAdmission") >= 8);
+                // These are observational source counts, not a reuse or timing
+                // target. Every successful fixed-shape structural capture still
+                // performs all three original serializations.
+                var resolutionCaptures = counts.GetValueOrDefault("TreatmentSemantic.CaptureResolutionJson");
+                Assert.True(resolutionCaptures >= 8);
+                Assert.Equal(resolutionCaptures, counts.GetValueOrDefault("TreatmentSemantic.CaptureOwnedJson"));
+                Assert.Equal(resolutionCaptures, counts.GetValueOrDefault("TreatmentSemantic.CaptureDefinitionFactsJson"));
+                Assert.True(counts.GetValueOrDefault("TreatmentSemantic.CaptureCurrent") >= resolutionCaptures);
                 // The retained eight-call trace identifies eight detached effect-plan
                 // copies and seven effect-input copies inside each real handoff,
                 // not in fixture construction. The full measured phase has 80

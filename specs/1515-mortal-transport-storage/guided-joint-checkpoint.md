@@ -1945,3 +1945,34 @@ treated as automatically reusable across distinct leases. The next
 measured target is expensive repeated immutable DATA within common plan
 and reconciliation; retain fresh authority and current physical proofs,
 establish exact stability and causal RED before any production change.
+
+### Current exact matched profile and passive structural capture measurement (WIP)
+
+After native acceptance and ordinary cold restoration, the existing matched
+sealed singleton on the same current client binary a5d0bc4c...567 passed
+1/1, runner 202.622s, Fact 182.261s, no skipped/duplicate/timeout and owned
+cleanup complete. TRX
+20261230-205231-411-7-cf7c291f902943cbbb12db028f8b7854-categories.
+906 complete timing rows, no open/late scopes, 181.939s aggregate window.
+Common plan 2/39.532s; JointBaseline.HasValidSeal 163/16.546s;
+JointFinal.ReplayAgreement 163/14.661s; actual final reduction 5/0.132s;
+JointContinuation.ValidateSeal 8049/9.084s, its digest 8051/1.116s;
+QTE resource recompute 25/13.862s; WoundBundle copies95/13.239s.
+Guard 192210/23.858s; this typed local guard is not the native remote
+owner and these inclusive costs overlap. No claimed overall speedup.
+
+The continuation's semantic agreement/finalization source uses existing
+operation structural captures, currently serializing the exact resolution,
+owned effect sources and definition facts each qualifying capture. Before
+any proposed optimization, measure which source actually costs time. The
+new passive-only finite scopes record complete capture and each of the
+three unchanged serializer calls in the existing semantic stage test and
+selected typed profile. Arbitrary observer receives no new callbacks; no
+cache, key, dependency, authority, lifetime, read, digest, JSON options,
+short-circuit, issue or production behavior change. The bounded focused
+test retains all old real admission/refusal/copy assertions and also
+requires each complete supported capture to perform all three serializations
+once. New source unbuilt/unrun at this checkpoint. If measured capture
+cost is small or complete mutable dependency stability cannot be proven,
+retain the original source and do not implement reuse. Raw logs local;
+no hosted run, main merge or closure.
