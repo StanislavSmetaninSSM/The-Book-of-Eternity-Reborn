@@ -651,3 +651,24 @@ review is pending. Test-only dedicated case uses genuine fixture preparation and
 a real unsealed candidate, two calls, original observer 3-copy control and
 canonical before-images, then asserts one expected bundle per call. Unbuilt,
 unrun; production remains unchanged until causal RED and review.
+
+Candidate projection causal RED: test-only `aa82126c6be4547d53841621b846b5c3a4ecf6e2`,
+0 build errors (169 warnings, 164.12 seconds); the official singleton ran
+1/1, failed solely on the final expected [1,1] vs actual [3,3] bundle counts.
+The earlier real candidate, fresh seal/stage admission, observer-three and
+unchanged canonical before-image assertions passed. Test 66s; runner
+100.2641907s; no skips, duplicates, timeout or cleanup failure. TRX SHA256
+`6dfd11c47cbbfa60e7e19293effe3a34b293c8d127db2b28078f614a8ccfaf25`.
+Complete raw evidence (178,885,339 stored bytes; 3,366,715 rows) is local only.
+Independent design review confirmed the bounded synchronous detached bundle
+has no external mutation path in this method; preserve the first foreign
+candidate short-circuit, actual candidate getters, resource projection and
+anchor checks; arbitrary observer retains three expectation reads.
+
+Source candidate: move only the already fully admitted detached expected DATA
+from the original fresh seal into this one call's fingerprint and companion
+assembly. Use the existing `ReadFreshSeal` path and the original observer
+fallback. No mutable authority cache or storage, no cross-call/await reuse,
+no removed physical validation, no changes to other methods. Product edit is
+unbuilt/unrun pending exact GREEN and independent source review. It is not a
+claim of improved full live settlement or completed issue.

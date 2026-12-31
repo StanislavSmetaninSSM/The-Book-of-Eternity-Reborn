@@ -344,9 +344,14 @@ internal static partial class WoundAcceptedTurnPlanner
         internal IReadOnlyList<ValidationIssue> ValidateCandidateProjection(AcceptedMechanicsPlan candidate,
             MortalWoundTreatmentResourceFinalization recomposed)
         {
-            if (!ReferenceEquals(candidate.JointRepairCommonAuthority, this) || !HasValidSeal || _planningInputFingerprint is null ||
-                candidate.InputFingerprint != _planningInputFingerprint ||
-                candidate.WoundStageBundle?.BundleFingerprint != Bundle.BundleFingerprint ||
+            // Keep the detached DATA obtained by this call's fresh seal. It
+            // is never exported or retained across calls. Arbitrary timing
+            // observers retain the original sequence of fresh getters.
+            AcceptedMechanicsWoundStageBundle? expectedBundle = null;
+            if (!ReferenceEquals(candidate.JointRepairCommonAuthority, this) ||
+                !(FileSystemManager.HasCurrentOperationTimingObserver ? HasValidSeal : ReadFreshSeal(out expectedBundle)) ||
+                _planningInputFingerprint is null || candidate.InputFingerprint != _planningInputFingerprint ||
+                candidate.WoundStageBundle?.BundleFingerprint != (expectedBundle ?? Bundle).BundleFingerprint ||
                 candidate.WoundAnchorPlanFingerprint != Anchors.Fingerprint ||
                 candidate.TreatmentResourcePublicationAuthority is not null || candidate.DirectWoundPublicationAuthority is not null ||
                 !MortalWoundTreatmentResourcePublicationAuthority.FinalizationMatches(Finalization, recomposed))
@@ -359,7 +364,8 @@ internal static partial class WoundAcceptedTurnPlanner
             if (resourceIssues.Count != 0) return resourceIssues;
             // Reassemble typed item -> effect -> wound ownership once as a pure
             // validation calculation. No second resource/effect reduction occurs.
-            var expected = AcceptedMechanicsCarrierAssembler.Compose(candidate.EffectPlan, _resources.Companions, Bundle, Anchors);
+            var expected = AcceptedMechanicsCarrierAssembler.Compose(candidate.EffectPlan, _resources.Companions,
+                expectedBundle ?? Bundle, Anchors);
             if (!expected.Success) return expected.Issues;
             var companions = candidate.OwnerCompanionAfterImages;
             var livingHistory = LivingWorld.HistorySuccessor;
