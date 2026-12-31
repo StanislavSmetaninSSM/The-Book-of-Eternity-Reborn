@@ -80,12 +80,14 @@ public sealed partial class GameEngineTurnLifecycleTests
     }
 
     [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(true, false, false)]
-    [InlineData(true, true, false)]
-    [InlineData(true, true, true)]
+    [InlineData(false, false, false, false, false)]
+    [InlineData(true, false, false, false, false)]
+    [InlineData(true, true, false, false, false)]
+    [InlineData(true, true, true, false, false)]
+    [InlineData(true, false, false, true, false)]
+    [InlineData(true, false, false, true, true)]
     public async Task GuaranteedTreatment_OrdinaryHeldFinalizedReviewerPresentationDoesNotAcceptChangedNarrative(
-        bool lateDrift, bool afterResponse, bool materializationError)
+        bool lateDrift, bool afterResponse, bool materializationError, bool storyCut, bool historyDrift)
     {
         await using var held = await CreateOrdinaryHeldAuditFixtureAsync();
         using var owned = new CleanupOwnedFixture(held.Root, line => _directGachaOutput?.WriteLine(line));
@@ -99,6 +101,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             [MortalLivingWorldSource.WorldTimePath, ProgressionScheduleService.SchedulePath]);
         Assert.True(originalRead.Success, DescribeValidationIssues(originalRead.Issues));
         var original = originalRead.Snapshot!;
+        var originalGeneration = Assert.IsType<string>(fs.ReadExistingSessionGeneration(held.Lease));
         var originalRequest = Assert.IsType<byte[]>(await held.ReadFileBytesAsync(inputPath));
         var originalManifest = Assert.IsType<byte[]>(await held.ReadFileBytesAsync(originalPath));
         await held.ReleaseLeaseAsync();
@@ -117,6 +120,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         byte[]? finalizedHistory = null;
         byte[]? finalizedWounds = null;
         var preservedControl = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
+        string? activeStoryPath = null;
+        byte[]? injectedStory = null;
         var logger = new SpiritualLifecycleTestLogger();
         var runtime = CreateGameEngineRuntime(fs, new MortalLivingWorldJourneyInput(fs),
             settings => { InertRealmSettings(settings); settings.AutosaveIntervalTurns = 0; settings.MortalIndependentReviewerEnabled = true; },
@@ -146,13 +151,26 @@ public sealed partial class GameEngineTurnLifecycleTests
                                      "ready/turn_error.json", QteSceneService.QteOfferPath })
                             preservedControl.Add(path, await fs.ReadFileBytesAsync(path));
                     }
-                    var cut = afterResponse ? SessionFinalizationCheckpoint.PostAcceptedMaterializedStateBeforeValidation
-                        : SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization;
+                    var cut = storyCut ? SessionFinalizationCheckpoint.OrdinaryHeldFinalizedPresentationBeforeStoryPublication
+                        : afterResponse ? SessionFinalizationCheckpoint.PostAcceptedMaterializedStateBeforeValidation
+                            : SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization;
                     if (!lateDrift || point != cut) return;
                     Assert.Equal(1, checkpoints);
                     driftCount++;
                     if (materializationError)
                         throw new IOException("Controlled post-finalization materialization read failed.");
+                    if (historyDrift)
+                    {
+                        var path = Assert.IsType<string>(activeStoryPath);
+                        // Independent current-prefix mutation, not a game
+                        // action. The actual reviewed writer may not extend it.
+                        await fs.AppendFileAtomicAsync(path, JsonSerializer.Serialize(new StoryEntry
+                        {
+                            Turn = -1, Player = "[Controlled history drift]", Narrative = "Different story prefix."
+                        }) + "\n");
+                        injectedStory = Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(path));
+                        return;
+                    }
                     var narrative = ParseJsonObjectBytes(Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(narrativePath)));
                     narrative["response"] = unexpectedProse;
                     await fs.WriteFileAtomicAsync(narrativePath, narrative.ToJsonString());
@@ -165,13 +183,14 @@ public sealed partial class GameEngineTurnLifecycleTests
             var state = runtime.StateManager.CurrentState;
             Assert.True(RealmSemantics.IsMortalRealm(state.CurrentRealm));
             var storyPath = StoryService.GetStoryPath(state.CurrentRealm!, state.Incarnation);
+            activeStoryPath = storyPath;
             var beforeStory = await fs.ReadFileBytesAsync(storyPath);
             var accepted = await runtime.Engine.WaitForGmResponse();
             preservedControl.TryGetValue(PendingTurnStateService.PendingDiceStatePath, out var diceBefore);
             var diceAfter = await fs.ReadFileBytesAsync(PendingTurnStateService.PendingDiceStatePath);
             var diceUnchanged = diceBefore is null ? diceAfter is null : diceAfter is not null && diceBefore.AsSpan().SequenceEqual(diceAfter);
             WritePhysicalInjuryDiagnostic("ordinary_held_finalized_presentation_boundary",
-                new { lateDrift, afterResponse, materializationError, reviews, checkpoints, driftCount, accepted,
+                new { lateDrift, afterResponse, materializationError, storyCut, historyDrift, reviews, checkpoints, driftCount, accepted,
                     turn = runtime.GameLoop.TurnNumber, PendingDiceUnchanged = diceUnchanged, Diagnostics = logger.Describe() });
             Assert.Equal(1, reviews);
             Assert.Equal(1, checkpoints);
@@ -185,7 +204,8 @@ public sealed partial class GameEngineTurnLifecycleTests
             {
                 Assert.False(accepted);
                 Assert.Equal(41, runtime.GameLoop.TurnNumber);
-                Assert.Equal(beforeStory, await fs.ReadFileBytesAsync(storyPath));
+                Assert.Equal(historyDrift ? Assert.IsType<byte[]>(injectedStory) : beforeStory,
+                    await fs.ReadFileBytesAsync(storyPath));
                 Assert.Equal(originalRequest, await fs.ReadFileBytesAsync(inputPath));
                 Assert.Equal(originalManifest, await fs.ReadFileBytesAsync(originalPath));
                 Assert.Equal(readyBytes, await fs.ReadFileBytesAsync(readyPath));
@@ -204,6 +224,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.Equal(42, row["turn"]!.GetValue<int>());
                 Assert.Equal("Stabilize the accepted wound with the exact held energy resource.", row["player"]!.GetValue<string>());
                 Assert.Equal(expectedNarrative, row["narrative"]!.GetValue<string>());
+                Assert.Equal(original.RequestId, row["requestId"]!.GetValue<string>());
+                Assert.Equal(originalGeneration, row["sessionGeneration"]!.GetValue<string>());
                 Assert.DoesNotContain(unexpectedProse, appended);
                 Assert.Null(await fs.ReadFileBytesAsync(readyPath));
             }

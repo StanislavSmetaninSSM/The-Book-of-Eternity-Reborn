@@ -170,23 +170,25 @@ public partial class GameEngine
                 return false;
             }
 
-            await InvokeSessionFinalizationCheckpointAsync(
-                SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization);
             GameResponse? response = null;
             var repairedAfterResponse = false;
             var materialized = false;
-            if (await IsOrdinaryAuditPresentationCurrentAsync(reviewedPresentation) &&
-                await IsFinalizedOrdinaryHeldPresentationCurrentAsync(reviewedHeldPresentation))
+            if (reviewedHeldPresentation is not null)
+                (materialized, response) = await TryValidateFinalizedOrdinaryHeldPresentationAsync(reviewedHeldPresentation,
+                    SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization);
+            else
             {
-                _audioService.PlayCue(AudioCue.TurnReady);
-                response = reviewedHeldPresentation is null ? await BuildGameResponseFromFiles() :
-                    await BuildFinalizedOrdinaryHeldResponseAsync(reviewedHeldPresentation);
-                CleanupAfterAcceptedChaosSeaMarkerTurn(snapshotContext?.PlayerAction);
-                await _pendingTurnState.RotateAfterAcceptedTurnAsync();
-                await NormalizeRuntimeUiArtifactsAsync();
-                materialized = await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(rollbackSnapshot,
-                    onRepairStarted: () => repairedAfterResponse = true,
-                    preserveFinalizedHeldOwner: reviewedHeldPresentation is not null);
+                await InvokeSessionFinalizationCheckpointAsync(SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization);
+                if (await IsOrdinaryAuditPresentationCurrentAsync(reviewedPresentation))
+                {
+                    _audioService.PlayCue(AudioCue.TurnReady);
+                    response = await BuildGameResponseFromFiles();
+                    CleanupAfterAcceptedChaosSeaMarkerTurn(snapshotContext?.PlayerAction);
+                    await _pendingTurnState.RotateAfterAcceptedTurnAsync();
+                    await NormalizeRuntimeUiArtifactsAsync();
+                    materialized = await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(rollbackSnapshot,
+                        onRepairStarted: () => repairedAfterResponse = true);
+                }
             }
             var (presentationAccepted, refreshBirthAfterRepair) = await PrepareFinalAcceptedAuditPresentationAsync(
                 materialized, reviewedPresentation, reviewedHeldPresentation, response, repairedAfterResponse, snapshotContext?.ProgressionControl);
@@ -213,37 +215,44 @@ public partial class GameEngine
                 return false;
             }
 
-            await ApplyAcceptedMortalBirthConfirmationsAsync(response, snapshotContext, refreshBirthAfterRepair);
-
-            if (!await IsFinalizedOrdinaryHeldPresentationCurrentAsync(reviewedHeldPresentation))
-            {
-                _pendingMemoryLegacyAwaitingConsumption = false;
-                PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
-                return false;
-            }
-            var retainSourceForQte = _fs.FileExists(QteSceneService.QteOfferPath);
-            if (!retainSourceForQte && HasRollbackCapability(rollbackSnapshot))
-                CleanupBackup(rollbackSnapshot!);
-
-            _gameLoop.IncrementTurn();
-
-            // Debug: log narrative length to help diagnose rendering issues.
-            if (string.IsNullOrEmpty(response?.Response))
-                _logger.LogWarning("Accepted turn narrative is empty.");
-
-            _lastResponse = response;
-            _pendingImagePrompt = null;
-
+            var retainSourceForQte = false;
             var acceptedAction = snapshotContext?.PlayerAction ?? string.Empty;
-            var state = _stateManager.CurrentState;
-            var acceptedStoryAppend = await _storyService.AppendAcceptedQteSourceTurnAsync(
-                _gameLoop.TurnNumber,
-                state.CurrentRealm ?? "Chaos Sea",
-                state.Incarnation,
-                acceptedAction,
-                response?.Response,
-                state.CurrentLocation,
-                await ExtractStoryEntityRefsAsync(acceptedAction));
+            StoryService.AcceptedStoryAppend? acceptedStoryAppend = null;
+            if (reviewedHeldPresentation is not null)
+            {
+                if (!await TryAppendFinalizedOrdinaryHeldConsoleStoryAsync(reviewedHeldPresentation, acceptedAction, response))
+                {
+                    _pendingMemoryLegacyAwaitingConsumption = false;
+                    PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
+                    return false;
+                }
+                _gameLoop.IncrementTurn();
+                _lastResponse = response;
+                _pendingImagePrompt = null;
+                if (!await CompleteOrdinaryHeldAcceptedUiAsync(acceptedAction))
+                {
+                    _pendingMemoryLegacyAwaitingConsumption = false;
+                    PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
+                    return false;
+                }
+                _audioService.PlayCue(AudioCue.TurnReady);
+                if (!retainSourceForQte && HasRollbackCapability(rollbackSnapshot)) CleanupBackup(rollbackSnapshot!);
+            }
+            else
+            {
+                await ApplyAcceptedMortalBirthConfirmationsAsync(response, snapshotContext, refreshBirthAfterRepair);
+                retainSourceForQte = _fs.FileExists(QteSceneService.QteOfferPath);
+                if (!retainSourceForQte && HasRollbackCapability(rollbackSnapshot)) CleanupBackup(rollbackSnapshot!);
+                _gameLoop.IncrementTurn();
+                if (string.IsNullOrEmpty(response?.Response))
+                    _logger.LogWarning("Accepted turn narrative is empty.");
+                _lastResponse = response;
+                _pendingImagePrompt = null;
+                var state = _stateManager.CurrentState;
+                acceptedStoryAppend = await _storyService.AppendAcceptedQteSourceTurnAsync(
+                    _gameLoop.TurnNumber, state.CurrentRealm ?? "Chaos Sea", state.Incarnation,
+                    acceptedAction, response?.Response, state.CurrentLocation, await ExtractStoryEntityRefsAsync(acceptedAction));
+            }
 
             await ProcessMortalProgressionAfterAcceptedTurnAsync();
 
@@ -1142,26 +1151,28 @@ public partial class GameEngine
                 if (validationDisposition ==
                     AcceptedTurnValidationDisposition.Accepted)
                 {
-                    await InvokeSessionFinalizationCheckpointAsync(
-                        SessionFinalizationCheckpoint.LateOutcomeValidatedBeforeMaterialization);
                     GameResponse? lateResponse = null;
                     var lateAction = snapshotContext?.PlayerAction ?? string.Empty;
                     var repairedAfterResponse = false;
                     var materialized = false;
-                    if (await IsOrdinaryAuditPresentationCurrentAsync(reviewedPresentation) &&
-                        await IsFinalizedOrdinaryHeldPresentationCurrentAsync(reviewedHeldPresentation))
+                    if (reviewedHeldPresentation is not null)
+                        (materialized, lateResponse) = await TryValidateFinalizedOrdinaryHeldPresentationAsync(reviewedHeldPresentation,
+                            SessionFinalizationCheckpoint.LateOutcomeValidatedBeforeMaterialization);
+                    else
                     {
-                        lateResponse = reviewedHeldPresentation is null ? await BuildGameResponseFromFiles() :
-                            await BuildFinalizedOrdinaryHeldResponseAsync(reviewedHeldPresentation);
-                        if (lateResponse == null || string.IsNullOrEmpty(lateResponse.Response))
-                            _logger.LogWarning("Accepted late-turn narrative is empty.");
-                        _pendingImagePrompt = null;
-                        CleanupAfterAcceptedChaosSeaMarkerTurn(snapshotContext?.PlayerAction);
-                        await _pendingTurnState.RotateAfterAcceptedTurnAsync();
-                        await NormalizeRuntimeUiArtifactsAsync();
-                        materialized = await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(rollbackSnapshot,
-                            onRepairStarted: () => repairedAfterResponse = true,
-                            preserveFinalizedHeldOwner: reviewedHeldPresentation is not null);
+                        await InvokeSessionFinalizationCheckpointAsync(SessionFinalizationCheckpoint.LateOutcomeValidatedBeforeMaterialization);
+                        if (await IsOrdinaryAuditPresentationCurrentAsync(reviewedPresentation))
+                        {
+                            lateResponse = await BuildGameResponseFromFiles();
+                            if (lateResponse == null || string.IsNullOrEmpty(lateResponse.Response))
+                                _logger.LogWarning("Accepted late-turn narrative is empty.");
+                            _pendingImagePrompt = null;
+                            CleanupAfterAcceptedChaosSeaMarkerTurn(snapshotContext?.PlayerAction);
+                            await _pendingTurnState.RotateAfterAcceptedTurnAsync();
+                            await NormalizeRuntimeUiArtifactsAsync();
+                            materialized = await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(rollbackSnapshot,
+                                onRepairStarted: () => repairedAfterResponse = true);
+                        }
                     }
                     var (presentationAccepted, refreshBirthAfterRepair) = await PrepareFinalAcceptedAuditPresentationAsync(
                         materialized, reviewedPresentation, reviewedHeldPresentation, lateResponse, repairedAfterResponse, snapshotContext?.ProgressionControl);
@@ -1182,28 +1193,49 @@ public partial class GameEngine
                         return true;
                     }
 
-                    await ApplyAcceptedMortalBirthConfirmationsAsync(lateResponse, snapshotContext, refreshBirthAfterRepair);
-
-                    if (!await IsFinalizedOrdinaryHeldPresentationCurrentAsync(reviewedHeldPresentation))
+                    StoryService.AcceptedStoryAppend? lateStoryAppend = null;
+                    if (reviewedHeldPresentation is not null)
                     {
-                        PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
-                        return true;
-                    }
-                    _lastResponse = lateResponse;
-                    _gameLoop.IncrementTurn();
-
-                    var state = _stateManager.CurrentState;
-                    var lateStoryRefs = await ExtractStoryEntityRefsAsync(lateAction);
-                    StoryService.AcceptedStoryAppend? lateStoryAppend;
-                    if (lateBrowserStaged != null)
-                    {
-                        lateBrowserStory = await AppendBrowserStoryAsync(lateBrowserStaged, lateResponse, state.CurrentLocation, lateStoryRefs);
-                        lateStoryAppend = lateBrowserStory.QteStoryAppend;
+                        bool committed;
+                        if (lateBrowserStaged is not null)
+                        {
+                            lateBrowserStory = await TryAppendFinalizedOrdinaryHeldBrowserStoryAsync(reviewedHeldPresentation,
+                                lateBrowserStaged, lateAction, lateResponse);
+                            committed = lateBrowserStory is not null;
+                            lateStoryAppend = lateBrowserStory?.QteStoryAppend;
+                        }
+                        else committed = await TryAppendFinalizedOrdinaryHeldConsoleStoryAsync(reviewedHeldPresentation, lateAction, lateResponse);
+                        if (!committed)
+                        {
+                            PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
+                            return true;
+                        }
+                        _lastResponse = lateResponse;
+                        _pendingImagePrompt = null;
+                        _gameLoop.IncrementTurn();
+                        if (!await CompleteOrdinaryHeldAcceptedUiAsync(lateAction))
+                        {
+                            PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
+                            return true;
+                        }
                     }
                     else
-                        lateStoryAppend = await _storyService.AppendAcceptedQteSourceTurnAsync(
-                            _gameLoop.TurnNumber, state.CurrentRealm ?? "Chaos Sea", state.Incarnation,
-                            lateAction, lateResponse?.Response, state.CurrentLocation, lateStoryRefs);
+                    {
+                        await ApplyAcceptedMortalBirthConfirmationsAsync(lateResponse, snapshotContext, refreshBirthAfterRepair);
+                        _lastResponse = lateResponse;
+                        _gameLoop.IncrementTurn();
+                        var state = _stateManager.CurrentState;
+                        var lateStoryRefs = await ExtractStoryEntityRefsAsync(lateAction);
+                        if (lateBrowserStaged != null)
+                        {
+                            lateBrowserStory = await AppendBrowserStoryAsync(lateBrowserStaged, lateResponse, state.CurrentLocation, lateStoryRefs);
+                            lateStoryAppend = lateBrowserStory.QteStoryAppend;
+                        }
+                        else
+                            lateStoryAppend = await _storyService.AppendAcceptedQteSourceTurnAsync(
+                                _gameLoop.TurnNumber, state.CurrentRealm ?? "Chaos Sea", state.Incarnation,
+                                lateAction, lateResponse?.Response, state.CurrentLocation, lateStoryRefs);
+                    }
 #if DEBUG
                     if (lateBrowserStaged != null) _fs.BrowserDiagnosticMark("story-published");
 #endif
@@ -2267,37 +2299,45 @@ public partial class GameEngine
 #if DEBUG
         if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-validation-disposition-returned");
 #endif
-        await InvokeSessionFinalizationCheckpointAsync(
-            SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization);
         GameResponse? response = null;
         var repairedAfterResponse = false;
         var materialized = false;
-        if (await IsOrdinaryAuditPresentationCurrentAsync(reviewedPresentation) &&
-            await IsFinalizedOrdinaryHeldPresentationCurrentAsync(reviewedHeldPresentation))
+        if (reviewedHeldPresentation is not null)
         {
+            if (!playerFacingTurn)
+            {
+                PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
+                return;
+            }
+            (materialized, response) = await TryValidateFinalizedOrdinaryHeldPresentationAsync(reviewedHeldPresentation,
+                SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization,
+                browserStaged == null ? null : activeSnapshotContext);
+        }
+        else
+        {
+            await InvokeSessionFinalizationCheckpointAsync(SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization);
+            if (await IsOrdinaryAuditPresentationCurrentAsync(reviewedPresentation))
+            {
 #if DEBUG
-            if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-presentation-fence-finished");
+                if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-presentation-fence-finished");
 #endif
-            response = reviewedHeldPresentation is null ? await BuildGameResponseFromFiles() :
-                await BuildFinalizedOrdinaryHeldResponseAsync(reviewedHeldPresentation);
+                response = await BuildGameResponseFromFiles();
 #if DEBUG
-            if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-response-built");
+                if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-response-built");
 #endif
-
-            // Keep the original backup until the final response is eligible for publication.
-            CleanupAfterAcceptedChaosSeaMarkerTurn(action);
-            await _pendingTurnState.RotateAfterAcceptedTurnAsync();
-            await NormalizeRuntimeUiArtifactsAsync();
+                CleanupAfterAcceptedChaosSeaMarkerTurn(action);
+                await _pendingTurnState.RotateAfterAcceptedTurnAsync();
+                await NormalizeRuntimeUiArtifactsAsync();
 #if DEBUG
-            if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-materialization-begun");
+                if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-materialization-begun");
 #endif
-            materialized = await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(
-                backedUpFiles, browserStaged == null ? null : activeSnapshotContext,
-                onRepairStarted: () => repairedAfterResponse = true,
-                preserveFinalizedHeldOwner: reviewedHeldPresentation is not null);
+                materialized = await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(
+                    backedUpFiles, browserStaged == null ? null : activeSnapshotContext,
+                    onRepairStarted: () => repairedAfterResponse = true);
 #if DEBUG
-            if (materialized && reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-materialization-finished");
+                if (materialized && reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-materialization-finished");
 #endif
+            }
         }
         var (presentationAccepted, refreshBirthAfterRepair) = await PrepareFinalAcceptedAuditPresentationAsync(
             materialized, reviewedPresentation, reviewedHeldPresentation, response, repairedAfterResponse, request.ProgressionControl);
@@ -2332,32 +2372,53 @@ public partial class GameEngine
 #endif
         if (playerFacingTurn)
         {
-            await ApplyAcceptedMortalBirthConfirmationsAsync(response, activeSnapshotContext, refreshBirthAfterRepair);
-            if (!await IsFinalizedOrdinaryHeldPresentationCurrentAsync(reviewedHeldPresentation))
+            StoryService.AcceptedStoryAppend? acceptedStoryAppend = null;
+            if (reviewedHeldPresentation is not null)
             {
-                PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
-                return;
-            }
-            _gameLoop.IncrementTurn();
-            _lastResponse = response;
-            _pendingImagePrompt = null;
-
-            // Persist turn to story file
-            var state = _stateManager.CurrentState;
-            var storyRefs = await ExtractStoryEntityRefsAsync(action);
-            StoryService.AcceptedStoryAppend? acceptedStoryAppend;
-#if DEBUG
-            if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-story-append-begun");
-#endif
-            if (browserStaged != null)
-            {
-                browserStory = await AppendBrowserStoryAsync(browserStaged, response, state.CurrentLocation, storyRefs);
-                acceptedStoryAppend = browserStory.QteStoryAppend;
+                bool committed;
+                if (browserStaged is not null)
+                {
+                    browserStory = await TryAppendFinalizedOrdinaryHeldBrowserStoryAsync(reviewedHeldPresentation,
+                        browserStaged, action, response);
+                    committed = browserStory is not null;
+                    acceptedStoryAppend = browserStory?.QteStoryAppend;
+                }
+                else committed = await TryAppendFinalizedOrdinaryHeldConsoleStoryAsync(reviewedHeldPresentation, action, response);
+                if (!committed)
+                {
+                    PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
+                    return;
+                }
+                _gameLoop.IncrementTurn();
+                _lastResponse = response;
+                _pendingImagePrompt = null;
+                if (!await CompleteOrdinaryHeldAcceptedUiAsync(action))
+                {
+                    PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalCompletedPublicationHeldBlocked);
+                    return;
+                }
             }
             else
-                acceptedStoryAppend = await _storyService.AppendAcceptedQteSourceTurnAsync(
-                    _gameLoop.TurnNumber, state.CurrentRealm ?? "Chaos Sea", state.Incarnation,
-                    action, response?.Response, state.CurrentLocation, storyRefs);
+            {
+                await ApplyAcceptedMortalBirthConfirmationsAsync(response, activeSnapshotContext, refreshBirthAfterRepair);
+                _gameLoop.IncrementTurn();
+                _lastResponse = response;
+                _pendingImagePrompt = null;
+                var state = _stateManager.CurrentState;
+                var storyRefs = await ExtractStoryEntityRefsAsync(action);
+#if DEBUG
+                if (reviewedPresentation is not null) _fs.BrowserDiagnosticMark("ordinary-audit-story-append-begun");
+#endif
+                if (browserStaged != null)
+                {
+                    browserStory = await AppendBrowserStoryAsync(browserStaged, response, state.CurrentLocation, storyRefs);
+                    acceptedStoryAppend = browserStory.QteStoryAppend;
+                }
+                else
+                    acceptedStoryAppend = await _storyService.AppendAcceptedQteSourceTurnAsync(
+                        _gameLoop.TurnNumber, state.CurrentRealm ?? "Chaos Sea", state.Incarnation,
+                        action, response?.Response, state.CurrentLocation, storyRefs);
+            }
 
 #if DEBUG
             _fs.BrowserDiagnosticMark("story-published");

@@ -18,7 +18,7 @@ public partial class GameEngine
         PendingTurnSnapshotPathSelection Selection,
         IReadOnlyDictionary<string, byte[]?> Originals,
         IReadOnlyDictionary<string, byte[]?> Current,
-        string Narrative);
+        string Narrative, string StoryPath, BrowserAcceptedHistoryScan.Prefix? StoryPrefix);
 
     // Constructed only after the actual receipt owner returns Finalized.
     // This handoff cannot authorize a second settlement or generic repair.
@@ -44,6 +44,52 @@ public partial class GameEngine
             () => BuildGameResponseFromFilesCoreAsync(frozen));
     }
 
+    // Run the held post-Complete validation before any accepted-only dice,
+    // terminal or UI cleanup. The original receipt has already finalized;
+    // ordinary errors can only hold, never invoke a destructive repair.
+    private async Task<(bool Materialized, GameResponse? Response)> TryValidateFinalizedOrdinaryHeldPresentationAsync(
+        OrdinaryHeldFinalizedPresentation held, SessionFinalizationCheckpoint checkpoint,
+        ValidatedPendingTurnSnapshotContext? browserSnapshot = null)
+    {
+        try
+        {
+            await InvokeSessionFinalizationCheckpointAsync(checkpoint);
+            if (!await IsFinalizedOrdinaryHeldPresentationCurrentAsync(held))
+                return (false, null);
+            var response = await BuildFinalizedOrdinaryHeldResponseAsync(held);
+            var valid = await ValidatePostAcceptedMaterializedStateWithRepairLoopAsync(null, browserSnapshot,
+                preserveFinalizedHeldOwner: true);
+            return (valid, response);
+        }
+        catch (SessionReplacedException) { throw; }
+        catch (CoordinatedStatePublicationUncertainException) { throw; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or
+            OperationCanceledException or JsonException or ArgumentException)
+        {
+            _logger.LogWarning(error, "Finalized held presentation remains held; materialization did not complete.");
+            return (false, null);
+        }
+    }
+
+    private async Task<bool> CompleteOrdinaryHeldAcceptedUiAsync(string? action)
+    {
+        try
+        {
+            CleanupAfterAcceptedChaosSeaMarkerTurn(action);
+            await _pendingTurnState.RotateAfterAcceptedTurnAsync();
+            await NormalizeRuntimeUiArtifactsAsync();
+            return true;
+        }
+        catch (SessionReplacedException) { throw; }
+        catch (CoordinatedStatePublicationUncertainException) { throw; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or
+            OperationCanceledException or JsonException or ArgumentException)
+        {
+            _logger.LogWarning(error, "The reviewed held story is committed but accepted UI cleanup is not verified.");
+            return false;
+        }
+    }
+
     private async Task<(bool Accepted, bool RefreshBirthAfterRepair)> PrepareFinalAcceptedAuditPresentationAsync(
         bool materialized, OrdinaryAuditPresentation? ordinary, OrdinaryHeldFinalizedPresentation? held,
         GameResponse? response, bool repairedAfterResponse, ProgressionControl? progression)
@@ -55,8 +101,57 @@ public partial class GameEngine
             response.HasMortalBirthConfirmation ||
             !string.Equals(response.Response, held.Readback.Narrative, StringComparison.Ordinal))
             return (false, false);
-        return (await IsFinalizedOrdinaryHeldPresentationCurrentAsync(held), false);
+        try
+        {
+            return (await IsFinalizedOrdinaryHeldPresentationCurrentAsync(held), false);
+        }
+        catch (SessionReplacedException) { throw; }
+        catch (CoordinatedStatePublicationUncertainException) { throw; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or
+            OperationCanceledException or JsonException or ArgumentException)
+        {
+            _logger.LogWarning(error, "The finalized held presentation could not be verified.");
+            return (false, false);
+        }
     }
+
+    private async Task<bool> TryAppendFinalizedOrdinaryHeldConsoleStoryAsync(
+        OrdinaryHeldFinalizedPresentation held, string action, GameResponse? response)
+    {
+        try
+        {
+            var refs = await ExtractStoryEntityRefsAsync(action);
+            await InvokeSessionFinalizationCheckpointAsync(
+                SessionFinalizationCheckpoint.OrdinaryHeldFinalizedPresentationBeforeStoryPublication);
+            await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
+            if (!await RequireOrdinaryHeldAuditClosingFenceAsync(lease, held.Frame, held.Readback, verifyStoryPrefix: true) ||
+                !MatchesHeldStoryRuntime(held, action, response))
+                return false;
+            var state = _stateManager.CurrentState;
+            await _storyService.AppendFinalizedOrdinaryHeldStoryAsync(lease,
+                held.Readback.Generation, held.Frame.RequestId, held.Frame.TurnNumber,
+                state.CurrentRealm!, state.Incarnation, action, held.Readback.Narrative,
+                state.CurrentLocation, refs);
+            return true;
+        }
+        catch (SessionReplacedException) { throw; }
+        catch (CoordinatedStatePublicationUncertainException) { throw; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or
+            OperationCanceledException or JsonException or ArgumentException)
+        {
+            _logger.LogWarning(error, "Reviewed held story was not verified; preserve its finalized original.");
+            return false;
+        }
+    }
+
+    private bool MatchesHeldStoryRuntime(OrdinaryHeldFinalizedPresentation held,
+        string action, GameResponse? response) =>
+        _gameLoop.SessionId == held.Frame.SessionId && _gameLoop.TurnNumber == held.Frame.TurnNumber - 1 &&
+        RealmSemantics.IsMortalRealm(_stateManager.CurrentState.CurrentRealm) &&
+        string.Equals(StoryService.GetStoryPath(_stateManager.CurrentState.CurrentRealm!, _stateManager.CurrentState.Incarnation),
+            held.Readback.StoryPath, StringComparison.Ordinal) &&
+        string.Equals(action, held.Frame.PlayerAction, StringComparison.Ordinal) &&
+        string.Equals(response?.Response, held.Readback.Narrative, StringComparison.Ordinal);
 
     private async Task<OrdinaryHeldAuditReadback?> ReviewOrdinaryHeldTreatmentAsync(
         MortalWoundTreatmentResourcePublicationTransaction transaction,
@@ -72,7 +167,7 @@ public partial class GameEngine
         }
         catch (SessionReplacedException) { throw; }
         catch (CoordinatedStatePublicationUncertainException) { throw; }
-        catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or
             OperationCanceledException or JsonException or ArgumentException)
         {
             _logger.LogWarning(error, "The actual ordinary held audit readback could not be established.");
@@ -89,7 +184,7 @@ public partial class GameEngine
                 string.Equals(verdict.PacketDigest, capture.Packet.Digest, StringComparison.Ordinal)
                 ? capture : null;
         }
-        catch (Exception error) when (error is SessionReplacedException or IOException or InvalidDataException or
+        catch (Exception error) when (error is SessionReplacedException or IOException or UnauthorizedAccessException or InvalidDataException or
             InvalidOperationException or OperationCanceledException or JsonException or ArgumentException)
         {
             // Ask the actual transaction/lease again. A real replacement
@@ -142,13 +237,31 @@ public partial class GameEngine
         var current = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
         foreach (var path in paths.Concat([OrdinaryAuditNarrativePath, OrdinaryAuditInterfacePath, OrdinaryAuditDebugPath,
                      LiveTurnPreparationService.PendingTurnSnapshotManifestPath, PendingTurnSnapshotAuthority.AuthorityPath,
-                     LiveTurnPreparationService.TurnRequestPath, "ready/turn_complete.json"]))
+                     LiveTurnPreparationService.TurnRequestPath, "ready/turn_complete.json", "ready/turn_error.json",
+                     PendingTurnStateService.PendingDiceStatePath, "game_state/control/validation_repair_request.json",
+                     "game_state/control/validation_repair_ready.json", "game_state/control/terminal_protocol_failure_request.json",
+                     QteSceneService.QteOfferPath]))
             if (!current.ContainsKey(path)) current.Add(path, await _fs.ReadFileBytesAsync(lease, path));
         if (current[MortalLivingWorldSource.ReportPath] is not null ||
             current[ProgressionScheduleService.ReportPath] is not null ||
+            current[QteSceneService.QteOfferPath] is not null ||
             !originals.TryGetValue(MortalLivingWorldSource.HistoryPath, out var originalHistory) ||
             !AuditBytesEqual(originalHistory, current[MortalLivingWorldSource.HistoryPath]))
-            throw new InvalidDataException("Ordinary held review requires its supported no-cycle outcome.");
+            throw new InvalidDataException("Ordinary held review requires its supported no-cycle, no-new-QTE-offer outcome.");
+
+        var state = _stateManager.CurrentState;
+        if (!RealmSemantics.IsMortalRealm(state.CurrentRealm))
+            throw new InvalidDataException("Held review story realm is unsupported.");
+        var storyPath = StoryService.GetStoryPath(state.CurrentRealm!, state.Incarnation);
+        BrowserAcceptedHistoryScan.Prefix? storyPrefix = null;
+        var storyObserved = await _fs.InspectAcceptedBrowserHistoryAsync(lease, storyPath, (stream, length) =>
+        {
+            storyPrefix = BrowserAcceptedHistoryScan.CaptureUnpublishedHeldStoryPrefix(stream, length,
+                frame.RequestId, generation, frame.TurnNumber);
+            return true;
+        });
+        if (storyObserved == false || storyObserved.HasValue != (storyPrefix is not null))
+            throw new InvalidDataException("Held narrative story prefix was not verified.");
 
         var documents = new List<MortalTurnAuditDocument>();
         var sources = new List<ReviewerHistorySource>();
@@ -181,13 +294,14 @@ public partial class GameEngine
             {
                 schemaVersion = 1, scope = "ordinary-held-treatment-provisional-readback",
                 snapshotToken = frame.Payload.ManifestPayloadHash,
+                storyPrefix = new { path = storyPath, bytes = storyPrefix?.Bytes, sha256 = storyPrefix?.Sha256 },
                 semantics = "Candidate documents are exact actual still-reversible held-owner readback, including advanced progression. Not an irreversible settlement. Unobserved original paths are unavailable, not absent.",
                 unobservedOriginalPaths = unobserved, files = inventory
             })));
 
         var packet = new MortalTurnAuditPacket(frame.SessionId, generation, frame.RequestId, frame.TurnNumber,
             attempt, documents, sources);
-        return new(packet, generation, selection, originals, current, narrative);
+        return new(packet, generation, selection, originals, current, narrative, storyPath, storyPrefix);
 
         void Add(string id, string role, string phase, string path, byte[]? bytes, bool paged)
         {
@@ -235,7 +349,7 @@ public partial class GameEngine
     // Do not acquire another lease; compare all actual source bytes freshly.
     private async Task<bool> RequireOrdinaryHeldAuditClosingFenceAsync(
         FileSystemManager.CanonicalWriteLease lease, ValidatedPendingTurnSnapshotContext frame,
-        OrdinaryHeldAuditReadback reviewed)
+        OrdinaryHeldAuditReadback reviewed, bool verifyStoryPrefix = false)
     {
         try
         {
@@ -249,12 +363,20 @@ public partial class GameEngine
             foreach (var pair in reviewed.Current)
                 if (!AuditBytesEqual(pair.Value, await _fs.ReadFileBytesAsync(lease, pair.Key)))
                     return false;
+            if (verifyStoryPrefix)
+            {
+                var matches = await _fs.InspectAcceptedBrowserHistoryAsync(lease, reviewed.StoryPath,
+                    (stream, length) => reviewed.StoryPrefix is { } prefix &&
+                        length == prefix.Bytes && BrowserAcceptedHistoryScan.VerifyPrefix(stream, length, prefix));
+                if (reviewed.StoryPrefix is null ? matches.HasValue : matches != true)
+                    return false;
+            }
             ThrowIfRepairSessionReplaced(lease, reviewed.Generation);
             return true;
         }
         catch (SessionReplacedException) { throw; }
         catch (CoordinatedStatePublicationUncertainException) { throw; }
-        catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or
             JsonException or ArgumentException)
         {
             _logger.LogWarning(error, "The selected held treatment audit fence no longer agrees.");

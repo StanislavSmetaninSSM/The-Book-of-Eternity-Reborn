@@ -30,7 +30,8 @@ internal enum SessionFinalizationCheckpoint
     LateOutcomeValidatedBeforeMaterialization,
     PostAcceptedMaterializedStateBeforeValidation,
     MortalJointCleanupCommittedBeforeSnapshotPrune,
-    MortalJointCleanupSnapshotPrunedBeforeReceiptRetirement
+    MortalJointCleanupSnapshotPrunedBeforeReceiptRetirement,
+    OrdinaryHeldFinalizedPresentationBeforeStoryPublication
 }
 
 internal sealed class GameEngineSessionFinalizationHooks

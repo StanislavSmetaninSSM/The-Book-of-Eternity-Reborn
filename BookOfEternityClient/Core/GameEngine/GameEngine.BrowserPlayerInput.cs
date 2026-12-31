@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using BookOfEternityClient.Models;
 using BookOfEternityClient.Services;
+using Microsoft.Extensions.Logging;
 using Spectre.Console;
 
 namespace BookOfEternityClient.Core;
@@ -373,6 +374,64 @@ public partial class GameEngine
                 ValidateDetachedBrowserBinding(staged).TurnNumber,
                 _stateManager.CurrentState.CurrentRealm ?? "Chaos Sea", _stateManager.CurrentState.Incarnation,
                 response?.Response, location, refs));
+
+    private async Task<PendingPlayerActionService.StoryProof?> TryAppendFinalizedOrdinaryHeldBrowserStoryAsync(
+        OrdinaryHeldFinalizedPresentation held, PendingPlayerActionService.Staged staged,
+        string action, GameResponse? response)
+    {
+        try
+        {
+            var refs = await ExtractStoryEntityRefsAsync(action);
+            await InvokeSessionFinalizationCheckpointAsync(
+                SessionFinalizationCheckpoint.OrdinaryHeldFinalizedPresentationBeforeStoryPublication);
+            return await WithPendingActionLeaseAsync<PendingPlayerActionService.StoryProof?>(async lease =>
+            {
+                var pending = await PendingPlayerActionService.ReadAsync(_fs, lease);
+                if (pending?.Phase != "terminalProcessing" || pending.Json != staged.Json ||
+                    !await RequireOrdinaryHeldAuditClosingFenceAsync(lease, held.Frame, held.Readback, verifyStoryPrefix: true) ||
+                    !MatchesHeldStoryRuntime(held, action, response) ||
+                    ValidateDetachedBrowserBinding(staged).TurnNumber != held.Frame.TurnNumber ||
+                    staged.Binding.ActionId != held.Frame.RequestId || staged.Binding.Generation != held.Readback.Generation ||
+                    !await MatchesOriginalBrowserStoryContinuityForHeldAppendAsync(lease, staged.HistoryJson))
+                    return null;
+                var state = _stateManager.CurrentState;
+                return await _storyService.AppendOriginalBrowserTurnAsync(lease, staged.Binding,
+                    held.Frame.TurnNumber, state.CurrentRealm!, state.Incarnation,
+                    held.Readback.Narrative, state.CurrentLocation, refs);
+            });
+        }
+        catch (SessionReplacedException) { throw; }
+        catch (CoordinatedStatePublicationUncertainException) { throw; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or
+            OperationCanceledException or JsonException or ArgumentException)
+        {
+            _logger.LogWarning(error, "Reviewed held browser story was not verified; preserve its finalized original.");
+            return null;
+        }
+    }
+
+    private async Task<bool> MatchesOriginalBrowserStoryContinuityForHeldAppendAsync(
+        FileSystemManager.CanonicalWriteLease lease, string historyJson)
+    {
+        var expected = StrictJsonAuthority.Deserialize<JsonObject>(historyJson, JsonOpts, "original browser history")
+            ?? throw new InvalidDataException(BrowserRecoveryMessage);
+        var originals = expected.Where(pair => pair.Key != "game_state/history/chat_log.json").ToArray();
+        var current = SelectOriginalStoryContinuityFiles(_fs.EnumerateFiles(lease, "*").ToArray()).ToArray();
+        PendingTurnSnapshotAuthority.RequireExactSignedPaths(current.Concat(originals.Select(pair => pair.Key)));
+        if (!current.Order(StringComparer.Ordinal).SequenceEqual(originals.Where(pair => pair.Value is not null)
+                .Select(pair => pair.Key).Order(StringComparer.Ordinal))) return false;
+        foreach (var (path, witness) in originals)
+        {
+            if (!path.StartsWith("stories/", StringComparison.Ordinal) || !path.EndsWith(".jsonl", StringComparison.Ordinal))
+                return false;
+            var prefix = witness is null ? null : ReadAcceptedBrowserHistoryPrefix(witness);
+            var match = await _fs.InspectAcceptedBrowserHistoryAsync(lease, path,
+                (stream, length) => prefix is not null && length == prefix.Bytes &&
+                    BrowserAcceptedHistoryScan.VerifyPrefix(stream, length, prefix));
+            if (prefix is null ? match.HasValue : match != true) return false;
+        }
+        return true;
+    }
 
     private static IEnumerable<string> OriginalBrowserArtifactInventory(PendingTurnSnapshotManifest manifest) =>
         manifest.Files.Values.Concat(manifest.RollbackBackups.Values).Concat([

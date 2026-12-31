@@ -88,6 +88,39 @@ public sealed class BrowserAcceptedHistoryScanTests
         Assert.False(BrowserAcceptedHistoryScan.VerifyPrefix(grew, bytes.LongLength - 1, Prefix(original)));
     }
 
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(7, true)]
+    [InlineData(65536, true)]
+    public void HeldUnpublishedStoryPrefix_CapturesExactRawBytesInOnePass(int block, bool bom)
+    {
+        var text = (bom ? "\uFEFF" : "") + Older + "\r\n" +
+            """{"turn":-1,"player":"[marker]","narrative":"Переход"}""" + "\n";
+        using var file = new ShortReadStream(Encoding.UTF8.GetBytes(text), block);
+        var proof = BrowserAcceptedHistoryScan.CaptureUnpublishedHeldStoryPrefix(file, file.SourceLength,
+            "action", "current", 2);
+        Assert.Equal(Prefix(text), proof);
+        Assert.Equal(file.SourceLength, file.Consumed);
+    }
+
+    [Theory]
+    [InlineData("duplicate")]
+    [InlineData("same-turn")]
+    [InlineData("future-turn")]
+    [InlineData("truncated")]
+    [InlineData("grew")]
+    public void HeldUnpublishedStoryPrefix_RefusesPriorPublicationOrExtentChange(string fault)
+    {
+        var text = Older + "\n";
+        if (fault == "duplicate") text += Row.Replace("\"turn\":2", "\"turn\":1") + "\n";
+        if (fault == "same-turn") text += Row.Replace("action", "different") + "\n";
+        if (fault == "future-turn") text += Row.Replace("\"turn\":2", "\"turn\":3") + "\n";
+        using var file = new ShortReadStream(Encoding.UTF8.GetBytes(text), 3);
+        var length = file.SourceLength + (fault == "truncated" ? 1 : fault == "grew" ? -1 : 0);
+        Assert.Throws<InvalidDataException>(() =>
+            BrowserAcceptedHistoryScan.CaptureUnpublishedHeldStoryPrefix(file, length, "action", "current", 2));
+    }
+
     private static bool Verify(Stream source, long length, BrowserAcceptedHistoryScan.Prefix old,
         BrowserAcceptedHistoryScan.Prefix accepted, string row) =>
         BrowserAcceptedHistoryScan.VerifyStory(source, length, old, accepted, row, "action", "current", "Лада", 2);

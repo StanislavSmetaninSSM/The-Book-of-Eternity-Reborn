@@ -72,6 +72,32 @@ public partial class StoryService
         }
     }
 
+    internal async Task AppendFinalizedOrdinaryHeldStoryAsync(
+        FileSystemManager.CanonicalWriteLease lease, string generation, string request, int turn,
+        string realm, int incarnation, string action, string narrative, string? location,
+        IReadOnlyCollection<StoryEntityRef>? entityRefs)
+    {
+        _fs.VerifyCurrentSessionOperation(lease);
+        if (!_fs.IsCurrentSessionGeneration(lease, generation))
+            throw new SessionReplacedException("Reviewed held story session changed.", generation,
+                _fs.ReadExistingSessionGeneration(lease));
+        if (_fs.FileExists(lease, QteSceneService.QteOfferPath))
+            throw new InvalidDataException("A reviewed ordinary held story cannot bypass a QTE source owner.");
+        var path = GetStoryPath(realm, incarnation);
+        // One actual frame-bound row; the original lease remains active
+        // through the existing trusted streaming append and its verification.
+        // Never swallow append failure as the legacy best-effort path does.
+        var row = JsonSerializer.Serialize(new StoryEntry
+        {
+            Turn = turn, Timestamp = DateTime.UtcNow.ToString("o"), Realm = realm,
+            Player = action, Narrative = narrative, Location = location,
+            EntityRefs = entityRefs?.Where(reference => reference != null).ToList(),
+            RequestId = request, SessionGeneration = generation
+        }, JsonOpts);
+        await _fs.AppendOrdinaryStoryFileAtomicAsync(lease, path, row + "\n");
+        _fs.VerifyCurrentSessionOperation(lease);
+    }
+
     internal async Task<PendingPlayerActionService.StoryProof> AppendOriginalBrowserTurnAsync(
         FileSystemManager.CanonicalWriteLease lease, PendingPlayerActionService.Binding binding,
         int turnNumber, string realm, int incarnation, string? narrative, string? location,

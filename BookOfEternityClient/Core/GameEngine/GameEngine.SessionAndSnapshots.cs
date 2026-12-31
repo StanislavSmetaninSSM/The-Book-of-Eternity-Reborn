@@ -45,12 +45,13 @@ public partial class GameEngine
         IReadOnlyDictionary<string, string?>? ordinaryHeldOutputs = null)
     {
         var response = new GameResponse();
-        var spiritualOutput = Interlocked.Exchange(ref _acceptedTurnSpiritualOutput, null);
+        if (ordinaryHeldOutputs is not null && Volatile.Read(ref _acceptedTurnSpiritualOutput) is not null)
+            throw new InvalidDataException("Competing accepted response owners.");
+        var spiritualOutput = ordinaryHeldOutputs is null
+            ? Interlocked.Exchange(ref _acceptedTurnSpiritualOutput, null) : null;
         IReadOnlyDictionary<string, string?>? acceptedOutputs = ordinaryHeldOutputs;
         if (spiritualOutput is not null)
         {
-            if (ordinaryHeldOutputs is not null)
-                throw new InvalidDataException("Competing accepted response owners.");
             try
             {
                 acceptedOutputs = await spiritualOutput.ReadCurrentTextsAsync(_fs);

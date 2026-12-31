@@ -39,6 +39,62 @@ internal static class BrowserAcceptedHistoryScan
         }
     }
 
+    /// <summary>Captures an exact existing story prefix in one forward read, rejecting an already published frame.</summary>
+    internal static Prefix CaptureUnpublishedHeldStoryPrefix(Stream source, long length, string request,
+        string generation, int turn)
+    {
+        if (length < 0 || turn < 1) throw new InvalidDataException("Invalid held story extent or turn.");
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        const int chunkSize = 64 * 1024;
+        var buffer = ArrayPool<byte>.Shared.Rent(chunkSize);
+        try
+        {
+            var line = new ArrayBufferWriter<byte>();
+            long offset = 0;
+            long lineStart = 0;
+            while (offset < length)
+            {
+                var read = source.Read(buffer.AsSpan(0, (int)Math.Min(chunkSize, length - offset)));
+                if (read == 0) throw new InvalidDataException("Held story prefix truncated.");
+                var bytes = buffer.AsSpan(0, read);
+                hash.AppendData(bytes);
+                var start = 0;
+                while (start < read)
+                {
+                    var lf = bytes[start..].IndexOf((byte)'\n');
+                    if (lf < 0)
+                    {
+                        line.Write(bytes[start..]);
+                        break;
+                    }
+                    line.Write(bytes.Slice(start, lf));
+                    Observe();
+                    lineStart = offset + start + lf + 1;
+                    start += lf + 1;
+                }
+                offset += read;
+            }
+            if (line.WrittenCount != 0) Observe();
+            if (source.ReadByte() != -1) throw new InvalidDataException("Held story prefix changed extent.");
+            return new Prefix(length, Convert.ToHexString(hash.GetHashAndReset()));
+
+            void Observe()
+            {
+                var text = Encoding.UTF8.GetString(line.WrittenSpan);
+                if (lineStart == 0) text = text.TrimStart('\uFEFF');
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    var entry = StrictJsonAuthority.Deserialize<StoryEntry>(text, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed,
+                        "held story prefix") ?? throw new InvalidDataException("Held story contains null row.");
+                    if ((entry.RequestId == request && entry.SessionGeneration == generation) || entry.Turn >= turn)
+                        throw new InvalidDataException("Held original already has a corresponding or later story row.");
+                }
+                line.ResetWrittenCount();
+            }
+        }
+        finally { ArrayPool<byte>.Shared.Return(buffer, clearArray: true); }
+    }
+
     /// <summary>Verifies the witnessed prefixes, the accepted boundary row, and uniqueness across the entire chapter.</summary>
     internal static bool VerifyStory(Stream source, long length, Prefix? original, Prefix accepted, string rowJson,
         string actionId, string generation, string action, int turn)

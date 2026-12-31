@@ -305,7 +305,7 @@ public partial class GameEngine
 
         originalBrowserSnapshotScope?.Dispose();
 
-        if (accepted)
+        if (accepted && !preserveFinalizedHeldOwner)
             await RefreshRuntimeStateAsync();
 
         return accepted;

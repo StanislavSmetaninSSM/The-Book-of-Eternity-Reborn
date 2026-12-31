@@ -940,7 +940,7 @@ public partial class GameEngine
                 var treatmentResourcePublicationCompletion = heldReview is null
                     ? await treatmentResourcePublicationTransaction.CompleteAsync(_fs)
                     : await treatmentResourcePublicationTransaction.CompleteReviewedOrdinaryHeldAsync(_fs,
-                        lease => RequireOrdinaryHeldAuditClosingFenceAsync(lease, activeSnapshotContext!, heldReview));
+                        lease => RequireOrdinaryHeldAuditClosingFenceAsync(lease, activeSnapshotContext!, heldReview, verifyStoryPrefix: true));
                 if (!treatmentResourcePublicationCompletion.IsValid ||
                     treatmentResourcePublicationCompletion.Issues.Count != 0 ||
                     treatmentResourcePublicationCompletion.ChangedCount != 1 ||

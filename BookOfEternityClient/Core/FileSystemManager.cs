@@ -1246,6 +1246,16 @@ public partial class FileSystemManager
     internal Task AppendOrdinaryStoryFileAtomicAsync(string relativePath, string content) =>
         AppendWithOwnedLeaseAsync(relativePath, content, ordinaryStory: true);
 
+    // The finalized, reviewed held owner supplies its exact current canonical
+    // lease for both closing audit fence and the existing streaming append.
+    internal async Task AppendOrdinaryStoryFileAtomicAsync(CanonicalWriteLease lease,
+        string relativePath, string content)
+    {
+        EnsureCanonicalWriteLeaseActive(lease);
+        if (!await TryAppendOrdinaryStoryImageAsync(lease, relativePath, content))
+            await AppendFileAtomicAsync(lease, relativePath, content);
+    }
+
     private async Task AppendWithOwnedLeaseAsync(string relativePath, string content, bool ordinaryStory)
     {
         var writeLock = await AcquireCanonicalWriteLeaseAsync();

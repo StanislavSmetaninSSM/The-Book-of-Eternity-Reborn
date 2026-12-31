@@ -2604,3 +2604,45 @@ held outcome with exact mechanics/controls, no story or turn increment.
 Preserve existing normal and both drift controls, source-only test
 checkpoint, new run pending. No gameplay or rollback change yet.
 The same-lease story and durable restart proof still open.
+
+### Actual held control/error RED; owned story boundary WIP
+
+deec87a2 serial integration build 289.17s (214 warnings, zero errors),
+client/deployed SHA256 5e03388d5cc14aa0ac0da16d8ef866afa871dc4576740fad20953d696354f168.
+Official boundaries 5 PASS/2 FAIL, all seven completed, no skip/duplicate/
+timeout, cleanup complete, runner206.528s, OOM0.
+TRX20261230-224231-107-260-9b16f470e4c74086b594974ff4079d98-categories.
+Actual post-response late drift correctly held with turn41 and no story
+but pending dice changed from absent to actual bytes, proving the extra
+control mutation. Actual post-finalized materialization IOException
+escaped rather than returning typed hold. Other five controls passed.
+No earlier fixture refusal, both defects causal.
+
+New WIP: keep dice rotation/runtime normalization/accepted-only marker
+cleanup after verified reviewed story, not before finalized-owned
+read-only validation. Same-generation materialization/parser errors hold
+the completed original; physical replacement and uncertain publication
+remain distinct. Unsupported non-player-facing finalized-held and
+ordinary-held new QTE offer routes refuse/hold rather than silently
+bypass their dedicated owner. Existing diagnosis/joint routes unchanged.
+
+Selected held story captures one exact raw story prefix (streamed hash,
+length, no already-published frame or later row), includes that evidence
+in the approved packet, checks exact prefix inside the actual pre-Complete
+lease and final story writer lease. Console uses existing trusted
+streaming ordinary story append with caller lease and actual
+request/generation-labeled row; browser verifies its own exact current
+terminalProcessing owner and original story inventory/extent/hash,
+excluding existing mutable chat continuity only, then existing exact
+browser writer under same lease. Selected runtime turn and response only
+advance after known story commit; ordinary unselected writer remains
+separate. New actual story-cut controls mutate narrative or independent
+story prefix after final presentation validation and before writer lease,
+expect held without new row, original dice/control bytes exact and
+no finalized mechanics rollback. Normal selected story verifies exact
+row42/action/narrative/request/generation and prior prefix. Added eight
+stream scanner cases for exact hash/extent and duplicate or later row.
+Source unbuilt/unrun, independent review pending. This is bounded
+ordinary guaranteed/no-new-QTE support, not native all caller routes,
+not cold durable finalized recovery. No main merge, raw upload, issue
+closure or game save-size restriction.
