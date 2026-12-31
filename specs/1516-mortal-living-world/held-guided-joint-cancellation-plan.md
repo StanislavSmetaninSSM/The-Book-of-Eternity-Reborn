@@ -907,3 +907,8 @@ for its supported SessionMutation purpose; retain every explicitly attached
 actual source owner regardless, preserve ordinary source completion/abort and
 World reservation checks. Use fresh read-only lease proofs, not cached owner.
 Review test and production separately. No change of timer or game data.
+Independent test/source review accepted causal close classification and minimal
+purpose restriction. Before RED execution, test-only finally also protects
+unexpected opening/end-proof failure: captures setup, close and exact retained
+handle salvage separately, then asserts them. No fixture leak or hidden setup
+failure is allowed to substitute for the reached causal close assertion.

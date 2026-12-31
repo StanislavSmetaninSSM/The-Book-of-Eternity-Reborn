@@ -1368,21 +1368,32 @@ public sealed class BrowserGameStateReadReservationTests(ITestOutputHelper outpu
                 await operation.VerifyAsync(ordinary);
             }
             var scope = Assert.IsType<FileSystemManager.WorldValidationReadScope>(fixture.Files.BeginGameStateSourceReadReservation());
-            await scope.OpenAsync();
-            var physical = Assert.IsType<FileSystemManager.CanonicalWriteLease>(scope.Lease);
-            Assert.Equal(CanonicalWritePurpose.PublicationReadQuiescence, physical.Purpose);
-            scope.RequireFullEndProof();
-            scope.RequireNoPublicationDebt();
-            var failure = await Record.ExceptionAsync(() => scope.DisposeAsync().AsTask());
-            var retainedPhysical = physical.IsActive;
-            if (retainedPhysical)
+            Exception? setupFailure = null, closeFailure = null, salvageFailure = null;
+            bool retainedPhysical = false;
+            try
             {
-                // Test-only owned cleanup after the actual scope has withdrawn
-                // its reservation. Do not leave the RED blocked on finalization.
-                operation.Dispose();
-                await physical.DisposeAsync();
+                await scope.OpenAsync();
+                var physical = Assert.IsType<FileSystemManager.CanonicalWriteLease>(scope.Lease);
+                Assert.Equal(CanonicalWritePurpose.PublicationReadQuiescence, physical.Purpose);
+                scope.RequireFullEndProof();
+                scope.RequireNoPublicationDebt();
             }
-            Assert.Null(failure);
+            catch (Exception error) { setupFailure = error; }
+            finally
+            {
+                closeFailure = await Record.ExceptionAsync(() => scope.DisposeAsync().AsTask());
+                retainedPhysical = scope.Lease is { IsActive: true };
+                if (retainedPhysical)
+                {
+                    // Test-only owned cleanup after the actual scope has withdrawn
+                    // its reservation. Do not leave any RED blocked on finalization.
+                    operation.Dispose();
+                    salvageFailure = await Record.ExceptionAsync(() => scope.Lease!.DisposeAsync().AsTask());
+                }
+            }
+            Assert.Null(setupFailure);
+            Assert.Null(salvageFailure);
+            Assert.Null(closeFailure);
             Assert.False(retainedPhysical);
             Assert.True(scope.Closed);
             scope.RequireOwnerAfterClose();
