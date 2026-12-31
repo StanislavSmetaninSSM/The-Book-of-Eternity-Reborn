@@ -484,6 +484,16 @@ def require_joint_hold_predecessor(profile,seed,previous_bytes,guardian_bytes,pa
     return previous
 
 
+def retained_selected_reviewer_for_held_continue(previous,current_config):
+    """Prior observed selection plus fresh persisted read; no Settings save."""
+    if (type(previous) is not dict or previous.get('JointHoldCleanupVerified') is not True
+        or previous.get('ReviewerChoice',{}).get('After') is not True or type(current_config) is not dict):
+        raise ValueError('Prior selected reviewer not proved')
+    keys=[k for k in current_config if k.casefold()=='mortalindependentreviewerenabled']
+    if len(keys)!=1 or current_config[keys[0]] is not True:raise ValueError('Retained reviewer selection is not enabled')
+    return {'Before':True,'After':True,'ActualToggle':False,'RetainedPriorSelectedChoice':True}
+
+
 def require_fresh_owner(identity,previous):
     if type(identity.get('Epoch')) is not int or identity['Epoch']<1:raise ValueError('Invalid current owner epoch')
     if previous:

@@ -2107,7 +2107,16 @@ try:
         if sha(accepted_raw)!=seed['SourceProbeSHA256']:raise ValueError('Diagnostic accepted source changed before owner join')
         phase_evidence.require_restored_diagnostic_owner(record['Identity'],strict_settings(accepted_raw),base,daemon_owner)
         result['DiagnosticFreshOwnerQualified']=True
-    main_cut=configure_reviewer_choice(client,reviewer_choice)
+    if joint_held_reentry:
+        # An already persisted selected reviewer must stay enabled. Opening
+        # Options just to save an unchanged draft is forbidden by the active
+        # pending-turn snapshot guard; it is not part of ordinary Continue.
+        persisted=strict_settings(config_path.read_bytes())
+        result['ReviewerChoice']=phase_evidence.retained_selected_reviewer_for_held_continue(previous,persisted)
+        if not client.console.main(0,0):raise RuntimeError('Fresh actual held Continue menu unavailable')
+        main_cut=0
+    else:
+        main_cut=configure_reviewer_choice(client,reviewer_choice)
     offset=client.send(b'\r','observed Continue selected',lambda:client.console.main(main_cut,0))
     if joint_held_reentry:
         action_cut=offset;client_wait=True;client_prompt=False;request_bytes=prior_request_bytes

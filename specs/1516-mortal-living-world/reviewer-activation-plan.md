@@ -2760,3 +2760,23 @@ Python controls 21/21 PASS with pinned Node; actual retained prior admission
 and package checks passed. Independent read-only source review accepted; the
 actual cold runtime is still unrun. Explicit safe correction/cancellation
 remains a separate gate if this frozen narrative cannot be approved.
+
+Initial cold selected held reentry failed before actual Continue, 100.515s.
+Previous exact stopped state admitted and new owner bootstrapped; the local
+reviewer row already showed enabled. The fixture nevertheless opened Options
+and attempted an unchanged Settings save, which the real active-turn/snapshot
+guard explicitly blocked. No new GM request, review exchange, verdict, player
+action or accepted turn. Result `45e853cdfc733c4fe6fc9f9c78d16c2ed7cef2c6b6fbfd7214222f40f4e2499d`,
+Success=false, failing driver1, guardian ECHILD emergency0 reaped7 failures0
+deadline=false; normal original client/daemon/Main settlement not proved.
+This is a pre-reentry fixture routing failure, not a semantic review result.
+Retain the diagnostic unclean owner; never reset/replay it for qualification.
+
+Correction is test-only: already observed prior selected reviewer=true and
+fresh exact persisted reviewer=true are mandatory, with no Settings save or
+toggle in this sole held-reentry profile. Continue from the actual acknowledged
+main menu. Ordinary reviewer settings route unchanged. Missing/false/duplicate
+or non-Boolean configuration refused; review receipt and all current owner,
+source/ledger and no-GM checks unchanged. Pinned Python 22/22 PASS and independent
+read-only source review accepted. Fresh negative→cold pair required; no product
+fix, safe recovery or full native acceptance claimed yet.

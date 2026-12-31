@@ -104,6 +104,15 @@ class Fences(unittest.TestCase):
         raw=json.dumps(prior).encode();g=b'{}'
         with self.assertRaises(ValueError):evidence.require_joint_hold_predecessor({**profile,'PriorProbeSHA256':evidence.sha(raw),'PriorGuardianSHA256':evidence.sha(g)},seed,raw,g,{},42,pathlib.Path('/unused'),pathlib.Path('/unused'))
 
+    def test_held_continue_retains_prior_enabled_reviewer_without_options_save(self):
+        prior={'JointHoldCleanupVerified':True,'ReviewerChoice':{'After':True}}
+        value=evidence.retained_selected_reviewer_for_held_continue(prior,{'mortalIndependentReviewerEnabled':True})
+        self.assertTrue(value['RetainedPriorSelectedChoice']);self.assertFalse(value['ActualToggle'])
+        for config in ({},{'mortalIndependentReviewerEnabled':False},{'mortalIndependentReviewerEnabled':1},
+                       {'MortalIndependentReviewerEnabled':True,'mortalIndependentReviewerEnabled':True}):
+            with self.assertRaises(ValueError):evidence.retained_selected_reviewer_for_held_continue(prior,config)
+        with self.assertRaises(ValueError):evidence.retained_selected_reviewer_for_held_continue({'JointHoldCleanupVerified':True}, {'mortalIndependentReviewerEnabled':True})
+
     def test_guided_selected_review_diagnostic_budget_is_explicit_and_scoped(self):
         seed={'kind':'linux-test-authored-qte-predecessor','setupTurn':42,'acceptedGmTurn':False}
         profile={'ReviewerChoice':True,'ExpectedTurn':43}
@@ -827,7 +836,7 @@ class LocalTraceFreezer(unittest.TestCase):
 
 if __name__=='__main__':
     selected=LocalTraceFreezer if sys.argv[1:]==['local-trace-freezer'] else TraceFreezer if sys.argv[1:]==['trace-freezer'] else MixedTrace if sys.argv[1:]==['mixed-trace'] else OrdinarySave if sys.argv[1:]==['ordinary-save'] else Fences
-    expected=1 if selected in (MixedTrace,TraceFreezer,LocalTraceFreezer) else 8 if selected is OrdinarySave else 21
+    expected=1 if selected in (MixedTrace,TraceFreezer,LocalTraceFreezer) else 8 if selected is OrdinarySave else 22
     suite=unittest.defaultTestLoader.loadTestsFromTestCase(selected);assert suite.countTestCases()==expected
     result=unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() and result.testsRun==expected and not result.skipped else 1)
