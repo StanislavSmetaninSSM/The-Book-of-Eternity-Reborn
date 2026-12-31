@@ -1,0 +1,274 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using BookOfEternityClient.Core;
+using BookOfEternityClient.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace BookOfEternityClient.Tests;
+
+public sealed partial class GameEngineTurnLifecycleTests
+{
+    [Fact]
+    public Task GuaranteedTreatment_SelectedOrdinaryHeldColdOriginalNeverReplaysOrRollsBack() =>
+        AssertOrdinaryHeldFinalizedPresentationAsync(true, false, false, true, false, verifyColdHold: true);
+
+    private async Task AssertSelectedOrdinaryHeldColdOriginalAsync(HeldTreatmentPipelineContext held,
+        PendingTurnSnapshotReadAuthority original, string generation)
+    {
+        // The real parent already proved: reviewer1 PASS, finalized owner,
+        // later changed prose, false/turn41, no story row, exact controls.
+        var files = held.FileSystem;
+        await AssertOrdinaryTreatmentOwnerPublishedAsync(held);
+        Dictionary<string, byte[]?> before;
+        await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
+        {
+            Assert.Equal(generation, files.ReadExistingSessionGeneration(lease));
+            before = await CaptureConfirmedClaimReadImagesAsync(files, lease);
+            Assert.False(before.ContainsKey(AcceptedMechanicsPlan.WoundCommandPath));
+            Assert.NotNull(before["ready/turn_complete.json"]);
+            Assert.NotNull(before["input/turn_request.json"]);
+            Assert.NotNull(before[LiveTurnPreparationService.PendingTurnSnapshotManifestPath]);
+        }
+        var context = new JsonObject
+        {
+            ["parentProcessId"] = Environment.ProcessId, ["generation"] = generation,
+            ["sessionId"] = original.SessionId, ["requestId"] = original.RequestId,
+            ["snapshotToken"] = original.SnapshotToken, ["fingerprint"] = held.Request.RequestFingerprint,
+            ["beforeDigests"] = JsonSerializer.SerializeToNode(MortalArchiveDigests(before)),
+            ["binaryPins"] = JsonSerializer.SerializeToNode(MortalArchiveBinaryPins()),
+            ["dependencyContext"] = MortalArchiveDependencyContext()
+        };
+        // Each native child starts independently from the same certified
+        // materialized original. Proceed only if the previous one preserved it.
+        foreach (var mode in new[] { "late-enabled", "late-disabled", "wait-enabled", "wait-cancel", "raw-cancel" })
+        {
+            // Settings are a deliberate player-controlled change, physically
+            // inside this fixture's session. Publish and pin them before the
+            // child exists; no other current bytes may change between modes.
+            var settings = StateManager.PrepareLocalLoadSettings(before.GetValueOrDefault("config.json"));
+            InertRealmSettings(settings);
+            settings.GmBridgeAutoStart = false;
+            settings.AutosaveIntervalTurns = 0;
+            settings.MortalIndependentReviewerEnabled = mode != "late-disabled";
+            await new StateManager(files, settings, NullLogger<StateManager>.Instance).SaveSettingsAsync();
+            Dictionary<string, byte[]?> modeBefore;
+            await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
+                modeBefore = await CaptureConfirmedClaimReadImagesAsync(files, lease);
+            Assert.All(CompareColdImages(before, modeBefore), path => Assert.Equal("config.json", path));
+            Assert.Equal(settings.MortalIndependentReviewerEnabled,
+                StateManager.PrepareLocalLoadSettings(modeBefore["config.json"]).MortalIndependentReviewerEnabled);
+            context["resumeMode"] = mode;
+            context["beforeDigests"] = JsonSerializer.SerializeToNode(MortalArchiveDigests(modeBefore));
+            var contextPath = Path.Combine(held.Root, $"ordinary-held-cold-{mode}-context.json");
+            var output = Path.Combine(held.Root, $"ordinary-held-cold-{mode}-result.json");
+            await File.WriteAllTextAsync(contextPath, context.ToJsonString());
+            var failure = await Record.ExceptionAsync(() => RunMortalArchiveChildAsync(
+                "engine-mortal-guaranteed-treatment-cold", held.Root, output, 1, contextPath,
+                childDeadlineSeconds: 90));
+            var resultText = File.Exists(output) ? await File.ReadAllTextAsync(output) : null;
+            var log = File.Exists(output + ".log") ? await File.ReadAllTextAsync(output + ".log") : null;
+            Dictionary<string, byte[]?> after;
+            await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
+                after = await CaptureConfirmedClaimReadImagesAsync(files, lease);
+            WritePhysicalInjuryDiagnostic("ordinary_held_cold_parent_outcome", new
+            {
+                Mode = mode, Failure = failure?.ToString(), Result = resultText, FullChildLog = log,
+                Context = context, After = MortalArchiveDigests(after), Changed = CompareColdImages(modeBefore, after),
+                ChildCleanup = MortalArchiveChildCleanup(output + ".log")
+            });
+            Assert.NotNull(resultText);
+            var result = JsonNode.Parse(resultText!)!.AsObject();
+            Assert.True(result["prerequisitesValidated"]!.GetValue<bool>(), resultText);
+            Assert.True(result["actualCallerEntered"]!.GetValue<bool>(), resultText);
+            Assert.Null(failure);
+            Assert.Null(result["failure"]);
+            Assert.Empty(CompareColdImages(modeBefore, after));
+            Assert.Equal(41, result["actualTurn"]!.GetValue<int>());
+            Assert.Equal(0, result["reviews"]!.GetValue<int>());
+            Assert.Equal(0, result["acceptedCheckpoints"]!.GetValue<int>());
+            Assert.Equal(0, result["committedPublications"]!.GetValue<int>());
+            Assert.Equal(2, result["terminalEntries"]!.GetValue<int>());
+            Assert.Equal(2, result["diagnostics"]!.GetValue<string>().Split('\n').Count(line =>
+                line.Contains("mortal_qte_completed_publication_invalid: missing", StringComparison.Ordinal)));
+            Assert.True(result["firstHeld"]?.GetValue<bool>() == true, resultText);
+            Assert.True(result["secondHeld"]?.GetValue<bool>() == true, resultText);
+            Assert.True(result["firstStopped"]?.GetValue<bool>() == true, resultText);
+            Assert.True(result["secondStopped"]?.GetValue<bool>() == true, resultText);
+            Assert.Empty(Assert.IsType<JsonArray>(result["changedFirst"]));
+            Assert.Empty(Assert.IsType<JsonArray>(result["changedSecond"]));
+            await AssertOrdinaryTreatmentOwnerPublishedAsync(held);
+            var childCleanup = Assert.Single(MortalArchiveChildCleanup(output + ".log"));
+            Assert.True(childCleanup["OwnedFixtureRemoved"]!.GetValue<bool>());
+            Assert.Null(childCleanup["CleanupFailure"]);
+        }
+    }
+
+    private static async Task WriteSelectedOrdinaryHeldColdOriginalProbeAsync(string root, string output, string contextPath)
+    {
+        var context = JsonNode.Parse(await File.ReadAllTextAsync(contextPath))!.AsObject();
+        using var factory = new GameEngineTurnLifecycleTests();
+        using var factoryOwned = new CleanupOwnedFixture(factory._rootPath, Console.WriteLine);
+        var countPublications = false;
+        var committedPublications = 0;
+        var reviews = 0;
+        var acceptedCheckpoints = 0;
+        var terminalEntries = 0;
+        var mode = context["resumeMode"]!.GetValue<string>();
+        var resumeEnabled = mode != "late-disabled";
+        var useRawWait = mode == "raw-cancel";
+        var useWait = mode.StartsWith("wait-", StringComparison.Ordinal) || useRawWait;
+        var cancelWait = mode.EndsWith("-cancel", StringComparison.Ordinal);
+        var cancelInput = new ColdWaitEscapeInput();
+        var logger = new SpiritualLifecycleTestLogger();
+        var files = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance,
+            PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
+            {
+                LocalPublicationObserver = (phase, _) =>
+                {
+                    if (countPublications && phase == TrustedLocalPublicationPhase.Committed) committedPublications++;
+                }
+            });
+        var runtime = CreateGameEngineRuntime(files, cancelWait ? cancelInput : new QueuedConsoleInputSource([]),
+            settings => { InertRealmSettings(settings); settings.GmBridgeAutoStart = false;
+                settings.AutosaveIntervalTurns = 0; settings.MortalIndependentReviewerEnabled = resumeEnabled; },
+            new GameEngineSessionFinalizationHooks
+            {
+                ReviewOrdinaryLivingWorldAuditAsync = resumeEnabled ? packet =>
+                {
+                    reviews++;
+                    return Task.FromResult<MortalTurnAuditResult?>(new(MortalTurnAuditVerdict.Fail, packet.Digest, [], "Cold owner must not re-review published mechanics."));
+                } : null,
+                AtCheckpointAsync = async checkpoint =>
+                {
+                    if (checkpoint is SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization or
+                        SessionFinalizationCheckpoint.LateOutcomeValidatedBeforeMaterialization or
+                        SessionFinalizationCheckpoint.OrdinaryHeldFinalizedPresentationBeforeStoryPublication)
+                        acceptedCheckpoints++;
+                    if (checkpoint == (cancelWait ? SessionFinalizationCheckpoint.TerminalWaitStarted : useWait ?
+                            SessionFinalizationCheckpoint.TerminalSignalSnapshotCapturedBeforeResolution :
+                            SessionFinalizationCheckpoint.LateTerminalAndIdleOperationBound)) terminalEntries++;
+                    if (cancelWait && checkpoint == SessionFinalizationCheckpoint.TerminalSignalInspectionLeaseAcquired)
+                        await cancelInput.EscapeRead.WaitAsync(TimeSpan.FromSeconds(5));
+                }
+            }, logger: logger);
+        bool prerequisitesValidated = false, actualCallerEntered = false;
+        bool? firstHeld = null, secondHeld = null, firstStopped = null, secondStopped = null;
+        Dictionary<string, byte[]?>? before = null, afterFirst = null, afterSecond = null;
+        Exception? failure = null;
+        try
+        {
+            Assert.NotEqual(Environment.ProcessId, context["parentProcessId"]!.GetValue<int>());
+            AssertMortalArchiveChildBinaries(context);
+            PendingTurnSnapshotReadAuthority original;
+            await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
+            {
+                var generation = Assert.IsType<string>(files.ReadExistingSessionGeneration(lease));
+                Assert.Equal(context["generation"]!.GetValue<string>(), generation);
+                var read = PendingTurnSnapshotReader.ReadCurrent(files, lease, GuaranteedNativeSnapshotPaths);
+                Assert.True(read.Success, DescribeValidationIssues(read.Issues));
+                original = Assert.IsType<PendingTurnSnapshotReadAuthority>(read.Snapshot);
+                Assert.Equal(context["sessionId"]!.GetValue<string>(), original.SessionId);
+                Assert.Equal(context["requestId"]!.GetValue<string>(), original.RequestId);
+                Assert.Equal(context["snapshotToken"]!.GetValue<string>(), original.SnapshotToken);
+                Assert.Equal(42, original.TurnNumber);
+                Assert.Equal("mortal_world", original.Realm);
+                Assert.False(AcceptedMechanicsPlanAuthority.HasValidated(files, lease));
+                before = await CaptureConfirmedClaimReadImagesAsync(files, lease);
+                Assert.True(JsonNode.DeepEquals(context["beforeDigests"], JsonSerializer.SerializeToNode(MortalArchiveDigests(before))));
+                Assert.False(before.ContainsKey(AcceptedMechanicsPlan.WoundCommandPath));
+                var historyPath = WoundHistoryState.HistoryPath;
+                var old = WoundHistoryState.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(original.ReadRequiredBytes(historyPath)), historyPath);
+                var current = WoundHistoryState.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(Assert.IsType<byte[]>(before[historyPath])), historyPath);
+                Assert.True(old.IsValid); Assert.True(current.IsValid);
+                Assert.Single(old.State!.Transitions);
+                Assert.Equal(2, current.State!.Transitions.Count);
+                var treatment = Assert.Single(current.State.Transitions, row => row.TreatmentResult is not null);
+                var request = treatment.TreatmentResult!.Request;
+                Assert.Equal(context["fingerprint"]!.GetValue<string>(), request.RequestFingerprint);
+                Assert.Equal("guaranteed", request.Mode);
+                Assert.Equal(original.SessionId, request.Coordinates.SessionId);
+                Assert.Equal(generation, request.Coordinates.SessionGeneration);
+                Assert.Equal(original.RequestId, request.Coordinates.RequestId);
+                Assert.Equal(original.SnapshotToken, request.Coordinates.SnapshotToken);
+                Assert.Equal(original.TurnNumber, request.Coordinates.Turn);
+                Assert.DoesNotContain(old.State.Transitions, row => row.OperationKey == treatment.OperationKey);
+            }
+            Assert.Equal(0m, await ReadGuaranteedNativeEnergyAsync(files));
+            Assert.Equal(1, CountHeldTreatmentEnergySpends(await ReadTreatmentResourceHistoryAsync(files)));
+            Assert.Equal(resumeEnabled, StateManager.PrepareLocalLoadSettings(await files.ReadFileBytesAsync("config.json")).MortalIndependentReviewerEnabled);
+            await runtime.StateManager.RefreshGameStateAsync();
+            runtime.GameLoop.SetSession(original.SessionId, 41);
+            await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
+                await AssertConfirmedClaimReadImagesAsync(files, lease, before);
+            prerequisitesValidated = true;
+            countPublications = true;
+            actualCallerEntered = true;
+            SetPrivateField(runtime.Engine, "_inGame", true);
+            firstHeld = await RunActualAsync();
+            firstStopped = !GetPrivateFieldValue<bool>(runtime.Engine, "_inGame");
+            await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
+                afterFirst = await CaptureConfirmedClaimReadImagesAsync(files, lease);
+            // Never deliberately invoke the terminal a second time on already
+            // destroyed evidence: GREEN must reach both on identical original bytes.
+            if (CompareColdImages(before, afterFirst).Length == 0 && runtime.GameLoop.TurnNumber == 41)
+            {
+                SetPrivateField(runtime.Engine, "_inGame", true);
+                secondHeld = await RunActualAsync();
+                secondStopped = !GetPrivateFieldValue<bool>(runtime.Engine, "_inGame");
+                await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
+                afterSecond = await CaptureConfirmedClaimReadImagesAsync(files, lease);
+            }
+        }
+        catch (Exception error) { failure = error; }
+        finally
+        {
+            countPublications = false;
+            await runtime.AudioService.DisposeAsync();
+            await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new
+            {
+                processId = Environment.ProcessId, mode, prerequisitesValidated, actualCallerEntered, firstHeld, secondHeld,
+                firstStopped, secondStopped, terminalEntries, diagnostics = logger.Describe(),
+                actualTurn = runtime.GameLoop.TurnNumber, reviews, acceptedCheckpoints, committedPublications,
+                failure = failure?.ToString(), changedFirst = before is null || afterFirst is null ? null : CompareColdImages(before, afterFirst),
+                changedSecond = before is null || afterSecond is null ? null : CompareColdImages(before, afterSecond),
+                BinaryPins = MortalArchiveBinaryPins(), LoadedDependencies = MortalArchiveLoadedDependencyBindings()
+            }));
+        }
+
+        async Task<bool> RunActualAsync()
+        {
+            if (cancelWait) cancelInput.Arm();
+            if (useRawWait) return !await InvokePrivateAsync<bool>(runtime.Engine, "WaitForGmResponseRaw");
+            return useWait ? !await runtime.Engine.WaitForGmResponse() :
+                await InvokePrivateAsync<bool>(runtime.Engine, "ProcessLateTerminalAndIdleTransitionsForCurrentSessionAsync");
+        }
+    }
+
+    private sealed class ColdWaitEscapeInput : IConsoleInputSource
+    {
+        private int _armed;
+        private TaskCompletionSource _escape = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool IsScripted => true;
+        public bool KeyAvailable => Volatile.Read(ref _armed) != 0;
+        public Task EscapeRead => _escape.Task;
+        public void Arm()
+        {
+            _escape = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Volatile.Write(ref _armed, 1);
+        }
+        public ConsoleKeyInfo ReadKey(bool intercept = true)
+        {
+            Assert.Equal(1, Interlocked.Exchange(ref _armed, 0));
+            _escape.TrySetResult();
+            return Key(ConsoleKey.Escape);
+        }
+        public string? ReadLine() => throw new InvalidOperationException("A held cold wait must not ask for a new action.");
+    }
+
+    private static string[] CompareColdImages(IReadOnlyDictionary<string, byte[]?> before, IReadOnlyDictionary<string, byte[]?> after) =>
+        before.Keys.Union(after.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal)
+            .Where(path => !before.TryGetValue(path, out var left) || !after.TryGetValue(path, out var right) ||
+                (left is null) != (right is null) || left is not null && !left.AsSpan().SequenceEqual(right))
+            .ToArray();
+}

@@ -122,6 +122,11 @@ public sealed partial class GameEngineTurnLifecycleTests
     public static async Task WriteMortalGuaranteedTreatmentColdProbeAsync(
         string root, string output, int scenario, string contextPath)
     {
+        if (scenario == 1)
+        {
+            await WriteSelectedOrdinaryHeldColdOriginalProbeAsync(root, output, contextPath);
+            return;
+        }
         Assert.Equal(0, scenario);
         var context = JsonNode.Parse(await File.ReadAllTextAsync(contextPath))!.AsObject();
         using var factory = new GameEngineTurnLifecycleTests();

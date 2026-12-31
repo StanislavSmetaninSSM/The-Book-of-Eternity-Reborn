@@ -135,6 +135,32 @@
       ]
     },
     {
+      "id": "fr063-guaranteed-ordinary-held-selected-cold-original",
+      "responsibility": "#1515/#1516 actual selected ordinary owner finalized mechanics and late narrative hold; independently pinned native processes repeat late terminal, normal wait and actual Esc cancellation including raw wait without review, replay, rollback or history duplication; exact canonical inventory.",
+      "excludes": "No positive resumed acceptance, pre-complete cut, native browser relay, QTE joint or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryHeldAuditCold.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalHeldTreatmentAudit.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.TurnLifecycle.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_SelectedOrdinaryHeldColdOriginalNeverReplaysOrRollsBack"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-main-console-startup-native-diagnostic",
       "responsibility": "#1516 bounded real shipped console startup/health under original Linux FIFO Main owner and inert daemon consumers, including optional local startup-stage timing.",
       "excludes": "No other production-admission cases, general game performance claim, provider/API, Windows qualification or timeout increase.",

@@ -2706,3 +2706,111 @@ attempt; no freshness/authority result cached. Add six cheap one-pass
 separator cases and nine direct actual browser writer cases (absent, empty,
 BOM, no LF, CR, LF; same-length drift, appeared, disappeared). Full native
 browser lifecycle and cold recovery remain open. Build/test/review pending.
+
+### Separator verification; consumed ordinary held original cold RED next
+
+Checkpoint `9ffe6e1a19cfc25af6ed1540c92b4734b5989ca2`, verified tree
+`4f9870ae83cfbc6387337a5d0043f9beffd7363d`. Debug IT build 283.46s
+214 warnings/zero errors; Unit65.28s 48 warnings/zero errors; client,
+IT and Unit SHA256 equal
+`ca305402dff00a9d69bc6f3999478269619c1a1a1eb1e5559541d9f09391f6f1`.
+57/57 exact official cases (all no skip/duplicate/timeout, cleanup complete):
+selected actual separator2/2 runner86.019s (TRX20261230-231757-903-296-
+37201bac7a984e298ed2a46851bd7ecf-categories), scanner29/29 runner22.010s
+(TRX20261230-232046-798-8-e3a9a2d266674cc6abfe7c7d13469e13-categories),
+direct browser writer9/9 runner20.655s (TRX20261230-232112-419-156-
+ee11220cc2cc4f89bc4929296ab0bf37-categories), existing actual boundaries9/9
+runner233.260s (TRX20261230-232136-934-398-8f8be04bc3404378ba7b8ba8be4c2e62-categories),
+selected/off2/2 runner73.034s and refusal6/6 runner182.594s. Prior combined
+CLI category parameter was refused before workload; corrected individual
+serial categories. OOM counter0. Direct writer is not a native browser
+lifecycle. Independent source review had no blocker, no performance claim.
+
+Next test-only block: selected actual parent late narrative drift after
+physical complete and review, before story; exact false/turn41, one
+canonical treatment and resource debit, consumed command, exact pending
+original+ready+controls. After parent lease/runtime release, the existing
+binary-pinned child driver scenario1 opens the same exact physical root
+in a different PID (scenario0 untouched), validates signed original and
+new strict History receipt including real session/generation/request/
+snapshot/turn, canonical hashes/inventory and no validated plan. Actual
+late terminal entry twice if first leaves original exactly intact; require
+both held, turn41, no review, accepted checkpoint, trusted publication or
+new story/debit; verify full current namespace in child and parent.
+Prove causal failure before production correction. Parent/child full
+readback is deliberate exact proof on bounded fixture, no new cache or
+reuse of owner/authority results. No product changes; independent test
+source review requested. Existing `CompleteTaken` finalizes in-memory
+resource receipt/cache; canonical History/debit already physically present
+before that point, selected review preference not durable. Newly published
+consumed same-frame receipt may justify conservative no-write hold only;
+it cannot prove review/settlement or permit automatic resumed acceptance.
+Need fresh exact signed original and actual canonical delta, no broader
+hold based merely on file existence. Positive recovery, pre-complete cut,
+after-story before cleanup, full native browser/relay and cold Load open.
+
+Initial cold test unexpectedly passed without production change: IT Debug
+338.53s, 214 warnings/zero errors, equal client/deployed SHA256
+`c41924cffcb22c8d2380b7bce47995f38f61c83fcb9e4f2ab5e243801fa7ee7b`.
+One genuine separate PID passed, runner64.629s, native child4.599s and
+exit0, both late calls held, turn41, zero reviewer/accepted checkpoint/
+committed publication, full exact before/after inventory and cleanup.
+TRX `20261230-233841-049-314-ee7afca092c142738c734d740d63a672-categories`.
+This is not RED. Existing generic `MortalQteDecisionPublication.InspectCurrentAsync`
+compares original signed WoundHistory partition and may already hold the
+changed history before ordinary rollback. Verify actual routing instead
+of adding a redundant classifier. Independent reviewer noted test oracle
+must count `LateOutcomeValidatedBeforeMaterialization` and reverify full
+physical inventory after refresh, before entering lifecycle. Extend to
+three separately launched children on same preserved original: late enabled,
+late disabled (persisted config off and no hook), actual Wait enabled. Require
+two actual entry checkpoints and actual stopped loop, logger reason,
+zero physical effects. Test-only, no claim all recovery cuts qualified.
+
+Expanded test initial execution 166.61s build 163 warnings/zero errors,
+exact same client/deployed SHA. 1/1 failed before actual caller in first
+mode, runner74.739s, TRX20261230-234427-629-135-
+e54103cb0a6547ec9c127b7d99ee0f2d-categories. Confirmed only intentional
+`config.json` appeared inside the whole session inventory; no terminal
+entered. This is test setup failure, not causal RED. Save exact per-mode
+settings in the parent before launching each child; assert only config
+can differ from the previously certified baseline and pin that entire
+mode's actual bytes. Child read-only config check then exact post-refresh
+inventory; no setting write during resume. Verify each of the two real
+caller passes logs the actual `mortal_qte_completed_publication_invalid:
+missing` hold (different protective branch prefixes allowed). No new
+product change. Source review found existing strict signed-history
+partition check precedes destructive fallback for normal completion.
+
+### Genuine cold cancellation RED, shared existing proof before rollback
+
+Corrected test-only build177.47s (163 warnings, zero errors), exact
+client/deployed SHA unchanged `c41924cf...ee7b`. Official cold category
+1 FAIL, runner81.741s, TRX20261230-234946-084-141-
+bf68333f5b7049f2bb03f3a487ac95b3-categories, no skip/duplicate/timeout,
+owned cleanup complete. Both independently launched late children
+(enabled and genuinely persisted disabled/no hook) each passed two real
+entry calls, stopped loop, exact full raw image, zero review/accepted
+callback/physical publication, exact generic signed-partition reason
+`mortal_qte_completed_publication_invalid: missing` twice. No extra
+ordinary classifier needed. Third native actual Wait child reached all
+prerequisites and exact post-refresh root, then queued Escape took real
+cancellation path before terminal resolution. Client output said prior
+world restored; 178 committed publications, 131 different/removed files
+including original authority/ready/rollback and finalized mechanics;
+turn41, no review, no accepted checkpoint. Genuine destructive rollback
+on the held postpublication original, not fixture failure or timeout.
+
+Bounded GREEN candidate: cancellation in `WaitForGmResponse` and raw
+wait uses one fresh existing signed-partition inspection under canonical
+lease before any destructive cleanup. IntegrityConflict or verified
+completed owner both safely hold, preserving original/ready/committed
+state; no completion/repair authority or new cache. Only canceled waits
+pay the cost; existing success/late normal path is unchanged. Existing
+active PlayerTurn.Finalize already invokes its reconciliation guard.
+Test now explicitly distinguishes normal ready wait without queued input
+from actual deterministically observed Escape in both wait variants;
+fixture handshake observes the key without modifying production pacing.
+Existing initial cold late and two persisted-setting results retained.
+Active error/mismatch, ordinary Continue, post-story accepted cleanup,
+positive recovery and actual native relay still separately open.
