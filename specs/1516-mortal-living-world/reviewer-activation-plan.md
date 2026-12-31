@@ -2383,3 +2383,56 @@ the pre-cancel marker (lawful client cleanup may remove it). No fabricated
 repair Ready or actual live acceptance claim. Fresh official Unit and
 Integration builds/tests still pending. Prior original live reference
 timeout remains unqualified.
+
+## 2026-12-31 — native browser refusal, correction and cold Load
+
+Production source 88e32cddf9100592c67a6614612cdc6558d35660, remote
+fixture-only checkpoint 4abe485b9ef9fd88f309497433eac6ef8d3b9707.
+The one local fixture delta matched the remote blob exactly
+(8fd68c69c8f949c756668635b4811cadabb783a3); 32,333 source and
+1,059 owning-output pins were verified. Direct Git fetch was unavailable;
+this is an exact content join, not a claim that the local HEAD moved.
+
+Actual native Linux repair mode 14 passed 1/1 (48.210 s); heartbeat controls
+passed 3/3 (71.204 s). Final native repair selection passed 3/3
+(123.012 s, TRX 20261231-075514-477-265-44001ea6cace4a4cb2d4b58435b31589).
+Mode 5 retained its 27.353 s contention hold, 23 progress pulses, then
+Ready at 33.981 s and exact close at 36.856 s. Mode 6 fixture moved its
+hook before the gate; mode 5's test-only observer now distinguishes
+exact per-command contention progress after Ready. No production timer
+was increased. Earlier failures remain historical evidence; no retroactive PASS.
+
+Fresh actual Firefox/relay negative-to-corrective run: one genuine player
+action, one accepted turn 42, elapsed 863.221 s within the separate selected
+900 s work budget, not the ordinary 660 s qualification. The independent
+reviewer read all 20/20 required documents and correctly rejected four false
+claims of cart/storage ownership or access. Actual client emitted four
+mortal_living_world_audit_disagreement errors and rolled back the first
+attempt, preserving ten source pins and prior history, clock 480.
+The same original request was corrected through the real relay; a separate
+reviewer PASS read 20/20 required documents, nine findings. Client accepted
+once, clock 480 -> 481; no new cart, chest, access, item, NPC, faction or
+project mutation. Only normalized empty UpdateNPCs removal occurred;
+NPCsInScene unchanged. Browser narrative and composer returned in the same
+tab. Both native processes, web host and Firefox exited normally; daemon
+Turns 1, Errors 0; one shutdown; Main stopped, owned scope empty; guardian
+driver 0, reaped 5, emergency 0, failures 0, deadline false; OOM 0.
+No cursor was required for this history-absent seed. A handled typed
+prebody deferral and repeated informational deferred events were observed;
+this run does not establish cadence of every access attempt.
+Probe SHA256 b50679da246dce98b732ac9a06535c1319f6935e26b6cc6684e59db87be5e6d0.
+
+Independent ordinary cold browser Load: sole exact Autosave42, one genuine
+POST /api/saves/load HTTP 200, no game action/replay or load cancellation,
+same-tab narrative/composer restored, 20/20 scoped files byte-identical to
+the saved archive, 107 unique members with CRC verified, archive SHA256
+5b23331d1512f984151aac899b70aa3a0890e4fa2789cfb8303b7fa7b433c6f2
+unchanged. Local reviewer OFF and autostart OFF retained; no Main or
+pending turn. Firefox/web host exited 0; guardian driver 0, reaped 5,
+emergency 0, failures 0, deadline false. Elapsed 28.783 s; result SHA256
+38c551e8c23df7593e8ab54f982991daf4e918ffdcbdbb35057af516c47d9804.
+
+This qualifies the bounded native Linux browser refusal, same-request
+correction and cold Load scenario, not Windows, all contention paths,
+ordinary-budget timing, ordinary held-treatment review or every shared
+joint audit refusal/control. No raw diagnostic archives included.
