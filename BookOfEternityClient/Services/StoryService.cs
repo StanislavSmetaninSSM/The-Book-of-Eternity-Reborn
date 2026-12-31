@@ -297,6 +297,18 @@ public partial class StoryService
         return maxTurn;
     }
 
+    // Destructive admission must not interpret an unreadable story as an
+    // empty predecessor. Reuse the same streaming reader on its actual lease.
+    internal async Task<int> ReadLatestTurnStrictAsync(FileSystemManager.CanonicalWriteLease lease)
+    {
+        _fs.VerifyCurrentSessionOperation(lease);
+        var maxTurn = 0;
+        foreach (var relativePath in EnumerateTopLevelStoryPaths())
+            maxTurn = Math.Max(maxTurn, await ReadFileLatestTurnAsync(lease, relativePath).ConfigureAwait(false));
+        _fs.VerifyCurrentSessionOperation(lease);
+        return maxTurn;
+    }
+
     private async Task<int> ReadFileLatestTurnAsync(
         FileSystemManager.CanonicalWriteLease lease, string relativePath)
     {

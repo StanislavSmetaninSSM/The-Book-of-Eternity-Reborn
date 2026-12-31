@@ -80,3 +80,37 @@ Menu display does not reconstruct common plan, consume a take, or re-review.
 Keep tests single-root per case, serial, without expanding timeout budgets.
 No new gameplay rules, save size limits, external provider, main merge,
 issue closure, or raw diagnostic upload.
+
+## 31 December 17:44 UTC checkpoint — verified RED, unbuilt source candidate
+
+The initial test-first packet is saved at `38bd7ebf9158c5ed6a2e60c2ebe634642158e27c`.
+Build 0 errors, 168 warnings, 156.41 seconds. Official singleton ran exactly
+one test (97.4538165 seconds, 133.2260247 seconds runner wall), causal FAIL:
+"An unaccepted selected guided joint must expose explicit cancellation."
+The actual selected refusal, original checks and prior story were reached.
+No skips, duplicates, timeout or cleanup failure. TRX SHA256
+`d248f25e49089f9fa8414a2e43e5697db51e09a5f9eb69cdaa63c5e48bac36bd`.
+No new OOM.
+
+The source candidate is deliberately **unbuilt and unqualified**. It introduces
+the console menu choice for the first guided v3 Published selected source,
+using the displayed checkpoint only as immutable selection binding. The
+actual ordinary lease reauthenticates original and terminal signal, checks
+not-committed common partition, exact graph/interface, prior story turn,
+and excludes existing repair controls. It proposes a single complete signed
+baseline rollback plus declared exact original retirement batch, with the
+existing claim release token distinguishing rollback and retirement inventory.
+The old repair owner receives no retirement members. The explicit release
+retire path removes only its matching legacy-named held guided request slot.
+The strict prior story read reuses the existing leased streaming story reader.
+The frozen rollback subset references the same immutable member DATA as
+the whole bound transaction; no new authority cache.
+
+Open: compile, causal GREEN, validate actual original artifact membership and
+same-process claim retirement including failure before publication, cold
+recovery at the known committed cut and empty-directory handling. Compare
+physical state and normal next turn, then negative controls, independent
+source review, adjacent regression and real console/browser native runs.
+No browser support or completion claimed here. No change to GM contract
+or prompts: this is client-side abandonment of an unaccepted turn, not
+an alteration of its mechanics or GM response protocol.

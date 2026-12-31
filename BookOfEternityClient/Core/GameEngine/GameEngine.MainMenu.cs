@@ -96,6 +96,12 @@ public partial class GameEngine
                 return;
             }
 
+            if (chosen.Key == "cancel_held_mortal_turn")
+            {
+                await CancelHeldMortalTurnFlowAsync(chosen.HeldCancellationCheckpoint);
+                return;
+            }
+
             if (chosen.Key == "new_game")
             {
                 await NewGameFlow();
@@ -409,6 +415,14 @@ public partial class GameEngine
             new MainMenuOption("about", _loc.T("about"), _loc.T("main_menu_about_desc"), "blue", nextIndex++),
             new MainMenuOption("exit", _loc.T("exit"), _loc.T("main_menu_exit_desc"), "red", nextIndex)
         });
+
+        if (options.Any(option => option.Key == "continue_game") &&
+            await ReadHeldMortalCancellationMenuCandidateAsync() is { } held)
+        {
+            options.Add(new MainMenuOption("cancel_held_mortal_turn", "Отменить непринятый ход",
+                "Отказаться от этого хода и восстановить состояние перед ним; предыдущие принятые ходы сохраняются.",
+                "yellow", nextIndex + 1, held));
+        }
 
         return options;
     }

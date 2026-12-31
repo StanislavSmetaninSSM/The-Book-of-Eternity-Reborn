@@ -73,6 +73,8 @@ internal static partial class AcceptedTurnAuthorityRegistry
         private readonly FileSystemManager.CanonicalWriteLease _lease;
         private readonly Dictionary<string, byte[]?> _guards;
         private CanonicalLocalFileChange[]? _members;
+        private CanonicalLocalFileChange[]? _rollbackMembers;
+        internal bool RetiresOriginal { get; private set; }
         private RemovalReadbackProof? _readback;
         private int _batchCommitted;
         private int _consumed;
@@ -105,11 +107,20 @@ internal static partial class AcceptedTurnAuthorityRegistry
                     throw new InvalidDataException("Joint terminal owned bytes changed: " + path);
             RequireCurrentClaim(files, lease);
         }
-        internal void BindMembers(object issuer, IReadOnlyList<CanonicalLocalFileChange> members)
+        internal void BindMembers(object issuer, IReadOnlyList<CanonicalLocalFileChange> members,
+            IReadOnlyList<CanonicalLocalFileChange>? retirement = null)
         {
             if (!GameEngine.IsMortalJointRepairTerminalBatchIssuer(issuer) || IsConsumed)
                 throw new InvalidOperationException("Only the exact owning terminal rollback may bind removal members.");
-            var byPath = members.ToDictionary(row => row.RelativePath, StringComparer.Ordinal);
+            var retire = retirement is { Count: > 0 };
+            if (retire && (Prepared.Reason != "cancelled" || !Capture.Checkpoint.IsFirstAcceptedGuided ||
+                retirement!.Any(member => member.Before is null || member.After is not null) ||
+                !new[] { LiveTurnPreparationService.PendingTurnSnapshotManifestPath, PendingTurnSnapshotAuthority.AuthorityPath,
+                    LiveTurnPreparationService.TurnRequestPath, "ready/turn_complete.json" }.All(path =>
+                        retirement.Any(member => member.RelativePath == path))))
+                throw new InvalidDataException("Only explicit guided cancellation may retire the exact original controls.");
+            var all = members.Concat(retirement ?? Array.Empty<CanonicalLocalFileChange>()).ToArray();
+            var byPath = all.ToDictionary(row => row.RelativePath, StringComparer.Ordinal);
             foreach (var path in new[] { AcceptedMechanicsPlan.WoundCommandPath,
                 WoundAcceptedTurnSnapshotContract.PendingResolutionPath, MortalWoundOpportunityAdapter.DecisionPath })
                 if (!byPath.TryGetValue(path, out var member) || member.After is not null || !JointReleaseSame(member.Before, _guards[path]))
@@ -117,11 +128,15 @@ internal static partial class AcceptedTurnAuthorityRegistry
             foreach (var (path, expected) in _guards)
                 if (byPath.TryGetValue(path, out var member) &&
                     (!JointReleaseSame(member.Before, expected) || (path is LiveTurnPreparationService.PendingTurnSnapshotManifestPath or PendingTurnSnapshotAuthority.AuthorityPath) &&
-                        !JointReleaseSame(member.After, expected)))
+                        !JointReleaseSame(member.After, retire ? null : expected)))
                     throw new InvalidDataException("Joint terminal before-image/original guard changed: " + path);
-            var frozen = members.Select(row => new CanonicalLocalFileChange(row.RelativePath, row.Before?.ToArray(), row.After?.ToArray())).ToArray();
+            static CanonicalLocalFileChange Freeze(CanonicalLocalFileChange row) =>
+                new(row.RelativePath, row.Before?.ToArray(), row.After?.ToArray());
+            var frozen = all.Select(Freeze).ToArray();
             if (Interlocked.CompareExchange(ref _members, frozen, null) is not null)
                 throw new InvalidOperationException("Joint terminal member cohort can be bound only once.");
+            _rollbackMembers = frozen.Take(members.Count).ToArray();
+            RetiresOriginal = retire;
         }
         internal void ObserveCommitted(object issuer)
         {
@@ -149,7 +164,7 @@ internal static partial class AcceptedTurnAuthorityRegistry
                 if (!JointReleaseSame(await files.ReadFileBytesAsync(lease, member.RelativePath), member.After))
                     throw new InvalidDataException("Joint terminal readback differs: " + member.RelativePath);
             await ValidateRetainedGuardsAsync(files, lease, members);
-            RequireInventory(files, lease, members, after: true);
+            RequireInventory(files, lease, _rollbackMembers!, after: true);
             RequireCurrentClaim(files, lease);
             return _readback = new RemovalReadbackProof(JointRepairReleaseIssuer, this);
         }
@@ -179,7 +194,7 @@ internal static partial class AcceptedTurnAuthorityRegistry
             foreach (var member in members)
                 if (!JointReleaseSame(await files.ReadFileBytesAsync(lease, member.RelativePath), member.Before))
                     throw new InvalidDataException("Joint terminal compensation readback differs: " + member.RelativePath);
-            RequireInventory(files, lease, members, after: false);
+            RequireInventory(files, lease, _rollbackMembers!, after: false);
             await ValidateBeforeRemovalAsync(files, lease);
         }
         private static void RequireNoUnlistedRollbackPaths(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
@@ -252,10 +267,16 @@ internal static partial class AcceptedTurnAuthorityRegistry
             {
                 if (!JointReleaseCurrent(files, lease, token) || !proof.Agrees(token))
                     return new(MortalJointRepairPublicationDisposition.PublicationUncertain, JointReleaseIssue("Terminal removal/claim/token agreement changed."));
+                if (token.RetiresOriginal && _retainedMortalDiagnosis is { } retained &&
+                    (retained.OuterRollbackPhase != 0 || !retained.Matches(token.Capture.Accepted) ||
+                     retained.Request.RequestFingerprint != token.Capture.Request.RequestFingerprint))
+                    return new(MortalJointRepairPublicationDisposition.PublicationUncertain, JointReleaseIssue("The original retirement owner changed."));
                 if (!_treatmentResources.ReleasePreparedUnchecked(TreatmentResourceRegistryCapability, token.Prepared))
                     return new(MortalJointRepairPublicationDisposition.PublicationUncertain, JointReleaseIssue("The exact prepared agreement could not be released."));
                 if (!token.Consume(JointRepairReleaseIssuer)) throw new InvalidOperationException("Joint terminal token was consumed twice.");
                 _openJointRepairReleaseToken = null;
+                if (token.RetiresOriginal && _retainedMortalDiagnosis?.Request.RequestFingerprint == token.Capture.Request.RequestFingerprint)
+                    _retainedMortalDiagnosis = null;
                 _commonPlan.InvalidateAll(); _mortalItems.InvalidateValidated();
                 ClearMortalWoundTreatmentPublicationReservationCore();
                 return new(MortalJointRepairPublicationDisposition.TerminalReleased, Array.Empty<ValidationIssue>());

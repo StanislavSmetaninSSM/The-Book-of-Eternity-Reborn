@@ -12,13 +12,14 @@ public partial class GameEngine
     // the owner under its acquired lease; it never carries a prior lease's token.
     // TerminalReleased follows physical readback AND exact prepared claim release.
     private async Task<MortalJointRepairPublicationSettlement> TerminateMortalJointRepairAsync(
-        RollbackSnapshot snapshot, MortalJointRepairCheckpoint expectedCheckpoint, string reason)
+        RollbackSnapshot? snapshot, MortalJointRepairCheckpoint expectedCheckpoint, string reason, bool retireSelectedOriginal = false)
     {
         var expected = expectedCheckpoint.ToJsonObject();
         var generation = expected["sessionGeneration"]!.GetValue<string>();
         var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
         AcceptedTurnAuthorityRegistry.MortalJointRepairReleaseToken? token = null;
         CanonicalLocalFileChange[]? cohort = null;
+        CanonicalLocalFileChange[] retirement = [];
         var attempted = false;
         var wrote = false;
         Exception? operationFailure = null;
@@ -26,7 +27,22 @@ public partial class GameEngine
         {
             ThrowIfRepairSessionReplaced(lease, generation);
             RequireOrdinaryJointRepairLease(lease);
+            if (retireSelectedOriginal)
+            {
+                if (reason != "cancelled") throw new InvalidDataException("Only explicit cancellation retires its original.");
+                var frame = await ReadAdmittedMortalPlayerCancellationAsync(lease, expected);
+                snapshot = BuildValidatedRollbackSnapshot(frame) ??
+                    throw new InvalidDataException("Joint cancellation requires the signed rollback baseline.");
+                retirement = await ReadMortalCancellationRetirementAsync(lease, frame);
+            }
+            if (snapshot is null) throw new InvalidDataException("Joint terminal rollback requires its original baseline.");
             var capture = await ReadCurrentJointRejectedCaptureAsync(lease, expected);
+            if (retireSelectedOriginal)
+            {
+                _ = await MortalJointRepairCheckpoint.RevalidateCorrectionAsync(_fs, lease, capture);
+                if (AcceptedTurnAuthorityRegistry.ResetClosedProjectionCachesForRetainedJointInspection(_fs, lease, capture) is { } conflict)
+                    throw new InvalidDataException("joint_cancel_live_owner: " + conflict);
+            }
             var prepared = await AcceptedTurnAuthorityRegistry.PrepareMortalJointRepairReleaseAsync(_fs, lease, capture, reason);
             if (prepared.Token is null)
                 return new(MortalJointRepairPublicationDisposition.PublicationUncertain, prepared.Issues);
@@ -53,8 +69,9 @@ public partial class GameEngine
             await token.ValidateBeforeRemovalAsync(_fs, lease);
             await RequireJointRestoreImagesAsync(lease, cohort, after: false);
             await RequireJointOriginalBytesAsync(lease, expected);
-            token.BindMembers(MortalJointRepairTerminalBatchIssuer, cohort);
-            var changes = cohort.Where(member => !JointRestoreBytesEqual(member.Before, member.After)).ToArray();
+            await RequireMortalRetirementImagesAsync(lease, retirement, after: false);
+            token.BindMembers(MortalJointRepairTerminalBatchIssuer, cohort, retirement);
+            var changes = cohort.Concat(retirement).Where(member => !JointRestoreBytesEqual(member.Before, member.After)).ToArray();
             if (changes.Length == 0)
                 throw new InvalidDataException("A genuine owned command/private wave cannot have an empty terminal removal.");
             attempted = true;
@@ -64,12 +81,15 @@ public partial class GameEngine
                 await token.ValidateBeforeRemovalAsync(_fs, lease);
                 await RequireJointRestoreImagesAsync(lease, cohort, after: false);
                 await RequireJointOriginalBytesAsync(lease, expected);
-            });
+                await RequireMortalRetirementImagesAsync(lease, retirement, after: false);
+            }, allowLegacyUnclassifiedRetry: !retireSelectedOriginal);
             _fs.RequireCommittedLocalPublication(outcome);
             wrote = true;
             token.ObserveCommitted(MortalJointRepairTerminalBatchIssuer);
             await RequireJointRestoreImagesAsync(lease, cohort, after: true);
-            await RequireJointOriginalBytesAsync(lease, expected);
+            if (!retireSelectedOriginal)
+                await RequireJointOriginalBytesAsync(lease, expected);
+            await RequireMortalRetirementImagesAsync(lease, retirement, after: true);
             var readback = await token.ValidateRemovalReadbackAsync(_fs, lease);
             var settlement = AcceptedTurnAuthorityRegistry.CompleteMortalJointRepairRelease(_fs, lease, token, readback);
             if (settlement.Disposition != MortalJointRepairPublicationDisposition.TerminalReleased)
@@ -78,7 +98,23 @@ public partial class GameEngine
                 // while the token still proves its exact original confirmed claim.
                 await token.CompensateRemovalAsync(_fs, lease);
                 await RequireJointRestoreImagesAsync(lease, cohort, after: false);
+                await RequireMortalRetirementImagesAsync(lease, retirement, after: false);
                 return new(MortalJointRepairPublicationDisposition.PublicationUncertain, settlement.Issues);
+            }
+            if (retireSelectedOriginal)
+            {
+                // The byte decision and the exact claim release are now final.
+                // Directory cleanup is empty-only and cannot reauthorize rollback.
+                try
+                {
+                    _fs.ResolveBackupPublicationRecovery(lease);
+                    if (!_fs.TryRemoveEmptyCanonicalDirectory(lease, PendingTurnSnapshotDirectory))
+                        return JointTerminalBlocked(new InvalidDataException("joint_cancel_unknown_snapshot_structure"));
+                }
+                catch (Exception error) when (error is InvalidDataException or IOException or InvalidOperationException)
+                {
+                    return JointTerminalBlocked(error);
+                }
             }
             return settlement;
         }
@@ -100,6 +136,7 @@ public partial class GameEngine
                     await token.CompensateRemovalAsync(_fs, lease);
                     await RequireJointRestoreImagesAsync(lease, cohort, after: false);
                     await RequireJointOriginalBytesAsync(lease, expected);
+                    await RequireMortalRetirementImagesAsync(lease, retirement, after: false);
                 }
                 catch (Exception compensationError) when (compensationError is CoordinatedStatePublicationUncertainException or
                     InvalidDataException or IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException)
@@ -116,6 +153,19 @@ public partial class GameEngine
         }
         // The actual lifecycle caller must refresh ordinary runtime projections
         // only after this lease is released, and preserve typed blocked evidence.
+    }
+
+    private async Task RequireMortalRetirementImagesAsync(FileSystemManager.CanonicalWriteLease lease,
+        IReadOnlyList<CanonicalLocalFileChange> members, bool after)
+    {
+        if (members.Count == 0) return;
+        foreach (var member in members)
+            if (!JointRestoreBytesEqual(await _fs.ReadFileBytesAsync(lease, member.RelativePath), after ? member.After : member.Before))
+                throw new InvalidDataException("Joint cancellation original artifact changed: " + member.RelativePath);
+        var expected = members.Where(member => IsMortalCancellationRetirementArtifact(member.RelativePath) &&
+            (after ? member.After : member.Before) is not null).Select(member => member.RelativePath).ToHashSet(StringComparer.Ordinal);
+        if (!expected.SetEquals(_fs.EnumerateFiles(lease, "*").Where(IsMortalCancellationRetirementArtifact)))
+            throw new InvalidDataException("Joint cancellation original artifact inventory changed.");
     }
 
     private static MortalJointRepairPublicationSettlement JointTerminalBlocked(Exception error) =>

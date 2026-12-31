@@ -16,7 +16,8 @@ namespace BookOfEternityClient.Core;
 
 public partial class GameEngine
 {
-    private sealed record MainMenuOption(string Key, string Title, string Description, string AccentColor, int Index);
+    private sealed record MainMenuOption(string Key, string Title, string Description, string AccentColor, int Index,
+        MortalJointRepairCheckpoint? HeldCancellationCheckpoint = null);
     private sealed record OptionsMenuEntry(string Key, string Label);
     private sealed record MenuChoiceItem(string Key, string Label, string? Description = null, string AccentColor = "cyan1");
     private enum MainMenuLayoutMode { VeryCompact, Compact, Medium, Wide }
