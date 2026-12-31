@@ -3271,3 +3271,42 @@ R3 prepares actual synchronized console settings before original signing and
 keeps the in-use config exact for actual Continue rather than simulating a late
 local config edit. All existing direct-mode controls retain their original paths.
 No product or settings guard change, no extra authority, no cache. Test pending.
+
+### Actual Continue menu pre-story dispatch PASS
+
+Compiled source e5f450f2c932b01de571f5bd43021c8a5fda997e, tree
+de0f5ff5941e4e248474ebac337df1b4eed0d75b; Debug build 362.46s,
+218 warnings/0 errors, matching client and deployed SHA256
+ae73ae9f7d7509622c5cf8e0a029c18ce3fe211240ebb014e238da7ca9e3d20f.
+Official singleton 1/1 PASS, case 40s, runner 71.3443507s,
+TRX 20261231-024310-670-289-eb6b26a7c4074f30ab86a2123fbee4e9-categories;
+no skips/duplicates/timeouts, owned cleanup complete. Parent real selected
+reviewer once, held owner publishes exact debit, late narrative drift at
+actual story cut, false/41. Child458 authenticates original and invokes
+real ContinueCurrentSessionFlow; binds exact original session/turn41,
+one late terminal entry, exact diagnostic
+mortal_qte_completed_publication_invalid: missing, stops game loop,
+zero input, no rendered unreviewed prose, no review/acceptance/committed
+publication, complete before/after image identical. This qualifies actual
+Continue selection dispatch only, not RunAsync startup or visible menu
+option discovery. No product change or new cache.
+
+### Post-story accepted UI interruption cold Continue — test only
+
+Same synchronized original preparation; new parent uses ordinary successful
+selected presentation, arms the actual canonical mutation boundary only
+at the real pre-story checkpoint, injects one InvalidDataException on
+PendingDiceStatePath after story writer returns and the runtime cursor
+increments. Require one exact durable row42 with original prefix/request/
+generation/narrative, actual false/42 and specific cleanup diagnostic;
+original Ready/request/manifest and pending dice unchanged, exact retained
+wound/resource history and debit. Fresh child invokes real Continue with
+normal persisted cursor42, no manual cursor, zero input, no review,
+publication or extra story/debit, exact image. The test asserts safe hold,
+not qualified automatic terminal retirement or actual physical unknown
+commit. If reached behavior differs, diagnose exact transition; do not
+fabricate a committed row or loosen ownership. Reuse the prior fixture
+and binary-pinned cold child; two distinct cold roots required to prove
+pre/post boundary, no shared mutable state or new cache. New category
+fr063-ordinary-held-cold-continue-post-story, four-minute budget, old
+pre-story category unchanged. Runtime unverified.

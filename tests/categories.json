@@ -311,6 +311,32 @@
       ]
     },
     {
+      "id": "fr063-ordinary-held-cold-continue-post-story",
+      "responsibility": "#1515/#1516 genuine selected ordinary held story publication followed by actual accepted dice rotation failure; cold Continue retains exact durable row and mechanics without replay.",
+      "excludes": "Physical unknown commit, post-receipt browser recovery, positive automated cleanup, full native relay or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryHeldAuditCold.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalHeldTreatmentAudit.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MainMenu.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_SelectedOrdinaryHeldColdContinueAfterStoryBeforeDiceRotation"
+          ]
+        }
+      ]
+    },
+    {
       "id": "fr063-ordinary-held-cold-destructive-terminal-matrix",
       "responsibility": "#1515/#1516 five genuine published cold originals, actual bound terminal rejection matrix for matching error plus foreign completion, lone foreign/malformed error, dual foreign, and valid success plus invalid matching error; exact preservation.",
       "excludes": "Authoritative valid success, pristine controls, late unbound recovery, broader QTE, browser or native relay qualification.",

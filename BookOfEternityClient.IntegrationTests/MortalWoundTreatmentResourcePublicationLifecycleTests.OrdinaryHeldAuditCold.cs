@@ -225,6 +225,18 @@ public sealed partial class GameEngineTurnLifecycleTests
             initialStory: initialStory, verifyColdHold: true, coldModes: ["continue-actual"]);
     }
 
+    [Fact]
+    public Task GuaranteedTreatment_SelectedOrdinaryHeldColdContinueAfterStoryBeforeDiceRotation()
+    {
+        var initialStory = System.Text.Encoding.UTF8.GetBytes(
+            "{\"turn\":41,\"player\":\"Прежний ход\",\"narrative\":\"Существующая история\"}\n");
+        return AssertOrdinaryHeldFinalizedPresentationAsync(false, false, false, true, false,
+            initialStory: initialStory, verifyColdHold: true, coldModes: ["continue-post-story"]);
+    }
+
+    private static bool IsActualColdContinueMode(string mode) =>
+        mode is "continue-actual" or "continue-post-story";
+
     private static bool IsDestructiveTerminalMatrixMode(string mode) =>
         mode is "wait-mixed-matching-error" or "wait-single-foreign-error" or "wait-single-malformed-error" or
             "wait-dual-foreign" or "wait-dual-invalid-matching-error";
@@ -260,7 +272,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         PendingTurnSnapshotReadAuthority original, string generation, string[]? coldModes)
     {
         // The real parent already proved: reviewer1 PASS, finalized owner,
-        // later changed prose, false/turn41, no story row, exact controls.
+        // and either a pre-story hold or a proven durable story followed by
+        // accepted-only dice rotation failure, with the original controls retained.
         var files = held.FileSystem;
         await AssertOrdinaryTreatmentOwnerPublishedAsync(held);
         Dictionary<string, byte[]?> before;
@@ -289,7 +302,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             // Settings are a deliberate player-controlled change, physically
             // inside this fixture's session. Publish and pin them before the
             // child exists; no other current bytes may change between modes.
-            var actualContinue = mode == "continue-actual";
+            var actualContinue = IsActualColdContinueMode(mode);
             var settings = StateManager.PrepareLocalLoadSettings(before.GetValueOrDefault("config.json"));
             InertRealmSettings(settings);
             settings.GmBridgeAutoStart = false;
@@ -378,7 +391,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.Null(result["failure"]);
             if (injectChangedReady) Assert.True(result["injectionObserved"]!.GetValue<bool>(), resultText);
             Assert.Empty(CompareColdImages(expectedAfter, after));
-            Assert.Equal(41, result["actualTurn"]!.GetValue<int>());
+            Assert.Equal(mode == "continue-post-story" ? 42 : 41, result["actualTurn"]!.GetValue<int>());
             Assert.Equal(0, result["reviews"]!.GetValue<int>());
             Assert.Equal(0, result["acceptedCheckpoints"]!.GetValue<int>());
             Assert.Equal(0, result["committedPublications"]!.GetValue<int>());
@@ -455,7 +468,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         var mode = context["resumeMode"]!.GetValue<string>();
         var resumeEnabled = mode != "late-disabled";
         var useRawWait = mode == "raw-cancel";
-        var actualContinue = mode == "continue-actual";
+        var actualContinue = IsActualColdContinueMode(mode);
         var useWait = mode.StartsWith("wait-", StringComparison.Ordinal) || useRawWait;
         var cancelWait = mode.EndsWith("-cancel", StringComparison.Ordinal);
         var injectChangedReady = IsInjectedColdReadyMode(mode);

@@ -119,9 +119,10 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
     }
 
-    private Task<HeldTreatmentPipelineContext> CreateOrdinaryHeldAuditFixtureAsync(byte[]? initialStory = null, bool continueIdentity = false) =>
+    private Task<HeldTreatmentPipelineContext> CreateOrdinaryHeldAuditFixtureAsync(byte[]? initialStory = null, bool continueIdentity = false,
+        FileSystemManagerHooks? hooks = null) =>
         CreateHeldTreatmentPipelineContextAsync(
-            fault: null, withRollbackAuthority: true, composePublication: false,
+            fault: null, withRollbackAuthority: true, composePublication: false, hooks: hooks,
             configureBeforePreparation: async files =>
             {
                 await PrepareGuaranteedNativeNpcReceiptShapeAsync(files);

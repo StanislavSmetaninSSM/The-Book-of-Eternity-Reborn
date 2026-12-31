@@ -104,8 +104,25 @@ public sealed partial class GameEngineTurnLifecycleTests
         bool materializationError, bool storyCut, bool historyDrift, byte[]? initialStory = null,
         bool verifyColdHold = false, string[]? coldModes = null)
     {
+        var postStoryCut = coldModes?.Contains("continue-post-story", StringComparer.Ordinal) == true;
+        var cutArmed = false;
+        var postStoryFaults = 0;
+        const string postStoryFault = "controlled accepted dice rotation after durable held story";
         await using var held = await CreateOrdinaryHeldAuditFixtureAsync(initialStory,
-            continueIdentity: coldModes?.Contains("continue-actual", StringComparer.Ordinal) == true);
+            continueIdentity: coldModes?.Any(IsActualColdContinueMode) == true,
+            hooks: postStoryCut ? new FileSystemManagerHooks
+            {
+                BeforeCanonicalMutationBoundaryAsync = path =>
+                {
+                    if (cutArmed && path == PendingTurnStateService.PendingDiceStatePath)
+                    {
+                        cutArmed = false;
+                        postStoryFaults++;
+                        throw new InvalidDataException(postStoryFault);
+                    }
+                    return Task.CompletedTask;
+                }
+            } : null);
         using var owned = new CleanupOwnedFixture(held.Root, line => _directGachaOutput?.WriteLine(line));
         var fs = held.FileSystem;
         const string narrativePath = "output/narrative_response.json";
@@ -170,6 +187,8 @@ public sealed partial class GameEngineTurnLifecycleTests
                     var cut = storyCut ? SessionFinalizationCheckpoint.OrdinaryHeldFinalizedPresentationBeforeStoryPublication
                         : afterResponse ? SessionFinalizationCheckpoint.PostAcceptedMaterializedStateBeforeValidation
                             : SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization;
+                    if (postStoryCut && point == SessionFinalizationCheckpoint.OrdinaryHeldFinalizedPresentationBeforeStoryPublication)
+                        cutArmed = true;
                     if (!lateDrift || point != cut) return;
                     Assert.Equal(1, checkpoints);
                     driftCount++;
@@ -209,7 +228,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             var diceUnchanged = diceBefore is null ? diceAfter is null : diceAfter is not null && diceBefore.AsSpan().SequenceEqual(diceAfter);
             WritePhysicalInjuryDiagnostic("ordinary_held_finalized_presentation_boundary",
                 new { lateDrift, afterResponse, materializationError, storyCut, historyDrift, reviews, checkpoints, driftCount, accepted,
-                    turn = runtime.GameLoop.TurnNumber, PendingDiceUnchanged = diceUnchanged, Diagnostics = logger.Describe() });
+                    turn = runtime.GameLoop.TurnNumber, PendingDiceUnchanged = diceUnchanged, postStoryCut, postStoryFaults, Diagnostics = logger.Describe() });
             Assert.Equal(1, reviews);
             Assert.Equal(1, checkpoints);
             Assert.Equal(6, preservedControl.Count);
@@ -232,8 +251,18 @@ public sealed partial class GameEngineTurnLifecycleTests
             }
             else
             {
-                Assert.True(accepted);
+                Assert.Equal(!postStoryCut, accepted);
                 Assert.Equal(42, runtime.GameLoop.TurnNumber);
+                Assert.Equal(postStoryCut ? 1 : 0, postStoryFaults);
+                if (postStoryCut)
+                {
+                    Assert.Contains(postStoryFault, logger.Describe(), StringComparison.Ordinal);
+                    Assert.True(diceUnchanged);
+                    Assert.Equal(originalRequest, await fs.ReadFileBytesAsync(inputPath));
+                    Assert.Equal(originalManifest, await fs.ReadFileBytesAsync(originalPath));
+                    foreach (var pair in preservedControl)
+                        Assert.Equal(pair.Value, await fs.ReadFileBytesAsync(pair.Key));
+                }
                 var afterStory = Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(storyPath));
                 var prefix = beforeStory ?? System.Text.Encoding.UTF8.GetPreamble();
                 Assert.True(afterStory.Length > prefix.Length && afterStory.AsSpan(0, prefix.Length).SequenceEqual(prefix));
@@ -256,7 +285,9 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.Equal(original.RequestId, row["requestId"]!.GetValue<string>());
                 Assert.Equal(originalGeneration, row["sessionGeneration"]!.GetValue<string>());
                 Assert.DoesNotContain(unexpectedProse, appended);
-                Assert.Null(await fs.ReadFileBytesAsync(readyPath));
+                if (postStoryCut)
+                    Assert.Equal(readyBytes, await fs.ReadFileBytesAsync(readyPath));
+                else Assert.Null(await fs.ReadFileBytesAsync(readyPath));
             }
         }
         finally
