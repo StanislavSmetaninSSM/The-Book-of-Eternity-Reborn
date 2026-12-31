@@ -32,7 +32,9 @@ public sealed partial class GameEngineTurnLifecycleTests
         JsonNode? reviewedResources = null;
         var settlementReturned = false;
         await held.ReleaseLeaseAsync();
-        var runtime = CreateGameEngineRuntime(fs, new QueuedConsoleInputSource(new[] { Key(ConsoleKey.Escape) }),
+        var logger = new SpiritualLifecycleTestLogger();
+        var repairInput = new NpcTreatmentRepairDiagnosticInput(fs);
+        var runtime = CreateGameEngineRuntime(fs, repairInput,
             settings =>
             {
                 settings.GmBridgeAutoStart = false;
@@ -58,7 +60,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                     await using var reviewLease = await fs.AcquireCanonicalWriteLeaseAsync();
                     return new MortalTurnAuditResult(MortalTurnAuditVerdict.Pass, packet.Digest, [], string.Empty);
                 }
-            } : null);
+            } : null, logger: logger);
         try
         {
             var engine = runtime.Engine;
@@ -72,7 +74,13 @@ public sealed partial class GameEngineTurnLifecycleTests
             var disposition = await InvokePrivateAsync<AcceptedTurnValidationDisposition>(engine,
                 "ValidateAcceptedTurnOutcomeWithRepairLoopAsync", "ordinary held selected audit component", snapshot, null, 42, null);
             settlementReturned = true;
-            Assert.Equal(AcceptedTurnValidationDisposition.Accepted, disposition);
+            WritePhysicalInjuryDiagnostic("ordinary_held_selected_audit_disposition", new
+            {
+                selectedReviewer, calls, disposition,
+                Diagnostics = logger.Describe(), RepairBeforeEscape = repairInput.RepairBeforeEscape
+            });
+            Assert.True(disposition == AcceptedTurnValidationDisposition.Accepted,
+                $"Expected Accepted; observed {disposition}. {logger.Describe()}");
             await AssertOrdinaryTreatmentOwnerPublishedAsync(held);
             WritePhysicalInjuryDiagnostic("ordinary_held_selected_audit", new { selectedReviewer, calls, disposition });
             // Causal RED: the genuinely accepted held owner currently bypasses the callback.

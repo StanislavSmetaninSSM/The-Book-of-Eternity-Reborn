@@ -2224,3 +2224,28 @@ claim a new positive case. Separate category only, existing catalog entries
 unchanged. Review and exact RED required before designing product change.
 Native reviewer failure/repair and actual ordinary held relay remain
 separate, as do unsupported elapsed cycles and Windows.
+
+### First ordinary held reviewer control — earlier acceptance failure, not causal RED
+
+Reviewed WIP f6fd24e8 built serial Debug Integration in 260.58s,
+214 warnings, zero errors; client and deployed client match SHA256
+7e2c5edbc8283e50b7c1a42ad6cf74055292b1c2631f20cd2616d3ff597c3697.
+Official category selected both cases, selected True and opt-out False;
+both executed and failed earlier than the reviewer count with actual
+TerminalRejected instead of expected Accepted (line 75). Independent
+owner preparation/admission assertions reached, but cannot qualify
+ordinary settlement or the causal selected-reviewer RED. Runner57.134s,
+two failures, no skip/duplicate/timeout and owned fixture cleanup complete.
+TRX20261230-211552-297-256-498fd935a911423c87ee0fb83e132f79-categories.
+The earlier source exclusion remains a source finding, not a proven
+selected-only runtime regression from this observation.
+
+Next test-only diagnostic retains the identical producer and owner route
+and captures the engine's existing rejection logs and its existing repair
+request before the same Escape cleanup, using the previously established
+read-only diagnostic input. No changes to production validation, owner,
+requested treatment, response or fixture data. Do not implement a reviewer
+fix until the earlier shared rejection is classified and the opt-out
+genuine owner can settle. Original failed results remain distinct. New
+diagnostic source unbuilt/unrun at this checkpoint. No raw upload,
+arbitrary deadline, replay, main merge or issue closure.
