@@ -1634,3 +1634,39 @@ observer does not receive the added scopes. The premise of repeated binding
 construction is supported by source, but frequency/cost on the selected
 path is unmeasured. Do not skip any admission or implement reuse until the
 measured cause and negative controls support it. No build or run claim.
+
+### Actual binding fingerprint profile, 2026-12-31 00:07 UTC
+
+Current passive-only source 1ca754cd built serial Debug Integration in
+297.73s, 214 warnings and 0 errors, matching current client SHA256
+785e64ab9137983435cffcfd3b02d1c85a7d8aea96c5d6e77e78f165d0c3857f.
+The exact sealed selected-guided cold singleton passed 1/1 in 208.435s runner,
+no skips/duplicates/timeout, complete owned cleanup. Its complete 906-row
+aggregate covered 182.797s; actual binding digest computations 20/145.638ms,
+ordered before-image component 20/65.548ms, planning fingerprint 12/2134.807ms
+inclusive, cache explicit fingerprint two/346.808ms. Two BindInput separate
+binding reads total 14.956ms. The eight extra binding computations beyond
+the 12 planning computations are real but too cheap to justify their own
+behavior refactor. The prior source hypothesis did not identify a material
+bottleneck. Keep original digests and checks rather than force caching.
+
+Full common plan measured 38.432s for two calls, preflight 14.634s for two;
+ordinary guard checks 192,210/24.630s inclusive, trusted physical attribute
+probes 2,477,552/12.413s. These overlap and the no-owner typed guard is not
+necessarily the native live owner route; no claim of a native speedup.
+Prepared-agreement getter work was 2556 calls per each of four fully admitted
+families, actual source-count effect persists in the full selected profile,
+but no comparable overall elapsed speedup established. No new OOM. Exact
+test run 20261230-190304-966-362-ea7c5cfeb1644eabbfe98b79deb15d55-categories;
+raw evidence local only.
+
+Next decision: separate actual native completion evidence from a performance
+benchmark. Last real measured execution reached committed mechanical state
+50/50 and closed first post-publication validation before the external
+one-turn budget ended; no new progression commit was seen. The harness
+work budget includes client/bridge startup and human GM/reviewer role
+latency. Do not infer a deadlock or unfinished game algorithm from that
+external cutoff. Assess a bounded role-aware completion diagnostic with
+measured timing allowance and unchanged ordinary profile, product deadlines,
+ownership and actual acceptance criteria. No speculative change, no native
+replay and no claim of qualification; the held root remains unmodified.
