@@ -1851,3 +1851,46 @@ Ordinary manual Save and cold Load of this accepted world remain to be
 observed; no new manual save occurred in this run. No whole-feature or
 reference-budget acceptance, hosted CI, raw diagnostic upload, main merge,
 or issue closure. Raw evidence remains local.
+
+### Actual ordinary Save and independent cold Load of accepted turn43
+
+The original accepted stopped world was opened via normal Continue; no
+gameplay action or extra GM response was sent. The ordinary Save UI
+reported the complete clean standalone success and created a new save
+named s, turn43, T070-B.3 field clinic. Archive SHA256
+abd869ab4ab614b4e302d5bd1fb678083cbf8063c5cef9e1dd34d9ad13bcacc5,
+124 entries, CRC passed. The Save driver then failed before acknowledgment
+because its local original-world dictionary was shadowed by original
+terminal attributes (TypeError). Thus its orderly closure is **NOT
+qualified** (client143, sidecar-15, guardian driver1/ECHILD/emergency0/
+failures0); not a failed save publication. The variable was corrected
+locally; no second Save or game action was attempted.
+
+Independent read-only verification of that exact new archive joined all
+27 durable file hashes to the original accepted result and unchanged
+current canonical state; recomposed resource-owner authority was
+semantically identical. Story rows [42,43], eight expected absence paths
+including no pending original or living-world history. Original Main
+remained Stopped. Detached Save proof SHA256
+fe968294c7c2a05f3fb82670f39989e8853f7c9ff54f97cdefdcdeb8fd930c82
+explicitly records SaveNormalClose=false.
+
+Fresh local base contained only a muted bootstrap config and a byte-exact
+copy of the one archive, no prior game_state. Actual ordinary Load
+selected that sole Save43, reported clean success, reached a fresh player
+prompt and exited normally without gameplay input. PASS, elapsed 10.713s;
+client/terminal exit0, EOF, original/configured terminal restoration;
+guardian ECHILD driver0/emergency0/failures0/deadlinefalse. Archive
+unchanged; 27 canonical files byte-identical and one recomposed owner
+document semantically equal (28 checks), eight expected absence paths,
+no active Main authority, no replay.
+Load result SHA256
+4b1a7f6eebe2e71096e55e9a288901eea9fd66806412a1a162359b8838baa0f0;
+loaded proof SHA256
+62fd5a6927652d5940811ba52a37ef7a791de584518d8c33476359999ee2cb4a.
+
+This qualifies actual Save publication and actual cold-world restoration,
+not clean completion of the flawed Save driver, the original 900s live
+turn budget or any broader scenario. New test-only proof drivers still
+require review before publication. No raw diagnostics or save archive
+uploaded; no hosted CI, main merge or closure.
