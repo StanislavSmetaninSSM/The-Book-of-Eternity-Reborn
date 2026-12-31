@@ -4,6 +4,17 @@ namespace BookOfEternityClient.Services;
 
 internal static partial class AcceptedTurnAuthorityRegistry
 {
+    // Rotates only the generic projection caches left by closed previews.
+    // The actual installed graph and confirmed treatment claim are still
+    // reconstructed and checked by the caller under the current lease.
+    internal static string? ResetClosedProjectionCachesForRetainedJointInspection(
+        FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
+        MortalJointRepairCheckpoint.RejectedCapture capture)
+    {
+        capture.EnsureCurrent(files, lease);
+        return GetState(files, lease).ResetClosedProjectionCachesForRetainedJointInspection(files, lease, capture);
+    }
+
     internal static async Task<MortalWoundTreatmentPublicationReservation> ReserveMortalJointRepairPublicationAsync(
         FileSystemManager files, FileSystemManager.CanonicalWriteLease lease, object continuation)
     {
@@ -124,6 +135,49 @@ internal static partial class AcceptedTurnAuthorityRegistry
 
     private sealed partial class AcceptedTurnAuthorityState
     {
+        internal string? ResetClosedProjectionCachesForRetainedJointInspection(
+            FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
+            MortalJointRepairCheckpoint.RejectedCapture capture)
+        {
+            lock (_gate)
+            {
+                capture.EnsureCurrent(files, lease);
+                if (!capture.Checkpoint.UsesGuidedInput || !capture.Checkpoint.UsesInterfacePublication ||
+                    !capture.Accepted.HasOriginalGuidedTreatmentInput ||
+                    !ReferenceEquals(_mortalWoundTreatmentAcceptedState, capture.Accepted) ||
+                    !capture.Accepted.IsLeaseBoundTo(files, lease) || capture.Request.Mode != "guaranteed" ||
+                    capture.Request.Coordinates.Purpose != "treatment")
+                    return "current guided joint capture does not match its registered accepted owner";
+                // The legacy-named slot also owns guided treatment, not just
+                // diagnosis. A matching, unchanged guided hold is precisely
+                // what this continuation must preserve, never revoke or replay.
+                if (_retainedMortalDiagnosis is { } retained &&
+                    (retained.OuterRollbackPhase != 0 || !retained.Matches(capture.Accepted) ||
+                     retained.Request.Mode != "guaranteed" || retained.Request.Coordinates.Purpose != "treatment" ||
+                     retained.Request.RequestFingerprint != capture.Request.RequestFingerprint ||
+                     !retained.Request.Coordinates.MatchesAcceptedState(capture.Accepted) ||
+                     !RetainedMortalRequestFamilyAgrees(capture.Accepted, retained.Request) ||
+                     !RetainedDiagnosisCurrentImagesAgree(files, lease, capture.Accepted)))
+                    return "foreign or outer-rollback retained Mortal procedure";
+                if (_openTreatmentPublicationReceipt is not null || _openJointRepairPublicationReceipt is not null ||
+                    _openJointRepairReleaseToken is not null || _treatmentPublicationRestartBlockerFingerprint is not null)
+                    return "open or uncertain treatment/joint settlement";
+                if (_mortalWoundTreatmentPublicationReservation is not null ||
+                    _mortalWoundTreatmentReservedFingerprint is not null ||
+                    _validatedJointRepairCommonAuthority is not null || _validatedJointRepairCommonPlan is not null ||
+                    _mortalWoundTreatmentPublicationFingerprint is not null || _validatedTreatmentPublicationHandoff is not null)
+                    return "live treatment/joint publication reservation";
+                if (_commonPlan.RetainedJointInspectionPublicationConflict() is { } foreign)
+                    return foreign;
+
+                // This is the same generic invalidation used by ordinary raw
+                // admission. With all open/uncertain owner fields proved vacant,
+                // it does not release or replace the persisted confirmed claim.
+                InvalidateEffectValidated();
+                return null;
+            }
+        }
+
         private WoundAcceptedTurnPlanner.MortalJointRepairCommonAuthority? _validatedJointRepairCommonAuthority;
         private AcceptedMechanicsPlan? _validatedJointRepairCommonPlan;
         /// <summary>

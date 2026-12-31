@@ -48,6 +48,11 @@ public partial class GameEngine
             _guards.TryGetValue(WoundAcceptedTurnSnapshotContract.PendingResolutionPath, out var bytes) &&
             bytes is not null && ReadOrdinaryTreatmentRoot(bytes, "first guided admission hold")["jointRepairCheckpoint"] is null;
 
+        internal bool IsInstalledGuided => Disposition == MortalJointRepairRawDisposition.Owned &&
+            _capture?.Checkpoint.UsesGuidedInput == true &&
+            _guards.TryGetValue(WoundAcceptedTurnSnapshotContract.PendingResolutionPath, out var bytes) &&
+            bytes is not null && ReadOrdinaryTreatmentRoot(bytes, "retained guided admission hold")["jointRepairCheckpoint"] is not null;
+
         internal async Task InstallFirstGuidedGraphAsync(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
             Func<Task> afterCommittedBeforeReadback)
         {

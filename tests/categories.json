@@ -3130,6 +3130,32 @@
       ]
     },
     {
+      "id": "mortal-guided-selected-refused-cold-continue",
+      "responsibility": "#1515/#1516 actual guided first legal joint, selected typed UNCERTAIN before common publication, fresh actual Continue with retained selected setting and exact original source review/hold evidence; dedicated inspection refuses missing and foreign owners before preparation.",
+      "excludes": "No native relay startup/daemon, external review model, complete correction or cancellation, Save/Load or broad feature claim.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.GuidedJointTreatment.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalJointInterfaceResume.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuidedFirstSelectedReviewerRefusalColdContinueReevaluatesOriginal",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.RetainedGuidedJointInspectionRefusesMissingAndForeignOwnersBeforePreparation"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-guided-selected-common-cold-profile",
       "responsibility": "#1515/#1516 actual guided first and selected review, scoped phase timing counts, common committed/unapplied pause before progression, fresh child completion and exact one story/debit without reapply.",
       "excludes": "No native terminal cold recovery, actual Save/Load, detached external verdict or feature-wide qualification.",

@@ -32,6 +32,51 @@ public sealed partial class GameEngineTurnLifecycleTests
             selectedReviewer: true, wrongDigest: wrongDigest);
 
     [Fact]
+    public Task GuidedFirstSelectedReviewerRefusalColdContinueReevaluatesOriginal() =>
+        RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: false,
+            selectedReviewer: true, coldReviewAfterRefusal: true);
+
+    [Fact]
+    public async Task RetainedGuidedJointInspectionRefusesMissingAndForeignOwnersBeforePreparation()
+    {
+        var validator = new ValidationService(_fs,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ValidationService>.Instance);
+        const string foreign = "{\"foreignCheckpoint\":true}";
+        var inspectorCalls = 0;
+        Task<GameEngine.MortalJointRepairRawAdmission> RefuseUnexpectedInspector(FileSystemManager.CanonicalWriteLease current)
+        {
+            inspectorCalls++;
+            throw new InvalidOperationException("A foreign owner must be refused before the inspector.");
+        }
+
+        await using (var missingCaptureLease = await _fs.AcquireCanonicalWriteLeaseAsync())
+        {
+            var missingCapture = await validator.ValidateAcceptedTurnRawResourceMaterializationAsync(missingCaptureLease,
+                inspectMortalJointRepair: RefuseUnexpectedInspector, inspectRetainedGuidedJointOnly: true);
+            Assert.Contains(missingCapture, issue => issue.Code == "mortal_guided_joint_retained_concurrent_owner" &&
+                issue.Actual == "actual retained guided joint capture is missing");
+        }
+        await _fs.WriteFileAtomicAsync(SpiritualWoundCaptureCheckpointState.StatePath, foreign);
+        await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
+        var bytes = await _fs.ReadFileBytesAsync(lease, SpiritualWoundCaptureCheckpointState.StatePath);
+        Assert.NotNull(bytes);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => validator.ValidateAcceptedTurnRawResourceMaterializationAsync(
+            lease, inspectRetainedGuidedJointOnly: true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => validator.ValidateAcceptedTurnRawResourceMaterializationAsync(
+            lease, inspectMortalJointRepair: RefuseUnexpectedInspector, inspectRetainedGuidedJointOnly: true,
+            prepareMortalGuidedTreatment: (_, _) => throw new InvalidOperationException("No initial preparation on retained inspection.")));
+
+        var issues = await validator.ValidateAcceptedTurnRawResourceMaterializationAsync(lease,
+            inspectMortalJointRepair: RefuseUnexpectedInspector, inspectRetainedGuidedJointOnly: true);
+        Assert.Contains(issues, issue => issue.Code == "mortal_guided_joint_retained_concurrent_owner");
+        Assert.Equal(0, inspectorCalls);
+        Assert.Equal(bytes, await _fs.ReadFileBytesAsync(lease, SpiritualWoundCaptureCheckpointState.StatePath));
+        Assert.False(AcceptedMechanicsPlanAuthority.HasValidated(_fs, lease));
+        Assert.False(EffectAcceptedTurnPlanAuthority.TryPeekValidated(_fs, lease, out _));
+    }
+
+    [Fact]
     public async Task GuidedFirstSelectedReviewerCommonColdCompletionProfile()
     {
         // The original profile at 150346e8 installed arbitrary read forwarders.
@@ -70,8 +115,90 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
     }
 
+    private async Task AssertGuidedColdContinueAfterRefusalAsync(Dictionary<string, byte[]?> images,
+        string session, string request, string token, byte[] storyBefore)
+    {
+        // No call to the old runtime, no replacement of the pending source and no setting change.
+        var files = new FileSystemManager(_rootPath, Microsoft.Extensions.Logging.Abstractions.NullLogger<FileSystemManager>.Instance,
+            PhysicalLoadTransactionOperations.Instance);
+        var logger = new SpiritualLifecycleTestLogger();
+        var freshReviews = 0;
+        var freshSettled = 0;
+        var entered = false;
+        var fresh = CreateGameEngineRuntime(files, new QueuedConsoleInputSource([]), settings =>
+        {
+            InertRealmSettings(settings); settings.GmBridgeAutoStart = false; settings.AutosaveIntervalTurns = 0;
+            settings.MortalIndependentReviewerEnabled = true;
+        }, logger: logger, finalizationHooks: new GameEngineSessionFinalizationHooks
+        {
+            AtCheckpointAsync = checkpoint =>
+            {
+                if (checkpoint == SessionFinalizationCheckpoint.LateTerminalAndIdleOperationBound) entered = true;
+                if (checkpoint == SessionFinalizationCheckpoint.MortalJointCommonReadbackSettledBeforeProgression) freshSettled++;
+                return Task.CompletedTask;
+            },
+            ReviewOrdinaryLivingWorldAuditAsync = async packet =>
+            {
+                freshReviews++;
+                Assert.Equal(0, freshSettled);
+                var identity = JsonNode.Parse(packet.InputJson)!.AsObject();
+                Assert.Equal(session, identity["session"]!.GetValue<string>());
+                Assert.Equal(request, identity["request"]!.GetValue<string>());
+                Assert.Equal(43, identity["turn"]!.GetValue<int>());
+                Assert.Contains(packet.Documents, doc => doc.Id == "joint.presence");
+                await using var reviewLease = await files.AcquireCanonicalWriteLeaseAsync();
+                var read = MortalQteWoundOpportunityProjection.ReadSnapshot(files, reviewLease);
+                Assert.Equal(token, read.SnapshotToken);
+                Assert.Equal(storyBefore, await files.ReadFileBytesAsync(reviewLease, QteStoryPath));
+                return new MortalTurnAuditResult(MortalTurnAuditVerdict.Uncertain, packet.Digest, [], string.Empty);
+            }
+        });
+        await using var audio = fresh.AudioService;
+        Assert.True(StateManager.PrepareLocalLoadSettings(await files.ReadFileBytesAsync("config.json")).MortalIndependentReviewerEnabled);
+        // A fresh runtime object in this process shares the root registry. Record
+        // the old closed preview's generic cache state without taking or clearing it.
+        await using (var cacheObservation = await files.AcquireCanonicalWriteLeaseAsync())
+        {
+            WritePhysicalInjuryDiagnostic("guided_first_refused_before_cold_continue_cache", new
+            {
+                Common = AcceptedMechanicsPlanAuthority.HasValidated(files, cacheObservation),
+                Effect = EffectAcceptedTurnPlanAuthority.TryPeekValidated(files, cacheObservation, out _),
+                Diagnosis = AcceptedTurnAuthorityRegistry.HasMortalDiagnosisOuterRollbackCheckpoint(files, cacheObservation),
+                SpiritualCapture = await files.ReadFileBytesAsync(cacheObservation, SpiritualWoundCaptureCheckpointState.StatePath) is not null,
+                SpiritualPending = await files.ReadFileBytesAsync(cacheObservation, SpiritualWoundDecisionPendingState.StatePath) is not null
+            });
+        }
+        var previousConsole = Spectre.Console.AnsiConsole.Console;
+        using var console = new LoadMenuAnsiConsole(_ => throw new InvalidOperationException("Held Continue unexpectedly requested gameplay/menu input."));
+        Spectre.Console.AnsiConsole.Console = console;
+        try
+        {
+            await InvokePrivateTaskAsync(fresh.Engine, "ContinueCurrentSessionFlow");
+            WritePhysicalInjuryDiagnostic("guided_first_refused_actual_cold_continue", new
+            { entered, freshReviews, freshSettled, fresh.GameLoop.SessionId, fresh.GameLoop.TurnNumber, EngineDiagnostics = logger.Describe(), ConsoleReads = console.Reads });
+        }
+        finally { Spectre.Console.AnsiConsole.Console = previousConsole; }
+        Assert.True(entered, logger.Describe());
+        Assert.Equal(session, fresh.GameLoop.SessionId);
+        Assert.Equal(42, fresh.GameLoop.TurnNumber);
+        Assert.True(freshReviews == 1, "Expected new reviewer on actual held Continue. " + logger.Describe());
+        Assert.Equal(0, freshSettled);
+        Assert.Equal(0, console.Reads);
+        Assert.False(GetPrivateFieldValue<bool>(fresh.Engine, "_inGame"));
+        await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
+        foreach (var path in new[] { QteStoryPath, LiveTurnPreparationService.TurnRequestPath,
+                     LiveTurnPreparationService.PendingTurnSnapshotManifestPath, PendingTurnSnapshotAuthority.AuthorityPath,
+                     WoundAcceptedTurnSnapshotContract.PendingResolutionPath, MortalJointInterfacePublication.InterfacePath,
+                     ResourceMaterializationContract.StatePath, WoundCarrierCatalog.PlayerPath, WoundHistoryState.HistoryPath })
+        {
+            images.TryGetValue(path, out var before);
+            Assert.Equal(before, await files.ReadFileBytesAsync(lease, path));
+        }
+    }
+
     private async Task RunGuidedJointTreatmentAsync(bool repairFirst, bool cutAfterFirstGraph,
-        bool selectedReviewer = false, bool wrongDigest = false, bool pauseCommonForCold = false)
+        bool selectedReviewer = false, bool wrongDigest = false, bool pauseCommonForCold = false,
+        bool coldReviewAfterRefusal = false)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         IDisposable? predecessorInput = null;
@@ -136,7 +263,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.Equal(before![WoundCarrierCatalog.PlayerPath],
                     await _fs.ReadFileBytesAsync(reviewLease, WoundCarrierCatalog.PlayerPath));
                 Assert.Equal(storyBefore, await _fs.ReadFileBytesAsync(reviewLease, QteStoryPath));
-                return new MortalTurnAuditResult(MortalTurnAuditVerdict.Pass,
+                return new MortalTurnAuditResult(coldReviewAfterRefusal ? MortalTurnAuditVerdict.Uncertain : MortalTurnAuditVerdict.Pass,
                     wrongDigest ? new string('0', 64) : packet.Digest, [], string.Empty);
             } : null,
             AtCheckpointAsync = async checkpoint =>
@@ -217,6 +344,15 @@ public sealed partial class GameEngineTurnLifecycleTests
         {
             runtime.GameLoop.SetSession(source.Source!.SessionId, 42);
             await runtime.StateManager.RefreshGameStateAsync();
+            if (coldReviewAfterRefusal)
+            {
+                // The real console synchronizes the local/GM settings projection before admitting an original.
+                // A later held Continue must be a no-write synchronized read, not a settings repair.
+                await runtime.StateManager.BootstrapLocalStorageAsync();
+                await runtime.StateManager.SaveSettingsAsync();
+                Assert.True(await InvokePrivateAsync<bool>(runtime.Engine, "WriteGameSettingsForGm"));
+                Assert.True(StateManager.PrepareLocalLoadSettings(await _fs.ReadFileBytesAsync("config.json")).MortalIndependentReviewerEnabled);
+            }
             var opened = await WoundApplicationService.OpenAsync(_fs, "/лечить", treatment: true);
             var menu = Assert.IsType<WoundCommandState>(opened.WoundCommandState);
             var available = menu.Targets.Where(target => target.Available).ToArray();
@@ -287,7 +423,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                     coldBefore!, coldScene!, expectedPhase: "unapplied");
                 return;
             }
-            if (wrongDigest)
+            if (wrongDigest || coldReviewAfterRefusal)
             {
                 Assert.Equal(42, runtime.GameLoop.TurnNumber);
                 Assert.Equal(0, settledCalls);
@@ -318,6 +454,15 @@ public sealed partial class GameEngineTurnLifecycleTests
                     Assert.Equal(prior, await _fs.ReadFileBytesAsync(heldLease, path));
                 }
                 Assert.Equal(storyBefore, await _fs.ReadFileBytesAsync(heldLease, QteStoryPath));
+                if (coldReviewAfterRefusal)
+                {
+                    var images = await CaptureConfirmedClaimReadImagesAsync(_fs, heldLease);
+                    var expectedSession = original!.SessionId;
+                    var expectedRequest = original.RequestId;
+                    var token = original.SnapshotToken;
+                    await heldLease.DisposeAsync();
+                    await AssertGuidedColdContinueAfterRefusalAsync(images, expectedSession, expectedRequest, token, storyBefore);
+                }
                 return;
             }
             if (selectedReviewer) Assert.Equal(1, settledCalls);

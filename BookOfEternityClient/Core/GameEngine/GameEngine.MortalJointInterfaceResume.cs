@@ -88,7 +88,9 @@ public partial class GameEngine
                 MortalJointRepairRawAdmission? admitted = null;
                 var resource = await _validator.ValidateAcceptedTurnRawResourceMaterializationAsync(lease,
                     inspectMortalJointRepair: async currentLease =>
-                        admitted = await InspectOrdinaryMortalJointRepairAsync(currentLease, frame, expectedTurn));
+                        admitted = await InspectOrdinaryMortalJointRepairAsync(currentLease, frame, expectedTurn),
+                    inspectRetainedGuidedJointOnly: checkpoint.UsesGuidedInput,
+                    retainedGuidedJointCapture: checkpoint.UsesGuidedInput ? capture : null);
                 if (admitted is not { Disposition: MortalJointRepairRawDisposition.Owned } ||
                     resource.Any(issue => issue.Severity == IssueSeverity.Error)) return HeldWithFrozenIssues(resource);
                 await admitted.ValidateCurrentAsync(_fs, lease, frame.SessionId, frame.RequestId,

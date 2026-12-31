@@ -2812,3 +2812,38 @@ with an actual guided legal first treatment + independent QTE fixture, initial
 typed non-PASS and fresh Continue, retained source, captured logger; compare
 source and runtime assumptions against the genuine native behavior before a
 production change. Explicit safe correction/cancellation still required.
+
+### Guided selected joint: retained continuation and fresh re-review — 31 Dec
+
+The genuine cold p02 hold is now reproduced by the actual console Continue
+entry in a bounded integration journey, with a new engine/runtime on the same
+physical root (the root registry is intentionally shared within the test process).
+The original refusal was `mortal_guided_treatment_live_owner_unavailable`:
+a published guided joint graph reached the raw validator without a first-time
+treatment preparation callback, which is intentionally unavailable on reentry.
+R2 was refused by a broad concurrent-owner guard; R3 identified the legacy-named
+retained diagnosis slot and observed both generic caches present, no diagnosis
+outer rollback and no spiritual pending/checkpoint. This slot also
+holds the original guided treatment. R4 sends the actual revalidated same-lease
+joint capture to read-only inspection, checks its exact active owner, source,
+guaranteed request, retained hold extension and no rollback phase, and retires
+only the closed projection caches under the existing registry gate. No new
+treatment allocation, resource release/spend, generic reduction or publication
+fallback is authorized; separate/taken/uncertain publication, physical spiritual
+markers, ordinary repair wave/direct owner and unrelated vehicle/storage birth
+or placement are refused. Existing original occurrence, treatment/source/owner
+checks and registered current joint inspection remain authoritative.
+
+The official two-case selection passed 2/2 after the serial Integration build
+(0 errors, 220 warnings, 360.41 s). Runner 163.9976573 s, 0 skips, duplicates or
+timeout, complete owned cleanup; TRX
+`20261231-114628-588-7-a865f526fc7f4529a5890d57a1963107-categories/mortal-guided-selected-refused-cold-continue-integration-001.trx`,
+SHA256 `e8c5fd19edc1a464df87c2e903fcc4477d4f49ac485aa43d1c135e3daa0dc29f`.
+Actual Continue entered turn 42, delivered one fresh typed review for that
+original, then correctly retained the UNCERTAIN verdict: zero common
+settlement, unchanged story and guarded original/hold bytes, zero menu reads.
+Missing inspector/capture and foreign physical checkpoint refusal also passed.
+Independent scope review accepted the actual installed-graph route. This is
+not a new native-process/relay qualification, positive settlement, playable
+correction or cancellation, nor issue-wide acceptance. Adjacent original
+guided/ordinary controls and fresh native negative→cold reentry remain pending.

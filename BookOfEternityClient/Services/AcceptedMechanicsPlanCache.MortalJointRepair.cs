@@ -16,6 +16,27 @@ internal sealed partial class AcceptedMechanicsPlanCache
         }
     }
 
+    // Unlike TryPeekValidated, this cannot invalidate a corrupt cache or
+    // revoke a taken publication as a side effect of classifying its owner.
+    internal string? RetainedJointInspectionPublicationConflict()
+    {
+        lock (_gate)
+        {
+            if (_spiritualPublication is not null || _spiritualTaken is not null)
+                return "registered or taken spiritual publication";
+            if (_planningResult?.Plan?.SpiritualHealingContinuation is { IsClosed: false } ||
+                _validatedResult?.Plan?.SpiritualHealingContinuation is { IsClosed: false })
+                return "open spiritual cycle";
+            if (_validatedResult?.Plan?.TreatmentResourcePublicationAuthority is not null)
+                return "validated ordinary treatment publication";
+            if (_validatedResult?.Plan?.DirectWoundPublicationAuthority is not null)
+                return "validated direct wound publication";
+            if (_woundRepairAuthority is not null)
+                return "registered ordinary wound repair wave";
+            return null;
+        }
+    }
+
     internal bool TryTakeValidatedJointPublication(MortalJointRepairPublicationPreparation preparation,
         out AcceptedMechanicsPlanningResult result, out ValidatedPublicationTakeSnapshot snapshot)
     {

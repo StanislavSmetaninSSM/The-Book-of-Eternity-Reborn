@@ -25,10 +25,39 @@ public partial class ValidationService
             Func<FileSystemManager.CanonicalWriteLease, Task<GameEngine.MortalJointRepairRawAdmission>>? inspectMortalJointRepair = null,
             bool deferSpiritualSelfTreatmentPublication = false,
             Func<FileSystemManager.CanonicalWriteLease, WoundApplicationService.MortalDiagnosisAdmission, Task<IReadOnlyList<ValidationIssue>>>? prepareMortalDiagnosis = null,
-            Func<FileSystemManager.CanonicalWriteLease, WoundApplicationService.MortalTreatmentAdmission, Task<IReadOnlyList<ValidationIssue>>>? prepareMortalGuidedTreatment = null)
+            Func<FileSystemManager.CanonicalWriteLease, WoundApplicationService.MortalTreatmentAdmission, Task<IReadOnlyList<ValidationIssue>>>? prepareMortalGuidedTreatment = null,
+            bool inspectRetainedGuidedJointOnly = false,
+            MortalJointRepairCheckpoint.RejectedCapture? retainedGuidedJointCapture = null)
     {
         ArgumentNullException.ThrowIfNull(writeLease);
         _fs.EnsureCanonicalWriteLeaseActive(writeLease);
+        if (!inspectRetainedGuidedJointOnly && retainedGuidedJointCapture is not null)
+            throw new InvalidOperationException("A retained joint capture cannot enter the ordinary allocation route.");
+        if (inspectRetainedGuidedJointOnly && (inspectMortalJointRepair is null ||
+            prepareMortalGuidedTreatment is not null || prepareMortalDiagnosis is not null ||
+            prepareMortalGuaranteedTreatment is not null || stageMortalQteDecision is not null ||
+            sealMortalQteDecision is not null || readMortalQteReplay is not null))
+            throw new InvalidOperationException("Retained guided joint inspection requires only its actual joint inspector.");
+        if (inspectRetainedGuidedJointOnly)
+        {
+            // This route reauthenticates a published joint graph; a different
+            // live owner is a refusal, not an opportunity to prepare or retire it.
+            var conflict = _spiritualWoundSourceSession is not null ? "open spiritual source session" :
+                await _fs.ReadFileBytesAsync(writeLease, SpiritualWoundCaptureCheckpointState.StatePath) is not null
+                    ? "physical spiritual capture checkpoint" :
+                await _fs.ReadFileBytesAsync(writeLease, SpiritualWoundDecisionPendingState.StatePath) is not null
+                    ? "physical spiritual decision pending" :
+                retainedGuidedJointCapture is null ? "actual retained guided joint capture is missing" :
+                AcceptedTurnAuthorityRegistry.ResetClosedProjectionCachesForRetainedJointInspection(
+                    _fs, writeLease, retainedGuidedJointCapture);
+            if (conflict is not null)
+                return [WoundIssue(AcceptedMechanicsPlan.WoundCommandPath,
+                    "mortal_guided_joint_retained_concurrent_owner", "only the current installed guided joint owner",
+                    conflict)];
+
+            return await ValidateAcceptedTurnRawResourceMaterializationCoreAsync(writeLease,
+                inspectMortalJointRepair: inspectMortalJointRepair, inspectRetainedGuidedJointOnly: true);
+        }
         await ResumeOwnedMortalDiagnosisRetryAsync(writeLease);
         var spiritualPublication = await TryPrepareSpiritualC4PublicationAsync(writeLease);
         if (spiritualPublication is not null)
@@ -212,11 +241,15 @@ public partial class ValidationService
             Func<FileSystemManager.CanonicalWriteLease, Task<GameEngine.MortalJointRepairRawAdmission>>? inspectMortalJointRepair = null,
             AfterlifeWoundHealingPlanner.Continuation? naturalOwner = null,
             Func<FileSystemManager.CanonicalWriteLease, WoundApplicationService.MortalDiagnosisAdmission, Task<IReadOnlyList<ValidationIssue>>>? prepareMortalDiagnosis = null,
-            Func<FileSystemManager.CanonicalWriteLease, WoundApplicationService.MortalTreatmentAdmission, Task<IReadOnlyList<ValidationIssue>>>? prepareMortalGuidedTreatment = null)
+            Func<FileSystemManager.CanonicalWriteLease, WoundApplicationService.MortalTreatmentAdmission, Task<IReadOnlyList<ValidationIssue>>>? prepareMortalGuidedTreatment = null,
+            bool inspectRetainedGuidedJointOnly = false)
     {
         ArgumentNullException.ThrowIfNull(writeLease);
         _fs.EnsureCanonicalWriteLeaseActive(writeLease);
         var issues = new List<ValidationIssue>();
+        if (inspectRetainedGuidedJointOnly && (spiritualCapture is not null || mortalCapture is not null ||
+            naturalOwner is not null || inspectMortalJointRepair is null))
+            throw new InvalidOperationException("Retained guided joint inspection cannot use another input owner.");
         var lookup = await LoadValidatedPendingTurnSnapshotLookupAsync(writeLease);
         var currentInputs = spiritualCapture?.CurrentInputs;
         if (currentInputs is not null)
@@ -285,7 +318,7 @@ public partial class ValidationService
         if (lookup.Status != ValidatedPendingTurnSnapshotStatus.Usable ||
             lookup.Manifest == null)
         {
-            if (commandJson != null || definitionsJson != null || stateJson != null ||
+            if (inspectRetainedGuidedJointOnly || commandJson != null || definitionsJson != null || stateJson != null ||
                 historyJson != null || pendingResolutionJson != null)
             {
                 issues.Add(ResourceIssue(
@@ -442,6 +475,15 @@ public partial class ValidationService
         var currentVehicleBirthInput = currentMortalRoots.Vehicles;
         issues.AddRange(MortalVehicleBirthReceiptState.ValidateContinuity(previousMortalRoots.Vehicles, currentVehicleBirthInput));
         if (issues.Any(static issue => issue.Severity == IssueSeverity.Error)) return issues;
+        if (inspectRetainedGuidedJointOnly && currentVehicleBirthInput is not null &&
+            (MortalVehicleBirthPreparation.HasBirthCommands(currentVehicleBirthInput) ||
+                MortalVehicleCargoProjection.HasCargo(currentVehicleBirthInput)))
+        {
+            issues.Add(WoundIssue(StorageTransportMoveService.VehiclesPath,
+                "mortal_guided_joint_retained_concurrent_owner", "no unrelated vehicle birth or cargo preparation",
+                "the retained joint inspector cannot allocate a vehicle or cargo identity"));
+            return issues;
+        }
         if (spiritualCapture is null && MortalVehicleBirthPreparation.HasBirthCommands(currentVehicleBirthInput))
         {
             ValidateMortalVehicleBirthShape(previousMortalRoots.Vehicles, currentVehicleBirthInput!, issues);
@@ -455,7 +497,7 @@ public partial class ValidationService
                 return issues;
             preparedVehicles = preparation.Preparation;
         }
-        else if (spiritualCapture is null)
+        else if (spiritualCapture is null && !inspectRetainedGuidedJointOnly)
         {
             AcceptedTurnAuthorityRegistry.ClearMortalVehicleBirths(_fs, writeLease);
         }
@@ -463,6 +505,13 @@ public partial class ValidationService
                 _fs, writeLease, manifest.SessionId, manifest.ManifestPayloadHash, manifest.TurnNumber, out var storageSnapshot) &&
             (MortalLocationStorageBirthEvidence.HasCurrentSceneBirths(storageSnapshot) || storageSnapshot.HasStoragePlacementRoutes))
         {
+            if (inspectRetainedGuidedJointOnly)
+            {
+                issues.Add(WoundIssue(StorageTransportMoveService.CurrentLocationPath,
+                    "mortal_guided_joint_retained_concurrent_owner", "no unrelated storage birth or placement preparation",
+                    "the retained joint inspector cannot prepare a new storage route"));
+                return issues;
+            }
             vehicleLocationInputs = await CaptureFreshVehicleCargoInputsAsync(storageSnapshot, writeLease, issues,
                 StorageTransportMoveService.CurrentLocationPath, "mortal_location_storage_birth_source_changed");
             if (vehicleLocationInputs is null) return issues;
@@ -580,6 +629,14 @@ public partial class ValidationService
         var preTurnAfterlifeOwners = await ReadAfterlifeResourceOwnerRootsAsync(
             manifest,
             issues, writeLease);
+        if (inspectRetainedGuidedJointOnly && !RealmSemantics.IsMortalRealm(
+                preTurnAfterlifeOwners.SoulState["currentRealm"]?.GetValue<string>()))
+        {
+            issues.Add(WoundIssue(SpiritualWoundSourceSession.SoulPath,
+                "mortal_guided_joint_retained_concurrent_owner", "the current original Mortal realm",
+                "the retained joint inspector cannot open a spiritual source"));
+            return issues;
+        }
         var acceptedAfterlifeOwners = await ReadAcceptedAfterlifeResourceOwnerRootsAsync(
             manifest,
             preTurnAfterlifeOwners,
@@ -701,6 +758,14 @@ public partial class ValidationService
                     // retains its existing QTE/generic parser diagnostics below.
                 }
             }
+            var isGuided = IsMortalGuidedTreatmentInput(rawWound);
+            if (inspectRetainedGuidedJointOnly && !isGuided)
+            {
+                issues.Add(WoundIssue(AcceptedMechanicsPlan.WoundCommandPath,
+                    "mortal_guided_joint_retained_intake_missing", "the original retained guided joint command",
+                    "read-only continuation cannot admit a different treatment family"));
+                return issues;
+            }
             WoundApplicationService.MortalDiagnosisAdmission? diagnosis = null;
             if (IsMortalDiagnosisInput(rawWound))
             {
@@ -720,9 +785,11 @@ public partial class ValidationService
                 }
             }
             WoundApplicationService.MortalTreatmentAdmission? guidedTreatment = null;
-            if (IsMortalGuidedTreatmentInput(rawWound))
+            if (isGuided)
             {
-                if (prepareMortalGuidedTreatment is null)
+                // A published joint continuation reconstructs the existing hold; it
+                // must neither install a new first graph nor allocate a treatment.
+                if (prepareMortalGuidedTreatment is null && !inspectRetainedGuidedJointOnly)
                 {
                     issues.Add(WoundIssue(AcceptedMechanicsPlan.WoundCommandPath, "mortal_guided_treatment_live_owner_unavailable",
                         "the actual retained physical preparation callback", "selection DATA alone cannot allocate or publish treatment"));
@@ -770,6 +837,13 @@ public partial class ValidationService
                     return issues;
                 }
                 hasOriginalMortalOccurrence = admittedWound.SignedOccurrences.Occurrences.Count != 0;
+                if (inspectRetainedGuidedJointOnly && !hasOriginalMortalOccurrence)
+                {
+                    issues.Add(WoundIssue(MortalWoundOccurrenceState.StatePath,
+                        "mortal_guided_joint_retained_intake_missing", "the original joint wound occurrence",
+                        "read-only continuation cannot become an ordinary treatment"));
+                    return issues;
+                }
                 if (hasOriginalMortalOccurrence && (diagnosis is not null || inspectMortalJointRepair is null ||
                     guidedTreatment is not null && guidedTreatment.Request.Mode != "guaranteed"))
                     issues.Add(WoundIssue(MortalWoundOccurrenceState.StatePath,
@@ -812,6 +886,10 @@ public partial class ValidationService
                         await joint.ValidateCurrentAsync(_fs, writeLease, manifest.SessionId, manifest.RequestId,
                             manifest.ManifestPayloadHash, manifest.TurnNumber);
                         issues.AddRange(joint.Issues);
+                        if (inspectRetainedGuidedJointOnly && !joint.IsInstalledGuided)
+                            issues.Add(WoundIssue(AcceptedMechanicsPlan.WoundCommandPath,
+                                "mortal_guided_joint_retained_intake_missing", "the exact already installed guided joint graph",
+                                "read-only continuation cannot install or replace its graph"));
                     }
                     catch (Exception error) when (error is InvalidDataException or IOException or InvalidOperationException or ArgumentException or JsonException)
                     {
@@ -831,6 +909,13 @@ public partial class ValidationService
                         "the private joint intake did not admit this original"));
                     return issues;
                 }
+            }
+            if (inspectRetainedGuidedJointOnly)
+            {
+                issues.Add(WoundIssue(AcceptedMechanicsPlan.WoundCommandPath,
+                    "mortal_guided_joint_retained_intake_missing", "the actual current joint owner's read-only admission",
+                    "no ordinary treatment or generic reduction is permitted on this continuation"));
+                return issues;
             }
             // This callback joins only after original quartet and current owner admission.
             // Its owner issues the existing treatment common plan under THIS lease;
