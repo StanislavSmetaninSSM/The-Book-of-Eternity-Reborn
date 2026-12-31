@@ -16,13 +16,14 @@ internal sealed partial class GmLocalRemoteConsumerScenario : IAsyncDisposable
     private readonly Task<string> errors;
     private readonly string folder;
     private readonly bool fresh;
-    private GmLocalRemoteConsumerScenario(Process child,string folder,bool fresh)
-    { this.child=child;this.folder=folder;this.fresh=fresh;errors=child.StandardError.ReadToEndAsync(); }
-    internal static async Task<GmLocalRemoteConsumerScenario> StartAsync(string folder,bool fresh=false)
+    private readonly bool? heldReady;
+    private GmLocalRemoteConsumerScenario(Process child,string folder,bool fresh,bool? heldReady)
+    { this.child=child;this.folder=folder;this.fresh=fresh;this.heldReady=heldReady;errors=child.StandardError.ReadToEndAsync(); }
+    internal static async Task<GmLocalRemoteConsumerScenario> StartAsync(string folder,bool fresh=false,bool? heldReady=null)
     {
         var start=new ProcessStartInfo("dotnet") {UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};
-        foreach(var arg in new[]{Path.Combine(folder,"ship/BookOfEternityClient.TestSupport/BookOfEternityClient.TestSupport.dll"),"local-remote-consumer",Path.Combine(folder,"root"),fresh?"fresh":"warm"})start.ArgumentList.Add(arg);
-        var peer=new GmLocalRemoteConsumerScenario(Process.Start(start)!,folder,fresh);
+        foreach(var arg in new[]{Path.Combine(folder,"ship/BookOfEternityClient.TestSupport/BookOfEternityClient.TestSupport.dll"),"local-remote-consumer",Path.Combine(folder,"root"),fresh?"fresh":heldReady switch { true => "warm-held-ready", false => "warm-held-idle", null => "warm" }})start.ArgumentList.Add(arg);
+        var peer=new GmLocalRemoteConsumerScenario(Process.Start(start)!,folder,fresh,heldReady);
         try {
             var ready=await peer.child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(6));
             if(ready!=(fresh?"FRESH_READY":"LOCAL_CLOSED"))throw new InvalidOperationException("Local admission premise failed: "+ready);
@@ -33,7 +34,7 @@ internal sealed partial class GmLocalRemoteConsumerScenario : IAsyncDisposable
     {
         await child.StandardInput.WriteLineAsync("REMOTE");await child.StandardInput.FlushAsync();child.StandardInput.Close();
         var output=child.StandardOutput.ReadToEndAsync();
-        await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8));
+        await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(heldReady.HasValue?55:8));
         var text=await output;var error=await errors;
         await File.WriteAllTextAsync(Path.Combine(folder,fresh?"fresh-remote-consumer.log":"local-remote-consumer.log"),text+"\n"+error);
         using var result=JsonDocument.Parse(text);
@@ -49,8 +50,9 @@ internal sealed partial class GmLocalRemoteConsumerScenario : IAsyncDisposable
         if(!child.HasExited){child.Kill(true);await child.WaitForExitAsync();}
         await errors;child.Dispose();
     }
-    internal static async Task<int> RunChildAsync(string root,bool fresh)
+    internal static async Task<int> RunChildAsync(string root,bool fresh,bool? heldReady=null)
     {
+        if(heldReady.HasValue)return await RunHeldFinalizationChildAsync(root,heldReady.Value);
         try {
             var files=new FileSystemManager(root,NullLogger<FileSystemManager>.Instance);
             if(!fresh) {

@@ -14,7 +14,8 @@ internal static class ProductionMainLinuxFixture
     {
         Assert.True(OperatingSystem.IsLinux(),"M1 requires actual Linux execution.");
         var repo=TestRepoPaths.RepoRoot;var folder=Path.Combine(mode=="production-main-console-continue-pty" ? TestDiagnosticPaths.Root : Path.Combine(repo,"TestResults"),"production-main",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
-        var ordinaryConsumer=mode=="production-main-consumers";
+        var retiredFinalization=mode is "production-main-local-remote-consumer-held-ready" or "production-main-local-remote-consumer-held-idle";
+        var ordinaryConsumer=mode=="production-main-consumers"||retiredFinalization;
         var ordinaryControl=mode is "bridge" or "launcher" or "daemon" or "daemon-launcher" or "production-main-consumers";
         var daemonStopControl=mode is "production-main-daemon-stop" or "production-main-daemon-coordinated-stop";
         var daemonCoordinatedStop=mode=="production-main-daemon-coordinated-stop";
@@ -206,7 +207,7 @@ internal static class ProductionMainLinuxFixture
         var scenarioArgs=mode.StartsWith("production-main-",StringComparison.Ordinal)?new[]{Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!,"dotnet"),Path.Combine(ship,"BookOfEternityClient.TestSupport/BookOfEternityClient.TestSupport.dll"),mode,package,folder}:new[]{"/usr/bin/python3",Path.Combine(repo,"tests/fixtures/ProductionMain/ordinary.py"),mode,folder,ship,files.GameSessionPath};
         // --live-turn selects only the native guardian budget range here. These
         // controls execute zero game turns and provide no GM qualification.
-        if(daemonStopControl||workerReadyControl||relayConsumerControl||ordinaryControl)start.ArgumentList.Add("--live-turn");
+        if(daemonStopControl||workerReadyControl||relayConsumerControl||ordinaryControl||retiredFinalization)start.ArgumentList.Add("--live-turn");
         foreach(var a in new[]{Path.Combine(folder,"guardian.json"),workerReadyStress?"270000":workerReadyControl?"100000":daemonCoordinatedStop?"220000":ordinaryConsumer?"90000":daemonStopControl||relayConsumerControl||ordinaryControl?"70000":"30000"}.Concat(scenarioArgs))start.ArgumentList.Add(a);
         using var guardian=Process.Start(start)!;await LinuxFallbackSupervisorTests.NativeRun.ObserveBuild(guardian,TimeSpan.FromSeconds(workerReadyStress?275:workerReadyControl?105:daemonCoordinatedStop?225:ordinaryConsumer?95:daemonStopControl||relayConsumerControl||ordinaryControl?75:35),Path.Combine(folder,"guardian.log"));
         using var report=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder,"guardian.json")));
@@ -226,6 +227,13 @@ internal static class ProductionMainLinuxFixture
             Assert.True(result.RootElement.GetProperty("FreshControlPassedBeforeWarm").GetBoolean(),result.RootElement.ToString());
             Assert.True(result.RootElement.GetProperty("SameClientLocalThenRemote").GetProperty("configAndGenerationUnchanged").GetBoolean(),result.RootElement.ToString());
             Assert.Equal(7,result.RootElement.GetProperty("SameClientLocalThenRemote").GetProperty("refusalControls").GetArrayLength());
+        }
+        if(retiredFinalization) {
+            var warm=result.RootElement.GetProperty("SameClientLocalThenRemote");
+            Assert.True(warm.GetProperty("heldFinalizationVerified").GetBoolean(),result.RootElement.ToString());
+            Assert.True(result.RootElement.GetProperty("ScopedRetired").GetBoolean(),result.RootElement.ToString());
+            Assert.Equal(0,result.RootElement.GetProperty("HostExit").GetInt32());
+            Assert.True(result.RootElement.GetProperty("FreshControlPassedBeforeWarm").GetBoolean(),result.RootElement.ToString());
         }
         Assert.True(result.RootElement.TryGetProperty("Success",out var succeeded) && succeeded.GetBoolean(),result.RootElement.ToString());Assert.Equal(0,guardian.ExitCode);
         if(mode=="production-main-uncertain") {

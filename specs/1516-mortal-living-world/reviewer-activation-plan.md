@@ -2019,3 +2019,30 @@ No authority/cache or extra worker context is to be invented; each sharing
 attempt and final physical grant must freshly revalidate original exact
 registration/owner/identity. Existing common increasing delay should be
 reused; no timeout/cadence change, new local cache, or replay.
+
+RED preparation correction: first WIP b04c96af built integration with zero
+errors/218 warnings (394.58s); PlanOnly one descriptor/two cases, actual
+0/2 with complete runner cleanup in 42.124s. Both failures preceded the
+inspection (InspectionCount=0, FinalizationCloseCount=0). Existing in-process
+BridgeHost had the same canonical-root registration as the warmed consumer;
+its local Main launch correctly refused a retired remote-only binding
+in TryBindRetiredWorker. This is a test premise error, not causal RED.
+Both native guard reports ECHILD driver0, reaped1, no emergency/failures.
+Do not relax that local-launch guard.
+
+Revert only the added same-process browser modes; original staged browser
+tests remain unchanged. New exact common-scope fixture uses the existing
+actual separate warm consumer process + independent current real Main host
+(no shared in-process registration); initial local admission creates and
+retires actual empty durable worker registration before Main publication.
+Two separate native originals establish nullable read outcomes (idle/Ready
+values, not simulated game signals), hold the real canonical descriptor in
+a separate Python child for14s during original close, verify exact retired
+registration at the target cut, same generation/config/Main bytes, body1,
+close1, no open before release, exact original remote close. Official
+new unit category gm-original-retired-worker-close-held and same dedicated
+selection; prior category entry replaced, other catalog/default unchanged.
+The full previous actual browser selected test without retained worker
+registration remains a neighboring control. Production fix still UNRUN,
+new test build/causal RED not yet observed. No game timeout or common
+backoff change.

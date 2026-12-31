@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "selections": [
     {
-      "category": "gm-browser-original-inspection-retired-worker-close-held",
-      "reason": "#1516 actual B43 browser original close, exact retired worker registration and independent physical sharing, both idle and Ready outcomes.",
+      "category": "gm-original-retired-worker-close-held",
+      "reason": "#1516 actual B43 common bound close, separate real remote client with exact retired worker registration and independent physical sharing, nullable read outcomes.",
       "contracts": [
         "No established outcome replay; no new Main, worker or generation authority. Exact current original is retained until physical close."
       ]

@@ -6,7 +6,7 @@ using BookOfEternityClient.Services.GmRuntime;
 namespace BookOfEternityClient.Tests;
 internal sealed partial class GmLocalRemoteConsumerScenario
 {
-    internal static async Task<int> RunScenarioAsync(string folder)
+    internal static async Task<int> RunScenarioAsync(string folder,bool? heldReady=null)
     {
         var evidence=new Dictionary<string,object?>();
         var root=Path.Combine(folder,"root");var session=Path.Combine(root,"game_session");
@@ -15,7 +15,7 @@ internal sealed partial class GmLocalRemoteConsumerScenario
         GmSessionRunRecord? original=null;string? capturedStatus=null;var exit=1;
         using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(24));
         try {
-            warm=await StartAsync(folder);
+            warm=await StartAsync(folder,heldReady:heldReady);
             evidence["LocalClosedBeforeExternalMain"]=true;
             host=new BridgeHost(session,"readmission-"+Guid.NewGuid().ToString("N"));
             running=host.RunAsync();

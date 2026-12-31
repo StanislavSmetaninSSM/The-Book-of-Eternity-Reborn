@@ -630,11 +630,11 @@
       ]
     },
     {
-      "id": "gm-browser-original-inspection-retired-worker-close-held",
-      "responsibility": "#1516 actual original staged browser inspection close with a retained exact retired durable worker registration and an independent canonical lock holder; idle and Ready outcomes close once beyond legacy budget without replay.",
-      "excludes": "No active worker authority, full game acceptance, hosted CI or Windows qualification.",
+      "id": "gm-original-retired-worker-close-held",
+      "responsibility": "#1516 actual independent remote original close after same client local durable worker retirement; real external canonical lock hold and established nullable read results.",
+      "excludes": "No browser terminal signal or live acceptance claim, active/foreign new authority, hosted CI or Windows.",
       "changeHints": [
-        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserStatusPhase.cs",
+        "BookOfEternityClient.TestSupport/GmLocalRemoteConsumerScenario.HeldFinalization.cs",
         "BookOfEternityClient/Core/FileSystemManager.BridgeStatusContention.cs",
         "BookOfEternityClient/Core/FileSystemManager.RetiredWorkerAdmission.cs"
       ],
@@ -648,9 +648,9 @@
       "expectedSeconds": null,
       "selectors": [
         {
-          "project": "integration",
+          "project": "unit",
           "tests": [
-            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_StagedSignalInspectionRetainsRetiredWorkerCloseWait"
+            "BookOfEternityClient.Tests.GmConsoleRuntimeAdmissionTests.SameClient_RetiredWorkerOriginalBoundCloseWaitsPhysicalHolder"
           ]
         }
       ]

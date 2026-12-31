@@ -15,6 +15,7 @@ internal static partial class OwnedTerminalScenarioDriver
         if(mode.StartsWith("terminal-inherited-control-", StringComparison.Ordinal)) return await RunInheritedControlAsync(mode, package, output);
         if(mode is "production-main-daemon-stop" or "production-main-daemon-coordinated-stop")return await RunTypedIdleDaemonStopAsync(mode,output);
         if(mode=="production-main-local-remote-consumer")return await GmLocalRemoteConsumerScenario.RunScenarioAsync(output);
+        if(mode is "production-main-local-remote-consumer-held-ready" or "production-main-local-remote-consumer-held-idle")return await GmLocalRemoteConsumerScenario.RunScenarioAsync(output,heldReady:mode.EndsWith("-ready",StringComparison.Ordinal));
         if(mode=="production-main-contender-restart")return await GmBridgeContenderRestartScenario.RunAsync(output);
         if(mode is "production-main-ready-worker-ledger-overlap" or "production-main-ready-worker-ledger-cancel" or
             "production-main-ready-worker-ledger-stress-overlap" or "production-main-ready-worker-ledger-stress-cancel")

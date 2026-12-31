@@ -39,7 +39,7 @@ internal static class NativeHostScenarioDriver
             return SpectreSelectionSmoke.Run(args[1], args[2], inventory: true);
         if (args.Length == 3 && args[0] == "spectre-selection-smoke")
             return SpectreSelectionSmoke.Run(args[1], args[2]);
-        if(args.Length==3 && args[0]=="local-remote-consumer" && args[2] is "warm" or "fresh") return await GmLocalRemoteConsumerScenario.RunChildAsync(args[1],args[2]=="fresh");
+        if(args.Length==3 && args[0]=="local-remote-consumer" && args[2] is "warm" or "fresh" or "warm-held-ready" or "warm-held-idle") return await GmLocalRemoteConsumerScenario.RunChildAsync(args[1],args[2]=="fresh",args[2] switch { "warm-held-ready"=>true,"warm-held-idle"=>false,_=>(bool?)null });
         if (args.Length == 4 && args[0] == "mortal-live-evidence")
             return await MortalLiveEvidenceValidator.RunAsync(args[1], args[2], args[3]);
         if (args.Length == 4 && args[0] is "mortal-live-seed-export" or "mortal-live-offscreen-seed-export"

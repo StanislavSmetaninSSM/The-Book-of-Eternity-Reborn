@@ -8,6 +8,11 @@ public sealed class GmConsoleRuntimeAdmissionTests
     [Fact]
     public Task SameClient_LocalMenuAdmissionThenRemoteOwner_ReentersCurrentSession()=>
         ProductionMainLinuxFixture.RunAsync("production-main-local-remote-consumer");
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task SameClient_RetiredWorkerOriginalBoundCloseWaitsPhysicalHolder(bool ready)=>
+        ProductionMainLinuxFixture.RunAsync(ready?"production-main-local-remote-consumer-held-ready":"production-main-local-remote-consumer-held-idle");
     [Fact]
     public Task ActualHasCurrentSession_DeferredPublicationRetainsOriginalAdmission()=>
         ProductionMainLinuxFixture.RunAsync("production-main-console-pending-availability");
