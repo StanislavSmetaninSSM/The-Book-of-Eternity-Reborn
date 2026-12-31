@@ -821,3 +821,26 @@ final oracles: exact browser request/generation in the single new story
 suffix, complete original declared artifact/backup and terminal retirement,
 and raw refusal staged request/manifest/authority plus QTE/runtime/repair
 controls. These test-only assertions are included before the first run.
+
+### 31 December 23:10 UTC — prerequisite outcome and diagnosis (WIP)
+
+The real selected browser refusal prerequisite completed 1/1, runner135.067s,
+full owned cleanup. The positive test is **UNKNOWN/noncompleted**, not a causal
+assertion RED: official category stopped after600.242s (runner616.279s,
+code124, child137 after timeout, owned cleanup complete, zero completed cases,
+no TRX). Its exact isolated retained fixture demonstrates correlated request43,
+terminalProcessing, schema2 common publication at23:03:07Z, progression
+still `unapplied`, previous one-row story unchanged at deadline. The later
+browser story/completion guard was not observed; do not change it yet.
+
+The next run preserves the entire existing positive browser journey and all
+assertions, but uses the already-qualified sealed source-observation fixture
+policy (actual production DATA eligibility, no arbitrary reader forwarding).
+An optional independent 30s snapshot of the existing passive named-operation
+accumulator writes to a new explicitly supplied external diagnostic file,
+not the game root or Git. This read-only profiler does not cache DATA, grant
+an owner, perform any game I/O or change a production timeout. It survives
+runner termination, distinguishes postcommon active scopes from completed work,
+and will identify the actual next boundary. The previous timeout remains
+recorded and will not count as a RED or speedup baseline. No production change,
+review/build/run pending; preserve the previous readiness/refusal tests.

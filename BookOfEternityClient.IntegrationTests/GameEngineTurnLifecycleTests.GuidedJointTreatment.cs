@@ -51,9 +51,50 @@ public sealed partial class GameEngineTurnLifecycleTests
             selectedReviewer: true, browserJointReview: false);
 
     [Fact]
-    public Task BrowserGuidedJointSelectedReviewerPassSettlesExactOriginal() =>
-        RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: false,
-            selectedReviewer: true, browserJointReview: true);
+    public async Task BrowserGuidedJointSelectedReviewerPassSettlesExactOriginal()
+    {
+        // Positive browser completion is long enough that the fixture must
+        // retain the production-eligible source DATA policy. Arbitrary read
+        // forwarding intentionally disables reuse even without a callback.
+        var timings = new OperationTimingAccumulator();
+        using var fixture = new GameEngineTurnLifecycleTests(_directGachaOutput, null,
+            readObservers: LifecycleFixtureReadObservers.CreateForSealedSourceObservation(),
+            passiveOperationTimings: timings);
+        Assert.False(fixture.DiagnosticReadObservers.ForwardingEnabled);
+        Assert.True(fixture.DiagnosticFiles.CanReuseCurrentSourceData);
+        using var window = timings.StartWindow();
+        using var stop = new CancellationTokenSource();
+        // Optional external test evidence survives a runner deadline. The
+        // sampler never calls a game reader, takes a game lock, or owns DATA.
+        var profilePath = Environment.GetEnvironmentVariable("BOE_TEST_BROWSER_JOINT_PROFILE_PATH");
+        async Task SampleAsync(string path)
+        {
+            await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+            await using var writer = new StreamWriter(stream) { AutoFlush = true };
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+            try
+            {
+                do { await writer.WriteLineAsync(JsonSerializer.Serialize(window.Capture())); }
+                while (await timer.WaitForNextTickAsync(stop.Token));
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+            await writer.WriteLineAsync(JsonSerializer.Serialize(window.Capture()));
+        }
+        var sample = string.IsNullOrWhiteSpace(profilePath) ? Task.CompletedTask : SampleAsync(profilePath);
+        try
+        {
+            await fixture.RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: false,
+                selectedReviewer: true, browserJointReview: true);
+        }
+        finally
+        {
+            window.Dispose();
+            stop.Cancel();
+            await sample;
+            var observed = window.Capture();
+            _directGachaOutput?.WriteLine("BROWSER_GUIDED_JOINT_PROFILE " + JsonSerializer.Serialize(observed));
+        }
+    }
 
     [Fact]
     public Task GuidedSelectedCancellationPreservesFreshDaemonOwner() =>
