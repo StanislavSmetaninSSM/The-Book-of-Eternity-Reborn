@@ -489,6 +489,7 @@ _HELD_CANCEL_AUTHORITY='game_state/control/pending_turn_snapshot.authority.json'
 _HELD_CANCEL_SNAPSHOT='game_state/control/pending_turn_snapshot/'
 _HELD_CANCEL_UI='game_state/control/local_ui_session_lock.json'
 _HELD_CANCEL_DAEMON='game_state/control/gm_daemon_status.json'
+_HELD_CANCEL_RUNTIME={_HELD_CANCEL_DAEMON,'game_state/control/gm_bridge_status.json'}
 _HELD_CANCEL_REMOVE={'input/turn_request.json','ready/turn_complete.json','ready/turn_error.json',
     _HELD_CANCEL_MANIFEST,_HELD_CANCEL_AUTHORITY,'game_state/control/pending_wound_resolutions.json',
     'game_state/wounds/wound_commands.json','output/mortal_wound_decisions.json'}
@@ -507,7 +508,7 @@ def _held_cancel_path(p):
             all(piece not in ('','.','..') for piece in p.split('/')))
 
 def _held_cancel_tracked(path):
-    return (path not in _HELD_CANCEL_EXCLUDED and path not in _HELD_CANCEL_REMOVE and
+    return (path not in _HELD_CANCEL_EXCLUDED and path not in _HELD_CANCEL_RUNTIME and path not in _HELD_CANCEL_REMOVE and
         not path.startswith(_HELD_CANCEL_SNAPSHOT) and not path.startswith('game_state/control/console_local_turn_before_images_v1/') and
         '.rollback.' not in path and (path.startswith(('game_state/','lore/')) or path in _HELD_CANCEL_OUTPUT))
 
@@ -546,18 +547,30 @@ def held_cancellation_readback_plan(manifest_bytes,authority_bytes,prior):
     require('game_state/history/chat_log.json' in histories)
     retired=set(backups.values())|set(files.values())|markers|_HELD_CANCEL_REMOVE
     require(all(path in retired for path in pins if path.startswith(_HELD_CANCEL_SNAPSHOT) or '.rollback.' in path and not path.startswith('game_state/control/console_local_turn_before_images_v1/')))
-    return {'Baseline':{path:hashes[path].lower() for path in baseline if path not in retired and path!=_HELD_CANCEL_UI},
+    return {'Baseline':{path:hashes[path].lower() for path in baseline if path not in retired and path!=_HELD_CANCEL_UI and path not in _HELD_CANCEL_RUNTIME},
             'Histories':{path:pins[path] for path in histories},'Retired':sorted(retired),
             'UiAllowed':pins.get(_HELD_CANCEL_UI)}
+
+def held_cancellation_current_daemon(start,observed):
+    """Fresh current owner witness, not the signed historical daemon image."""
+    before=daemon_pair_decode(start,'Original',False)
+    after=daemon_pair_decode(observed,'Original',False)
+    first=strict_settings(bytes.fromhex(start['OriginalStatusRawHex']))
+    current=strict_settings(bytes.fromhex(observed['OriginalStatusRawHex']))
+    if (before!=after or start['SessionPath']!=observed['SessionPath']
+        or start['OriginalGuardRawHex']!=observed['OriginalGuardRawHex']
+        or type(first.get('pid')) is not int or first['pid']<=1
+        or type(current.get('pid')) is not int or current['pid']!=first['pid']
+        or any(type(value.get(key)) is not int or value[key]!=0
+               for value in (first,current) for key in ('turnCount','errorCount'))):
+        raise ValueError('Held cancellation did not preserve the exact current daemon owner')
+    return {'OwnerId':after,'Pid':current['pid'],'GuardSHA256':observed['OriginalGuardSHA256'],
+            'StatusSHA256':observed['OriginalStatusSHA256']}
 
 def held_cancellation_readback(plan,pins,*,after_owner_shutdown=False):
     """Exact signed before-images, history and retired inventory at fresh boundary."""
     baseline=plan['Baseline']
     for path,digest in baseline.items():
-        # Daemon is a live technical owner; final clean stop has its own exact
-        # independent owner proof. At the acknowledged cancellation screen the
-        # actual restored signed status is still required.
-        if after_owner_shutdown and path==_HELD_CANCEL_DAEMON:continue
         if pins.get(path)!=digest:raise ValueError('Held cancellation baseline mismatch: '+path)
     if any(pins.get(path)!=digest for path,digest in plan['Histories'].items()):
         raise ValueError('Held cancellation history changed')

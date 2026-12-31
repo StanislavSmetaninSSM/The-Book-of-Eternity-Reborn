@@ -2145,10 +2145,15 @@ try:
         if list(relay_queue.glob('request-*')) or list(relay_queue.glob('review-*')):
             raise ValueError('Held cancellation invoked a new GM or review')
         fresh_pins=phase_evidence.relay_world_inventory(session)
-        result['JointHeldCancellationProof']=phase_evidence.held_cancellation_readback(cancel_plan,fresh_pins)
-        result['JointHeldCancellationProof']['RetainedOriginalSHA256']=sha(prior_request_bytes)
-        result['JointHeldCancellationProof']['GenerationId']=original_record['GenerationId']
-        result['JointHeldCancellationProof']['Notice']=notice
+        proof=phase_evidence.held_cancellation_readback(cancel_plan,fresh_pins)
+        observed_daemon=daemon_pair_capture(session,{},'Original')
+        proof['CurrentDaemon']=phase_evidence.held_cancellation_current_daemon(
+            result['DaemonSettlement'],observed_daemon)
+        proof['CurrentDaemonRaw']=observed_daemon
+        proof['RetainedOriginalSHA256']=sha(prior_request_bytes)
+        proof['GenerationId']=original_record['GenerationId']
+        proof['Notice']=notice
+        result['JointHeldCancellationProof']=proof
         cancel_cut=offset
     else:
         offset=client.send(b'\r','observed Continue selected',lambda:startup_main(main_cut,0))

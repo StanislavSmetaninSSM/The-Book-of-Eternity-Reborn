@@ -477,3 +477,39 @@ cache, no polling, no repeated heavy work. A separate typed real guided
 cancellation test with two genuine Linux guard identities checks the current
 status remains exact. Its native p02 evidence is already causal; new typed
 test must establish matching RED before product changes.
+
+### Causal typed RED and shared owner boundary candidate (2026-12-31)
+
+In the dedicated guided cancellation case, the rebuilt exact RED source
+`89d003e98458010546bcb263b8988299ff51992c` executed the real selected
+cancellation and reached the fresh daemon status byte assertion (all prior
+world restoration/retirement assertions passed). It failed at
+GuidedJointTreatment.cs:444, differing at the new versus original guard
+owner ID; the one case was not skipped or duplicated, no timeout, owned
+cleanup complete. Test 85.6675778s, runner 123.3711332s, TRX SHA256
+`739e28149aee6bd79aaca4a0600aa54e68236315b7ff3174a5eb7a505e5ce658`.
+The first compiler attempt exited137 under memory pressure; moving exact
+verified duplicate historical diagnostics out of tmpfs allowed the second
+serial integration build (175.20s, 0 errors). No game limits changed.
+
+Candidate: one exact runtime-status classifier for daemon and bridge
+status, used by new world rollback capture, ordinary restoration, joint
+repair restoration and terminal release, repair obligations, browser
+settlement and direct browser snapshot membership. Existing signed old
+maps and backup digests are not changed, skipped during authentication, or
+removed from exact retirement. Only the eligible world images are restored;
+runtime status is never written or deleted by these rollback publishers.
+Current owner proof remains the daemon/bridge responsibility. No altered
+guard/canonical contention policy or new cache; reuse the full authenticated
+before-image read at each owning operation, then project the eligible logical
+paths, preserving original artifact inventory. Direct browser fixed path
+inventory still checks aliases. Explicit unexpected runtime status repair
+obligation refuses, rather than asking GM to update owner status.
+The new ordinary test category covers present/absent capture, current status
+preservation, old signed runtime member authentication and exact retirement,
+current absence, and old backup corruption. Native readback now proves the
+fresh same-owner daemon pair (guard bytes, owner, session, PID, counters)
+independently, rather than treating an obsolete signed status as world
+success. The bounded Python fence and adjacent Save checks 27/27 pass.
+New integration build/runs and independent review are pending; this is a WIP
+candidate, not native cancellation or gameplay qualification.

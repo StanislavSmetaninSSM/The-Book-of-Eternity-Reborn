@@ -54,7 +54,11 @@ public partial class GameEngine
             var baseline = await ReadValidatedRollbackBeforeImagesAsync(lease, snapshot);
             if (!snapshot.BaselineFiles.SetEquals(baseline.Keys))
                 throw new InvalidDataException("Joint terminal rollback requires the complete validated original baseline.");
-            var desired = baseline.ToDictionary(pair => pair.Key, pair => (byte[]?)pair.Value, StringComparer.OrdinalIgnoreCase);
+            // Full signed evidence was validated above. Only world members
+            // may participate in restoration; the live daemon/bridge status
+            // has its own owner and must never be overwritten by a turn.
+            var desired = baseline.Where(pair => !IsRuntimeOwnerStatusOutsideTurnRollback(pair.Key))
+                .ToDictionary(pair => pair.Key, pair => (byte[]?)pair.Value, StringComparer.OrdinalIgnoreCase);
             foreach (var path in EnumerateRollbackTrackedFiles(lease))
                 if (!snapshot.BaselineFiles.Contains(path)) desired.Add(path, null);
             // The whole privately proved graph is removed; no request-row-only

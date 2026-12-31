@@ -3156,6 +3156,32 @@
       ]
     },
     {
+      "id": "rollback-runtime-owner-boundary",
+      "responsibility": "#1516 ordinary world rollback never captures, restores, deletes or demands live daemon/bridge status; older exact signed status evidence remains validated and retired.",
+      "excludes": "No background daemon lifecycle; joint native cancellation is qualified separately.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.RuntimeStatusRollback.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.SessionAndSnapshots.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.RuntimeOwnerStatusesAreNeverCapturedDeletedOrDemandedFromGm",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.LegacySignedRuntimeStatusBackupsAreAuthenticatedButNeverApplied"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-guided-selected-cancel-daemon-owner",
       "responsibility": "#1516 actual selected guided cancellation after exact old and fresh local daemon guard owners; ordinary rollback must preserve current technical status and guard pair, without new GM/player action.",
       "excludes": "No separate native foreground daemon or complete relay lifecycle; no full issue acceptance.",

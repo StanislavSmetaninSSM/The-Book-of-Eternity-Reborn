@@ -116,28 +116,45 @@ class Fences(unittest.TestCase):
         history='stories/mortal_life_2.jsonl'; chat='game_state/history/chat_log.json'
         digest=evidence.sha(b'original'); changed=evidence.sha(b'candidate')
         identity={'sessionId':'s','requestId':'r','turnNumber':43,'manifestPayloadHash':'A'*64}
-        payload={**identity,'files':{state:snap},'snapshotFileHashes':{state:digest.upper()},
-                 'snapshotHashMode':'bytes','rollbackHashMode':'bytes','rollbackBackups':{state:backup},
-                 'rollbackBackupHashes':{state:digest.upper()},'rollbackBaselineFiles':[state],
+        daemon=evidence._HELD_CANCEL_DAEMON; daemon_backup=daemon+'.rollback.123';daemon_snap=evidence._HELD_CANCEL_SNAPSHOT+daemon
+        payload={**identity,'files':{state:snap,daemon:daemon_snap},'snapshotFileHashes':{state:digest.upper(),daemon:digest.upper()},
+                 'snapshotHashMode':'bytes','rollbackHashMode':'bytes','rollbackBackups':{state:backup,daemon:daemon_backup},
+                 'rollbackBackupHashes':{state:digest.upper(),daemon:digest.upper()},'rollbackBaselineFiles':[state,daemon],
                  'clientOwnedValidationHashes':{history:digest,chat:digest}}
         raw=wire(payload); envelope=wire({'formatVersion':4,'integrityAlgorithm':'SHA256-PAYLOAD-JSON',
                 'payloadJsonBase64':base64.b64encode(raw).decode(),'payloadSha256':evidence.sha(raw).upper()})
         mb=wire({k:v for k,v in payload.items() if k not in ('snapshotHashMode','rollbackHashMode','rollbackBackupHashes')})
         pins={state:changed,backup:digest,snap:digest,pending:changed,request:changed,ready:changed,
+              daemon:changed,daemon_backup:digest,daemon_snap:digest,
               history:digest,chat:digest,manifest:evidence.sha(mb),authority:evidence.sha(envelope)}
         prior={'FinalWorldPins':pins,'ActualRequest':{k:identity[k] for k in ('sessionId','requestId','turnNumber')},
                'JointHoldClosingSourceReadback':{'OriginalManifestSHA256':evidence.sha(mb),'OriginalAuthoritySHA256':evidence.sha(envelope)}}
         plan=evidence.held_cancellation_readback_plan(mb,envelope,prior)
-        restored={state:digest,history:digest,chat:digest}
+        restored={state:digest,history:digest,chat:digest,daemon:changed}
         self.assertEqual(evidence.held_cancellation_readback(plan,restored)['RestoredBaselineCount'],1)
         for bad in ({**restored,state:changed},{**restored,history:changed},{**restored,backup:digest},
-                    {**restored,request:changed},{**restored,pending:changed},{**restored,'game_state/player/foreign.json':digest}):
+                    {**restored,daemon_backup:digest},{**restored,daemon_snap:digest},{**restored,request:changed},{**restored,pending:changed},{**restored,'game_state/player/foreign.json':digest}):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):evidence.held_cancellation_readback(plan,bad)
-        for bad in ({**prior,'FinalWorldPins':{**pins,backup:changed}},
+        for bad in ({**prior,'FinalWorldPins':{**pins,backup:changed}},{**prior,'FinalWorldPins':{**pins,daemon_backup:changed}},
                     {**prior,'ActualRequest':{**prior['ActualRequest'],'requestId':'foreign'}}):
             with self.assertRaises(ValueError):evidence.held_cancellation_readback_plan(mb,envelope,bad)
         with self.assertRaises(ValueError):evidence.held_cancellation_readback_plan(mb,envelope+b' ',prior)
+
+    def test_held_cancel_daemon_requires_fresh_same_runtime_owner_not_old_rollback(self):
+        wire=lambda x:json.dumps(x,separators=(',',':')).encode()
+        session='/test/session';owner='1'*32
+        def pair(owner,pid=42,errors=0,turns=0,heartbeat=1,guard_owner=None):
+            status=wire(dict(status='running',pid=pid,sessionPath=session,daemonGuardVersion=1,
+                             daemonGuardOwnerId=owner,terminalSettled=False,turnCount=turns,errorCount=errors,heartbeat=heartbeat))
+            guard=wire(dict(version=1,sessionPath=session,ownerId=owner if guard_owner is None else guard_owner,settled=False))
+            return {'SessionPath':session,'OriginalStatusRawHex':status.hex(),'OriginalStatusSHA256':evidence.sha(status),
+                    'OriginalGuardRawHex':guard.hex(),'OriginalGuardSHA256':evidence.sha(guard)}
+        start=pair(owner)
+        fresh=pair(owner,heartbeat=2)
+        self.assertEqual(evidence.held_cancellation_current_daemon(start,fresh)['OwnerId'],owner)
+        for mismatch in (pair('2'*32),pair(owner,pid=43),pair(owner,errors=1),pair(owner,turns=1),pair('2'*32,guard_owner=owner)):
+            with self.assertRaises(ValueError):evidence.held_cancellation_current_daemon(start,mismatch)
 
     def test_held_cancel_profile_requires_exact_selected_stopped_predecessor(self):
         seed={'kind':'linux-test-authored-qte-predecessor','setupTurn':42,'acceptedGmTurn':False}

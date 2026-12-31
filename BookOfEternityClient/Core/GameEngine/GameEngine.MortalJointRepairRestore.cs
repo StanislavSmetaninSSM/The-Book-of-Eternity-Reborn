@@ -44,7 +44,8 @@ public partial class GameEngine
             originalEvidence.RequireCurrent(_fs, writeLease, original);
 
             var desired = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (path, bytes) in baseline) desired.Add(path, bytes);
+            foreach (var (path, bytes) in baseline)
+                if (!IsRuntimeOwnerStatusOutsideTurnRollback(path)) desired.Add(path, bytes);
             foreach (var path in EnumerateRollbackTrackedFiles(writeLease))
                 if (!snapshot.BaselineFiles.Contains(path)) desired.Add(path, null);
             // Resume overrides are the held homogeneous command, full private

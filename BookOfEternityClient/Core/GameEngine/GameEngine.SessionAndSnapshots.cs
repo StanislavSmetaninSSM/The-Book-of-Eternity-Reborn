@@ -2352,13 +2352,20 @@ public partial class GameEngine
                 "game_state/control/gm_timeout_bridge_cleanup.json",
                 "game_state/control/gm_live_test_notes.jsonl",
                 "game_state/control/terminal_protocol_failure_request.json",
-                "game_state/control/gm_bridge_status.json", "game_state/history/chat_log.json",
+                GmBridgeStatusPath, GmDaemonStatusPath, "game_state/history/chat_log.json",
                 PendingTurnSnapshotManifestPath, PendingTurnSnapshotAuthority.AuthorityPath,
                 AfterlifeSpiritualConflictState.StatePath, AfterlifeEntityProfileState.StatePath,
                 AfterlifeChronicleState.StatePath, AfterlifeGlobalFlagState.StatePath,
                 SourceOfLightCapstoneState.PendingRequestPath,
                 SarefMainStoryState.PendingWingsInfiltrationPath, SarefMainStoryState.StatePath
             }).ToArray();
+
+    // These exact live status paths belong to the foreground runtime owners,
+    // not to the turn's world. A retained signed old image may still be valid
+    // historical evidence, but must never be used to replace/delete live status.
+    internal static bool IsRuntimeOwnerStatusOutsideTurnRollback(string path) =>
+        string.Equals(path, GmDaemonStatusPath, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(path, GmBridgeStatusPath, StringComparison.OrdinalIgnoreCase);
 
     private IEnumerable<string> EnumerateRollbackTrackedFiles(FileSystemManager.CanonicalWriteLease writeLease) =>
         EnumerateOriginalBrowserRollbackTrackedFiles(_fs.EnumerateFiles(writeLease,"*").ToArray());
@@ -2368,7 +2375,7 @@ public partial class GameEngine
 
         foreach (var relative in physicalInventory)
         {
-            if (ConsoleLocalTurnRollbackArtifacts.IsArtifact(relative)) continue;
+            if (ConsoleLocalTurnRollbackArtifacts.IsArtifact(relative) || IsRuntimeOwnerStatusOutsideTurnRollback(relative)) continue;
             if (relative.StartsWith("game_state/", StringComparison.OrdinalIgnoreCase))
             {
                 if (string.Equals(relative, ValidationRepairReadyPath, StringComparison.OrdinalIgnoreCase) ||
@@ -2384,7 +2391,6 @@ public partial class GameEngine
                     string.Equals(relative, "game_state/control/gm_timeout_bridge_cleanup.json", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(relative, "game_state/control/gm_live_test_notes.jsonl", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(relative, "game_state/control/terminal_protocol_failure_request.json", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(relative, "game_state/control/gm_bridge_status.json", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(relative, "game_state/history/chat_log.json", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(relative, PendingTurnSnapshotManifestPath, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(relative, PendingTurnSnapshotAuthority.AuthorityPath, StringComparison.OrdinalIgnoreCase) ||
@@ -2728,6 +2734,7 @@ public partial class GameEngine
     /// otherwise, <see langword="false"/>.
     /// </returns>
     private static bool IsClientOwnedRepairResubmissionPath(string path) =>
+        IsRuntimeOwnerStatusOutsideTurnRollback(path) ||
         string.Equals(
             path,
             QteSceneService.QteRuntimePath,
@@ -2795,6 +2802,10 @@ public partial class GameEngine
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var requiredPath in requiredPaths)
         {
+            // The collector never emits a runtime-owner obligation. An
+            // unexpected caller must not attempt to require a GM status write.
+            if (IsRuntimeOwnerStatusOutsideTurnRollback(requiredPath.Path))
+                return false;
             var currentlyExists = currentPaths.Contains(requiredPath.Path) &&
                                   _fs.FileExists(writeLease, requiredPath.Path);
             if (currentlyExists != requiredPath.RejectedExists)
@@ -2951,6 +2962,10 @@ public partial class GameEngine
 
         foreach (var (original, content) in validatedBackups)
         {
+            // Validate all old signed images above, including old status
+            // artifacts, but never import an obsolete runtime owner.
+            if (IsRuntimeOwnerStatusOutsideTurnRollback(original))
+                continue;
             try
             {
                 await _fs.WriteFileAtomicBytesAsync(writeLease, original, content);

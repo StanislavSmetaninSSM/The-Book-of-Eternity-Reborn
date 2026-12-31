@@ -23,6 +23,7 @@ internal sealed class BrowserAfterlifeTurnRequestQueue
     [
         ValidationRepairReadyPath, ValidationRepairRequestPath, TerminalProtocolFailureRequestPath,
         "game_state/history/chat_log.json", LocalUiSessionLockService.LockPath,
+        FileSystemManager.DaemonStatusRelativePath, "game_state/control/gm_bridge_status.json",
         BrowserPendingTurnInspector.PendingTurnSnapshotManifestPath, PendingTurnSnapshotAuthority.AuthorityPath
     ];
 
@@ -237,6 +238,7 @@ internal sealed class BrowserAfterlifeTurnRequestQueue
     }
 
     private static bool ShouldSkipRollbackBaselineFile(string relative) =>
+        GameEngine.IsRuntimeOwnerStatusOutsideTurnRollback(relative) ||
         string.Equals(relative, ValidationRepairReadyPath, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(relative, ValidationRepairRequestPath, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(relative, TerminalProtocolFailureRequestPath, StringComparison.OrdinalIgnoreCase) ||

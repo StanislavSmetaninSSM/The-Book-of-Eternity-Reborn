@@ -559,10 +559,15 @@ public partial class GameEngine
         var expected = original.RollbackBackupHashes.Keys.Order(StringComparer.Ordinal).ToArray();
         if (expected.Length == 0 ||
             !expected.SequenceEqual(original.RollbackBackups.Keys.Order(StringComparer.Ordinal)) ||
-            !expected.SequenceEqual(original.RollbackBaselineFiles.Order(StringComparer.Ordinal)) ||
-            !expected.SequenceEqual(EnumerateOriginalBrowserRollbackTrackedFiles(physicalInventory).Order(StringComparer.Ordinal)))
+            !expected.SequenceEqual(original.RollbackBaselineFiles.Order(StringComparer.Ordinal)))
             throw new InvalidDataException(BrowserRecoveryMessage);
-        foreach (var path in expected)
+        // Legacy signed inventories keep their exact original coordinates.
+        // Only restorably owned world members are compared to current state.
+        var worldExpected = expected.Where(path => !IsRuntimeOwnerStatusOutsideTurnRollback(path)).ToArray();
+        if (worldExpected.Length == 0 ||
+            !worldExpected.SequenceEqual(EnumerateOriginalBrowserRollbackTrackedFiles(physicalInventory).Order(StringComparer.Ordinal)))
+            throw new InvalidDataException(BrowserRecoveryMessage);
+        foreach (var path in worldExpected)
         {
             var bytes = await read(path);
             if (bytes == null || PendingPlayerActionService.Hash(bytes) != original.RollbackBackupHashes[path])
