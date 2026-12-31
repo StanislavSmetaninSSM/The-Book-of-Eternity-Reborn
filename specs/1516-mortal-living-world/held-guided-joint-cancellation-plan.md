@@ -384,3 +384,34 @@ setup failure (missing BOE_TERMINAL_NODE). Existing native held-refusal,
 held-Continue and Exit use the explicit nine-choice predicate. New
 actual cancel phase and exact restoration/readback are not yet implemented
 nor run. No new game/provider timeout, no hosted CI or raw log publication.
+
+## 31 December 19:48 UTC — legacy regression and native authoring rejection
+
+The exact current-source `fr063-joint-interface-settlement` completes 3/3
+PASS, runner 244.9919307s, zero skips/duplicates/timeouts and full owned
+cleanup; TRX SHA256 `31b45ea3035c725be08272acd56b76891f815a504b4400eb06ce0777808c4c01`.
+Bounded selected integration total is 8/8 on the unchanged C# candidate.
+Native run starts from remote `dfcaf253b1710fdd3454ecf6795bb7a8d2b3e647`,
+all 27 local changed-file Git blob joins independently re-read from that
+commit. Fresh current package/terminal preflight passed; exact deployed
+client SHA256 `85a2ec2877dbe9bda0ae9aeb6c1641543bb9f72371c7ae600f7b2ac02733e852`.
+Actual request 43, one GM original execution, not accepted. Client
+requested generic repair `mortal_joint_checkpoint_guided_severity_only`
+before review. Direct inspection of the actual submitted draft/scene
+shows an authoring defect: the exact `display.acquisitionNarration`
+sentence did not occur verbatim in the scene, contrary to the actual
+existing QTE contract. The intended refusal control therefore was not
+reached. No independent review packet or verdict. A correction attempt
+encountered a closed queue during repair-stall shutdown and did not
+publish; never replay this uncertain root. Actual result: accepted 0,
+player actions 1, driver exit 1, elapsed 578.296s, guardian ECHILD
+(true), reaped 3, emergency signals 0, failures 0, deadline false;
+original lifecycle closure remained unqualified. Probe SHA256
+`a55b323d5c060e726ed9536f23cee4dd9f23979569314ccb4756c3a6f1831948`.
+Global OOM counter remained 0. This is not an observed file-contention
+or successful cancellation result. The independent reviewer confirmed
+no review was performed. Next fresh p01 authoring explicitly embeds the
+current acquisition sentence verbatim and verifies it before actual
+relay submission, preserving the separately scoped unsupported claim
+as a genuine independent-review negative control. No game or test
+limit changes; no raw diagnostic publication.
