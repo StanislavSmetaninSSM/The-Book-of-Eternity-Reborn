@@ -941,3 +941,35 @@ source failure. The existing injected post-detachment close failure and
 pending ordinary owner rejection controls must retain their semantics.
 Independent product review and fresh GREEN build/runs pending. Do not claim
 actual browser acceptance until common+progression+story+owner settle.
+
+### 31 December 23:51 UTC — bounded World close fix GREEN, compatibility controls
+
+On exact `6f6d2c14` integration build 139.31s, 0 errors/24 warnings; product
+DLL SHA256 `fac60e622f575172061a1172cd29f6034c70b08921037dc152028297bb45581e`
+identical in client, integration and unit outputs. New exact two-case category
+**2/2 PASS**, same complete journey with actual World close, RequiredFields,
+subsequent ordinary lease and source completion plus unchanged tree. Case
+2.441s/2.998s, runner37.490s, complete owned cleanup, no skip/duplicate/timeout.
+TRX SHA256 `4a14f0037e864ca102b722f84be8781e125d91a4990a07bf83aef2e45e493adc`.
+Four neighboring integration categories **16/16 PASS** (5 failure-close,
+4 legacy exception, 4 original-owner, 3 RequiredFields), runner74.144s;
+original failure, owner and published issue/fresh-read semantics preserved.
+Separate fresh unit build97.13s 0 errors/48 warnings, source operation and
+Linux source data categories **45/45 PASS** (37+8), runner48.097s; exact
+attached pending source, premature close, data drift, unsupported absent
+reader, ordinary lease reopening and fresh mutation authority remain covered.
+All 63 distinct cases planned and completed with no skips, duplicates,
+timeout or incomplete cleanup. Initial CLI comma-list spelling refused
+before work; corrected PowerShell array, no test failed in that attempt.
+Independent product SOURCE review accepted the change: actual attached owner
+priority and every original guard preserved; only unsupported ambient source
+close dispatch changed. No timing or caching speedup claimed.
+
+Next: same real typed selected browser positive original end-to-end test with
+fresh owned root and existing external physical/log evidence, not a repeat of
+old diagnostic without changed production. Continue actual progression and
+story/owner settlement; check profile exception, exact original ownership,
+no unmatched physical-open/granted receipts, and actual game assertions.
+Full actual browser/relay acceptance remains separately unqualified; no
+new cancellation or cold owner adoption by this fix. No main merge, closure,
+raw artifact upload or hosted CI.
