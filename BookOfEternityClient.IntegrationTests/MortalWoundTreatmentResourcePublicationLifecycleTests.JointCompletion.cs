@@ -185,6 +185,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         HotJointSubmissionFixture? hotSubmission = null;
         byte[]? correctedNarrativeForBinding = null;
         byte[]? authoredProgressionReport = null;
+        byte[]? authoredLivingWorldReport = null;
         JsonObject heldCommand = new();
 
         GameEngine engine = null!;
@@ -421,8 +422,12 @@ public sealed partial class GameEngineTurnLifecycleTests
                         Assert.IsType<byte[]>(await _fs.ReadFileBytesAsync(lease, path)).ToArray());
                 }
                 if (nonzeroProgression)
+                {
                     authoredProgressionReport = Assert.IsType<byte[]>(
                         await _fs.ReadFileBytesAsync(lease, ProgressionScheduleService.ReportPath)).ToArray();
+                    authoredLivingWorldReport = Assert.IsType<byte[]>(
+                        await _fs.ReadFileBytesAsync(lease, MortalLivingWorldSource.ReportPath)).ToArray();
+                }
                 using (_fs.MeasureOperation("JointScenario.Original.CaptureBeforeImages"))
                     before = await CaptureConfirmedClaimReadImagesAsync(_fs, lease);
                 if (activeTailScenario is not null || postOriginalAutomaticSubmission)
@@ -763,15 +768,22 @@ public sealed partial class GameEngineTurnLifecycleTests
                         File.WriteAllText(_fs.ResolvePath(MortalWoundOpportunityAdapter.DecisionPath),
                             corrected.ToJsonString(SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed), new UTF8Encoding(false));
                         if (nonzeroProgression)
+                        {
                             File.WriteAllBytes(_fs.ResolvePath(ProgressionScheduleService.ReportPath),
                                 Assert.IsType<byte[]>(authoredProgressionReport));
+                            File.WriteAllBytes(_fs.ResolvePath(MortalLivingWorldSource.ReportPath),
+                                Assert.IsType<byte[]>(authoredLivingWorldReport));
+                        }
                         foreach (var publicOutput in resubmittedPublicOutputs)
                         {
                             if (publicOutput.Key != MortalWoundOpportunityAdapter.DecisionPath)
                                 Assert.Equal(publicOutput.Value, File.ReadAllBytes(_fs.ResolvePath(publicOutput.Key)));
                         }
                         if (nonzeroProgression)
+                        {
                             Assert.Equal(authoredProgressionReport, File.ReadAllBytes(_fs.ResolvePath(ProgressionScheduleService.ReportPath)));
+                            Assert.Equal(authoredLivingWorldReport, File.ReadAllBytes(_fs.ResolvePath(MortalLivingWorldSource.ReportPath)));
+                        }
                         var actualCorrected = ParseJsonObjectBytes(File.ReadAllBytes(_fs.ResolvePath(MortalWoundOpportunityAdapter.DecisionPath)));
                         Assert.True(JsonNode.DeepEquals(corrected, actualCorrected));
                         var severityReverted = actualCorrected.DeepClone().AsObject();
@@ -1198,10 +1210,25 @@ public sealed partial class GameEngineTurnLifecycleTests
                 turnNumber = original.TurnNumber, worldCyclesProcessed = 1, factionCyclesProcessed = 0,
                 newLastWorldSimulationTimeInMinutes = nextLastWorld }
         }, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
+        // An elapsed world cycle also needs the independent living-world
+        // assessment introduced by #1516. This fixture's deliberately quiet
+        // interval has no authored NPC/faction/location/project/world event.
+        var audit = new JsonArray();
+        foreach (var scope in new[] { "npcs", "factions", "locations", "projects", "world" })
+            audit.Add(new JsonObject { ["scope"] = scope, ["reason"] = "Проверен этот спокойный цикл; в области нет значимых независимых изменений." });
+        await _fs.WriteFileAtomicAsync(lease, MortalLivingWorldSource.ReportPath, new JsonObject
+        {
+            ["schemaVersion"] = 1, ["sessionId"] = original.SessionId, ["requestId"] = original.RequestId,
+            ["turn"] = original.TurnNumber, ["fromMinute"] = control.LastWorldSimulationTimeInMinutes,
+            ["toMinute"] = nextLastWorld, ["resolution"] = "noSignificantChange", ["audit"] = audit, ["events"] = new JsonArray()
+        }.ToJsonString(SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
         var ready = ParseJsonObjectBytes(Assert.IsType<byte[]>(await _fs.ReadFileBytesAsync(lease, "ready/turn_complete.json")));
         var modified = Assert.IsType<JsonArray>(ready["filesModified"]);
-        Assert.DoesNotContain(modified, path => path?.GetValue<string>() == ProgressionScheduleService.ReportPath);
-        modified.Add(ProgressionScheduleService.ReportPath);
+        foreach (var path in new[] { ProgressionScheduleService.ReportPath, MortalLivingWorldSource.ReportPath })
+        {
+            Assert.DoesNotContain(modified, value => value?.GetValue<string>() == path);
+            modified.Add(path);
+        }
         await _fs.WriteFileAtomicAsync(lease, "ready/turn_complete.json", ready.ToJsonString(SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
     }
 
@@ -1258,6 +1285,17 @@ public sealed partial class GameEngineTurnLifecycleTests
         await using var lease = await _fs.AcquireCanonicalWriteLeaseAsync();
         Assert.Equal(expectedAfter, await _fs.ReadFileBytesAsync(lease, ProgressionScheduleService.SchedulePath));
         Assert.Null(await _fs.ReadFileBytesAsync(lease, ProgressionScheduleService.ReportPath));
+        if (nonzeroProgression)
+        {
+            Assert.Null(await _fs.ReadFileBytesAsync(lease, MortalLivingWorldSource.ReportPath));
+            var originalReports = before.TryGetValue(MortalLivingWorldSource.HistoryPath, out var originalHistory) && originalHistory is not null
+                ? ParseJsonObjectBytes(originalHistory)["entries"]!.AsArray() : new JsonArray();
+            var history = ParseJsonObjectBytes(Assert.IsType<byte[]>(await _fs.ReadFileBytesAsync(lease, MortalLivingWorldSource.HistoryPath)))["entries"]!.AsArray();
+            Assert.Equal(originalReports.Count + 1, history.Count);
+            Assert.All(originalReports.Select((row, index) => (row, index)), pair => Assert.True(JsonNode.DeepEquals(pair.row, history[pair.index])));
+            var livingReport = ParseJsonObjectBytes(Assert.IsType<byte[]>(before[MortalLivingWorldSource.ReportPath]));
+            Assert.True(JsonNode.DeepEquals(livingReport, history[^1]!["report"]));
+        }
         WritePhysicalInjuryDiagnostic("fr063_joint_progression_phase_report_arithmetic", new
         { nonzeroProgression, original.SessionId, original.RequestId, OriginalTurn = original.TurnNumber,
             ActualOriginalControl = control, Unapplied = initial, Applied = final,

@@ -161,6 +161,19 @@ public sealed partial class GameEngineTurnLifecycleTests
         AssertOrdinaryHeldFinalizedPresentationAsync(true, false, false, true, false,
             verifyColdHold: true, coldModes: [mode]);
 
+    [Fact]
+    public Task GuaranteedTreatment_SelectedOrdinaryHeldColdInvalidReadyReadFailurePreservesPublishedState() =>
+        AssertOrdinaryHeldFinalizedPresentationAsync(true, false, false, true, false,
+            verifyColdHold: true, coldModes: ["wait-foreign-storage-uncertain"]);
+
+    [Fact]
+    public Task GuaranteedTreatment_SelectedOrdinaryHeldColdDisappearedReadyNeverDiscardsPublishedState() =>
+        AssertOrdinaryHeldFinalizedPresentationAsync(true, false, false, true, false,
+            verifyColdHold: true, coldModes: ["wait-missing"]);
+
+    private static bool IsInjectedColdReadyMode(string mode) =>
+        mode is "wait-foreign" or "wait-malformed" or "wait-foreign-storage-uncertain" or "wait-missing";
+
     private async Task AssertSelectedOrdinaryHeldColdOriginalAsync(HeldTreatmentPipelineContext held,
         PendingTurnSnapshotReadAuthority original, string generation, string[]? coldModes)
     {
@@ -226,17 +239,35 @@ public sealed partial class GameEngineTurnLifecycleTests
             if (mode == "wait-dual") Assert.Equal(before[completionPath], modeBefore[completionPath]);
             Assert.Equal(settings.MortalIndependentReviewerEnabled,
                 StateManager.PrepareLocalLoadSettings(modeBefore["config.json"]).MortalIndependentReviewerEnabled);
-            var injectChangedReady = mode is "wait-foreign" or "wait-malformed";
+            var injectChangedReady = IsInjectedColdReadyMode(mode);
+            var storageFault = mode == "wait-foreign-storage-uncertain";
             var expectedAfter = new Dictionary<string, byte[]?>(modeBefore, StringComparer.Ordinal);
             if (injectChangedReady)
             {
                 // Keep genuine Ready through authentication in the child; only
                 // the actual waiter boundary publishes the intentional change.
-                var altered = BuildChangedReadyBytes(original, mode);
-                context["injectedReadyBytes"] = Convert.ToBase64String(altered);
-                expectedAfter[completionPath] = altered;
+                if (mode == "wait-missing")
+                {
+                    context.Remove("injectedReadyBytes");
+                    Assert.True(expectedAfter.Remove(completionPath));
+                }
+                else
+                {
+                    var altered = BuildChangedReadyBytes(original, mode);
+                    context["injectedReadyBytes"] = Convert.ToBase64String(altered);
+                    expectedAfter[completionPath] = altered;
+                }
             }
             else context.Remove("injectedReadyBytes");
+            if (storageFault)
+            {
+                var manifest = ParseJsonObjectBytes(Assert.IsType<byte[]>(modeBefore[LiveTurnPreparationService.PendingTurnSnapshotManifestPath]));
+                var artifact = manifest["rollbackBackups"]![WoundHistoryState.HistoryPath]!.GetValue<string>();
+                Assert.StartsWith(WoundHistoryState.HistoryPath + ".rollback.", artifact, StringComparison.Ordinal);
+                Assert.NotNull(modeBefore[artifact]);
+                context["faultArtifact"] = artifact;
+            }
+            else context.Remove("faultArtifact");
             context["resumeMode"] = mode;
             context["beforeDigests"] = JsonSerializer.SerializeToNode(MortalArchiveDigests(modeBefore));
             var contextPath = Path.Combine(held.Root, $"ordinary-held-cold-{mode}-context.json");
@@ -270,7 +301,14 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.Equal(0, result["committedPublications"]!.GetValue<int>());
             Assert.Equal(injectChangedReady ? 1 : 2, result["terminalEntries"]!.GetValue<int>());
             var diagnostics = result["diagnostics"]!.GetValue<string>().Split('\n');
-            if (injectChangedReady)
+            if (storageFault)
+            {
+                Assert.True(result["faultPropagatedSameInstance"]!.GetValue<bool>(), resultText);
+                Assert.Equal(1, result["faultHits"]!.GetValue<int>());
+            }
+            else if (mode == "wait-missing")
+                Assert.Single(diagnostics.Where(line => line.Contains("Mortal completed publication retained before", StringComparison.Ordinal)));
+            else if (injectChangedReady)
                 Assert.Single(diagnostics.Where(line => line.Contains(
                     "Mortal completed publication retained before invalid terminal Ready resolution: exact_same_frame_guaranteed_treatment",
                     StringComparison.Ordinal)));
@@ -283,8 +321,12 @@ public sealed partial class GameEngineTurnLifecycleTests
             if (mode is "wait-error" or "wait-dual")
                 Assert.Equal(2, diagnostics.Count(line => line.Contains(
                     "Mortal completed publication retained before terminal error resolution:", StringComparison.Ordinal)));
-            Assert.True(result["firstHeld"]?.GetValue<bool>() == true, resultText);
-            Assert.True(result["firstStopped"]?.GetValue<bool>() == true, resultText);
+            if (!storageFault)
+            {
+                Assert.True(result["firstHeld"]?.GetValue<bool>() == true, resultText);
+                Assert.True(result["firstStopped"]?.GetValue<bool>() == true, resultText);
+            }
+            else Assert.Null(result["firstHeld"]); // direct waiter propagated, not a game-loop UI stop
             Assert.Empty(Assert.IsType<JsonArray>(result["changedFirst"]));
             if (injectChangedReady)
             {
@@ -320,7 +362,13 @@ public sealed partial class GameEngineTurnLifecycleTests
         var useRawWait = mode == "raw-cancel";
         var useWait = mode.StartsWith("wait-", StringComparison.Ordinal) || useRawWait;
         var cancelWait = mode.EndsWith("-cancel", StringComparison.Ordinal);
-        var injectChangedReady = mode is "wait-foreign" or "wait-malformed";
+        var injectChangedReady = IsInjectedColdReadyMode(mode);
+        var storageFault = mode == "wait-foreign-storage-uncertain";
+        var missingReady = mode == "wait-missing";
+        var fault = new CoordinatedStatePublicationUncertainException(new IOException("injected exact signed rollback read failure"));
+        var faultHits = 0;
+        var faultArmed = false;
+        var faultPropagatedSameInstance = false;
         var terminalDisagreement = mode is "wait-error" or "wait-dual" || injectChangedReady;
         bool injectionObserved = false;
         Dictionary<string, byte[]?>? before = null, expectedAfterInjection = null, afterFirst = null, afterSecond = null;
@@ -332,6 +380,15 @@ public sealed partial class GameEngineTurnLifecycleTests
                 LocalPublicationObserver = (phase, _) =>
                 {
                     if (countPublications && phase == TrustedLocalPublicationPhase.Committed) committedPublications++;
+                },
+                BeforeCanonicalReadOpenAsync = path =>
+                {
+                    if (faultArmed && path == context["faultArtifact"]?.GetValue<string>())
+                    {
+                        faultHits++;
+                        throw fault;
+                    }
+                    return Task.CompletedTask;
                 }
             });
         var runtime = CreateGameEngineRuntime(files, cancelWait || terminalDisagreement ? cancelInput : new QueuedConsoleInputSource([]),
@@ -344,6 +401,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                     reviews++;
                     return Task.FromResult<MortalTurnAuditResult?>(new(MortalTurnAuditVerdict.Fail, packet.Digest, [], "Cold owner must not re-review published mechanics."));
                 } : null,
+                BeforeBoundTerminalSignalCaptureAsync = missingReady ? InjectReadyChangeAsync : null,
                 AtCheckpointAsync = async checkpoint =>
                 {
                     if (checkpoint is SessionFinalizationCheckpoint.AcceptedOutcomeValidatedBeforeMaterialization or
@@ -355,23 +413,13 @@ public sealed partial class GameEngineTurnLifecycleTests
                             SessionFinalizationCheckpoint.LateTerminalAndIdleOperationBound)) terminalEntries++;
                     if (cancelWait && checkpoint == SessionFinalizationCheckpoint.TerminalSignalInspectionLeaseAcquired)
                         await cancelInput.EscapeRead.WaitAsync(TimeSpan.FromSeconds(5));
-                    if (injectChangedReady && checkpoint == SessionFinalizationCheckpoint.TerminalWaitStarted)
-                    {
-                        Assert.False(injectionObserved);
-                        const string path = "ready/turn_complete.json";
-                        await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
-                        var beforeInjection = Assert.IsType<Dictionary<string, byte[]?>>(before);
-                        await AssertConfirmedClaimReadImagesAsync(files, lease, beforeInjection);
-                        var altered = Convert.FromBase64String(context["injectedReadyBytes"]!.GetValue<string>());
-                        countPublications = false; // only the intentional independent Ready publication
-                        try { await files.WriteFileAtomicBytesAsync(lease, path, altered); }
-                        finally { countPublications = true; }
-                        expectedAfterInjection = new Dictionary<string, byte[]?>(beforeInjection, StringComparer.Ordinal) { [path] = altered };
-                        await AssertConfirmedClaimReadImagesAsync(files, lease, expectedAfterInjection);
-                        injectionObserved = true;
-                    }
+                    if (injectChangedReady && !missingReady && checkpoint == SessionFinalizationCheckpoint.TerminalWaitStarted)
+                        await InjectReadyChangeAsync();
                     if (terminalDisagreement && checkpoint == SessionFinalizationCheckpoint.TerminalSignalSnapshotCapturedBeforeResolution)
+                    {
+                        if (storageFault) faultArmed = true;
                         cancelInput.Arm(); // only a downstream repair wait, never the original ready wait
+                    }
                 }
             }, logger: logger);
         bool prerequisitesValidated = false, actualCallerEntered = false;
@@ -426,7 +474,16 @@ public sealed partial class GameEngineTurnLifecycleTests
             countPublications = true;
             actualCallerEntered = true;
             SetPrivateField(runtime.Engine, "_inGame", true);
-            firstHeld = await RunActualAsync();
+            if (storageFault)
+            {
+                try
+                {
+                    var observed = await Record.ExceptionAsync(async () => { await RunActualAsync(); });
+                    faultPropagatedSameInstance = ReferenceEquals(fault, observed);
+                }
+                finally { faultArmed = false; cancelInput.Disarm(); }
+            }
+            else firstHeld = await RunActualAsync();
             firstStopped = !GetPrivateFieldValue<bool>(runtime.Engine, "_inGame");
             await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
                 afterFirst = await CaptureConfirmedClaimReadImagesAsync(files, lease);
@@ -448,7 +505,8 @@ public sealed partial class GameEngineTurnLifecycleTests
             await runtime.AudioService.DisposeAsync();
             await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new
             {
-                processId = Environment.ProcessId, mode, prerequisitesValidated, actualCallerEntered, injectionObserved, firstHeld, secondHeld,
+                processId = Environment.ProcessId, mode, prerequisitesValidated, actualCallerEntered, injectionObserved,
+                faultHits, faultPropagatedSameInstance, firstHeld, secondHeld,
                 firstStopped, secondStopped, terminalEntries, diagnostics = logger.Describe(),
                 actualTurn = runtime.GameLoop.TurnNumber, reviews, acceptedCheckpoints, committedPublications,
                 failure = failure?.ToString(), changedFirst = before is null || afterFirst is null ? null :
@@ -456,6 +514,34 @@ public sealed partial class GameEngineTurnLifecycleTests
                 changedSecond = before is null || afterSecond is null ? null : CompareColdImages(before, afterSecond),
                 BinaryPins = MortalArchiveBinaryPins(), LoadedDependencies = MortalArchiveLoadedDependencyBindings()
             }));
+        }
+
+        async Task InjectReadyChangeAsync()
+        {
+            Assert.False(injectionObserved);
+            const string path = "ready/turn_complete.json";
+            await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
+            var beforeInjection = Assert.IsType<Dictionary<string, byte[]?>>(before);
+            await AssertConfirmedClaimReadImagesAsync(files, lease, beforeInjection);
+            expectedAfterInjection = new Dictionary<string, byte[]?>(beforeInjection, StringComparer.Ordinal);
+            countPublications = false; // only the intentional external Ready change
+            try
+            {
+                if (missingReady)
+                {
+                    Assert.True(expectedAfterInjection.Remove(path));
+                    files.DeleteFile(lease, path);
+                }
+                else
+                {
+                    var altered = Convert.FromBase64String(context["injectedReadyBytes"]!.GetValue<string>());
+                    await files.WriteFileAtomicBytesAsync(lease, path, altered);
+                    expectedAfterInjection[path] = altered;
+                }
+            }
+            finally { countPublications = true; }
+            await AssertConfirmedClaimReadImagesAsync(files, lease, expectedAfterInjection);
+            injectionObserved = true;
         }
 
         async Task<bool> RunActualAsync()

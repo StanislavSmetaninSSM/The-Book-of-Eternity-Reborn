@@ -738,6 +738,8 @@ public partial class GameEngine
 
     private async Task<TerminalSignalSnapshot> CaptureBoundTerminalSignalSnapshotAsync()
     {
+        if (_sessionFinalizationHooks?.BeforeBoundTerminalSignalCaptureAsync is { } beforeCapture)
+            await _fs.InvokeRecoveryValidationCallbackAsync(beforeCapture);
         await using var signalInspectionLease = await _fs.AcquireCanonicalWriteLeaseAsync();
         return new TerminalSignalSnapshot(
             await _fs.ReadFileAsync(signalInspectionLease, "ready/turn_complete.json"),

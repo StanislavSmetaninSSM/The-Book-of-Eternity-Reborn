@@ -37,6 +37,8 @@ internal enum SessionFinalizationCheckpoint
 internal sealed class GameEngineSessionFinalizationHooks
 {
     internal Func<SessionFinalizationCheckpoint, Task>? AtCheckpointAsync { get; init; }
+    // Test-only scheduling boundary before acquiring the actual terminal capture lease.
+    internal Func<Task>? BeforeBoundTerminalSignalCaptureAsync { get; init; }
     internal Func<MortalOrdinaryLivingWorldAuditSlice?, Task>? ObserveOrdinaryLivingWorldAuditSliceAsync { get; init; }
     internal Func<MortalTurnAuditPacket, Task<MortalTurnAuditResult?>>? ReviewOrdinaryLivingWorldAuditAsync { get; init; }
 }

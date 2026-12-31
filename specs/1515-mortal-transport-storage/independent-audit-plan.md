@@ -3064,3 +3064,45 @@ tests, owned cleanup complete, OOM0. Other correlated, cold, pristine
 and original joint resource verifier neighbors running separately.
 No claim about dual invalid signals, missing terminal, positive automatic
 recovery, menu Continue, full browser native relay or project-wide races.
+
+### Neighbor evidence and next actual boundary controls
+
+Source unchanged from 53cfd1d1: official correlated error/dual 2/2 PASS
+runner109.925s (TRX20261231-011739-576-7-14aca70d99c2430db014627bea7a6eab-categories);
+cold original five-child PASS1/1 runner101.278s (TRX20261231-011934-067-241-afc7857539db4d4c8ba4f65a707b3d2d-categories);
+pristine correlated 2/2 PASS runner40.931s (TRX20261231-012121-653-507-04d33ff44d21437f87cf31bfbcc44746-categories);
+pristine Escape 1/1 PASS runner43.396s (TRX20261231-012207-259-700-8fa55bbc370746d5a90dbc51a9160f58-categories).
+Original joint-late completion 1/2 runner213.257s TRX
+`20261231-012255-178-871-47364cc3b3af4818ae9fb750ba555c67-categories`.
+Actual zero-cycle joint PASS, nonzero FAIL in raw prevalidation
+`mortal_living_world_report_required` (one issue, turn42, no spend), before
+the shared resource completion proof; fixture authored only the historic
+progression report, not the now-mandatory living-world assessment. This
+does not establish a new resource verifier regression. All invocations
+complete, no skips, duplicates or timeouts, cleanup complete. Nonzero
+fixture-only correction stages ordinary explicit quiet-world assessment
+with five scopes and exact elapsed interval, resubmits exact public bytes
+beside the existing progression report and demands report consumed and
+one matching canonical living-world history row (no invented event).
+No changed game contract.
+
+Next actual selected cold controls reuse the existing genuine original:
+foreign Ready after binding followed by injected typed uncertainty only
+at exact signed wound-history rollback before-open boundary, after actual
+terminal capture. Assert identical exception object propagation and exact
+expected retained root, not that direct waiter shows UI stopped nor an
+actual prior unknown-commit journal. Separate missing Ready scenario
+deletes only exact completion at a nullable test-only callback immediately
+before actual capture acquires its lease, after real waiter observed Ready.
+No normal-path extra source reads or logic and no enum diagnostic expansion.
+Require actual capture, no irrelevant initial Escape, exact original bytes
+apart from deliberate deletion, no review/spend/replay/cleanup. Missing
+branch expected RED before fixing, while source uncertainty expected GREEN.
+Independent source review, actual build/tests pending. No positive automatic
+recovery, broader native relay or full game qualification yet.
+
+Independent source review found no behavioral blocker for these test-only
+changes. First integration build stopped at CS0136 due local name collision
+in the new history assertion (324.09s, zero executions, no OOM increase).
+Renamed the new fixture local to livingReport; no product or test-body
+assertion changed. Rebuild pending.

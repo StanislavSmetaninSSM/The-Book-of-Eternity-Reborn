@@ -211,6 +211,56 @@
       ]
     },
     {
+      "id": "fr063-ordinary-held-invalid-ready-source-fault",
+      "responsibility": "#1515/#1516 genuine published cold original, foreign Ready after binding, exact signed rollback read path injected typed uncertainty; same exception and untouched published root.",
+      "excludes": "No real busy-file/open contention, actual unknown commit, game-loop UI error, positive recovery, browser or full native gameplay.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryHeldAuditCold.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalHeldTerminalPreservation.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_SelectedOrdinaryHeldColdInvalidReadyReadFailurePreservesPublishedState"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fr063-ordinary-held-cold-missing-ready",
+      "responsibility": "#1515/#1516 genuine published cold original, real wait observed Ready then exact capture boundary removes it, no destructive missing-terminal rollback.",
+      "excludes": "No pristine missing terminal, broader signal pair, game-loop Continue, native browser or positive recovery.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryHeldAuditCold.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalHeldTerminalPreservation.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_SelectedOrdinaryHeldColdDisappearedReadyNeverDiscardsPublishedState"
+          ]
+        }
+      ]
+    },
+    {
       "id": "fr063-ordinary-held-pristine-ready-after-binding",
       "responsibility": "#1515/#1516 pristine signed Mortal original with foreign/malformed Ready after actual original binding retains ordinary protocol refusal and rollback, not a mistaken published-treatment hold.",
       "excludes": "No published foreign Ready, missing-after-observation, browser or native live relay qualification.",
