@@ -20,7 +20,26 @@ public sealed partial class GameEngineTurnLifecycleTests
     {
         await using var held = await CreateHeldTreatmentPipelineContextAsync(
             fault: null, withRollbackAuthority: true, composePublication: false,
-            configureBeforePreparation: PrepareGuaranteedNativeNpcReceiptShapeAsync);
+            configureBeforePreparation: async files =>
+            {
+                await PrepareGuaranteedNativeNpcReceiptShapeAsync(files);
+                // The seeded clinic map replaces the fixture's old world map.
+                // Derive the current client-owned projection before signing the
+                // original, as the existing genuine QTE predecessor fixture does.
+                var mapBefore = Assert.IsType<byte[]>(await files.ReadFileBytesAsync(
+                    MortalLocationMaterializationContract.WorldMapPath));
+                var map = ParseJsonObjectBytes(mapBefore);
+                var projection = MortalStorageAccessProjection.Build(map, null);
+                Assert.True(projection.IsValid, DescribeValidationIssues(projection.Issues));
+                await files.WriteFileAtomicAsync(MortalStorageAccessProjection.StatePath,
+                    projection.Root!.ToJsonString(BookOfEternityClient.Configuration.SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
+                var current = ParseJsonObjectBytes(Assert.IsType<byte[]>(await files.ReadFileBytesAsync(
+                    MortalStorageAccessProjection.StatePath)));
+                Assert.Empty(MortalStorageAccessProjection.ValidateCanonical(map, current));
+                Assert.Equal(mapBefore, await files.ReadFileBytesAsync(MortalLocationMaterializationContract.WorldMapPath));
+                WritePhysicalInjuryDiagnostic("ordinary_held_pre_original_storage_projection",
+                    new { BeforeOriginalRequestAndClaims = true, CanonicalMatchesAcceptedMap = true });
+            });
         using var owned = new CleanupOwnedFixture(held.Root, line => _directGachaOutput?.WriteLine(line));
         var fs = held.FileSystem;
         var originalWounds = ParseJsonObjectBytes(Assert.IsType<byte[]>(await held.ReadFileBytesAsync(WoundCarrierCatalog.PlayerPath)));

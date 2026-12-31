@@ -2249,3 +2249,36 @@ fix until the earlier shared rejection is classified and the opt-out
 genuine owner can settle. Original failed results remain distinct. New
 diagnostic source unbuilt/unrun at this checkpoint. No raw upload,
 arbitrary deadline, replay, main merge or issue closure.
+
+### Exact earlier refusal and current fixture correction (WIP)
+
+Diagnostic source 80d2f8bb built serial Debug Integration 279.71s,
+214 warnings, zero errors; matching client/deployed SHA256
+9cb62f0fab4bc5cda0ec2085c3497d7ab4052c496201d3b541f9af07b260507d.
+Both selected and opt-out again failed before reviewer with two raw
+protected-materialization errors; runner66.432s, full cleanup and exact
+two executions, no skip/duplicate/timeout. Repair request absent because
+protected path did not dispatch. Existing passive refusal nonce (no code
+change or rebuild) on two fresh fixture roots gave actual issue records,
+same both cases; TRX20261230-212419-728-9-1aa0aa211c0e4b2c9137550afab0b3a7-categories,
+runner62.094s, both earlier failures. Exact codes:
+- mortal_location_storage_access_projection_mismatch (client-owned
+  game_state/misc/storage_access.json.entries).
+- mortal_wound_treatment_ordinary_owner_unavailable (held treatment wire
+  cannot authorize generic publication).
+
+The first is an exact fixture baseline inconsistency: clinic map seeded
+before original but storage projection still from stale base session.
+In the existing raw validation path a preceding upstream Error disables
+the ordinary guaranteed treatment owner callback, explaining the second
+refusal consistently with source. Do not weaken either guard. The existing
+genuine pending QTE predecessor already corrects the same fixture
+pre-original map projection using MortalStorageAccessProjection.Build.
+This narrow test-only baseline correction follows that existing client
+projection producer before signed original and claim issuance, asserts
+canonical agreement and unchanged map bytes, not a GM command or rewrite
+after authentication. Both cases remain expected to reach the same real
+held owner; selected-only reviewer invocation RED still unqualified.
+New source UNBUILT/UNRUN pending exact targeted verification. No changes
+to production logic, source authority policy, test budget, catalog or
+historical evidence.
