@@ -136,3 +136,20 @@ pass one selected audit, publish one common settlement, produce one new story
 row and exactly one two-energy debit, preserve the previous story prefix,
 and remove the new command and pending resolution. This is not live relay
 acceptance, a cold process recovery claim, browser support, or completion.
+
+## 31 December 18:04 UTC — successor RED; exact source diagnostic
+
+The extended singleton on `4377cd07759e1d71d48d875e5a3867086a411081`
+built 0 errors/170 warnings in 211.28 seconds. Original cancellation
+assertions reached and passed, but the actual new /лечить Explorer command
+returned the empty local-action result instead of the expected GM action
+at line 357. No successor was accepted or published. Official singleton
+FAIL 1/1, test 104.9353798 seconds, runner 143.0037927 seconds, no timeout,
+duplicates or skip; complete owned cleanup, TRX SHA256
+`251628908ff93bc8a400ceaa35aab3dd06ee2480638f2e4315b868e555abe3e7`.
+No OOM increment. The test-only next run will emit the actual Explorer refusal,
+whether a command prompt was reached, and current UI-lock/owner/lease
+classification. The existing rollback inventory includes a technical
+UI-lease file (excluded from the signed GM-visible snapshot and saves);
+do not restore an obsolete lease or delete an unrelated current owner.
+Do not change the global UI lock policy without the exact reached cause.

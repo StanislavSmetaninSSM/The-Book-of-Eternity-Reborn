@@ -353,8 +353,16 @@ public sealed partial class GameEngineTurnLifecycleTests
             selections.Add((Array.IndexOf(choices, choice) + 1) + ". " + choice.Name + " — " + choice.Severity);
             explorer.QueueAnySelection(selections.ToArray());
             explorer.QueueAnyConfirmResponse(true);
+            var uiLock = await new LocalUiSessionLockService(files).InspectAsync();
             var action = await fresh.Explorer.TryProcessCommand("/лечить");
-            Assert.Equal(WoundApplicationService.MortalTreatmentActionText, action);
+            Assert.True(action == WoundApplicationService.MortalTreatmentActionText,
+                $"Successor command refusal: {string.Join(" | ", explorer.MarkupLines)}; " +
+                $"selection prompts={explorer.SelectionTitles.Count}; confirmations={explorer.ConfirmPrompts.Count}; " +
+                $"baseline lock={baseline.ContainsKey(LocalUiSessionLockService.LockPath)}; " +
+                $"current UI lock kind={uiLock?.OwnerKind}; readable={uiLock?.IsReadable}; stale={uiLock?.IsStale}; " +
+                $"same owner={uiLock?.OwnerId == GetPrivateFieldValue<LocalUiSessionLockOwner>(fresh.Explorer, "_localUiSessionLockOwner").OwnerId}; " +
+                $"fresh lease exists={GetPrivateFieldValue<LocalUiSessionLockLease?>(fresh.Explorer, "_localUiSessionLockLease") is not null}; " +
+                logger.Describe());
             Assert.Single(explorer.ConfirmPrompts);
             await fresh.Engine.ProcessPlayerTurn(action);
             Assert.NotNull(successor);
