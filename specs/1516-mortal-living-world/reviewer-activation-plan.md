@@ -1765,3 +1765,46 @@ prefix/append one exact fresh thought per owner. No change to product
 rules or harness budgets. No authored repair errors are evidence of a
 file contention defect; no feature or main/issue closure. Raw remains
 external.
+
+### Fresh corrected selected native world turn42 PASS (31 December)
+
+C fresh dual-due seed exact source a29fc385229f6c952e71b376f318c671cdf8249c,
+32328 tracked/723 build outputs, same production DLL as above, all seven
+preparation stages settled, exact terminal9 sources/17 dependencies. Real
+Mortal Console, reviewer manually toggled false→true, original fresh GM
+request 3a6639d541194c979dff23c81ba643a0, one genuine action. Fresh GM packet
+bff566b574d776848492180e137924b6ebdd152964a67dfe33c50dc9aa9073e7
+13 writes/four private events, exact original carriers/complete command
+groups and original+fresh thought journal entries. Actual relay executed
+once exit0/child exited/IO drained, no repair.
+Independent actual detached review exchange 2d54f9faf18f467ba6501f61553ab8d3,
+packet 9f87486372ecc4f57e5081021ef272c9cf2ca086dc444506c5ac114d9b9036e3,
+22 documents and mandatory complete history ordinal 0 (23 sources total),
+PASS/9 findings. Exact received verdict
+2cb97b812499c3489c3c7fe14a9b6ec782cef436bd296958b4a3d61f3841ed43.
+Confirmed all seven canonical effect changes: captain step1/240min;
+courier exact actual Alderwood waystation from Eastgate via open 120-minute
+footpath, not completed handoff; spores intensity2/step1/240min plus
+forest infectionStage1; new guild agenda and road240min, not complete.
+Four hidden events, seven effects, no player-visible knowledge disclosure;
+no object items, storage/vehicle changes claimed. Clock1921→1926,
+both processed anchors1920; pending world/faction cycles zero. Actual
+production typed ReceiptAppended accepted request, count0→1,
+receipt sha256:039e8577f40e790cbec6bfbdf9ddf2e299d7955cd76040b513b305784000b0fa,
+history SHA fef792a396a23ccdf9fcfaeb4a7203108e08fb632383d7d83d860800c57589c9.
+Success=true, accepted1/genuine1, story exactly setup41 and accepted42,
+prior story SHA8bf64f5bc249933d0171fa08caf0b5b7a6502c3089700c0fe308d76bde6366f5,
+after b9ad41a7606e61ee671ef42b3bf1d465cdddf3f1082b70b2ade24e393d01f953;
+no pending original/Ready. Probe fbdc1bb3975ebf7458039a03e6e6f004e6735a5ec90d86ec5f42395abf134bca,
+490.670s within normal 660s work; LogicalLifecycleVerified=true,
+original Main Stopped OwnedScopeEmpty; client/bridge/daemon exit0 all EOF
+and termios restored; guardian ECHILD, driver0 reaped1 emergency0 failures0
+deadline false. Real turn42 autosave 27aff3c860cc5298e2b45ce4fff0f6080000b5af5a3351016c5e1ff0eec50c3a,
+110 unique archive entries, 11 selected story/world/scheduler/NPC/journal/
+faction files exactly match original settled final pins; no pending request,
+Ready or snapshot in archive. No cold Load claim yet.
+Next same-world ordinary fresh original P02, new neutral one-minute
+action and selected reviewer, signed next due markers to verify; no
+repeat of the accepted hidden events. This is continuity across fresh
+original relay owners rather than uninterrupted owner/queue claim.
+No product change, main merge, issue closure or raw logs committed.
