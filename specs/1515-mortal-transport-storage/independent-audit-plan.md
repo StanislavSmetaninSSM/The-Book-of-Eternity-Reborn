@@ -2308,3 +2308,63 @@ All other fixture callers retain the previous behavior. No production
 guard, policy, timeout, catalog, or previously accepted evidence changed.
 New test fixture unbuilt/unrun at this checkpoint. Neither the selected
 reviewer causal RED nor ordinary opt-out acceptance is yet qualified.
+
+### Causal held-treatment reviewer RED (verified)
+
+Independent fixture review accepted ede3231e. Serial integration rebuild
+127.78s, 163 warnings and zero errors; client/deployed SHA256 unchanged
+ba4ccdf31dd74fcf7ab8d0556c3a8908d73b83801ea58701ebe7c17e6cd36307.
+Official category 1 PASS / 1 FAIL, both selected cases, no skipped or
+duplicate cases, no timeout, runner74.357s and owned fixture cleanup
+complete. TRX20261230-213558-320-115-2c37baf1eefd4d4ebc0903375b302f50-categories.
+Both reached Accepted and actual ordinary held-treatment publication
+assertions (one debit and one treatment history transition, no remaining
+held request). Opt-out passed. Selected failed solely expected callback1
+vs actual0, with no other validation issue or repair request. This proves
+the selected bypass on the actual component owner; not a native relay
+qualification. OOM counter0; no production change yet.
+
+### Held reviewer correction design boundary (before implementation)
+
+Keep the existing no-cycle ordinary held owner and its actual receipt,
+exact before-images and published agreement. The existing living-world
+owner still refuses nonzero report/due-cycle ordinary held contributions;
+a reviewer must not authorize an unsupported publication. Guided diagnosis
+and joint paths have separate owners and must not acquire their review
+a second time.
+
+1. Bind detached audit DATA to the actual taken ordinary treatment receipt
+   and exact current agreement under a genuine canonical write lease.
+   Capture signed original roots through PendingTurnSnapshotReader using
+   the exact frame token/session/request/turn, and actual reviewed
+   candidate images (not predicted mechanical outcomes). Include actual
+   wound carriers/history/effects/resources and other affected state roots,
+   plus ordinary living-world/transport/clock/narrative and presentation.
+   Preserve paged history and explicit unavailable-vs-absent distinction;
+   do not fabricate a baseline from the compensation before-images.
+2. Invoke only the explicitly selected reviewer after releasing the
+   capture lease. Original transaction remains unsettled. Exact verdict
+   digest plus current frame/generation/receipt and physical originals,
+   candidate and presentation must be checked again under a fresh lease.
+   Where feasible, perform the review after the reversible owned
+   progression advance to review its actual settled schedule, before
+   command cleanup and finalization. Final closing guard must be inside
+   the actual CompleteAsync owning lease, so drift cannot race between
+   successful detached review and irreversible receipt completion.
+3. On refusal, unavailable, inconsistent, stale or exception, no ordinary
+   generic whole-response resubmission; route through the held treatment's
+   original exact compensation/settlement owner and its typed disposition.
+   No new retry of uncertain publication, no authority/receipt cache,
+   no repeated resource debit or duplicate History, no arbitrary deadline.
+   Check exact compensated before-images, receipt state and no story or
+   progression promotion. An actual subsequent submission is a separate
+   same-request lifecycle, not automatic replay of the rejected attempt.
+4. GREEN controls: selected PASS requests real packet once and matches
+   final accepted treatment/resource state; opt-out unchanged. Explicit
+   selected FAIL, UNCERTAIN/unavailable, digest mismatch, candidate drift
+   and post-review drift must be blocked before irreversible completion,
+   and restore/hold per the real owner's outcome, including actual
+   progression. Validate existing held completion/compensation neighbors,
+   ordinary living-world and guided diagnosis/joint reviewer neighbors
+   by their official selectors. Independent source and result review,
+   native console/browser held relay and cold Load are separate gates.
