@@ -157,11 +157,26 @@ def joint_postpublication_diagnostic_profile(profile, seed, route, previous):
         raise ValueError('Joint post-publication diagnostic requires explicit fresh reviewer-off original')
     return True
 
-def mortal_live_budget(profile, seed, route, previous):
+def mortal_live_budget(profile, seed, route, previous, *, browser_actual=False):
     """Fixed opt-in diagnostic allowance, not a game/provider limit or authority."""
     if 'DiagnosticBudgetProfile' not in profile:
         return 720,660,680,600
     mode=profile['DiagnosticBudgetProfile']
+    if mode=='selected-browser-repair-completion':
+        if (browser_actual is not True or profile.get('ReviewerChoice') is not True
+            or type(profile.get('ExpectedTurn')) is not int or profile['ExpectedTurn']!=42
+            or seed.get('kind')!='seeded-live-mortal'
+            or type(seed.get('setupTurn')) is not int or seed['setupTurn']!=41
+            or seed.get('acceptedGmTurn') is not False
+            or route.get('Route')!='birth' or previous is not None
+            or 'JointPostPublicationDiagnostic' in profile or sys.flags.optimize):
+            raise ValueError('Repair completion diagnostic requires exact fresh selected browser fixture')
+        # A prior real browser refusal/repair reached the second independent
+        # review at 657.655s of the 660s reference, before its verdict and
+        # ordinary settlement. Reserve the existing 900s profile to observe
+        # the second exchange and closure. This does not qualify 660s or
+        # alter any ordinary console/game/provider budget.
+        return 960,900,920,900
     if (mode not in ('guided-joint-selected-review','guided-joint-selected-completion')
         or profile.get('ReviewerChoice') is not True or profile.get('ExpectedTurn')!=43
         or seed.get('kind')!='linux-test-authored-qte-predecessor'

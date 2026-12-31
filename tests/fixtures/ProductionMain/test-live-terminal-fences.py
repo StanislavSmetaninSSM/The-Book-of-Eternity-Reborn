@@ -55,6 +55,35 @@ class Fences(unittest.TestCase):
                 with self.assertRaises(ValueError): evidence.mortal_live_budget(p,s,r,v)
         with patch.object(evidence.sys,'flags',types.SimpleNamespace(optimize=1)):
             with self.assertRaises(ValueError): evidence.mortal_live_budget(completion,seed,route,None)
+    def test_fresh_selected_browser_repair_budget_is_explicit_and_scoped(self):
+        seed={'kind':'seeded-live-mortal','setupTurn':41,'acceptedGmTurn':False}
+        profile={'ReviewerChoice':True,'ExpectedTurn':42}
+        route={'Route':'birth'}
+        selected={**profile,'DiagnosticBudgetProfile':'selected-browser-repair-completion'}
+        self.assertEqual(evidence.mortal_live_budget(profile,seed,route,None),(720,660,680,600))
+        self.assertEqual(evidence.mortal_live_budget(selected,seed,route,None,browser_actual=True),
+                         (960,900,920,900))
+        for p,s,r,v,b in (
+            (selected,seed,route,None,False),
+            (selected,seed,route,None,1),
+            ({**selected,'ReviewerChoice':False},seed,route,None,True),
+            ({**selected,'ReviewerChoice':1},seed,route,None,True),
+            ({**selected,'ExpectedTurn':43},seed,route,None,True),
+            ({**selected,'ExpectedTurn':42.0},seed,route,None,True),
+            ({**selected,'JointPostPublicationDiagnostic':'reviewer-off'},seed,route,None,True),
+            (selected,{**seed,'kind':'linux-test-authored-qte-predecessor'},route,None,True),
+            (selected,{**seed,'setupTurn':42},route,None,True),
+            (selected,{**seed,'setupTurn':41.0},route,None,True),
+            (selected,{**seed,'acceptedGmTurn':True},route,None,True),
+            (selected,seed,{'Route':'ordinary-save'},None,True),
+            (selected,seed,route,{},True),
+        ):
+            with self.subTest(profile=p,seed=s,route=r,previous=v,browser=b):
+                with self.assertRaises(ValueError):
+                    evidence.mortal_live_budget(p,s,r,v,browser_actual=b)
+        with patch.object(evidence.sys,'flags',types.SimpleNamespace(optimize=1)):
+            with self.assertRaises(ValueError):
+                evidence.mortal_live_budget(selected,seed,route,None,browser_actual=True)
     def test_joint_reviewer_off_diagnostic_is_distinct_and_strictly_scoped(self):
         seed={'kind':'linux-test-authored-qte-predecessor','setupTurn':42,'acceptedGmTurn':False}
         route={'Route':'birth'}
@@ -703,7 +732,7 @@ class LocalTraceFreezer(unittest.TestCase):
 
 if __name__=='__main__':
     selected=LocalTraceFreezer if sys.argv[1:]==['local-trace-freezer'] else TraceFreezer if sys.argv[1:]==['trace-freezer'] else MixedTrace if sys.argv[1:]==['mixed-trace'] else OrdinarySave if sys.argv[1:]==['ordinary-save'] else Fences
-    expected=1 if selected in (MixedTrace,TraceFreezer,LocalTraceFreezer) else 8 if selected is OrdinarySave else 16
+    expected=1 if selected in (MixedTrace,TraceFreezer,LocalTraceFreezer) else 8 if selected is OrdinarySave else 17
     suite=unittest.defaultTestLoader.loadTestsFromTestCase(selected);assert suite.countTestCases()==expected
     result=unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() and result.testsRun==expected and not result.skipped else 1)
