@@ -153,11 +153,15 @@ public sealed partial class GameEngineTurnLifecycleTests
         var control = original.Snapshot!.ReadOriginalControl()!.Deserialize<BookOfEternityClient.Models.ProgressionControl>()!;
         var scheduleBefore = original.Snapshot.ReadRequiredBytes(ProgressionScheduleService.SchedulePath);
         Assert.Equal(scheduleBefore, await held.ReadFileBytesAsync(ProgressionScheduleService.SchedulePath));
+        var beforeResource = Assert.IsType<byte[]>(await held.ReadFileBytesAsync(ResourceMaterializationContract.StatePath));
+        const string repairPath = "game_state/control/validation_repair_request.json";
+        Assert.Null(await held.ReadFileBytesAsync(repairPath));
         Assert.False(control.MustEvaluateWorldProgression);
         Assert.False(control.MustEvaluateFactionProgression);
         Assert.Equal(2, await ReadCurrentTreatmentEnergyAsync(held));
         Assert.Single(ReadCurrentTreatmentHistory(fs).State!.Transitions);
         var calls = 0;
+        var reviewedProvisionalState = false;
         await held.ReleaseLeaseAsync();
         var logger = new SpiritualLifecycleTestLogger();
         var repairInput = new NpcTreatmentRepairDiagnosticInput(fs);
@@ -176,14 +180,20 @@ public sealed partial class GameEngineTurnLifecycleTests
                     await using var reviewLease = await fs.AcquireCanonicalWriteLeaseAsync();
                     var candidate = Assert.Single(packet.Documents, document =>
                         document.Role == "candidate" && document.Path == ResourceMaterializationContract.StatePath);
-                    Assert.True(JsonNode.DeepEquals(JsonNode.Parse(candidate.Text),
-                        ParseJsonObjectBytes(Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(
-                            reviewLease, ResourceMaterializationContract.StatePath)))));
+                    var currentResource = Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(
+                        reviewLease, ResourceMaterializationContract.StatePath));
+                    Assert.True(JsonNode.DeepEquals(JsonNode.Parse(candidate.Text), ParseJsonObjectBytes(currentResource)));
+                    Assert.False(beforeResource.AsSpan().SequenceEqual(currentResource));
                     var candidateSchedule = Assert.Single(packet.Documents, document =>
                         document.Role == "candidate" && document.Path == ProgressionScheduleService.SchedulePath);
-                    Assert.True(JsonNode.DeepEquals(JsonNode.Parse(candidateSchedule.Text),
-                        ParseJsonObjectBytes(Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(
-                            reviewLease, ProgressionScheduleService.SchedulePath)))));
+                    var originalSchedule = Assert.Single(packet.Documents, document =>
+                        document.Role == "original" && document.Path == ProgressionScheduleService.SchedulePath);
+                    var currentSchedule = Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(
+                        reviewLease, ProgressionScheduleService.SchedulePath));
+                    Assert.True(JsonNode.DeepEquals(JsonNode.Parse(originalSchedule.Text), ParseJsonObjectBytes(scheduleBefore)));
+                    Assert.True(JsonNode.DeepEquals(JsonNode.Parse(candidateSchedule.Text), ParseJsonObjectBytes(currentSchedule)));
+                    Assert.False(scheduleBefore.AsSpan().SequenceEqual(currentSchedule));
+                    reviewedProvisionalState = true;
                     if (outcome == "narrative_drift")
                     {
                         const string path = "output/narrative_response.json";
@@ -224,7 +234,9 @@ public sealed partial class GameEngineTurnLifecycleTests
             });
             Assert.Equal(AcceptedTurnValidationDisposition.RetryablePublicationRearmed, disposition);
             Assert.Equal(1, calls);
+            Assert.True(reviewedProvisionalState);
             Assert.Null(repairInput.RepairBeforeEscape);
+            Assert.Null(await held.ReadFileBytesAsync(repairPath));
             await AssertExactTreatmentTransactionBytesAsync(held, before);
             Assert.Equal(scheduleBefore, await held.ReadFileBytesAsync(ProgressionScheduleService.SchedulePath));
             Assert.Equal(2, await ReadCurrentTreatmentEnergyAsync(held));

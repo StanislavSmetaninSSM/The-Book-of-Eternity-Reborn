@@ -915,8 +915,29 @@ public partial class GameEngine
                     return CompleteAcceptedTurnWithoutTreatmentResourcePublication();
                 }
 
-                var treatmentResourcePublicationCompletion =
-                    await treatmentResourcePublicationTransaction.CompleteAsync(_fs);
+                // The ordinary guaranteed hold is already provisionally
+                // published, including its reversible progression. Review its
+                // real readback only now; it is not the ordinary unheld owner.
+                OrdinaryHeldAuditReadback? heldReview = null;
+                if (ordinaryReviewer is not null &&
+                    treatmentResourcePublicationTransaction.RequiresOrdinaryGuaranteedHeldAudit)
+                {
+                    treatmentResourcePublicationTransaction.BeginOrdinaryHeldAudit();
+                    if (activeSnapshotContext is not null && progressionControl is not null)
+                        heldReview = await ReviewOrdinaryHeldTreatmentAsync(treatmentResourcePublicationTransaction,
+                            activeSnapshotContext, ordinaryReviewer, criticalRepairAttempt + 1);
+                    if (heldReview is null)
+                    {
+                        var settlement = await SettleTreatmentResourcePublicationCompletionFailureAsync(
+                            treatmentResourcePublicationTransaction);
+                        return MapTreatmentPublicationSettlementToDisposition(settlement);
+                    }
+                }
+
+                var treatmentResourcePublicationCompletion = heldReview is null
+                    ? await treatmentResourcePublicationTransaction.CompleteAsync(_fs)
+                    : await treatmentResourcePublicationTransaction.CompleteReviewedOrdinaryHeldAsync(_fs,
+                        lease => RequireOrdinaryHeldAuditClosingFenceAsync(lease, activeSnapshotContext!, heldReview));
                 if (!treatmentResourcePublicationCompletion.IsValid ||
                     treatmentResourcePublicationCompletion.Issues.Count != 0 ||
                     treatmentResourcePublicationCompletion.ChangedCount != 1 ||
@@ -936,6 +957,11 @@ public partial class GameEngine
                         Text = value.Text with { }
                     }).ToArray();
                 return AcceptedTurnValidationDisposition.Accepted;
+            }
+            catch (SessionReplacedException replaced)
+            {
+                treatmentResourcePublicationTransaction?.ObserveOrdinaryHeldAuditSessionReplacement(replaced);
+                throw;
             }
             catch (CoordinatedStatePublicationUncertainException uncertain)
             {

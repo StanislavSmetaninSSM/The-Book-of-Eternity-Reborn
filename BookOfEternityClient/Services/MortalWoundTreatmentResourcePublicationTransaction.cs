@@ -285,6 +285,8 @@ internal sealed partial class MortalWoundTreatmentResourcePublicationTransaction
     private int _rearmed;
     private int _closed;
     private ExceptionDispatchInfo? _publicationUncertainty;
+    private int _ordinaryHeldAuditOpen;
+    private int _ordinaryHeldAuditSessionReplaced;
 
     private MortalWoundTreatmentResourcePublicationTransaction(
         FileSystemManager fileSystem,
@@ -703,6 +705,68 @@ internal sealed partial class MortalWoundTreatmentResourcePublicationTransaction
                         value.Bytes))
             .ToArray();
 
+    // Restrict this new audit route to the genuine ordinary guaranteed hold.
+    // Diagnosis/joint/procedure and terminal-only owners remain separate.
+    internal bool RequiresOrdinaryGuaranteedHeldAudit =>
+        !_receipt.IsTerminalReleaseOnly &&
+        _receipt.PublicationAuthority.RequiresConfirmedHold &&
+        _receipt.Request.Mode == "guaranteed" &&
+        _receipt.Request.Coordinates.Purpose == "treatment" &&
+        _receipt.PublicationAuthority.ContinuationAuthority is not WoundAcceptedTurnPlanner.MortalDiagnosisContinuation;
+
+    internal void BeginOrdinaryHeldAudit()
+    {
+        if (!RequiresOrdinaryGuaranteedHeldAudit ||
+            Interlocked.CompareExchange(ref _ordinaryHeldAuditOpen, 1, 0) != 0)
+            throw new InvalidOperationException("Held review requires the exact single ordinary guaranteed owner.");
+    }
+
+    private void RequireOrdinaryHeldAuditGeneration(
+        FileSystemManager files, FileSystemManager.CanonicalWriteLease lease)
+    {
+        files.EnsureCanonicalWriteLeaseActive(lease);
+        var generation = files.ReadLocalGenerationSnapshot(lease).Binding.Id;
+        if (!ReferenceEquals(files, _fileSystem) ||
+            generation != _receipt.SessionGeneration ||
+            files.CanonicalRootAuthorityIdentity.SessionGenerationRevision != _receipt.SessionGenerationRevision)
+            throw new SessionReplacedException("The original held treatment review session was replaced.",
+                _receipt.SessionGeneration, generation);
+    }
+
+    internal void ObserveOrdinaryHeldAuditSessionReplacement(SessionReplacedException replacement)
+    {
+        ArgumentNullException.ThrowIfNull(replacement);
+        // Only an active selected owner's verified replacement can stop this
+        // object's disposal. It grants no receipt completion or new-root authority.
+        if (Volatile.Read(ref _ordinaryHeldAuditOpen) != 0)
+            Interlocked.Exchange(ref _ordinaryHeldAuditSessionReplaced, 1);
+    }
+
+    internal async Task<IReadOnlyList<string>> ReadOrdinaryHeldAuditPathsAsync(
+        FileSystemManager files, FileSystemManager.CanonicalWriteLease lease)
+    {
+        ThrowIfPublicationUncertain();
+        RequireOrdinaryHeldAuditGeneration(files, lease);
+        if (Volatile.Read(ref _ordinaryHeldAuditOpen) == 0 || Volatile.Read(ref _closed) != 0 ||
+            Volatile.Read(ref _progressionAgreementAdvanced) == 0 ||
+            !WoundAcceptedTurnPlanner.TryReadTreatmentContinuation(_receipt.PublicationAuthority.ContinuationAuthority, out var continuation) ||
+            continuation.RematerializationAuthority is not null || continuation.LegacyPreparation is not null ||
+            ToOperationFailure(AcceptedTurnAuthorityRegistry.ProbeTakenMortalWoundTreatmentPublication(files, lease, _receipt)) is not null ||
+            !await PublishedAgreementStillExactAsync(files, lease))
+            throw new InvalidDataException("The ordinary held review lacks its exact advanced, still-open owner.");
+        RequireOrdinaryHeldAuditGeneration(files, lease);
+        return _plan.TouchedPaths.ToArray();
+    }
+
+    internal Task<MortalWoundTreatmentPublicationOperationResult> CompleteReviewedOrdinaryHeldAsync(
+        FileSystemManager files, Func<FileSystemManager.CanonicalWriteLease, Task<bool>> exactClosingCheck)
+    {
+        ArgumentNullException.ThrowIfNull(exactClosingCheck);
+        if (Volatile.Read(ref _ordinaryHeldAuditOpen) == 0)
+            throw new InvalidOperationException("Missing same-owner held audit.");
+        return CompleteCoreAsync(files, null, exactClosingCheck);
+    }
+
     internal Task<MortalWoundTreatmentPublicationOperationResult> CompleteAsync(FileSystemManager fileSystem) =>
         CompleteAsync(fileSystem, ownedLeaseCloseContext: null);
 
@@ -715,8 +779,13 @@ internal sealed partial class MortalWoundTreatmentResourcePublicationTransaction
     /// Optional close dependency. It remains caller-owned until successful attachment, and is then disposed only by the lease.
     /// </param>
     /// <returns>The existing settlement result; completed validation DATA requires observed successful closure.</returns>
-    internal async Task<MortalWoundTreatmentPublicationOperationResult>
-        CompleteAsync(FileSystemManager fileSystem, IDisposable? ownedLeaseCloseContext)
+    internal Task<MortalWoundTreatmentPublicationOperationResult>
+        CompleteAsync(FileSystemManager fileSystem, IDisposable? ownedLeaseCloseContext) =>
+        CompleteCoreAsync(fileSystem, ownedLeaseCloseContext, null);
+
+    private async Task<MortalWoundTreatmentPublicationOperationResult> CompleteCoreAsync(
+        FileSystemManager fileSystem, IDisposable? ownedLeaseCloseContext,
+        Func<FileSystemManager.CanonicalWriteLease, Task<bool>>? exactOrdinaryHeldClosingCheck)
     {
         ThrowIfPublicationUncertain();
         ArgumentNullException.ThrowIfNull(fileSystem);
@@ -730,6 +799,8 @@ internal sealed partial class MortalWoundTreatmentResourcePublicationTransaction
         try
         {
             writeLease = await fileSystem.AcquireCanonicalWriteLeaseAsync();
+            if (Volatile.Read(ref _ordinaryHeldAuditOpen) != 0)
+                RequireOrdinaryHeldAuditGeneration(fileSystem, writeLease);
             if (ownedLeaseCloseContext is not null)
                 closeReservation = fileSystem.AttachOwnedLeaseCloseContext(writeLease, ownedLeaseCloseContext);
             result = ToOperationFailure(AcceptedTurnAuthorityRegistry
@@ -746,6 +817,9 @@ internal sealed partial class MortalWoundTreatmentResourcePublicationTransaction
             {
                 return PublishedAgreementChangedFailure();
             }
+            if (Volatile.Read(ref _ordinaryHeldAuditOpen) != 0 &&
+                (exactOrdinaryHeldClosingCheck is null || !await exactOrdinaryHeldClosingCheck(writeLease)))
+                return PublishedAgreementChangedFailure();
             result = AcceptedTurnAuthorityRegistry
                 .CompleteTakenMortalWoundTreatmentPublication(
                     fileSystem,
@@ -823,6 +897,8 @@ internal sealed partial class MortalWoundTreatmentResourcePublicationTransaction
         try
         {
             writeLease = await fileSystem.AcquireCanonicalWriteLeaseAsync();
+            if (Volatile.Read(ref _ordinaryHeldAuditOpen) != 0)
+                RequireOrdinaryHeldAuditGeneration(fileSystem, writeLease);
             result = _receipt.IsTerminalReleaseOnly
                 ? await ReleaseTerminalWithLeaseAsync(
                     fileSystem,
@@ -931,7 +1007,8 @@ internal sealed partial class MortalWoundTreatmentResourcePublicationTransaction
 
     async ValueTask IAsyncDisposable.DisposeAsync()
     {
-        if (Volatile.Read(ref _closed) != 0 || Volatile.Read(ref _publicationUncertainty) is not null)
+        if (Volatile.Read(ref _closed) != 0 || Volatile.Read(ref _publicationUncertainty) is not null ||
+            Volatile.Read(ref _ordinaryHeldAuditSessionReplaced) != 0)
             return;
 
         var result = await CompensateAsync(_fileSystem);

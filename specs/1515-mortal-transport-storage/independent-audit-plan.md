@@ -2428,3 +2428,34 @@ AcceptedOutcomeValidatedBeforeMaterialization/late checkpoint controls and
 independent review of all three callers required. Existing unselected and
 other typed owners keep their own routes. Component callback GREEN alone
 cannot qualify actual accepted selected held gameplay.
+
+### Refusal RED verified; narrow component gate WIP
+
+d9b730a2 built in 283.64s (214 warnings, zero errors), client/deployed
+SHA256 91439205c9383ede61a08af2932e63693d0c2b0da664f55ca6bb43367e0c0802.
+Official six-case refusal category: 0 PASS, 6 FAIL, all actual Accepted
+instead of expected Rearmed, calls0, no repair captured; runner172.121s,
+6/6 executed, no skip/duplicate/timeout, all owned fixtures cleaned, OOM0.
+TRX20261230-215214-778-250-7c3130a00d6145438443b929db96b4c1-categories.
+No reviewer faults or drift injection occurred because the callback was
+bypassed; this RED proves the omission/refusal bypass, not actual fault
+handling. Tighten callback oracle as independently reviewed: actual
+candidate resource and advanced schedule differ from their original
+images, signed original schedule packet matches, witness flag set only
+after assertions (cannot pass if callback exception is swallowed), no
+repair file before/after.
+
+New component-only gate WIP: the actual ordinary guaranteed held
+transaction owns current receipt/progression/agreement checks, calls
+detached independent reviewer on a separate actual readback packet after
+existing progression and cleanup, and checks the signed original and
+actual current bytes under the same real completion lease immediately
+before irreversible receipt finalization. Existing compensation decides
+rearm/hold; known session replacement and coordinated publication
+uncertainty are not semantic refusals. No new arbitrary deadline or
+generic selected-held resubmission. Opt-out and other typed owners remain
+distinct. New production source unbuilt/unrun at this checkpoint. The
+later finalized presentation handoff across all three caller routes,
+late-drift and generation-replacement tests, native relay + Save/Load
+remain OPEN, and the component gate must not be mistaken for end-to-end
+selected held acceptance. No merge/main or close.
