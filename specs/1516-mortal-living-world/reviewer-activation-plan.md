@@ -2077,3 +2077,39 @@ OrdinaryContentionWait remain. No new cache or timetable; repeated local
 identity checks are required for correctness, remote progress retains its
 existing throttle. Neither wait nor captured registration grants authority.
 GREEN and neighboring controls pending; source review separately requested.
+
+### Exact retired original close and unchanged browser-close control GREEN
+
+Source c9a0695a7d6556f210071cf98bcde7c5a041717b. Independent source review
+accepted the captured registration and physical-frame guards. Fresh Debug
+Unit build: 353.77s, zero errors (99 warnings). Exact official selection
+gm-original-retired-worker-close-held, gm-retired-worker-registration-data,
+gm-local-remote-worker-readmission, canonical-bound-quiescent-finalization-held:
+10/10 PASS, 184.8973393s runner, four descriptors, no skip, duplicate, timeout
+or incomplete owned cleanup. The two separate native ready/idle originals
+retained values 71/null, respectively. Each independently held the original
+actual lock for 14.0024743/13.9985293s, respectively, and completed after
+release, not before. Physical constructor attempts reduced from 200 (RED)
+to four each, with no premature open. Original body/close counts remain
+one each, captured retirement is true, generation/config/Main bytes remain
+exact, and exact original remote close is Completed/ClosingFailed=false.
+Both host owners are Stopped; each guardian ECHILD, driver0, reaped1,
+emergency0/failures0/deadline=false. This does not measure a game speedup;
+the correction uses the existing shared wait with fresh original identity,
+no replay/cache or changed budget.
+
+Fresh Integration Debug build: 201.09s, zero errors (167 warnings).
+Existing gm-browser-original-inspection-close-held selection 2/2 PASS,
+82.4828520s runner; one exact descriptor, no skip/duplicate/timeout,
+complete cleanup. Both unchanged no-worker actual NativeLineage browser
+status publisher scenarios retain evidence and republish after the stage,
+one inspection and one finalization, actual independent lock held
+14.0043684/14.0002188s and four open attempts, zero premature opens, no
+early completion, exact closing frames and original Stopped/physical
+cleanup. Both guards ECHILD driver0 reaped1 emergency0/failures0/deadline=false.
+Together the 12 targeted cases support the narrow common correction and
+preserved neighboring paths. This is not acceptance of browser turn43:
+the failed previous owner remains uncertain, no replay. Fresh native
+Firefox game ON/OFF, independent review refusal/repair, and ordinary cold
+Load still require direct current-source qualification. Raw evidence
+remains local; no hosted CI, issue closure or merge.
