@@ -912,3 +912,32 @@ purpose restriction. Before RED execution, test-only finally also protects
 unexpected opening/end-proof failure: captures setup, close and exact retained
 handle salvage separately, then asserts them. No fixture leak or hidden setup
 failure is allowed to substitute for the reached causal close assertion.
+
+### 31 December 23:42 UTC — isolated causal RED; minimal production fix WIP
+
+Fresh integration build for exact `83a9b731` succeeded (0 errors,168
+warnings,149.55s). Official dedicated test category completed two distinct
+cases, **2/2 FAIL** at line1396 `Assert.Null(closeFailure)` only: both
+empty and previously primed ordinary DATA owner reproduced the identical
+`Original access is reserved by a World read phase` stack at canonical lease
+close. Setup and explicit test-owned salvage assertions preceding it passed;
+no test timeout, no skips/duplicate, complete runner-owned cleanup, wall38.004s
+(test cases3.903s and2.027s). TRX SHA256
+`7796dcd89b6c9a88d6387a769cd7d8db6dc72ce452f239d6b0bfa50058812bcc`.
+The independent real browser trace finished at its existing deadline; all
+2,573 physical records parsed and only occurrence858 opened/granted without
+physical-dispose-completed. Prior actual common state and refusal protected.
+
+The production change is deliberately one localized fallback correction:
+`CanonicalWriteLease.DisposeAsync` selects ambient source DATA only for
+`SessionMutation`, matching the existing Observe/EnterRead supported adapter
+purpose. `BeginSourceClose()` still takes precedence for every explicitly
+attached owner; no ordinary close guard, source fence, World reservation,
+lock acquisition, retry schedule or game authority changed. No new caching;
+existing operation-local DATA lifetime, keys, dependencies, mutation
+invalidation and fresh physical read/close proof remain. This avoids using
+unrelated ambient bookkeeping rather than removing or masking a legitimate
+source failure. The existing injected post-detachment close failure and
+pending ordinary owner rejection controls must retain their semantics.
+Independent product review and fresh GREEN build/runs pending. Do not claim
+actual browser acceptance until common+progression+story+owner settle.

@@ -463,8 +463,13 @@ public partial class FileSystemManager
         public async ValueTask DisposeAsync()
         {
             Exception? sourceFailure = null;
+            // Only ordinary mutation leases can borrow the ambient source DATA
+            // adapter. Read reservations have their own exact close authority;
+            // an unrelated ambient operation must not intercept their teardown.
+            // An explicitly attached owner still has priority for every purpose.
             var sourceOperation = BeginSourceClose() ??
-                (ValidationReuseSuppression.Value == 0 ? Owner._sourceDataOperation.Value : null);
+                (Purpose == CanonicalWritePurpose.SessionMutation && ValidationReuseSuppression.Value == 0
+                    ? Owner._sourceDataOperation.Value : null);
             try
             {
                 // Refuse outstanding work before detaching resources, even after ambient owner disposal.
