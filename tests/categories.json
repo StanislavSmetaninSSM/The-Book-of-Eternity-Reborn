@@ -286,6 +286,31 @@
       ]
     },
     {
+      "id": "fr063-ordinary-held-cold-continue-menu",
+      "responsibility": "#1515/#1516 genuine selected held ordinary original before story, new native process actually invokes ContinueCurrentSessionFlow with prior persisted story and chat identity; no rollback/review/replay or unreviewed prose/gameplay prompt.",
+      "excludes": "Post-story cleanup cut, browser durable journal, positive automatic recovery, full native relay, broader gameplay or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryHeldAuditCold.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MainMenu.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_SelectedOrdinaryHeldColdActualContinueDoesNotReplayOrExposeUnreviewedNarrative"
+          ]
+        }
+      ]
+    },
+    {
       "id": "fr063-ordinary-held-cold-destructive-terminal-matrix",
       "responsibility": "#1515/#1516 five genuine published cold originals, actual bound terminal rejection matrix for matching error plus foreign completion, lone foreign/malformed error, dual foreign, and valid success plus invalid matching error; exact preservation.",
       "excludes": "Authoritative valid success, pristine controls, late unbound recovery, broader QTE, browser or native relay qualification.",

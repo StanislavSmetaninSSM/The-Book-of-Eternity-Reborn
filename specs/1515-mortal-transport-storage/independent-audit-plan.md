@@ -3236,3 +3236,25 @@ of normal matching completion with irrelevant competing signal, or live
 menu/browser recovery and generic project-wide races; continue those actual
 paths. Shared-resource proof retained prior independently reviewed scope,
 no new cache or positive acceptance authority.
+
+### Actual Continue menu cold before-story selected hold — test-only
+
+Seed one genuine prior story row 41 and bind the persisted chat identity
+before the existing original preparation/signing. Parent actual selected
+held treatment publishes once, reviewer accepts exact prior proposal then
+late unreviewed prose drifts before story; false/41 exact published owner.
+New binary-pinned cold process invokes actual ContinueCurrentSessionFlow
+rather than setting cursor or invoking late terminal directly. Real menu
+health, normalization, runtime binding, restored response and game loop
+must reach actual late-owner boundary once, bind prior story/chat session
+41, stop without new gameplay input or visibly rendering unreviewed prose;
+capture actual console and reject unexpected key/text inputs. Exact root
+oracle relative to parent, no review, spending, new publication or accepted
+checkpoint. This tests the menu route, not internal construction of a
+response object. If unrelated legitimate startup metadata changes occur,
+classify them separately rather than hiding them. No product changes, no
+cache, one actual fresh root. Test pending. Post-story interruption,
+positive recovery and browser durable classifier distinct.
+
+Initial test-only build stopped with CS0535 (missing input completion assertion);
+added the explicit zero-input assertion. No runtime test ran on that assembly.

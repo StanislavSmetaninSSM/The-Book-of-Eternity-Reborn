@@ -104,7 +104,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         bool materializationError, bool storyCut, bool historyDrift, byte[]? initialStory = null,
         bool verifyColdHold = false, string[]? coldModes = null)
     {
-        await using var held = await CreateOrdinaryHeldAuditFixtureAsync(initialStory);
+        await using var held = await CreateOrdinaryHeldAuditFixtureAsync(initialStory,
+            continueIdentity: coldModes?.Contains("continue-actual", StringComparer.Ordinal) == true);
         using var owned = new CleanupOwnedFixture(held.Root, line => _directGachaOutput?.WriteLine(line));
         var fs = held.FileSystem;
         const string narrativePath = "output/narrative_response.json";

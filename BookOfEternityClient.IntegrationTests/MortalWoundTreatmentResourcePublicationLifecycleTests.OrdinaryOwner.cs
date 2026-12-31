@@ -119,7 +119,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
     }
 
-    private Task<HeldTreatmentPipelineContext> CreateOrdinaryHeldAuditFixtureAsync(byte[]? initialStory = null) =>
+    private Task<HeldTreatmentPipelineContext> CreateOrdinaryHeldAuditFixtureAsync(byte[]? initialStory = null, bool continueIdentity = false) =>
         CreateHeldTreatmentPipelineContextAsync(
             fault: null, withRollbackAuthority: true, composePublication: false,
             configureBeforePreparation: async files =>
@@ -133,6 +133,13 @@ public sealed partial class GameEngineTurnLifecycleTests
                     Assert.True(RealmSemantics.IsMortalRealm(realm));
                     var storyPath = StoryService.GetStoryPath(realm, soul["currentIncarnation"]!.GetValue<int>());
                     await files.WriteFileAtomicBytesAsync(storyPath, initialStory);
+                }
+                if (continueIdentity)
+                {
+                    const string chatPath = "game_state/history/chat_log.json";
+                    var chat = ParseJsonObjectBytes(Assert.IsType<byte[]>(await files.ReadFileBytesAsync(chatPath)));
+                    chat["sessionId"] = "session_t070b3_game_engine";
+                    await files.WriteFileAtomicAsync(chatPath, chat.ToJsonString());
                 }
                 // The seeded clinic map replaces the fixture's old world map.
                 // Derive the current client-owned projection before signing the

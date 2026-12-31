@@ -216,6 +216,15 @@ public sealed partial class GameEngineTurnLifecycleTests
         AssertOrdinaryHeldFinalizedPresentationAsync(true, false, false, true, false,
             verifyColdHold: true, coldModes: [mode]);
 
+    [Fact]
+    public Task GuaranteedTreatment_SelectedOrdinaryHeldColdActualContinueDoesNotReplayOrExposeUnreviewedNarrative()
+    {
+        var initialStory = System.Text.Encoding.UTF8.GetBytes(
+            "{\"turn\":41,\"player\":\"Прежний ход\",\"narrative\":\"Существующая история\"}\n");
+        return AssertOrdinaryHeldFinalizedPresentationAsync(true, false, false, true, false,
+            initialStory: initialStory, verifyColdHold: true, coldModes: ["continue-actual"]);
+    }
+
     private static bool IsDestructiveTerminalMatrixMode(string mode) =>
         mode is "wait-mixed-matching-error" or "wait-single-foreign-error" or "wait-single-malformed-error" or
             "wait-dual-foreign" or "wait-dual-invalid-matching-error";
@@ -312,6 +321,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             if (mode == "wait-dual") Assert.Equal(before[completionPath], modeBefore[completionPath]);
             Assert.Equal(settings.MortalIndependentReviewerEnabled,
                 StateManager.PrepareLocalLoadSettings(modeBefore["config.json"]).MortalIndependentReviewerEnabled);
+            var actualContinue = mode == "continue-actual";
             var injectChangedReady = IsInjectedColdReadyMode(mode);
             var storageFault = mode == "wait-foreign-storage-uncertain";
             var expectedAfter = new Dictionary<string, byte[]?>(modeBefore, StringComparer.Ordinal);
@@ -369,12 +379,19 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.Equal(0, result["reviews"]!.GetValue<int>());
             Assert.Equal(0, result["acceptedCheckpoints"]!.GetValue<int>());
             Assert.Equal(0, result["committedPublications"]!.GetValue<int>());
-            Assert.Equal(injectChangedReady ? 1 : 2, result["terminalEntries"]!.GetValue<int>());
+            Assert.Equal(injectChangedReady || actualContinue ? 1 : 2, result["terminalEntries"]!.GetValue<int>());
             var diagnostics = result["diagnostics"]!.GetValue<string>().Split('\n');
             if (storageFault)
             {
                 Assert.True(result["faultPropagatedSameInstance"]!.GetValue<bool>(), resultText);
                 Assert.Equal(1, result["faultHits"]!.GetValue<int>());
+            }
+            else if (actualContinue)
+            {
+                Assert.Single(diagnostics.Where(line => line.Contains("mortal_qte_completed_publication_invalid: missing", StringComparison.Ordinal)));
+                Assert.Equal(original.SessionId, result["actualSession"]!.GetValue<string>());
+                Assert.False(result["unreviewedProseRendered"]!.GetValue<bool>());
+                Assert.Equal(0, result["menuInputReads"]!.GetValue<int>());
             }
             else if (mode == "wait-missing")
                 Assert.Single(diagnostics.Where(line => line.Contains(
@@ -403,7 +420,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             }
             else Assert.Null(result["firstHeld"]); // direct waiter propagated, not a game-loop UI stop
             Assert.Empty(Assert.IsType<JsonArray>(result["changedFirst"]));
-            if (injectChangedReady)
+            if (injectChangedReady || actualContinue)
             {
                 Assert.Null(result["secondHeld"]); // the altered Ready no longer authenticates a fresh frame
                 Assert.Null(result["secondStopped"]);
@@ -435,6 +452,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         var mode = context["resumeMode"]!.GetValue<string>();
         var resumeEnabled = mode != "late-disabled";
         var useRawWait = mode == "raw-cancel";
+        var actualContinue = mode == "continue-actual";
         var useWait = mode.StartsWith("wait-", StringComparison.Ordinal) || useRawWait;
         var cancelWait = mode.EndsWith("-cancel", StringComparison.Ordinal);
         var injectChangedReady = IsInjectedColdReadyMode(mode);
@@ -448,6 +466,9 @@ public sealed partial class GameEngineTurnLifecycleTests
         bool injectionObserved = false;
         Dictionary<string, byte[]?>? before = null, expectedAfterInjection = null, afterFirst = null, afterSecond = null;
         var cancelInput = new ColdWaitEscapeInput();
+        var menuInput = new NoMenuGameplayInput();
+        var menuOutput = string.Empty;
+        var menuConsoleReads = 0;
         var logger = new SpiritualLifecycleTestLogger();
         var files = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance,
             PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks
@@ -466,7 +487,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                     return Task.CompletedTask;
                 }
             });
-        var runtime = CreateGameEngineRuntime(files, cancelWait || terminalDisagreement ? cancelInput : new QueuedConsoleInputSource([]),
+        var runtime = CreateGameEngineRuntime(files, actualContinue ? menuInput : cancelWait || terminalDisagreement ? cancelInput : new QueuedConsoleInputSource([]),
             settings => { InertRealmSettings(settings); settings.GmBridgeAutoStart = false;
                 settings.AutosaveIntervalTurns = 0; settings.MortalIndependentReviewerEnabled = resumeEnabled; },
             new GameEngineSessionFinalizationHooks
@@ -541,14 +562,17 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.Equal(0m, await ReadGuaranteedNativeEnergyAsync(files));
             Assert.Equal(1, CountHeldTreatmentEnergySpends(await ReadTreatmentResourceHistoryAsync(files)));
             Assert.Equal(resumeEnabled, StateManager.PrepareLocalLoadSettings(await files.ReadFileBytesAsync("config.json")).MortalIndependentReviewerEnabled);
-            await runtime.StateManager.RefreshGameStateAsync();
-            runtime.GameLoop.SetSession(original.SessionId, 41);
+            if (!actualContinue)
+            {
+                await runtime.StateManager.RefreshGameStateAsync();
+                runtime.GameLoop.SetSession(original.SessionId, 41);
+            }
             await using (var lease = await files.AcquireCanonicalWriteLeaseAsync())
                 await AssertConfirmedClaimReadImagesAsync(files, lease, before);
             prerequisitesValidated = true;
             countPublications = true;
             actualCallerEntered = true;
-            SetPrivateField(runtime.Engine, "_inGame", true);
+            if (!actualContinue) SetPrivateField(runtime.Engine, "_inGame", true);
             if (storageFault)
             {
                 try
@@ -564,7 +588,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 afterFirst = await CaptureConfirmedClaimReadImagesAsync(files, lease);
             // Never deliberately invoke the terminal a second time on already
             // destroyed evidence: GREEN must reach both on identical original bytes.
-            if (!injectChangedReady && CompareColdImages(before, afterFirst).Length == 0 && runtime.GameLoop.TurnNumber == 41)
+            if (!injectChangedReady && !actualContinue && CompareColdImages(before, afterFirst).Length == 0 && runtime.GameLoop.TurnNumber == 41)
             {
                 SetPrivateField(runtime.Engine, "_inGame", true);
                 secondHeld = await RunActualAsync();
@@ -582,8 +606,10 @@ public sealed partial class GameEngineTurnLifecycleTests
             {
                 processId = Environment.ProcessId, mode, prerequisitesValidated, actualCallerEntered, injectionObserved,
                 faultHits, faultPropagatedSameInstance, firstHeld, secondHeld,
+                menuInputReads = menuInput.Reads + menuConsoleReads,
+                unreviewedProseRendered = menuOutput.Contains("Unreviewed late claim", StringComparison.Ordinal),
                 firstStopped, secondStopped, terminalEntries, diagnostics = logger.Describe(),
-                actualTurn = runtime.GameLoop.TurnNumber, reviews, acceptedCheckpoints, committedPublications,
+                actualTurn = runtime.GameLoop.TurnNumber, actualSession = runtime.GameLoop.SessionId, reviews, acceptedCheckpoints, committedPublications,
                 failure = failure?.ToString(), changedFirst = before is null || afterFirst is null ? null :
                     CompareColdImages(expectedAfterInjection ?? before, afterFirst),
                 changedSecond = before is null || afterSecond is null ? null : CompareColdImages(before, afterSecond),
@@ -624,6 +650,24 @@ public sealed partial class GameEngineTurnLifecycleTests
 
         async Task<bool> RunActualAsync()
         {
+            if (actualContinue)
+            {
+                var previousConsole = Spectre.Console.AnsiConsole.Console;
+                using var console = new LoadMenuAnsiConsole(_ =>
+                    throw new InvalidOperationException("Actual Continue unexpectedly requested rendered UI input."));
+                Spectre.Console.AnsiConsole.Console = console;
+                try
+                {
+                    await InvokePrivateTaskAsync(runtime.Engine, "ContinueCurrentSessionFlow");
+                    return !GetPrivateFieldValue<bool>(runtime.Engine, "_inGame");
+                }
+                finally
+                {
+                    menuOutput = console.Output;
+                    menuConsoleReads = console.Reads;
+                    Spectre.Console.AnsiConsole.Console = previousConsole;
+                }
+            }
             if (cancelWait) cancelInput.Arm();
             var held = useRawWait ? !await InvokePrivateAsync<bool>(runtime.Engine, "WaitForGmResponseRaw") :
                 useWait ? !await runtime.Engine.WaitForGmResponse() :
@@ -632,6 +676,24 @@ public sealed partial class GameEngineTurnLifecycleTests
             if (terminalDisagreement) cancelInput.Disarm();
             return held;
         }
+    }
+
+    private sealed class NoMenuGameplayInput : IConsoleInputSource
+    {
+        public int Reads { get; private set; }
+        public bool IsScripted => true;
+        public bool KeyAvailable => false;
+        public ConsoleKeyInfo ReadKey(bool intercept = true)
+        {
+            Reads++;
+            throw new InvalidOperationException("Actual Continue unexpectedly requested a key.");
+        }
+        public string? ReadLine()
+        {
+            Reads++;
+            throw new InvalidOperationException("Actual Continue unexpectedly requested a player action.");
+        }
+        public void AssertCompleted() => Assert.Equal(0, Reads);
     }
 
     private sealed class ColdWaitEscapeInput : IConsoleInputSource
