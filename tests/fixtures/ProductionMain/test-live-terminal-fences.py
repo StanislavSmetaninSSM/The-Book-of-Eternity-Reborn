@@ -91,6 +91,19 @@ class Fences(unittest.TestCase):
         self.assertFalse(evidence.joint_hold_menu_warning('Главное меню'))
         self.assertFalse(evidence.joint_hold_menu_warning(warning.replace('без дальнейшего','после')))
 
+    def test_held_reentry_profile_refuses_ordinary_or_unverified_prior(self):
+        seed={'kind':'linux-test-authored-qte-predecessor','setupTurn':42,'acceptedGmTurn':False}
+        profile={'ReviewerChoice':True,'ExpectedTurn':43,'DiagnosticBudgetProfile':'guided-joint-held-reentry'}
+        route={'Route':'birth'};prior={'JointHoldCleanupVerified':True}
+        self.assertEqual(evidence.mortal_live_budget(profile,seed,route,prior),(960,900,920,900))
+        for invalid in (None,{}, {'JointHoldCleanupVerified':False},{'JointHoldCleanupVerified':1}):
+            with self.assertRaises(ValueError):evidence.mortal_live_budget(profile,seed,route,invalid)
+        with self.assertRaises(ValueError):evidence.mortal_live_budget({**profile,'ReviewerChoice':False},seed,route,prior)
+        with self.assertRaises(ValueError):evidence.mortal_live_budget(profile,seed,route,prior,browser_actual=True)
+        # A fake prior summary by itself never gets past the actual owner gate.
+        raw=json.dumps(prior).encode();g=b'{}'
+        with self.assertRaises(ValueError):evidence.require_joint_hold_predecessor({**profile,'PriorProbeSHA256':evidence.sha(raw),'PriorGuardianSHA256':evidence.sha(g)},seed,raw,g,{},42,pathlib.Path('/unused'),pathlib.Path('/unused'))
+
     def test_guided_selected_review_diagnostic_budget_is_explicit_and_scoped(self):
         seed={'kind':'linux-test-authored-qte-predecessor','setupTurn':42,'acceptedGmTurn':False}
         profile={'ReviewerChoice':True,'ExpectedTurn':43}
@@ -814,7 +827,7 @@ class LocalTraceFreezer(unittest.TestCase):
 
 if __name__=='__main__':
     selected=LocalTraceFreezer if sys.argv[1:]==['local-trace-freezer'] else TraceFreezer if sys.argv[1:]==['trace-freezer'] else MixedTrace if sys.argv[1:]==['mixed-trace'] else OrdinarySave if sys.argv[1:]==['ordinary-save'] else Fences
-    expected=1 if selected in (MixedTrace,TraceFreezer,LocalTraceFreezer) else 8 if selected is OrdinarySave else 20
+    expected=1 if selected in (MixedTrace,TraceFreezer,LocalTraceFreezer) else 8 if selected is OrdinarySave else 21
     suite=unittest.defaultTestLoader.loadTestsFromTestCase(selected);assert suite.countTestCases()==expected
     result=unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() and result.testsRun==expected and not result.skipped else 1)

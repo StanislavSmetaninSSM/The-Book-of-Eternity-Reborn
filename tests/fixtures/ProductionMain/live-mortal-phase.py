@@ -6,7 +6,7 @@ UTF-8 action-file immutable-evidence-helper-dll [previous-phase-result]. Initial
 turn. Later phases preserve the same canonical world and require complete prior
 logical/physical-owner cleanup evidence; no replay or scripted GM output.
 """
-import datetime, io, zipfile, copy
+import datetime, io, zipfile, copy, base64
 import errno, fcntl, signal, stat, hashlib, json, os, pty, re, select, shutil, struct, subprocess, sys, termios, time, uuid
 from pathlib import Path
 import relay_phase_evidence as phase_evidence
@@ -766,6 +766,10 @@ def observed_joint_hold_cleanup(request_bytes,queue,binding,session,baseline,hel
     key=f"{req['sessionId']}|{req['requestId']}|{req['turnNumber']}"
     if keys_before is None or key in keys_before or set(keys_after)!=set(keys_before)|{key} or len(keys_after)!=len(keys_before)+1:
         raise ValueError('Joint refusal terminal ledger is not the original completion')
+    receipt=observed_joint_review_receipt(req,queue,original_record)
+    return {'OriginalQueue':rows[0],'ReviewReceipt':receipt,'SourceReadback':observed_joint_hold_sources(request_bytes,session,baseline,held_bytes,story_before,story,original_record['GenerationId'])}
+
+def observed_joint_review_receipt(req,queue,original_record):
     import relay_review
     if Path(relay_review.__file__).resolve()!=queue.parent/'relay'/'relay_review.py':
         raise RuntimeError('Wrong maintained reviewer module')
@@ -778,7 +782,7 @@ def observed_joint_hold_cleanup(request_bytes,queue,binding,session,baseline,hel
         packet_bytes=review.packet,verdict_bytes=read_review_file('review-verdict.json',review.verdict_bytes),
         reply=strict_settings(read_review_file('review-reply.json',relay_contract.HEADER_BYTES)),
         received=strict_settings(read_review_file('review-received.json',relay_contract.HEADER_BYTES)),expected_owner=expected)
-    return {'OriginalQueue':rows[0],'ReviewReceipt':receipt,'SourceReadback':observed_joint_hold_sources(request_bytes,session,baseline,held_bytes,story_before,story,expected['Generation'])}
+    return receipt
 
 
 def receipt_check_budget(deadline,now):
@@ -998,9 +1002,24 @@ setup_line=story_before.splitlines()[0]
 if not restored_diagnostic and not cold_loaded:
     assert hashlib.sha256(setup_line).hexdigest()==seed['setupStoryEntrySha256'], 'Setup marker changed'
 all_entries=[json.loads(line) for path in (session/'stories').glob('*.jsonl') for line in path.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
-guardian=strict_settings(Path(sys.argv[5]).with_name('guardian.json').read_bytes()) if previous else None
-if not restored_diagnostic and not cold_loaded:expected_turn=phase_admission(seed,previous,max(row['turn'] for row in all_entries),guardian)
-if previous:
+guardian_bytes=Path(sys.argv[5]).with_name('guardian.json').read_bytes() if previous else None
+guardian=strict_settings(guardian_bytes) if previous else None
+joint_held_reentry=trace_profile.get('DiagnosticBudgetProfile')=='guided-joint-held-reentry'
+if joint_held_reentry:
+    if not previous or restored_diagnostic or cold_loaded or reviewer_choice is not True:raise ValueError('Cold held route needs prior exact selected original')
+    phase_evidence.require_joint_hold_predecessor(trace_profile,seed,previous_bytes,guardian_bytes,package_manifest,max(row['turn'] for row in all_entries),base,session)
+    expected_turn=43
+    prior_request_bytes=phase_evidence._restored_plain_path(Path(sys.argv[5]).with_name('actual-turn-request.json')).read_bytes()
+    if sha(prior_request_bytes)!=previous['ActualRequestSHA256'] or strict_settings(prior_request_bytes)!=previous['ActualRequest']:
+        raise ValueError('Prior exact held request witness differs')
+    if sha(seed_bytes)!=previous['SeedManifestSha256']:raise ValueError('Prior held seed descriptor changed')
+    held_root=strict_settings(phase_evidence._restored_plain_path(session/'game_state/control/pending_wound_resolutions.json').read_bytes())
+    joint_original_held=base64.b64decode(held_root['jointRepairCheckpoint']['guidedHoldBase64'],validate=True)
+    if sha(joint_original_held)!=previous['JointHoldClosingSourceReadback']['OriginalGuidedHoldSHA256']:raise ValueError('Prior frozen original guided hold differs')
+    joint_prior_ledger=phase_evidence._restored_plain_path(session/phase_evidence.TERMINAL_LEDGER_PATH).read_bytes()
+    if not (session/'ready/turn_complete.json').is_file() or (session/'ready/turn_error.json').exists():raise ValueError('Original held completion signal absent or contradictory')
+elif not restored_diagnostic and not cold_loaded:expected_turn=phase_admission(seed,previous,max(row['turn'] for row in all_entries),guardian)
+if previous and not joint_held_reentry:
     assert package_manifest==previous['PhasePackage'], 'Immutable phase package changed'
     assert previous['ReceiptHelperPins']==package_manifest['ReceiptHelperPins'], 'Receipt helper changed between phases'
     assert previous['SeedManifestSha256']==hashlib.sha256(seed_bytes).hexdigest()
@@ -1013,10 +1032,10 @@ if previous:
     assert phase_evidence.history_witness_matches_pins(previous['TypedReceiptEvidence']['historyAfter'],phase_evidence.relay_world_inventory(session)), 'Prior accepted history changed'
     current_owner=strict_settings((base/'.boe_runtime/gm-runs/main.json').read_bytes())
     assert current_owner==previous['StoppedRecord'], 'Previous complete stopped owner evidence changed'
-else:
+elif not joint_held_reentry:
     assert not (base/'.boe_runtime/gm-runs/main.json').exists(), 'Initial export unexpectedly contains main authority'
 for pending in ['input/turn_request.json','game_state/control/pending_turn_snapshot.json','game_state/control/pending_turn_snapshot.authority.json','game_state/control/pending_turn_snapshot','ready/turn_complete.json','ready/turn_error.json']:
-    assert not (session/pending).exists(), 'Pending state is not a new phase: '+pending
+    if not joint_held_reentry:assert not (session/pending).exists(), 'Pending state is not a new phase: '+pending
 controlled_refusal=False;relay_mode=True
 total_seconds,work_seconds,client_cleanup_seconds,provider_seconds=phase_evidence.mortal_live_budget(trace_profile,seed,route,previous)
 relay_contract=load_relay_contract(out/'relay')
@@ -1027,6 +1046,9 @@ else:
 baseline=out/'original-baseline';baseline.mkdir()
 if route['Route']!='self-save-load-turn':
     shutil.copytree(session/'game_state',baseline/'game_state') # One pre-action DATA capture; no live authority reuse.
+if joint_held_reentry:
+    if observed_joint_hold_sources(prior_request_bytes,session,baseline,joint_original_held,story_before,story,previous['StoppedRecord']['Identity']['GenerationId'])!=previous['JointHoldClosingSourceReadback']:
+        raise ValueError('Prior held source readback differs before new owner')
 if not cold_loaded:pipe='og-'+uuid.uuid4().hex[:12]
 quote=lambda v:"'"+str(v).replace("'","''")+"'"
 if not cold_loaded:command='& '+quote('/usr/bin/python3')+' '+quote(out/'relay/relay_cli.py')+' --session '+quote(session)+' --queue '+quote(relay_queue)+' --model dots-finish-relay'
@@ -1204,6 +1226,15 @@ def until(test,seconds,label):
         if time.monotonic()>deadline:raise TimeoutError(label)
         pump()
 def wait_daemon_consumer_returned(requested_deadline=None):
+    if joint_held_reentry:
+        if not result.get('JointHeldReentryProof') or list(relay_queue.glob('request-*')) or result['GenuineActionsSent']!=0:
+            raise RuntimeError('Cold held review unexpectedly invoked GM consumer; no shutdown shortcut')
+        fresh=daemon_pair_capture(session,{},'Original')
+        status=strict_settings(bytes.fromhex(fresh['OriginalStatusRawHex']))
+        if daemon_pair_decode(fresh,'Original',False)!=daemon_owner or status['turnCount']!=0 or status['errorCount']!=0:
+            raise RuntimeError('Cold held daemon no-command lifetime not proved')
+        result['JointHeldReentryDaemonIdle']=True
+        return
     if route['Route']=='storage-local-proof':
         if 'ActualRequest' in result or type(result.get('GenuineActionsSent')) is not int or result['GenuineActionsSent']!=0:
             raise RuntimeError('Unexpected turn in no-turn route; shutdown unqualified')
@@ -2078,216 +2109,239 @@ try:
         result['DiagnosticFreshOwnerQualified']=True
     main_cut=configure_reviewer_choice(client,reviewer_choice)
     offset=client.send(b'\r','observed Continue selected',lambda:client.console.main(main_cut,0))
-    preparation_phase(lambda:client.console.player(offset),'ordinary Continue current player prompt',client,offset=offset);client_prompt=True
-    if route['Route']=='permission-with-denial':denied_storage_route()
-    if route['Route']=='storage-local-proof':
-        storage_local_route()
-    else:
-        if route['Route']=='self-save-load-turn':self_save_load_before_turn()
-        provider_bridge_offset=len(bridge.capture)
-        ledger_witness=phase_evidence.capture_terminal_ledger_witness(session)
-        (out/'pre-action-terminal-ledger-witness.json').write_bytes(ledger_witness)
-        daemon_return_cut=len(daemon.capture)
-        if route['Route']=='self-save-load-turn':self_save_load_pre_action()
-        if seed.get('kind')==joint_seed_fixture.KIND:
-            offset=guided_joint_action(offset)
-        else:
-            offset=client.send((action+'\r').encode(),'one genuine game action',lambda:client.console.player(0))
-        action_cut=offset;result['GenuineActionsSent']=1;client_prompt=False;client_wait=True
-        current_request(offset)
-        request_bytes=(session/'input/turn_request.json').read_bytes();request=json.loads(request_bytes)
-        guided_final_required=(seed.get('kind')==joint_seed_fixture.KIND and previous is None
-                               and route['Route']=='birth' and expected_turn==43 and not controlled_refusal)
-        guided_capture=None;final_request_bound=not guided_final_required
-        joint_refusal_profile=trace_profile.get('DiagnosticBudgetProfile')=='guided-joint-selected-refusal'
-        joint_original_held=None; joint_hold_cut=None
-        if guided_final_required:
-            # The actual ordinary client may publish a provisional empty
-            # wound opportunity list before its private exact final CAS.
-            # Retain this observation independently, not as GM-ready evidence.
-            (out/'observed-initial-turn-request.json').write_bytes(request_bytes)
-            result['ObservedInitialRequestSHA256']=sha(request_bytes)
-        else:
-            result['ActualRequest']=request;result['ActualRequestSHA256']=sha(request_bytes)
-        assert request['playerAction']==action and request['turnNumber']==expected_turn
-        if seed.get('kind')==joint_seed_fixture.KIND:
-            if not isinstance(request.get('mortalTreatment'),dict):raise ValueError('Guided treatment original not staged')
-        if route['Route']=='self-save-load-turn':result['ActualRequestRawHex']=request_bytes.hex()
-        assert request['sessionId']==historical_session
-        if restored_diagnostic and not phase_evidence.restored_diagnostic_request_proved(seed,request_bytes):raise ValueError('Diagnostic request identity refused')
-        assert not any(row.get('requestId')==request['requestId'] for row in all_entries)
-        ledger_binding=phase_evidence.bind_terminal_ledger_witness(ledger_witness,request_bytes)
-        if guided_final_required:
-            (out/'observed-initial-terminal-ledger-binding.json').write_bytes(ledger_binding)
-            ledger_binding=None
-        else:
-            (out/'terminal-ledger-request-binding.json').write_bytes(ledger_binding)
-            (out/'actual-turn-request.json').write_bytes(request_bytes)
-        for name in ('pending_turn_snapshot.json','pending_turn_snapshot.authority.json','pending_turn_snapshot'):
-            source=session/'game_state/control'/name;target=baseline/'game_state/control'/name
-            assert not target.exists(), 'Pre-action baseline unexpectedly had pending state'
-            if source.is_dir():shutil.copytree(source,target)
-            else:shutil.copy2(source,target)
-        if controlled_refusal:
-            # Own fixed fixture emits only a denial, never an accepted GM response.
-            (session/'.inert-provider-denial-trigger').write_text('one controlled denial\n')
-        provider_deadline=min(start+work_seconds,time.monotonic()+provider_seconds)
-        status_observation=OriginalStatusObservation()
-        while time.monotonic()<provider_deadline:
+    if joint_held_reentry:
+        action_cut=offset;client_wait=True;client_prompt=False;request_bytes=prior_request_bytes
+        result['RetainedOriginalRequestSHA256']=sha(request_bytes)
+        req=strict_settings(request_bytes)
+        while time.monotonic()<start+work_seconds:
             pump()
-            # Complete named queue publication can lag the provisional file.
-            # Capture current physical final data while present, independently
-            # of bridge status delivery, without blocking the existing pump.
-            if guided_final_required and guided_capture is None:
-                guided_capture=phase_evidence.capture_guided_final_relay_request(
-                    request_bytes,relay_queue,session,baseline,seed)
-            if route['Route']==STORAGE_RETRIEVE_ROUTE:
-                observe_initial_storage_decision(provider_deadline)
-            # Capture transient client rejection evidence before a later rollback can
-            # delete it; each artifact is copied once, at first observation.
-            for artifact_name in ['error_log.txt','output/validation_repair_request.json',
-                'game_state/control/validation_diagnostic_failure_report.json']:
-                source_path=session/artifact_name
-                if source_path.exists() and not (out/('captured-'+artifact_name.replace('/','__'))).exists():
-                    (out/('captured-'+artifact_name.replace('/','__'))).write_bytes(source_path.read_bytes())
-            # Observe current output before another status RPC can obscure the causal
-            # failure. Old startup/turn output is outside this original action's cut.
-            provider_text=bridge.text(provider_bridge_offset)
-            if re.search(r'(?m)^\s*Forbidden: Domain forbidden[ \r]*$',provider_text):
-                result['ObservedProviderFailure']={'Text':'Forbidden: Domain forbidden','At':elapsed(),'BridgeCut':provider_bridge_offset}
-                raise RuntimeError('Actual current provider refusal; no automatic retry')
-            if final_request_bound and current_player_prompt_at(client.text(action_cut))>=0:
-                try:
-                    rejected=observed_rejected_cleanup(request_bytes,relay_queue,
-                        result['TurnRunningStatus']['status']['inputBindingId'],session,baseline,
-                        client.text(action_cut),story_before,story,ledger_witness,ledger_binding)
-                except (OSError,ValueError,KeyError,TypeError):rejected=False
-                if rejected:
-                    result['RejectedRestoredForCleanup']=True
-                    client_wait=False;client_prompt=True
-                    raise RuntimeError('Original turn rejected; completed rollback observed for cleanup only')
-            if current_client_failure(client.text(offset)):
-                client_failure_offset=offset
-                result['ObservedCurrentClientFailureAt']=elapsed()
-                raise RuntimeError('Actual current client failure during provider wait')
-            for peer in [client,bridge,daemon]:
-                if peer is not None and peer.process.poll() is not None:
-                    raise RuntimeError(peer.name+' exited during current provider wait')
-            queue_hints=[q.name for q in relay_queue.glob('request-*')
-                if (q/'request.json').is_file() and (q/'prompt.txt').is_file() and not (q/'dispatch.json').exists()] if relay_mode else []
-            if status_observation.should_observe(time.monotonic(),queue_hints):
-                current_response=rpc({'command':'status'},original_status_budget(provider_deadline,time.monotonic()))
-                if route['Route']=='self-save-load-turn':
-                    phase_evidence.require_self_save_turn_status(result,current_response)
-                    phase_evidence.require_self_save_queue(relay_queue,request_bytes)
-                current=current_response['status'];result['LastBridgeStatus']=current
-                status_observation.observed(time.monotonic(),current)
-                if current['terminalUncertain'] or not current['terminalOwnerRetained']:raise RuntimeError('Original owner uncertainty; acceptance remains blocked')
-                refused=current.get('promptDelivery')
-                retain_turn_delivery(result,refused,result['TurnRunningStatus']['status']['inputBindingId'])
-                if relay_mode:
-                    for queued in relay_queue.glob('request-*'):
-                        if not (queued/'request.json').exists() or not (queued/'prompt.txt').exists():continue
-                        prompt=(queued/'prompt.txt').read_bytes()
-                        expected=hashlib.sha256(b'1\n'+prompt).hexdigest().upper()
-                        if refused and refused.get('disposition')=='submission-observed' and refused.get('contentHash')==expected and not (queued/'dispatch.json').exists():
-                            (queued/'dispatch.json').write_text(json.dumps(refused,indent=2)+'\n')
-                if refused and (refused.get('disposition')=='draft-uncertain' or
-                    (refused.get('disposition')=='not-written' and refused.get('reason')=='unsupported-draft-shape')):
-                    result['OriginalPromptDelivery']=refused
-                    raise RuntimeError('Actual original automatic input refused; no manual reconstruction or replay')
-            if guided_final_required and guided_capture is not None and not final_request_bound:
-                dispatch_path=relay_queue/guided_capture['QueueId']/'dispatch.json'
-                retained_delivery=result.get('OriginalTurnDelivery')
-                if dispatch_path.is_file() and retained_delivery is not None:
-                    request_bytes=phase_evidence.require_guided_final_relay_delivery(guided_capture,
-                        phase_evidence._restored_plain_path(dispatch_path).read_bytes(),retained_delivery,
-                        result['TurnRunningStatus']['status']['inputBindingId'])
-                    request=strict_settings(request_bytes)
-                    ledger_binding=phase_evidence.bind_terminal_ledger_witness(ledger_witness,request_bytes)
-                    (out/'terminal-ledger-request-binding.json').write_bytes(ledger_binding)
-                    (out/'actual-turn-request.json').write_bytes(request_bytes)
-                    result['ActualRequest']=request;result['ActualRequestSHA256']=sha(request_bytes)
-                    result['GuidedFinalRequestCapture']={'QueueId':guided_capture['QueueId'],
-                        'PromptSHA256':guided_capture['PromptSHA256'],
-                        'InitialRequestSHA256':result['ObservedInitialRequestSHA256'],
-                        'FinalRequestSHA256':result['ActualRequestSHA256'],
-                        'CurrentPhysicalAndOriginalWitnessesMatched':True,'OriginalDeliveryMatched':True}
-                    if joint_refusal_profile:
-                        folder=relay_queue/guided_capture['QueueId']
-                        def already_started():return any((folder/name).exists() for name in ('started.json','executing-response.json','execution.json'))
-                        if already_started():raise ValueError('Original GM execution began before guided hold capture')
-                        joint_original_held=phase_evidence._restored_plain_path(session/'game_state/control/pending_wound_resolutions.json').read_bytes()
-                        initial_held=strict_settings(joint_original_held)
-                        if (already_started() or 'jointRepairCheckpoint' in initial_held or 'jointInterfacePublication' in initial_held
-                            or initial_held.get('requestId')!=request['requestId'] or initial_held.get('sessionId')!=request['sessionId']):
-                            raise ValueError('Original guided hold capture is not pre-execution')
-                        result['JointOriginalHeldSHA256']=sha(joint_original_held)
-                        (out/'joint-original-held-witness.json').write_text(json.dumps({'QueueId':guided_capture['QueueId'],'RequestSHA256':sha(request_bytes),'HeldSHA256':result['JointOriginalHeldSHA256']})+'\n')
-                    final_request_bound=True
-            if joint_refusal_profile and final_request_bound and phase_evidence.joint_hold_menu_warning(client.text(action_cut)) and client.console.main(action_cut,0):
-                if joint_original_held is None:raise ValueError('Original held source not captured')
-                result['JointHoldProof']=observed_joint_hold_cleanup(request_bytes,relay_queue,result['TurnRunningStatus']['status']['inputBindingId'],session,
-                    baseline,joint_original_held,story_before,story,ledger_witness,ledger_binding,original_record)
-                joint_hold_cut=action_cut
-                client_wait=False;client_prompt=False
-                break
-            if relay_mode and ((relay_queue/'failure.json').exists() or 'RELAY ERROR' in provider_text):
-                raise RuntimeError('Actual relay consumer/transport failure; no retry')
-            if story.exists():
-                entries=story_suffix_candidates(story,len(story_before))
-                accepted=[e for e in entries if e.get('turn')==expected_turn and e.get('realm')=='Mortal World' and e.get('player')==action and e.get('narrative','').strip()]
-                if accepted:
-                    if not final_request_bound:raise ValueError('Actual guided final request and original delivery were not observed before acceptance')
-                    fresh_player(client,offset,original_terminal_settlement_budget(provider_deadline,time.monotonic()))
-                    assert not (session/'input/pending_player_action.json').exists()
-                    assert not (session/'input/turn_request.json').exists()
-                    assert not (session/'game_state/control/pending_turn_snapshot.json').exists()
-                    assert not (session/'game_state/control/pending_turn_snapshot.authority.json').exists()
-                    assert not (session/'ready/turn_complete.json').exists() and not (session/'ready/turn_error.json').exists()
-                    # Observed UI state is cleanup DATA, not accepted-game evidence.
-                    client_wait=False;client_prompt=True
-                    assert len(accepted)==1
-                    story_after=story.read_bytes();accepted_row=checked_story_append(story_before,story_after,request)
-                    assert accepted_row==accepted[0]
-                    until(lambda:all((q/'execution.json').exists() for q in relay_queue.glob('request-*')),10,'relay consumer settled evidence')
+            if list(relay_queue.glob('request-*')):raise RuntimeError('Unexpected second GM exchange during cold held Continue')
+            if client.console.player(offset):raise RuntimeError('Cold held Continue exposed a gameplay prompt before approved recovery')
+            # A second complete original menu must be fresh after Continue, and
+            # there must be a NEW consumed detached refusal for this Main owner.
+            if client.console.main(offset,0):
+                reviews=list(relay_queue.glob('review-*'))
+                if len(reviews)!=1 or not (reviews[0]/'review-received.json').is_file():raise RuntimeError('Cold held Continue returned without fresh consumed review')
+                receipt=observed_joint_review_receipt(req,relay_queue,original_record)
+                if receipt['RequestId']==previous['JointHoldProof']['ReviewReceipt']['RequestId']:raise ValueError('Prior detached review exchange reused')
+                sources=observed_joint_hold_sources(request_bytes,session,baseline,joint_original_held,story_before,story,original_record['GenerationId'])
+                if sources!=previous['JointHoldClosingSourceReadback'] or phase_evidence._restored_plain_path(session/phase_evidence.TERMINAL_LEDGER_PATH).read_bytes()!=joint_prior_ledger:
+                    raise ValueError('Cold held Continue changed retained original sources/terminal ledger')
+                result['JointHeldReentryProof']={'ReviewReceipt':receipt,'SourceReadback':sources,'PriorReviewReceipt':previous['JointHoldProof']['ReviewReceipt']}
+                joint_hold_cut=offset;client_wait=False;client_prompt=False;break
+            if any(peer.process.poll() is not None for peer in (client,bridge,daemon)):raise RuntimeError('Cold held original peer exited before evidence')
+        if not result.get('JointHeldReentryProof'):raise TimeoutError('Cold selected held reentry not observed')
+    else:
+        preparation_phase(lambda:client.console.player(offset),'ordinary Continue current player prompt',client,offset=offset);client_prompt=True
+        if route['Route']=='permission-with-denial':denied_storage_route()
+        if route['Route']=='storage-local-proof':
+            storage_local_route()
+        else:
+            if route['Route']=='self-save-load-turn':self_save_load_before_turn()
+            provider_bridge_offset=len(bridge.capture)
+            ledger_witness=phase_evidence.capture_terminal_ledger_witness(session)
+            (out/'pre-action-terminal-ledger-witness.json').write_bytes(ledger_witness)
+            daemon_return_cut=len(daemon.capture)
+            if route['Route']=='self-save-load-turn':self_save_load_pre_action()
+            if seed.get('kind')==joint_seed_fixture.KIND:
+                offset=guided_joint_action(offset)
+            else:
+                offset=client.send((action+'\r').encode(),'one genuine game action',lambda:client.console.player(0))
+            action_cut=offset;result['GenuineActionsSent']=1;client_prompt=False;client_wait=True
+            current_request(offset)
+            request_bytes=(session/'input/turn_request.json').read_bytes();request=json.loads(request_bytes)
+            guided_final_required=(seed.get('kind')==joint_seed_fixture.KIND and previous is None
+                                   and route['Route']=='birth' and expected_turn==43 and not controlled_refusal)
+            guided_capture=None;final_request_bound=not guided_final_required
+            joint_refusal_profile=trace_profile.get('DiagnosticBudgetProfile')=='guided-joint-selected-refusal'
+            joint_original_held=None; joint_hold_cut=None
+            if guided_final_required:
+                # The actual ordinary client may publish a provisional empty
+                # wound opportunity list before its private exact final CAS.
+                # Retain this observation independently, not as GM-ready evidence.
+                (out/'observed-initial-turn-request.json').write_bytes(request_bytes)
+                result['ObservedInitialRequestSHA256']=sha(request_bytes)
+            else:
+                result['ActualRequest']=request;result['ActualRequestSHA256']=sha(request_bytes)
+            assert request['playerAction']==action and request['turnNumber']==expected_turn
+            if seed.get('kind')==joint_seed_fixture.KIND:
+                if not isinstance(request.get('mortalTreatment'),dict):raise ValueError('Guided treatment original not staged')
+            if route['Route']=='self-save-load-turn':result['ActualRequestRawHex']=request_bytes.hex()
+            assert request['sessionId']==historical_session
+            if restored_diagnostic and not phase_evidence.restored_diagnostic_request_proved(seed,request_bytes):raise ValueError('Diagnostic request identity refused')
+            assert not any(row.get('requestId')==request['requestId'] for row in all_entries)
+            ledger_binding=phase_evidence.bind_terminal_ledger_witness(ledger_witness,request_bytes)
+            if guided_final_required:
+                (out/'observed-initial-terminal-ledger-binding.json').write_bytes(ledger_binding)
+                ledger_binding=None
+            else:
+                (out/'terminal-ledger-request-binding.json').write_bytes(ledger_binding)
+                (out/'actual-turn-request.json').write_bytes(request_bytes)
+            for name in ('pending_turn_snapshot.json','pending_turn_snapshot.authority.json','pending_turn_snapshot'):
+                source=session/'game_state/control'/name;target=baseline/'game_state/control'/name
+                assert not target.exists(), 'Pre-action baseline unexpectedly had pending state'
+                if source.is_dir():shutil.copytree(source,target)
+                else:shutil.copy2(source,target)
+            if controlled_refusal:
+                # Own fixed fixture emits only a denial, never an accepted GM response.
+                (session/'.inert-provider-denial-trigger').write_text('one controlled denial\n')
+            provider_deadline=min(start+work_seconds,time.monotonic()+provider_seconds)
+            status_observation=OriginalStatusObservation()
+            while time.monotonic()<provider_deadline:
+                pump()
+                # Complete named queue publication can lag the provisional file.
+                # Capture current physical final data while present, independently
+                # of bridge status delivery, without blocking the existing pump.
+                if guided_final_required and guided_capture is None:
+                    guided_capture=phase_evidence.capture_guided_final_relay_request(
+                        request_bytes,relay_queue,session,baseline,seed)
+                if route['Route']==STORAGE_RETRIEVE_ROUTE:
+                    observe_initial_storage_decision(provider_deadline)
+                # Capture transient client rejection evidence before a later rollback can
+                # delete it; each artifact is copied once, at first observation.
+                for artifact_name in ['error_log.txt','output/validation_repair_request.json',
+                    'game_state/control/validation_diagnostic_failure_report.json']:
+                    source_path=session/artifact_name
+                    if source_path.exists() and not (out/('captured-'+artifact_name.replace('/','__'))).exists():
+                        (out/('captured-'+artifact_name.replace('/','__'))).write_bytes(source_path.read_bytes())
+                # Observe current output before another status RPC can obscure the causal
+                # failure. Old startup/turn output is outside this original action's cut.
+                provider_text=bridge.text(provider_bridge_offset)
+                if re.search(r'(?m)^\s*Forbidden: Domain forbidden[ \r]*$',provider_text):
+                    result['ObservedProviderFailure']={'Text':'Forbidden: Domain forbidden','At':elapsed(),'BridgeCut':provider_bridge_offset}
+                    raise RuntimeError('Actual current provider refusal; no automatic retry')
+                if final_request_bound and current_player_prompt_at(client.text(action_cut))>=0:
+                    try:
+                        rejected=observed_rejected_cleanup(request_bytes,relay_queue,
+                            result['TurnRunningStatus']['status']['inputBindingId'],session,baseline,
+                            client.text(action_cut),story_before,story,ledger_witness,ledger_binding)
+                    except (OSError,ValueError,KeyError,TypeError):rejected=False
+                    if rejected:
+                        result['RejectedRestoredForCleanup']=True
+                        client_wait=False;client_prompt=True
+                        raise RuntimeError('Original turn rejected; completed rollback observed for cleanup only')
+                if current_client_failure(client.text(offset)):
+                    client_failure_offset=offset
+                    result['ObservedCurrentClientFailureAt']=elapsed()
+                    raise RuntimeError('Actual current client failure during provider wait')
+                for peer in [client,bridge,daemon]:
+                    if peer is not None and peer.process.poll() is not None:
+                        raise RuntimeError(peer.name+' exited during current provider wait')
+                queue_hints=[q.name for q in relay_queue.glob('request-*')
+                    if (q/'request.json').is_file() and (q/'prompt.txt').is_file() and not (q/'dispatch.json').exists()] if relay_mode else []
+                if status_observation.should_observe(time.monotonic(),queue_hints):
+                    current_response=rpc({'command':'status'},original_status_budget(provider_deadline,time.monotonic()))
                     if route['Route']=='self-save-load-turn':
-                        phase_evidence.require_self_save_turn_status(result,rpc({'command':'status'}))
-                        result['SelfSaveQueue']=phase_evidence.require_self_save_queue(relay_queue,request_bytes,complete=True)
-                    result['RelayResponseEvidence']=relay_response_evidence(relay_queue,request_bytes,result['TurnRunningStatus']['status']['inputBindingId'],session,accepted_row['narrative'],baseline,expected_birth_lines=expected_birth_lines)
-                    if expected_birth_lines:result['ExpectedBirthConfirmationLines']=list(expected_birth_lines)
-                    phase_evidence.receipt_package_proved(receipt_helper,package_manifest['ReceiptHelperPins'])
-                    phase_evidence.require_physical_trace_admission(base,out,trace_profile,env)
-                    helper=subprocess.run(['dotnet',str(receipt_helper),'mortal-live-evidence',str(baseline),str(session),str(out/'actual-turn-request.json')],capture_output=True,timeout=receipt_check_budget(start+work_seconds,time.monotonic()),env=env)
-                    (out/'typed-receipt.stdout').write_bytes(helper.stdout);(out/'typed-receipt.stderr').write_bytes(helper.stderr)
-                    phase_evidence.receipt_package_proved(receipt_helper,package_manifest['ReceiptHelperPins'])
-                    result['ReceiptHelper']={'Path':str(receipt_helper),'SHA256':receipt_helper_sha,'ExitCode':helper.returncode,'Completed':True,'StdoutEOF':True,'StderrEOF':True}
-                    if helper.returncode!=0:raise ValueError('Production-typed Mortal receipt verification refused')
-                    result['TypedReceiptEvidence']=checked_typed_receipt(json.loads(helper.stdout),request)
-                    result['LivingWorldHistory']=phase_evidence.history_witness_at(session)
-                    assert result['LivingWorldHistory']==result['TypedReceiptEvidence']['historyAfter'], 'Typed outcome differs from current history bytes'
-                    result.update(StoryPath=str(story),StoryBeforeSHA256=sha(story_before),StoryAfterSHA256=sha(story_after))
-                    result['AcceptedTurnNumber']=expected_turn
-                    result['AcceptedGameTurns']=1;result['AcceptedStory']=accepted[0]
-                    if trace_profile.get('DiagnosticBudgetProfile')=='guided-joint-selected-completion':
-                        accepted_elapsed=time.monotonic()-start
-                        result['DiagnosticBudget'].update(ReferenceWorkSeconds=900,
-                            AcceptedEvidenceElapsedSeconds=round(accepted_elapsed,3),
-                            AcceptedEvidenceWithinReferenceWorkBudget=accepted_elapsed<900)
-                    if route['Route']=='self-save-load-turn':result['AcceptedStoryAfterRawHex']=story_after.hex()
-                    delivery=result.get('OriginalTurnDelivery');result['OriginalPromptDelivery']=delivery
-                    result['InputQualified']=bool(delivery and delivery.get('disposition')=='submission-observed' and
-                        delivery.get('inputBindingId')==result['TurnRunningStatus']['status']['inputBindingId'] and
-                        delivery.get('operationKind')=='turn' and delivery.get('operationRevision')=='live')
+                        phase_evidence.require_self_save_turn_status(result,current_response)
+                        phase_evidence.require_self_save_queue(relay_queue,request_bytes)
+                    current=current_response['status'];result['LastBridgeStatus']=current
+                    status_observation.observed(time.monotonic(),current)
+                    if current['terminalUncertain'] or not current['terminalOwnerRetained']:raise RuntimeError('Original owner uncertainty; acceptance remains blocked')
+                    refused=current.get('promptDelivery')
+                    retain_turn_delivery(result,refused,result['TurnRunningStatus']['status']['inputBindingId'])
+                    if relay_mode:
+                        for queued in relay_queue.glob('request-*'):
+                            if not (queued/'request.json').exists() or not (queued/'prompt.txt').exists():continue
+                            prompt=(queued/'prompt.txt').read_bytes()
+                            expected=hashlib.sha256(b'1\n'+prompt).hexdigest().upper()
+                            if refused and refused.get('disposition')=='submission-observed' and refused.get('contentHash')==expected and not (queued/'dispatch.json').exists():
+                                (queued/'dispatch.json').write_text(json.dumps(refused,indent=2)+'\n')
+                    if refused and (refused.get('disposition')=='draft-uncertain' or
+                        (refused.get('disposition')=='not-written' and refused.get('reason')=='unsupported-draft-shape')):
+                        result['OriginalPromptDelivery']=refused
+                        raise RuntimeError('Actual original automatic input refused; no manual reconstruction or replay')
+                if guided_final_required and guided_capture is not None and not final_request_bound:
+                    dispatch_path=relay_queue/guided_capture['QueueId']/'dispatch.json'
+                    retained_delivery=result.get('OriginalTurnDelivery')
+                    if dispatch_path.is_file() and retained_delivery is not None:
+                        request_bytes=phase_evidence.require_guided_final_relay_delivery(guided_capture,
+                            phase_evidence._restored_plain_path(dispatch_path).read_bytes(),retained_delivery,
+                            result['TurnRunningStatus']['status']['inputBindingId'])
+                        request=strict_settings(request_bytes)
+                        ledger_binding=phase_evidence.bind_terminal_ledger_witness(ledger_witness,request_bytes)
+                        (out/'terminal-ledger-request-binding.json').write_bytes(ledger_binding)
+                        (out/'actual-turn-request.json').write_bytes(request_bytes)
+                        result['ActualRequest']=request;result['ActualRequestSHA256']=sha(request_bytes)
+                        result['GuidedFinalRequestCapture']={'QueueId':guided_capture['QueueId'],
+                            'PromptSHA256':guided_capture['PromptSHA256'],
+                            'InitialRequestSHA256':result['ObservedInitialRequestSHA256'],
+                            'FinalRequestSHA256':result['ActualRequestSHA256'],
+                            'CurrentPhysicalAndOriginalWitnessesMatched':True,'OriginalDeliveryMatched':True}
+                        if joint_refusal_profile:
+                            folder=relay_queue/guided_capture['QueueId']
+                            def already_started():return any((folder/name).exists() for name in ('started.json','executing-response.json','execution.json'))
+                            if already_started():raise ValueError('Original GM execution began before guided hold capture')
+                            joint_original_held=phase_evidence._restored_plain_path(session/'game_state/control/pending_wound_resolutions.json').read_bytes()
+                            initial_held=strict_settings(joint_original_held)
+                            if (already_started() or 'jointRepairCheckpoint' in initial_held or 'jointInterfacePublication' in initial_held
+                                or initial_held.get('requestId')!=request['requestId'] or initial_held.get('sessionId')!=request['sessionId']):
+                                raise ValueError('Original guided hold capture is not pre-execution')
+                            result['JointOriginalHeldSHA256']=sha(joint_original_held)
+                            (out/'joint-original-held-witness.json').write_text(json.dumps({'QueueId':guided_capture['QueueId'],'RequestSHA256':sha(request_bytes),'HeldSHA256':result['JointOriginalHeldSHA256']})+'\n')
+                        final_request_bound=True
+                if joint_refusal_profile and final_request_bound and phase_evidence.joint_hold_menu_warning(client.text(action_cut)) and client.console.main(action_cut,0):
+                    if joint_original_held is None:raise ValueError('Original held source not captured')
+                    result['JointHoldProof']=observed_joint_hold_cleanup(request_bytes,relay_queue,result['TurnRunningStatus']['status']['inputBindingId'],session,
+                        baseline,joint_original_held,story_before,story,ledger_witness,ledger_binding,original_record)
+                    joint_hold_cut=action_cut
+                    client_wait=False;client_prompt=False
                     break
-            if any(marker in bridge.text()[-4000:].lower() for marker in ['permission required','allow this','trust this','sign in','authorize access']):
-                raise RuntimeError('Unexpected CLI access/auth gate; no answer supplied')
-            if (session/'ready/turn_error.json').exists():
-                result['ActualTerminalError']=read_json(session/'ready/turn_error.json');raise RuntimeError('Actual game terminal error; no automatic replay')
-        if not (joint_refusal_profile and result.get('JointHoldProof')):
-            if result['AcceptedGameTurns']!=1:raise TimeoutError('One-turn phase ended without actual game acceptance')
-            if joint_refusal_profile:raise ValueError('Joint refusal diagnostic unexpectedly accepted')
-            ordinary_save_after_acceptance()
+                if relay_mode and ((relay_queue/'failure.json').exists() or 'RELAY ERROR' in provider_text):
+                    raise RuntimeError('Actual relay consumer/transport failure; no retry')
+                if story.exists():
+                    entries=story_suffix_candidates(story,len(story_before))
+                    accepted=[e for e in entries if e.get('turn')==expected_turn and e.get('realm')=='Mortal World' and e.get('player')==action and e.get('narrative','').strip()]
+                    if accepted:
+                        if not final_request_bound:raise ValueError('Actual guided final request and original delivery were not observed before acceptance')
+                        fresh_player(client,offset,original_terminal_settlement_budget(provider_deadline,time.monotonic()))
+                        assert not (session/'input/pending_player_action.json').exists()
+                        assert not (session/'input/turn_request.json').exists()
+                        assert not (session/'game_state/control/pending_turn_snapshot.json').exists()
+                        assert not (session/'game_state/control/pending_turn_snapshot.authority.json').exists()
+                        assert not (session/'ready/turn_complete.json').exists() and not (session/'ready/turn_error.json').exists()
+                        # Observed UI state is cleanup DATA, not accepted-game evidence.
+                        client_wait=False;client_prompt=True
+                        assert len(accepted)==1
+                        story_after=story.read_bytes();accepted_row=checked_story_append(story_before,story_after,request)
+                        assert accepted_row==accepted[0]
+                        until(lambda:all((q/'execution.json').exists() for q in relay_queue.glob('request-*')),10,'relay consumer settled evidence')
+                        if route['Route']=='self-save-load-turn':
+                            phase_evidence.require_self_save_turn_status(result,rpc({'command':'status'}))
+                            result['SelfSaveQueue']=phase_evidence.require_self_save_queue(relay_queue,request_bytes,complete=True)
+                        result['RelayResponseEvidence']=relay_response_evidence(relay_queue,request_bytes,result['TurnRunningStatus']['status']['inputBindingId'],session,accepted_row['narrative'],baseline,expected_birth_lines=expected_birth_lines)
+                        if expected_birth_lines:result['ExpectedBirthConfirmationLines']=list(expected_birth_lines)
+                        phase_evidence.receipt_package_proved(receipt_helper,package_manifest['ReceiptHelperPins'])
+                        phase_evidence.require_physical_trace_admission(base,out,trace_profile,env)
+                        helper=subprocess.run(['dotnet',str(receipt_helper),'mortal-live-evidence',str(baseline),str(session),str(out/'actual-turn-request.json')],capture_output=True,timeout=receipt_check_budget(start+work_seconds,time.monotonic()),env=env)
+                        (out/'typed-receipt.stdout').write_bytes(helper.stdout);(out/'typed-receipt.stderr').write_bytes(helper.stderr)
+                        phase_evidence.receipt_package_proved(receipt_helper,package_manifest['ReceiptHelperPins'])
+                        result['ReceiptHelper']={'Path':str(receipt_helper),'SHA256':receipt_helper_sha,'ExitCode':helper.returncode,'Completed':True,'StdoutEOF':True,'StderrEOF':True}
+                        if helper.returncode!=0:raise ValueError('Production-typed Mortal receipt verification refused')
+                        result['TypedReceiptEvidence']=checked_typed_receipt(json.loads(helper.stdout),request)
+                        result['LivingWorldHistory']=phase_evidence.history_witness_at(session)
+                        assert result['LivingWorldHistory']==result['TypedReceiptEvidence']['historyAfter'], 'Typed outcome differs from current history bytes'
+                        result.update(StoryPath=str(story),StoryBeforeSHA256=sha(story_before),StoryAfterSHA256=sha(story_after))
+                        result['AcceptedTurnNumber']=expected_turn
+                        result['AcceptedGameTurns']=1;result['AcceptedStory']=accepted[0]
+                        if trace_profile.get('DiagnosticBudgetProfile')=='guided-joint-selected-completion':
+                            accepted_elapsed=time.monotonic()-start
+                            result['DiagnosticBudget'].update(ReferenceWorkSeconds=900,
+                                AcceptedEvidenceElapsedSeconds=round(accepted_elapsed,3),
+                                AcceptedEvidenceWithinReferenceWorkBudget=accepted_elapsed<900)
+                        if route['Route']=='self-save-load-turn':result['AcceptedStoryAfterRawHex']=story_after.hex()
+                        delivery=result.get('OriginalTurnDelivery');result['OriginalPromptDelivery']=delivery
+                        result['InputQualified']=bool(delivery and delivery.get('disposition')=='submission-observed' and
+                            delivery.get('inputBindingId')==result['TurnRunningStatus']['status']['inputBindingId'] and
+                            delivery.get('operationKind')=='turn' and delivery.get('operationRevision')=='live')
+                        break
+                if any(marker in bridge.text()[-4000:].lower() for marker in ['permission required','allow this','trust this','sign in','authorize access']):
+                    raise RuntimeError('Unexpected CLI access/auth gate; no answer supplied')
+                if (session/'ready/turn_error.json').exists():
+                    result['ActualTerminalError']=read_json(session/'ready/turn_error.json');raise RuntimeError('Actual game terminal error; no automatic replay')
+            if not (joint_refusal_profile and result.get('JointHoldProof')):
+                if result['AcceptedGameTurns']!=1:raise TimeoutError('One-turn phase ended without actual game acceptance')
+                if joint_refusal_profile:raise ValueError('Joint refusal diagnostic unexpectedly accepted')
+                ordinary_save_after_acceptance()
     # The shared finally performs client exit under its reserved cleanup bound.
 except Exception as ex:
     result['Failure']=type(ex).__name__+': '+str(ex)
@@ -2326,13 +2380,13 @@ finally:
                     client_wait=False;client_prompt=True
             # Unqualified error-pause/provider-wait shapes are not input authority.
             # In particular, never replay Escape/Enter or force Ctrl+C on uncertain UI.
-            if result.get('JointHoldProof'):
+            if result.get('JointHoldProof') or result.get('JointHeldReentryProof'):
                 if client_exit_attempted or not client.console.main(joint_hold_cut,0):raise RuntimeError('Original joint hold menu changed before cleanup')
                 client_exit_attempted=True
                 exit_client_main_tail(client,joint_hold_cut)
             elif not inventory_cleanup_required and not client.console.player(0):
                 raise RuntimeError('Client cleanup state UNKNOWN; no blind input or owner shutdown')
-            if not result.get('JointHoldProof'):
+            if not (result.get('JointHoldProof') or result.get('JointHeldReentryProof')):
                 client_prompt=client.console.player(0)
                 if inventory_cleanup_required and not client_prompt:settle_inventory_cleanup()
                 if client_prompt and not client_exit_attempted:exit_client(client)
@@ -2441,6 +2495,10 @@ finally:
         if result.get('JointHoldProof'):
             result['JointHoldClosingSourceReadback']=observed_joint_hold_sources(request_bytes,session,baseline,joint_original_held,story_before,story,original_record['GenerationId'])
             if result['JointHoldClosingSourceReadback']!=result['JointHoldProof']['SourceReadback']:raise ValueError('Joint hold source changed during owner cleanup')
+        if result.get('JointHeldReentryProof'):
+            result['JointHeldReentryClosingSources']=observed_joint_hold_sources(request_bytes,session,baseline,joint_original_held,story_before,story,original_record['GenerationId'])
+            if (result['JointHeldReentryClosingSources']!=result['JointHeldReentryProof']['SourceReadback'] or list(relay_queue.glob('request-*'))
+                or phase_evidence._restored_plain_path(session/phase_evidence.TERMINAL_LEDGER_PATH).read_bytes()!=joint_prior_ledger):raise ValueError('Cold held closing original changed')
         if route['Route']=='self-save-load-turn' and self_save_load_context is not None:
             saved=self_save_load_context
             result['SelfSaveLoadProof']['FinalArchiveReadback']=phase_evidence.self_save_archive_pin(session,Path(saved['ArchivePath']),saved['ArchiveBytes'],final=True)
@@ -2464,9 +2522,14 @@ finally:
         result['JointHoldCleanupVerified']=(result['AcceptedGameTurns']==0 and result['GenuineActionsSent']==1 and
             result.get('JointHoldClosingSourceReadback')==result['JointHoldProof']['SourceReadback'] and
             phase_evidence.relay_owned_cleanup_proved(result,result['OriginalRunningRecord'],result['OriginalRunningStatus']))
+    if result.get('JointHeldReentryProof'):
+        result['JointHeldReentryVerified']=(result['AcceptedGameTurns']==0 and result['GenuineActionsSent']==0 and result.get('JointHeldReentryDaemonIdle') is True and
+            result.get('JointHeldReentryClosingSources')==result['JointHeldReentryProof']['SourceReadback'] and
+            phase_evidence.relay_owned_cleanup_proved(result,result['OriginalRunningRecord'],result['OriginalRunningStatus']) and
+            strict_settings(bytes.fromhex(result['DaemonSettlement']['FinalStatusRawHex']))['turnCount']==0)
     if controlled_refusal:
         result['ControlledCleanupVerified']=daemon_settlement_proved(result.get('DaemonSettlement')) and rpc_helper_closed(result) and bool(result.get('ObservedProviderFailure')) and result['LogicalLifecycleVerified'] and result['ShutdownAttempts']==1 and result.get('ClientSettlement')=='actual cancellation and fresh screen with request absent' and not any(k in result for k in ['ClientCleanupFailure','CleanupFailure','DaemonCleanupFailure','IoCleanupFailure']) and all(v['ExitCode']==0 and v['EOF'] and v['TermiosRestored'] for v in result['Terminals'].values())
     (out/'rpc-journal.json').write_text(json.dumps(journal,indent=2,ensure_ascii=False)+'\n')
     (out/'probe-result.json').write_text(json.dumps(result,indent=2,ensure_ascii=False)+'\n')
     print(json.dumps({k:result.get(k) for k in ['Success','AcceptedGameTurns','GenuineActionsSent','Failure','CleanupFailure','ElapsedSeconds','StorageDecision','StorageDecisionSettled']}))
-sys.exit(0 if result['Success'] or result.get('StorageDecisionSettled') is True or result.get('ControlledCleanupVerified',False) or result.get('JointHoldCleanupVerified',False) else 1)
+sys.exit(0 if result['Success'] or result.get('StorageDecisionSettled') is True or result.get('ControlledCleanupVerified',False) or result.get('JointHoldCleanupVerified',False) or result.get('JointHeldReentryVerified',False) else 1)

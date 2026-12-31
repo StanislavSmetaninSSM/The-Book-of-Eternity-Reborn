@@ -162,6 +162,13 @@ def mortal_live_budget(profile, seed, route, previous, *, browser_actual=False):
     if 'DiagnosticBudgetProfile' not in profile:
         return 720,660,680,600
     mode=profile['DiagnosticBudgetProfile']
+    if mode=='guided-joint-held-reentry':
+        if (browser_actual or profile.get('ReviewerChoice') is not True or type(profile.get('ExpectedTurn')) is not int or profile['ExpectedTurn']!=43
+            or seed.get('kind')!='linux-test-authored-qte-predecessor' or seed.get('setupTurn')!=42 or seed.get('acceptedGmTurn') is not False
+            or route.get('Route')!='birth' or type(previous) is not dict or previous.get('JointHoldCleanupVerified') is not True
+            or 'JointPostPublicationDiagnostic' in profile or sys.flags.optimize):
+            raise ValueError('Held reentry requires exact selected stopped original')
+        return 960,900,920,900
     if mode=='selected-browser-repair-completion':
         if (browser_actual is not True or profile.get('ReviewerChoice') is not True
             or type(profile.get('ExpectedTurn')) is not int or profile['ExpectedTurn']!=42
@@ -449,6 +456,33 @@ def relay_continuation_settings(raw,pipe,command,session):
 
 def guardian_proved(value):
     return (type(value) is dict and all(type(value.get(k)) is int and value[k]==0 for k in ('driverExitCode','emergencySignals','failures')) and value.get('echild') is True and value.get('deadline') is False)
+
+def require_joint_hold_predecessor(profile,seed,previous_bytes,guardian_bytes,package,current_max,base,session):
+    """Strict separate native held successor admission; never ordinary continuation."""
+    previous=strict_settings(previous_bytes); guardian=strict_settings(guardian_bytes)
+    if (profile.get('DiagnosticBudgetProfile')!='guided-joint-held-reentry' or profile.get('PriorProbeSHA256')!=sha(previous_bytes)
+        or profile.get('PriorGuardianSHA256')!=sha(guardian_bytes) or previous.get('Success') is not False
+        or previous.get('JointHoldCleanupVerified') is not True or previous.get('DiagnosticBudget',{}).get('Profile')!='guided-joint-selected-refusal'
+        or type(previous.get('AcceptedGameTurns')) is not int or previous['AcceptedGameTurns']!=0
+        or type(previous.get('GenuineActionsSent')) is not int or previous['GenuineActionsSent']!=1
+        or type(current_max) is not int or current_max!=42 or seed['setupTurn']!=42
+        or previous['SeedSessionId']!=seed['sessionId'] or previous['BasePath']!=str(base)
+        or not guardian_proved(guardian) or not relay_owned_cleanup_proved(previous,previous['OriginalRunningRecord'],previous['OriginalRunningStatus'])):
+        raise ValueError('Prior original held owner cleanup not proved')
+    proof=previous['JointHoldProof']; closure=previous['JointHoldClosingSourceReadback']
+    if (proof['SourceReadback']!=closure or closure['ProtectedSourceCount']!=12
+        or proof['ReviewReceipt']['Verdict'] not in ('fail','uncertain') or proof['OriginalQueue']['Kind']!='turn'):
+        raise ValueError('Prior exact held state unproved')
+    old=previous['PhasePackage'];allowed={'DriverSHA256','EvidenceModuleSHA256'}
+    if set(old)!=set(package) or any(old[k]!=package[k] for k in old if k not in allowed):raise ValueError('Retained package changed outside test driver and evidence')
+    current=strict_settings(_restored_plain_path(base/'.boe_runtime/gm-runs/main.json').read_bytes())
+    if current!=previous['StoppedRecord']:raise ValueError('Prior stopped held owner changed')
+    retained_bytes_proved(session,previous)
+    original=previous['DaemonSettlement']
+    for key,path in (('FinalStatusSHA256',session/'game_state/control/gm_daemon_status.json'),('FinalGuardSHA256',base/'.boe_runtime/locks/gm-daemon-instance.lock')):
+        if sha(_restored_plain_path(path).read_bytes())!=original[key]:raise ValueError('Prior retained daemon record changed')
+    return previous
+
 
 def require_fresh_owner(identity,previous):
     if type(identity.get('Epoch')) is not int or identity['Epoch']<1:raise ValueError('Invalid current owner epoch')

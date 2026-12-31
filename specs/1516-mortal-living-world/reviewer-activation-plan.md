@@ -2740,3 +2740,23 @@ The held workspace is not an accepted or Load-qualified state; retain the
 same frozen original for a separately scoped actual cold recovery witness.
 No second GM action, new verdict reuse, source editing or review bypass.
 No production code/timer changes, no hosted CI or raw artifacts uploaded.
+
+### Cold selected held reentry fixture (test-only WIP)
+
+Next bounded check is actual Continue from the same stopped held workspace, not
+ordinary accepted continuation or Load. New dedicated profile binds the exact
+prior probe/guardian, twelve scoped source pins, immutable runtime/relay/helper,
+world/config and prior stopped Main/daemon guard. Only test driver and phase
+evidence hashes may differ. The new Main must have a fresh run and higher
+owner epoch on the same root/generation, and a new actual daemon owner. The
+ordinary visible reviewer choice stays enabled; only the standard transport
+fields change. No new player action, GM request or replay. A fresh acknowledged
+main menu and exact newly consumed non-PASS reviewer exchange must belong to
+the new current owner; prior receipt reuse, player prompt, source or ledger
+drift fail. Same source and zero-GM daemon proof through normal closure;
+JointHeldReentryVerified is distinct from accepted Success and does not qualify
+playable recovery. No new production timer or configuration semantics. Cheap
+Python controls 21/21 PASS with pinned Node; actual retained prior admission
+and package checks passed. Independent read-only source review accepted; the
+actual cold runtime is still unrun. Explicit safe correction/cancellation
+remains a separate gate if this frozen narrative cannot be approved.
