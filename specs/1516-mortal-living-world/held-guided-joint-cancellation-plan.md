@@ -447,3 +447,33 @@ AST controls were updated to match the actual distinct mode and Save branch
 and then passed explicitly. This is preparation only, not the native
 cancellation outcome or the next gameplay turn. Browser cancellation remains
 unqualified.
+
+### Actual native cancellation causal FAIL (2026-12-31)
+
+The successor p02 selected explicit cancellation in the ordinary live console
+after an actual fresh native owner/daemon start. The visible cancellation
+completed: 111 signed baseline members, both history files and 233 declared
+retirement/absence paths proved; no new GM/review or gameplay action. Client
+exit 0, but daemon heartbeat failed with “Prior active daemon status no
+longer belongs to this owner.” The prior signed file was runtime status of a
+different daemon. Logical closure failed (zero shutdown attempts), guardian
+physical containment reaped all processes (driver 1, ECHILD); this is a FAIL,
+not a playable qualification. Probe SHA256
+`9984fa3e70f236846cc36711ec8a3867100f6d32645857a249c4d76435072d3e`,
+guardian `c0b07db5dd6f1e5684d51c4ee0040442dec5b2d2f5076c651cca609f7d68837f`.
+Exact old signed status digest 29998a4b... vs fresh3fa71ec0...; final
+new-owner failed status3de7d9cd... errorCount2. All 116 final files rehashed
+after physical containment; unique raw remains local. No retry of retired
+original, no reuse as a logically stopped session.
+
+Next: shared world rollback eligibility must distinguish runtime-only daemon
+status from actual world files (bridge status is already excluded). Inspect
+new capture, ordinary restore, joint repair restore, terminal release and
+repair change obligations. Preserve and validate old signed backup inventory
+for retained requests; never import old runtime status, delete current status,
+adopt a guard or relax heartbeat identity. Existing local Load status
+boundary remains unchanged. Reuse the existing operation/lease; no additional
+cache, no polling, no repeated heavy work. A separate typed real guided
+cancellation test with two genuine Linux guard identities checks the current
+status remains exact. Its native p02 evidence is already causal; new typed
+test must establish matching RED before product changes.

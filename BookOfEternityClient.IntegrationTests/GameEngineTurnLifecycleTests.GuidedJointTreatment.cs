@@ -4,6 +4,7 @@ using BookOfEternityClient.Configuration;
 using BookOfEternityClient.Core;
 using BookOfEternityClient.Models;
 using BookOfEternityClient.Services;
+using BookOfEternityClient.Services.GmRuntime;
 using Xunit;
 
 namespace BookOfEternityClient.Tests;
@@ -40,6 +41,11 @@ public sealed partial class GameEngineTurnLifecycleTests
     public Task GuidedFirstSelectedReviewerRefusalFreshMenuCanCancelOriginal() =>
         RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: false,
             selectedReviewer: true, coldCancelAfterRefusal: true);
+
+    [Fact]
+    public Task GuidedSelectedCancellationPreservesFreshDaemonOwner() =>
+        RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: false,
+            selectedReviewer: true, coldCancelAfterRefusal: true, cancelDaemonOwner: true);
 
     [Fact]
     public Task GuidedSelectedCancellationRetriesExactOriginalAfterKnownFailures() =>
@@ -211,7 +217,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
     }
 
-    private async Task AssertGuidedFreshMenuCancellationAsync(byte[] storyBefore, bool cancelRetryFaults, bool cancelHistoryRefusal)
+    private async Task AssertGuidedFreshMenuCancellationAsync(byte[] storyBefore, bool cancelRetryFaults, bool cancelHistoryRefusal, byte[]? freshDaemonStatus = null)
     {
         var files = new FileSystemManager(_rootPath,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<FileSystemManager>.Instance,
@@ -420,21 +426,32 @@ public sealed partial class GameEngineTurnLifecycleTests
                 // current console usable without waiting for the old timeout.
                 Assert.True(baseline.ContainsKey(LocalUiSessionLockService.LockPath));
                 Assert.Null(await files.ReadFileBytesAsync(after, LocalUiSessionLockService.LockPath));
-                Assert.True(inventory.SetEquals(baseline.Keys.Where(path =>
-                    path != LocalUiSessionLockService.LockPath)));
-                foreach (var (path, value) in baseline.Where(pair => pair.Key != LocalUiSessionLockService.LockPath))
+                Assert.True(inventory.Where(path => freshDaemonStatus is null || path != FileSystemManager.DaemonStatusRelativePath)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(baseline.Keys.Where(path =>
+                    path != LocalUiSessionLockService.LockPath && (freshDaemonStatus is null || path != FileSystemManager.DaemonStatusRelativePath))));
+                foreach (var (path, value) in baseline.Where(pair => pair.Key != LocalUiSessionLockService.LockPath &&
+                             (freshDaemonStatus is null || pair.Key != FileSystemManager.DaemonStatusRelativePath)))
                     Assert.Equal(value, await files.ReadFileBytesAsync(after, path));
                 foreach (var path in retired)
                     Assert.Null(await files.ReadFileBytesAsync(after, path));
                 Assert.Equal(storyBefore, await files.ReadFileBytesAsync(after, QteStoryPath));
                 Assert.Equal(generation, File.ReadAllBytes(files.SessionGenerationPath));
+                if (freshDaemonStatus is not null)
+                {
+                    // Causal native RED: every ordinary before-image and all
+                    // retired members are already checked. The current daemon
+                    // status is owned by a different live guard, not world DATA.
+                    Assert.Equal(freshDaemonStatus, await files.ReadFileBytesAsync(after, FileSystemManager.DaemonStatusRelativePath));
+                    var guard = LinuxDaemonInstanceGuard.ObserveLoadGuard(files.BasePath);
+                    LinuxDaemonInstanceGuard.ValidateLocalLoadPair(files.GameSessionPath, guard, TrustedLocalFileImage.FromBytes(freshDaemonStatus));
+                }
             }
             var next = Assert.IsAssignableFrom<System.Collections.IEnumerable>(
                 await InvokePrivateTaskResultAsync(fresh.Engine, "BuildMainMenuOptionsAsync"));
             var nextKeys = next.Cast<object>().Select(option => (string)option.GetType().GetProperty("Key")!.GetValue(option)!).ToArray();
             Assert.Contains("continue_game", nextKeys);
             Assert.DoesNotContain("cancel_held_mortal_turn", nextKeys);
-            if (cancelRetryFaults) return;
+            if (cancelRetryFaults || freshDaemonStatus is not null) return;
 
             // The same in-process root registry must admit a fresh guided
             // request after cancellation; a restarted process would hide
@@ -519,7 +536,7 @@ public sealed partial class GameEngineTurnLifecycleTests
     private async Task RunGuidedJointTreatmentAsync(bool repairFirst, bool cutAfterFirstGraph,
         bool selectedReviewer = false, bool wrongDigest = false, bool pauseCommonForCold = false,
         bool coldReviewAfterRefusal = false, bool coldCancelAfterRefusal = false, bool cancelRetryFaults = false,
-        bool cancelHistoryRefusal = false)
+        bool cancelHistoryRefusal = false, bool cancelDaemonOwner = false)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         IDisposable? predecessorInput = null;
@@ -537,6 +554,25 @@ public sealed partial class GameEngineTurnLifecycleTests
         var occurrence = await AssertActualPhysicalOccurrenceAsync(source, 2);
         await AssertJointPriorLifecycleInactiveBaselineAsync(source);
         await source.Runtime!.AudioService.DisposeAsync();
+        // Two genuine local guard generations in this dedicated fixture, with
+        // no background daemon and no claim of native relay lifecycle.
+        var daemonPath = FileSystemManager.DaemonStatusRelativePath;
+        byte[] Status(LinuxDaemonInstanceGuard guard, string state) =>
+            JsonSerializer.SerializeToUtf8Bytes(new { status = state, pid = Environment.ProcessId,
+                sessionPath = guard.SessionPath, daemonGuardVersion = 1, daemonGuardOwnerId = guard.OwnerId,
+                terminalSettled = state == "stopped", turnCount = 0, errorCount = 0,
+                heartbeatAtUtc = DateTime.UtcNow.ToString("o"), turnTimeoutSeconds = 600 });
+        if (cancelDaemonOwner)
+        {
+            Assert.True(LinuxDaemonInstanceGuard.HasLocalStatusBoundary);
+            Assert.False(_fs.FileExists(daemonPath));
+        }
+        using var originalDaemon = cancelDaemonOwner ? LinuxDaemonInstanceGuard.Acquire(_rootPath, null) : null;
+        if (originalDaemon is not null)
+        {
+            await _fs.WriteFileAtomicBytesAsync(daemonPath, Status(originalDaemon, "running"));
+            originalDaemon.Validate();
+        }
 
         var storyBefore = Assert.IsType<byte[]>(await _fs.ReadFileBytesAsync(QteStoryPath));
         var historyBefore = ReadCurrentTreatmentHistory(_fs);
@@ -778,7 +814,25 @@ public sealed partial class GameEngineTurnLifecycleTests
                 if (coldCancelAfterRefusal)
                 {
                     await heldLease.DisposeAsync();
-                    await AssertGuidedFreshMenuCancellationAsync(storyBefore, cancelRetryFaults, cancelHistoryRefusal);
+                    if (originalDaemon is not null)
+                    {
+                        var stopped = Status(originalDaemon, "stopped");
+                        await _fs.WriteFileAtomicBytesAsync(daemonPath, stopped);
+                        originalDaemon.MarkSettled(System.Text.Encoding.UTF8.GetString(stopped));
+                        originalDaemon.Dispose();
+                        using var replacement = LinuxDaemonInstanceGuard.Acquire(_rootPath, System.Text.Encoding.UTF8.GetString(stopped));
+                        Assert.NotEqual(originalDaemon.OwnerId, replacement.OwnerId);
+                        var current = Status(replacement, "running");
+                        await _fs.WriteFileAtomicBytesAsync(daemonPath, current);
+                        replacement.Validate();
+                        await AssertGuidedFreshMenuCancellationAsync(storyBefore, cancelRetryFaults, cancelHistoryRefusal, current);
+                        replacement.Validate();
+                        var replacementStop = Status(replacement, "stopped");
+                        await _fs.WriteFileAtomicBytesAsync(daemonPath, replacementStop);
+                        replacement.MarkSettled(System.Text.Encoding.UTF8.GetString(replacementStop));
+                    }
+                    else
+                        await AssertGuidedFreshMenuCancellationAsync(storyBefore, cancelRetryFaults, cancelHistoryRefusal);
                 }
                 else if (coldReviewAfterRefusal)
                 {

@@ -3156,6 +3156,32 @@
       ]
     },
     {
+      "id": "mortal-guided-selected-cancel-daemon-owner",
+      "responsibility": "#1516 actual selected guided cancellation after exact old and fresh local daemon guard owners; ordinary rollback must preserve current technical status and guard pair, without new GM/player action.",
+      "excludes": "No separate native foreground daemon or complete relay lifecycle; no full issue acceptance.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.GuidedJointTreatment.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.SessionAndSnapshots.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalJointRepairTerminalRelease.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuidedSelectedCancellationPreservesFreshDaemonOwner"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-guided-selected-refused-menu-cancel",
       "responsibility": "#1516 actual selected guided first legal joint rejected before common publication; fresh console main-menu cancellation restores complete signed original baseline and retires exact original artifacts without new review or settlement, then actual fresh guided successor in the same in-process root settles exactly once.",
       "excludes": "No native relay, browser cancellation, Save/Load, crash controls or full issue qualification.",
