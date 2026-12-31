@@ -2113,3 +2113,45 @@ the failed previous owner remains uncertain, no replay. Fresh native
 Firefox game ON/OFF, independent review refusal/repair, and ordinary cold
 Load still require direct current-source qualification. Raw evidence
 remains local; no hosted CI, issue closure or merge.
+
+### Fresh selected browser original: publication observed, reference timeout
+
+Current runtime source c9a0695a, documentation checkpoint 9be8bb6e.
+Native Firefox actual reviewer menu false->true and one ordinary settings
+POST200; one actual player composer POST200. Fresh turn42 request
+bd0c8b5906db40448e62ed4017151914, signed clocks 1921/1680/480, due1+1.
+Genuine fresh GM response SHA256
+2a3048c231d0b4f662be4d2ca2d59b147130fa4d09a9362800d3a82a7ad97e9d
+published once, consumer exit0, child exited/I/O drained. Four private
+events and seven exact effects. Detached independent PASS23/23, nine
+findings, current readback history ordinal0 and absent original history,
+exchange745944d010014667a4a61617c8583612; exact received verdict SHA256
+4fa0f692e65e6fddf6bbbd620aa968308bc6879193840c291e0ff476b57c51ea.
+Captain/courier, forest/spores and guild/project all independently confirmed.
+Actual story contains setup41 and one current42 row; original current history
+SHA256 9acd623145e708c64d2c4a90e21ad9be71a53e7622a0a07841f29a5a416a63b1.
+Autosave42 SHA256 507991a70bf0f0d4611dd92bbfeeb573171e0bc8d2552dbfd9500ec74c950e8d,
+108 unique entries, CRC passes, no pending paths. No new OOM.
+
+The 660s reference work test did NOT qualify the end-to-end turn: probe
+Success=false, AcceptedGameTurns=0, GenuineActionsSent=1, 677.065s overall,
+TimeoutError fresh cooperative player prompt; typed receipt helper did not
+run and same-tab browser acceptance/ordinary original settlement unconfirmed.
+Client raw eventually showed the correct actual turn42 narrative and player
+prompt near the cutoff, but late close reply loss in browser host cleanup
+does not qualify it. Guardian ECHILD driver1 reaped11 emergency0/failures0/
+deadline=false; original logical state UNKNOWN, no replay or continuation
+from that failed owner. Prior browser43 sharing-exhausted/finalization
+fallback marker absent from this run, not proof of all races fixed.
+
+Existing trace comparison to earlier settled browser42: observed startup
+to submitted snapshot 102.527 -> 126.992s (+24.465), submission to consumer
+execution 333.817 -> 318.680s, reviewer received 455.383 -> 439.504s, story
+479.639 -> 468.034s, autosave 487.100 -> 476.412s. Thus this one action path
+was not slower at these cuts, but the combined test had little startup
+headroom; no causal performance claim or new product timeout. Next fresh
+browser original is reviewer-OFF (default) on the same bounded due seed
+to exercise common settlement without selected overhead, then real ON
+and OFF on the strictly settled same new game. Prior selected completed
+baseline remains valid for its own source; no use of uncertain prior owner.
+Raw retained locally. No close/merge.
