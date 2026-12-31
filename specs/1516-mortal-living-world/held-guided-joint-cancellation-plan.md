@@ -568,3 +568,60 @@ admit legitimate absence of old original. No change to production admission,
 case/path checks, expected unicode bytes, or negative no-mutation assertions.
 Rebuild and rerun both exact-name and noncandidate categories. Live native
 progress still pending, no whole category pass or native claim yet.
+
+## 31 December 21:50 UTC — real cancellation confirmed; successor settlement timeout (WIP)
+
+Exact source `9d34aa346c8c0692c650293f53c7d1a61c9ae345` (36/36 bounded C#
+regressions, including 27 browser boundary cases, plus 29/29 Python fixture
+checks). The corrected test-only browser exact-name/noncandidate categories
+passed 17/17 and 2/2 with complete runner cleanup. Integration build 0 errors,
+169 warnings, 167.43 seconds. No product change in this checkpoint.
+
+- Fresh native refusal p01: one original GM answer, fresh independent
+  UNCERTAIN (40/40 documents; the deliberately unsupported cart claims were
+  not admitted), no accepted turn. Exact held readback, current owner stopped,
+  complete three-peer exits and guardian `ECHILD`, driver exit 0. 577.421s.
+  Probe SHA256 `36485dd1e5d345a3f11f8e673721768796f76d2458d3a2d21394b44029a10096`.
+- Native p02: ordinary console explicit cancellation of that exact original,
+  110 authenticated world baseline files restored, both histories preserved,
+  231 declared transient artifacts retired/absent. The fresh daemon owner
+  remained intact throughout cancellation; client, bridge and daemon exited 0,
+  original ownership settled and guardian `ECHILD`, driver exit 0. No new
+  player/GM/reviewer action or accepted turn. 84.900s; probe SHA256
+  `37140a2fb0ccf4a0c7ae4eb947713cbbe58de5cc1fabc8496ec8a3593c9213a9`.
+  Direct disk readback of all 115 resulting world files and config matched.
+- Actual p03: ordinary Continue and newly triggered guided treatment produced
+  a new original turn 43 request, different from the explicitly cancelled
+  original; exact input fingerprint and final dispatch joined. One new GM
+  answer executed and a different fresh independent PASS of 40/40 documents
+  with six supported findings was consumed. The actual disk has one new story
+  entry for that new request, one additional wound and the original active II
+  wound stabilized, energy 2→0/health 5→2; wound history 1→3 and resource history
+  4→6 with exact prior prefixes, not repeated. However, the existing 1080s
+  work budget expired during `JointCleanup.BeforePublish.ValidateStoryAsync`,
+  before the fresh player prompt and original terminal retirement. Actual
+  result `Success=false`, `AcceptedGameTurns=0`, one genuine action, no normal
+  cleanup/owner settlement; guardian driver exit 1 (physical `ECHILD` only),
+  elapsed 1089.228s. Probe SHA256
+  `13d2ca1f204df4cf6df1f5b888e63766a93d9e81bc990914c389bd117cb53125`.
+  Request/manifest/terminal still present; do NOT replay this partially
+  published operation or claim a complete accepted turn/ordinary Load.
+  All 345 final physical world pins and config verified; retained unique raw
+  evidence remains outside Git. Initial guardian CLI typo refused before any
+  child start; the corrected launch used the existing fixture completion mode,
+  not a changed test or product timeout.
+
+Next: measure and reduce repeated stable DATA work in the actual expensive
+common planning and post-publication/cleanup paths; each current owner,
+transaction, source and physical after-image check remains fresh. The actual
+trace reports two common-plan calls totaling 198.618s (99.324/99.294), two
+preflights totaling 88.56s, two post-publication validations totaling 102.49s.
+These are nested timings, not additive wall savings. A fresh independent
+review boundary cannot retain publication authority. Identify the expensive
+internal suboperations and prove safe immutable DATA reuse/invalidation before
+changing code, with bounded causal RED/GREEN and independent review. Continue
+with the existing recovery path only after exact owner/lifecycle admission;
+never reuse the unknown stopped p03 as a normally settled predecessor. Then a
+fresh full live successor and ordinary cold Load remain required. Browser
+actual cancellation/successor coverage remains separate. No main merge or
+issue closure.
