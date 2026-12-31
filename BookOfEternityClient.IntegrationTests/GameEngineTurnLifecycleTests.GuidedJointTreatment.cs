@@ -42,6 +42,11 @@ public sealed partial class GameEngineTurnLifecycleTests
             selectedReviewer: true, coldCancelAfterRefusal: true);
 
     [Fact]
+    public Task GuidedSelectedCancellationRetriesExactOriginalAfterKnownFailures() =>
+        RunGuidedJointTreatmentAsync(repairFirst: false, cutAfterFirstGraph: false,
+            selectedReviewer: true, coldCancelAfterRefusal: true, cancelRetryFaults: true);
+
+    [Fact]
     public async Task RetainedGuidedJointInspectionRefusesMissingAndForeignOwnersBeforePreparation()
     {
         var validator = new ValidationService(_fs,
@@ -201,7 +206,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         }
     }
 
-    private async Task AssertGuidedFreshMenuCancellationAsync(byte[] storyBefore)
+    private async Task AssertGuidedFreshMenuCancellationAsync(byte[] storyBefore, bool cancelRetryFaults)
     {
         var files = new FileSystemManager(_rootPath,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<FileSystemManager>.Instance,
@@ -212,6 +217,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         var freshReviews = 0;
         var freshSettled = 0;
         var terminalWaits = 0;
+        var beforePublicationFaults = 0;
+        var afterCommitFaults = 0;
         string? cancelledRequest = null;
         TurnRequest? successor = null;
         MortalWoundTreatmentAttemptRequest? successorHold = null;
@@ -226,6 +233,16 @@ public sealed partial class GameEngineTurnLifecycleTests
             AtCheckpointAsync = async checkpoint =>
             {
                 if (checkpoint == SessionFinalizationCheckpoint.MortalJointCommonReadbackSettledBeforeProgression) freshSettled++;
+                if (cancelRetryFaults && checkpoint == SessionFinalizationCheckpoint.MortalJointPlayerCancellationPreparedBeforePublication && beforePublicationFaults == 0)
+                {
+                    beforePublicationFaults++;
+                    throw new InvalidOperationException("test cancellation prepared, publication not attempted");
+                }
+                if (cancelRetryFaults && checkpoint == SessionFinalizationCheckpoint.MortalJointPlayerCancellationCommittedBeforeReadback && afterCommitFaults == 0)
+                {
+                    afterCommitFaults++;
+                    throw new InvalidOperationException("test cancellation known committed before claim release");
+                }
                 if (checkpoint != SessionFinalizationCheckpoint.TerminalWaitStarted) return;
                 terminalWaits++;
                 Assert.Equal(1, terminalWaits);
@@ -310,10 +327,38 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.Contains("continue_game", keys);
             var cancelIndex = Array.IndexOf(keys, "cancel_held_mortal_turn");
             Assert.True(cancelIndex >= 0, "An unaccepted selected guided joint must expose explicit cancellation.");
-            for (var i = 0; i < cancelIndex; i++) input.Enqueue(Key(ConsoleKey.DownArrow));
-            input.Enqueue(Key(ConsoleKey.Enter));
-            SetPrivateField(fresh.Engine, "_isRunning", true);
-            await InvokePrivateTaskAsync(fresh.Engine, "ShowMainMenu");
+            async Task SelectCancellationAsync()
+            {
+                for (var i = 0; i < cancelIndex; i++) input.Enqueue(Key(ConsoleKey.DownArrow));
+                input.Enqueue(Key(ConsoleKey.Enter));
+                SetPrivateField(fresh.Engine, "_isRunning", true);
+                await InvokePrivateTaskAsync(fresh.Engine, "ShowMainMenu");
+            }
+            if (cancelRetryFaults)
+            {
+                Dictionary<string, byte[]?> heldBefore;
+                await using (var heldLease = await files.AcquireCanonicalWriteLeaseAsync())
+                    heldBefore = await CaptureConfirmedClaimReadImagesAsync(files, heldLease);
+                await SelectCancellationAsync();
+                Assert.Equal(1, beforePublicationFaults);
+                Assert.Equal(0, afterCommitFaults);
+                Assert.Equal(0, freshReviews);
+                Assert.Equal(0, freshSettled);
+                Assert.Equal(0, terminalWaits);
+                await using (var heldLease = await files.AcquireCanonicalWriteLeaseAsync())
+                    await AssertConfirmedClaimReadImagesAsync(files, heldLease, heldBefore);
+                await SelectCancellationAsync();
+                Assert.True(afterCommitFaults == 1,
+                    "Retry after an unattempted prepared release must reach the same actual commit, without stale open token. " + logger.Describe());
+                Assert.Equal(0, freshReviews);
+                Assert.Equal(0, freshSettled);
+                Assert.Equal(0, terminalWaits);
+                await using (var heldLease = await files.AcquireCanonicalWriteLeaseAsync())
+                    await AssertConfirmedClaimReadImagesAsync(files, heldLease, heldBefore);
+            }
+            // The third actual user selection after the two known refusals
+            // must finish cancellation, not replay either abandoned token.
+            await SelectCancellationAsync();
             Assert.Equal(0, freshReviews);
             Assert.Equal(0, freshSettled);
             Assert.Equal(0, terminalWaits);
@@ -343,6 +388,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             var nextKeys = next.Cast<object>().Select(option => (string)option.GetType().GetProperty("Key")!.GetValue(option)!).ToArray();
             Assert.Contains("continue_game", nextKeys);
             Assert.DoesNotContain("cancel_held_mortal_turn", nextKeys);
+            if (cancelRetryFaults) return;
 
             // The same in-process root registry must admit a fresh guided
             // request after cancellation; a restarted process would hide
@@ -426,7 +472,7 @@ public sealed partial class GameEngineTurnLifecycleTests
 
     private async Task RunGuidedJointTreatmentAsync(bool repairFirst, bool cutAfterFirstGraph,
         bool selectedReviewer = false, bool wrongDigest = false, bool pauseCommonForCold = false,
-        bool coldReviewAfterRefusal = false, bool coldCancelAfterRefusal = false)
+        bool coldReviewAfterRefusal = false, bool coldCancelAfterRefusal = false, bool cancelRetryFaults = false)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         IDisposable? predecessorInput = null;
@@ -685,7 +731,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 if (coldCancelAfterRefusal)
                 {
                     await heldLease.DisposeAsync();
-                    await AssertGuidedFreshMenuCancellationAsync(storyBefore);
+                    await AssertGuidedFreshMenuCancellationAsync(storyBefore, cancelRetryFaults);
                 }
                 else if (coldReviewAfterRefusal)
                 {

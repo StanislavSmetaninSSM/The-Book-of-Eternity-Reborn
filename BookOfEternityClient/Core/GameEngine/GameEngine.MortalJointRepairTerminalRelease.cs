@@ -96,6 +96,8 @@ public partial class GameEngine
             var changes = cohort.Concat(retirement).Where(member => !JointRestoreBytesEqual(member.Before, member.After)).ToArray();
             if (changes.Length == 0)
                 throw new InvalidDataException("A genuine owned command/private wave cannot have an empty terminal removal.");
+            if (retireSelectedOriginal)
+                await InvokeSessionFinalizationCheckpointAsync(SessionFinalizationCheckpoint.MortalJointPlayerCancellationPreparedBeforePublication);
             attempted = true;
             var outcome = await _fs.PublishLocalFilesAsync(lease, changes, validatePreparedNamespace: async () =>
             {
@@ -108,6 +110,8 @@ public partial class GameEngine
             _fs.RequireCommittedLocalPublication(outcome);
             wrote = true;
             token.ObserveCommitted(MortalJointRepairTerminalBatchIssuer);
+            if (retireSelectedOriginal)
+                await InvokeSessionFinalizationCheckpointAsync(SessionFinalizationCheckpoint.MortalJointPlayerCancellationCommittedBeforeReadback);
             await RequireJointRestoreImagesAsync(lease, cohort, after: true);
             if (!retireSelectedOriginal)
                 await RequireJointOriginalBytesAsync(lease, expected);

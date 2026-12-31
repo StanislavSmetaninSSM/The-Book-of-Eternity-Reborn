@@ -199,3 +199,35 @@ verification; later history/debit/story/cleanup assertions did not
 run. The test-only correction binds to the actual occurrence ID parsed
 from the original authenticated snapshot, matching its public offer
 ref; preserves all remaining assertions. No production change, no OOM.
+
+## 31 December 18:33 UTC — complete successor GREEN; exact retry RED added
+
+Exact test-oracle checkpoint `9f1ceeec9938358ecf74bab6f6443671e0dabbab`:
+build 0 errors/169 warnings, 169.27 seconds; official singleton PASS 1/1,
+runner 309.4174966 seconds, zero skipped/duplicate/timeout and complete
+owned cleanup. TRX SHA256
+`3f2f31fea934b93a7ff1d82ecd969ecc0f03da2b3e23ad7e16415a837a734735`.
+Actual new request at turn 43 after cancellation, old technical lease
+absent, exactly one requested terminal, selected reviewer, common
+settlement, source-42 occurrence receipt and one new wound + guided
+treatment, one two-energy debit, one new story row extending unchanged
+prior bytes, unchanged session generation, no command/pending
+resolution remaining. This is typed integration acceptance, not
+separate native or browser qualification; user informed.
+
+New causal test-only cut points (unbuilt, no functional authority change)
+run one fresh held original through three actual player menu selections:
+first a prepared release failure before publication (no writes), then
+a known physically committed removal failure before readback/release
+(actual token compensation must restore the exact held original), then
+a successful cancellation. Each failure checks the complete current
+game-session byte set, original and held graph, no review/terminal/common
+settlement and unchanged generation. The RED expectation is that the
+second click cannot reach the committed checkpoint because the old
+unattempted release token was not retired. Only after causal RED,
+introduce exact one-shot release-token abandonment for preeffect or
+verified compensated decisions; keep the confirmed resource hold and
+all other owner state unchanged. Uncertain decisions must not clear a
+token or replay. New bounded official category
+`mortal-guided-selected-refused-menu-cancel-retry`. No gameplay or
+external provider change, no broad suite, raw upload or issue closure.

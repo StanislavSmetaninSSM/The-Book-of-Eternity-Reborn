@@ -27,6 +27,8 @@ internal enum SessionFinalizationCheckpoint
     MortalJointCustodyCaptureCompletedBeforePreparation,
     MortalJointInterfacePublishedBeforeCanonicalAttempt,
     MortalGuidedFirstGraphCommittedBeforeReadback,
+    MortalJointPlayerCancellationPreparedBeforePublication,
+    MortalJointPlayerCancellationCommittedBeforeReadback,
     LateOutcomeValidatedBeforeMaterialization,
     PostAcceptedMaterializedStateBeforeValidation,
     MortalJointCleanupCommittedBeforeSnapshotPrune,

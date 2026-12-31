@@ -3182,6 +3182,32 @@
       ]
     },
     {
+      "id": "mortal-guided-selected-refused-menu-cancel-retry",
+      "responsibility": "#1516 actual selected guided first legal joint held before common publication; explicit console cancellation retry after known prepublication fault and compensated known committed removal restores the exact held original, then settles only once.",
+      "excludes": "No unknown publication recovery, native relay, browser cancellation, new accepted successor or whole issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalJointRepairTerminalRelease.cs",
+        "BookOfEternityClient/Services/AcceptedTurnAuthorityRegistry.MortalJointRepairRelease.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.GuidedJointTreatment.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuidedSelectedCancellationRetriesExactOriginalAfterKnownFailures"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-guided-selected-common-cold-profile",
       "responsibility": "#1515/#1516 actual guided first and selected review, scoped phase timing counts, common committed/unapplied pause before progression, fresh child completion and exact one story/debit without reapply.",
       "excludes": "No native terminal cold recovery, actual Save/Load, detached external verdict or feature-wide qualification.",
