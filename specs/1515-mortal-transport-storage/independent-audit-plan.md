@@ -3141,3 +3141,29 @@ granted by missing Ready, no new cache, no new normal success overhead.
 Pristine missing control observes matching success then deletes it at the
 same real capture boundary, expects ordinary missing-terminal protocol
 and exact rolled-back state/no debit. Actual proof and review pending.
+
+### Actual missing Ready GREEN and pristine counterpart
+
+Exact source `75d8bc8c29e2c6b42d68cf23897963123643b098`,
+tree `b6b0aa0709ee4821c520ca52972b55c53145105b`. Independent source
+review found no blocker within the new missing-ready scope. Debug IT
+build394.89s, 216 warnings/zero errors, equal client/deployed SHA256
+`adb4a75686c75df4567c8b67db10e71a888d7ac1708e6f50c5a78fe415181e3c`.
+Official cold missing after genuine Ready observation PASS1/1,
+runner69.9509s TRX
+`20261231-015202-848-317-051b4177d76d4027a26ade012d92f14d-categories`.
+Native child485 authenticated the true original, reached actual caller,
+then deliberate Ready disappearance and one terminal resolution,
+stopped at turn41 with exact specific
+`missing terminal Ready after observation: exact_same_frame_guaranteed_treatment`.
+Zero additional trusted commits, reviews, accepted checkpoints or changed
+bytes excluding deliberate Ready removal; no second action or replay.
+Pristine counterpart PASS1/1 runner48.9003s TRX
+`20261231-015317-523-514-90a5f0ad15734ffb8ccdfd63d0955710-categories`.
+Matching Ready was observed, disappeared at real capture boundary,
+ordinary missing correlation protocol rollback retired pending artifacts,
+held-free original mechanics and zero debit preserved. Both complete, no
+skips/duplicates/timeouts, cleanup complete; OOM0. Nonzero joint isolated
+verification still running. No claim about mixed invalid terminal pairs,
+menu Continue, broader QTE/spiritual handling, positive automatic recovery,
+native browser or all game races.
