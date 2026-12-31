@@ -104,6 +104,50 @@ class Fences(unittest.TestCase):
         raw=json.dumps(prior).encode();g=b'{}'
         with self.assertRaises(ValueError):evidence.require_joint_hold_predecessor({**profile,'PriorProbeSHA256':evidence.sha(raw),'PriorGuardianSHA256':evidence.sha(g)},seed,raw,g,{},42,pathlib.Path('/unused'),pathlib.Path('/unused'))
 
+    def test_held_cancel_exact_data_plan_and_retirement(self):
+        import base64
+        wire=lambda x:json.dumps(x,separators=(',',':')).encode()
+        state='game_state/player/wounds.json'; backup=state+'.rollback.123'
+        snap='game_state/control/pending_turn_snapshot/'+state
+        pending='game_state/control/pending_wound_resolutions.json'
+        request='input/turn_request.json'; ready='ready/turn_complete.json'
+        manifest='game_state/control/pending_turn_snapshot.json'
+        authority='game_state/control/pending_turn_snapshot.authority.json'
+        history='stories/mortal_life_2.jsonl'; chat='game_state/history/chat_log.json'
+        digest=evidence.sha(b'original'); changed=evidence.sha(b'candidate')
+        identity={'sessionId':'s','requestId':'r','turnNumber':43,'manifestPayloadHash':'A'*64}
+        payload={**identity,'files':{state:snap},'snapshotFileHashes':{state:digest.upper()},
+                 'snapshotHashMode':'bytes','rollbackHashMode':'bytes','rollbackBackups':{state:backup},
+                 'rollbackBackupHashes':{state:digest.upper()},'rollbackBaselineFiles':[state],
+                 'clientOwnedValidationHashes':{history:digest,chat:digest}}
+        raw=wire(payload); envelope=wire({'formatVersion':4,'integrityAlgorithm':'SHA256-PAYLOAD-JSON',
+                'payloadJsonBase64':base64.b64encode(raw).decode(),'payloadSha256':evidence.sha(raw).upper()})
+        mb=wire({k:v for k,v in payload.items() if k not in ('snapshotHashMode','rollbackHashMode','rollbackBackupHashes')})
+        pins={state:changed,backup:digest,snap:digest,pending:changed,request:changed,ready:changed,
+              history:digest,chat:digest,manifest:evidence.sha(mb),authority:evidence.sha(envelope)}
+        prior={'FinalWorldPins':pins,'ActualRequest':{k:identity[k] for k in ('sessionId','requestId','turnNumber')},
+               'JointHoldClosingSourceReadback':{'OriginalManifestSHA256':evidence.sha(mb),'OriginalAuthoritySHA256':evidence.sha(envelope)}}
+        plan=evidence.held_cancellation_readback_plan(mb,envelope,prior)
+        restored={state:digest,history:digest,chat:digest}
+        self.assertEqual(evidence.held_cancellation_readback(plan,restored)['RestoredBaselineCount'],1)
+        for bad in ({**restored,state:changed},{**restored,history:changed},{**restored,backup:digest},
+                    {**restored,request:changed},{**restored,pending:changed},{**restored,'game_state/player/foreign.json':digest}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):evidence.held_cancellation_readback(plan,bad)
+        for bad in ({**prior,'FinalWorldPins':{**pins,backup:changed}},
+                    {**prior,'ActualRequest':{**prior['ActualRequest'],'requestId':'foreign'}}):
+            with self.assertRaises(ValueError):evidence.held_cancellation_readback_plan(mb,envelope,bad)
+        with self.assertRaises(ValueError):evidence.held_cancellation_readback_plan(mb,envelope+b' ',prior)
+
+    def test_held_cancel_profile_requires_exact_selected_stopped_predecessor(self):
+        seed={'kind':'linux-test-authored-qte-predecessor','setupTurn':42,'acceptedGmTurn':False}
+        profile={'ReviewerChoice':True,'ExpectedTurn':43,'DiagnosticBudgetProfile':'guided-joint-held-cancel'}
+        route={'Route':'birth'};prior={'JointHoldCleanupVerified':True}
+        self.assertEqual(evidence.mortal_live_budget(profile,seed,route,prior),(960,900,920,900))
+        for bad in (None,{}, {'JointHoldCleanupVerified':False},{'JointHoldCleanupVerified':1}):
+            with self.assertRaises(ValueError):evidence.mortal_live_budget(profile,seed,route,bad)
+        with self.assertRaises(ValueError):evidence.mortal_live_budget(profile,seed,route,prior,browser_actual=True)
+
     def test_held_continue_retains_prior_enabled_reviewer_without_options_save(self):
         prior={'JointHoldCleanupVerified':True,'ReviewerChoice':{'After':True}}
         value=evidence.retained_selected_reviewer_for_held_continue(prior,{'mortalIndependentReviewerEnabled':True})
@@ -647,15 +691,16 @@ class OrdinarySave(unittest.TestCase):
             clock=[0.];proof={};result={'ActualRequest':{'sessionId':'s','requestId':'r','turnNumber':43},'ActualRequestSHA256':'a'*64,'DaemonSettlement':{'OriginalStatusRawHex':json.dumps({'pid':1}).encode().hex()}}
             limit=min(680.,requested)
             def parse(*args):clock[0]=limit;return proof
-            ns=dict(route={'Route':'ordinary-save'},result=result,daemon_return_cut=0,json=json,env={},daemon_owner='owner',original={},start=0,client_cleanup_seconds=680,
+            ns=dict(joint_held_cancel=False,joint_held_reentry=False,route={'Route':'ordinary-save'},result=result,daemon_return_cut=0,json=json,env={},daemon_owner='owner',original={},start=0,client_cleanup_seconds=680,
                 time=types.SimpleNamespace(monotonic=lambda:clock[0]),phase_evidence=types.SimpleNamespace(daemon_consumer_returned=parse),daemon=types.SimpleNamespace(capture=b'',process=types.SimpleNamespace(poll=lambda:None)),pump=lambda:None)
             fn=self.actual('wait_daemon_consumer_returned',ns)
             with self.assertRaises(TimeoutError):fn(requested)
             self.assertNotIn('DaemonConsumerReturned',result)
     def test_actual_final_success_requires_exact_save_proof(self):
         assignments=[n for n in ast.walk(tree) if isinstance(n,ast.Assign) and any(isinstance(t,ast.Subscript) and isinstance(t.value,ast.Name) and t.value.id=='result' and isinstance(t.slice,ast.Constant) and t.slice.value=='Success' for t in n.targets)]
+        assignments=[n for n in assignments if any(isinstance(c,ast.Attribute) and c.attr=='ordinary_save_proved' for c in ast.walk(n.value))]
         self.assertEqual(len(assignments),1)
-        ns=dict(result={'AcceptedGameTurns':1,'AcceptedTurnNumber':43},route={'Route':'ordinary-save'},client=None,phase_cleanup_proved=lambda r:True,phase_evidence=evidence)
+        ns=dict(result={'AcceptedGameTurns':1,'AcceptedTurnNumber':43},route={'Route':'ordinary-save'},route_name='ordinary-save',client=None,phase_cleanup_proved=lambda r:True,phase_evidence=evidence)
         exec(compile(ast.Module(body=assignments,type_ignores=[]),'<actual-final-success>','exec'),ns)
         self.assertFalse(ns['result']['Success'],'accepted+clean without Save must not qualify ordinary-save')
         valid=self.helper('ordinary_save_proved')

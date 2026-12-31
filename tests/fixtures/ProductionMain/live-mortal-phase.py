@@ -1005,7 +1005,9 @@ all_entries=[json.loads(line) for path in (session/'stories').glob('*.jsonl') fo
 guardian_bytes=Path(sys.argv[5]).with_name('guardian.json').read_bytes() if previous else None
 guardian=strict_settings(guardian_bytes) if previous else None
 joint_held_reentry=trace_profile.get('DiagnosticBudgetProfile')=='guided-joint-held-reentry'
-if joint_held_reentry:
+joint_held_cancel=trace_profile.get('DiagnosticBudgetProfile')=='guided-joint-held-cancel'
+joint_held_original=joint_held_reentry or joint_held_cancel
+if joint_held_original:
     if not previous or restored_diagnostic or cold_loaded or reviewer_choice is not True:raise ValueError('Cold held route needs prior exact selected original')
     phase_evidence.require_joint_hold_predecessor(trace_profile,seed,previous_bytes,guardian_bytes,package_manifest,max(row['turn'] for row in all_entries),base,session)
     expected_turn=43
@@ -1018,8 +1020,12 @@ if joint_held_reentry:
     if sha(joint_original_held)!=previous['JointHoldClosingSourceReadback']['OriginalGuidedHoldSHA256']:raise ValueError('Prior frozen original guided hold differs')
     joint_prior_ledger=phase_evidence._restored_plain_path(session/phase_evidence.TERMINAL_LEDGER_PATH).read_bytes()
     if not (session/'ready/turn_complete.json').is_file() or (session/'ready/turn_error.json').exists():raise ValueError('Original held completion signal absent or contradictory')
+    if joint_held_cancel:
+        cancel_plan=phase_evidence.held_cancellation_readback_plan(
+            phase_evidence._restored_plain_path(session/phase_evidence._HELD_CANCEL_MANIFEST).read_bytes(),
+            phase_evidence._restored_plain_path(session/phase_evidence._HELD_CANCEL_AUTHORITY).read_bytes(),previous)
 elif not restored_diagnostic and not cold_loaded:expected_turn=phase_admission(seed,previous,max(row['turn'] for row in all_entries),guardian)
-if previous and not joint_held_reentry:
+if previous and not joint_held_original:
     assert package_manifest==previous['PhasePackage'], 'Immutable phase package changed'
     assert previous['ReceiptHelperPins']==package_manifest['ReceiptHelperPins'], 'Receipt helper changed between phases'
     assert previous['SeedManifestSha256']==hashlib.sha256(seed_bytes).hexdigest()
@@ -1032,10 +1038,10 @@ if previous and not joint_held_reentry:
     assert phase_evidence.history_witness_matches_pins(previous['TypedReceiptEvidence']['historyAfter'],phase_evidence.relay_world_inventory(session)), 'Prior accepted history changed'
     current_owner=strict_settings((base/'.boe_runtime/gm-runs/main.json').read_bytes())
     assert current_owner==previous['StoppedRecord'], 'Previous complete stopped owner evidence changed'
-elif not joint_held_reentry:
+elif not joint_held_original:
     assert not (base/'.boe_runtime/gm-runs/main.json').exists(), 'Initial export unexpectedly contains main authority'
 for pending in ['input/turn_request.json','game_state/control/pending_turn_snapshot.json','game_state/control/pending_turn_snapshot.authority.json','game_state/control/pending_turn_snapshot','ready/turn_complete.json','ready/turn_error.json']:
-    if not joint_held_reentry:assert not (session/pending).exists(), 'Pending state is not a new phase: '+pending
+    if not joint_held_original:assert not (session/pending).exists(), 'Pending state is not a new phase: '+pending
 controlled_refusal=False;relay_mode=True
 total_seconds,work_seconds,client_cleanup_seconds,provider_seconds=phase_evidence.mortal_live_budget(trace_profile,seed,route,previous)
 relay_contract=load_relay_contract(out/'relay')
@@ -1046,7 +1052,7 @@ else:
 baseline=out/'original-baseline';baseline.mkdir()
 if route['Route']!='self-save-load-turn':
     shutil.copytree(session/'game_state',baseline/'game_state') # One pre-action DATA capture; no live authority reuse.
-if joint_held_reentry:
+if joint_held_original:
     if observed_joint_hold_sources(prior_request_bytes,session,baseline,joint_original_held,story_before,story,previous['StoppedRecord']['Identity']['GenerationId'])!=previous['JointHoldClosingSourceReadback']:
         raise ValueError('Prior held source readback differs before new owner')
 if not cold_loaded:pipe='og-'+uuid.uuid4().hex[:12]
@@ -1226,6 +1232,15 @@ def until(test,seconds,label):
         if time.monotonic()>deadline:raise TimeoutError(label)
         pump()
 def wait_daemon_consumer_returned(requested_deadline=None):
+    if joint_held_cancel:
+        if not result.get('JointHeldCancellationProof') or list(relay_queue.glob('request-*')) or list(relay_queue.glob('review-*')) or result['GenuineActionsSent']!=0:
+            raise RuntimeError('Held cancellation unexpectedly invoked relay or lacked exact readback')
+        fresh=daemon_pair_capture(session,{},'Original')
+        status=strict_settings(bytes.fromhex(fresh['OriginalStatusRawHex']))
+        if daemon_pair_decode(fresh,'Original',False)!=daemon_owner or status['turnCount']!=0 or status['errorCount']!=0:
+            raise RuntimeError('Held cancellation daemon no-command lifetime not proved')
+        result['JointHeldCancellationDaemonIdle']=True
+        return
     if joint_held_reentry:
         if not result.get('JointHeldReentryProof') or list(relay_queue.glob('request-*')) or result['GenuineActionsSent']!=0:
             raise RuntimeError('Cold held review unexpectedly invoked GM consumer; no shutdown shortcut')
@@ -2059,7 +2074,7 @@ try:
         phase_evidence.require_cold_loaded_namespace(base)
         if config_path.read_bytes()!=cold_admission['ConfigBytes']:raise ValueError('Cold config changed before first child')
     client=Terminal('client',['dotnet',str(ship/'BookOfEternityClient/BookOfEternityClient.dll'),str(base),'--plain-output'],captured_output=True)
-    startup_main=client.console.held_main if joint_held_reentry else client.console.main
+    startup_main=client.console.held_main if joint_held_original else client.console.main
     until(lambda:startup_main(0,0),12,'actual startup Continue menu')
     launcher=str(ship/'BookOfEternityClient/Launcher/bookofeternity.ps1')
     bridge=Terminal('bridge',['pwsh','-NoLogo','-NoProfile','-File',launcher,'start-bridge','visible','-SessionPath',str(session)])
@@ -2109,7 +2124,7 @@ try:
         if sha(accepted_raw)!=seed['SourceProbeSHA256']:raise ValueError('Diagnostic accepted source changed before owner join')
         phase_evidence.require_restored_diagnostic_owner(record['Identity'],strict_settings(accepted_raw),base,daemon_owner)
         result['DiagnosticFreshOwnerQualified']=True
-    if joint_held_reentry:
+    if joint_held_original:
         # An already persisted selected reviewer must stay enabled. Opening
         # Options just to save an unchanged draft is forbidden by the active
         # pending-turn snapshot guard; it is not part of ordinary Continue.
@@ -2119,8 +2134,27 @@ try:
         main_cut=0
     else:
         main_cut=configure_reviewer_choice(client,reviewer_choice)
-    offset=client.send(b'\r','observed Continue selected',lambda:startup_main(main_cut,0))
-    if joint_held_reentry:
+    if joint_held_cancel:
+        selected=client.send(b'9','select exact held cancellation',lambda:client.console.held_main(main_cut,0))
+        until(lambda:client.console.held_main(selected,8),8,'actual selected held cancellation')
+        offset=client.send(b'\r','confirm exact held cancellation',lambda:client.console.held_main(selected,8))
+        preparation_phase(lambda:client.console.main(offset,0),'ordinary main after explicit held cancellation',client,offset=offset)
+        notice='Ход отменён. Состояние перед этим ходом восстановлено.'
+        if ' '.join(client.text(offset).split()).count(notice)!=1:
+            raise ValueError('Fresh exact cancellation notice missing or ambiguous')
+        if list(relay_queue.glob('request-*')) or list(relay_queue.glob('review-*')):
+            raise ValueError('Held cancellation invoked a new GM or review')
+        fresh_pins=phase_evidence.relay_world_inventory(session)
+        result['JointHeldCancellationProof']=phase_evidence.held_cancellation_readback(cancel_plan,fresh_pins)
+        result['JointHeldCancellationProof']['RetainedOriginalSHA256']=sha(prior_request_bytes)
+        result['JointHeldCancellationProof']['GenerationId']=original_record['GenerationId']
+        result['JointHeldCancellationProof']['Notice']=notice
+        cancel_cut=offset
+    else:
+        offset=client.send(b'\r','observed Continue selected',lambda:startup_main(main_cut,0))
+    if joint_held_cancel:
+        pass # The explicit cancellation is not a new gameplay action.
+    elif joint_held_reentry:
         action_cut=offset;client_wait=True;client_prompt=False;request_bytes=prior_request_bytes
         result['RetainedOriginalRequestSHA256']=sha(request_bytes)
         req=strict_settings(request_bytes)
@@ -2391,13 +2425,17 @@ finally:
                     client_wait=False;client_prompt=True
             # Unqualified error-pause/provider-wait shapes are not input authority.
             # In particular, never replay Escape/Enter or force Ctrl+C on uncertain UI.
-            if result.get('JointHoldProof') or result.get('JointHeldReentryProof'):
+            if result.get('JointHeldCancellationProof'):
+                if client_exit_attempted or not client.console.main(cancel_cut,0):raise RuntimeError('Ordinary cancellation menu changed before cleanup')
+                client_exit_attempted=True
+                exit_client_main_tail(client,cancel_cut)
+            elif result.get('JointHoldProof') or result.get('JointHeldReentryProof'):
                 if client_exit_attempted or not client.console.held_main(joint_hold_cut,0):raise RuntimeError('Original joint hold menu changed before cleanup')
                 client_exit_attempted=True
                 exit_client_main_tail(client,joint_hold_cut,held=True)
             elif not inventory_cleanup_required and not client.console.player(0):
                 raise RuntimeError('Client cleanup state UNKNOWN; no blind input or owner shutdown')
-            if not (result.get('JointHoldProof') or result.get('JointHeldReentryProof')):
+            if not (result.get('JointHoldProof') or result.get('JointHeldReentryProof') or result.get('JointHeldCancellationProof')):
                 client_prompt=client.console.player(0)
                 if inventory_cleanup_required and not client_prompt:settle_inventory_cleanup()
                 if client_prompt and not client_exit_attempted:exit_client(client)
@@ -2506,6 +2544,10 @@ finally:
         if result.get('JointHoldProof'):
             result['JointHoldClosingSourceReadback']=observed_joint_hold_sources(request_bytes,session,baseline,joint_original_held,story_before,story,original_record['GenerationId'])
             if result['JointHoldClosingSourceReadback']!=result['JointHoldProof']['SourceReadback']:raise ValueError('Joint hold source changed during owner cleanup')
+        if result.get('JointHeldCancellationProof'):
+            result['JointHeldCancellationClosingProof']=phase_evidence.held_cancellation_readback(cancel_plan,result['FinalWorldPins'],after_owner_shutdown=True)
+            if list(relay_queue.glob('request-*')) or list(relay_queue.glob('review-*')):
+                raise ValueError('Held cancellation produced a relay exchange')
         if result.get('JointHeldReentryProof'):
             result['JointHeldReentryClosingSources']=observed_joint_hold_sources(request_bytes,session,baseline,joint_original_held,story_before,story,original_record['GenerationId'])
             if (result['JointHeldReentryClosingSources']!=result['JointHeldReentryProof']['SourceReadback'] or list(relay_queue.glob('request-*'))
@@ -2538,9 +2580,14 @@ finally:
             result.get('JointHeldReentryClosingSources')==result['JointHeldReentryProof']['SourceReadback'] and
             phase_evidence.relay_owned_cleanup_proved(result,result['OriginalRunningRecord'],result['OriginalRunningStatus']) and
             strict_settings(bytes.fromhex(result['DaemonSettlement']['FinalStatusRawHex']))['turnCount']==0)
+    if result.get('JointHeldCancellationProof'):
+        result['JointHeldCancellationVerified']=(result['AcceptedGameTurns']==0 and result['GenuineActionsSent']==0
+            and result.get('JointHeldCancellationDaemonIdle') is True and 'JointHeldCancellationClosingProof' in result
+            and phase_evidence.relay_owned_cleanup_proved(result,result['OriginalRunningRecord'],result['OriginalRunningStatus'])
+            and strict_settings(bytes.fromhex(result['DaemonSettlement']['FinalStatusRawHex']))['turnCount']==0)
     if controlled_refusal:
         result['ControlledCleanupVerified']=daemon_settlement_proved(result.get('DaemonSettlement')) and rpc_helper_closed(result) and bool(result.get('ObservedProviderFailure')) and result['LogicalLifecycleVerified'] and result['ShutdownAttempts']==1 and result.get('ClientSettlement')=='actual cancellation and fresh screen with request absent' and not any(k in result for k in ['ClientCleanupFailure','CleanupFailure','DaemonCleanupFailure','IoCleanupFailure']) and all(v['ExitCode']==0 and v['EOF'] and v['TermiosRestored'] for v in result['Terminals'].values())
     (out/'rpc-journal.json').write_text(json.dumps(journal,indent=2,ensure_ascii=False)+'\n')
     (out/'probe-result.json').write_text(json.dumps(result,indent=2,ensure_ascii=False)+'\n')
     print(json.dumps({k:result.get(k) for k in ['Success','AcceptedGameTurns','GenuineActionsSent','Failure','CleanupFailure','ElapsedSeconds','StorageDecision','StorageDecisionSettled']}))
-sys.exit(0 if result['Success'] or result.get('StorageDecisionSettled') is True or result.get('ControlledCleanupVerified',False) or result.get('JointHoldCleanupVerified',False) or result.get('JointHeldReentryVerified',False) else 1)
+sys.exit(0 if result['Success'] or result.get('StorageDecisionSettled') is True or result.get('ControlledCleanupVerified',False) or result.get('JointHoldCleanupVerified',False) or result.get('JointHeldReentryVerified',False) or result.get('JointHeldCancellationVerified',False) else 1)

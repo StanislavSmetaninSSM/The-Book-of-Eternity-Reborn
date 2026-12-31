@@ -162,7 +162,7 @@ def mortal_live_budget(profile, seed, route, previous, *, browser_actual=False):
     if 'DiagnosticBudgetProfile' not in profile:
         return 720,660,680,600
     mode=profile['DiagnosticBudgetProfile']
-    if mode=='guided-joint-held-reentry':
+    if mode in ('guided-joint-held-reentry','guided-joint-held-cancel'):
         if (browser_actual or profile.get('ReviewerChoice') is not True or type(profile.get('ExpectedTurn')) is not int or profile['ExpectedTurn']!=43
             or seed.get('kind')!='linux-test-authored-qte-predecessor' or seed.get('setupTurn')!=42 or seed.get('acceptedGmTurn') is not False
             or route.get('Route')!='birth' or type(previous) is not dict or previous.get('JointHoldCleanupVerified') is not True
@@ -460,7 +460,7 @@ def guardian_proved(value):
 def require_joint_hold_predecessor(profile,seed,previous_bytes,guardian_bytes,package,current_max,base,session):
     """Strict separate native held successor admission; never ordinary continuation."""
     previous=strict_settings(previous_bytes); guardian=strict_settings(guardian_bytes)
-    if (profile.get('DiagnosticBudgetProfile')!='guided-joint-held-reentry' or profile.get('PriorProbeSHA256')!=sha(previous_bytes)
+    if (profile.get('DiagnosticBudgetProfile') not in ('guided-joint-held-reentry','guided-joint-held-cancel') or profile.get('PriorProbeSHA256')!=sha(previous_bytes)
         or profile.get('PriorGuardianSHA256')!=sha(guardian_bytes) or previous.get('Success') is not False
         or previous.get('JointHoldCleanupVerified') is not True or previous.get('DiagnosticBudget',{}).get('Profile')!='guided-joint-selected-refusal'
         or type(previous.get('AcceptedGameTurns')) is not int or previous['AcceptedGameTurns']!=0
@@ -482,6 +482,96 @@ def require_joint_hold_predecessor(profile,seed,previous_bytes,guardian_bytes,pa
     for key,path in (('FinalStatusSHA256',session/'game_state/control/gm_daemon_status.json'),('FinalGuardSHA256',base/'.boe_runtime/locks/gm-daemon-instance.lock')):
         if sha(_restored_plain_path(path).read_bytes())!=original[key]:raise ValueError('Prior retained daemon record changed')
     return previous
+
+
+_HELD_CANCEL_MANIFEST='game_state/control/pending_turn_snapshot.json'
+_HELD_CANCEL_AUTHORITY='game_state/control/pending_turn_snapshot.authority.json'
+_HELD_CANCEL_SNAPSHOT='game_state/control/pending_turn_snapshot/'
+_HELD_CANCEL_UI='game_state/control/local_ui_session_lock.json'
+_HELD_CANCEL_DAEMON='game_state/control/gm_daemon_status.json'
+_HELD_CANCEL_REMOVE={'input/turn_request.json','ready/turn_complete.json','ready/turn_error.json',
+    _HELD_CANCEL_MANIFEST,_HELD_CANCEL_AUTHORITY,'game_state/control/pending_wound_resolutions.json',
+    'game_state/wounds/wound_commands.json','output/mortal_wound_decisions.json'}
+_HELD_CANCEL_EXCLUDED={'game_state/control/'+name for name in (
+    'validation_repair_ready.json','validation_repair_request.json','validation_diagnostic_failure_report.json',
+    'gm_validation_repair_artifact_stall_report.json','validation_auto_rollback_report.json',
+    'gm_worker_audit.jsonl','gm_trajectory_ledger.jsonl','gm_artifact_write_stall_report.json',
+    'gm_output_without_terminal_report.json','gm_daemon_fatal_error.json','gm_timeout_bridge_cleanup.json',
+    'gm_live_test_notes.jsonl','terminal_protocol_failure_request.json','gm_bridge_status.json')}
+_HELD_CANCEL_EXCLUDED.add('game_state/history/chat_log.json')
+_HELD_CANCEL_OUTPUT={'output/narrative_response.json','output/interface_updates.json','output/debug_logs.json',
+                     'output/mortal_wound_decisions.json','output/qte_offer.json'}
+
+def _held_cancel_path(p):
+    return (type(p) is str and bool(p) and '\\' not in p and ':' not in p and
+            all(piece not in ('','.','..') for piece in p.split('/')))
+
+def _held_cancel_tracked(path):
+    return (path not in _HELD_CANCEL_EXCLUDED and path not in _HELD_CANCEL_REMOVE and
+        not path.startswith(_HELD_CANCEL_SNAPSHOT) and not path.startswith('game_state/control/console_local_turn_before_images_v1/') and
+        '.rollback.' not in path and (path.startswith(('game_state/','lore/')) or path in _HELD_CANCEL_OUTPUT))
+
+def held_cancellation_readback_plan(manifest_bytes,authority_bytes,prior):
+    """Test-only expected DATA from an already admitted stopped original.
+    No file mutations, authority reuse, or production cancellation decisions."""
+    def require(ok):
+        if not ok:raise ValueError('Held cancellation signed source readback differs')
+    pins=prior['FinalWorldPins']; closure=prior['JointHoldClosingSourceReadback']
+    require(sha(manifest_bytes)==closure['OriginalManifestSHA256']==pins.get(_HELD_CANCEL_MANIFEST))
+    require(sha(authority_bytes)==closure['OriginalAuthoritySHA256']==pins.get(_HELD_CANCEL_AUTHORITY))
+    manifest=strict_settings(manifest_bytes); authority=strict_settings(authority_bytes)
+    require(authority.get('formatVersion')==4 and authority.get('integrityAlgorithm')=='SHA256-PAYLOAD-JSON')
+    raw=base64.b64decode(authority['payloadJsonBase64'],validate=True)
+    require(sha(raw)==authority['payloadSha256'].lower())
+    payload=strict_settings(raw)
+    for field in ('sessionId','requestId','turnNumber'):
+        require(payload[field]==manifest[field]==prior['ActualRequest'][field])
+    for field in ('manifestPayloadHash','files','snapshotFileHashes','clientOwnedValidationHashes','rollbackBackups','rollbackBaselineFiles'):
+        require(payload[field]==manifest[field])
+    require(payload['snapshotHashMode']=='bytes' and payload['rollbackHashMode']=='bytes')
+    backups=payload['rollbackBackups']; hashes=payload['rollbackBackupHashes']; files=payload['files']; snapshots=payload['snapshotFileHashes']
+    baseline=payload['rollbackBaselineFiles'];require(type(baseline) is list and len(baseline)==len(set(baseline)) and set(baseline)==set(backups)==set(hashes))
+    require(set(files)==set(snapshots) and len(set(files.values()))==len(files) and len(set(backups.values()))==len(backups))
+    require(all(_held_cancel_path(p) for p in [*backups,*backups.values(),*files,*files.values(),*pins]))
+    require(all(path.startswith(('game_state/','lore/','output/')) and backup.startswith(path+'.rollback.') and
+                pins.get(backup)==hashes[path].lower() for path,backup in backups.items()))
+    require(all(artifact==_HELD_CANCEL_SNAPSHOT+path and pins.get(artifact)==snapshots[path].lower() for path,artifact in files.items()))
+    markers={path for path in files if path.startswith('game_state/control/console_local_turn_before_images_v1/') and path.endswith('/preparation.rollback.marker')}
+    require(all(pins.get(path)==snapshots[path].lower() for path in markers))
+    # Histories are signed as decoded text by the production reader. Preserve
+    # the exact already-read prior raw bytes; no duplicate decode or authority cache.
+    histories=payload['clientOwnedValidationHashes']
+    require(bool(histories) and all(path in pins and (path.startswith('stories/') or path=='game_state/history/chat_log.json') for path in histories))
+    require(all(path in histories for path in pins if path.startswith('stories/')))
+    require('game_state/history/chat_log.json' in histories)
+    retired=set(backups.values())|set(files.values())|markers|_HELD_CANCEL_REMOVE
+    require(all(path in retired for path in pins if path.startswith(_HELD_CANCEL_SNAPSHOT) or '.rollback.' in path and not path.startswith('game_state/control/console_local_turn_before_images_v1/')))
+    return {'Baseline':{path:hashes[path].lower() for path in baseline if path not in retired and path!=_HELD_CANCEL_UI},
+            'Histories':{path:pins[path] for path in histories},'Retired':sorted(retired),
+            'UiAllowed':pins.get(_HELD_CANCEL_UI)}
+
+def held_cancellation_readback(plan,pins,*,after_owner_shutdown=False):
+    """Exact signed before-images, history and retired inventory at fresh boundary."""
+    baseline=plan['Baseline']
+    for path,digest in baseline.items():
+        # Daemon is a live technical owner; final clean stop has its own exact
+        # independent owner proof. At the acknowledged cancellation screen the
+        # actual restored signed status is still required.
+        if after_owner_shutdown and path==_HELD_CANCEL_DAEMON:continue
+        if pins.get(path)!=digest:raise ValueError('Held cancellation baseline mismatch: '+path)
+    if any(pins.get(path)!=digest for path,digest in plan['Histories'].items()):
+        raise ValueError('Held cancellation history changed')
+    if any(path in pins for path in plan['Retired']):raise ValueError('Held cancellation original artifacts retained')
+    if set(path for path in pins if path.startswith('stories/'))!=set(path for path in plan['Histories'] if path.startswith('stories/')):
+        raise ValueError('Held cancellation story inventory changed')
+    if any(_held_cancel_tracked(path) and path not in baseline and path!=_HELD_CANCEL_UI for path in pins):
+        raise ValueError('Held cancellation extra tracked world paths')
+    if any(path.startswith(_HELD_CANCEL_SNAPSHOT) or '.rollback.' in path for path in pins):
+        raise ValueError('Held cancellation unknown retained artifact')
+    if _HELD_CANCEL_UI in pins and pins[_HELD_CANCEL_UI]!=plan['UiAllowed']:
+        raise ValueError('Held cancellation UI ownership differs')
+    return {'RestoredBaselineCount':len(baseline),'HistoryCount':len(plan['Histories']),
+            'RetiredArtifactCount':len(plan['Retired']),'AfterOwnerShutdown':after_owner_shutdown}
 
 
 def retained_selected_reviewer_for_held_continue(previous,current_config):

@@ -415,3 +415,35 @@ current acquisition sentence verbatim and verifies it before actual
 relay submission, preserving the separately scoped unsupported claim
 as a genuine independent-review negative control. No game or test
 limit changes; no raw diagnostic publication.
+
+### Native selected refusal and cancellation observation (2026-12-31, WIP)
+
+The corrected actual Linux native selected refusal completed one real GM
+exchange, one consumed fresh independent UNCERTAIN review (40/40 documents,
+nine findings), zero accepted turns, exact retained original and clean three
+peer closure. Probe SHA256
+`2f7e160a1297b453ac12533516b90984c53980b9c0d18ff672618e88b56b650c`;
+guardian `fdafbbdc179b5a84d115310d834b62f9a8acd443b4fbeae2cbe5c57d91c1c7fb`.
+Independent rehash of the 12 protected sources and root rehash of all 349
+world pins and config matched. The retained original is the predecessor, not a
+successful gameplay turn. Raw evidence remains outside Git.
+
+Separate test-only `guided-joint-held-cancel` profile admits the exact same
+stopped selected original and observes the explicit ninth menu choice and
+fresh ordinary eight-choice menu. It compares the authenticated baseline
+using immutable prior file digests (111 ordinary signed before-images, exact
+story/chat, 233 declared retirement/absence paths including control paths in
+this fixture). It does not cache authority; current full physical inventory
+is checked before action, after the acknowledged menu, and after normal
+shutdown. Technical daemon status is expected restored at the menu; final
+owner/stop status is proved independently, never masked as gameplay success.
+No new GM/review or accepted action is allowed in this profile.
+
+Two focused tests initially failed because the separate mode/readback did not
+exist, then passed. All 24 terminal fence methods and two adjacent Save AST
+controls passed serially (26/26). A broader fixture invocation was not green:
+three archived external fixture tests lacked local evidence; two adjacent
+AST controls were updated to match the actual distinct mode and Save branch
+and then passed explicitly. This is preparation only, not the native
+cancellation outcome or the next gameplay turn. Browser cancellation remains
+unqualified.
