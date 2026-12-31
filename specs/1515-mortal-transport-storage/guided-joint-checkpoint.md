@@ -1706,3 +1706,51 @@ settlement. If it passes, use a distinct ordinary Continue→Save→cold Load
 proof (or actual existing autosave if available), with exact accepted
 wound/effect/energy/history/identity and world/story presence/absence.
 Neither behavioral settlement nor Save/Load is claimed yet.
+
+### Completion run and causal authored-label controls, 2026-12-31 00:46 UTC
+
+Native guard boundary GREEN on fresh official build: 10 exact cap cases
+including original and new modes; actual guardian report on allowed cap
+proves ECHILD, driver0, failure0/emergency0/deadlinefalse, no report for
+refused cap. Independent six-file source review PASS. New exact QTE42 setup
+singleton PASS1/1, runner46.839s. Actual native completion profile then ran
+once on fresh request 386fd7836c724a69afdc50342caccb0a with separate live
+GM and reviewer. GM executed once, exit0, child and I/O closed; genuine
+reviewer PASS42/42 and 9 findings, original receipt matched exact digest.
+All50 actual mechanical publication image hashes/absence match, old II wound
+stabilized, new forearm II untreated, energy0/health2. Progression unapplied;
+story original255B, no acceptance/Save/Load. Guardian ECHILD driver1,
+emergency0, reaped7, failures0, deadlinefalse; actual probe1088.889s,
+one action/zero accepted, owner UNKNOWN. No OOM. Old reference failure
+remains; actual extended behavioral test also FAIL.
+
+**Root cause evidence, not a timing hypothesis:** native client after the
+first 27.063s postpublication validation explicitly rendered the
+MortalJointRepairPublicationHeldBlocked warning and returned to main menu,
+without beginning final progression lease. The previous measured 900s
+run has the same actual warning, which was missed in the earlier timing
+interpretation. Source gates any validation Error or failed output binding.
+Both authored GM responses used two noncanonical Actor Brain labels:
+`Profile data:` and `Why alternatives rejected:`. Independent exact
+source review established that production only recognizes the expected
+aliases, and the actual pinned GM template already supplies
+`Данные профиля:` and `Почему альтернативы отвергнуты:` (English
+`Profile inputs:` and `Rejected alternatives:`). Do NOT widen the validator;
+the authoring mistake is mine. The actual complete per-issue list was not
+captured in those runs, so do not assert that no additional issue exists.
+
+The existing real authored-reasoning fixture now has three test-only
+variants substituting only these two labels in its independently valid
+authored DATA: each alone produces exactly its expected
+actor_brain_missing_profile_inputs / actor_brain_missing_rejected_alternatives,
+both together produce exactly both errors; original good and bad controls
+unchanged. Fresh Unit build 243.62s/99 warnings/0 errors, matching client
+and deployed DLL SHA256 76a647104e52fe3a75a09ae9f370571f5807d8d421f9783a4231fcf89831a8fb.
+Official selected category mortal-author-debug-contract PASS5/5,
+30.292s, no skips/duplicates/timeout, complete owned cleanup, run
+20261230-194526-174-311-95318f023fd5423a98d2f50b480837e6-categories.
+No new production code or cached authority. Raw authored run diagnostics
+remain local. Next fresh actual GM with exact pinned Russian headings,
+serialized payload preflight, independent reviewer, existing fixture
+rejection nonce for exact issue evidence. No old held root changes,
+replay, further budget escalation, main merge or issue closure.

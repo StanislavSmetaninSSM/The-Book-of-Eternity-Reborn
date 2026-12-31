@@ -324,6 +324,9 @@ public sealed class AcceptedTurnReasoningOrdinaryTests(ITestOutputHelper output)
     [Theory]
     [InlineData("failed")]
     [InlineData("fixed")]
+    [InlineData("profile-data-label")]
+    [InlineData("reversed-rejected-label")]
+    [InlineData("both-noncanonical-labels")]
     public async Task Mm25AuthoredDebug_UsesActualReasoningContract(string variant)
     {
         await _fixture.SeedValidAsync();
@@ -362,8 +365,22 @@ public sealed class AcceptedTurnReasoningOrdinaryTests(ITestOutputHelper output)
         });
         await _fixture.Files.WriteFileAtomicAsync(journalsPath, journal.ToJsonString());
         var source = Path.Combine(TestRepoPaths.RepoRoot, "BookOfEternityClient.Tests", "TestData",
-            "mm25-authored-debug-" + variant + ".json");
-        _fixture.WriteDebugRaw(File.ReadAllBytes(source));
+            "mm25-authored-debug-" + (variant == "failed" ? "failed" : "fixed") + ".json");
+        var authored = File.ReadAllBytes(source);
+        if (variant is "profile-data-label" or "reversed-rejected-label" or "both-noncanonical-labels")
+        {
+            // Only two exact noncanonical field names from the live joint GM
+            // refusal, not captured world/request or diagnostic contents.
+            var actorDebug = JsonNode.Parse(authored)!.AsObject();
+            var thoughts = actorDebug["gm_thoughts_markdown"]!.GetValue<string>();
+            if (variant is "profile-data-label" or "both-noncanonical-labels")
+                thoughts = thoughts.Replace("- Данные профиля:", "- Profile data:", StringComparison.Ordinal);
+            if (variant is "reversed-rejected-label" or "both-noncanonical-labels")
+                thoughts = thoughts.Replace("- Почему альтернативы отвергнуты:", "- Why alternatives rejected:", StringComparison.Ordinal);
+            actorDebug["gm_thoughts_markdown"] = thoughts;
+            authored = Encoding.UTF8.GetBytes(actorDebug.ToJsonString());
+        }
+        _fixture.WriteDebugRaw(authored);
         var contextMethod = typeof(ValidationService).GetMethod("ResolveGuardianValidatedSnapshotContextAsync",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         Assert.NotNull(contextMethod);
@@ -383,7 +400,15 @@ public sealed class AcceptedTurnReasoningOrdinaryTests(ITestOutputHelper output)
             "missing_actor_block", "missing_actor_current_location", "missing_out_of_scope_actors_field",
             "missing_scope_out_of_scope_reason", "missing_scope_relevance_reason",
             "mortal_relevant_actor_missing_persistence" };
-        Assert.Equal(variant == "failed" ? expected.Order().ToArray() : Array.Empty<string>(), codes);
+        var expectedCodes = variant switch
+        {
+            "failed" => expected,
+            "profile-data-label" => new[] { "actor_brain_missing_profile_inputs" },
+            "reversed-rejected-label" => new[] { "actor_brain_missing_rejected_alternatives" },
+            "both-noncanonical-labels" => new[] { "actor_brain_missing_profile_inputs", "actor_brain_missing_rejected_alternatives" },
+            _ => Array.Empty<string>()
+        };
+        Assert.Equal(expectedCodes.Order().ToArray(), codes);
     }
 
     private static Task<string?> ReadOriginalDebugAsync(ValidationService validator) =>
