@@ -1874,3 +1874,36 @@ qualifies this selected console world on Linux, not browser UI, Windows,
 arbitrary scope/caps or hosted replacement. The helper still needs separate
 source review and ordinary choice/profile regression if reused generally.
 No source rules or test budget relaxed; no main/closure/raw logs.
+
+### Same-world actual console opt-out turn44 PASS
+
+P03 on the exact settled P02 world, new original relay owner epoch3 in
+generation8b4a11156c4e4980a27bea5178ba1a25. Actual menu changed reviewer
+true→false (ActualToggle=true); persisted config
+0b77b5cbf62c784be483f43c9671690f5a12b3fd8a355eb06f34e3d5441b6e19.
+New native request c711738534ef4a42be14cc574e92e5a2, signed
+1927/1920/1920, due0/0; 16 world/NPC/faction original pins join P02.
+One genuine quiet wait, fresh GM packet
+3c1618dd8b64d1af405718a90ce38f4a086b077bc9f0289a9be76890d541e43b,
+four writes; sole actual relay queue turn, executed once (exit0,
+child exited and I/O drained), no repair or reviewer queue. Production
+typed NotRequired receipt valid, no publication authority, history1→1
+with exact fef792a396a23ccdf9fcfaeb4a7203108e08fb632383d7d83d860800c57589c9.
+Clock1928, only world_time differs in all 16 scoped world/NPC/faction
+files; prior canonical effects and history unchanged. Story 41/42/43/44,
+before exact P02 story, after
+b1deb9fad6d076922155a299abccee0e755738a7ef1270f52ba8c265442f97c0.
+Actual probe 1e964c2e3d39225a5e5f0c46b9ecf8556bc233f6f8ccd972f2f7f6cbadb00da4,
+Success=true, 1 genuine/1 accepted, 330.805s. Logical lifecycle,
+relay execution and original consumer closed normally, no handled
+errors or uncertainty; Main Stopped OwnedScopeEmpty, all three exit0,
+EOF and original termios restored. Guardian ECHILD driver0, reaped1,
+zero emergency signals/failures/deadline. Actual autosave44
+e65e84eae27f24e9a43fa84083091ee31f53603ef87ea8397241b394a9771401,
+110 entries; no new cold Load claim (ordinary Load43 already passed).
+Three successive accepted game turns 42/43/44 across fresh original
+owners, two selected independent reviewers and one actual explicit off.
+This is console, not browser UI or uninterrupted owner qualification.
+Next fresh browser current-version selected/opt-out/refusal qualification,
+with actual UI, separate original reviewer when enabled, ordinary reload.
+No production change, main merge, issue closure or raw diagnostics.
