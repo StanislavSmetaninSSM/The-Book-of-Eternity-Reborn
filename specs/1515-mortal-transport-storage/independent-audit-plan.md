@@ -3167,3 +3167,47 @@ skips/duplicates/timeouts, cleanup complete; OOM0. Nonzero joint isolated
 verification still running. No claim about mixed invalid terminal pairs,
 menu Continue, broader QTE/spiritual handling, positive automatic recovery,
 native browser or all game races.
+
+### Remaining actual destructive terminal matrix — test-only causal block
+
+After missing-signal GREEN, bound source inspection identified independent
+unqualified paths: sole foreign/error parse failure, matching error with
+foreign success, dual foreign pair, and valid success with invalid matching
+error. The prior nonzero-only joint run was interrupted without an official
+outcome or cleanup receipt; no duplicate, no claimed timeout or pass.
+Five genuine separate selected-held roots authenticate valid original
+success before the active wait, then alter only intended Ready files under
+owned lease at TerminalWaitStarted. Capture exact expected inventory after
+each deliberate mutation, no initial Escape, one actual waiter resolution;
+require stopped turn41 and no additional reviewer/publication/accepted
+checkpoint/changed bytes. A specific same-frame positive proof diagnostic
+is required by eventual GREEN. No product change in this causal block;
+normal authoritative completion stays outside this matrix. Existing test
+fixture change-map generalizes only the deterministic external signal
+injection, preserving earlier missing/foreign/fault probes. Actual RED
+results required before any generalized resolver guard; no blanket dual hold.
+
+Actual remaining matrix RED5/5, Debug IT351.16s 217 warnings/0 errors,
+equal client/deployed SHA
+`e458f656c2b71f50e99443ee4b47e24c4dc38dd514845ea07365612fe888b590`.
+Official runner211.619s TRX
+`20261231-020901-166-289-7ce75f287e6c4ccfa679c5c152f33aab-categories`.
+Distinct native child processes 508 mixed matching error (121 committed
+publications,132 changed files beyond deliberate mutations), 627 lone
+foreign and589 lone malformed error (123/132 each), 550 dual foreign
+and465 dual invalid matching error (124/133 each). All five true
+prerequisites, caller and injection, actual one terminal entry, no
+review/accepted checkpoint, runtime41 not stopped, destructive rollback.
+No skipped/duplicate/timed-out cases, cleanup complete, OOM0.
+GREEN candidate adds a single reuse of the proven exact no-write
+ordinary bound proof for the remaining destructive resolver family:
+invalid lone error or pair except valid authoritative competing
+completion when error is foreign/unreadable, or matching valid dual
+already handled. Matching-but-invalid error contract loses completion
+under existing resolver and is included. Normal valid success,
+ordinary correlated-error guard, missing and invalid-success reason
+unchanged. Five pristine counterpart controls exercise the same actual
+terminal images, ordinary error dialog Enter or specific protocol
+failure, original rollback, zero debit and no false hold. No new
+authorization, no new cache, no arbitrary wait deadline or normal
+success read. Build/runtime evidence pending.

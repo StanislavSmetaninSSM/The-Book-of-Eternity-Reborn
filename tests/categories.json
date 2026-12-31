@@ -261,6 +261,56 @@
       ]
     },
     {
+      "id": "fr063-ordinary-held-pristine-destructive-terminal-matrix",
+      "responsibility": "#1515/#1516 five actual pristine Mortal originals with destructive mixed or lone rejected terminal signals after binding; maintain ordinary rollback, no debit, no false published hold.",
+      "excludes": "Authoritative normal success, prior published treatment, browser, native relay or full game qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryHeldAuditCold.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.ValidationAndRepair.Part18.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_PristineMortalDestructiveTerminalMatrixRestoresOriginalWithoutPublishing"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fr063-ordinary-held-cold-destructive-terminal-matrix",
+      "responsibility": "#1515/#1516 five genuine published cold originals, actual bound terminal rejection matrix for matching error plus foreign completion, lone foreign/malformed error, dual foreign, and valid success plus invalid matching error; exact preservation.",
+      "excludes": "Authoritative valid success, pristine controls, late unbound recovery, broader QTE, browser or native relay qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryHeldAuditCold.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.ValidationAndRepair.Part18.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_SelectedOrdinaryHeldColdDestructiveTerminalMatrixNeverDiscardsPublishedState"
+          ]
+        }
+      ]
+    },
+    {
       "id": "fr063-ordinary-held-cold-missing-ready",
       "responsibility": "#1515/#1516 genuine published cold original, real wait observed Ready then exact capture boundary removes it, no destructive missing-terminal rollback.",
       "excludes": "No pristine missing terminal, broader signal pair, game-loop Continue, native browser or positive recovery.",

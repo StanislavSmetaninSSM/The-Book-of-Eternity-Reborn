@@ -33,6 +33,15 @@ public sealed partial class GameEngineTurnLifecycleTests
     public Task GuaranteedTreatment_PristineMortalDisappearedReadyAfterObservationRestoresOriginalWithoutPublishing() =>
         AssertPristineMortalWaitRestoresOriginalAsync("wait-missing");
 
+    [Theory]
+    [InlineData("wait-mixed-matching-error")]
+    [InlineData("wait-single-foreign-error")]
+    [InlineData("wait-single-malformed-error")]
+    [InlineData("wait-dual-foreign")]
+    [InlineData("wait-dual-invalid-matching-error")]
+    public Task GuaranteedTreatment_PristineMortalDestructiveTerminalMatrixRestoresOriginalWithoutPublishing(string mode) =>
+        AssertPristineMortalWaitRestoresOriginalAsync(mode);
+
     private static byte[] BuildChangedReadyBytes(PendingTurnSnapshotReadAuthority original, string mode) =>
         mode == "wait-malformed" ? System.Text.Encoding.UTF8.GetBytes("{invalid-ready") :
         JsonSerializer.SerializeToUtf8Bytes(new
@@ -45,7 +54,9 @@ public sealed partial class GameEngineTurnLifecycleTests
     {
         var cancel = mode == "cancel";
         var missingReady = mode == "wait-missing";
-        var changedReady = mode is "wait-foreign" or "wait-malformed" || missingReady;
+        var matrixMode = IsDestructiveTerminalMatrixMode(mode);
+        var changedReady = mode is "wait-foreign" or "wait-malformed" || missingReady || matrixMode;
+        var errorDialog = mode is "wait-error" or "wait-mixed-matching-error";
         await using var held = await CreateOrdinaryHeldAuditFixtureAsync();
         using var owned = new CleanupOwnedFixture(held.Root, line => _directGachaOutput?.WriteLine(line));
         var files = held.FileSystem;
@@ -110,7 +121,11 @@ public sealed partial class GameEngineTurnLifecycleTests
                             Assert.False(readyChanged);
                             await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
                             Assert.True(PendingTurnSnapshotReader.ReadCurrent(files, lease, GuaranteedNativeSnapshotPaths).Success);
-                            await files.WriteFileAtomicBytesAsync(lease, "ready/turn_complete.json", BuildChangedReadyBytes(original, mode));
+                            foreach (var (path, bytes) in BuildColdReadyChanges(original, mode))
+                            {
+                                if (bytes is null) files.DeleteFile(lease, path);
+                                else await files.WriteFileAtomicBytesAsync(lease, path, bytes);
+                            }
                             readyChanged = true;
                         }
                     }
@@ -122,7 +137,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                         // The ordinary error dialog explicitly asks for a key.
                         // A dual conflict should not need input; arm Escape to
                         // bound an unexpected downstream repair only.
-                        if (!cancel) input.Arm(mode == "wait-error" ? ConsoleKey.Enter : ConsoleKey.Escape);
+                        if (!cancel) input.Arm(errorDialog ? ConsoleKey.Enter : ConsoleKey.Escape);
                     }
                 }
             }, logger: logger);
@@ -133,7 +148,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             SetPrivateField(runtime.Engine, "_inGame", true);
             if (cancel) input.Arm();
             Assert.False(await runtime.Engine.WaitForGmResponse());
-            if (cancel || mode == "wait-error") input.AssertCompleted();
+            if (cancel || errorDialog) input.AssertCompleted();
             else
             {
                 Assert.False(input.EscapeRead.IsCompleted);
@@ -144,12 +159,16 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.Equal(changedReady, readyChanged);
             Assert.Equal(41, runtime.GameLoop.TurnNumber);
             Assert.DoesNotContain("Mortal completed publication retained before", logger.Describe(), StringComparison.Ordinal);
-            if (mode == "wait-dual" || changedReady)
+            if (mode == "wait-dual" || changedReady && !errorDialog)
             {
                 var protocol = Assert.IsType<byte[]>(await files.ReadFileBytesAsync("game_state/control/terminal_protocol_failure_request.json"));
-                var expected = mode == "wait-dual" ? "dual_terminal_ready_signals" :
-                    mode == "wait-foreign" ? "mismatched_terminal_ready_context" :
-                    missingReady ? "missing_correlated_terminal_signal_after_wait" : "invalid_terminal_ready_json";
+                var expected = mode switch
+                {
+                    "wait-dual" or "wait-dual-foreign" => "dual_terminal_ready_signals",
+                    "wait-foreign" or "wait-single-foreign-error" => "mismatched_terminal_ready_context",
+                    "wait-missing" or "wait-dual-invalid-matching-error" => "missing_correlated_terminal_signal_after_wait",
+                    _ => "invalid_terminal_ready_json"
+                };
                 Assert.Contains(expected, System.Text.Encoding.UTF8.GetString(protocol), StringComparison.Ordinal);
             }
             foreach (var path in new[] { "input/turn_request.json", "ready/turn_complete.json", "ready/turn_error.json",
@@ -187,8 +206,46 @@ public sealed partial class GameEngineTurnLifecycleTests
         AssertOrdinaryHeldFinalizedPresentationAsync(true, false, false, true, false,
             verifyColdHold: true, coldModes: ["wait-missing"]);
 
+    [Theory]
+    [InlineData("wait-mixed-matching-error")]
+    [InlineData("wait-single-foreign-error")]
+    [InlineData("wait-single-malformed-error")]
+    [InlineData("wait-dual-foreign")]
+    [InlineData("wait-dual-invalid-matching-error")]
+    public Task GuaranteedTreatment_SelectedOrdinaryHeldColdDestructiveTerminalMatrixNeverDiscardsPublishedState(string mode) =>
+        AssertOrdinaryHeldFinalizedPresentationAsync(true, false, false, true, false,
+            verifyColdHold: true, coldModes: [mode]);
+
+    private static bool IsDestructiveTerminalMatrixMode(string mode) =>
+        mode is "wait-mixed-matching-error" or "wait-single-foreign-error" or "wait-single-malformed-error" or
+            "wait-dual-foreign" or "wait-dual-invalid-matching-error";
+
     private static bool IsInjectedColdReadyMode(string mode) =>
-        mode is "wait-foreign" or "wait-malformed" or "wait-foreign-storage-uncertain" or "wait-missing";
+        mode is "wait-foreign" or "wait-malformed" or "wait-foreign-storage-uncertain" or "wait-missing" ||
+        IsDestructiveTerminalMatrixMode(mode);
+
+    private static Dictionary<string, byte[]?> BuildColdReadyChanges(PendingTurnSnapshotReadAuthority original, string mode)
+    {
+        const string success = "ready/turn_complete.json";
+        const string error = "ready/turn_error.json";
+        byte[] Error(bool matching, bool valid = true) => JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            sessionId = original.SessionId, requestId = matching ? original.RequestId : "foreign_error_request",
+            turnNumber = original.TurnNumber, timestamp = "2026-12-31T00:00:01Z",
+            status = valid ? "error" : "invalid", error = "A terminal signal was issued."
+        });
+        byte[] ForeignSuccess() => BuildChangedReadyBytes(original, "wait-foreign");
+        return mode switch
+        {
+            "wait-missing" => new(StringComparer.Ordinal) { [success] = null },
+            "wait-mixed-matching-error" => new(StringComparer.Ordinal) { [success] = ForeignSuccess(), [error] = Error(true) },
+            "wait-single-foreign-error" => new(StringComparer.Ordinal) { [success] = null, [error] = Error(false) },
+            "wait-single-malformed-error" => new(StringComparer.Ordinal) { [success] = null, [error] = System.Text.Encoding.UTF8.GetBytes("{invalid-error") },
+            "wait-dual-foreign" => new(StringComparer.Ordinal) { [success] = ForeignSuccess(), [error] = Error(false) },
+            "wait-dual-invalid-matching-error" => new(StringComparer.Ordinal) { [error] = Error(true, false) },
+            _ => new(StringComparer.Ordinal) { [success] = BuildChangedReadyBytes(original, mode) }
+        };
+    }
 
     private async Task AssertSelectedOrdinaryHeldColdOriginalAsync(HeldTreatmentPipelineContext held,
         PendingTurnSnapshotReadAuthority original, string generation, string[]? coldModes)
@@ -262,19 +319,16 @@ public sealed partial class GameEngineTurnLifecycleTests
             {
                 // Keep genuine Ready through authentication in the child; only
                 // the actual waiter boundary publishes the intentional change.
-                if (mode == "wait-missing")
+                var changes = new JsonObject();
+                foreach (var (path, bytes) in BuildColdReadyChanges(original, mode))
                 {
-                    context.Remove("injectedReadyBytes");
-                    Assert.True(expectedAfter.Remove(completionPath));
+                    changes[path] = bytes is null ? null : Convert.ToBase64String(bytes);
+                    if (bytes is null) Assert.True(expectedAfter.Remove(path));
+                    else expectedAfter[path] = bytes;
                 }
-                else
-                {
-                    var altered = BuildChangedReadyBytes(original, mode);
-                    context["injectedReadyBytes"] = Convert.ToBase64String(altered);
-                    expectedAfter[completionPath] = altered;
-                }
+                context["injectedReadyChanges"] = changes;
             }
-            else context.Remove("injectedReadyBytes");
+            else context.Remove("injectedReadyChanges");
             if (storageFault)
             {
                 var manifest = ParseJsonObjectBytes(Assert.IsType<byte[]>(modeBefore[LiveTurnPreparationService.PendingTurnSnapshotManifestPath]));
@@ -325,6 +379,10 @@ public sealed partial class GameEngineTurnLifecycleTests
             else if (mode == "wait-missing")
                 Assert.Single(diagnostics.Where(line => line.Contains(
                     "Mortal completed publication retained before missing terminal Ready after observation: exact_same_frame_guaranteed_treatment", StringComparison.Ordinal)));
+            else if (IsDestructiveTerminalMatrixMode(mode))
+                Assert.Single(diagnostics.Where(line => line.Contains(
+                    "Mortal completed publication retained before rejected terminal Ready combination: exact_same_frame_guaranteed_treatment",
+                    StringComparison.Ordinal)));
             else if (injectChangedReady)
                 Assert.Single(diagnostics.Where(line => line.Contains(
                     "Mortal completed publication retained before invalid terminal Ready resolution: exact_same_frame_guaranteed_treatment",
@@ -536,7 +594,6 @@ public sealed partial class GameEngineTurnLifecycleTests
         async Task InjectReadyChangeAsync()
         {
             Assert.False(injectionObserved);
-            const string path = "ready/turn_complete.json";
             await using var lease = await files.AcquireCanonicalWriteLeaseAsync();
             var beforeInjection = Assert.IsType<Dictionary<string, byte[]?>>(before);
             await AssertConfirmedClaimReadImagesAsync(files, lease, beforeInjection);
@@ -544,16 +601,20 @@ public sealed partial class GameEngineTurnLifecycleTests
             countPublications = false; // only the intentional external Ready change
             try
             {
-                if (missingReady)
+                foreach (var (path, value) in context["injectedReadyChanges"]!.AsObject())
                 {
-                    Assert.True(expectedAfterInjection.Remove(path));
-                    files.DeleteFile(lease, path);
-                }
-                else
-                {
-                    var altered = Convert.FromBase64String(context["injectedReadyBytes"]!.GetValue<string>());
-                    await files.WriteFileAtomicBytesAsync(lease, path, altered);
-                    expectedAfterInjection[path] = altered;
+                    Assert.Contains(path, new[] { "ready/turn_complete.json", "ready/turn_error.json" });
+                    if (value is null)
+                    {
+                        Assert.True(expectedAfterInjection.Remove(path));
+                        files.DeleteFile(lease, path);
+                    }
+                    else
+                    {
+                        var altered = Convert.FromBase64String(value.GetValue<string>());
+                        await files.WriteFileAtomicBytesAsync(lease, path, altered);
+                        expectedAfterInjection[path] = altered;
+                    }
                 }
             }
             finally { countPublications = true; }

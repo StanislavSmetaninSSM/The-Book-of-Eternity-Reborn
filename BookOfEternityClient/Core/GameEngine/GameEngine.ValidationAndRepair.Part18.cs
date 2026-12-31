@@ -337,6 +337,27 @@ public partial class GameEngine
             await TryHoldBoundOrdinaryMortalTreatmentBeforeTerminalRefusalAsync(snapshotContext,
                 missingAfterObservation ? "missing terminal Ready after observation" : "invalid terminal Ready resolution"))
             return new ActiveTerminalOutcomeResolution { Kind = "failure" };
+        // Remaining destructive resolver shapes share the same exact bound
+        // treatment proof. Never hold a valid authoritative completion merely
+        // because the other channel contains a foreign or unreadable error.
+        if (snapshotContext is not null && terminalSignals.ErrorExists)
+        {
+            var errorBelongs = errorSignal is not null && IsMatchingReadySignal(errorSignal, snapshotContext);
+            var validError = errorBelongs && HasValidTerminalSignalContract("turn_error", errorSignal!);
+            var validCompletion = terminalSignals.CompletionExists && completionSignal is not null &&
+                IsMatchingReadySignal(completionSignal, snapshotContext) &&
+                HasValidTerminalSignalContract("turn_complete", completionSignal);
+            // Matching valid dual/error-only already use the existing guard.
+            // A matching but contract-invalid error is rejected before the
+            // concurrent resolver can choose the otherwise valid success.
+            var rejectedSingleError = !terminalSignals.CompletionExists && !validError;
+            var rejectedPair = terminalSignals.CompletionExists &&
+                !(validCompletion && (!errorBelongs || validError));
+            if ((rejectedSingleError || rejectedPair) &&
+                await TryHoldBoundOrdinaryMortalTreatmentBeforeTerminalRefusalAsync(snapshotContext,
+                    "rejected terminal Ready combination"))
+                return new ActiveTerminalOutcomeResolution { Kind = "failure" };
+        }
         var concurrentResolution = await ResolveConcurrentActiveTerminalSignalsAsync(
             terminalSignals,
             completionSignal,
