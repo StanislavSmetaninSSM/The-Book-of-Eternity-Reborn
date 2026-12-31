@@ -2569,3 +2569,38 @@ streaming writer where appropriate), cold durable finalized hold/continuation,
 genuine GM relay and Save/Load, separate browser/late callers and Windows.
 Do not confuse in-flight presentation fencing with durable story proof.
 No main merge, closure, raw diagnostics or arbitrary budget changes.
+
+### Initial late presentation GREEN; exact control-preservation RED next
+
+b507b0ac serial integration build 315.24s, 214 warnings, zero errors,
+client/deployed SHA256
+133a49ecd1ab22ca5d22dbb41ac085c404e08d3027ec4923281c5841203ae155.
+Official boundary category 6/6 PASS, runner194.244s, exact six executed,
+no skip, duplicate or timeout; complete owned cleanup, OOM0.
+TRX20261230-223349-650-261-4c6ab485336446f39e53b17df982efd8-categories.
+This proves the genuine finalized owner normal approval and late
+narrative changes before and after response read are withheld (no new
+story or turn increment, exact finalized mechanics and original
+request/manifest/ready retained). Both review exception controls and
+actual replacement passed. It does not establish untouched pending dice
+or all original control files.
+
+Independent late source review found material remaining gaps: the
+three caller routes still rotate pending dice and normalize ordinary
+UI/control artifacts before detecting a late held failure; some
+normalization may retire original request/ready/snapshot evidence.
+Known same-generation parser/validation exceptions can escape the
+typed finalized hold into generic error handling. The in-place non-
+player-facing route must not silently accept/clean a finalized held
+treatment. The selected story writer also needs the same actual lease
+fence and verified publication before runtime turn advancement.
+
+New test-only control extension: capture actual six relevant
+dice/repair/protocol/ready-error/QTE control paths at the genuine
+post-finalization checkpoint. Require all six exact bytes/presence
+unchanged on late rejection, and add a post-response materialization
+IOException after real selected PASS and actual finalized owner, expected
+held outcome with exact mechanics/controls, no story or turn increment.
+Preserve existing normal and both drift controls, source-only test
+checkpoint, new run pending. No gameplay or rollback change yet.
+The same-lease story and durable restart proof still open.
