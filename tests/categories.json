@@ -2764,6 +2764,37 @@
       ]
     },
     {
+      "id": "gm-daemon-browser-dispatch-prebody-pacing",
+      "responsibility": "#1516 actual Linux guarded browser preparing, native original helper typed before-body refusals on QTE, terminal and repair dispatch; three paced attempts each under virtual clock, exact owner and preparing/status bytes preserved.",
+      "excludes": "No actual QTE/terminal request publication, gameplay, provider, normal loop route/cap qualification or native Windows. Forbidden cores deliberately unentered.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserStatusPhase.cs",
+        "BookOfEternityClient/Launcher/gm_main_operation.ps1",
+        "BookOfEternityClient/game_master_daemon.ps1"
+      ],
+      "related": [
+        {
+          "id": "gm-daemon-repair-watch-deferral",
+          "when": "Full shared clock/cap and hard/admitted/nested refusal source controls."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserOriginalAdmission_ThreePacedDispatchesRefuseBeforeBodyAtRealPreparing"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-daemon-browser-heartbeat-phase",
       "responsibility": "#1553 actual daemon status-write control and genuine GameEngine preparing: pre-pin refusal and post-Ready pre-effect refusal with exact failed close; browser and status evidence retained.",
       "excludes": "No daemon loop, live GM relay acceptance, app transport change, terminalProcessing qualification or restart.",

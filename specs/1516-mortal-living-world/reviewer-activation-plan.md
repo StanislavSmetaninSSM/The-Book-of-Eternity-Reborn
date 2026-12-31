@@ -2596,3 +2596,39 @@ zero canonical reads/recoveries; four existing guardian deadlines
 (driver137/emergency1). No claim of OOM, new wrapper regression, or
 native PASS. Baseline/control localization and other adjacent checks
 remain pending. No raw output uploaded or deadline increased.
+
+### Common opening policy — Linux native preparation qualification
+
+Additional independent source review accepted the new test-only mode15
+with the exact ordinary QTE request path. Fresh Integration Debug build
+201.35 s, 167 warnings, zero errors. Official new category
+gm-daemon-browser-dispatch-prebody-pacing PASS1/1, runner 65.9890877 s,
+25 s case, no skip/duplicate/timeout, complete owned cleanup,
+20261231-091338-417-8-e23417669e8842438dedc43573ba4594-categories.
+Actual original NativeLineage Main and actual Linux daemon guard;
+actual GameEngine preparing claim, actual three original shipping wrapper
+admissions and C# helpers, only clock and forbidden body leaves controlled.
+Nine genuine typed clean before-command refusals, exactly three per route
+(QTE, terminal, repair), zero body calls. Actual pending/Main/daemon status
+bytes retained, no input; later real stage republished, original stopped
+with complete physical cleanup and no uncertainty or operation/cleanup
+failure. Guardian ECHILD driver0, emergency0, reaped1, failures0,
+deadline false. This is real native pre-body opening proof, not gameplay
+QTE/terminal request processing or a real minute-long refusal.
+
+Additional official storage-delivery neighbor categories 18/18 PASS,
+runner 76.7782547 s, no duplicate/skip/timeout, cleanup complete,
+20261231-090714-691-8-da25c6428efc4af1b63e0548269a92fb-categories.
+Together with earlier central source1+return2+nested-helper1, 22
+bounded adjacent cases passed independently of this new singleton.
+The legacy QTE storage cohort above stays failed. Paired separate
+actual ready-rollback controls with the exact same original 15 s
+guardian budget, short fresh roots, identical compiled support/client,
+new central PowerShell bytes versus exact prior 88967bd PowerShell bytes:
+both expired driver137/emergency1, ECHILD, two reaped. Central had no
+admitted marker before deadline; prior had admitted marker before
+guardian cutoff but failed to finish original command. Source reverted
+only for the comparison and then exact current bytes verified restored.
+This does not establish a new central-pacing regression, an OOM, or
+a PASS at the previous native fixture limit. No production deadline or
+gameplay rule changed. Raw native diagnostics retained locally.

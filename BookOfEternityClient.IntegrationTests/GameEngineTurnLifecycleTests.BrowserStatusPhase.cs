@@ -116,6 +116,10 @@ public sealed partial class GameEngineTurnLifecycleTests
     public Task BrowserOriginalAdmission_RepairWatcherReadRefusalAfterExactWaitRetires() =>
         CheckBrowserStatusPhaseAsync(mode: 14);
 
+    [Fact]
+    public Task BrowserOriginalAdmission_ThreePacedDispatchesRefuseBeforeBodyAtRealPreparing() =>
+        CheckBrowserStatusPhaseAsync(mode: 15);
+
     private async Task CheckBrowserStatusPhaseAsync(int mode)
     {
         var own = Path.Combine("/tmp", "gc-" + Guid.NewGuid().ToString("N")[..12]);
@@ -124,13 +128,13 @@ public sealed partial class GameEngineTurnLifecycleTests
         var package = Path.Combine(own, "package");
         await RunBrowserColdChildAsync("pwsh", ["-NoLogo", "-NoProfile", "-File",
             Path.Combine(TestRepoPaths.RepoRoot, "scripts/build-linux-supervisor.ps1"), "-OutputDirectory", package,
-            "-IncludeHostGuardian", "-IncludeTerminalFixture", "-TerminalFixtureLifetimeSeconds", mode == 5 ? "180" : mode is 12 or 13 ? "120" : mode is 2 or 6 or 14 ? "90" : "30"],
+            "-IncludeHostGuardian", "-IncludeTerminalFixture", "-TerminalFixtureLifetimeSeconds", mode == 5 ? "180" : mode is 12 or 13 ? "120" : mode is 2 or 6 or 14 or 15 ? "90" : "30"],
             Path.Combine(own, "native.log"), 25);
         var support = Path.Combine(Path.GetDirectoryName(typeof(GameEngineTurnLifecycleTests).Assembly.Location)!, "BookOfEternityClient.TestSupport.dll");
-        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode == 5 ? "165000" : mode is 12 or 13 ? "110000" : mode is 2 or 6 or 7 or 8 or 9 or 10 or 11 or 14 ? "85000" : mode != 0 ? "50000" : "25000",
+        await RunBrowserColdChildAsync(Path.Combine(package, "host-guardian"), ["--live-turn", Path.Combine(own, "guardian.json"), mode == 5 ? "165000" : mode is 12 or 13 ? "110000" : mode is 2 or 6 or 7 or 8 or 9 or 10 or 11 or 14 or 15 ? "85000" : mode != 0 ? "50000" : "25000",
             Path.Combine(Environment.GetEnvironmentVariable("DOTNET_ROOT")!, "dotnet"), support, "engine-browser-status-phase",
             typeof(GameEngineTurnLifecycleTests).Assembly.Location, package, Path.Combine(own, "result.json"), mode.ToString(System.Globalization.CultureInfo.InvariantCulture), own],
-            Path.Combine(own, "probe.log"), mode == 5 ? 170 : mode is 12 or 13 ? 115 : mode is 2 or 6 or 7 or 8 or 9 or 10 or 11 or 14 ? 90 : mode != 0 ? 55 : 30);
+            Path.Combine(own, "probe.log"), mode == 5 ? 170 : mode is 12 or 13 ? 115 : mode is 2 or 6 or 7 or 8 or 9 or 10 or 11 or 14 or 15 ? 90 : mode != 0 ? 55 : 30);
         var guardian = JsonNode.Parse(File.ReadAllText(Path.Combine(own, "guardian.json")))!;
         Assert.True(guardian["echild"]!.GetValue<bool>());
         Assert.Equal(0, guardian["driverExitCode"]!.GetValue<int>());
@@ -142,6 +146,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         if (mode == 3) Assert.True(result["TerminalHandoffCharacterized"]!.GetValue<bool>(), result.ToJsonString());
         if (mode == 7) Assert.True(result["RemoteHttpLateCharacterized"]!.GetValue<bool>(), result.ToJsonString());
         if (mode is 4 or 5 or 6 or 14) Assert.True(result["RepairWaitAdmitted"]!.GetValue<bool>(), result.ToJsonString());
+        if (mode == 15) Assert.True(result["PacedDispatchNativeDeferredVerified"]!.GetValue<bool>(), result.ToJsonString());
         if (mode is 2 or 8)
         {
             Assert.True(result["OptionalDaemonDeferred"]!.GetValue<bool>(), result.ToJsonString());
@@ -236,7 +241,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             }) : new FileSystemManager(root, NullLogger<FileSystemManager>.Instance);
         hookedFiles = files;
         files.EnsureDirectoryStructure();
-        var sessionId = mode is 2 or 8 ? Guid.NewGuid().ToString("D") : "browser-recovery-session";
+        var sessionId = mode is 2 or 8 or 15 ? Guid.NewGuid().ToString("D") : "browser-recovery-session";
         await files.WriteFileAtomicAsync("game_state/meta/soul_state.json", JsonSerializer.Serialize(new
         {
             soulName = "Проверочная душа", sessionId, currentRealm = "Mortal World", currentIncarnation = 1
@@ -264,6 +269,7 @@ public sealed partial class GameEngineTurnLifecycleTests
         GmSessionRunCoordinator? owner = null;
         var daemonBothCuts = false;
         var optionalDaemonDeferred = false;
+        var pacedDispatchNativeDeferredVerified = false;
         var originalStagedObserved = false;
         var idleActualDeferredProbeCalls = -1;
         var idleActualProbeCallsAfterFreshHint = -1;
@@ -327,7 +333,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             // A separate shipping helper avoids inheriting the engine's original
             // operation scope. Ready must be obtained before the real phase claim.
             using var heartbeat = mode == 1 ? StartBrowserHeartbeatHelper(root, configuration) : null;
-            using var helperBudget = new CancellationTokenSource(TimeSpan.FromSeconds(mode is 12 or 13 ? 85 : mode is 2 or 6 or 7 or 8 or 9 or 10 or 11 or 14 ? 50 : 18));
+            using var helperBudget = new CancellationTokenSource(TimeSpan.FromSeconds(mode is 12 or 13 ? 85 : mode is 2 or 6 or 7 or 8 or 9 or 10 or 11 or 14 or 15 ? 50 : 18));
             var heartbeatErrors = heartbeat?.StandardError.ReadToEndAsync();
             var ready = heartbeat == null ? null : await ReadHeartbeatReplyAsync(heartbeat, helperBudget.Token);
             if (ready != null)
@@ -349,6 +355,15 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.True(startup == "startup", $"No guarded startup marker: {startup}; {(startup == null ? await daemonErrors! : "")}");
                 priorHeartbeat = File.ReadAllBytes(files.ResolvePath(BrowserDaemonStatusPath));
                 Assert.Equal(17, JsonNode.Parse(priorHeartbeat)!["turnCount"]!.GetValue<int>());
+            }
+            using var pacedDispatch = mode == 15 ? StartPacedDispatchProbe(root, configuration, own) : null;
+            var pacedDispatchErrors = pacedDispatch?.StandardError.ReadToEndAsync();
+            byte[]? priorDispatchHeartbeat = null;
+            if (pacedDispatch != null)
+            {
+                var startup = await pacedDispatch.StandardOutput.ReadLineAsync(helperBudget.Token);
+                Assert.True(startup == "startup", $"No paced dispatch guarded startup: {startup}; {(startup == null ? await pacedDispatchErrors! : "")}");
+                priorDispatchHeartbeat = File.ReadAllBytes(files.ResolvePath(BrowserDaemonStatusPath));
             }
             PendingPlayerActionService.Staged? stagedForFinalization = null;
             async Task<bool> AtPreparingAsync()
@@ -374,6 +389,26 @@ public sealed partial class GameEngineTurnLifecycleTests
                     Assert.Equal(pending, File.ReadAllBytes(pendingPath));
                     Assert.False(File.Exists(files.ResolvePath("input/turn_request.json")));
                     optionalDaemonDeferred = true;
+                }
+                if (pacedDispatch != null)
+                {
+                    var exactMain = GmSessionRunPersistence.Read(files.BasePath)!;
+                    await pacedDispatch.StandardInput.WriteLineAsync("preparing");
+                    pacedDispatch.StandardInput.Close();
+                    var line = await pacedDispatch.StandardOutput.ReadLineAsync(helperBudget.Token);
+                    await pacedDispatch.WaitForExitAsync(helperBudget.Token);
+                    Assert.True(pacedDispatch.ExitCode == 0 && line != null, $"Native paced dispatch probe failed: {await pacedDispatchErrors!}");
+                    await File.WriteAllTextAsync(Path.Combine(own, "paced-dispatch-observation.json"), line!);
+                    var observation = JsonNode.Parse(line!)!;
+                    Assert.Equal(9, observation["opens"]!.GetValue<int>());
+                    Assert.Equal(9, observation["typedRefusals"]!.GetValue<int>());
+                    Assert.Equal(0, observation["bodyCalls"]!.GetValue<int>());
+                    Assert.Equal(3, observation["routes"]!.GetValue<int>());
+                    Assert.Equal(priorDispatchHeartbeat, File.ReadAllBytes(files.ResolvePath(BrowserDaemonStatusPath)));
+                    Assert.Equal(pending, File.ReadAllBytes(pendingPath));
+                    Assert.Equal(exactMain, GmSessionRunPersistence.Read(files.BasePath));
+                    Assert.False(File.Exists(files.ResolvePath("input/turn_request.json")));
+                    pacedDispatchNativeDeferredVerified = true;
                 }
                 type.GetField("BeforeStatusPublication", flags)!.SetValue(host, (Func<Task>)(async () =>
                 {
@@ -629,6 +664,7 @@ public sealed partial class GameEngineTurnLifecycleTests
             finally
             {
                 if (daemon is { HasExited: false }) daemon.StandardInput.Close();
+                if (pacedDispatch is { HasExited: false }) pacedDispatch.StandardInput.Close();
             }
         }
         catch (Exception failure) { operationFailure = failure; }
@@ -673,6 +709,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Deferred = deferred, EvidenceRetained = retained, RepublishedAfterStage = republished, OriginalStopped = stopped,
                 PhysicalCleanup = physical, DaemonBothCuts = daemonBothCuts, OptionalDaemonDeferred = optionalDaemonDeferred, OriginalStagedObserved = originalStagedObserved, IdleActualDeferredProbeCalls = idleActualDeferredProbeCalls,
                 IdleActualProbeCallsAfterFreshHint = idleActualProbeCallsAfterFreshHint,
+                PacedDispatchNativeDeferredVerified = pacedDispatchNativeDeferredVerified,
                 StagedPhysicalHolderConfirmed = stagedPhysicalHolderConfirmed, StagedOpeningGateHeldAcrossProbes = stagedOpeningGateHeldAcrossProbes,
                 StagedFirstObservationDeferred = stagedFirstObservationDeferred,
                 StagedFirstObservationMilliseconds = stagedFirstObservationMilliseconds,
@@ -848,6 +885,92 @@ public sealed partial class GameEngineTurnLifecycleTests
 
     private const string BrowserDaemonStatusPath = "game_state/control/gm_daemon_status.json";
     private static byte[] PriorBrowserDaemonStatus => "{\"status\":\"running\",\"heartbeat\":1}\n"u8.ToArray();
+
+    private static Process StartPacedDispatchProbe(string root, string configuration, string own)
+    {
+        // Actual Linux guard, original native Main and shipping helper. Only
+        // the monotonic clock and forbidden core leaves are deterministic.
+        var script = Path.Combine(own, "paced-dispatch-probe.ps1");
+        File.WriteAllText(script, """
+            param([string]$ClientRoot,[string]$AssemblyPath,[string]$Root)
+            $ErrorActionPreference = 'Stop'
+            . (Join-Path $ClientRoot 'Launcher/gm_main_operation.ps1')
+            . (Join-Path $ClientRoot 'Launcher/gm_daemon_instance.ps1')
+            function Get-GmParticipatingAssembly { return $AssemblyPath }
+            $GameSessionPath = Join-Path $Root 'game_session'
+            $ControlDir = Join-Path $GameSessionPath 'game_state/control'
+            $DaemonStatusFile = Join-Path $ControlDir 'gm_daemon_status.json'
+            $TurnTimeout = 60
+            $script:StartTime = [DateTime]::UtcNow
+            $script:LinuxDaemonGuard = $null
+            $script:GmRepairDispatchDeferredWait = $null
+            $script:GmQteDispatchDeferredWait = $null
+            $script:GmTerminalDispatchDeferredWait = $null
+            $script:ActiveValidationRepairWatch = $null
+            $path = Join-Path $ClientRoot 'game_master_daemon.ps1'
+            $tokens = $null; $parseErrors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$parseErrors)
+            if ($parseErrors.Count) { throw 'Daemon source cannot be parsed.' }
+            foreach ($name in @('Process-QteEffectResolutionRequest','Process-TerminalProtocolFailureRequest','Process-RepairRequest')) {
+                $definition = $ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}, $false)
+                if (!$definition) { throw "Missing daemon dispatch function: $name" }
+                . ([scriptblock]::Create($definition.Extent.Text))
+            }
+            function Process-QteEffectResolutionRequestCore { param($RequestPath); $script:bodyCalls++; throw 'QTE body admitted during real preparing.' }
+            function Process-TerminalProtocolFailureRequestCore { param($FailurePath); $script:bodyCalls++; throw 'Terminal body admitted during real preparing.' }
+            function Process-RepairRequestCore { param($RepairPath); $script:bodyCalls++; throw 'Repair body admitted during real preparing.' }
+            try {
+                Start-LinuxGmDaemonInstance
+                [Console]::WriteLine('startup')
+                if ([Console]::ReadLine() -cne 'preparing') { throw 'Real preparing signal missing.' }
+                $script:actualOpen = (Get-Command Open-GmParticipatingOperation -CommandType Function).ScriptBlock
+                $script:clock = 0L
+                $script:bodyCalls = 0
+                $script:opens = @{qte=0;terminal=0;repair=0}
+                $script:typed = @{qte=0;terminal=0;repair=0}
+                function Get-GmContentionClockMilliseconds { return $script:clock }
+                function Open-GmParticipatingOperation {
+                    param([string]$SessionPath,[switch]$IdleHeartbeat,[switch]$LegacyReadiness,[switch]$RepairWait)
+                    if ($IdleHeartbeat -or $LegacyReadiness -or ($RepairWait.IsPresent -ne ($script:route -ceq 'repair'))) { throw 'Dispatch requested wrong participating role.' }
+                    $script:opens[$script:route]++
+                    try {
+                        & $script:actualOpen -SessionPath $SessionPath -RepairWait:$RepairWait
+                    } catch {
+                        if (Test-GmBrowserPhaseDeferral $_) { $script:typed[$script:route]++ }
+                        throw
+                    }
+                }
+                foreach ($tick in @(0L,500L,999L,1000L,1001L,2999L,3000L)) {
+                    $script:clock = $tick
+                    foreach ($route in @('qte','terminal','repair')) {
+                        $script:route = $route
+                        switch ($route) {
+                            'qte' { Process-QteEffectResolutionRequest -RequestPath (Join-Path $GameSessionPath 'input/qte_effect_resolution_request.json') }
+                            'terminal' { Process-TerminalProtocolFailureRequest -FailurePath (Join-Path $ControlDir 'terminal_protocol_failure_request.json') }
+                            'repair' { Process-RepairRequest -RepairPath (Join-Path $ControlDir 'validation_repair_request.json') }
+                        }
+                        $count = if ($tick -lt 1000L) { 1 } elseif ($tick -lt 3000L) { 2 } else { 3 }
+                        if ($script:opens[$route] -ne $count -or $script:typed[$route] -ne $count -or $script:bodyCalls -ne 0) {
+                            throw "Wrong actual paced no-body opening: $route at $tick."
+                        }
+                    }
+                }
+                $script:LinuxDaemonGuard.Validate()
+                [Console]::WriteLine((@{opens=[int](($script:opens.Values | Measure-Object -Sum).Sum);typedRefusals=[int](($script:typed.Values | Measure-Object -Sum).Sum);bodyCalls=$script:bodyCalls;routes=$script:opens.Count;byRoute=$script:opens;typedByRoute=$script:typed} | ConvertTo-Json -Compress))
+            } finally {
+                if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Dispose() }
+            }
+            """);
+        var clientRoot = Path.Combine(TestRepoPaths.RepoRoot, "BookOfEternityClient");
+        var assembly = Path.Combine(clientRoot, "bin", configuration, "net8.0", "BookOfEternityClient.dll");
+        var start = new ProcessStartInfo("pwsh")
+        {
+            UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-File", script, clientRoot, assembly, root })
+            start.ArgumentList.Add(arg);
+        return Process.Start(start)!;
+    }
 
     private static Process StartIdleDaemonProbe(string root, string configuration, string own, bool heldMode = false)
     {
