@@ -2391,3 +2391,40 @@ ProgressionControl passed into the real engine call, so the genuine
 existing reversible schedule advancement is exercised by both cases.
 The old causal RED remains immutable evidence. New focused source
 unbuilt/unrun pending exact result; no production changes.
+
+### Actual progression RED confirmed; refusal controls before product change
+
+4e4dd9ac serial integration rebuild 260.85s, 214 warnings, zero errors;
+client and deployed client both SHA256
+b600cf5747ee6a85a90fd1be87be903ca972016159578b7167cec4c71a360a81.
+Official selected and opt-out cases with actual signed progression both
+reached actual accepted owner settlement and previous mechanics oracles.
+Opt-out PASS, selected FAIL solely callback expected1 actual0; no repair.
+Runner83.178s, 2/2 cases, no skip, duplicates, timeout, owned cleanup complete,
+OOM0. TRX20261230-214515-976-274-befa9677bfec400c955848fc3428cf2f-categories.
+This is second causal RED, not native acceptance evidence.
+
+Before any product change, new six separate cases use the exact existing
+fixture and actual signed control, verify the callback's candidate resource
+and advanced schedule against real current state while acquiring its own
+lease, then exercise FAIL, UNCERTAIN, unavailable, foreign digest, known
+review IOException, or narrative drift inside the detached reviewer. Expect
+existing real owner Rearmed, one callback, no generic repair, exact
+transaction bytes and original schedule restored, original energy2 and
+one History transition, same admitted plan/binding and live held request.
+No replay performed. New isolated category5min, prior 2047 catalog entries
+semantically unchanged, no production change. New source unbuilt/unrun.
+
+Additional material post-finalization boundary: three existing applicable
+caller routes in GameEngine.TurnLifecycle.cs (initial/continuation ~143,
+late ~1102, active ~2191) can read a new response, perform destructive
+materialization repair and/or rollback after irreversible receipt Complete.
+Do not reuse the ordinary living-world generic presentation-repair logic
+for selected held receipt. A distinct typed finalized held presentation
+handoff must retain exact approved current narrative/dialogue, frame and
+generation, prevent unreviewed visible text/story and prevent generic
+rollback/replay of finalized receipt after late drift. Actual late
+AcceptedOutcomeValidatedBeforeMaterialization/late checkpoint controls and
+independent review of all three callers required. Existing unselected and
+other typed owners keep their own routes. Component callback GREEN alone
+cannot qualify actual accepted selected held gameplay.

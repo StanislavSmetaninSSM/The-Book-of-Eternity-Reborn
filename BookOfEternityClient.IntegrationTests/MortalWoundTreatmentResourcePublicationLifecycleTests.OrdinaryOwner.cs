@@ -18,28 +18,7 @@ public sealed partial class GameEngineTurnLifecycleTests
     [InlineData(true)]
     public async Task GuaranteedTreatment_OrdinaryHeldOwnerObservesSelectedReviewerBeforeSettlement(bool selectedReviewer)
     {
-        await using var held = await CreateHeldTreatmentPipelineContextAsync(
-            fault: null, withRollbackAuthority: true, composePublication: false,
-            configureBeforePreparation: async files =>
-            {
-                await PrepareGuaranteedNativeNpcReceiptShapeAsync(files);
-                // The seeded clinic map replaces the fixture's old world map.
-                // Derive the current client-owned projection before signing the
-                // original, as the existing genuine QTE predecessor fixture does.
-                var mapBefore = Assert.IsType<byte[]>(await files.ReadFileBytesAsync(
-                    MortalLocationMaterializationContract.WorldMapPath));
-                var map = ParseJsonObjectBytes(mapBefore);
-                var projection = MortalStorageAccessProjection.Build(map, null);
-                Assert.True(projection.IsValid, DescribeValidationIssues(projection.Issues));
-                await files.WriteFileAtomicAsync(MortalStorageAccessProjection.StatePath,
-                    projection.Root!.ToJsonString(BookOfEternityClient.Configuration.SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
-                var current = ParseJsonObjectBytes(Assert.IsType<byte[]>(await files.ReadFileBytesAsync(
-                    MortalStorageAccessProjection.StatePath)));
-                Assert.Empty(MortalStorageAccessProjection.ValidateCanonical(map, current));
-                Assert.Equal(mapBefore, await files.ReadFileBytesAsync(MortalLocationMaterializationContract.WorldMapPath));
-                WritePhysicalInjuryDiagnostic("ordinary_held_pre_original_storage_projection",
-                    new { BeforeOriginalRequestAndClaims = true, CanonicalMatchesAcceptedMap = true });
-            }, prepareActualProgressionControl: true);
+        await using var held = await CreateOrdinaryHeldAuditFixtureAsync();
         using var owned = new CleanupOwnedFixture(held.Root, line => _directGachaOutput?.WriteLine(line));
         var fs = held.FileSystem;
         var progressionOriginal = PendingTurnSnapshotReader.ReadCurrent(fs, held.Lease,
@@ -124,6 +103,137 @@ public sealed partial class GameEngineTurnLifecycleTests
                 Assert.True(JsonNode.DeepEquals(reviewedResources,
                     JsonNode.Parse(Assert.IsType<string>(await fs.ReadFileAsync(ResourceMaterializationContract.StatePath)))));
             }
+        }
+        finally
+        {
+            await held.ReleaseLeaseAsync();
+            await runtime.AudioService.DisposeAsync();
+        }
+    }
+
+    private Task<HeldTreatmentPipelineContext> CreateOrdinaryHeldAuditFixtureAsync() =>
+        CreateHeldTreatmentPipelineContextAsync(
+            fault: null, withRollbackAuthority: true, composePublication: false,
+            configureBeforePreparation: async files =>
+            {
+                await PrepareGuaranteedNativeNpcReceiptShapeAsync(files);
+                // The seeded clinic map replaces the fixture's old world map.
+                // Derive the current client-owned projection before signing the
+                // original, as the existing genuine QTE predecessor fixture does.
+                var mapBefore = Assert.IsType<byte[]>(await files.ReadFileBytesAsync(
+                    MortalLocationMaterializationContract.WorldMapPath));
+                var map = ParseJsonObjectBytes(mapBefore);
+                var projection = MortalStorageAccessProjection.Build(map, null);
+                Assert.True(projection.IsValid, DescribeValidationIssues(projection.Issues));
+                await files.WriteFileAtomicAsync(MortalStorageAccessProjection.StatePath,
+                    projection.Root!.ToJsonString(BookOfEternityClient.Configuration.SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
+                var current = ParseJsonObjectBytes(Assert.IsType<byte[]>(await files.ReadFileBytesAsync(
+                    MortalStorageAccessProjection.StatePath)));
+                Assert.Empty(MortalStorageAccessProjection.ValidateCanonical(map, current));
+                Assert.Equal(mapBefore, await files.ReadFileBytesAsync(MortalLocationMaterializationContract.WorldMapPath));
+                WritePhysicalInjuryDiagnostic("ordinary_held_pre_original_storage_projection",
+                    new { BeforeOriginalRequestAndClaims = true, CanonicalMatchesAcceptedMap = true });
+            }, prepareActualProgressionControl: true);
+
+    [Theory]
+    [InlineData("fail")]
+    [InlineData("uncertain")]
+    [InlineData("unavailable")]
+    [InlineData("wrong_digest")]
+    [InlineData("review_exception")]
+    [InlineData("narrative_drift")]
+    public async Task GuaranteedTreatment_OrdinaryHeldSelectedAuditRefusalRestoresTheExactOpenOwner(string outcome)
+    {
+        await using var held = await CreateOrdinaryHeldAuditFixtureAsync();
+        using var owned = new CleanupOwnedFixture(held.Root, line => _directGachaOutput?.WriteLine(line));
+        var fs = held.FileSystem;
+        var original = PendingTurnSnapshotReader.ReadCurrent(fs, held.Lease,
+            [MortalLivingWorldSource.WorldTimePath, ProgressionScheduleService.SchedulePath]);
+        Assert.True(original.Success, DescribeValidationIssues(original.Issues));
+        var control = original.Snapshot!.ReadOriginalControl()!.Deserialize<BookOfEternityClient.Models.ProgressionControl>()!;
+        var scheduleBefore = original.Snapshot.ReadRequiredBytes(ProgressionScheduleService.SchedulePath);
+        Assert.Equal(scheduleBefore, await held.ReadFileBytesAsync(ProgressionScheduleService.SchedulePath));
+        Assert.False(control.MustEvaluateWorldProgression);
+        Assert.False(control.MustEvaluateFactionProgression);
+        Assert.Equal(2, await ReadCurrentTreatmentEnergyAsync(held));
+        Assert.Single(ReadCurrentTreatmentHistory(fs).State!.Transitions);
+        var calls = 0;
+        await held.ReleaseLeaseAsync();
+        var logger = new SpiritualLifecycleTestLogger();
+        var repairInput = new NpcTreatmentRepairDiagnosticInput(fs);
+        var runtime = CreateGameEngineRuntime(fs, repairInput,
+            settings =>
+            {
+                settings.GmBridgeAutoStart = false;
+                settings.MortalIndependentReviewerEnabled = true;
+            }, new GameEngineSessionFinalizationHooks
+            {
+                ReviewOrdinaryLivingWorldAuditAsync = async packet =>
+                {
+                    calls++;
+                    // Reviewer is deliberately outside the actual publication lease.
+                    // The packet must describe the real provisional state, not a forecast.
+                    await using var reviewLease = await fs.AcquireCanonicalWriteLeaseAsync();
+                    var candidate = Assert.Single(packet.Documents, document =>
+                        document.Role == "candidate" && document.Path == ResourceMaterializationContract.StatePath);
+                    Assert.True(JsonNode.DeepEquals(JsonNode.Parse(candidate.Text),
+                        ParseJsonObjectBytes(Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(
+                            reviewLease, ResourceMaterializationContract.StatePath)))));
+                    var candidateSchedule = Assert.Single(packet.Documents, document =>
+                        document.Role == "candidate" && document.Path == ProgressionScheduleService.SchedulePath);
+                    Assert.True(JsonNode.DeepEquals(JsonNode.Parse(candidateSchedule.Text),
+                        ParseJsonObjectBytes(Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(
+                            reviewLease, ProgressionScheduleService.SchedulePath)))));
+                    if (outcome == "narrative_drift")
+                    {
+                        const string path = "output/narrative_response.json";
+                        var narrative = ParseJsonObjectBytes(Assert.IsType<byte[]>(await fs.ReadFileBytesAsync(reviewLease, path)));
+                        narrative["response"] = "Unreviewed outcome must not be accepted.";
+                        await fs.WriteFileAtomicAsync(reviewLease, path, narrative.ToJsonString());
+                    }
+                    if (outcome == "review_exception")
+                        throw new IOException("Selected reviewer connection refused (controlled test).");
+                    if (outcome == "unavailable")
+                        return null;
+                    return new MortalTurnAuditResult(outcome switch
+                    {
+                        "fail" => MortalTurnAuditVerdict.Fail,
+                        "uncertain" => MortalTurnAuditVerdict.Uncertain,
+                        _ => MortalTurnAuditVerdict.Pass
+                    }, outcome == "wrong_digest" ? new string('0', 64) : packet.Digest, [], string.Empty);
+                }
+            }, logger: logger);
+        try
+        {
+            var engine = runtime.Engine;
+            var manifest = await InvokePrivateTaskResultAsync(engine, "LoadPendingTurnSnapshotManifestAsync");
+            var snapshot = await InvokePrivateTaskResultAsync(engine, "LoadValidatedPendingTurnSnapshotContextAsync", manifest, true);
+            Assert.Empty(await InvokePrivateAsync<IReadOnlyList<ValidationIssue>>(engine,
+                "ValidateResourceAndMortalGuaranteedTreatmentAsync", true, snapshot, 42));
+            await held.AcquireLeaseAsync();
+            var owner = AssertOrdinaryTreatmentOwnerPlan(held);
+            var before = await CaptureExactTreatmentTransactionBytesAsync(held);
+            var binding = AcceptedMechanicsPlanFingerprints.ComputeInput(held.OriginalBinding);
+            await held.ReleaseLeaseAsync();
+            var disposition = await InvokePrivateAsync<AcceptedTurnValidationDisposition>(engine,
+                "ValidateAcceptedTurnOutcomeWithRepairLoopAsync", "ordinary held rejected audit component", snapshot, null, 42, control);
+            WritePhysicalInjuryDiagnostic("ordinary_held_rejected_audit", new
+            {
+                outcome, calls, disposition, Diagnostics = logger.Describe(),
+                RepairBeforeEscape = repairInput.RepairBeforeEscape
+            });
+            Assert.Equal(AcceptedTurnValidationDisposition.RetryablePublicationRearmed, disposition);
+            Assert.Equal(1, calls);
+            Assert.Null(repairInput.RepairBeforeEscape);
+            await AssertExactTreatmentTransactionBytesAsync(held, before);
+            Assert.Equal(scheduleBefore, await held.ReadFileBytesAsync(ProgressionScheduleService.SchedulePath));
+            Assert.Equal(2, await ReadCurrentTreatmentEnergyAsync(held));
+            Assert.Single(ReadCurrentTreatmentHistory(fs).State!.Transitions);
+            await held.AcquireLeaseAsync();
+            Assert.Same(owner, AssertOrdinaryTreatmentOwnerPlan(held));
+            Assert.Equal(binding, AcceptedMechanicsPlanFingerprints.ComputeInput(held.OriginalBinding));
+            await AssertConfirmedHeldLiveRegistryProbeAsync(held);
+            Assert.True(await ContainsCurrentExactTreatmentRequestAsync(held));
         }
         finally
         {

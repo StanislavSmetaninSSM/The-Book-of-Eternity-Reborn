@@ -29,6 +29,32 @@
       ]
     },
     {
+      "id": "fr063-guaranteed-ordinary-held-audit-refusal",
+      "responsibility": "#1515/#1516 actual selected ordinary held guaranteed owner refusal and reversible progression: failed, uncertain, unavailable, wrong digest, exception, or narrative drift; exact owner compensation and no repeat debit or History.",
+      "excludes": "No full player/menu or native relay, late finalized receipt/presentation, replacement generation or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryOwner.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.ValidationAndRepair.Part02.cs",
+        "BookOfEternityClient/Services/MortalWoundTreatmentResourcePublicationTransaction.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_OrdinaryHeldSelectedAuditRefusalRestoresTheExactOpenOwner"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-main-console-startup-native-diagnostic",
       "responsibility": "#1516 bounded real shipped console startup/health under original Linux FIFO Main owner and inert daemon consumers, including optional local startup-stage timing.",
       "excludes": "No other production-admission cases, general game performance claim, provider/API, Windows qualification or timeout increase.",
