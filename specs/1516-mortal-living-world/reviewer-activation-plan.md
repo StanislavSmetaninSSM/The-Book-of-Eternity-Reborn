@@ -2780,3 +2780,35 @@ or non-Boolean configuration refused; review receipt and all current owner,
 source/ledger and no-GM checks unchanged. Pinned Python 22/22 PASS and independent
 read-only source review accepted. Fresh negative→cold pair required; no product
 fix, safe recovery or full native acceptance claimed yet.
+
+### Actual cold Continue still holds before fresh review — 31 Dec
+
+Fresh separate pair on `b2aea6ad92a45cefb6fc03dac21f939c9d23fb4b`.
+First phase reproduced exact native hold+normal closure: one actual action,
+zero accepted, new independent UNCERTAIN40/40 with ten findings, exact receipt,
+12 scoped source pins and original story/held data unchanged through closure.
+JointHoldCleanupVerified true, elapsed797.165s, original shutdown1 and three
+normal exits; guardian ECHILD driver0 emergency0 reaped1 failures0 deadlinefalse.
+Probe `cafa6560bf1434a1ac345a59dad2c8cf006cce45da18fdde0cabfb6dd8ca310d`.
+The inert final DATA copy matched all349 world file pins and config before
+starting the same-base cold successor; no runtime owner restoration.
+
+Corrected cold successor did not open Settings; verified previously observed
+selected reviewer and freshly persisted true. Fresh owner started and actual
+Continue was submitted once. Client displayed the joint hold warning and
+returned to fresh menu without any new detached reviewer or GM exchange.
+Zero new player actions/accepted. Actual probe
+`12fb6cb6176597b6c4ee31364da3e1c37d5b89eca68a8357acf85151c12401b3`,
+elapsed102.642s, driver1, guardian ECHILD emergency0 reaped7 failures0
+deadlinefalse, clean owner settlement unconfirmed (no blind input, no shutdown).
+Original12 protected hashes, raw story, request and pending graph still exact.
+Only bridge/daemon status and four generated context-pack JSONs differed;
+all four differ semantically only in generatedAtUtc. This is an observation,
+not yet proof of the cause of the cold hold. Unlike the earlier Options guard
+failure, actual cold Continue was reached with reviewer selected. No new
+verdict, no accepted story or playable recovery. Preserve both diagnostic
+roots, never adopt unknown owner. Next isolate the real cold admission gate
+with an actual guided legal first treatment + independent QTE fixture, initial
+typed non-PASS and fresh Continue, retained source, captured logger; compare
+source and runtime assumptions against the genuine native behavior before a
+production change. Explicit safe correction/cancellation still required.
