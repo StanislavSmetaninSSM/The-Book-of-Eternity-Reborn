@@ -31,6 +31,7 @@ function Open-GmParticipatingOperation {
     param($Session,[switch]$IdleHeartbeat,[switch]$LegacyReadiness,[switch]$RepairWait)
     Require $RepairWait 'Watcher lost the repair participation role.'
     $script:opens++
+    if($script:mode -ceq 'hard-open'){throw 'Controlled permanent admission failure.'}
     if($script:mode -ceq 'before-body'){
         $failure=[IO.IOException]::new('Controlled browser phase deferred before any participating command.')
         $failure.Data['GmBrowserPhaseDeferredBeforeCommand']=$true
@@ -155,6 +156,11 @@ Require ($null -ne $caught -and $script:effects -eq 1) 'Fresh, proven stall no l
 function Process-RepairRequestCore {
     param($RepairPath)
     $watch=$script:ActiveValidationRepairWatch
+    if($script:mode -ceq 'body-typed'){
+        $failure=[IO.IOException]::new('Controlled typed failure after participating body started.')
+        $failure.Data['GmBrowserPhaseDeferredBeforeCommand']=$true
+        throw $failure
+    }
     $gmTerminalWaitIdentity=$watch.terminalWaitIdentity
     try{[void](Get-GmDaemonSnapshot -Paths @('game_state/control/validation_repair_request.json'));[void](Get-GmDaemonSnapshot -Paths @('game_state/control/gm_worker_audit.jsonl'))}
     catch{Set-GmRepairWatchHandoffProof $_ $watch $gmTerminalWaitIdentity;throw}
@@ -170,3 +176,61 @@ Require ($null -eq $script:ActiveValidationRepairWatch -and $script:effects -eq 
 Reset-Watch 'new-generation';Watch-ActiveValidationRepairProgress
 Require ($null -eq $script:ActiveValidationRepairWatch -and $script:reads -eq 1 -and $script:effects -eq 0) 'Fresh replacement with same correlation retained old watcher authority.'
 Write-Output 'PASS first admitted baseline, late target deferral, exact closed and pre-body repair-watch deferral, full 1..60 pacing, fresh absence/ready/replacement, resumed watch, true stall, nested scope and six unsafe refusals.'
+
+# A pending repair request remains visible while the browser client owns
+# terminal processing. Unlike the post-dispatch watcher, the dispatch
+# wrapper itself must not reopen the participant every daemon tick.
+Reset-Watch 'before-body'
+$watch=$script:ActiveValidationRepairWatch
+$script:GmRepairDispatchDeferredWait=$null
+$caught=$null
+try{Process-RepairRequest -RepairPath $RepairRequestFile}catch{$caught=$_}
+Require ($null -eq $caught) 'Repair dispatch escaped a typed clean before-body deferral instead of pacing the next attempt.'
+Require ($script:opens -eq 1 -and $script:closes -eq 0 -and $script:reads -eq 0 -and $script:effects -eq 0) 'Refused repair dispatch crossed the body boundary.'
+$due=1000L;$attempts=1
+foreach($delay in @(2000L,4000L,8000L,16000L,32000L,60000L,60000L)){
+    $script:clock=$due-1
+    Process-RepairRequest -RepairPath $RepairRequestFile
+    Require ($script:opens -eq $attempts) 'Repair dispatch reopened before its shared paced deadline.'
+    $script:clock=$due
+    Process-RepairRequest -RepairPath $RepairRequestFile
+    $attempts++;$due+=$delay
+    Require ($script:opens -eq $attempts -and $script:reads -eq 0 -and $script:closes -eq 0 -and $script:effects -eq 0) 'Repair dispatch did not make exactly one fresh pre-body attempt at its deadline.'
+}
+$script:clock=$due;$script:mode='quiet'
+Process-RepairRequest -RepairPath $RepairRequestFile
+Require ($script:opens -eq ($attempts+1) -and $script:reads -eq 2 -and $script:closes -eq 1 -and $script:effects -eq 0 -and [object]::ReferenceEquals($watch,$script:ActiveValidationRepairWatch)) 'Fresh admitted repair dispatch did not resume without modifying the existing watch.'
+$script:mode='before-body'
+Process-RepairRequest -RepairPath $RepairRequestFile
+$script:clock=$due+999L;Process-RepairRequest -RepairPath $RepairRequestFile
+Require ($script:opens -eq ($attempts+2)) 'New deferral did not restart the initial cadence.'
+$script:clock=$due+1000L;Process-RepairRequest -RepairPath $RepairRequestFile
+Require ($script:opens -eq ($attempts+3)) 'New deferral inherited the old minute delay.'
+Write-Output 'PASS direct repair dispatch pre-body contention, all shared backoff intervals and fresh admission.'
+# Unproved admission and an admitted body must retain their real failure.
+$script:clock=$due+3000L;$script:mode='hard-open';$caught=$null
+try{Process-RepairRequest -RepairPath $RepairRequestFile}catch{$caught=$_}
+Require ($caught.Exception.Message -ceq 'Controlled permanent admission failure.' -and $null -eq $script:GmRepairDispatchDeferredWait) 'Hard admission error was suppressed or retained an advisory wait.'
+$script:mode='before-body';$script:ActiveValidationRepairWatch=$null
+Process-RepairRequest -RepairPath $RepairRequestFile
+Require ($script:GmRepairDispatchDeferredWait.delay -eq 1000L) 'A pending repair without an admitted watch did not start independent pacing.'
+$script:clock+=1000L;$script:mode='body-typed';$caught=$null
+try{Process-RepairRequest -RepairPath $RepairRequestFile}catch{$caught=$_}
+Require ($null -ne $caught -and $null -eq $script:GmRepairDispatchDeferredWait -and $script:closes -eq 2) 'A tagged admitted-body error was incorrectly retried or swallowed.'
+# Unrelated enclosing owner must never be intercepted by the dispatch wait.
+$script:mode='before-body';Process-RepairRequest -RepairPath $RepairRequestFile
+$prior=$script:GmRepairDispatchDeferredWait
+$script:mode='body-typed';$outer=Open-GmParticipatingOperation $GameSessionPath -RepairWait
+$global:BoeMainOperationContext=$outer
+$caught=$null;try{Process-RepairRequest -RepairPath $RepairRequestFile}catch{$caught=$_}finally{$global:BoeMainOperationContext=$null}
+Require ($null -ne $caught -and !$outer.closed -and [object]::ReferenceEquals($prior,$script:GmRepairDispatchDeferredWait)) 'Nested repair dispatch was blocked by or consumed the outer-independent wait.'
+Write-Output 'PASS direct dispatch hard failure, no-watch deferral, admitted tagged failure and nested owner controls.'
+# A distinct route cannot inherit the previous route's wait.
+$script:mode='before-body';$before=$script:opens
+$otherPath=Join-Path $ControlDir 'distinct-controlled-repair.json'
+Process-RepairRequest -RepairPath $otherPath
+Require ($script:opens -eq ($before+1) -and $script:GmRepairDispatchDeferredWait.path -ceq $otherPath -and $script:GmRepairDispatchDeferredWait.delay -eq 1000L) 'Different pending path inherited advisory wait.'
+$before=$script:opens;$GameSessionPath=Join-Path $root 'second/game_session'
+Process-RepairRequest -RepairPath $otherPath
+Require ($script:opens -eq ($before+1) -and $script:GmRepairDispatchDeferredWait.session -ceq $GameSessionPath -and $script:GmRepairDispatchDeferredWait.delay -eq 1000L) 'Different session inherited advisory wait.'
+Write-Output 'PASS distinct dispatch route scope.'

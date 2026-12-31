@@ -66,6 +66,7 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "Launcher/gm_main_operation.ps1")
 . (Join-Path $PSScriptRoot "Launcher/gm_daemon_instance.ps1")
 $script:LinuxDaemonGuard = $null
+$script:GmRepairDispatchDeferredWait = $null
 $script:LinuxDaemonGracefulStop = $null
 $script:DaemonTerminalSettled = $false
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -6942,10 +6943,37 @@ function Process-RepairRequest {
     param([string]$RepairPath)
     if ($script:LinuxDaemonGuard) { $script:LinuxDaemonGuard.Validate() }
     $ownsConsumer = $null -eq $global:BoeMainOperationContext
+    $pacedOwner = $ownsConsumer -and $null -ne $script:LinuxDaemonGuard
+    # Only a confirmed before-body refusal establishes this advisory wait.
+    # Neither a pending path nor its wait admits any command or identifies a
+    # generation. The next due attempt still authenticates the fresh source.
+    $prior = $null
+    if ($pacedOwner) {
+        $prior = $script:GmRepairDispatchDeferredWait
+        if ($prior -and ($prior.session -cne $GameSessionPath -or $prior.path -cne $RepairPath)) {
+            $prior = $null
+            $script:GmRepairDispatchDeferredWait = $null
+        }
+        if ($prior -and (Get-GmContentionClockMilliseconds) -lt $prior.due) { return }
+    }
+    $admission = @{ BodyStarted = $false }
     try {
-        $deferred = Invoke-GmParticipatingConsumer $GameSessionPath { Process-RepairRequestCore -RepairPath $RepairPath } -RepairWait
+        $deferred = Invoke-GmParticipatingConsumer $GameSessionPath {
+            $admission.BodyStarted = $true
+            Process-RepairRequestCore -RepairPath $RepairPath
+        } -RepairWait
+        if ($pacedOwner) { $script:GmRepairDispatchDeferredWait = $null }
     }
     catch {
+        if ($pacedOwner -and !$admission.BodyStarted -and (Test-GmBrowserPhaseDeferral $_)) {
+            $previous = if ($prior) { $prior.delay } else { 0L }
+            $delay = Get-GmNextContentionDelayMilliseconds $previous
+            $script:GmRepairDispatchDeferredWait = [pscustomobject]@{session=$GameSessionPath;path=$RepairPath;
+                delay=$delay;due=((Get-GmContentionClockMilliseconds)+$delay)}
+            Write-GmOperationDiagnostic 'daemon-repair-dispatch-before-body-deferred' $_
+            return
+        }
+        if ($pacedOwner) { $script:GmRepairDispatchDeferredWait = $null }
         $watch = $script:ActiveValidationRepairWatch
         if ($ownsConsumer -and $script:LinuxDaemonGuard -and $watch -and
             (Test-GmRepairWatchClosedHandoff $_ $watch)) {

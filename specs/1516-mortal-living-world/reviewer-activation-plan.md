@@ -2436,3 +2436,40 @@ This qualifies the bounded native Linux browser refusal, same-request
 correction and cold Load scenario, not Windows, all contention paths,
 ordinary-budget timing, ordinary held-treatment review or every shared
 joint audit refusal/control. No raw diagnostic archives included.
+
+### Repair dispatch cadence: actual repeated pre-body refusal, direct RED/GREEN
+
+The successful browser run exposed a separate repeated-admission path:
+50 actual clean pre-body helper refusals from 13:15:28.1116005 through
+13:16:40.9518691 UTC (72.840 s), each
+Open-GmParticipatingOperation -> Invoke-GmParticipatingConsumer ->
+Process-RepairRequest -> main loop. These were distinct helper admissions,
+not informational contentionProgress pulses. The previously paced
+post-dispatch watcher did not cover this original dispatch wrapper.
+
+Source-only causal RED: existing watch fixture passed all prior controls,
+then actual dispatch wrapper escaped the typed clean before-body refusal
+instead of pacing. GREEN adds one advisory dispatch wait only for the
+owning Linux wrapper on the exact typed refusal before BodyStarted.
+Use existing shared monotonic clock and 1/2/4/8/16/32/60 s cadence, then
+60 s until release. Wait identity is the daemon-local session/path, never
+source bytes, generation, admission or effect; fresh original consumer
+authenticates each due attempt. Clear on admitted return/hard failure or
+different scope. Nested and non-Linux consumers are unchanged, and a
+denied dispatch returns to the normal loop so its separate watch and
+other work can run. Same-path replacement may wait until the next due
+attempt; a raw existence hint cannot authorize work or reset the streak.
+No cache or changed gameplay limit. Existing close/handoff logic stays.
+
+Direct official-source fixture GREEN: prior watch controls retained;
+all seven pacing intervals plus repeated cap, exactly one new open at
+each due, zero body reads/close/effects during denial, then fresh admitted
+two reads and one close, fresh restart at one second. Hard untyped
+admission failure, no prior watch, typed error after body starts and
+nested independent-wait controls all passed. A separate read-only source
+review found no blocking defect. Official category/native rerun pending;
+the earlier live PASS predates this fix, not a live regression proof.
+Final direct scope controls also pass for a different path and different
+session (each starts its own one-second advisory wait). Existing direct
+source repair-close-unconfirmed and repair-revisions executed with exit 0;
+the former retained exact unconfirmed close and no daemon error.
