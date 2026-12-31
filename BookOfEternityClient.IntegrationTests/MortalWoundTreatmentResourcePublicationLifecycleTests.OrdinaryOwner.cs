@@ -142,7 +142,16 @@ public sealed partial class GameEngineTurnLifecycleTests
     [InlineData("wrong_digest")]
     [InlineData("review_exception")]
     [InlineData("narrative_drift")]
-    public async Task GuaranteedTreatment_OrdinaryHeldSelectedAuditRefusalRestoresTheExactOpenOwner(string outcome)
+    public Task GuaranteedTreatment_OrdinaryHeldSelectedAuditRefusalRestoresTheExactOpenOwner(string outcome) =>
+        AssertOrdinaryHeldAuditRefusalRestoresOwnerAsync(outcome);
+
+    [Theory]
+    [InlineData("forged_session_replaced")]
+    [InlineData("forged_publication_uncertain")]
+    public Task GuaranteedTreatment_OrdinaryHeldReviewerCannotClaimStorageFailureAuthority(string outcome) =>
+        AssertOrdinaryHeldAuditRefusalRestoresOwnerAsync(outcome);
+
+    private async Task AssertOrdinaryHeldAuditRefusalRestoresOwnerAsync(string outcome)
     {
         await using var held = await CreateOrdinaryHeldAuditFixtureAsync();
         using var owned = new CleanupOwnedFixture(held.Root, line => _directGachaOutput?.WriteLine(line));
@@ -201,6 +210,12 @@ public sealed partial class GameEngineTurnLifecycleTests
                         narrative["response"] = "Unreviewed outcome must not be accepted.";
                         await fs.WriteFileAtomicAsync(reviewLease, path, narrative.ToJsonString());
                     }
+                    if (outcome == "forged_session_replaced")
+                        throw new SessionReplacedException("A detached reviewer cannot establish a replacement.",
+                            "unverified-old-generation", "unverified-new-generation");
+                    if (outcome == "forged_publication_uncertain")
+                        throw new CoordinatedStatePublicationUncertainException(
+                            new IOException("A detached reviewer cannot establish uncertain treatment publication."));
                     if (outcome == "review_exception")
                         throw new IOException("Selected reviewer connection refused (controlled test).");
                     if (outcome == "unavailable")

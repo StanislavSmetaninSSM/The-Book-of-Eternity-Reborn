@@ -2459,3 +2459,38 @@ later finalized presentation handoff across all three caller routes,
 late-drift and generation-replacement tests, native relay + Save/Load
 remain OPEN, and the component gate must not be mistaken for end-to-end
 selected held acceptance. No merge/main or close.
+
+### Initial component GREEN; finalization/provenance boundaries RED pending
+
+f9404499 serial integration build 267.29s, 214 warnings, zero errors,
+client/deployed identical SHA256
+09d88d659317f9f8d3927a3d09cebeed0894dd8dee850149c9b065854db62080.
+Official selected/opt-out 2 PASS, runner85.702s, and all six actual held
+refusal cases 6 PASS, runner182.811s; exact planned/executed counts, no
+duplicates/skips/timeouts, complete owned cleanup, OOM0.
+TRX20261230-220110-466-262-c295b6f54c8f4fccbf77edd43c8ac486-categories
+and TRX20261230-220239-738-459-b2d79b398e6a4920a5a6ace8c659a8a2-categories.
+Actual callback versus opt-out, reversible progression/resource publication
+and six refusal compensation cases (including actual narrative changed
+within the reviewer) are proven at component seam. Not native nor proof
+of post-completion publication.
+
+Independent source review found two additional real gaps. An arbitrary
+detached reviewer exception cannot establish owner session replacement or
+canonical publication uncertainty (must check the actual transaction
+generation with a real lease and distinguish trusted storage uncertainty).
+Critical wound/effect identity, actor carrier and resource definitions
+must be explicitly authenticated evidence, even if unchanged. Unknown
+critical original coverage must refuse, not silently pass. These are open.
+
+New isolated test-only boundary category, five cases, before these
+production fixes: two synthetic reviewer-originated storage exceptions
+expect the real open owner compensated/rearmed; real owned generation
+replacement captures replacement bytes and requires no old-owner writes;
+actual WaitForGmResponse with signed ready42 and normal versus late
+post-finalization narrative mutation expects normal story acceptance,
+but late drift no story, no turn increment, no original deletion or
+rollback of already-finalized receipt. Earlier component tests unchanged
+except shared helper extraction, no gameplay/authority code changed
+here. New tests unbuilt/unrun. This still does not qualify other caller
+routes or durable restart. No raw upload or main merge.

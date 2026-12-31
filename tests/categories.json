@@ -55,6 +55,35 @@
       ]
     },
     {
+      "id": "fr063-guaranteed-ordinary-held-audit-boundaries",
+      "responsibility": "#1515/#1516 ordinary selected held audit exception provenance, actual generation replacement protection, and accepted terminal lifecycle final presentation/late drift rather than component callback alone.",
+      "excludes": "No native live GM relay, all active/browser/late callers, cold restart or Windows qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryOwner.cs",
+        "BookOfEternityClient.IntegrationTests/MortalWoundTreatmentResourcePublicationLifecycleTests.OrdinaryHeldAuditBoundary.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalHeldTreatmentAudit.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.TurnLifecycle.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_OrdinaryHeldReviewerCannotClaimStorageFailureAuthority",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_OrdinaryHeldActualGenerationReplacementNeverRestoresOldOwnerBytes",
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.GuaranteedTreatment_OrdinaryHeldFinalizedReviewerPresentationDoesNotAcceptChangedNarrative"
+          ]
+        }
+      ]
+    },
+    {
       "id": "gm-main-console-startup-native-diagnostic",
       "responsibility": "#1516 bounded real shipped console startup/health under original Linux FIFO Main owner and inert daemon consumers, including optional local startup-stage timing.",
       "excludes": "No other production-admission cases, general game performance claim, provider/API, Windows qualification or timeout increase.",
