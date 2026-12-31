@@ -76,7 +76,12 @@ public sealed partial class BrowserDirectGachaLinuxBoundaryTests
         var retained = new[] { BrowserPendingTurnInspector.TurnRequestPath,
             BrowserPendingTurnInspector.PendingTurnSnapshotManifestPath, PendingTurnSnapshotAuthority.AuthorityPath,
             BrowserPendingTurnInspector.PendingTurnSnapshotDirectory + "/old.bin" };
-        foreach (var path in retained) PutBrowserExactFile(fixture, path, Encoding.UTF8.GetBytes("retained browser evidence:" + path));
+        // Only the refused-name cases need malformed retained sentinels to
+        // prove admission precedes cleanup. A positive fresh queue has no
+        // prior original: strict original recovery correctly refuses these
+        // deliberately non-JSON manifests before any publication.
+        if (mode is not ("unicode" or "native_noncandidate"))
+            foreach (var path in retained) PutBrowserExactFile(fixture, path, Encoding.UTF8.GetBytes("retained browser evidence:" + path));
         var supplied = mode == "rollback_value" ? "lore/odd\\leaf.json.rollback.supplied" : actualBackup;
         var before = CaptureBrowserExactFiles(fixture); var generation = File.ReadAllBytes(fixture.Files.SessionGenerationPath);
         var mutations = new List<string>(); fixture.Mutation = path => { mutations.Add(path); return Task.CompletedTask; };

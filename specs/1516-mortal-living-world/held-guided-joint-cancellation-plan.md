@@ -545,3 +545,26 @@ Two focused tests first failed (missing admission/profile), then passed;
 runtime hashes evaluated only as needed for immutable prior evidence; live
 owner, delivery and review proof remain current and uncached.
 Actual native p01→p02→p03 remains pending, followed by ordinary cold Load.
+
+### Adjacent typed results and browser fixture correction (2026-12-31)
+
+On unchanged d92bc2e8 product, actual typed cancellation + fresh guided
+successor PASS1/1 (runner299.545s, TRX5b9159f00e2dad2ab36f7d63325d08389678846c507d1d68b55f92aa3a24fb23),
+interrupted cancellation retry PASS1/1 (135.779s,
+TRX997b39d17aeb180d0de761f7ff05bae1256e54831d73b8c6bfab7acfd4eff259),
+changed-history refusal PASS1/1 (147.161s,
+TRXf0b1c881c44e2c63bb047d6f0e68f1d206dea29732574d3f1fe362994208673a)
+and browser original-phase refusal PASS8/8 (54.452s,
+TRX156653d5325adf95c55a8cf31a7e2a4a8b1a11815901d950fb1f5c6e9c2298d6).
+All planned cases completed, no duplicate/skips/timeouts, owned cleanup.
+Browser exact-name adjacent category returned 16 PASS/1 FAIL
+(39.338s, TRXa96a0702e6ececa80f64135f4f8c1579168c97e1cc22c1cd4196413b7d232f6b).
+The positive unicode queue fixture unconditionally inserted a non-JSON retained
+manifest ("retained browser evidence:...") which strict original classification
+correctly refuses at FileSystemManager.BrowserOriginalAdmission.cs:779,
+before the new owner-status filtering can affect an actual snapshot. Keep
+those sentinels on negative alias cases only; on positive fresh queue cases
+admit legitimate absence of old original. No change to production admission,
+case/path checks, expected unicode bytes, or negative no-mutation assertions.
+Rebuild and rerun both exact-name and noncandidate categories. Live native
+progress still pending, no whole category pass or native claim yet.
