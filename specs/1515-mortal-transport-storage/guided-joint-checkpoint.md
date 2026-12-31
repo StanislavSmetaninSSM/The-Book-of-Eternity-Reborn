@@ -1894,3 +1894,54 @@ not clean completion of the flawed Save driver, the original 900s live
 turn budget or any broader scenario. New test-only proof drivers still
 require review before publication. No raw diagnostics or save archive
 uploaded; no hosted CI, main merge or closure.
+
+### Guided proof fixture qualification and measured next target
+
+Independent review confirmed source/archive/loaded owner semantics and all
+27 byte comparisons, exact 239-file deployed client inventory, no extra
+files, and absent vehicles. The former Save driver variable collision was
+corrected without replay. Shared finite proof admission now requires the
+exact 28 protected roots and nine absence roots (including vehicles),
+actual guided guaranteed selection, physical + delivery-captured final
+request and explicit reviewer opt-in, strict accepted/result/guardian
+hashes, exact normal route/cleanup versus specifically admitted detached
+pre-ack harness failure. Original owner raw bytes are locally bound to the
+accepted raw hash before deriving semantic digest. Exact client runtime
+inventory and all 239 pins are independently checked. Normal proof is
+published only after final normal-close result; no failed Save is promoted.
+Nine cheap admission tests pass, including forged owner, non-guided route,
+missing scope, wrong types and failed normal closure. Independent final
+source review passed.
+
+Actual v2 hardened independent fresh cold Load of the same unchanged
+existing archive: PASS 11.003s, 28 scoped files and nine absences, client
+and terminal exit0, ECHILD/driver0/emergency0/failures0/deadlinefalse.
+Result SHA256 40187ca84c56c8f8c3782f72dc1696edf870dcee94dafdff905a53a6bf69538d;
+loaded proof SHA256
+dbf4cfd465d999b6356dc0dd693819f238a091b98bbe1ca5d949c9e071df3586.
+Final v3 admission (original owner raw proof and exact runtime/guided gate)
+was separately checked read-only against the actual original accepted
+result, Save driver result and guardian, both runtime inventories,
+and same archive/world data; SHA256
+4daab5387f30edeb4321dcd61abcd935670279d37ab239cce1b7189285573648.
+This last proof admission alone is not a new v3 live execution. No re-Save
+or gameplay replay; normal Save-driver closure remains unqualified.
+
+Performance localization from the successful original native capture,
+not summing nested spans: action confirmation at 58.860s on same monotonic
+driver clock; last fresh player prompt bytes observed at 1004.108s;
+full accepted evidence at 1005.272s, difference 946.412s from action and
+1.164s from prompt to evidence. Reference 900s full work still missed
+by 105.272s. All 258 finite stage records pair exactly (129 begin/end
+pairs, no mismatch). Nonoverlapping top-level stage total 647.490s:
+audit preview/close 186.732s, canonical publication 226.849s, later
+postpublication validation 47.787s, actual story reconciliation 181.685s,
+earlier initial story inspection 4.437s and negligible other two.
+Within distinct preview and publication phases, common plan 88.386s and
+86.597s, prevalidate 43.444s and 38.624s; later story has final
+materialization/cleanup 110.352s, accepted-turn outcome/repair validation
+65.105s. These nested figures must not be added to top-level totals or
+treated as automatically reusable across distinct leases. The next
+measured target is expensive repeated immutable DATA within common plan
+and reconciliation; retain fresh authority and current physical proofs,
+establish exact stability and causal RED before any production change.
