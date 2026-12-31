@@ -1813,3 +1813,41 @@ continuations retain their original path. Added actual driver AST scope
 and capture/delivery-before-story assertion, final focused Python tests
 5/5. Existing relay evidence, cleanup-order and story+typed-receipt
 self-checks pass unchanged (including eight negative correlations).
+
+## Genuine guided joint turn 43 — actual accepted completion, 2026-12-31
+
+Fresh local Linux native relay, exact source 4d2dfdd6d193ea4f6f96b324658f2b778f26ee2c.
+The selected-completion profile used 1080s work / 1140s total, separately
+from the unchanged 900s reference work budget. Actual driver PASS:
+one genuine player action, one accepted turn 43, elapsed 1012.903s,
+acceptance evidence at 1005.272s. Reference performance **NOT PASS**.
+Probe SHA256 099cde9c4394e5553b973ee74a53af0ea387ae5cf616638cf47f5904ae724490.
+
+The corrected immutable final request capture joined the same original
+snapshot, exact physical final request and current relay delivery.
+Original request observation SHA256
+6159f54001cde0558525a4035323c46dcce890a5e7fafc568183893c6cfaac23;
+final request SHA256
+3b59667f6e8aef8e93576aea71854b3cf64541c5b2f46fc137acaf8b4128213b.
+Fresh GM response SHA256
+3dda097e5d51efff580797f914e0e102fda00581caeee7e8991d7d12bcd76980.
+Genuine independent reviewer PASS 42/42, nine findings; packet SHA256
+83bd40f9a95d01c8092d063164c90673c31af6234312c484ebb522b7ed4b4895;
+verdict SHA256
+3011bac587979fa882826eb33f0abb4c61b9868b10201a220be11071abbc112b.
+
+Actual canonical readback: original active severity-II wound stabilized,
+separate active severity-II untreated wrist cut, energy 2→0, health 5→2;
+one accepted story row, exact sequence [42,43], story SHA256
+8d2f837e2a0ffc2dff9f11ff804dbafb4c96e4d1acc3698eaa3e5891938b7ae7.
+Typed receipt valid NotRequired, clock 1260→1260, no world/faction cycle
+or living-world history claimed for this action. No pending original
+input/snapshot/ready. Normal client/bridge/daemon exit 0, EOF and terminal
+restoration, original stopped relay identity preserved, guardian ECHILD,
+driver0/emergency0/failures0/deadlinefalse; OOM counter unchanged at 0.
+Prior unsuccessful runs remain distinct, not retroactively accepted.
+
+Ordinary manual Save and cold Load of this accepted world remain to be
+observed; no new manual save occurred in this run. No whole-feature or
+reference-budget acceptance, hosted CI, raw diagnostic upload, main merge,
+or issue closure. Raw evidence remains local.
