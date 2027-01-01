@@ -1,0 +1,89 @@
+# #1597 T007a — stream the ordinary save integrity manifest
+
+This phase is separate from T005/T006's qualified passive binary
+transport. A valid arbitrarily long inventory currently still fails
+the fixed 4 MiB manifest preflight. An ordinary writer also creates a
+full UTF-16 serialized string and then a UTF-8 copy. Removing only the
+reader ceiling is not sufficient.
+
+## Contract to preserve
+
+SaveLoadService's writer produces schemaVersion1, SHA-256 algorithm and
+sorted rows under its existing serializer options (indented camelCase,
+unsafe-relaxed encoding, ignore null, no BOM). Preserve schema,
+serialization and owner/source-completion ordering. Stream encoded
+manifest directly to its ZIP entry; the row metadata/inventory still
+needs representation, not an additional whole serialized string/byte
+array. Manifest itself is not a manifested member.
+
+Current reader first checks original ZIP physical structure and exact
+member lengths, archive payload path/topology, mandatory canonical soul,
+resource and skill documents. Manifest optional historical behavior
+stays unchanged. StrictJsonAuthority's JSON DOM plus Deserialize strictly
+rejects duplicates recursively, case-insensitive (including decoded
+escape-equivalent names and unknown nested object members). Unknown
+properties otherwise have ordinary serializer compatibility; arbitrary
+root/row property order, optional UTF-8 BOM, schema/algorithm and
+numeric conversion behaviors must be preserved. Do not replace this
+with direct DeserializeAsync alone: net8 does not provide equivalent
+recursive duplicate handling. Manifest root must be one complete JSON
+value within exact advertised length and true stream EOF. Check
+truncation/overrun as length corruption, not oversized. No new fixed
+manifest size, row-count, or aggregate-name ceiling.
+
+Preserve the exact original case comparer, exact-before-sole-alias
+resolution, distinct native names, no duplicate normalized claim,
+reference-identity uniqueness, missing/extra manifest rows, exclusions
+for ephemeral/manifest, exact integer length, valid SHA syntax, exact
+payload hash and coverage. Actual archive entry decompression remains
+streamed. If joining rows during parsing, do not let partially parsed
+root/late malformed content establish any authority; only complete
+root and rows plus exact payload checks are valid. ZIP entry streams
+are not guaranteed seekable; opening current manifest and other entry
+streams concurrently or repeatedly must be explicitly supported and
+verified, otherwise retain necessary parsed row metadata (not full
+encoded document) then perform existing hash join. Preserve historical
+absence/optional aliases exactly and keep current source/image/lease
+revalidation, cancellation/prepare-before-publication. No cross-owner
+cache.
+
+An incremental token reader can build on patterns in the already
+qualified TrustedLocalFilePublication.FrameMetadata.cs token reader
+and JsonSyntaxStream, but frame regions differ (manifest BOM, current
+options/UTF-8, exact ZIP stream EOF, compatibility for unknown properties).
+Do not refactor unrelated frame consumers in this block without their
+own regression qualification. Retain only actual incomplete tokens /
+whitespace carry and bounded per-row state. Existing .NET parser needs
+largest token/whitespace contiguous input, so report this limitation
+and actual memory measurements rather than promising constant memory
+for impossible individual values. Semantic path length and hash/number
+format remain real structural constraints, not invented file limits.
+
+## Tests first, separate causal evidence
+
+1. Cheap actual normal writer small save, construct a source ZIP with
+   valid same manifest claims padded beyond 4 MiB (not a writer-large
+   case). Independently verify final JSON and exact unchanged durable
+   member lengths/hashes. Actual raw/list/typed Load on old production
+   refuses old manifest cap before replacement; retained live marker,
+   generation and no transaction journal. Separate malformed controls:
+   case- and escape-equivalent duplicate root/row, unknown nested duplicate,
+   wrong schema/hash/length/type, missing/extra claim, repeated original
+   exact and alias, malformed/trailing/truncated content, BOM/unknown
+   nested unique valid fields and order variation. No claims from fake
+   declared manifest size. Existing native-name/portable original
+   admission tests stay in scope. Use small fixtures for most negatives.
+2. Actual normal writer manifest over 4 MiB, not a padded hand-built
+   manifest. Reuse already-proven 8193 zero-byte inventory topology with
+   longer valid distinct nested names (e.g. three/four components within
+   per-component and host max path); check genuine manifest length,
+   independently verify all exact entry names and SHA rows, list and
+   typed load after removing only owned fixture source. Compare named
+   phases, report sampled working set and cumulative allocations
+   separately. Don't repeat expensive test just to claim timing gain;
+   one actual post-change result plus previous independently distinguished
+   inventory result. Tight source identity and no follow-up.
+3. Unit/ordinary affected targets official runner, not whole suite; serial
+   resource checks with existing disk limits. After exact source review
+   and verified candidate closeout, continue T007b save_metadata.json
+   reader/writer and remaining semantic consumers.

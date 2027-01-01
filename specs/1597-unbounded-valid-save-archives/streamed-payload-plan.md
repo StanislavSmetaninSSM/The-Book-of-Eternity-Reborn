@@ -92,3 +92,36 @@ semantic-document exemptions. Exact old semantic limit and unresolved
 alias boundary controls remain and nested valid members now positive;
 assert the global predicate still rejects nested members. Candidate
 SOURCE review and new builds/GREEN pending.
+
+### Verified bounded GREEN (2027-01-01 04:54 UTC)
+
+Exact source d00c9cd97215551b4c9cedda90e5454f236d2fe1,
+independent source bounded PASS; no blocker. Windows-specific
+trailing-dot component normalization is a separate existing final
+path/topology concern, not Windows qualification. Debug client/
+Integration build300.11s zero errors,222 warnings.
+Official singleton physical member PASS1/1 runner49.480s,
+raw accepted/list1/Committed, phases fixture/save/readback+list/
+Load/restored 0.149/1.069/1.617/6.867/7.045s. TRX SHA
+b67e1795faecfa5df885b5090e6e8ac06cd32080cdc7fc6688c4125f077770c7.
+Official distinct physical aggregate PASS1/1 runner60.685s, nine
+57MiB members, exact physical streamed restored 513MiB; phases
+1.224/5.181/6.923/27.254/28.853s. Raw accepted/list1/Committed;
+actual bytes, names, digests, original archive unchanged, new
+generation, old marker absent, no follow-up/block/journal. TRX SHA
+e06eeea3dee45b09fc495a04964a9b02e8efbabf39dd4176df194ddab21e5fb7.
+Final sampled aggregate working set269MB, cumulative allocation105.64MB,
+disk free1.629GB after restored bytes from2.168GB prior; not a peak
+memory or disk-pressure proof. Same normal cleanup returned disk space;
+no new OOM kills (counter2).
+
+Original admission5/5 runner30.270s includes current semantic and
+nested alias admission boundaries. Subsequent Unit rebuild84.71s,
+zero errors,48 warnings. Neighbor7/7 runner50.639s; classic12/12
+26.875s; ZIP64 entry25/25 23.347s; epilogue25/25 27.233s. All
+seven GREEN categories no skip, timeout, duplicate case or incomplete
+runner cleanup. Total distinct scoped checks76/76. T005/T006
+qualified for passive nested binary only. Temporary eager semantic
+4/8/64/512MiB policy still remains; next T007 streaming manifest/readers.
+No whole-issue, >4GiB physical, actual full console gameplay or
+Windows qualification claimed. No merge or issue closure.

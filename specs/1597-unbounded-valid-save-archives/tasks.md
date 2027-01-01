@@ -16,10 +16,13 @@
   ZipArchive and prove genuine generated archive. Final structure 62/62
   and affected integration 13/13; actual ordinary many-member recheck
   PASS. Compact entry encodings do not qualify physical >4 GiB payload.
-- [ ] T005 Actual streamable durable member crossing former 64 MiB; trace
-  downstream prior to broad transport generalization, prove exact Load.
-- [ ] T006 Remove artificial aggregate size for streamed payloads with
-  actual large multi-member archive and bounded preparation/rollback.
+- [x] T005 Actual passive nested binary lore member crossing former 64 MiB;
+  trace downstream and prove typed ordinary Save/list/Load with exact bytes.
+  Real 64 MiB+1 PASS; no semantic document qualification.
+- [x] T006 Remove artificial aggregate size for the qualified passive binary
+  class; real nine-member 513 MiB ordinary Save/list/Load PASS; old cap
+  refusal preserved original generation and namespace marker in RED.
+  Broader eager semantic aggregate removal remains T007–T009.
 - [ ] T007 Migrate buffered manifest and metadata semantic reads; preserve
   closed-schema exact joined integrity, list/Save/Load and invalid cases.
 - [ ] T008 Migrate buffered canonical soul/resource/skill and remaining
