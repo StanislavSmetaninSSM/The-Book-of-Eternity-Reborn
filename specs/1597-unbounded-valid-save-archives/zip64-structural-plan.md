@@ -232,3 +232,23 @@ GREEN invocations had no skip, timeout, duplication, or incomplete
 runner cleanup. No physical >4 GiB or full ordinary Load claim from
 ZIP64 structure alone. Ordinary affected integration and genuine
 many-member Save/list/Load are next on the new production preflight.
+
+### Z1/Z2 bounded integration follow-through (2027-01-01 04:35 UTC)
+
+On the exact candidate source independently reviewed and saved at
+a60cf6082d506d8a0a8c05166c6ed542bf3fa959, Debug integration build
+158.50s, 169 warnings, zero errors. Official original admission 5/5
+(runner34.448s), inventory neighbor controls 7/7 (46.815s), ordinary
+many-member 1/1 (96.702s) pass with no skips, timeout, duplicate IDs,
+or incomplete owner cleanup. Actual Save/list/Load with 8193 additional
+files and cumulative names >2MiB restores exact names, lengths,
+manifest/archive identity and clean new generation. Fixture/save/list/
+readback/load/restored elapsed 0.318/45.258/45.346/45.646/73.854/
+74.056 seconds from test start, versus prior 0.333/51.618/51.687/
+51.861/83.539/83.695 seconds on the pre-ZIP64 checkpoint (separate
+runs, not a causal speedup claim). Sampled final working set377.5MB;
+cumulative allocation21.58GB is not resident RAM. OOM counter2 unchanged.
+Result TRX fd13b7e6f4d18fbf28e81663acfb2a0b8d8b5e31d2d73742ad1e735352896e5a.
+Final distinct structural 62/62 and integration 13/13. This qualifies
+T004 structural compatibility, not large semantic documents, physical
+>4GiB, or full live gameplay. No main merge or issue closure.

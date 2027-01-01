@@ -11,9 +11,11 @@
   preflight and prove listing/ordinary load for actual valid inventory.
   Genuine writer Save/list/Load 8193 tiny additional files + >2MiB name
   metadata PASS1/1 with full restored results and owning cleanup.
-- [ ] T004 Support valid single-disk ZIP64 structural records/entry extras
+- [x] T004 Support valid single-disk ZIP64 structural records/entry extras
   without invented limit; cross-check malformed offsets/counts before
-  ZipArchive and prove genuine generated archive.
+  ZipArchive and prove genuine generated archive. Final structure 62/62
+  and affected integration 13/13; actual ordinary many-member recheck
+  PASS. Compact entry encodings do not qualify physical >4 GiB payload.
 - [ ] T005 Actual streamable durable member crossing former 64 MiB; trace
   downstream prior to broad transport generalization, prove exact Load.
 - [ ] T006 Remove artificial aggregate size for streamed payloads with
