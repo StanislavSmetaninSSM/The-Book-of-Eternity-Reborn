@@ -106,3 +106,43 @@ remain under generic temporary budget. Added tiny exact former
 serializer parity, actual short/long central and CRC-only corruption
 listing refusals and old temporary-sharing listing consumer. Source
 review and fresh GREEN pending.
+
+### T007b verified bounded GREEN (2027-01-01 06:00 UTC)
+
+Exact product 1175b3d5b51906a4a403781161953c4b3c060334,
+independent SOURCE PASS. Debug production/Integration build301.11s
+zero errors/222 warnings. Actual padded admission10/10 official
+runner38.744s, TRX
+7ed1636e568450652e05753992eae379ac22bcf8dd3c0b49a9025fdfc0158830.
+The actual 67,109,206-byte padded metadata is raw accepted/list1/
+Committed; list1.198s, load4.634s, restored4.738s, sampled final WS
+269.5MB. Exact semantic fields, old serializer format with Unicode,
+ordinary last-duplicate/unknown/BOM behavior, wrong types/trailing/
+malformed and actual CRC/length corruptions, original sharing wait
+all verified in scoped category.
+
+Actual ordinary writer naturally emits 67,109,175-byte metadata
+from genuine 64Mi+1-character description. Raw admitted, list1 exact
+full description, typed Load Committed, original source, metadata
+SHA/length and restored bytes, new generation, old marker absent,
+no journal/follow-up/block. Official1/1 runner31.723s, TRX
+a09e8b181c79eeb45a98f57d0345dccb5898fc3cd323f4f93b718959487d1a21.
+Actual list2.367s, Load5.765s, restored5.919s from fixture readback;
+sampled final WS801.1MB (not peak; typed output includes huge string).
+No browser enormous field rendering or constant RAM claim. The
+previous RED sampled memory did not perform actual load, so not
+a directly comparable memory-speedup baseline.
+
+Other official categories: manifest21/21 runner34.536s, original
+admission5/5 25.394s, native names8/8 27.728s, alias24/24 35.525s.
+Unit build85.27s 0 errors/48 warnings; neighbor7/7 53.969s
+(includes updated former metadata listing control), classic12/12
+25.314s, CRC4/4 24.196s, focused manifest src1/1 25.367s.
+Total 93 scoped passed, each complete selection, no skip/TIMEOUT/
+duplicates or incomplete runner-owned cleanup. OOM2 unchanged,
+disk-backed private test roots, source reviewed independently.
+Exact story and other semantic limits were not modified. T007a/b
+qualified in their actual archive/typed Load paths; T008a additional
+transport CRC causal controls and soul consumers planned separately.
+No whole #1597 completion, main merge, issue closure, hosted CI or
+raw diagnostic upload.
