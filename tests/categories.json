@@ -2850,7 +2850,7 @@
       "responsibility": "#1597 T008b exact row parser parity, actual partial row/BOM/UTF8/fingerprint and strict malformed/duplicate/extent rejection.",
       "excludes": "No archive or full runtime qualification, disk-backed indexes or semantic document size outside resource history.",
       "changeHints": [
-        "BookOfEternityClient/Services/ResourceHistoryJsonReader.cs",
+        "BookOfEternityClient/Services/CanonicalArchiveJsonReader.cs",
         "BookOfEternityClient/Services/ResourceHistoryState.Streaming.cs",
         "BookOfEternityClient.Tests/ResourceHistoryStreamingTests.cs"
       ],
@@ -2871,11 +2871,39 @@
       ]
     },
     {
+      "id": "streamed-skill-closure-parser",
+      "responsibility": "#1597 T008c exact original player skill closure projection, malformed and duplicate root, reference and field parity, strict UTF8 and raw source SHA.",
+      "excludes": "No full active skill validation or gameplay state reader qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/CanonicalArchiveJsonReader.cs",
+        "BookOfEternityClient/Services/SkillClosureStreamProjection.cs",
+        "BookOfEternityClient.Tests/SkillClosureStreamProjectionTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.SkillClosureStreamProjectionTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-skill-closure-admission",
       "responsibility": "#1597 T008c actual normal producer with schema-valid player skills and exact mastery pair, real Save/list/typed Load and original closure/byte identity.",
       "excludes": "No actual skill acquisition, full gameplay or all skill runtime readers, other semantic documents, or entire issue qualification.",
       "changeHints": [
         "BookOfEternityClient/Services/SaveLoadService.Skills.cs",
+        "BookOfEternityClient/Services/CanonicalArchiveJsonReader.cs",
+        "BookOfEternityClient/Services/SkillClosureStreamProjection.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
         "BookOfEternityClient/Services/SaveLoadService.cs",
         "BookOfEternityClient/Services/Validation/ValidationService.CanonicalSkillMastery.cs",
         "BookOfEternityClient.IntegrationTests/SaveArchiveSkillClosureStreamingTests.cs"
@@ -2892,7 +2920,9 @@
         {
           "project": "integration",
           "tests": [
-            "BookOfEternityClient.Tests.SaveArchiveSkillClosureStreamingTests.ActualWriterSmallSkillPairLoadsWithExactClosure"
+            "BookOfEternityClient.Tests.SaveArchiveSkillClosureStreamingTests.ActualWriterSmallSkillPairLoadsWithExactClosure",
+            "BookOfEternityClient.Tests.SaveArchiveSkillClosureStreamingTests.DetachedSkillPairCannotReplaceAdmittedOriginal",
+            "BookOfEternityClient.Tests.SaveArchiveSkillClosureStreamingTests.OrdinarySaveResolvesUniqueSkillCaseAliasBeforeCopy"
           ]
         }
       ]
@@ -2903,6 +2933,9 @@
       "excludes": "No naturally played/acquired skills, full gameplay, whole skill runtime, or whole issue qualification.",
       "changeHints": [
         "BookOfEternityClient/Services/SaveLoadService.Skills.cs",
+        "BookOfEternityClient/Services/CanonicalArchiveJsonReader.cs",
+        "BookOfEternityClient/Services/SkillClosureStreamProjection.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
         "BookOfEternityClient/Services/SaveLoadService.cs",
         "BookOfEternityClient/Services/Validation/ValidationService.CanonicalSkillMastery.cs",
         "BookOfEternityClient.IntegrationTests/SaveArchiveSkillClosureStreamingTests.cs"
@@ -2932,7 +2965,7 @@
         "BookOfEternityClient/Services/SaveLoadService.cs",
         "BookOfEternityClient/Services/ResourceHistoryState.cs",
         "BookOfEternityClient/Services/ResourceHistoryState.Streaming.cs",
-        "BookOfEternityClient/Services/ResourceHistoryJsonReader.cs",
+        "BookOfEternityClient/Services/CanonicalArchiveJsonReader.cs",
         "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
         "BookOfEternityClient/Services/ResourceProjectionService.cs",
         "BookOfEternityClient/Core/StateManager.cs",
@@ -2964,7 +2997,7 @@
         "BookOfEternityClient/Services/SaveLoadService.cs",
         "BookOfEternityClient/Services/ResourceHistoryState.cs",
         "BookOfEternityClient/Services/ResourceHistoryState.Streaming.cs",
-        "BookOfEternityClient/Services/ResourceHistoryJsonReader.cs",
+        "BookOfEternityClient/Services/CanonicalArchiveJsonReader.cs",
         "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
         "BookOfEternityClient/Services/ResourceProjectionService.cs",
         "BookOfEternityClient/Core/StateManager.cs",

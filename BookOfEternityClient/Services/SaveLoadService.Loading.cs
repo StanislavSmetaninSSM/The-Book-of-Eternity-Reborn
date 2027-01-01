@@ -449,12 +449,18 @@ public partial class SaveLoadService
             if (historyImage.Length != admitted.History.Length ||
                 !string.Equals(historyImage.Sha256, admitted.History.Sha256, StringComparison.Ordinal))
                 throw new InvalidDataException("Detached resource history differs from the validated original archive member.");
+            var activeSkillImage = BindOriginalSkillStage(ValidationService.CanonicalActiveSkillsPath,
+                admitted.Skills.Active, entries.ContainsKey(ValidationService.CanonicalActiveSkillsPath), scratch, stagingRoot);
+            var skillMasteryImage = BindOriginalSkillStage(ValidationService.CanonicalSkillMasteryPath,
+                admitted.Skills.Mastery, entries.ContainsKey(ValidationService.CanonicalSkillMasteryPath), scratch, stagingRoot);
             PrepareDetachedLoadProfile(stagingRoot, entries.Keys, admitted.Soul.Root);
             // Keep the exact original-bound image, not a recapture after
             // projection. Candidate revalidation and publication verify it again.
             var images = entries.Keys.ToDictionary(relative => relative,
                 relative => relative.Equals(SoulStateArchivePath, StringComparison.Ordinal) ? soulImage :
                     relative.Equals(ResourceMaterializationContract.HistoryPath, StringComparison.Ordinal) ? historyImage :
+                    relative.Equals(ValidationService.CanonicalActiveSkillsPath, StringComparison.Ordinal) ? activeSkillImage! :
+                    relative.Equals(ValidationService.CanonicalSkillMasteryPath, StringComparison.Ordinal) ? skillMasteryImage! :
                     TrustedLocalFileImage.CaptureFile(scratch,
                         Path.Combine(stagingRoot, relative.Replace('/', Path.DirectorySeparatorChar))),
                 OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -520,6 +526,8 @@ public partial class SaveLoadService
             ResourceMaterializationContract.DefinitionsPath,
             ResourceMaterializationContract.StatePath,
             ResourceMaterializationContract.HistoryPath,
+            ValidationService.CanonicalActiveSkillsPath,
+            ValidationService.CanonicalSkillMasteryPath,
             CanonicalResourceOwnerAuthorityComposer.AuthorityPath,
             "config.json",
             "game_state/history/chat_log.json",

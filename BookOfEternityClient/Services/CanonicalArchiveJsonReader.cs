@@ -6,15 +6,16 @@ using BookOfEternityClient.Core;
 namespace BookOfEternityClient.Services;
 
 /// <summary>
-/// Bounded-at-an-actual-value reader for a resource-history JSON envelope.
+/// Bounded-at-an-actual-value reader for canonical JSON object envelopes.
 /// Retains unconsumed bytes only; a row can grow to the platform's actual
 /// representable buffer rather than an archive-size threshold. The whole
 /// original input is strict UTF-8, fingerprinted, and checked to exposed EOF.
 /// </summary>
-internal sealed class ResourceHistoryJsonReader : IDisposable
+internal sealed class CanonicalArchiveJsonReader : IDisposable
 {
     private const int BufferSize = TrustedLocalFileImage.CopyBufferSize;
     private readonly Stream _source;
+    private readonly string _authorityName;
     private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
     private readonly Decoder _utf8 = new UTF8Encoding(false, true).GetDecoder();
     private readonly char[] _characters = new char[8192];
@@ -26,11 +27,12 @@ internal sealed class ResourceHistoryJsonReader : IDisposable
     private bool _finished;
     private bool _prefixExamined, _hasNonWhitespace;
 
-    internal ResourceHistoryJsonReader(Stream source, long length)
+    internal CanonicalArchiveJsonReader(Stream source, long length, string authorityName = "Resource history")
     {
         ArgumentNullException.ThrowIfNull(source);
-        if (length < 0) throw new InvalidDataException("Resource history has a negative byte length.");
+        if (length < 0) throw new InvalidDataException($"{authorityName} has a negative byte length.");
         _source = source;
+        _authorityName = authorityName;
         _remaining = length;
         _buffer = _baseBuffer;
         try
@@ -49,7 +51,7 @@ internal sealed class ResourceHistoryJsonReader : IDisposable
     }
 
     internal JsonTokenType ReadRequired(out string? name) => ReadToken(out var type, out name) ? type :
-        throw new JsonException("Resource history ended before its JSON value was complete.");
+        throw new JsonException($"{_authorityName} ended before its JSON value was complete.");
 
     internal bool ReadToken(out JsonTokenType type, out string? name)
     {
@@ -95,7 +97,7 @@ internal sealed class ResourceHistoryJsonReader : IDisposable
             if (!reader.Read())
             {
                 Commit(ref reader);
-                if (_remaining == 0) throw new JsonException("Resource history array ended early.");
+                if (_remaining == 0) throw new JsonException($"{_authorityName} array ended early.");
                 CarryAndFill();
                 continue;
             }
@@ -109,7 +111,7 @@ internal sealed class ResourceHistoryJsonReader : IDisposable
                 Commit(ref reader);
                 return value!;
             }
-            if (_remaining == 0) throw new JsonException("Resource history transition ended early.");
+            if (_remaining == 0) throw new JsonException($"{_authorityName} transition ended early.");
             CarryAndFill();
         }
     }
@@ -124,7 +126,7 @@ internal sealed class ResourceHistoryJsonReader : IDisposable
             if (!reader.Read())
             {
                 Commit(ref reader);
-                if (_remaining == 0) throw new JsonException("Resource history property ended early.");
+                if (_remaining == 0) throw new JsonException($"{_authorityName} property ended early.");
                 CarryAndFill();
                 continue;
             }
@@ -133,7 +135,7 @@ internal sealed class ResourceHistoryJsonReader : IDisposable
                 Commit(ref reader);
                 return value!;
             }
-            if (_remaining == 0) throw new JsonException("Resource history property ended early.");
+            if (_remaining == 0) throw new JsonException($"{_authorityName} property ended early.");
             CarryAndFill();
         }
     }
@@ -147,15 +149,34 @@ internal sealed class ResourceHistoryJsonReader : IDisposable
             var reader = NewReader();
             if (reader.Read()) return reader.TokenType;
             Commit(ref reader);
-            if (_remaining == 0) throw new JsonException("Resource history property ended early.");
+            if (_remaining == 0) throw new JsonException($"{_authorityName} property ended early.");
             CarryAndFill();
         }
+    }
+
+    // Consume ignored source values token by token, not as one JsonDocument.
+    // The first token is already committed by the caller.
+    internal void SkipRemainingValue(JsonTokenType first)
+    {
+        if (first is JsonTokenType.StartObject or JsonTokenType.StartArray)
+        {
+            int depth = 1;
+            while (depth > 0)
+            {
+                var token = ReadRequired(out _);
+                if (token is JsonTokenType.StartObject or JsonTokenType.StartArray) depth++;
+                else if (token is JsonTokenType.EndObject or JsonTokenType.EndArray) depth--;
+            }
+        }
+        else if (first is not (JsonTokenType.String or JsonTokenType.Number or
+            JsonTokenType.True or JsonTokenType.False or JsonTokenType.Null))
+            throw new JsonException($"{_authorityName} expected a JSON value.");
     }
 
     internal string CompletedSha256()
     {
         if (!_finished || _remaining != 0)
-            throw new InvalidOperationException("Cannot fingerprint incomplete resource history.");
+            throw new InvalidOperationException($"Cannot fingerprint incomplete {_authorityName}.");
         return Convert.ToHexString(_hash.GetHashAndReset());
     }
 
@@ -199,7 +220,7 @@ internal sealed class ResourceHistoryJsonReader : IDisposable
         while (count > 0)
         {
             int read = _source.Read(_buffer, _end, count);
-            if (read == 0) throw new InvalidDataException("Resource history was truncated before its advertised byte length.");
+            if (read == 0) throw new InvalidDataException($"{_authorityName} was truncated before its advertised byte length.");
             var bytes = _buffer.AsSpan(_end, read);
             _hash.AppendData(bytes);
             if (_prefixExamined && !_hasNonWhitespace)
@@ -233,7 +254,7 @@ internal sealed class ResourceHistoryJsonReader : IDisposable
     private void Finish()
     {
         if (_source.ReadByte() != -1)
-            throw new InvalidDataException("Resource history exceeded its advertised byte length.");
+            throw new InvalidDataException($"{_authorityName} exceeded its advertised byte length.");
         _finished = true;
     }
 

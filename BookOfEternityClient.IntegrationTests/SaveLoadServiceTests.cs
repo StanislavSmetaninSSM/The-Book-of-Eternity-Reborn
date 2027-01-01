@@ -2262,6 +2262,9 @@ public sealed class SaveLoadServiceTests : IDisposable
         SaveLoadService.ValidateTrustedArchiveBudget(
             [new(ResourceMaterializationContract.HistoryPath, IsDirectory: false,
                 Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
+        foreach (var path in new[] { ValidationService.CanonicalActiveSkillsPath, ValidationService.CanonicalSkillMasteryPath })
+            SaveLoadService.ValidateTrustedArchiveBudget(
+                [new(path, IsDirectory: false, Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
         var aggregateExact = Enumerable
             .Range(
                 0,
@@ -2281,6 +2284,7 @@ public sealed class SaveLoadServiceTests : IDisposable
         foreach (var path in new[]
                  {
                      "config.json", "./CONFIG.JSON", "stories/current.jsonl",
+                     "game_state/player/sub/skills_active.json", "game_state/player/skill_mastery.json.bak",
                      "SAVE_METADATA.JSON", "./save_metadata.json", "lore/save_metadata.json",
                      "stories/mortal_life_0.jsonl", "stories/mortal_life_01.jsonl",
                      "stories/mortal_life_2147483648.jsonl", "stories/nested/chaos_sea.jsonl",
@@ -2315,6 +2319,9 @@ public sealed class SaveLoadServiceTests : IDisposable
             Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
         aggregateExact.Add(new(ResourceMaterializationContract.HistoryPath, IsDirectory: false,
             Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
+        foreach (var path in new[] { ValidationService.CanonicalActiveSkillsPath, ValidationService.CanonicalSkillMasteryPath })
+            aggregateExact.Add(new(path, IsDirectory: false,
+                Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
         // Archive transport does not enlarge the global turn-snapshot
         // opaque "original member" exception.
         Assert.False(SaveLoadService.IsOpaqueLoreBinary("lore/subdir/large.bin"));

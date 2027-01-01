@@ -28,7 +28,7 @@ internal sealed partial class ResourceHistoryState
         ArgumentNullException.ThrowIfNull(definitions);
         try
         {
-            using var reader = new ResourceHistoryJsonReader(source, length);
+            using var reader = new CanonicalArchiveJsonReader(source, length);
             if (!reader.ReadToken(out var first, out _))
                 return new(Failure("resource_history_invalid_root", "non-empty strict JSON object",
                     "empty or whitespace-only file"), length, null);

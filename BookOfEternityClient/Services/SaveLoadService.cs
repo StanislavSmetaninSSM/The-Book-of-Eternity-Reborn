@@ -186,7 +186,10 @@ public partial class SaveLoadService
                 canonicalSnapshotLease, admittedSoul,
                 streamOrdinaryHistory: rollbackScope == null &&
                     _fs.UsesTrustedLocalWriter(canonicalSnapshotLease, ResourceMaterializationContract.HistoryPath));
-            await ValidateCanonicalSkillMasteryForSaveAsync(canonicalSnapshotLease);
+            var skillAdmission = await ValidateCanonicalSkillMasteryForSaveAsync(canonicalSnapshotLease,
+                streamOrdinary: rollbackScope == null &&
+                    _fs.UsesTrustedLocalWriter(canonicalSnapshotLease, ValidationService.CanonicalActiveSkillsPath) &&
+                    _fs.UsesTrustedLocalWriter(canonicalSnapshotLease, ValidationService.CanonicalSkillMasteryPath));
 
             var state = _stateManager.CurrentState;
             var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
@@ -248,6 +251,9 @@ public partial class SaveLoadService
                     claim.Length == resourceAdmission.History.Length &&
                     claim.Sha256.Equals(resourceAdmission.History.Sha256, StringComparison.Ordinal)))
                     throw new InvalidDataException("Canonical resource history admission has no matching original archive payload.");
+
+                if (skillAdmission != null)
+                    RequireSkillArchivePayloads(skillAdmission, manifestEntries);
 
                 // Add lore directory
                 await AddDirectoryToArchive(
@@ -758,6 +764,8 @@ public partial class SaveLoadService
         var streamedMember = normalizedPath.Equals(SaveManifestArchivePath, StringComparison.OrdinalIgnoreCase) ||
             normalizedPath.Equals(SoulStateArchivePath, StringComparison.OrdinalIgnoreCase) ||
             normalizedPath.Equals(ResourceMaterializationContract.HistoryPath, StringComparison.OrdinalIgnoreCase) ||
+            normalizedPath.Equals(ValidationService.CanonicalActiveSkillsPath, StringComparison.OrdinalIgnoreCase) ||
+            normalizedPath.Equals(ValidationService.CanonicalSkillMasteryPath, StringComparison.OrdinalIgnoreCase) ||
             normalizedPath.Equals(SaveMetadataArchivePath, StringComparison.Ordinal) ||
             IsPassiveLoreBinaryArchiveMember(normalizedPath) ||
             IsCanonicalStoryArchiveMember(normalizedPath) ||
@@ -1146,8 +1154,8 @@ public partial class SaveLoadService
 
         var soulProjection = await ValidateSoulStateEntryAsync(soulStateEntry);
         var historyIdentity = await ValidateArchivedResourceStateAsync(payloadEntries, soulProjection);
-        var admitted = new ArchiveSemanticAdmission(soulProjection, historyIdentity);
-        await ValidateArchivedSkillMasteryAsync(payloadEntries);
+        var skills = await ValidateArchivedSkillMasteryAsync(payloadEntries);
+        var admitted = new ArchiveSemanticAdmission(soulProjection, historyIdentity, skills);
 
         var manifestEntry = FindOriginalArchiveEntry(payloadEntries, SaveManifestArchivePath);
         if (manifestEntry == null)
@@ -1269,7 +1277,7 @@ public partial class SaveLoadService
 
     private sealed record ArchiveMemberIdentity(long Length, string Sha256);
     private sealed record ArchiveSemanticAdmission(SoulStateStreamProjection.Result Soul,
-        ArchiveMemberIdentity History);
+        ArchiveMemberIdentity History, SkillArchiveAdmission Skills);
     private sealed record SaveResourceAdmission(string AuthorityJson, ArchiveMemberIdentity? History);
 
     private async Task<SaveResourceAdmission> ValidateCanonicalResourceStateForSaveAsync(
