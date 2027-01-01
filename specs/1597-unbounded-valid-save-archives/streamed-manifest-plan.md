@@ -148,3 +148,38 @@ string, actual central entry expanded length +/-1 with complete
 manifest and a trailing whitespace byte; require typed refusal,
 actual raw admission and unchanged generation/state. No product edits
 in this wave. Source-review and test execution pending.
+
+### Reached new defect and CRC correction (05:16 UTC)
+
+On test-only 73a175b23ec60b8a2859ac4a60d880d9c0128738,
+integration build137.06s zero errors,169 warnings; official
+20 cases:19 PASS incl old format byte parity, invalid UTF-8 and
+the actual too-long length truncation (central +1); only central -1
+of complete JSON followed by an extra real space incorrectly
+Committed. Raw admitted/list1, .NET ZipArchiveEntry.Open's deflate
+view clipped to declared expanded length, so its EOF concealed
+the actual extra space. This is a real correctness hole, not a
+fixture or resource limit. No skip/timeout/duplicate, cleanup
+complete. Runner40.894s TRX
+b9f1aadead13b5b4e27d4280697619d0d44134ede6f5321ddb475830ccb8708e.
+The natural writer and subsequent categories did NOT execute in
+that stopped chain. Existing 16-case core GREEN remains separate.
+
+Independent SOURCE review recommended precise additional CRC32
+verification over every actually read original decoded byte (BOM/
+whitespace included, never repeated carried bytes), compare finalized
+IEEE ZIP CRC to original ZipArchiveEntry.Crc32 after complete JSON and
+declared EOF. It catches the reached clipping with unchanged actual
+CRC and independently corrupted central CRC. No second decompress,
+no new quota, no unrelated raw local/central/data-descriptor behavior
+changed. Known numeric CRC vectors 0, CBF43926, 4A6BECBE (BOM plus
+Cyrillic) and 29058C73 (all 256 byte values) tested whole/chunked with
+independent zlib values. Qualified view is the exact decoded bytes
+exposed by current platform reader and their CRC, not proof of
+uncapped physical raw deflate expansion when length and CRC are
+jointly reauthored. CRC is format consistency, not cryptographic
+authority. Full uncapped compressed-range reading with codec
+compatibility would be a distinct change rather than duplicate
+decompression. Player save tampering is out of scope; existing
+manifest SHA/owner validation remains. Candidate and new controls
+pending fresh GREEN.

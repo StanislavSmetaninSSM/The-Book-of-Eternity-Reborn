@@ -22,7 +22,7 @@ public partial class SaveLoadService
     private static void ReadManifestRows(ZipArchiveEntry entry, Action<SaveIntegrityManifestEntry> addRow)
     {
         using var input = entry.Open();
-        var reader = new ManifestTokenReader(input, entry.Length);
+        var reader = new ManifestTokenReader(input, entry.Length, entry.Crc32);
         RequireManifestToken(reader.ReadRequired(), JsonTokenType.StartObject);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int schema = 0;
@@ -159,6 +159,8 @@ public partial class SaveLoadService
     {
         private const int BufferSize = TrustedLocalFileImage.CopyBufferSize;
         private readonly Stream _input;
+        private readonly uint _expectedCrc32;
+        private readonly ZipPayloadCrc32 _crc32 = new();
         private readonly byte[] _baseBuffer = new byte[BufferSize];
         private byte[] _buffer;
         private JsonReaderState _state;
@@ -166,10 +168,11 @@ public partial class SaveLoadService
         private int _start, _end;
         private bool _finished;
 
-        internal ManifestTokenReader(Stream input, long length)
+        internal ManifestTokenReader(Stream input, long length, uint expectedCrc32)
         {
             if (length < 0) throw new InvalidDataException("Save integrity manifest has a negative length.");
             _input = input;
+            _expectedCrc32 = expectedCrc32;
             _remaining = length;
             _buffer = _baseBuffer;
             _state = new(new JsonReaderOptions
@@ -226,6 +229,13 @@ public partial class SaveLoadService
                 {
                     if (_input.ReadByte() != -1)
                         throw new InvalidDataException("Save integrity manifest exceeded its advertised expanded length.");
+                    // Some runtime ZIP readers limit the exposed deflate
+                    // stream to the central directory's advertised length.
+                    // A shortened complete JSON prefix can otherwise appear
+                    // as EOF. Check its actual CRC against the original ZIP
+                    // claim as an additional structural integrity witness.
+                    if (_crc32.Value != _expectedCrc32)
+                        throw new InvalidDataException("Save integrity manifest does not match its declared ZIP CRC-32.");
                     _finished = true;
                     token = default;
                     return false;
@@ -271,10 +281,42 @@ public partial class SaveLoadService
                 var read = _input.Read(_buffer.AsSpan(_end, Math.Min(count, BufferSize)));
                 if (read == 0)
                     throw new InvalidDataException("Save integrity manifest did not match its advertised expanded length.");
+                _crc32.Append(_buffer.AsSpan(_end, read));
                 _end += read;
                 _remaining -= read;
                 count -= read;
             }
+        }
+    }
+
+    // Standard ZIP IEEE CRC-32 (PKZIP reflected polynomial 0xedb88320).
+    // Static table is algorithm data, not a cache of source evidence; each
+    // accumulator belongs to one actual opened payload stream.
+    internal sealed class ZipPayloadCrc32
+    {
+        private static readonly uint[] Table = CreateTable();
+        private uint _value = uint.MaxValue;
+        internal uint Value => ~_value;
+
+        internal void Append(ReadOnlySpan<byte> bytes)
+        {
+            var value = _value;
+            foreach (var next in bytes)
+                value = Table[(value ^ next) & 0xff] ^ (value >> 8);
+            _value = value;
+        }
+
+        private static uint[] CreateTable()
+        {
+            var table = new uint[256];
+            for (uint i = 0; i < table.Length; i++)
+            {
+                var value = i;
+                for (int bit = 0; bit < 8; bit++)
+                    value = (value & 1) != 0 ? 0xedb88320u ^ (value >> 1) : value >> 1;
+                table[i] = value;
+            }
+            return table;
         }
     }
 }

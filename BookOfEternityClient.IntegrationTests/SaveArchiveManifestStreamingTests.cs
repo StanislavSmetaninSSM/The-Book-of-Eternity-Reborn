@@ -113,10 +113,22 @@ public sealed class SaveArchiveManifestStreamingTests : IDisposable
         // by one whitespace byte, with actual compressed extent intact.
         ChangeManifestDeclaredLength(source, delta);
         await VerifyLoadAsync(source, accepted: false, expectRawAdmission: true,
-            expectedFailureFragment: delta < 0 ? "exceeded its advertised expanded length" : "did not match its advertised expanded length");
+            // The observed .NET deflate view clips a too-short central
+            // length, concealing the final whitespace. Its original CRC
+            // still witnesses the mismatch; too-long length reaches EOF.
+            expectedFailureFragment: delta < 0 ? "declared ZIP CRC-32" : "did not match its advertised expanded length");
     }
 
-    private static void ChangeManifestDeclaredLength(string source, int delta)
+    [Fact]
+    public async Task ManifestCrcMismatchAfterCompleteJsonIsRefused()
+    {
+        var source = await MakeSourceAsync();
+        ChangeManifestDeclaredLength(source, delta: 0, corruptCrc: true);
+        await VerifyLoadAsync(source, accepted: false, expectRawAdmission: true,
+            expectedFailureFragment: "declared ZIP CRC-32");
+    }
+
+    private static void ChangeManifestDeclaredLength(string source, int delta, bool corruptCrc = false)
     {
         var bytes = File.ReadAllBytes(source);
         var eocd = bytes.AsSpan(bytes.Length - 22);
@@ -135,6 +147,9 @@ public sealed class SaveArchiveManifestStreamingTests : IDisposable
                 var actualLength = BinaryPrimitives.ReadUInt32LittleEndian(central[24..]);
                 Assert.True(actualLength > 1 && actualLength < uint.MaxValue);
                 BinaryPrimitives.WriteUInt32LittleEndian(central[24..], checked((uint)((long)actualLength + delta)));
+                if (corruptCrc)
+                    BinaryPrimitives.WriteUInt32LittleEndian(central[16..],
+                        BinaryPrimitives.ReadUInt32LittleEndian(central[16..]) ^ 1u);
                 found = true;
                 break;
             }

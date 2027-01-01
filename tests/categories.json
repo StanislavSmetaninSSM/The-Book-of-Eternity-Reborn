@@ -2839,6 +2839,31 @@
       ]
     },
     {
+      "id": "save-archive-manifest-crc",
+      "responsibility": "#1597 exact standard ZIP IEEE CRC32 vector, UTF-8/BOM and arbitrary chunks over actual decompressed manifest bytes, including every byte value.",
+      "excludes": "No raw deflate verification beyond platform exposed bytes, cryptographic authority, large actual archive or other payload types.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.Manifest.cs",
+        "BookOfEternityClient.Tests/SaveArchiveZipPayloadCrcTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveZipPayloadCrcTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-manifest-source-guard",
       "responsibility": "#1597 existing Phase43 manifested-save and owner-boundary source contract following streaming manifest parser/Load partial routing.",
       "excludes": "No runtime browser, other Phase43 categories or whole feature qualification.",
