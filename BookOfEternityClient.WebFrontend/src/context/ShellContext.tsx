@@ -56,6 +56,8 @@ export interface RealmTheme {
   accent: string;
 }
 
+type PromptTurnFollowup = ((result: ExplorerCommandResult) => boolean) & { finish: () => void };
+
 export interface ShellContextValue {
   shellState: BrowserShellState;
   readyState: Extract<BrowserShellState, { status: 'ready' }> | null;
@@ -84,7 +86,7 @@ export interface ShellContextValue {
   clearCommandResult: () => void;
   loadBrowserState: (isCurrent?: () => boolean) => Promise<void>;
   /** Capture the originating shell before a prompt POST; an accepted queue indication starts only read-only observation. */
-  beginPromptTurnFollowup?: () => ((result: ExplorerCommandResult) => boolean);
+  beginPromptTurnFollowup?: () => PromptTurnFollowup | null;
   /** The originating shell may publish a confirmed reviewer-only setting without fetching game state. */
   beginReviewerSettingPublication?: () => ((enabled: boolean, isCurrent: () => boolean) => boolean) | null | undefined;
   /** The real shell owns synchronous load admission and retained interruption evidence. */
@@ -176,6 +178,8 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   // Prompt ownership changes before a replacement command is dispatched,
   // not when its potentially delayed HTTP response arrives.
   const promptCommandEpoch = useRef(0);
+  const displayedPromptCommandEpoch = useRef(0);
+  const promptSubmissionOwner = useRef<{ epoch: number; commandEpoch: number } | null>(null);
   const turnRefreshEpoch = useRef(0);
   const followedTurnNotice = useRef<{ token: number; text: string } | null>(null);
   const { shellState, loadBrowserState: loadBrowserStateCore, refreshAfterSave: refreshAfterSaveCore,
@@ -199,6 +203,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     const owner = loadController.current.begin();
     if (owner) {
       operationEpoch.current++;
+      promptCommandEpoch.current++;
       composerSubmissionInFlight.current = false;
       setCommandResult(null); setIsCommandView(false); setComposerNotice(null);
       invalidateRefresh(); setLoadInProgress(true);
@@ -263,21 +268,32 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
   const beginPromptTurnFollowup = useCallback(() => {
     const epoch = operationEpoch.current;
-    const commandEpoch = promptCommandEpoch.current;
+    const commandEpoch = displayedPromptCommandEpoch.current;
     const isCurrent = () => epoch === operationEpoch.current && !continuationBlocked() && !isLoadInProgress();
+    const previous = promptSubmissionOwner.current;
+    if (!isCurrent() || commandEpoch !== promptCommandEpoch.current ||
+        (previous?.epoch === epoch && previous.commandEpoch === commandEpoch)) return null;
+    // Submission belongs to the shell, not a remountable prompt component.
+    // A late completion may release only its exact reservation.
+    const owner = { epoch, commandEpoch };
+    promptSubmissionOwner.current = owner;
     let started = false;
-    return (result: ExplorerCommandResult): boolean => {
-      if (started || !isCurrent() || commandEpoch !== promptCommandEpoch.current ||
+    return Object.assign((result: ExplorerCommandResult): boolean => {
+      if (promptSubmissionOwner.current !== owner || started || !isCurrent() || commandEpoch !== promptCommandEpoch.current ||
           result.queuedGmTurn !== true || result.state !== 'Completed' ||
           result.interactiveSession !== null || result.pendingGmAction?.trim()) return false;
       started = true;
+      // Retire the displayed interactive form in the shell itself. A view
+      // remounted after navigation must see the exact terminal response,
+      // not the old prompt that the server has already consumed.
+      setCommandResult(advancedEnabled ? result : sanitizeExplorerCommandResultForPlayer(result));
       const notice = 'Действие отправлено ГМ. Дождитесь обновления сцены.';
       setComposerNotice(notice);
       followQueuedTurn(isCurrent, notice);
       void refreshEnqueuedState(isCurrent);
       return true;
-    };
-  }, [continuationBlocked, isLoadInProgress, followQueuedTurn, refreshEnqueuedState]);
+    }, { finish: () => { if (promptSubmissionOwner.current === owner) promptSubmissionOwner.current = null; } });
+  }, [advancedEnabled, continuationBlocked, isLoadInProgress, followQueuedTurn, refreshEnqueuedState]);
 
   const readyState = shellState.status === 'ready' ? shellState : null;
   const displayedTurnRefresh = readyState?.turnRefreshToken;
@@ -326,15 +342,16 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
   const executeCommand = useCallback(async (command: string) => {
     if (continuationBlocked() || isLoadInProgress()) return;
-    promptCommandEpoch.current++;
+    const commandEpoch = ++promptCommandEpoch.current;
     const epoch = operationEpoch.current;
     const isCurrent = () => epoch === operationEpoch.current && !continuationBlocked() && !isLoadInProgress();
     setComposerNotice('Выполняю команду…');
     let queuedTurn = false;
     try {
       const result = await browserApi.executeExplorerCommand({ command, advancedEnabled });
-      if (!isCurrent()) return;
+      if (!isCurrent() || commandEpoch !== promptCommandEpoch.current) return;
       if (result.ok) {
+        displayedPromptCommandEpoch.current = commandEpoch;
         setCommandResult(advancedEnabled ? result.data : sanitizeExplorerCommandResultForPlayer(result.data));
         setIsCommandView(true);
         setActiveRouteState('game');
@@ -360,9 +377,9 @@ export function ShellProvider({ children }: { children: ReactNode }) {
         setComposerNotice(result.playerMessage);
       }
     } catch {
-      if (isCurrent()) setComposerNotice('Ошибка соединения при выполнении команды.');
+      if (isCurrent() && commandEpoch === promptCommandEpoch.current) setComposerNotice('Ошибка соединения при выполнении команды.');
     }
-    if (isCurrent()) {
+    if (isCurrent() && (queuedTurn || commandEpoch === promptCommandEpoch.current)) {
       if (queuedTurn) void refreshEnqueuedState(isCurrent);
       else void loadBrowserState();
     }

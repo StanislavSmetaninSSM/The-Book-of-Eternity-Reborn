@@ -110,8 +110,8 @@ export function createSettingsComponentHarness() {
     menu: { loadGeneration: 'fixture-generation', session: { gameSessionExists: true, hasReadableSoul: true, canStartBrowserWrite: true }, saves: [{ saveId: 'save', displayName: 'save', description: '', scopeLabel: '', characterName: '', turnLabel: '' }] },
     advancedEnabled: false, activeRoute: 'settings', setAdvancedEnabled() {},
     commandResult: null, clearCommandResult() { shell.commandResult = null; },
-    beginPromptTurnFollowup: () => { const origin = shell.commandResult; return (result: unknown) => {
-      if (shell.commandResult !== origin) return false; followedPromptResults.push(result); return true; }; },
+    beginPromptTurnFollowup: () => { const origin = shell.commandResult; return Object.assign((result: unknown) => {
+      if (shell.commandResult !== origin) return false; followedPromptResults.push(result); return true; }, { finish() {} }); },
     setActiveRoute(route: string) { navigations++; navigation++; shell.activeRoute = route; },
     beginLoad: () => {
       if (loadOwner || shell.loadContinuationNotice || saveLatch?.isBlocked()) return null;

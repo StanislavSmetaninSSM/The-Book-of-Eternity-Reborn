@@ -1219,3 +1219,21 @@ killed (csc 137, system OOM counter 1→2). Three stopped diagnostic trees were
 copied byte-for-byte and verified before retiring redundant tmpfs originals,
 restoring available RAM; no game or test deadline changed. Serial backend
 rebuild and actual queue tests pending. No claim of full live success yet.
+
+
+02:30–02:34 UTC: recovered serial backend build 0 errors; current real
+guaranteed and procedure prompt → accepted Engine journeys PASS 1+1, including
+unconfirmed, intermediate and cancellation negative marker checks and exact
+actual queued identity. Native remote candidate 646bbe08. Source re-review
+found two concrete remount/owner gaps; actual provider RED 14/16, then GREEN
+16/16 with terminal reply published to shell and displayed-vs-dispatched
+command epoch guard before a POST. Final in-flight remount RED 17/18 caught
+a second shell reservation before original reply. Fixed using one per-current
+shell prompt submission reservation shared by submit/cancel; only exact owner
+finish after returned/failed HTTP releases it, never tab unmount. A new
+command/load cannot authorize the old displayed form. No repeat submission
+from the accepted result; direct queued marker is observation-only. Current
+official frontend 18/18 passed, including before/after reply tab navigation,
+old form replacement, stale Load, false marker, exact scene and no duplicate
+POST. Current actual browser acceptance remains pending; the previous full
+native client accepted one original but the old tab did not show it.

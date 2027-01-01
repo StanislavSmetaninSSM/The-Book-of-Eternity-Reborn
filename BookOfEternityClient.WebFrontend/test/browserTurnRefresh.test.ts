@@ -93,6 +93,16 @@ describe('actual guided command result handler joins the existing queued-turn ob
       expect(h.counts()).toMatchObject({ promptPosts: 1, actionPosts: 0, promptCancels: 0, refreshes: queued ? 0 : 1 });
     });
   }
+  it('does not POST a remounted form when the shell refuses its occupied submission owner', async () => {
+    const h = createSettingsComponentHarness();
+    h.shell.commandResult = woundCase('confirm');
+    h.shell.beginPromptTurnFollowup = () => null;
+    const view = h.commandResultView();
+    const form = nodes(view.tree).find(node => node.type === 'prompt-form')!;
+    await form.props.onSubmit({ preventDefault() {} });
+    expect(h.counts()).toMatchObject({ promptPosts: 0, actionPosts: 0, refreshes: 0 });
+  });
+
   it('hands a confirmed queued reply to the still-current shell even if the user left the prompt tab', async () => {
     const h = createSettingsComponentHarness();
     h.shell.commandResult = woundCase('confirm');
@@ -145,6 +155,61 @@ describe('actual ShellProvider owns guided prompt settlement refresh', () => {
     expect(shell().gameScreen.narrative.text).toBe('accepted current scene');
     expect(h.counts().actionPosts).toBe(0);
     expect(h.timers.size).toBe(0);
+  });
+
+  it('holds a single shell prompt submission across leave-and-return before the original response', async () => {
+    const h = createSettingsComponentHarness();
+    h.setTurnObservation(false, 'existing scene');
+    const view = h.provider(); await flushPromises(); view.render();
+    const shell = () => view.tree.props.value;
+    const opened = shell().executeCommand('/лечить');
+    h.command.resolve(ok(woundCase('confirm')));
+    await opened; await flushPromises(); view.render();
+    const first = shell().beginPromptTurnFollowup();
+    expect(first).not.toBeNull();
+    shell().setActiveTab('settings'); shell().setActiveTab('scene'); view.render();
+    expect(shell().beginPromptTurnFollowup()).toBeNull();
+    first.finish();
+    const next = shell().beginPromptTurnFollowup();
+    expect(next).not.toBeNull();
+    first.finish(); // Stale completion cannot release a successor.
+    expect(shell().beginPromptTurnFollowup()).toBeNull();
+    next.finish();
+    expect(h.counts().actionPosts).toBe(0);
+  });
+
+  it('retires the exact interactive result in the shell when queued reply returns after route navigation', async () => {
+    const h = createSettingsComponentHarness();
+    h.setTurnObservation(true, 'previous scene');
+    const view = h.provider(); await flushPromises(); view.render();
+    const shell = () => view.tree.props.value;
+    const opened = shell().executeCommand('/лечить');
+    h.command.resolve(ok(woundCase('confirm')));
+    await opened; await flushPromises(); view.render();
+    expect(shell().commandResult.interactiveSession).not.toBeNull();
+    const publish = shell().beginPromptTurnFollowup();
+    shell().setActiveTab('settings'); view.render();
+    const terminal = { ...woundCase('result'), queuedGmTurn: true };
+    expect(publish(terminal)).toBe(true);
+    await flushPromises(); view.render();
+    shell().setActiveTab('scene'); view.render();
+    expect(shell().commandResult).toMatchObject({ queuedGmTurn: true, interactiveSession: null, state: 'Completed' });
+    expect(h.counts().actionPosts).toBe(0);
+  });
+
+  it('cannot acquire a fresh prompt transmission owner for the old displayed form after replacement starts', async () => {
+    const h = createSettingsComponentHarness();
+    h.setTurnObservation(false, 'existing scene');
+    const view = h.provider(); await flushPromises(); view.render();
+    const shell = () => view.tree.props.value;
+    const opened = shell().executeCommand('/лечить');
+    h.command.resolve(ok(woundCase('confirm')));
+    await opened; await flushPromises(); view.render();
+    expect(shell().commandResult.interactiveSession).not.toBeNull();
+    const replacement = shell().executeCommand('/replace');
+    // The old form remains the displayed data until the replacement returns.
+    expect(shell().beginPromptTurnFollowup()).toBeNull();
+    await replacement; await flushPromises(); view.render();
   });
 
   it('refuses old prompt queue delivery as soon as a replacement command starts', async () => {

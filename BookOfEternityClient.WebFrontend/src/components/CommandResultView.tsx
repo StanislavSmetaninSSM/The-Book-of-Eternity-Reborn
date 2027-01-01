@@ -70,11 +70,15 @@ export function CommandResultView() {
     event.preventDefault();
     if (!mounted.current || !result?.interactiveSession || activeCommand.current !== commandResult ||
       activeOperation.current?.commandResult === commandResult) return;
+    const followPromptTurn = beginPromptTurnFollowup?.();
+    if (beginPromptTurnFollowup && followPromptTurn === null) {
+      setPromptError('Форма больше не соответствует текущей команде. Откройте её заново.');
+      return;
+    }
     const operation: PromptOperation = { commandResult, kind: 'submit' };
     activeOperation.current = operation;
     setPromptError(null);
     setPromptOperation('submit');
-    const followPromptTurn = beginPromptTurnFollowup?.();
     try {
       const response = await browserApi.submitPromptSession({
         sessionId: result.interactiveSession.sessionId,
@@ -98,6 +102,7 @@ export function CommandResultView() {
         setPromptError('Не удалось получить ответ. Проверьте состояние игры перед повторным действием.');
     }
     finally {
+      followPromptTurn?.finish();
       if (activeOperation.current === operation) {
         activeOperation.current = null;
         setPromptOperation(null);
@@ -108,6 +113,11 @@ export function CommandResultView() {
   async function handlePromptCancel() {
     if (!mounted.current || !result?.interactiveSession || activeCommand.current !== commandResult ||
       activeOperation.current?.commandResult === commandResult) return;
+    const cancelOwner = beginPromptTurnFollowup?.();
+    if (beginPromptTurnFollowup && cancelOwner === null) {
+      setPromptError('Форма уже обрабатывается или больше не соответствует текущей команде.');
+      return;
+    }
     const operation: PromptOperation = { commandResult, kind: 'cancel' };
     activeOperation.current = operation;
     setPromptError(null);
@@ -128,6 +138,7 @@ export function CommandResultView() {
         setPromptError('Не удалось подтвердить отмену. Форма остаётся открытой; проверьте состояние игры.');
     }
     finally {
+      cancelOwner?.finish();
       if (activeOperation.current === operation) {
         activeOperation.current = null;
         setPromptOperation(null);
