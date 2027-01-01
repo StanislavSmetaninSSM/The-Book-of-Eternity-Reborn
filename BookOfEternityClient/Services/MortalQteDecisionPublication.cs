@@ -105,7 +105,8 @@ internal static partial class MortalQteDecisionPublication
 
     internal enum CurrentPublicationState { NotCommitted, VerifiedCompleted, IntegrityConflict, NotApplicable }
     internal sealed record CurrentPublicationInspection(CurrentPublicationState State, bool MayResubmit, string Reason);
-    private sealed record CompletedProof(JsonObject Root, MortalWoundOpportunityReceipt Receipt);
+    private sealed record CompletedProof(JsonObject Root, MortalWoundOpportunityReceipt Receipt,
+        JointPresentationSource? Presentation = null);
     private static readonly string[] PartitionPaths =
     [MortalWoundOccurrenceState.StatePath, MortalWoundOpportunityReceiptState.StatePath, WoundHistoryState.HistoryPath];
     private static readonly string[] MechanicalCommandPaths =

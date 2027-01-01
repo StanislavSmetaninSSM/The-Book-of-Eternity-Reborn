@@ -135,18 +135,62 @@ internal static partial class MortalQteDecisionPublication
         if (carriers.Issues.Count != 0 || proof.Receipt.WoundId is not { } woundId || !carriers.TryResolveOne(woundId, out var occurrence))
             throw Invalid("joint_continuation_acquisition_carrier");
         var sceneBytes = await files.ReadFileBytesAsync(lease, "output/narrative_response.json") ?? throw Invalid("joint_continuation_scene_missing");
+        var output = ComposeJointContinuationPresentation(basis, occurrence.Wound, sceneBytes);
+        // Bracket detached presentation with the complete physical proof; this
+        // reconstructs no plan, request, hold, accepted event vector or command.
+        await ValidateCurrentJointCompletionAsync(files, lease, sessionId, requestId, snapshotToken, turn);
+        return output;
+    }
+
+    private static WoundAcceptedTurnOutputBindingResult ComposeJointContinuationPresentation(
+        MortalJointAcceptedOutputBasis basis, WoundMaterializationEnvelope wound, byte[] sceneBytes)
+    {
         var scene = StrictJsonAuthority.Deserialize<JsonObject>(CanonicalJsonUtf8.DecodeOneOptionalBom(sceneBytes),
             SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed, "joint continuation scene") ?? throw Invalid("joint_continuation_scene_null");
-        var wound = occurrence.Wound;
         var localRef = basis.LocalWoundRef;
         var claim = new WoundAcquisitionNarrationClaim(localRef, wound.Origin.EventRef, wound.Classification.Domain,
             wound.Display.Name, wound.Severity.Rank, wound.Display.AcquisitionNarration);
         var output = WoundPlayerNotification.Compose(new(localRef, wound, claim, Text(scene, "response")));
-        // Bracket detached presentation with the complete physical proof; this
-        // reconstructs no plan, request, hold, accepted event vector or command.
-        await ValidateCurrentJointCompletionAsync(files, lease, sessionId, requestId, snapshotToken, turn);
         return output.Success && output.Notification is { } notification
             ? new([notification], output.Issues) : new(Array.Empty<WoundPlayerNotification>(), output.Issues);
+    }
+
+    // The fresh joint proof has already parsed the exact acquired carrier and
+    // checked its receipt and all five carrier images. Keep only detached
+    // presentation DATA within this invocation; no retained authority/cache.
+    private sealed record JointPresentationSource(MortalJointAcceptedOutputBasis Basis,
+        WoundMaterializationEnvelope Wound);
+
+    // Story-private observation between its complete fresh applied entry and
+    // exit proofs. It grants no authority to append, publish or skip source reads.
+    internal sealed class JointStoryPresentationData
+    {
+        private readonly MortalJointAcceptedOutputBasis _basis;
+        private readonly JsonObject _marker;
+        private readonly WoundAcceptedTurnOutputBindingResult _output;
+
+        private JointStoryPresentationData(JointPresentationSource source, JsonObject marker)
+        {
+            _basis = source.Basis;
+            _marker = marker.DeepClone().AsObject();
+            _output = ComposeJointContinuationPresentation(_basis, source.Wound, _basis.NarrativeBytes);
+        }
+
+        internal static JointStoryPresentationData FromFreshProof(object issuer, object proof)
+        {
+            if (!ReferenceEquals(issuer, JointProgressionPhaseIssuer) || proof is not CompletedProof { Presentation: { } presentation } completed)
+                throw Invalid("joint_story_presentation_requires_fresh_proof");
+            return new(presentation, completed.Root);
+        }
+
+        internal async Task<WoundAcceptedTurnOutputBindingResult> CompareAtBinderAsync(FileSystemManager files,
+            FileSystemManager.CanonicalWriteLease lease, byte[] narrative)
+        {
+            if (!Same(narrative, _basis.NarrativeBytes)) throw Invalid("joint_continuation_changed_scene");
+            await RequireNoJointContinuationCommandsAsync(files, lease);
+            await RequireExactJointPublicOutputsAsync(files, lease, _marker, _basis);
+            return _output;
+        }
     }
 
     private static void RequireJointCompletionTuple(CompletedProof proof,
@@ -493,7 +537,7 @@ internal static partial class MortalQteDecisionPublication
         using var t326ProofTail4 = fs.MeasureOperation("JointProof.ValidateFinalMarkerAsync");
         if (!Same(stableMarker, await fs.ReadFileBytesAsync(lease, StatePath))) throw Invalid("joint_marker_changed_during_proof");
         t326ProofTail4?.Dispose();
-        return new(root, receipt);
+        return new(root, receipt, new(basis, acquired.Wound));
     }
 
     internal static async Task ValidatePublishedJointAsync(FileSystemManager fs, FileSystemManager.CanonicalWriteLease lease,

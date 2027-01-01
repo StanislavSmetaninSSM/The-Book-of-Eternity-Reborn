@@ -138,6 +138,27 @@ public partial class FileSystemManager
     /// </summary>
     internal bool CanReuseCurrentSourceData => ValidationReuseSuppression.Value == 0 && CanReuseSourceData;
 
+    // A local detached presentation from the already required fresh story proof,
+    // not a cached proof or a reserved current-root read. Keep the original
+    // nested binder for arbitrary observation/mutation callbacks, including
+    // those capable of changing a source transiently at the binder boundary.
+    internal bool CanUseFreshJointStoryPresentationData =>
+        CanReuseCurrentSourceData && SupportsRecoveryDataReuse() && !HasOperationTimingObserver &&
+        _hooks?.RecoveryValidationObserver is null && _hooks?.LoadOperationObserver is null &&
+        _hooks?.LocalPublicationObserver is null && _hooks?.LocalPublicationRecoveryObserver is null &&
+        _hooks?.CanonicalReadActivityObserver is null && _hooks?.ExactPhysicalReadActivityObserver is null &&
+        _hooks?.CanonicalWriteLockContendedAsync is null && _hooks?.MainOwnerLockContendedAsync is null &&
+        _hooks?.BrowserReadPhaseWaitAsync is null && _hooks?.BrowserOriginalAdmissionTimingObserver is null &&
+        _hooks?.BeforeCanonicalOpeningGateAsync is null && _hooks?.CanonicalOpeningEarlierTicketWaitAsync is null &&
+        _hooks?.AfterCanonicalWriteLockOpenedAsync is null && _hooks?.BeforeCanonicalMutationAsync is null &&
+        _hooks?.BeforeCanonicalMutationBoundaryAsync is null && _hooks?.AfterCanonicalMutationBoundaryValidatedAsync is null &&
+        _hooks?.BeforePhysicalSourcePublishedAsync is null && _hooks?.AfterPhysicalFilePublishedAsync is null &&
+        _hooks?.BeforePhysicalRollbackAbsenceFinalValidationAsync is null
+#if DEBUG
+        && _hooks?.AfterSnapshotEvidenceRead is null
+#endif
+        ;
+
     /// <summary>
     /// Determines whether arbitrary source callbacks require the unchanged uncached reader route.
     /// </summary>

@@ -59,22 +59,35 @@ internal static partial class MortalQteDecisionPublication
         internal CanonicalBeforeImage ScheduleAfter => Clone(_calculation.ScheduleAfter);
         internal CanonicalBeforeImage ReportAfter => Clone(_calculation.ReportAfter);
         internal async Task ValidateCurrentAsync(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease)
-            => await ValidateCurrentCoreAsync(files, lease, allowConsumedForOwner: false);
+        {
+            await ValidateCurrentCoreAsync(files, lease, allowConsumedForOwner: false);
+        }
+
+        internal async Task<JointStoryPresentationData> ValidateCurrentStoryOutputAsync(FileSystemManager files,
+            FileSystemManager.CanonicalWriteLease lease)
+        {
+            if (Phase != "applied" || !files.CanUseFreshJointStoryPresentationData)
+                throw Invalid("joint_story_presentation_not_eligible");
+            var fresh = await ValidateCurrentCoreAsync(files, lease, allowConsumedForOwner: false);
+            return JointStoryPresentationData.FromFreshProof(JointProgressionPhaseIssuer, fresh.Proof);
+        }
         internal async Task ValidateForPublicationAsync(object issuer, FileSystemManager files, FileSystemManager.CanonicalWriteLease lease)
         {
             if (!ReferenceEquals(issuer, JointProgressionPhaseIssuer) || Volatile.Read(ref _consumed) != 1)
                 throw Invalid("joint_progression_publication_capability");
             await ValidateCurrentCoreAsync(files, lease, allowConsumedForOwner: true);
         }
-        private async Task ValidateCurrentCoreAsync(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease, bool allowConsumedForOwner)
+        private async Task<JointProgressionPhaseRead> ValidateCurrentCoreAsync(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease, bool allowConsumedForOwner)
         {
             files.EnsureCanonicalWriteLeaseActive(lease);
             if ((!allowConsumedForOwner && Volatile.Read(ref _consumed) != 0) || !ReferenceEquals(files, _files) || !ReferenceEquals(lease, _lease) ||
                 !files.IsCurrentSessionGeneration(lease, _generation)) throw Invalid("joint_progression_stale_capability");
-            var fresh = await ReadJointProgressionPhaseAsync(files, lease, _sessionId, _requestId, _snapshotToken, _turn);
+            var read = await ReadJointProgressionPhaseCoreAsync(files, lease, _sessionId, _requestId, _snapshotToken, _turn);
+            var fresh = read.Capability;
             if (fresh.Phase != Phase || fresh._basisFingerprint != _basisFingerprint || !Same(_marker, fresh._marker) ||
                 !Same(_decision, fresh._decision))
                 throw Invalid("joint_progression_capability_changed");
+            return read;
         }
         internal async Task<JointProgressionPhaseCapability> ReadFreshAsync(FileSystemManager files, FileSystemManager.CanonicalWriteLease lease)
         {
@@ -190,6 +203,12 @@ internal static partial class MortalQteDecisionPublication
     /// </returns>
     internal static async Task<JointProgressionPhaseCapability> ReadJointProgressionPhaseAsync(FileSystemManager files,
         FileSystemManager.CanonicalWriteLease lease, string sessionId, string requestId, string snapshotToken, int turn)
+        => (await ReadJointProgressionPhaseCoreAsync(files, lease, sessionId, requestId, snapshotToken, turn)).Capability;
+
+    private sealed record JointProgressionPhaseRead(JointProgressionPhaseCapability Capability, CompletedProof Proof);
+
+    private static async Task<JointProgressionPhaseRead> ReadJointProgressionPhaseCoreAsync(FileSystemManager files,
+        FileSystemManager.CanonicalWriteLease lease, string sessionId, string requestId, string snapshotToken, int turn)
     {
         FileSystemManager.RecoveryValidationScope? ownedDataScope = null;
         try
@@ -224,7 +243,8 @@ internal static partial class MortalQteDecisionPublication
             using var t318Timer26 = files.MeasureOperation("JointPhase.RecheckMarkerAsync");
             if (!Same(marker, await files.ReadFileBytesAsync(lease, StatePath))) throw Invalid("joint_progression_marker_drift");
             t318Timer26?.Dispose();
-            return new(JointProgressionPhaseIssuer, files, lease, marker, proof.Root, data.Phase, data.BasisFingerprint, data.Calculation, decision);
+            return new(new(JointProgressionPhaseIssuer, files, lease, marker, proof.Root, data.Phase,
+                data.BasisFingerprint, data.Calculation, decision), proof);
         }
         catch
         {

@@ -172,7 +172,11 @@ public partial class StoryService
         _fs.VerifyCurrentSessionOperation(lease);
         t318Timer6?.Dispose();
         using var t318Timer8 = _fs.MeasureOperation("JointStorySource.ValidateAppliedBeforeAsync");
-        await applied.ValidateCurrentAsync(_fs, lease);
+        MortalQteDecisionPublication.JointStoryPresentationData? presentation = null;
+        if (_fs.CanUseFreshJointStoryPresentationData)
+            presentation = await applied.ValidateCurrentStoryOutputAsync(_fs, lease);
+        else
+            await applied.ValidateCurrentAsync(_fs, lease);
         t318Timer8?.Dispose();
         if (applied.Phase != "applied") throw new InvalidDataException("joint_story_progression_not_applied");
         using var t318Timer7 = _fs.MeasureOperation("JointStorySource.ReadOriginal");
@@ -206,8 +210,10 @@ public partial class StoryService
         if (string.IsNullOrWhiteSpace(narrative)) throw new InvalidDataException("joint_story_narrative_empty");
         t318Timer11?.Dispose();
         using var t318Timer12 = _fs.MeasureOperation("JointStorySource.BindContinuationAsync");
-        var bound = await MortalQteDecisionPublication.TryBindExactJointContinuationAsync(_fs, lease,
-            original.SessionId, original.RequestId, original.SnapshotToken, original.TurnNumber);
+        var bound = presentation is null
+            ? await MortalQteDecisionPublication.TryBindExactJointContinuationAsync(_fs, lease,
+                original.SessionId, original.RequestId, original.SnapshotToken, original.TurnNumber)
+            : await presentation.CompareAtBinderAsync(_fs, lease, images[JointStoryRowInputs.NarrativePath]!);
         if (bound is null || !bound.Success) throw new InvalidDataException("joint_story_owned_output_refused");
         t318Timer12?.Dispose();
         using var t318Timer13 = _fs.MeasureOperation("JointStorySource.ReadReferencesAsync");

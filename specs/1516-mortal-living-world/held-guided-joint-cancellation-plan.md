@@ -1142,3 +1142,21 @@ arbitrary-observer route preserves the old binder for transient mutation
 controls; no remote/browser source cache admission widened. This exact
 source-count target is not a timing claim. First run will demonstrate
 the old four-proof count after all actual append/retained byte checks.
+
+Current Linux applied producer 1/1 PASS (137.441s) on unchanged
+e8518e8758f2254dced7027cc62601d87cf81db15d606d05657ea9ab2a1e7560.
+Test-only build 142.94s zero errors; actual passive story RED 1/1 after
+successful actual append, fresh proof and repeat byte checks; runner
+50.950s, no timeout/skip/duplicate, cleanup complete. Exact TRX SHA256
+8251ae310ad1ced4a9fd2c6556a1e8b8a05ca9ef49efd14d7cec6139fc243094.
+Phase 1 unchanged; OriginalRead4 vs2, Append12 vs6, ValidateProof4 vs2,
+RetainedRead8 vs4. New candidate passes only fresh detached presentation
+data from the already required complete entry proof into its single
+bracketed story reader. The current acquired carrier and raw narrative
+are the same pure notification inputs checked by the original completed
+proof. Existing binder point checks exact current public output/commands
+and the separately read raw narrative; independent final phase proof,
+all history/source images and before-append/readback remain. Arbitrary
+timing/read/recovery/mutation callbacks or fresh suppression use unchanged
+generic binder. No source cache eligibility widened, or authority,
+receipt, cutover or game behavior changed; no GREEN timing claim yet.
