@@ -169,3 +169,47 @@ runner-owned cleanup. No arbitrary new caps nor other semantic
 reader change. This qualifies the existing two original read/hash
 loops and manifested payload CRC consistency only; note limitations
 above. Next actual soul >8MiB typed Save/Load route.
+
+### T008a actual causal RED (2027-01-01 06:30 UTC)
+
+Test checkpoint 1b4e954faf72098c71d2275c33aa86f97676a84e
+(tree a2107a706a5e8395fe74a2844a50d6ba4e2335cb).
+Integration build126.72s, zero errors/169 warnings. Independent
+review corrected the fixture before execution: maintain genuine
+planned owner bindings; change only client-owned mirror values.
+Small same-route mirror and three strict malformed-source controls
+PASS4/4. Natural actual writer produced 9,513,292-byte soul with
+5,000 life records, original SHA/length and manifest row; still old
+stale player mirror in archive. Existing raw and listing admission
+refused the 8MiB special threshold; typed Load NotLoaded, exact old
+generation/profile/live marker/source unchanged and no journal.
+Causal singleton FAIL1/1, runner23.486s. TRX SHA256
+b3c18d0771384c14d9c807a9654bcde523568300d9c9613a1213d3a656dc6765.
+Sampled WS384.8MB at save-readback and467MB at Load refusal,
+not peak measurements and not comparable to successful Load.
+No new OOM; 5.1GiB free following exact old binary dedup.
+
+### T008a candidate boundaries (SOURCE; verification pending)
+
+Exact ordinary Save takes selected strict current-soul DATA under
+its existing lease; original streamed archive copy must match its
+SHA/length. Archive admission validates full actual payload syntax,
+decoded recursive case-insensitive names, nonempty realm, CRC/EOF;
+owner consumer receives only its exact required fields. Detached
+profile refresh and committed typed Load use fresh selected reads
+under their own current scratch/file authority; detached soul image
+must match the original read. No profile/ownership/result caching
+across publication. Original recorder/rollback Save route and other
+general refresh callers keep their existing mechanics. Typed Load
+streaming admission, not whole game runtime, is the qualification
+boundary. Generic unqualified archive size limits remain explicitly
+open; no new quota. Existing malformed and budget controls retain
+invalid refusal, unqualified descriptor ceilings and test count.
+
+Independent initial SOURCE review found one specific pre-publication
+gap inherited in the touched detached path: private staged soul was
+compared only with itself, not with the already admitted original
+archive member. Add two reached drift controls (selected field and
+skipped life history) before correcting that join. First candidate
+compile found an ambiguous null record constructor (CS0121); explicit
+named parameter corrected. This WIP checkpoint is not GREEN.

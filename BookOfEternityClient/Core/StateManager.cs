@@ -183,6 +183,13 @@ public partial class StateManager
         await RefreshGameStateCoreAsync(writeLease);
     }
 
+    internal async Task RefreshLoadedGameStateAsync(FileSystemManager.CanonicalWriteLease writeLease)
+    {
+        ArgumentNullException.ThrowIfNull(writeLease);
+        await RepairClientOwnedProfileMirrorsAsync(writeLease, useStreamedSoulProjection: true);
+        await RefreshGameStateCoreAsync(writeLease, useStreamedSoulProjection: true);
+    }
+
     internal async Task RefreshGameStateAfterExactRollbackAsync()
     {
         await using var writeLease = await _fs.AcquireCanonicalWriteLeaseAsync();
@@ -196,7 +203,8 @@ public partial class StateManager
     }
 
     private async Task RefreshGameStateCoreAsync(
-        FileSystemManager.CanonicalWriteLease writeLease,bool waitForOrdinaryStorySharing=false)
+        FileSystemManager.CanonicalWriteLease writeLease,bool waitForOrdinaryStorySharing=false,
+        bool useStreamedSoulProjection=false)
     {
         var state = new AggregatedGameState();
 
@@ -260,7 +268,7 @@ public partial class StateManager
         });
 
         // Meta: Soul state
-        await TryLoadJson(writeLease, "game_state/meta/soul_state.json", (doc) =>
+        void ApplySoulSummary(JsonDocument doc)
         {
             var root = doc.RootElement;
             state.SoulName = GetString(root, "soulName", "");
@@ -286,7 +294,25 @@ public partial class StateManager
             if (root.TryGetProperty("enlightenment", out var enl) &&
                 enl.TryGetProperty("currentTier", out var tier))
                 state.EnlightenmentTier = tier.GetString() ?? "Новичок";
-        });
+        }
+        if (useStreamedSoulProjection && _fs.UsesTrustedLocalWriter(writeLease, SoulStateStreamProjection.Path))
+        {
+            var projection = await SoulStateStreamProjection.ReadOrdinaryAsync(_fs, writeLease);
+            if (projection != null)
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(projection.Root.ToJsonString());
+                    ApplySoulSummary(doc);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Ошибка чтения {Path}", SoulStateStreamProjection.Path);
+                }
+            }
+        }
+        else
+            await TryLoadJson(writeLease, SoulStateStreamProjection.Path, ApplySoulSummary);
 
         await TryLoadMortalIncarnationIdentityFallbackAsync(
             writeLease,
@@ -656,11 +682,12 @@ public partial class StateManager
     /// <returns>
     /// Completion after the mirror is current and its retained publication debt has been resolved.
     /// </returns>
-    private Task RepairClientOwnedProfileMirrorsAsync(FileSystemManager.CanonicalWriteLease writeLease) =>
+    private Task RepairClientOwnedProfileMirrorsAsync(FileSystemManager.CanonicalWriteLease writeLease,
+        bool useStreamedSoulProjection = false) =>
         AfterlifeEntityProfileState.ApplyPlayerSoulProfileClientAuthorityForRefreshAsync(
             _fs,
             writeLease,
-            _hooks?.AfterPlayerSoulProfileInputsReadAsync);
+            _hooks?.AfterPlayerSoulProfileInputsReadAsync, useStreamedSoulProjection);
 
     internal RuntimeSnapshot CaptureRuntimeSnapshot()
     {

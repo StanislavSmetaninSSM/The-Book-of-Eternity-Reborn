@@ -2818,7 +2818,7 @@
       "excludes": "No whole menu/playable next-turn or all canonical readers, other semantic document size, spiritual mechanics or whole issue qualification.",
       "changeHints": [
         "BookOfEternityClient/Services/SaveLoadService.cs",
-        "BookOfEternityClient/Services/SaveLoadService.Soul.cs",
+        "BookOfEternityClient/Services/SoulStateStreamProjection.cs",
         "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
         "BookOfEternityClient/Services/AfterlifeEntityProfileState.cs",
         "BookOfEternityClient/Core/StateManager.cs",
@@ -2837,7 +2837,8 @@
           "project": "integration",
           "tests": [
             "BookOfEternityClient.Tests.SaveArchiveSoulStreamingTests.ActualWriterSmallSoulWithPresentMirrorLoads",
-            "BookOfEternityClient.Tests.SaveArchiveSoulStreamingTests.StrictOriginalSoulRejectsInvalidSkippedContentOnSaveAndLoad"
+            "BookOfEternityClient.Tests.SaveArchiveSoulStreamingTests.StrictOriginalSoulRejectsInvalidSkippedContentOnSaveAndLoad",
+            "BookOfEternityClient.Tests.SaveArchiveSoulStreamingTests.AlteredDetachedSoulCannotBecomeOriginalAuthority"
           ]
         }
       ]
@@ -2848,7 +2849,7 @@
       "excludes": "No whole menu/playable next-turn or all canonical readers, other semantic document size, spiritual mechanics or whole issue qualification.",
       "changeHints": [
         "BookOfEternityClient/Services/SaveLoadService.cs",
-        "BookOfEternityClient/Services/SaveLoadService.Soul.cs",
+        "BookOfEternityClient/Services/SoulStateStreamProjection.cs",
         "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
         "BookOfEternityClient/Services/AfterlifeEntityProfileState.cs",
         "BookOfEternityClient/Core/StateManager.cs",

@@ -35,7 +35,6 @@ internal sealed class SaveLoadServiceHooks
 public partial class SaveLoadService
 {
     internal sealed record SaveArchiveBudget(
-        long MaxSoulStateExpandedBytes,
         long MaxEntryExpandedBytes,
         long MaxTotalExpandedBytes);
 
@@ -47,7 +46,6 @@ public partial class SaveLoadService
 
     internal static SaveArchiveBudget TrustedArchiveBudget { get; } =
         new(
-            MaxSoulStateExpandedBytes: 8L * 1024 * 1024,
             MaxEntryExpandedBytes: 64L * 1024 * 1024,
             MaxTotalExpandedBytes: 512L * 1024 * 1024);
 
@@ -181,9 +179,12 @@ public partial class SaveLoadService
                     "The mandatory canonical game_state root is missing.");
             }
 
+            var admittedSoul = rollbackScope == null &&
+                _fs.UsesTrustedLocalWriter(canonicalSnapshotLease, SoulStateArchivePath)
+                ? await SoulStateStreamProjection.ReadOrdinaryAsync(_fs, canonicalSnapshotLease) : null;
             var canonicalOwnerAuthorityJson =
                 await ValidateCanonicalResourceStateForSaveAsync(
-                canonicalSnapshotLease);
+                canonicalSnapshotLease, admittedSoul);
             await ValidateCanonicalSkillMasteryForSaveAsync(canonicalSnapshotLease);
 
             var state = _stateManager.CurrentState;
@@ -217,7 +218,7 @@ public partial class SaveLoadService
                     archive,
                     _fs.ResolvePath(GameStateDirectory),
                     GameStateDirectory,
-                    manifestEntries, rollbackPaths, archiveSources);
+                    manifestEntries, rollbackPaths, archiveSources, admittedSoul);
                 if (gameStateEntryCount == 0)
                 {
                     throw new InvalidDataException(
@@ -234,6 +235,12 @@ public partial class SaveLoadService
                         manifestEntries);
                 }
                 ValidateArchivedSoulState(manifestEntries);
+                if (admittedSoul != null && !manifestEntries.Any(claim =>
+                    claim.Path.Equals(SoulStateArchivePath, OperatingSystem.IsWindows()
+                        ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) &&
+                    claim.Length == admittedSoul.Length &&
+                    claim.Sha256.Equals(admittedSoul.Sha256, StringComparison.Ordinal)))
+                    throw new InvalidDataException("Canonical soul admission has no matching original archive payload.");
 
                 // Add lore directory
                 await AddDirectoryToArchive(
@@ -538,7 +545,8 @@ public partial class SaveLoadService
         string entryPrefix,
         List<SaveIntegrityManifestEntry> manifestEntries,
         IReadOnlySet<string>? excludedRollbackPaths = null,
-        FileSystemManager.SaveArchiveSourceReadScope? archiveSources = null)
+        FileSystemManager.SaveArchiveSourceReadScope? archiveSources = null,
+        SoulStateStreamProjection.Result? admittedSoul = null)
     {
         if (!Directory.Exists(sourceDir) || FileSystemManager.IsReparsePoint(sourceDir))
             return 0;
@@ -559,10 +567,17 @@ public partial class SaveLoadService
                 _fs.GameSessionPath, file, OperatingSystem.IsWindows());
             if (excludedRollbackPaths?.Contains(canonicalRelativePath) == true) continue;
             var isSoulState = entryPath.Equals(SoulStateArchivePath, StringComparison.OrdinalIgnoreCase);
-            if (!isSoulState && _fs.UsesTrustedLocalWriter(canonicalSnapshotLease, canonicalRelativePath))
+            var useAdmittedSoul = admittedSoul != null &&
+                entryPath.Equals(SoulStateArchivePath, OperatingSystem.IsWindows()
+                    ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+            if ((!isSoulState || useAdmittedSoul) &&
+                _fs.UsesTrustedLocalWriter(canonicalSnapshotLease, canonicalRelativePath))
             {
                 await AddOrdinaryFileToArchiveAsync(
                     canonicalSnapshotLease, archive, canonicalRelativePath, entryPath, manifestEntries, archiveSources);
+                if (useAdmittedSoul && (manifestEntries[^1].Length != admittedSoul!.Length ||
+                    !manifestEntries[^1].Sha256.Equals(admittedSoul.Sha256, StringComparison.Ordinal)))
+                    throw new InvalidDataException("Canonical soul state changed between authority admission and archive copy.");
             }
             else
             {
@@ -731,12 +746,9 @@ public partial class SaveLoadService
         // writer-named story JSONL and the exact durable Mortal receipt history.
         // The Load profile does not materialize these members as documents.
         // Keep the existing budget for other documents and unqualified paths.
-        long expandedLimit = normalizedPath.Equals(
-                SoulStateArchivePath,
-                StringComparison.OrdinalIgnoreCase)
-                ? budget.MaxSoulStateExpandedBytes
-                : budget.MaxEntryExpandedBytes;
+        long expandedLimit = budget.MaxEntryExpandedBytes;
         var streamedMember = normalizedPath.Equals(SaveManifestArchivePath, StringComparison.OrdinalIgnoreCase) ||
+            normalizedPath.Equals(SoulStateArchivePath, StringComparison.OrdinalIgnoreCase) ||
             normalizedPath.Equals(SaveMetadataArchivePath, StringComparison.Ordinal) ||
             IsPassiveLoreBinaryArchiveMember(normalizedPath) ||
             IsCanonicalStoryArchiveMember(normalizedPath) ||
@@ -1122,8 +1134,8 @@ public partial class SaveLoadService
                 $"Save archive is missing mandatory canonical state '{SoulStateArchivePath}'.");
         }
 
-        await ValidateSoulStateEntryAsync(soulStateEntry);
-        await ValidateArchivedResourceStateAsync(payloadEntries);
+        var soulProjection = await ValidateSoulStateEntryAsync(soulStateEntry);
+        await ValidateArchivedResourceStateAsync(payloadEntries, soulProjection);
         await ValidateArchivedSkillMasteryAsync(payloadEntries);
 
         var manifestEntry = FindOriginalArchiveEntry(payloadEntries, SaveManifestArchivePath);
@@ -1232,18 +1244,20 @@ public partial class SaveLoadService
     private static bool IsArchiveDirectoryPath(string path) =>
         path.EndsWith('/') || (OperatingSystem.IsWindows() && path.EndsWith('\\'));
 
-    private static async Task ValidateSoulStateEntryAsync(
+    private static async Task<SoulStateStreamProjection.Result> ValidateSoulStateEntryAsync(
         ZipArchiveEntry soulStateEntry)
     {
-        var content = await ReadArchiveEntryBytesAsync(
-            soulStateEntry,
-            TrustedArchiveBudget.MaxSoulStateExpandedBytes,
-            "Canonical soul state");
-        ValidateSoulStateBytes(content);
+        await using var input = soulStateEntry.Open();
+        using var exact = new ZipEntryExactReadStream(input, soulStateEntry.Length,
+            soulStateEntry.Crc32, "Canonical soul state");
+        var result = SoulStateStreamProjection.Read(exact, soulStateEntry.Length);
+        await exact.CompleteAsync(CancellationToken.None);
+        return result;
     }
 
     private async Task<string> ValidateCanonicalResourceStateForSaveAsync(
-        FileSystemManager.CanonicalWriteLease canonicalSnapshotLease)
+        FileSystemManager.CanonicalWriteLease canonicalSnapshotLease,
+        SoulStateStreamProjection.Result? admittedSoul)
     {
         var definitionsJson = await ReadCanonicalStateForSaveAsync(
             canonicalSnapshotLease,
@@ -1259,7 +1273,9 @@ public partial class SaveLoadService
             stateJson,
             historyJson,
             "Canonical save resource authority",
-            path => ReadCanonicalStateForSaveAsync(canonicalSnapshotLease, path),
+            path => admittedSoul != null && path.Equals(SoulStateArchivePath, StringComparison.Ordinal)
+                ? Task.FromResult<string?>(admittedSoul.Root.ToJsonString())
+                : ReadCanonicalStateForSaveAsync(canonicalSnapshotLease, path),
             requirePersistedAuthorityRoot: true);
     }
 
@@ -1292,7 +1308,8 @@ public partial class SaveLoadService
     }
 
     private static async Task ValidateArchivedResourceStateAsync(
-        IReadOnlyDictionary<string, ZipArchiveEntry> payloadEntries)
+        IReadOnlyDictionary<string, ZipArchiveEntry> payloadEntries,
+        SoulStateStreamProjection.Result soulProjection)
     {
         var definitionsJson = await ReadRequiredResourceEntryAsync(
             payloadEntries,
@@ -1308,7 +1325,9 @@ public partial class SaveLoadService
             stateJson,
             historyJson,
             "Save archive resource authority",
-            path => ReadOptionalArchiveEntryAsync(payloadEntries, path),
+            path => path.Equals(SoulStateArchivePath, StringComparison.Ordinal)
+                ? Task.FromResult<string?>(soulProjection.Root.ToJsonString())
+                : ReadOptionalArchiveEntryAsync(payloadEntries, path),
             requirePersistedAuthorityRoot: true);
     }
 

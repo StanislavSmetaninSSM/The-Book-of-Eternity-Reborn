@@ -435,7 +435,8 @@ internal static class AfterlifeEntityProfileState
     internal static async Task ApplyPlayerSoulProfileClientAuthorityForRefreshAsync(
         FileSystemManager fs,
         FileSystemManager.CanonicalWriteLease writeLease,
-        Func<Task>? afterInputsReadAsync = null)
+        Func<Task>? afterInputsReadAsync = null,
+        bool useStreamedSoulProjection = false)
     {
         ArgumentNullException.ThrowIfNull(fs);
         ArgumentNullException.ThrowIfNull(writeLease);
@@ -452,7 +453,10 @@ internal static class AfterlifeEntityProfileState
         var currentSnapshot = await fs.ReadFileSnapshotAsync(writeLease, StatePath);
         var currentRoot = DecodeMirrorObject(currentSnapshot?.Content);
         if (currentRoot == null) { fs.ResolveBackupPublicationRecovery(writeLease); return; }
-        var soulRoot = await ReadMirrorObjectAsync(fs, writeLease, "game_state/meta/soul_state.json");
+        var soulRoot = useStreamedSoulProjection &&
+            fs.UsesTrustedLocalWriter(writeLease, SoulStateStreamProjection.Path)
+            ? (await SoulStateStreamProjection.ReadOrdinaryAsync(fs, writeLease))?.Root
+            : await ReadMirrorObjectAsync(fs, writeLease, SoulStateStreamProjection.Path);
         if (soulRoot == null) { fs.ResolveBackupPublicationRecovery(writeLease); return; }
         var projectedRoot = currentRoot.DeepClone().AsObject();
         var shiningRoot = await ReadMirrorObjectAsync(fs, writeLease, ShiningAbodeState.StatePath);

@@ -175,6 +175,54 @@ public sealed class SaveArchiveSoulStreamingTests : IDisposable
         Assert.False(File.Exists(_files.ActiveLoadTransactionJournalPath));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AlteredDetachedSoulCannotBecomeOriginalAuthority(bool changeSelectedField)
+    {
+        var soul = await SeedProfileAndResourceAuthorityAsync(2);
+        WriteSoulWithLifeHistory(soul, 2);
+        Assert.True(await _service.SaveGameAsync("source-soul", "unaltered original soul"));
+        var source = Assert.Single(Directory.GetFiles(_files.ResolvePath("saves/manual_saves"), "*.zip"));
+        var archiveHash = await HashFileAsync(source);
+        var liveSoul = await HashFileAsync(_files.ResolvePath(SoulPath));
+        var liveProfile = await HashFileAsync(_files.ResolvePath(AfterlifeEntityProfileState.StatePath));
+        var liveGeneration = File.ReadAllBytes(_files.SessionGenerationPath);
+        await _files.WriteFileAtomicAsync(LiveOnly, "old live");
+        int changed = 0, prepared = 0;
+        var state = new StateManager(_files, new(), NullLogger<StateManager>.Instance);
+        var loader = new SaveLoadService(_files, state, _logger, new SaveLoadServiceHooks
+        {
+            AfterLoadArchiveExtractedAsync = staging =>
+            {
+                var file = Path.Combine(staging, SoulPath);
+                var original = File.ReadAllText(file);
+                var root = JsonNode.Parse(original)!.AsObject();
+                if (changeSelectedField)
+                    root["soulName"] = "Detached substitute";
+                else
+                    root["livesHistory"]!.AsArray().Clear();
+                File.WriteAllText(file, root.ToJsonString(), new UTF8Encoding(false));
+                Assert.NotEqual(original, File.ReadAllText(file));
+                changed++;
+                return Task.CompletedTask;
+            },
+            BeforeLoadLeaseAcquisitionAsync = () => { prepared++; return Task.CompletedTask; }
+        });
+        var outcome = await loader.LoadGameWithOutcomeAsync(source);
+        Assert.Equal(1, changed);
+        Console.WriteLine($"SOUL_STAGING_DRIFT selected={changeSelectedField} result={outcome.Disposition} prepared={prepared}");
+        Assert.Equal(LoadReplacementDisposition.NotLoaded, outcome.Disposition);
+        Assert.Equal(0, prepared);
+        Assert.Contains("soul", outcome.Failure!.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(liveGeneration, File.ReadAllBytes(_files.SessionGenerationPath));
+        Assert.Equal(liveSoul, await HashFileAsync(_files.ResolvePath(SoulPath)));
+        Assert.Equal(liveProfile, await HashFileAsync(_files.ResolvePath(AfterlifeEntityProfileState.StatePath)));
+        Assert.Equal("old live", await _files.ReadFileAsync(LiveOnly));
+        Assert.Equal(archiveHash, await HashFileAsync(source));
+        Assert.False(File.Exists(_files.ActiveLoadTransactionJournalPath));
+    }
+
     private async Task<JsonObject> SeedProfileAndResourceAuthorityAsync(int lives)
     {
         var soul = JsonNode.Parse("""

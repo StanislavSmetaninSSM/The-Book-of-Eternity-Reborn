@@ -271,7 +271,7 @@ public partial class SaveLoadService
                 _fs.ResolveBackupPublicationRecovery(writeLease);
                 if (_hooks?.AfterLoadPublicationValidatedAsync != null)
                     await _hooks.AfterLoadPublicationValidatedAsync();
-                await _stateManager.RefreshGameStateAsync(writeLease);
+                await _stateManager.RefreshLoadedGameStateAsync(writeLease);
                 _stateManager.Settings.ApplyLoadedValues(settings);
             }
         }
@@ -431,11 +431,15 @@ public partial class SaveLoadService
                 throw new InvalidDataException("The selected archive changed during preparation.");
             if (_hooks?.AfterLoadArchiveExtractedAsync != null)
                 await _hooks.AfterLoadArchiveExtractedAsync(stagingRoot);
-            PrepareDetachedLoadProfile(stagingRoot, entries.Keys);
+            var detachedSoul = PrepareDetachedLoadProfile(stagingRoot, entries.Keys);
             var images = entries.Keys.ToDictionary(relative => relative,
                 relative => TrustedLocalFileImage.CaptureFile(scratch,
                     Path.Combine(stagingRoot, relative.Replace('/', Path.DirectorySeparatorChar))),
                 OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            if (detachedSoul != null && (!images.TryGetValue(SoulStateArchivePath, out var soulImage) ||
+                soulImage.Length != detachedSoul.Length ||
+                !string.Equals(soulImage.Sha256, detachedSoul.Sha256, StringComparison.Ordinal)))
+                throw new InvalidDataException("Detached soul state changed during profile preparation.");
             var config = Path.Combine(stagingRoot, "config.json");
             var settings = images.ContainsKey("config.json") ? StateManager.PrepareLocalLoadSettings(File.ReadAllBytes(config)) : null;
             var candidate = new PreparedLoadArchive(fullPath, sourceScope, sourceImage, stagingRoot, images, settings);
@@ -534,16 +538,26 @@ public partial class SaveLoadService
             throw new InvalidDataException("Incoming payload collides with the selected archive or its topology.");
     }
 
-    private static void PrepareDetachedLoadProfile(string stagingRoot, IEnumerable<string> paths)
+    private static SoulStateStreamProjection.Result? PrepareDetachedLoadProfile(string stagingRoot, IEnumerable<string> paths)
     {
         var set = paths.ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         byte[]? Read(string relative) => set.Contains(relative)
             ? File.ReadAllBytes(Path.Combine(stagingRoot, relative.Replace('/', Path.DirectorySeparatorChar))) : null;
         var original = AfterlifeEntityProfileState.DecodeMirrorObject(Read(AfterlifeEntityProfileState.StatePath));
-        if (original == null) return;
+        if (original == null) return null;
+        SoulStateStreamProjection.Result? soul = null;
+        if (set.Contains(SoulStateArchivePath))
+        {
+            var scope = new TrustedLocalFileScope([stagingRoot]);
+            using var stream = new FileStream(scope.ValidateFile(Path.Combine(stagingRoot,
+                SoulStateArchivePath.Replace('/', Path.DirectorySeparatorChar))),
+                FileMode.Open, FileAccess.Read, FileShare.Read, TrustedLocalFileImage.CopyBufferSize,
+                FileOptions.SequentialScan);
+            soul = SoulStateStreamProjection.Read(stream, stream.Length);
+        }
         var projected = original.DeepClone().AsObject();
         AfterlifeEntityProfileState.ApplyPlayerSoulProfileClientAuthority(projected,
-            AfterlifeEntityProfileState.DecodeMirrorObject(Read(SoulStateArchivePath)),
+            soul?.Root,
             AfterlifeEntityProfileState.DecodeMirrorObject(Read(ShiningAbodeState.StatePath)));
         if (!JsonNode.DeepEquals(original, projected))
         {
@@ -552,5 +566,6 @@ public partial class SaveLoadService
             output.Write(FileSystemManager.EncodeUtf8WithPreamble(projected.ToJsonString(SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)));
             output.Flush(flushToDisk: true);
         }
+        return soul;
     }
 }

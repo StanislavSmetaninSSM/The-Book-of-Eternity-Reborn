@@ -2256,9 +2256,9 @@ public sealed class SaveLoadServiceTests : IDisposable
         SaveLoadService.ValidateTrustedArchiveBudget(
             [new("save_metadata.json", IsDirectory: false,
                 Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
-        AssertEntryLimitBoundary(
-            "game_state/meta/soul_state.json",
-            budget.MaxSoulStateExpandedBytes);
+        SaveLoadService.ValidateTrustedArchiveBudget(
+            [new("game_state/meta/soul_state.json", IsDirectory: false,
+                Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
         var aggregateExact = Enumerable
             .Range(
                 0,
@@ -2307,6 +2307,8 @@ public sealed class SaveLoadServiceTests : IDisposable
         aggregateExact.Add(new("lore/a/b/another.bin", IsDirectory: false,
             Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
         aggregateExact.Add(new("save_metadata.json", IsDirectory: false,
+            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
+        aggregateExact.Add(new("game_state/meta/soul_state.json", IsDirectory: false,
             Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
         // Archive transport does not enlarge the global turn-snapshot
         // opaque "original member" exception.
@@ -2398,7 +2400,7 @@ public sealed class SaveLoadServiceTests : IDisposable
 
     [Theory]
     [InlineData("manifest-malformed")]
-    [InlineData("soul-state-expanded")]
+    [InlineData("soul-state-malformed")]
     [InlineData("aggregate-expanded")]
     [InlineData("alternate-data-stream")]
     public async Task LoadGameAsync_ArchiveBudgetRejectionPrecedesLifecycleAndPreservesSession(
@@ -3164,11 +3166,8 @@ public sealed class SaveLoadServiceTests : IDisposable
                 await WriteArchiveEntryAsync(archive, "save_manifest.json", "{");
                 break;
 
-            case "soul-state-expanded":
-                await WriteRepeatedArchiveBytesAsync(
-                    archive,
-                    "game_state/meta/soul_state.json",
-                    budget.MaxSoulStateExpandedBytes + 1);
+            case "soul-state-malformed":
+                await WriteArchiveEntryAsync(archive, "game_state/meta/soul_state.json", "{");
                 break;
 
             case "aggregate-expanded":
