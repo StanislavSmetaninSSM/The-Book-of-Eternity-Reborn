@@ -39,10 +39,27 @@ public sealed partial class GameEngineTurnLifecycleTests
         Assert.Equal(1, evidence["HelperClosingCallbacks"]!.GetValue<int>());
     }
 
+    [Fact]
+    public async Task ActiveLoadLongOriginalFinish_RetainsConnectionPastFormerBridgeDeadline()
+    {
+        var evidence = await RunHostedSaveLoadProbeAsync("engine-active-load-daemon-handoff", "ll-", 1, guardianSeconds: 140);
+        var detail = evidence.ToJsonString();
+        Assert.True(evidence["OriginalStopped"]!.GetValue<bool>(), detail);
+        Assert.True(evidence["OriginalFinishHeldAtLeast65Seconds"]!.GetValue<bool>(), detail);
+        Assert.Null(evidence["SetupFailure"]);
+        Assert.Null(evidence["CleanupFailure"]);
+        Assert.Null(evidence["ServerJoinFailure"]);
+        Assert.Null(evidence["LoadJoinFailure"]);
+        Assert.True(evidence["AuthenticatedReplacementBeforeWaiterRelease"]!.GetValue<bool>(), detail);
+        Assert.True(evidence["ReplacementStopped"]!.GetValue<bool>(), detail);
+        Assert.True(evidence["ExactArchiveAndReplacementData"]!.GetValue<bool>(), detail);
+    }
+
     /// <summary>Runs the real replacement and helper only under the existing neutral native guardian.</summary>
     public static async Task WriteActiveLoadDaemonGuardHandoffProbeAsync(string package, string output, int mode, string own)
     {
-        Assert.Equal(0, mode);
+        Assert.InRange(mode, 0, 1);
+        var longFinish = mode == 1;
         var launch = NeutralTerminalLaunch.Create(package, own);
         var root = Directory.GetParent(launch.Scratch)!.FullName;
         var seed = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance);
@@ -101,7 +118,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                     {
                         Assert.Equal(1, Interlocked.Increment(ref loadPublicationCuts));
                         atLoadGuard.TrySetResult();
-                        await releaseLoad.Task.WaitAsync(TimeSpan.FromSeconds(12));
+                        await releaseLoad.Task.WaitAsync(TimeSpan.FromSeconds(longFinish ? 90 : 12));
                     }
                 });
             using (ExecutionContext.SuppressFlow()) loading = Task.Run(async () =>
@@ -138,6 +155,21 @@ public sealed partial class GameEngineTurnLifecycleTests
             Assert.Equal(savedMarker, File.ReadAllBytes(marker));
             evidence["OriginalStopped"] = true;
             evidence["CommittedGenerationAtGuard"] = committedGeneration;
+
+            if (longFinish)
+            {
+                // The genuine original stop has completed and replacement
+                // bytes/generation are already installed. Keep the real
+                // client inside its retained publication/refresh admission
+                // beyond the former bridge wait, before any finish frame.
+                var wait = System.Diagnostics.Stopwatch.StartNew();
+                await Task.Delay(TimeSpan.FromSeconds(65));
+                Assert.False(loading.IsCompleted);
+                Assert.Equal(stoppedA, ReadRecord());
+                Assert.Equal(committedGeneration, FileSystemManager.ParseSessionGenerationText(File.ReadAllText(seed.SessionGenerationPath)));
+                Assert.Equal(savedMarker, File.ReadAllBytes(marker));
+                evidence["OriginalFinishHeldAtLeast65Seconds"] = wait.Elapsed >= TimeSpan.FromSeconds(65);
+            }
 
             var helperFiles = new FileSystemManager(root, NullLogger<FileSystemManager>.Instance,
                 PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks

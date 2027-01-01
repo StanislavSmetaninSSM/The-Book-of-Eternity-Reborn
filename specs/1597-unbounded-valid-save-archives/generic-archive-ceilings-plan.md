@@ -234,3 +234,59 @@ unchanged); actual predicate remains the same. Extracted actual
 wait-call control RED prior-only 12 != 60, GREEN all six prior route
 tests plus 20 existing self-Save neighbors. Next new fresh root and
 genuine console turn, no hiding initial aborted attempt.
+
+## Actual ordinary 1 GiB archive committed; continuation blocked — 2027-01-01
+
+Exact current65c96725: first wait-corrected launch r1597c reached main
+and native bridge/daemon; redundant Settings navigation to an already
+disabled optional reviewer timed out before Save, 0 actions. Guardian
+physical echild true, not logical completion. Fresh r1597d leaves stock
+reviewer default OFF (no configuration override). Actual ordinary
+player Options → Save name/description, one unique own archive, actual
+ack at 132.820 s; actual Options → Load of same unique archive at
+136.975 s. Main A exact Stopped / OwnedScopeEmpty at 12:42:37.105 UTC;
+new installed generation at 12:43:35.381 UTC. Actual client visible at
+237.307 s “Сохранение загружено. Продолжение остановлено... Запуск
+новой сессии ГМа не подтверждён.” No accepted player action/GM request
+or B receipt. Final witness driver exit1, guardian ECHILD true, reaped2,
+emergency/failures0/deadlinefalse but logical cleanup NOT established.
+
+Independent detached streamed verification after physical settlement:
+archive 5,087,004 bytes SHA-256
+56b4716bd6d6ab8d087242e53d95e82ce7d8998d14e95351ab928cc320774009,
+100 exact manifest members, full CRC and every manifested SHA/length
+verified. Installed prior 1,073,741,824 bytes SHA39ef5736cf25448b2ef969c0eff6f18699bc60831097d8cc83c0d7ad4eb2a818,
+and active original setup41 308 bytes SHA
+b553baf3bceac42d2b6dc6c69dc332610098793fc8594beb7ce19956a3959b4d
+both match exact archived data; zero accepted new story rows. No OOM
+kill observed. This is actual ordinary Save and committed Load DATA,
+not a playable continuation or success of T009b.
+
+Two separate causal candidates independently reviewed:
+1. BridgeHost.LoadSession.cs waits a fixed 60 s after original stop
+receipt for the one original finish frame. Real generation installed
+~58 s after Stopped, visible result ~100 s after Stopped. Strong
+timing/code evidence of timeout, but actual missing receipt does not
+alone distinguish from refresh failure. Add isolated real native
+Load whose committed publication gate intentionally delays its
+existing original finish by >=65 s; same A Stopped, actual new
+generation, one original connection, no early restart, exactly one
+authenticated B afterward. Preserve no replay, cancellation, EOF,
+generation and worker/source/receipt gates. No new arbitrary valid
+Load duration threshold. Test-only explicit 140s guardian.
+2. Actual daemon idle observation 12:43:00 failed IOException during
+local-admission AcquireAsync while original Main A was Stopped and
+Load held Main owner guard; repeated daemon errors followed. Isolate
+exact physical supported sharing on Stopped-main owner guard: optional
+read-only idle observation must return typed pre-admission deferral
+with *no* data, no remote lease, no re-execution; following independent
+observation after release still defers against the exact Stopped A; a local
+   guard release is not a new Running B receipt. Actual fresh B is later
+   proved by native/live coverage. Existing daemon's
+typed deferral pacing handles 1s..60s progressively. Do not catch
+generic IOException or suppress actual original-body failures.
+
+Tests before candidate: portable-active-load-long-original-finish and
+gm-idle-stopped-owner-load-sharing. Current source and product unchanged
+at this checkpoint; no new production claims until causal RED/GREEN and
+independent review. No replay of r1597d or unconfirmed Main ownership.

@@ -65308,6 +65308,28 @@
       "selectors": [{"project": "integration", "tests": ["BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.ActiveLoadDaemonGuardHandoff_ContendedExistenceReadUsesReplacementOnce"]}]
     },
     {
+      "id": "portable-active-load-long-original-finish",
+      "responsibility": "#1597 T009b actual native original Stop and committed Load held 65 seconds before the original finish; confirm exact new generation/owner without replay.",
+      "excludes": "No live GM turn, provider, timer-free legacy command or platform parity claim.",
+      "changeHints": ["BookOfEternityGMBridge/BridgeHost.LoadSession.cs", "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.LoadDaemonGuardHandoff.cs"],
+      "related": ["portable-active-load-daemon-guard-handoff"],
+      "requirements": {"frontendBuild": false, "exclusive": true, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [{"project":"integration","tests":["BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.ActiveLoadLongOriginalFinish_RetainsConnectionPastFormerBridgeDeadline"]}]
+    },
+    {
+      "id": "gm-idle-stopped-owner-load-sharing",
+      "responsibility": "#1597 exact stopped Main owner guard is physically shared during optional idle observation; typed pre-admission deferral and next independent observation.",
+      "excludes": "No active or foreign Main adoption, replay, live daemon loop or platform parity.",
+      "changeHints": ["BookOfEternityClient/Core/GmSessionRunPersistence.cs", "BookOfEternityClient/Core/FileSystemManager.MainRunFence.cs", "BookOfEternityClient/Services/GmRuntime/GmMainParticipatingControl.Idle.cs", "BookOfEternityClient.Tests/GmDaemonTerminalProgressTests.cs"],
+      "related": ["gm-daemon-terminal-progress-metadata"],
+      "requirements": {"frontendBuild": false, "exclusive": false, "ciRunner": "ubuntu-24.04"},
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [{"project":"unit","tests":["BookOfEternityClient.Tests.GmDaemonTerminalProgressTests.FixedIdleObservationDefersExactStoppedMainOwnerSharingBeforeAnyData"]}]
+    },
+    {
       "id": "healthy-main-marker-routing",
       "responsibility": "#1515 healthy main marker explicit external routing preserves exact merged manual Save stream and failure diagnostics; authored controlled merged sink, not PTY.",
       "excludes": "No live/world, no parser weakening, no physical/failure suppression; mixed trace DATA admission remains separate.",

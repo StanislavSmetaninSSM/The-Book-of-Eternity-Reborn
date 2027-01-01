@@ -90,6 +90,59 @@ public sealed class GmDaemonTerminalProgressTests
     }
 
     [Fact]
+    public async Task FixedIdleObservationDefersExactStoppedMainOwnerSharingBeforeAnyData()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var root = Directory.CreateTempSubdirectory("boe-idle-load-guard-");
+        try
+        {
+            var files = new FileSystemManager(root.FullName, NullLogger<FileSystemManager>.Instance);
+            files.EnsureDirectoryStructure();
+            string generation;
+            await using (var bootstrap = await files.AcquireCanonicalWriteLeaseAsync())
+                generation = files.GetOrCreateSessionGeneration(bootstrap);
+            var identity = new GmSessionRunIdentity(files.BasePath, Guid.NewGuid().ToString("N"),
+                generation, 1, GmSessionRunBackend.LinuxSupervisor, Guid.NewGuid().ToString("N"), "fixture-boot");
+            var stopped = new GmSessionRunRecord(1, identity, GmSessionRunDisposition.Stopped,
+                new(identity, GmSessionRunStopKind.OwnedScopeEmpty, identity.BootId));
+            var recordPath = Path.Combine(root.FullName, ".boe_runtime", "gm-runs", "main.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(recordPath)!);
+            var record = GmSessionRunRecordCodec.Encode(stopped);
+            File.WriteAllBytes(recordPath, record);
+            using (var held = await GmMainOwnerGuard.AcquireAsync(files.BasePath, attempts: 1))
+            {
+                // Prove the actual ordinary file constructor refuses sharing.
+                var guardPath = Path.Combine(root.FullName, ".boe_runtime", "locks", "gm-main-owner.lock");
+                var busy = Assert.Throws<IOException>(() =>
+                {
+                    using var other = new FileStream(guardPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                });
+                Assert.True(FileSystemManager.IsSupportedConstructorSharingFailure(busy));
+                using var output = new MemoryStream();
+                Assert.Equal(0, await GmMainParticipatingControl.RunIdleObservationAsync(files, output));
+                output.Position = 0;
+                using var message = JsonDocument.Parse(await new StreamReader(output).ReadLineAsync()
+                    ?? throw new InvalidDataException("Idle deferral missing."));
+                Assert.True(message.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal("idle-deferred-before-admission", message.RootElement.GetProperty("state").GetString());
+                Assert.Equal(2, message.RootElement.EnumerateObject().Count());
+                Assert.Equal(record, File.ReadAllBytes(recordPath));
+            }
+            // Release of the local guard alone is not a Running replacement
+            // receipt. The exact stopped A still admits no daemon observation.
+            using var next = new MemoryStream();
+            Assert.Equal(0, await GmMainParticipatingControl.RunIdleObservationAsync(files, next));
+            next.Position = 0;
+            using var fresh = JsonDocument.Parse(await new StreamReader(next).ReadLineAsync()
+                ?? throw new InvalidDataException("Fresh idle deferral missing."));
+            Assert.Equal("idle-deferred-before-admission", fresh.RootElement.GetProperty("state").GetString());
+            Assert.Equal(2, fresh.RootElement.EnumerateObject().Count());
+            Assert.Equal(record, File.ReadAllBytes(recordPath));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
     public async Task FixedIdleObservationShowsBusyWithoutDataThenFreshPendingUnderSameGeneration()
     {
         if (!OperatingSystem.IsLinux()) return;
