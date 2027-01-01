@@ -2871,6 +2871,60 @@
       ]
     },
     {
+      "id": "save-archive-skill-closure-admission",
+      "responsibility": "#1597 T008c actual normal producer with schema-valid player skills and exact mastery pair, real Save/list/typed Load and original closure/byte identity.",
+      "excludes": "No actual skill acquisition, full gameplay or all skill runtime readers, other semantic documents, or entire issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.Skills.cs",
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.CanonicalSkillMastery.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveSkillClosureStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveSkillClosureStreamingTests.ActualWriterSmallSkillPairLoadsWithExactClosure"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-archive-real-large-skill-closure",
+      "responsibility": "#1597 T008c actual valid current player skill descriptions over 64MiB with exact mastery pair, real writer Save/list/typed Load and restored archive byte identity.",
+      "excludes": "No naturally played/acquired skills, full gameplay, whole skill runtime, or whole issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.Skills.cs",
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.CanonicalSkillMastery.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveSkillClosureStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveSkillClosureStreamingTests.ActualWriterLargeValidSkillDescriptionsLoadWithExactClosure"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-resource-history-admission",
       "responsibility": "#1597 T008b genuine Mortal bootstrap, coherent small typed resource history, actual ordinary Save/list/Load, current resource projection, original bytes and replay identity.",
       "excludes": "No whole game turn or all resource runtime readers, other documents, or whole issue qualification.",
