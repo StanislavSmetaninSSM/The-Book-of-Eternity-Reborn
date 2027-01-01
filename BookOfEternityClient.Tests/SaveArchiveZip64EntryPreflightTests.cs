@@ -91,6 +91,81 @@ public sealed class SaveArchiveZip64EntryPreflightTests
         Assert.IsType<InvalidDataException>(refusal);
     }
 
+    [Fact]
+    public void ActualNonSeekableWriterDataDescriptorRemainsReadableAndAdmitted()
+    {
+        using var destination = new NonSeekableDestination();
+        using (var writer = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: true))
+        using (var target = writer.CreateEntry("lore/a.bin", CompressionLevel.NoCompression).Open())
+            target.Write(new byte[] { 0x61, 0x62, 0x63 });
+        var bytes = destination.ToArray();
+        Assert.Equal(0x04034b50u, BinaryPrimitives.ReadUInt32LittleEndian(bytes));
+        Assert.NotEqual(0, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(6)) & 8);
+        using var data = new MemoryStream(bytes, writable: false);
+        using (var zip = new ZipArchive(data, ZipArchiveMode.Read, leaveOpen: true))
+        using (var entry = Assert.Single(zip.Entries).Open())
+        {
+            Assert.Equal(0x61, entry.ReadByte());
+            Assert.Equal(0x62, entry.ReadByte());
+            Assert.Equal(0x63, entry.ReadByte());
+            Assert.Equal(-1, entry.ReadByte());
+        }
+        data.Position = 1;
+        SaveLoadService.ValidateTrustedArchiveBeforeMaterialization(data);
+        Assert.Equal(1, data.Position);
+    }
+
+    [Theory]
+    [InlineData("signature", "header signature")]
+    [InlineData("metadata-overrun", "local entry data")]
+    [InlineData("compressed-overrun-after-metadata", "local entry data")]
+    public void ActualLocalHeaderAndDataBoundsAreRequired(string damage, string expected)
+    {
+        using var original = MakeEntryArchive(0, false, null);
+        var bytes = original.ToArray();
+        var directory = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(
+            bytes.AsSpan(bytes.Length - EocdLength + 16)));
+        Assert.Equal(0x04034b50u, BinaryPrimitives.ReadUInt32LittleEndian(bytes));
+        var localMetadata = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(26)) +
+            BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(28));
+        var available = directory - 30;
+        Assert.True(localMetadata > 0 && available >= localMetadata);
+        switch (damage)
+        {
+            case "signature":
+                bytes[0] = 0;
+                break;
+            case "metadata-overrun":
+                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(28), ushort.MaxValue);
+                break;
+            case "compressed-overrun-after-metadata":
+                // Fits the coarse local-header bound but exceeds the data
+                // range after the actual variable-length metadata.
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(directory + 20),
+                    checked((uint)(available - localMetadata + 1)));
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(damage));
+        }
+        using var data = new MemoryStream(bytes, writable: false);
+        data.Position = 1;
+        var failure = Assert.Throws<InvalidDataException>(
+            () => SaveLoadService.ValidateTrustedArchiveBeforeMaterialization(data));
+        Assert.Contains(expected, failure.Message);
+        Assert.Equal(1, data.Position);
+    }
+
+    private sealed class NonSeekableDestination : MemoryStream
+    {
+        public override bool CanSeek => false;
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+        public override long Seek(long offset, SeekOrigin loc) => throw new NotSupportedException();
+    }
+
     private static MemoryStream MakeEntryArchive(int mask, bool unknownExtras, string? damage)
     {
         using var original = new MemoryStream();

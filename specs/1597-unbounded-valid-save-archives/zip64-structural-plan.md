@@ -213,3 +213,22 @@ payload hash/length and semantic checks, transitional byte budget, exact
 central framing and original stream position.
 Candidate build/GREEN pending. No actual physical >4 GiB or arbitrary byte
 limit removal claimed; current .NET disk-only layout limitation remains explicit.
+
+### Z2 GREEN and local-header controls (2027-01-01 04:29 UTC)
+
+Exact candidate client+Unit Debug build 214.59s, zero errors,
+101 warnings. Official Z2 21/21, Z1 25/25, classic original inventory
+12/12 PASS (runner26.316/28.907/22.122s). Independent SOURCE review
+accepted bounded candidate. Added four source-review controls without
+changing production: actual nonseekable ZipArchive writer's data
+descriptor preserves bytes and passes raw preflight; corrupt local
+signature, variable header metadata overrun, and a compressed range
+that fits the coarse bound but overruns after actual metadata are
+refused with the original cursor preserved. Final Z2 25/25, official
+runner24.542s, test453ms; test-only rebuild66.17s zero errors,
+48 warnings. All five invocations (including unchanged Z1 controls
+from previous checkpoint) retain separate scope; this block's four
+GREEN invocations had no skip, timeout, duplication, or incomplete
+runner cleanup. No physical >4 GiB or full ordinary Load claim from
+ZIP64 structure alone. Ordinary affected integration and genuine
+many-member Save/list/Load are next on the new production preflight.
