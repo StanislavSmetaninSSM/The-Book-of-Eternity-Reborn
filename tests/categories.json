@@ -2,6 +2,61 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "save-archive-remaining-owner-admission",
+      "responsibility": "#1597 T008d4 actual canonical small inline readable item, exact inventory/index/owner and ordinary Save/list/typed Load.",
+      "excludes": "Not actual played 5000 entries or naturally writer-generated 70MiB authority, no full ordinary runtime or whole issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/CanonicalResourceOwnerAuthorityComposer.cs",
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveRemainingOwnerStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveRemainingOwnerStreamingTests.ActualWriterSmallInlineReadableItemLoadsWithExactOwner"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-archive-real-large-remaining-owner",
+      "responsibility": "#1597 T008d4 actual large inline readable item (valid narratives) and genuine writer archive with legally enlarged semantically equal authority layout; raw/list/typed Load exact original.",
+      "excludes": "Not actual played 5000 entries or naturally writer-generated 70MiB authority, no full ordinary runtime or whole issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/CanonicalResourceOwnerAuthorityComposer.cs",
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveRemainingOwnerStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveRemainingOwnerStreamingTests.ActualWriterLargeInlineReadableItemLoadsWithExactOwner",
+            "BookOfEternityClient.Tests.SaveArchiveRemainingOwnerStreamingTests.ActualWriterArchiveWithLargeEquivalentOwnerAuthorityLayoutLoads"
+          ]
+        }
+      ]
+    },
+    {
       "id": "streamed-resource-root-parser",
       "responsibility": "#1597 T008d3 shared definition/state typed stream envelope parity, exact domain/global identity and raw UTF8/extent.",
       "excludes": "No gameplay progression or whole runtime/issue qualification.",
