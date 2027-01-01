@@ -13,7 +13,8 @@ import zipfile
 import joint_seed_fixture
 from streamed_live_evidence import prior_fixture_witness, prior_fixture_readback, file_witness, FileWitness, PRIOR_STORY_PATH
 from relay_phase_evidence import (require_native_bootstrap_path_budget,
-    relay_inventory, relay_package_preflight, strict_settings)
+    relay_inventory, relay_package_preflight, strict_settings, TERMINAL_SOURCE_FILES,
+    TERMINAL_NODE_SHA256S, terminal_package_preflight, self_save_runtime_root)
 
 STAGES=('native','publish-client','publish-bridge','publish-helper','export','deploy','verify')
 SEED_EXPORTS={
@@ -270,6 +271,61 @@ def install_fixture_prior_history(source,session):
             'path':'game_state/world/mortal_living_world_history.json','syntheticPriorDataOnly':True}
 
 
+def deploy_runtime(package,session,self_save):
+    """The explicit active-Load route uses the sibling only; default unchanged."""
+    package=Path(package);session=Path(session)
+    if type(self_save) is not bool:raise ValueError('Exact runtime placement mode required')
+    if self_save:
+        if self_save_runtime_root(session.parent)!=package:
+            raise ValueError('Unexpected self-Save runtime package')
+        return package
+    nested=session/'_runtime'
+    shutil.copytree(package,nested)
+    return nested
+
+
+def collect_terminal_inputs(repo,env):
+    """Pin the known terminal source, releases and actual Node before destination writes."""
+    try:
+        node=Path(env['BOE_TERMINAL_NODE']);prefix=Path(env['BOE_TERMINAL_PREFIX'])
+    except KeyError as error:raise ValueError('Explicit terminal Node and dependency prefix required') from error
+    if not node.is_absolute() or not prefix.is_absolute() or not safe_member(node.parent,node.name).is_file():
+        raise ValueError('Terminal Node pin/path differs')
+    node_sha=digest(node)
+    if node_sha not in TERMINAL_NODE_SHA256S or not os.access(node,os.X_OK):raise ValueError('Terminal Node pin differs')
+    root=Path(repo)/'tests/fixtures'
+    sources={name:digest(safe_member(root,name)) for name in sorted(TERMINAL_SOURCE_FILES)}
+    provenance=strict_settings(safe_member(root,'SelectionPrompt/terminal/provenance.json').read_bytes())
+    if set(provenance)!={'@xterm/headless','@xterm/addon-unicode11'} or provenance['@xterm/headless']['version']!='6.0.0' or provenance['@xterm/addon-unicode11']['version']!='0.9.0':
+        raise ValueError('Terminal dependency release differs')
+    expected={name:hash for value in provenance.values() for name,hash in value['files'].items()}
+    actual={row['path']:row['sha256'] for row in inventory(prefix)}
+    if len(expected)!=17 or actual!=expected:raise ValueError('Terminal dependency inventory differs')
+    return {'Sources':sources,'Dependencies':expected,'Node':str(node),'NodeSHA256':node_sha,'Prefix':str(prefix)}
+
+
+def copy_terminal_inputs(repo,phase,inputs):
+    """Copy only independently pinned DATA into fresh private roots."""
+    source_root=Path(repo)/'tests/fixtures';prefix=Path(inputs['Prefix']);phase=Path(phase)
+    def copy(root,target,pins):
+        target.mkdir(mode=0o700)
+        for name,expected in pins.items():
+            source=safe_member(root,name)
+            if digest(source)!=expected:raise ValueError('Terminal input drift')
+            output=safe_member(target,name);output.parent.mkdir(parents=True,exist_ok=True)
+            with source.open('rb') as src,output.open('xb') as dst:shutil.copyfileobj(src,dst,256*1024)
+            output.chmod(0o700 if source.stat().st_mode&0o111 else 0o600)
+            if digest(output)!=expected:raise ValueError('Terminal copy drift')
+        rows=inventory(target)
+        return {r['path']:r['mode'] for r in rows}
+    sources=inputs['Sources'];dependencies=inputs['Dependencies']
+    source_modes=copy(source_root,phase/'terminal-fixture',sources)
+    dep_modes=copy(prefix,phase/'terminal-deps',dependencies)
+    return {'TerminalFixturePins':sources,'TerminalFixtureModes':source_modes,
+            'TerminalDependencyPins':dependencies,'TerminalDependencyModes':dep_modes,
+            'TerminalNodePath':inputs['Node'],'TerminalNodeSHA256':inputs['NodeSHA256']}
+
+
 def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture_prior_history=None, joint_seed_result=None, fixture_prior_story=None):
     """Coordinate real publication/export once; write final readiness only after joins."""
     repo=Path(repo).absolute();dest=Path(destination).absolute();build_path=Path(build_manifest).absolute()
@@ -287,6 +343,7 @@ def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture
             raise ValueError('Large prior story requires a fresh explicit scout setup')
         prior_story_proof=prior_fixture_witness(prior_story)
     else:prior_story=None;prior_story_proof=None
+    terminal_inputs=collect_terminal_inputs(repo,os.environ) if prior_story is not None else None
     build_raw=build_path.read_bytes();build=strict_settings(build_raw)
     if build.get('configuration')!='Debug' or build.get('framework')!='net8.0' or not build.get('toolVersions'):
         raise ValueError('Owning build configuration/tool versions required')
@@ -353,15 +410,19 @@ def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture
                         if file_witness(prior_story)!=FileWitness(prior_story_proof['Length'],prior_story_proof['SHA256']):
                             raise ValueError('Independent prior fixture source changed during copy')
                         verified['fixturePriorStory']=prior_fixture_readback(session,prior_story_proof)
-                    shutil.copytree(package,session/'_runtime');shutil.copytree(repo/'tools/gm-relay',phase/'relay')
+                    runtime=deploy_runtime(package,session,prior_story_proof is not None)
+                    shutil.copytree(repo/'tools/gm-relay',phase/'relay')
+                    terminal_pins=copy_terminal_inputs(repo,phase,terminal_inputs) if terminal_inputs is not None else {}
                     (phase/'empty-user.npmrc').write_bytes(b'');(phase/'empty-global.npmrc').write_bytes(b'')
                     private_tree(dest)
-                    pins={'RuntimePins':relay_inventory(session/'_runtime'),'RelayPins':relay_inventory(phase/'relay'),
+                    pins={'RuntimePins':relay_inventory(runtime),'RelayPins':relay_inventory(phase/'relay'),
                           'ReceiptHelperPins':relay_inventory(helper),'DriverSHA256':digest(driver),
                           'EvidenceModuleSHA256':digest(evidence),'ConsoleRouteModuleSHA256':digest(driver.with_name('mortal_console_routes.py'))}
                     if prior_story_proof is not None:
                         pins['LargePriorStory']=prior_story_proof
                         pins['StreamedEvidenceModuleSHA256']=digest(driver.with_name('streamed_live_evidence.py'))
+                        pins.update(terminal_pins)
+                        terminal_package_preflight(phase,pins)
                     if joint_seed:
                         pins['JointSeedModuleSHA256']=digest(driver.with_name('joint_seed_fixture.py'))
                         pins['JointSeedDescriptorSHA256']=digest(seed_path)
@@ -370,8 +431,10 @@ def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture
                     if not pins_match(repo,source) or not pins_match(repo,outputs):raise ValueError('Closing input drift')
                     for project,target in projects.values():published_join(repo,target,project,outputs,native)
                     copied_source_join(repo/'tools/gm-relay',phase/'relay')
-                    if inventory(package)!=inventory(session/'_runtime'):raise ValueError('Runtime deployment drift')
-                    relay_package_preflight(phase,session/'_runtime',driver)
+                    runtime=self_save_runtime_root(session.parent) if prior_story_proof is not None else session/'_runtime'
+                    if runtime!=package and inventory(package)!=inventory(runtime):raise ValueError('Runtime deployment drift')
+                    deployed_manifest,_=relay_package_preflight(phase,runtime,driver)
+                    if prior_story_proof is not None:terminal_package_preflight(phase,deployed_manifest)
                     if strict_settings((phase/'relay-phase-package.json').read_bytes())['ReceiptHelperPins']!=relay_inventory(helper):raise ValueError('Helper deployment drift')
                     if prior_story_proof is not None:prior_fixture_readback(session,prior_story_proof)
                     if joint_seed:joint_seed_fixture.validate_deployed(strict_settings(seed_path.read_bytes()),dest/'play')

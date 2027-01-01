@@ -107,3 +107,25 @@ preserve exact planned/executed counts and zero skip. `test-live-terminal-fences
 Total 118 passing Python DATA controls, historical failures retained
 separately. Independent test-only SOURCE PASS confirms no criterion
 weakened. Native/game/browser route still unrun.
+
+Explicit prior-story preparation closure (base ea6e69b2):
+existing self-Save Load driver requires a sibling runtime package;
+the old general preparer always copied runtime inside the canonical
+world and did not build the required terminal fixture envelope.
+Do not remove runtime from an existing world or weaken Load authority.
+New explicit prior-story path uses the freshly independently published
+sibling (existing self_save_runtime_root admits exact absence of nested
+_runtime), while default preparation still copies the nested runtime.
+Pre-admit the shared exact fixed source and external Node/deps pins,
+copy only those into fresh private terminal directories, verify mode,
+digest, provenance and actual Node through the existing exact
+terminal_package_preflight at deploy and again final verification.
+All source/output/relay/publish/seed joins remain. Real pinned Node
+24.22.3 and 17 dependency file test package; new
+`test_large_prior_story_preparation.py` 3/3 PASS (initial missing
+fixture entry points RED), `test-mortal-preparation.py` 22/22 PASS.
+Independent bounded SOURCE PASS, no continuing blockers in this
+preparation path detected; still no actual native game execution.
+The terminal package requires BOE_TERMINAL_NODE and BOE_TERMINAL_PREFIX
+bound to existing exact local tools. Test also binds BOE_TEST_SOURCE_REPO
+to checked out source. No new runtime product behavior.
