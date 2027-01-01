@@ -2,6 +2,32 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "streamed-local-settings-image",
+      "responsibility": "#1597 T008e source-bound settings decode, exact file-backed reviewer preference byte splice and preserved encoding/duplicate semantics.",
+      "excludes": "No broad runtime qualification or constant-memory claim.",
+      "changeHints": [
+        "BookOfEternityClient/Core/StateManager.LocalSettings.cs",
+        "BookOfEternityClient/Core/StateManager.LocalSettingsImage.cs",
+        "BookOfEternityClient.Tests/LocalSettingsImageTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.LocalSettingsImageTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-config-small",
       "responsibility": "Actual ordinary writer small UTF16 settings with exact local reviewer preference replacement and unrelated original bytes.",
       "excludes": "#1597 T008e bounded configuration layout/authority only; no real long gameplay or full project qualification.",

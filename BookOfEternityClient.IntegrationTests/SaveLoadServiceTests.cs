@@ -2275,6 +2275,9 @@ public sealed class SaveLoadServiceTests : IDisposable
                      .Append(CanonicalResourceOwnerAuthorityComposer.AuthorityPath))
             SaveLoadService.ValidateTrustedArchiveBudget(
                 [new(path, IsDirectory: false, Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
+        foreach (var path in new[] { "config.json", "CONFIG.JSON" })
+            SaveLoadService.ValidateTrustedArchiveBudget(
+                [new(path, IsDirectory: false, Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
         var aggregateExact = Enumerable
             .Range(
                 0,
@@ -2293,7 +2296,7 @@ public sealed class SaveLoadServiceTests : IDisposable
         // Keep eager-document and unresolved-path inputs at their old ceiling.
         foreach (var path in new[]
                  {
-                     "config.json", "./CONFIG.JSON", "stories/current.jsonl",
+                     "./CONFIG.JSON", "stories/current.jsonl",
                      "game_state/player/sub/skills_active.json", "game_state/player/skill_mastery.json.bak",
                      "SAVE_METADATA.JSON", "./save_metadata.json", "lore/save_metadata.json",
                      "stories/mortal_life_0.jsonl", "stories/mortal_life_01.jsonl",
@@ -2341,6 +2344,8 @@ public sealed class SaveLoadServiceTests : IDisposable
                      .Where(path => !aggregateExact.Any(entry => entry.Path.Equals(path, StringComparison.OrdinalIgnoreCase))))
             aggregateExact.Add(new(path, IsDirectory: false,
                 Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
+        aggregateExact.Add(new("config.json", IsDirectory: false,
+            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
         // Archive transport does not enlarge the global turn-snapshot
         // opaque "original member" exception.
         Assert.False(SaveLoadService.IsOpaqueLoreBinary("lore/subdir/large.bin"));

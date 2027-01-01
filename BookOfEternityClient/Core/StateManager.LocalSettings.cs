@@ -51,6 +51,13 @@ public partial class StateManager
         var originalBody=encoding.GetBytes(text);
         if(!archiveBytes.AsSpan(hasPreamble?preamble.Length:0).SequenceEqual(originalBody))
             throw new InvalidDataException("Archived config encoding is not reversible.");
+        var (startChar,endChar,value)=FindReviewerPreferencePatch(text,enabled);
+        var updated=text[..startChar]+value+text[endChar..];
+        return (hasPreamble?preamble:Array.Empty<byte>()).Concat(encoding.GetBytes(updated)).ToArray();
+    }
+
+    private static (int StartChar, int EndChar, string Value) FindReviewerPreferencePatch(string text,bool enabled)
+    {
         var utf8=Encoding.UTF8.GetBytes(text);
         var reader=new Utf8JsonReader(utf8);
         var name=SettingsReadJsonOpts.PropertyNamingPolicy?.ConvertName(nameof(GameSettings.MortalIndependentReviewerEnabled))
@@ -84,8 +91,7 @@ public partial class StateManager
         // do not reserialize the object or lose unknown properties.
         var startChar=Encoding.UTF8.GetCharCount(utf8.AsSpan(0,start));
         var endChar=Encoding.UTF8.GetCharCount(utf8.AsSpan(0,end));
-        var updated=text[..startChar]+value+text[endChar..];
-        return (hasPreamble?preamble:Array.Empty<byte>()).Concat(encoding.GetBytes(updated)).ToArray();
+        return (startChar,endChar,value);
     }
 
     private static GameSettings DecodeLocalSettings(byte[] bytes)
@@ -94,7 +100,26 @@ public partial class StateManager
         {
             using var stream = new MemoryStream(bytes, writable: false);
             using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-            return StrictJsonAuthority.Deserialize<GameSettings>(reader.ReadToEnd(), SettingsReadJsonOpts, "config.json")
+            return DecodeLocalSettingsText(reader.ReadToEnd());
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("config.json is invalid; its existing bytes have been preserved.", ex);
+        }
+    }
+
+    internal static GameSettings PrepareLocalLoadSettingsFromText(string? text)
+    {
+        var candidate = new GameSettings();
+        if (text != null) candidate.ApplyLoadedValues(DecodeLocalSettingsText(text));
+        return candidate;
+    }
+
+    private static GameSettings DecodeLocalSettingsText(string text)
+    {
+        try
+        {
+            return StrictJsonAuthority.Deserialize<GameSettings>(text, SettingsReadJsonOpts, "config.json")
                 ?? throw new InvalidDataException("config.json must contain a settings object.");
         }
         catch (JsonException ex)

@@ -334,17 +334,10 @@ public partial class SaveLoadService
                     manifestEntries, rollbackPaths, archiveSources);
 
                 // Add config
-                var configBytes = await _fs.ReadFileBytesAsync(
-                    canonicalSnapshotLease,
-                    "config.json");
-                if (configBytes != null)
-                {
-                    await AddManifestedBytesToArchiveAsync(
-                        archive,
-                        "config.json",
-                        configBytes,
-                        manifestEntries);
-                }
+                if (!_fs.UsesTrustedLocalWriter(canonicalSnapshotLease, "config.json"))
+                    throw new InvalidOperationException("Ordinary configuration save requires its original local writer.");
+                await AddOrdinaryFileToArchiveAsync(canonicalSnapshotLease, archive,
+                    "config.json", "config.json", manifestEntries, archiveSources, optional: true);
 
                 // Add metadata
                 var metadata = new SaveMetadata
@@ -638,15 +631,20 @@ public partial class SaveLoadService
         string canonicalRelativePath,
         string entryPath,
         List<SaveIntegrityManifestEntry> manifestEntries,
-        FileSystemManager.SaveArchiveSourceReadScope? archiveSources)
+        FileSystemManager.SaveArchiveSourceReadScope? archiveSources, bool optional = false)
     {
         var normalizedPath = RequireUnclaimedArchivePath(entryPath, manifestEntries);
-        await using var source = (archiveSources != null
+        await using var source = archiveSources != null
             ? await archiveSources.OpenAsync(canonicalRelativePath)
             : await _fs.OpenOrdinaryReadFileAsync(
-                canonicalSnapshotLease,canonicalRelativePath,retryTransientOpen:true,waitForExactSharing:true))
-            ?? throw new FileNotFoundException(
+                canonicalSnapshotLease,canonicalRelativePath,retryTransientOpen:true,waitForExactSharing:true);
+        if (source == null)
+        {
+            archiveSources?.RequireCurrent();
+            if (optional) return;
+            throw new FileNotFoundException(
                 "Canonical save-snapshot file disappeared before verified read.", canonicalRelativePath);
+        }
         try
         {
             archiveSources?.RequireCurrent();
@@ -792,6 +790,7 @@ public partial class SaveLoadService
             normalizedPath.Equals(ValidationService.CanonicalSkillMasteryPath, StringComparison.OrdinalIgnoreCase) ||
             CanonicalResourceOwnerAuthorityComposer.SourceAuthorityPaths.Contains(normalizedPath, StringComparer.OrdinalIgnoreCase) ||
             normalizedPath.Equals(CanonicalResourceOwnerAuthorityComposer.AuthorityPath, StringComparison.OrdinalIgnoreCase) ||
+            normalizedPath.Equals("config.json", StringComparison.OrdinalIgnoreCase) ||
             normalizedPath.Equals(SaveMetadataArchivePath, StringComparison.Ordinal) ||
             IsPassiveLoreBinaryArchiveMember(normalizedPath) ||
             IsCanonicalStoryArchiveMember(normalizedPath) ||
@@ -1182,12 +1181,14 @@ public partial class SaveLoadService
         var resourceIdentities = await ValidateArchivedResourceStateAsync(payloadEntries, soulProjection);
         var skills = await ValidateArchivedSkillMasteryAsync(payloadEntries);
         var admitted = new ArchiveSemanticAdmission(soulProjection, resourceIdentities.History, skills,
-            resourceIdentities.Companions, resourceIdentities.Definitions, resourceIdentities.State, resourceIdentities.Owners);
-
+            resourceIdentities.Companions, resourceIdentities.Definitions, resourceIdentities.State, resourceIdentities.Owners, null);
+        var configEntry = FindOriginalArchiveEntry(payloadEntries, "config.json");
         var manifestEntry = FindOriginalArchiveEntry(payloadEntries, SaveManifestArchivePath);
         if (manifestEntry == null)
         {
-            return admitted;
+            var config = configEntry == null ? null : new ArchiveMemberIdentity(configEntry.Length,
+                await ComputeArchiveEntrySha256Async(configEntry, configEntry.Length));
+            return admitted with { Configuration = config };
         }
 
         var expectedEntries =
@@ -1229,6 +1230,7 @@ public partial class SaveLoadService
         }
 
         var claimedPayloads = new HashSet<ZipArchiveEntry>(ReferenceEqualityComparer.Instance);
+        ArchiveMemberIdentity? configuration = null;
         foreach (var (path, expected) in expectedEntries)
         {
             var actualEntry = FindOriginalArchiveEntry(durablePayloadEntries, path);
@@ -1251,8 +1253,12 @@ public partial class SaveLoadService
                 throw new InvalidDataException(
                     $"Save payload '{path}' does not match its manifested SHA-256 digest.");
             }
+            if (ReferenceEquals(actualEntry, configEntry))
+                configuration = new(actualEntry.Length, digest);
         }
-        return admitted;
+        if ((configEntry != null) != (configuration != null))
+            throw new InvalidDataException("The original configuration is not covered by the validated manifest.");
+        return admitted with { Configuration = configuration };
     }
 
     private static void ValidateTrustedArchiveBudget(
@@ -1307,7 +1313,7 @@ public partial class SaveLoadService
         ArchiveMemberIdentity History, SkillArchiveAdmission Skills,
         IReadOnlyDictionary<string, ArchiveMemberIdentity?> Companions,
         ArchiveMemberIdentity Definitions, ArchiveMemberIdentity State,
-        IReadOnlyDictionary<string, ArchiveMemberIdentity?> Owners);
+        IReadOnlyDictionary<string, ArchiveMemberIdentity?> Owners, ArchiveMemberIdentity? Configuration);
     private sealed record OptionalSaveMemberAdmission(ArchiveMemberIdentity? Identity, string? SourcePath);
     private sealed record SaveResourceAdmission(string AuthorityJson, ArchiveMemberIdentity? History,
         IReadOnlyDictionary<string, OptionalSaveMemberAdmission> Companions,

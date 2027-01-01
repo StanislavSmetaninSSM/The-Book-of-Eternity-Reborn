@@ -17,3 +17,30 @@ new failing causal authority test if original implementation commits
 the mutated valid stage. Absent introduction is an existing complete
 staging namespace refusal control, not a claim of old unsafe commit.
 Require no acquisition/publication, source/live exact preservation.
+
+## Causal baseline, 2027-01-01
+
+Exact test-only 66d152eed1df69d7adfea825e590e057565f93dc.
+Integration build219.94s, zero errors. Small UTF16 with changed preference
+232 bytes accepted/list1/Committed 1/1; absent introduction 2/2
+refused by existing scratch namespace fence (not a prior unsafe commit).
+Actual writer UTF8 73,400,450 B matching preference and UTF16
+73,400,552 B differing preference both rejected at the former per-entry
+expanded-size quota, list0/NotLoaded, both preserve archive/current state.
+Large2 causal RED, runner30.463s, TRX
+5122a14b77fba24aede6a9121f70d2b07866321fbea97bb8816c3c5849b6c902.
+Present detached config replaced with valid altered settings, manifested
+and manifestless, both old Committed after preparation (not a fixture
+error), 0/2 expected refusal, runner31.478s, TRX
+0934b0e764891dffc3e71a1367c196c6fa566ab7cca9a3a25dd586d854245a8e.
+No skip, duplicates, timeout, incomplete cleanup; OOM0. Candidate
+source review bounded PASS, not yet runtime qualified.
+
+Candidate removes multiple expanded source byte arrays and derived
+in-memory output; existing whole semantic text/strict DOM and UTF8
+token locator remain actual managed-memory/representation constraints,
+not an arbitrary configured save limit. The original config digest
+comes from the validated original manifest iteration or an explicit
+manifestless exact CRC/SHA read. Separate derived sibling image is
+tracked along with the original and proven through full scratch namespace
+and exact source revalidation; no rewrite of selected save archive.

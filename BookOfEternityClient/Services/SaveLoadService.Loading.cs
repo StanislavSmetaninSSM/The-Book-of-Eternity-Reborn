@@ -83,6 +83,8 @@ internal sealed class PreparedLoadArchive : IAsyncDisposable
     private readonly TrustedLocalFileScope _scratchScope;
     private readonly HashSet<string> _directories;
     private bool _disposed;
+    private string? _derivedConfigurationName;
+    private TrustedLocalFileImage? _derivedConfiguration;
 
     internal PreparedLoadArchive(string sourcePath, TrustedLocalFileScope sourceScope,
         TrustedLocalFileImage sourceImage, string stagingRoot, IReadOnlyDictionary<string, TrustedLocalFileImage> images,
@@ -108,11 +110,31 @@ internal sealed class PreparedLoadArchive : IAsyncDisposable
         if (!_sourceImage.MatchesFile(_sourceScope, SourcePath))
             throw new InvalidDataException("The selected archive changed after admission.");
         var actual = EnumerateScratch();
-        if (!_directories.SetEquals(actual.Directories) || !actual.Files.SetEquals(Images.Keys))
+        var expectedFiles = _derivedConfigurationName == null ? Images.Keys : Images.Keys.Append(_derivedConfigurationName);
+        if (!_directories.SetEquals(actual.Directories) || !actual.Files.SetEquals(expectedFiles))
             throw new InvalidDataException("The complete load staging namespace changed after preparation.");
         foreach (var (relative, image) in Images)
             if (!image.MatchesFile(_scratchScope, Path.Combine(_stagingRoot, relative.Replace('/', Path.DirectorySeparatorChar))))
                 throw new InvalidDataException("A load staging image changed after preparation.");
+        if (_derivedConfigurationName != null &&
+            !(_derivedConfiguration?.MatchesFile(_scratchScope, Path.Combine(_stagingRoot, _derivedConfigurationName)) ?? false))
+            throw new InvalidDataException("The derived configuration image changed after preparation.");
+    }
+
+    internal TrustedLocalFileImage PrepareReviewerConfiguration(bool enabled)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_derivedConfigurationName != null)
+            throw new InvalidOperationException("Derived configuration is already prepared.");
+        var original = Images["config.json"];
+        var name = ".derived-config-" + Guid.NewGuid().ToString("N");
+        if (Images.ContainsKey(name))
+            throw new InvalidDataException("The derived configuration path collides with the original archive.");
+        var path = _scratchScope.ValidateFile(Path.Combine(_stagingRoot, name));
+        var derived = StateManager.CreateReviewerPreferenceImage(original, _scratchScope, path, enabled);
+        _derivedConfigurationName = name;
+        _derivedConfiguration = derived;
+        return derived;
     }
 
     private (HashSet<string> Files, HashSet<string> Directories) EnumerateScratch()
@@ -214,9 +236,11 @@ public partial class SaveLoadService
             // archived game-state authority. Read the already captured exact
             // live image, retaining immutable archive/staging revalidation.
             var liveConfig=live.Nodes.GetValueOrDefault("config.json")?.FileImage;
-            var liveConfigBytes=liveConfig is null?null:ReadLoadSettingsImage(liveConfig);
             GameSettings liveSettings;
-            try {liveSettings=StateManager.PrepareLocalLoadSettings(liveConfigBytes);}
+            // Read and attest the image outside the invalid-content repair
+            // branch: source drift is never repairable malformed JSON.
+            var liveText = liveConfig is null ? null : StateManager.ReadLocalSettingsImage(liveConfig).Text;
+            try {liveSettings=StateManager.PrepareLocalLoadSettingsFromText(liveText);}
             catch(InvalidDataException) when(candidate.ArchiveSettings!=null)
             {
                 // A valid archive may repair invalid current configuration.
@@ -229,14 +253,13 @@ public partial class SaveLoadService
             if(candidate.ArchiveSettings is { } archive &&
                 archive.MortalIndependentReviewerEnabled!=liveSettings.MortalIndependentReviewerEnabled)
             {
-                var archiveBytes=ReadLoadSettingsImage(candidate.Images["config.json"]);
-                var mergedBytes=StateManager.ReplaceArchivedReviewerPreference(archiveBytes,liveSettings.MortalIndependentReviewerEnabled);
-                settings=StateManager.PrepareLocalLoadSettings(mergedBytes);
+                var mergedImage=candidate.PrepareReviewerConfiguration(liveSettings.MortalIndependentReviewerEnabled);
+                settings=StateManager.PrepareLocalLoadSettingsFromText(StateManager.ReadLocalSettingsImage(mergedImage).Text);
                 if(settings.MortalIndependentReviewerEnabled!=liveSettings.MortalIndependentReviewerEnabled)
                     throw new InvalidDataException("Derived reviewer preference did not survive config preparation.");
                 var derived=new Dictionary<string,TrustedLocalFileImage>(candidate.Images,
                     OperatingSystem.IsWindows()?StringComparer.OrdinalIgnoreCase:StringComparer.Ordinal)
-                    {["config.json"]=TrustedLocalFileImage.FromBytes(mergedBytes)};
+                    {["config.json"]=mergedImage};
                 incoming=derived;
             }
             _fs.ObserveLoadOperation("PlanCreationStarted");
@@ -467,11 +490,14 @@ public partial class SaveLoadService
             var ownerImages = admitted.Owners.ToDictionary(pair => pair.Key,
                 pair => BindOriginalOptionalArchiveStage(pair.Key, pair.Value, entries.ContainsKey(pair.Key),
                     scratch, stagingRoot, "resource owner state"), StringComparer.Ordinal);
+            var configImage = BindOriginalOptionalArchiveStage("config.json", admitted.Configuration,
+                entries.ContainsKey("config.json"), scratch, stagingRoot, "configuration");
             var profilePostImage = await PrepareDetachedLoadProfileAsync(stagingRoot, scratch, ownerImages, admitted.Soul.Root);
             // Keep the exact original-bound image, not a recapture after
             // projection. Candidate revalidation and publication verify it again.
             var images = entries.Keys.ToDictionary(relative => relative,
-                relative => relative.Equals(SoulStateArchivePath, StringComparison.Ordinal) ? soulImage :
+                relative => relative.Equals("config.json", StringComparison.Ordinal) ? configImage! :
+                    relative.Equals(SoulStateArchivePath, StringComparison.Ordinal) ? soulImage :
                     relative.Equals(ResourceMaterializationContract.HistoryPath, StringComparison.Ordinal) ? historyImage :
                     relative.Equals(ResourceMaterializationContract.DefinitionsPath, StringComparison.Ordinal) ? definitionImage :
                     relative.Equals(ResourceMaterializationContract.StatePath, StringComparison.Ordinal) ? stateImage :
@@ -484,8 +510,8 @@ public partial class SaveLoadService
                     TrustedLocalFileImage.CaptureFile(scratch,
                         Path.Combine(stagingRoot, relative.Replace('/', Path.DirectorySeparatorChar))),
                 OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-            var config = Path.Combine(stagingRoot, "config.json");
-            var settings = images.ContainsKey("config.json") ? StateManager.PrepareLocalLoadSettings(File.ReadAllBytes(config)) : null;
+            var settings = configImage == null ? null : StateManager.PrepareLocalLoadSettingsFromText(
+                StateManager.ReadLocalSettingsImage(configImage).Text);
             var candidate = new PreparedLoadArchive(fullPath, sourceScope, sourceImage, stagingRoot, images, settings);
             candidate.Revalidate();
             stagingRoot = null;
@@ -508,13 +534,6 @@ public partial class SaveLoadService
             }
             throw;
         }
-    }
-
-    private static byte[] ReadLoadSettingsImage(TrustedLocalFileImage image)
-    {
-        using var output=new MemoryStream();
-        image.CopyTo(output); // checks original complete length/digest, no authority reuse
-        return output.ToArray();
     }
 
     /// <summary>
