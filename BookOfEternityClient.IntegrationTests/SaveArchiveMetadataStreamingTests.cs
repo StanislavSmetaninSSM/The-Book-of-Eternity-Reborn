@@ -1,9 +1,12 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BookOfEternityClient.Configuration;
 using BookOfEternityClient.Core;
+using BookOfEternityClient.Models;
 using BookOfEternityClient.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -65,6 +68,80 @@ public sealed class SaveArchiveMetadataStreamingTests : IDisposable
         });
         var source = await SaveAsync(description);
         await VerifyAsync(source, description, large: true, accepted: true);
+    }
+
+    [Fact]
+    public async Task ActualMetadataWriterKeepsFormerSerializerAndManifestedBytes()
+    {
+        var source = await SaveAsync("Метаданные: точный старый формат");
+        byte[] actual;
+        using (var zip = ZipFile.OpenRead(source))
+        using (var input = zip.GetEntry(MetadataPath)!.Open())
+        using (var data = new MemoryStream())
+        {
+            await input.CopyToAsync(data);
+            actual = data.ToArray();
+        }
+        var decoded = Assert.IsType<SaveMetadata>(JsonSerializer.Deserialize<SaveMetadata>(
+            actual, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }));
+        Assert.Equal("Метаданные: точный старый формат", decoded.Description);
+        Assert.Equal(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(decoded, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)), actual);
+        await VerifyAsync(source, decoded.Description, large: false, accepted: true);
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(1, false)]
+    [InlineData(0, true)]
+    public async Task MetadataListingRefusesInconsistentExpandedLengthOrCrc(int delta, bool corruptCrc)
+    {
+        var source = await SaveAsync("ordinary");
+        byte[] raw;
+        using (var zip = ZipFile.OpenRead(source))
+        using (var input = zip.GetEntry(MetadataPath)!.Open())
+        using (var data = new MemoryStream())
+        {
+            await input.CopyToAsync(data);
+            raw = data.ToArray();
+        }
+        // Complete valid JSON plus one actual whitespace byte. Independent
+        // writer-compatible manifested digest and CRC precede the deliberate
+        // central claim mutation; the listing reader must not trust the
+        // platform's clipped deflate view.
+        await RewriteMetadataAsync(source, raw, trailingSpaces: 1);
+        ChangeMetadataCentralClaim(source, delta, corruptCrc);
+        Assert.Empty(await _service.GetAvailableSavesAsync("saves/manual_saves"));
+        string expected = delta > 0 ? "advertised expanded length" : "declared ZIP CRC-32";
+        Assert.Contains(_logger.Errors, error => error.ToString().Contains(expected, StringComparison.Ordinal));
+    }
+
+    private static void ChangeMetadataCentralClaim(string source, int delta, bool corruptCrc)
+    {
+        var bytes = File.ReadAllBytes(source);
+        var eocd = bytes.AsSpan(bytes.Length - 22);
+        Assert.Equal(0x06054b50u, BinaryPrimitives.ReadUInt32LittleEndian(eocd));
+        Assert.Equal((ushort)0, BinaryPrimitives.ReadUInt16LittleEndian(eocd[20..]));
+        int cursor = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(eocd[16..]));
+        int count = BinaryPrimitives.ReadUInt16LittleEndian(eocd[10..]);
+        for (var i = 0; i < count; i++)
+        {
+            var central = bytes.AsSpan(cursor, 46);
+            Assert.Equal(0x02014b50u, BinaryPrimitives.ReadUInt32LittleEndian(central));
+            int nameLength = BinaryPrimitives.ReadUInt16LittleEndian(central[28..]);
+            if (Encoding.UTF8.GetString(bytes.AsSpan(cursor + 46, nameLength)) == MetadataPath)
+            {
+                uint length = BinaryPrimitives.ReadUInt32LittleEndian(central[24..]);
+                BinaryPrimitives.WriteUInt32LittleEndian(central[24..], checked((uint)((long)length + delta)));
+                if (corruptCrc)
+                    BinaryPrimitives.WriteUInt32LittleEndian(central[16..],
+                        BinaryPrimitives.ReadUInt32LittleEndian(central[16..]) ^ 1u);
+                File.WriteAllBytes(source, bytes);
+                return;
+            }
+            cursor += 46 + nameLength + BinaryPrimitives.ReadUInt16LittleEndian(central[30..]) +
+                BinaryPrimitives.ReadUInt16LittleEndian(central[32..]);
+        }
+        throw new InvalidDataException("The actual metadata entry was not found.");
     }
 
     [Theory]

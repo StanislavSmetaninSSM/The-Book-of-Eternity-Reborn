@@ -56,6 +56,7 @@ public partial class SaveLoadService
     private const string SoulStateArchivePath =
         "game_state/meta/soul_state.json";
     private const string SaveManifestArchivePath = "save_manifest.json";
+    private const string SaveMetadataArchivePath = "save_metadata.json";
     private const string GmDaemonRuntimeStatusArchivePath = "game_state/control/gm_daemon_status.json";
     private const int SaveManifestSchemaVersion = 1;
     private const string SaveManifestHashAlgorithm = "SHA-256";
@@ -318,12 +319,7 @@ public partial class SaveLoadService
                     CharacterName = state.CharacterName,
                 };
 
-                var metadataJson = JsonSerializer.Serialize(metadata, JsonOpts);
-                await AddManifestedBytesToArchiveAsync(
-                    archive,
-                    "save_metadata.json",
-                    Encoding.UTF8.GetBytes(metadataJson),
-                    manifestEntries);
+                await AddManifestedMetadataAsync(archive, metadata, manifestEntries);
 
                 var manifest = new SaveIntegrityManifest(
                     SaveManifestSchemaVersion,
@@ -391,7 +387,7 @@ public partial class SaveLoadService
     }
 
     /// <summary>
-    /// Reads bounded metadata on the caller's existing lease without loading complete ZIP images into memory.
+    /// Reads metadata on the caller's existing lease without loading complete ZIP images into memory.
     /// </summary>
     /// <param name="lease">
     /// The active lease held across listing and stream completion.
@@ -454,7 +450,7 @@ public partial class SaveLoadService
     /// The session-relative ZIP path.
     /// </param>
     /// <returns>
-    /// Its bounded metadata and opened length, or null when the validated file is absent.
+    /// Its metadata and opened length, or null when the validated file is absent.
     /// </returns>
     private async Task<SaveInfo?> ReadOrdinarySaveMetadataAsync(FileSystemManager.CanonicalWriteLease lease, string relativePath,
         CancellationToken cancellationToken)
@@ -484,7 +480,7 @@ public partial class SaveLoadService
     /// The original route's exact archive path.
     /// </param>
     /// <returns>
-    /// Its bounded metadata and opened length, or null for absence.
+    /// Its metadata and opened length, or null for absence.
     /// </returns>
     private async Task<SaveInfo?> ReadOriginalSaveMetadataAsync(FileSystemManager.CanonicalWriteLease lease, string saveFile,
         CancellationToken cancellationToken)
@@ -511,7 +507,7 @@ public partial class SaveLoadService
     }
 
     /// <summary>
-    /// Validates raw ZIP structure and budgets before reading the bounded metadata entry.
+    /// Validates raw ZIP structure and remaining semantic budgets before streaming the metadata entry.
     /// </summary>
     /// <param name="stream">
     /// The readable seekable archive stream, retained by its owning read wrapper.
@@ -526,10 +522,13 @@ public partial class SaveLoadService
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
         ValidateTrustedArchiveBudget(archive);
         cancellationToken.ThrowIfCancellationRequested();
-        var entry = archive.GetEntry("save_metadata.json");
+        var entry = archive.GetEntry(SaveMetadataArchivePath);
         if (entry == null) return null;
-        var content = await ReadArchiveEntryBytesAsync(entry, TrustedArchiveBudget.MaxEntryExpandedBytes, "Save metadata", cancellationToken);
-        return JsonSerializer.Deserialize<SaveMetadata>(StripUtf8Bom(content).Span, SaveMetadataJsonOptions);
+        await using var input = entry.Open();
+        using var exact = new ZipEntryExactReadStream(input, entry.Length, entry.Crc32, "Save metadata");
+        var metadata = await JsonSerializer.DeserializeAsync<SaveMetadata>(exact, SaveMetadataJsonOptions, cancellationToken);
+        await exact.CompleteAsync(cancellationToken);
+        return metadata;
     }
 
     private async Task<int> AddDirectoryToArchive(
@@ -738,6 +737,7 @@ public partial class SaveLoadService
                 ? budget.MaxSoulStateExpandedBytes
                 : budget.MaxEntryExpandedBytes;
         var streamedMember = normalizedPath.Equals(SaveManifestArchivePath, StringComparison.OrdinalIgnoreCase) ||
+            normalizedPath.Equals(SaveMetadataArchivePath, StringComparison.Ordinal) ||
             IsPassiveLoreBinaryArchiveMember(normalizedPath) ||
             IsCanonicalStoryArchiveMember(normalizedPath) ||
             normalizedPath.Equals(MortalLivingWorldSource.HistoryPath, StringComparison.Ordinal);

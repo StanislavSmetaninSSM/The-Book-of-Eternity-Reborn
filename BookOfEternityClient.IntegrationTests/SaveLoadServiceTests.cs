@@ -1711,7 +1711,7 @@ public sealed class SaveLoadServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetAvailableSavesAsync_RejectsOversizedMetadataThroughTrustedBudget()
+    public async Task GetAvailableSavesAsync_ListsValidMetadataAboveFormerByteBudget()
     {
         var savePath = Path.Combine(
             _fs.ResolvePath("saves/manual_saves"),
@@ -1727,9 +1727,9 @@ public sealed class SaveLoadServiceTests : IDisposable
                     .MaxEntryExpandedBytes + 1);
         }
 
-        Assert.Empty(
-            await _service.GetAvailableSavesAsync(
-                "saves/manual_saves"));
+        var listed = Assert.Single(await _service.GetAvailableSavesAsync("saves/manual_saves"));
+        Assert.Equal("valid-but-oversized", listed.Metadata!.SaveName);
+        Assert.Equal(savePath, Path.GetFullPath(listed.FileName));
     }
 
     [Fact]
@@ -2253,6 +2253,9 @@ public sealed class SaveLoadServiceTests : IDisposable
         SaveLoadService.ValidateTrustedArchiveBudget(
             [new("save_manifest.json", IsDirectory: false,
                 Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
+        SaveLoadService.ValidateTrustedArchiveBudget(
+            [new("save_metadata.json", IsDirectory: false,
+                Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
         AssertEntryLimitBoundary(
             "game_state/meta/soul_state.json",
             budget.MaxSoulStateExpandedBytes);
@@ -2275,6 +2278,7 @@ public sealed class SaveLoadServiceTests : IDisposable
         foreach (var path in new[]
                  {
                      "config.json", "./CONFIG.JSON", "stories/current.jsonl",
+                     "SAVE_METADATA.JSON", "./save_metadata.json", "lore/save_metadata.json",
                      "stories/mortal_life_0.jsonl", "stories/mortal_life_01.jsonl",
                      "stories/mortal_life_2147483648.jsonl", "stories/nested/chaos_sea.jsonl",
                      "stories/mortal_life_1.json", "stories/CHAOS_SEA.jsonl",
@@ -2301,6 +2305,8 @@ public sealed class SaveLoadServiceTests : IDisposable
         aggregateExact.Add(new("lore/subdir/large.bin", IsDirectory: false,
             Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
         aggregateExact.Add(new("lore/a/b/another.bin", IsDirectory: false,
+            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
+        aggregateExact.Add(new("save_metadata.json", IsDirectory: false,
             Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
         // Archive transport does not enlarge the global turn-snapshot
         // opaque "original member" exception.

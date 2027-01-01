@@ -2692,7 +2692,7 @@
     },
     {
       "id": "save-archive-inventory-neighbor-controls",
-      "responsibility": "#1597 inventory-policy cut adjacent controls: current expanded-byte/path invalid archive refuses before lifecycle, existing listing guard, exact realm fixture inventory metrics and raw-preflight-before-ZipArchive/retained source boundary.",
+      "responsibility": "#1597 inventory-policy cut adjacent controls: remaining expanded-byte/path invalid archive refuses before lifecycle, valid streamed metadata listing, exact realm fixture inventory metrics and raw-preflight-before-ZipArchive/retained source boundary.",
       "excludes": "No all-save suite, ZIP64, newly unbounded byte payload or actual many-member Load qualification.",
       "changeHints": [
         "BookOfEternityClient/Services/SaveLoadService.cs",
@@ -2717,7 +2717,7 @@
           "project": "integration",
           "tests": [
             "BookOfEternityClient.Tests.SaveLoadServiceTests.LoadGameAsync_ArchiveBudgetRejectionPrecedesLifecycleAndPreservesSession",
-            "BookOfEternityClient.Tests.SaveLoadServiceTests.GetAvailableSavesAsync_RejectsOversizedMetadataThroughTrustedBudget",
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.GetAvailableSavesAsync_ListsValidMetadataAboveFormerByteBudget",
             "BookOfEternityClient.Tests.FileSystemExampleFixtureIntegrityTests.RealmSaveFixtures_RemainFarBelowTrustedArchiveBudgets"
           ]
         },
@@ -2834,7 +2834,10 @@
           "project": "integration",
           "tests": [
             "BookOfEternityClient.Tests.SaveArchiveMetadataStreamingTests.ActualWriterArchiveWithPaddedMetadataAboveFormerLimitListsAndLoads",
-            "BookOfEternityClient.Tests.SaveArchiveMetadataStreamingTests.MetadataListingRetainsExistingSerializerContract"
+            "BookOfEternityClient.Tests.SaveArchiveMetadataStreamingTests.MetadataListingRetainsExistingSerializerContract",
+            "BookOfEternityClient.Tests.SaveArchiveMetadataStreamingTests.ActualMetadataWriterKeepsFormerSerializerAndManifestedBytes",
+            "BookOfEternityClient.Tests.SaveArchiveMetadataStreamingTests.MetadataListingRefusesInconsistentExpandedLengthOrCrc",
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.GetAvailableSavesAsync_RetriesWhenSaveMetadataIsTemporarilyLocked"
           ]
         }
       ]
@@ -40822,7 +40825,7 @@
             "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_InvalidUtf8CanonicalResourceInputFailsClosed",
             "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_ExcludesLocalUiLockNamespaceDescendants",
             "BookOfEternityClient.Tests.SaveLoadServiceTests.GetAvailableSavesAsync_RetriesWhenSaveMetadataIsTemporarilyLocked",
-            "BookOfEternityClient.Tests.SaveLoadServiceTests.GetAvailableSavesAsync_RejectsOversizedMetadataThroughTrustedBudget",
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.GetAvailableSavesAsync_ListsValidMetadataAboveFormerByteBudget",
             "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_WaitsForCanonicalWriteLeaseBeforeReadingSessionSnapshot",
             "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_DoesNotArchiveDirectoryJunctionTarget",
             "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_MissingMandatoryGameStateRootFailsClosed",

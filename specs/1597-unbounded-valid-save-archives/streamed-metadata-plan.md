@@ -65,3 +65,44 @@ this task's stream alone.
    evidence, split and avoid arbitrary product cap. T008 still needs
    soul/resource/skill/profile and loaded-state readers before all
    fixed valid archive limits can be removed.
+
+### Actual causal RED and candidate (2027-01-01 05:45 UTC)
+
+Test-only remote 2809fd4093a0e123bbbf101d38f3b3a1db3e73ae,
+Debug Integration build140.00s zero errors/169 warnings. Actual valid
+writer archive with metadata JSON padded by physical 64MiB; independent
+literal JSON and exact manifest claim length/SHA recomputed, emitted
+67,109,206-byte metadata. Current raw/list/typed Load confirms old
+expanded-size gate, list0 and NotLoaded; original state marker,
+generation, source hash and journal verified. Four independent
+serializer compatibility/invalid listing controls PASS, only intended
+padded case FAIL. Runner31.611s TRX
+28a24efd80a0f6f8014fcd10ca1e6485a2ffc11fe9077c81a97b7335b9a5e9c9.
+Separate actual normal writer uses 64Mi+1-char description with final
+Cyrillic marker, naturally emits 67,109,174-byte metadata; independent
+entry hash/length exact, raw/list/typed Load again exact member cap,
+list0/NotLoaded and retained original. Runner30.265s TRX
+70713b853a83d041ebe4b6185e1f98aa0a6eb4dc364de19412840a85a2ebbbba.
+Observed sampled WS664.7MB (not peak), no new OOM2; disk-backed owned
+TMPDIR, no skip/timeout/duplicate, cleanup complete both. Source review
+bounded PASS. Actual huge description semantic output mandatory to
+return typed metadata; browser rendering not claimed.
+
+New candidate directly serializes original metadata DTO/options
+through per-entry counting+SHA stream, recording manifest claim only
+after successful exact ZIP entry close. Read path uses unchanged
+raw preflight and archive owner, async original metadata serializer
+with same options through a nonseekable stream bounded by real
+advertised extent plus CRC before completed return, actual EOF probe,
+cancellation propagation and caller-owned input. Only exact root
+metadata name (matching existing ZipArchive.GetEntry behavior)
+joins the qualified streamed class, not aliases or other semantic
+documents. No new cap/authority/cache or duplicate decompression.
+Retain original plain serializer duplicate behavior, not manifest
+StrictJsonAuthority. Old list-only valid >64MiB assertion now
+desired accepted with exact metadata/name/path; original actual
+invalid controls retain refusal, unknown/unresolved metadata aliases
+remain under generic temporary budget. Added tiny exact former
+serializer parity, actual short/long central and CRC-only corruption
+listing refusals and old temporary-sharing listing consumer. Source
+review and fresh GREEN pending.
