@@ -2846,12 +2846,40 @@
       ]
     },
     {
+      "id": "streamed-resource-history-parser",
+      "responsibility": "#1597 T008b exact row parser parity, actual partial row/BOM/UTF8/fingerprint and strict malformed/duplicate/extent rejection.",
+      "excludes": "No archive or full runtime qualification, disk-backed indexes or semantic document size outside resource history.",
+      "changeHints": [
+        "BookOfEternityClient/Services/ResourceHistoryJsonReader.cs",
+        "BookOfEternityClient/Services/ResourceHistoryState.Streaming.cs",
+        "BookOfEternityClient.Tests/ResourceHistoryStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.ResourceHistoryStreamingTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-resource-history-admission",
       "responsibility": "#1597 T008b genuine Mortal bootstrap, coherent small typed resource history, actual ordinary Save/list/Load, current resource projection, original bytes and replay identity.",
       "excludes": "No whole game turn or all resource runtime readers, other documents, or whole issue qualification.",
       "changeHints": [
         "BookOfEternityClient/Services/SaveLoadService.cs",
         "BookOfEternityClient/Services/ResourceHistoryState.cs",
+        "BookOfEternityClient/Services/ResourceHistoryState.Streaming.cs",
+        "BookOfEternityClient/Services/ResourceHistoryJsonReader.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
         "BookOfEternityClient/Services/ResourceProjectionService.cs",
         "BookOfEternityClient/Core/StateManager.cs",
         "BookOfEternityClient.IntegrationTests/SaveArchiveResourceHistoryStreamingTests.cs"
@@ -2868,7 +2896,8 @@
         {
           "project": "integration",
           "tests": [
-            "BookOfEternityClient.Tests.SaveArchiveResourceHistoryStreamingTests.ActualWriterSmallMortalResourceHistoryLoadsWithRuntimeProjection"
+            "BookOfEternityClient.Tests.SaveArchiveResourceHistoryStreamingTests.ActualWriterSmallMortalResourceHistoryLoadsWithRuntimeProjection",
+            "BookOfEternityClient.Tests.SaveArchiveResourceHistoryStreamingTests.DetachedResourceHistoryCannotReplaceAdmittedOriginal"
           ]
         }
       ]
@@ -2880,6 +2909,9 @@
       "changeHints": [
         "BookOfEternityClient/Services/SaveLoadService.cs",
         "BookOfEternityClient/Services/ResourceHistoryState.cs",
+        "BookOfEternityClient/Services/ResourceHistoryState.Streaming.cs",
+        "BookOfEternityClient/Services/ResourceHistoryJsonReader.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
         "BookOfEternityClient/Services/ResourceProjectionService.cs",
         "BookOfEternityClient/Core/StateManager.cs",
         "BookOfEternityClient.IntegrationTests/SaveArchiveResourceHistoryStreamingTests.cs"

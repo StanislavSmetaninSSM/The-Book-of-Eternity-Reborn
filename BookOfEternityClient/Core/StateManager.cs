@@ -187,7 +187,8 @@ public partial class StateManager
     {
         ArgumentNullException.ThrowIfNull(writeLease);
         await RepairClientOwnedProfileMirrorsAsync(writeLease, useStreamedSoulProjection: true);
-        await RefreshGameStateCoreAsync(writeLease, useStreamedSoulProjection: true);
+        await RefreshGameStateCoreAsync(writeLease, useStreamedSoulProjection: true,
+            useStreamedResourceHistory: true);
     }
 
     internal async Task RefreshGameStateAfterExactRollbackAsync()
@@ -204,7 +205,7 @@ public partial class StateManager
 
     private async Task RefreshGameStateCoreAsync(
         FileSystemManager.CanonicalWriteLease writeLease,bool waitForOrdinaryStorySharing=false,
-        bool useStreamedSoulProjection=false)
+        bool useStreamedSoulProjection=false, bool useStreamedResourceHistory=false)
     {
         var state = new AggregatedGameState();
 
@@ -223,7 +224,8 @@ public partial class StateManager
             state.CharacterRace = GetString(root, "characterRace", state.CharacterRace);
         });
 
-        await LoadMortalPlayerResourceProjectionAsync(writeLease, state);
+        await LoadMortalPlayerResourceProjectionAsync(writeLease, state,
+            streamLoadedHistory: useStreamedResourceHistory);
 
         // Core: Narrative
         await TryLoadJson(writeLease, "output/narrative_response.json", (doc) =>
@@ -558,23 +560,23 @@ public partial class StateManager
 
     private async Task LoadMortalPlayerResourceProjectionAsync(
         FileSystemManager.CanonicalWriteLease writeLease,
-        AggregatedGameState state)
+        AggregatedGameState state, bool streamLoadedHistory = false)
     {
-        var projection = ResourceProjectionService.ProjectCanonical(
-            await _fs.ReadFileAsync(writeLease, ResourceMaterializationContract.DefinitionsPath),
-            await _fs.ReadFileAsync(writeLease, ResourceMaterializationContract.StatePath),
-            await _fs.ReadFileAsync(writeLease, ResourceMaterializationContract.HistoryPath),
-            new[]
-            {
-                new ResourceProjectionOwnerScope(
-                    new ResourceOwnerKey(
-                        "mortal_world",
-                        ResourceOwnerKind.Player,
-                        "player_current"),
-                    "герой",
-                    IsOwningPlayer: true)
-            },
-            ResourceProjectionAudience.Player);
+        var scopes = new[]
+        {
+            new ResourceProjectionOwnerScope(
+                new ResourceOwnerKey("mortal_world", ResourceOwnerKind.Player, "player_current"),
+                "герой", IsOwningPlayer: true)
+        };
+        var definitionsJson = await _fs.ReadFileAsync(writeLease, ResourceMaterializationContract.DefinitionsPath);
+        var stateJson = await _fs.ReadFileAsync(writeLease, ResourceMaterializationContract.StatePath);
+        var projection = streamLoadedHistory &&
+            _fs.UsesTrustedLocalWriter(writeLease, ResourceMaterializationContract.HistoryPath)
+            ? await ResourceProjectionService.ProjectCanonicalStreamHistoryAsync(definitionsJson, stateJson,
+                _fs, writeLease, scopes, ResourceProjectionAudience.Player)
+            : ResourceProjectionService.ProjectCanonical(definitionsJson, stateJson,
+                await _fs.ReadFileAsync(writeLease, ResourceMaterializationContract.HistoryPath),
+                scopes, ResourceProjectionAudience.Player);
         if (!projection.IsAvailable)
             return;
 

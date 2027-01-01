@@ -347,12 +347,12 @@ public partial class SaveLoadService
             var scratch = new TrustedLocalFileScope([stagingRoot]);
             var entries = new Dictionary<string, ZipArchiveEntry>(OperatingSystem.IsWindows()
                 ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-            SoulStateStreamProjection.Result admittedSoul;
+            ArchiveSemanticAdmission admitted;
             using (var source = sourceImage.OpenRead())
             {
                 ValidateTrustedArchiveBeforeMaterialization(source);
                 using var archive = new ZipArchive(source, ZipArchiveMode.Read, leaveOpen: true);
-                admittedSoul = await ValidateArchiveStructureAsync(archive, stagingRoot, preserveNativePayloadNames: true);
+                admitted = await ValidateArchiveStructureAsync(archive, stagingRoot, preserveNativePayloadNames: true);
                 foreach (var entry in archive.Entries)
                 {
                     if (IsArchiveDirectoryPath(entry.FullName))
@@ -439,14 +439,22 @@ public partial class SaveLoadService
                 throw new InvalidDataException("Prepared archive is missing its canonical soul state.");
             var soulImage = TrustedLocalFileImage.CaptureFile(scratch, Path.Combine(stagingRoot,
                 SoulStateArchivePath.Replace('/', Path.DirectorySeparatorChar)));
-            if (soulImage.Length != admittedSoul.Length ||
-                !string.Equals(soulImage.Sha256, admittedSoul.Sha256, StringComparison.Ordinal))
+            if (soulImage.Length != admitted.Soul.Length ||
+                !string.Equals(soulImage.Sha256, admitted.Soul.Sha256, StringComparison.Ordinal))
                 throw new InvalidDataException("Detached soul state differs from the validated original archive member.");
-            PrepareDetachedLoadProfile(stagingRoot, entries.Keys, admittedSoul.Root);
+            if (!entries.ContainsKey(ResourceMaterializationContract.HistoryPath))
+                throw new InvalidDataException("Prepared archive is missing its canonical resource history.");
+            var historyImage = TrustedLocalFileImage.CaptureFile(scratch, Path.Combine(stagingRoot,
+                ResourceMaterializationContract.HistoryPath.Replace('/', Path.DirectorySeparatorChar)));
+            if (historyImage.Length != admitted.History.Length ||
+                !string.Equals(historyImage.Sha256, admitted.History.Sha256, StringComparison.Ordinal))
+                throw new InvalidDataException("Detached resource history differs from the validated original archive member.");
+            PrepareDetachedLoadProfile(stagingRoot, entries.Keys, admitted.Soul.Root);
             // Keep the exact original-bound image, not a recapture after
             // projection. Candidate revalidation and publication verify it again.
             var images = entries.Keys.ToDictionary(relative => relative,
                 relative => relative.Equals(SoulStateArchivePath, StringComparison.Ordinal) ? soulImage :
+                    relative.Equals(ResourceMaterializationContract.HistoryPath, StringComparison.Ordinal) ? historyImage :
                     TrustedLocalFileImage.CaptureFile(scratch,
                         Path.Combine(stagingRoot, relative.Replace('/', Path.DirectorySeparatorChar))),
                 OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);

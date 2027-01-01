@@ -169,6 +169,21 @@ internal static class ResourceProjectionService
         return ProjectParsed(parsed, ownerScopes, audience);
     }
 
+    internal static async Task<ResourceProjectionResult> ProjectCanonicalStreamHistoryAsync(
+        string? definitionsJson, string? stateJson,
+        FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
+        IReadOnlyList<ResourceProjectionOwnerScope> ownerScopes, ResourceProjectionAudience audience)
+    {
+        var definitions = ResourceDefinitionCatalog.ParseCanonical(definitionsJson, allowMissingPristine: false);
+        if (!definitions.IsValid || definitions.Catalog == null) return Unavailable();
+        var state = ResourceStateContract.ParseCanonical(stateJson, definitions.Catalog, allowMissingPristine: false);
+        if (!state.IsValid || state.Ledger == null) return Unavailable();
+        var history = await ResourceHistoryState.ReadOrdinaryStreamAsync(files, lease, definitions.Catalog);
+        var parsed = CompleteCanonicalProjection(definitions.Catalog, state.Ledger, history.Result,
+            "sha256:0000000000000000000000000000000000000000000000000000000000000000");
+        return parsed == null ? Unavailable() : ProjectParsed(parsed, ownerScopes, audience);
+    }
+
     internal static async Task<ResourceProjectionResult> ProjectCanonicalAsync(
         FileSystemManager fs,
         IReadOnlyList<ResourceProjectionOwnerScope> ownerScopes,
@@ -461,17 +476,17 @@ internal static class ResourceProjectionService
             historyJson,
             definitions.Catalog,
             allowMissingPristine: false);
-        if (!history.IsValid || history.History == null ||
-            history.History.ValidateStateAgreement(state.Ledger).Count != 0)
-        {
-            return null;
-        }
+        return CompleteCanonicalProjection(definitions.Catalog, state.Ledger, history, ownerAuthorityFingerprint);
+    }
 
-        return new ParsedProjectionSnapshot(
-            definitions.Catalog,
-            state.Ledger,
-            history.History,
-            ownerAuthorityFingerprint);
+    private static ParsedProjectionSnapshot? CompleteCanonicalProjection(
+        ResourceDefinitionCatalog definitions, ResourceStateLedger state,
+        ResourceHistoryStateResult history, string ownerAuthorityFingerprint)
+    {
+        if (!history.IsValid || history.History == null ||
+            history.History.ValidateStateAgreement(state).Count != 0)
+            return null;
+        return new ParsedProjectionSnapshot(definitions, state, history.History, ownerAuthorityFingerprint);
     }
 
     // Shared pure audience rule; callers must supply actual ownership, never a semantic target/provider role.

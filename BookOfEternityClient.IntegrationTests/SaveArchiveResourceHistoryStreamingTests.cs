@@ -166,6 +166,71 @@ public sealed class SaveArchiveResourceHistoryStreamingTests : IDisposable
             $"RESOURCE_HISTORY_STREAM phase={phase} bytes={bytes} elapsedMs={clock.ElapsedMilliseconds} sampledWorkingSet={Environment.WorkingSet}");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DetachedResourceHistoryCannotReplaceAdmittedOriginal(bool manifested)
+    {
+        await SeedHistoryAsync(3);
+        var state = new StateManager(_files, new(), NullLogger<StateManager>.Instance);
+        var service = new SaveLoadService(_files, state, _logger);
+        Assert.True(await service.SaveGameAsync("history-before-drift", "resource history source"));
+        var source = Assert.Single(Directory.GetFiles(_files.ResolvePath("saves/manual_saves"), "*.zip"));
+        if (!manifested)
+        {
+            using var archive = ZipFile.Open(source, ZipArchiveMode.Update);
+            archive.GetEntry(Manifest)!.Delete();
+        }
+        var sourceHash = await HashFileAsync(source);
+        var originalHistory = await HashFileAsync(_files.ResolvePath(ResourceMaterializationContract.HistoryPath));
+        var originalState = await HashFileAsync(_files.ResolvePath(ResourceMaterializationContract.StatePath));
+        var originalAuthority = await HashFileAsync(_files.ResolvePath(CanonicalResourceOwnerAuthorityComposer.AuthorityPath));
+        var originalGeneration = File.ReadAllBytes(_files.SessionGenerationPath);
+        await _files.WriteFileAtomicAsync(LiveOnly, "old live");
+        int changes = 0, prepared = 0;
+        var loader = new SaveLoadService(_files, state, _logger, new SaveLoadServiceHooks
+        {
+            AfterLoadArchiveExtractedAsync = staging =>
+            {
+                var target = Path.Combine(staging, ResourceMaterializationContract.HistoryPath);
+                var original = File.ReadAllText(target);
+                var root = JsonNode.Parse(original)!.AsObject();
+                var rows = root["entries"]!.AsArray();
+                var middle = Assert.Single(rows, row => row!["transitionId"]!.GetValue<string>() ==
+                    "transition_save_history_000002")!;
+                middle["sourceEvidence"]!["sourceId"] = "detached_altered_source";
+                var changed = root.ToJsonString();
+                Assert.NotEqual(original, changed);
+                var definitions = ResourceDefinitionCatalog.ParseCanonical(File.ReadAllText(Path.Combine(staging,
+                    ResourceMaterializationContract.DefinitionsPath)), allowMissingPristine: false);
+                Assert.True(definitions.IsValid);
+                var parsed = ResourceHistoryState.ParseCanonical(changed, definitions.Catalog!, allowMissingPristine: false);
+                Assert.True(parsed.IsValid, string.Join(Environment.NewLine, parsed.Issues));
+                var ledger = ResourceStateContract.ParseCanonical(File.ReadAllText(Path.Combine(staging,
+                    ResourceMaterializationContract.StatePath)), definitions.Catalog!, allowMissingPristine: false);
+                Assert.True(ledger.IsValid);
+                Assert.Empty(parsed.History!.ValidateStateAgreement(ledger.Ledger!));
+                File.WriteAllText(target, changed, new UTF8Encoding(false));
+                changes++;
+                return Task.CompletedTask;
+            },
+            BeforeLoadLeaseAcquisitionAsync = () => { prepared++; return Task.CompletedTask; }
+        });
+        var result = await loader.LoadGameWithOutcomeAsync(source);
+        Assert.Equal(1, changes);
+        Console.WriteLine($"RESOURCE_HISTORY_STAGE_DRIFT manifested={manifested} disposition={result.Disposition} prepared={prepared}");
+        Assert.Equal(LoadReplacementDisposition.NotLoaded, result.Disposition);
+        Assert.Equal(0, prepared);
+        Assert.Contains("Detached resource history", result.Failure!.Message, StringComparison.Ordinal);
+        Assert.Equal(originalGeneration, File.ReadAllBytes(_files.SessionGenerationPath));
+        Assert.Equal(originalHistory, await HashFileAsync(_files.ResolvePath(ResourceMaterializationContract.HistoryPath)));
+        Assert.Equal(originalState, await HashFileAsync(_files.ResolvePath(ResourceMaterializationContract.StatePath)));
+        Assert.Equal(originalAuthority, await HashFileAsync(_files.ResolvePath(CanonicalResourceOwnerAuthorityComposer.AuthorityPath)));
+        Assert.Equal(sourceHash, await HashFileAsync(source));
+        Assert.Equal("old live", await _files.ReadFileAsync(LiveOnly));
+        Assert.False(File.Exists(_files.ActiveLoadTransactionJournalPath));
+    }
+
     private sealed record HistoryProof(int Count, string Fingerprint,
         ResourceTransition First, ResourceTransition Middle, ResourceTransition Last);
 

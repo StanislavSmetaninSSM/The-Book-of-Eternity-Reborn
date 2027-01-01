@@ -2259,6 +2259,9 @@ public sealed class SaveLoadServiceTests : IDisposable
         SaveLoadService.ValidateTrustedArchiveBudget(
             [new("game_state/meta/soul_state.json", IsDirectory: false,
                 Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
+        SaveLoadService.ValidateTrustedArchiveBudget(
+            [new(ResourceMaterializationContract.HistoryPath, IsDirectory: false,
+                Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
         var aggregateExact = Enumerable
             .Range(
                 0,
@@ -2309,6 +2312,8 @@ public sealed class SaveLoadServiceTests : IDisposable
         aggregateExact.Add(new("save_metadata.json", IsDirectory: false,
             Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
         aggregateExact.Add(new("game_state/meta/soul_state.json", IsDirectory: false,
+            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
+        aggregateExact.Add(new(ResourceMaterializationContract.HistoryPath, IsDirectory: false,
             Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
         // Archive transport does not enlarge the global turn-snapshot
         // opaque "original member" exception.

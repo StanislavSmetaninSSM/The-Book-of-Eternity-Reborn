@@ -141,3 +141,29 @@ unlike fs's BOM-bearing ordinary writer. Match semantic live authority
 to actual archive document plus manifest exact raw SHA/length, then
 require restored raw SHA equal the archive. Keep original live bytes
 check on refusal. No product change; small test must pass before large.
+
+### Exact test-only RED and bounded candidate, 2027-01-01 07:06 UTC
+
+50a780bbda8dd5be4a7323a1402dc639319f7520, tree
+199966680de6f3137c382126956f4efa318e6f48, integration build154.17s
+0 errors/169 warnings. Small actual producer PASS1/1, 7,351 bytes/6
+rows, raw accepted and listed, Committed, exact restored bytes,
+energy runtime rows and actual replay exact/conflict. Runner32.845s,
+TRX a2d845926adb24ff035da2217b64f3b24fb374e15976d3d99c67469f7c78c43c.
+Large actual coherent 75,004 rows, 96,545,346 bytes, normal Save
+produced exact original history/manifest and semantic recomposed owner.
+Old raw and typed admission refused specific trusted expanded-size
+budget, listing empty, NotLoaded preserves source and prior generation,
+state/owner/live marker; no journal. Expected FAIL1/1 runner47.372s,
+TRX c90b780ae476b5193f836a83be36d133af641e1f70beb0bd23e800762cf4ac65.
+Sampled fixture8546ms/970.0MB, saved20162ms/1063.5MB,
+refused Load22962ms/1787.9MB, not peak or comparable successful Load.
+No skips, duplicates, timeouts, incomplete cleanup, OOM2 unchanged.
+
+Candidate follows plan: per-real-row parse with previous domain
+validators, immutable typed indexes complete, raw source/ZIP CRC
+and stage hash mandatory, new loaded-specific fresh lease typed UI
+projection. Explicit parser and two coherent stage drift controls
+(manifested/legacy) supplement original small and large assertions.
+Old original recorder route remains. No arbitrary new threshold or
+constant-memory claim; remaining generic semantic budgets open.

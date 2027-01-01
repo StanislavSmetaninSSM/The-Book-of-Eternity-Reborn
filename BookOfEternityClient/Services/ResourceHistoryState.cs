@@ -113,7 +113,7 @@ internal sealed record ResourceHistoryStateResult(
     internal bool IsValid => History != null && Issues.Count == 0;
 }
 
-internal sealed class ResourceHistoryState
+internal sealed partial class ResourceHistoryState
 {
     private static readonly FrozenSet<string> RootFields = Set("schemaVersion", "entries");
     private static readonly FrozenSet<string> TransitionFields = Set(
