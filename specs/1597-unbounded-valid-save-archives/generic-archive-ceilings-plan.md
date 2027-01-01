@@ -92,3 +92,18 @@ and GM turn; load exact own accepted autosave in real Firefox, next
 actual GM relay turn and fresh ordinary cold Load; verify unchanged
 prior history, exactly one active row per accepted turn, real browser
 result/composer and clean process closure. No hosted CI or main merge.
+
+Follow-up on exact f5c2946f61abc8a31539a67283743b1e9994b97b:
+the four initial fixture control suites re-ran 52/52. Adjacent actual
+driver AST suite initially had 15 errors (unbound joint_seed_fixture);
+the same 15 NameErrors reproduced on unmodified historical 5078963b
+source, not a new production defect. Add genuine module to detached AST
+namespace; explicit extra package without matching profile now tested
+at real initial admission. Corrected `test-mortal-phase-evidence.py`
+39/39 PASS. Terminal fence runner was historically pinned to 22 tests
+while the class contains 27 current methods; change literal to 27,
+preserve exact planned/executed counts and zero skip. `test-live-terminal-fences.py`
+27/27 PASS with actual pinned Node 24.22.3. No live game call is implied.
+Total 118 passing Python DATA controls, historical failures retained
+separately. Independent test-only SOURCE PASS confirms no criterion
+weakened. Native/game/browser route still unrun.

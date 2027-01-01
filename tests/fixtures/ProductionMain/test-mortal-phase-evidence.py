@@ -3,9 +3,10 @@ import ast, copy, hashlib, json, os, re, sys, tempfile, types, unittest
 from pathlib import Path
 import relay_phase_evidence as phase_evidence
 import mortal_console_routes as console_routes
+import joint_seed_fixture
 SOURCE=Path(__file__).with_name('live-mortal-phase.py')
 TREE=ast.parse(SOURCE.read_text())
-NS=dict(require_native_bootstrap_path_budget=phase_evidence.require_native_bootstrap_path_budget,phase_evidence=phase_evidence,console_routes=console_routes,__file__=str(SOURCE),Path=Path,json=json,hashlib=hashlib,re=re,os=os,sys=sys)
+NS=dict(require_native_bootstrap_path_budget=phase_evidence.require_native_bootstrap_path_budget,phase_evidence=phase_evidence,console_routes=console_routes,joint_seed_fixture=joint_seed_fixture,__file__=str(SOURCE),Path=Path,json=json,hashlib=hashlib,re=re,os=os,sys=sys)
 exec(compile(ast.Module(body=[n for n in TREE.body if isinstance(n,ast.FunctionDef)],type_ignores=[]),str(SOURCE),'exec'),NS)
 # Test-only reuse of the existing positive lifecycle DATA builder, no runtime AST imports.
 GENERAL=Path(__file__).with_name('test-relay-phase-contract.py')
@@ -52,7 +53,7 @@ class MortalEvidenceTests(unittest.TestCase):
     def test_actual_startup_rejects_nonincreasing_epoch(self):self.assertFalse(self.startup(epoch=1))
     def test_actual_startup_rejects_changed_generation(self):self.assertFalse(self.startup(generation='other'))
 
-    def phase(self,mutation=None,continuation=False,closing=False,guardian_mutant=None,owner_mutant=None):
+    def phase(self,mutation=None,continuation=False,closing=False,guardian_mutant=None,owner_mutant=None,unexpected_prior=False):
         with tempfile.TemporaryDirectory(prefix='me-',dir='/tmp') as tmp:
             root=Path(tmp);base=root/'world';session=base/'game_session';out=root/'p';out.mkdir()
             for name in ['_runtime','stories','game_state/control','game_state/world','lore']:(session/name).mkdir(parents=True,exist_ok=True)
@@ -89,6 +90,9 @@ class MortalEvidenceTests(unittest.TestCase):
                 target.write_bytes(data);target.chmod(source.stat().st_mode & 0o7777)
             modes=lambda root:{str(p.relative_to(root)):p.stat().st_mode & 0o7777 for p in root.rglob('*') if p.is_file()}
             package.update(TerminalFixturePins=inventory(terminal),TerminalFixtureModes=modes(terminal),TerminalDependencyPins=inventory(dependencies),TerminalDependencyModes=modes(dependencies),TerminalNodePath=os.environ['BOE_TERMINAL_NODE'],TerminalNodeSHA256=NS['sha'](Path(os.environ['BOE_TERMINAL_NODE']).read_bytes()))
+            if unexpected_prior:
+                package['LargePriorStory']={'Path':'stories/mortal_life_1.jsonl'}
+                package['StreamedEvidenceModuleSHA256']=NS['sha'](module.with_name('streamed_live_evidence.py').read_bytes())
             (out/'relay-phase-package.json').write_text(json.dumps(package))
             if continuation:
                 prior=valid();prior['OriginalRunningRecord']['Identity']['RootKey']=str(base)
@@ -156,6 +160,9 @@ class MortalEvidenceTests(unittest.TestCase):
     def test_closing_runtime_mutation_refused(self):self.assertFalse(self.phase('_runtime/client.dll',closing=True))
     def test_closing_helper_dependency_mutation_refused(self):self.assertFalse(self.phase('helper/dependency.dll',closing=True))
     def test_valid_initial_setup(self):self.assertEqual(42,self.phase())
+    def test_unexpected_prior_package_refused_by_actual_initial_admission(self):
+        with self.assertRaisesRegex(ValueError,'Large prior history package/profile differs'):
+            self.phase(unexpected_prior=True)
     def test_initial_runtime_mutation_refused(self):
         with self.assertRaises((ValueError,AssertionError)):self.phase('_runtime/client.dll')
     def test_receipt_dependency_mutation_refused(self):
