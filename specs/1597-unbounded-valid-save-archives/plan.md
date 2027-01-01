@@ -222,3 +222,43 @@ The actual Save path currently performs a linear prior manifest path
 search per entry. Observe real cost before optimization; do not add a
 new cache to improve theoretical count at the expense of owner semantics.
 Test-only build/run pending; no new product change in this block.
+
+### A.2 actual supported inventory Save/list/Load PASS (2027-01-01 04:02 UTC)
+
+Exact test-only source checkpoint f2635bff7c11bd551c19c5a93cc12bd2cd9843c5,
+independent source PASS, official integration
+save-archive-real-many-members 1/1 PASS, test84.6955562s, runner124.5463796s,
+no skip/duplicate/timeout and complete owned cleanup; actual test-owned
+root independently absent after run. TRX
+20261231-230040-277-9-eb5f44df55354b799c8bf52ad6c69ac6-categories,
+SHA256 c1aab9aeca81a74745c4796e8e8cc6159cc4970baaa0c0bae9e4a0f60a897c6b.
+Debug Integration build131.36s, 169 warnings, 0 errors. The actual ordinary
+writer emitted 8193 additional exact durable empty files and >2 MiB of
+valid names, current manifest below existing 4 MiB cap, list returned
+the genuine archive, every relevant manifest path mapped to the empty
+file digest/length. Original test subtree was deleted, and typed actual
+Load committed with no follow-up or blocked continuation, new generation,
+old live-only marker removed, all 8193 exact restored names/empty lengths,
+selected archive hash and library count unchanged. This is whole real
+Save/list/Load for the inventory boundary, not live gameplay or a large
+physical byte-payload qualification.
+
+Actual recorded timings (from fixture start) 0.333s fixture, 51.618s Save,
+51.687s list, 51.861s archive readback, 83.539s Load, 83.695s restored
+readback. Cumulative process allocated bytes rose ~6.20GB at Save and
+~21.58GB at end across many transient objects; sampled working set
+256.9→288.1→293.9→315.6→366.2→377.9 MB, not a measured peak nor a bound on
+all allocations. System OOM counter remained 2 and sampled available
+memory ~4.8 GB in the test. Existing writer prior path claims scan a
+growing list (~33M comparisons) and publication revalidates multiple
+physical members across actual owner/decision boundaries. These were
+identified; no causal attribution of total allocations/elapsed to a single
+subphase yet. No unsafe authority reuse or cache introduced to chase a
+speedup. Valid large-count admission now proven; keep separate profiling
+of actual named costly operations before optimizing them, not a blanket
+runtime-performance claim.
+
+Proceed to the separately planned [ZIP64 structural block](zip64-structural-plan.md).
+The former artificial 8192/2 MiB quotas are gone for the supported
+classic ZIP format. ZIP64 framing and four transitional expanded
+byte/document ceilings remain open.

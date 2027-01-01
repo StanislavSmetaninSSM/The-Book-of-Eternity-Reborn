@@ -7,8 +7,10 @@
   central inventory old arbitrary thresholds; separate malformed controls.
   Structural GREEN 12/12 and directly affected neighbors 5/5 + 7/7;
   stale original source delimiter corrected and independently reviewed.
-- [ ] T003 Remove artificial inventory/name limits through structural
+- [x] T003 Remove artificial inventory/name limits through structural
   preflight and prove listing/ordinary load for actual valid inventory.
+  Genuine writer Save/list/Load 8193 tiny additional files + >2MiB name
+  metadata PASS1/1 with full restored results and owning cleanup.
 - [ ] T004 Support valid single-disk ZIP64 structural records/entry extras
   without invented limit; cross-check malformed offsets/counts before
   ZipArchive and prove genuine generated archive.
