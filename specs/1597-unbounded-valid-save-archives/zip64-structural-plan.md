@@ -164,3 +164,21 @@ range, and classic invalid metadata. Actual independent ZipArchive reader
 acceptance required for each positive before causal RED on product raw
 preflight. No fake size measurement or whole archive buffering claim.
 Build and run pending; no Z2 production change.
+
+### Z1 final routing GREEN; Z2 causal distinction
+
+Final Z1 25/25 PASS including coherent optional, incidental signature
+inside declared directory and maximum comment outside tail; runner
+27.7588021s, no skips/timeout/duplicates, owned cleanup complete.
+
+First Z2 unchanged-production run 21 cases, 11 PASS / 10 FAIL. Six
+independent reader-accepted sentinel layouts fail the old raw rejection;
+three classic malformed/no-required-field/local-range cases were wrongly
+accepted. The disk-only sentinel positive failed earlier at the actual
+.NET ZipArchiveEntry.Open (Split or spanned archives are not supported).
+This is distinct from raw structural admission: combined size/offset/disk
+does open; .NET current reader does not handle the isolated disk sentinel
+even with valid extension disk zero. Correct the test oracle before
+product changes to retain the explicit actual reader limitation and
+separately require valid raw single-disk structure. No claim of readable
+ordinary Load for this layout. Rebuild/causal RED again before Z2 code.

@@ -23,7 +23,6 @@ public sealed class SaveArchiveZip64EntryPreflightTests
     [InlineData(Compressed, false)]
     [InlineData(Expanded | Compressed, false)]
     [InlineData(Offset, false)]
-    [InlineData(Disk, false)]
     [InlineData(Expanded | Compressed | Offset | Disk, false)]
     [InlineData(Expanded | Compressed, true)]
     [InlineData(0, true)]
@@ -41,6 +40,28 @@ public sealed class SaveArchiveZip64EntryPreflightTests
             Assert.Equal(0x63, stream.ReadByte());
             Assert.Equal(-1, stream.ReadByte());
         }
+        data.Position = 1;
+        var refusal = Record.Exception(() => SaveLoadService.ValidateTrustedArchiveBeforeMaterialization(data));
+        Assert.Equal(1, data.Position);
+        Assert.Null(refusal);
+    }
+
+    [Fact]
+    public void DiskOnlyExtendedEntryHasValidRawSingleDiskFramingButCurrentReaderCannotOpen()
+    {
+        using var data = MakeEntryArchive(Disk, false, null);
+        using (var zip = new ZipArchive(data, ZipArchiveMode.Read, leaveOpen: true))
+        {
+            // Current .NET reader does not resolve a disk-only sentinel when
+            // no size or offset requires ZIP64; combined conditional fields
+            // above do open and read the data. Keep this limitation visible,
+            // not mislabeled as a readable-save positive.
+            var entry = Assert.Single(zip.Entries);
+            var failure = Assert.Throws<InvalidDataException>(() => { using var stream = entry.Open(); });
+            Assert.Contains("Split or spanned", failure.Message);
+        }
+        // Raw framing itself should resolve its correctly specified disk 0.
+        // This is not a claim to ordinary Load of this reader-unsupported form.
         data.Position = 1;
         var refusal = Record.Exception(() => SaveLoadService.ValidateTrustedArchiveBeforeMaterialization(data));
         Assert.Equal(1, data.Position);
