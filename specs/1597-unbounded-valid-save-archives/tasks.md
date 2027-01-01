@@ -73,10 +73,19 @@
     - [x] T008e1 Configuration exact stream and local reviewer preference,
       actual 73,400,450/73,400,552-byte UTF8/UTF16 layout Save/list/typed
       Load, original-stage drift refusal and 153 scoped PASS.
-    - [ ] T008e2 Actual ordinary RequiredFields/JsonIntegrity resource
-      history consumer, measured public/borrowed diagnostic parity; no
-      unnecessary rewrite of already-streamed generic integrity.
+    - [x] T008e2 Scoped actual ordinary RequiredFields/JsonIntegrity resource
+      history consumer: 9/9, public/borrowed diagnostic parity and 75,004
+      rows / 96,545,346 B in 11.770s, exact before/after roots and generation;
+      no unnecessary rewrite of already-streamed generic integrity. Full
+      playable ordinary cold restoration remains T009b.
 - [ ] T009 Verify no arbitrary archive thresholds remain, targeted tests and
   actual large Save/list/Load with measured resource limits and cold
   restored-state checks; independent final review and exact remote
   checkpoint. No main merge/closure without owner authorization.
+  - [x] T009a Actual remaining arbitrary generic entry/aggregate caps removed;
+    former-limit writer archives 67,108,865 B and 537,919,488 B, raw/list1/typed
+    Committed and exact load. 176 scoped PASS; independent bounded outcome.
+  - [ ] T009b Real 1 GiB prior-incarnation story ordinary console Save/Load and
+    genuine GM relay turn, exact own autosave actual Firefox Load and next
+    actual GM turn, fresh cold saved-state restoration, independent review.
+    Explicit test-only fixture preparation separately reviewed; live unrun.

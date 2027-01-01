@@ -129,3 +129,47 @@ preparation path detected; still no actual native game execution.
 The terminal package requires BOE_TERMINAL_NODE and BOE_TERMINAL_PREFIX
 bound to existing exact local tools. Test also binds BOE_TEST_SOURCE_REPO
 to checked out source. No new runtime product behavior.
+
+## T009a bounded generic archive outcome — 2027-01-01 — independently accepted
+
+Actual production candidate 341ec0e224472b291df11d30f0047a38d91eede0
+removed the last generic per-member/total uncompressed quotas and
+size-only exemption/accumulator while retaining ZIP64, raw inventory,
+normalized path safety and collision, CRC, SHA-256/length, source
+authority and exact publication/rollback. No substitute artificial
+ceiling or claim of constant memory. Test-only guard correction
+095b52989638578313b9b8e9290df8475be5e826 retains exact method/order
+and manifest/hash obligations, production source unchanged.
+Independent `audit_scope_reconciliation` independently read all
+23 result-bearing official logs and their 24 TRX artifacts:
+initial 8 categories 79/79, separate manifest admission 21/21,
+13 recheck categories 76/76, **176 passed** (22 successful categories,
+23 TRX), no skips, duplicates, timeouts, failed cleanup or OOM kills in
+these runs. Historical stale source-guard 1 FAIL is separate
+(TRX 3ba8b2af2cd0a2e1f7ea73545ebe9e05fe3370e447f4163293572ddae076ba39);
+corrected typed signature and actual manifested hash loop order,
+recheck PASS TRX e370b3f5f0de469f4cb3e3fcd17ff6474120b918d9a962a3e0c22485c8df35ef.
+Builds 0 errors.
+
+Exact former-quota cases now actual ordinary writer ZIP:
+- 67,108,865 B single text member (64 MiB + 1 byte), test 7.570 s,
+  runner 41.405 s, TRX
+  c2c307871503ca6e8441c58d7bf4c49956b0a594c06d5da9eaf506883cb3d089.
+- Nine text members each 59,768,832 B, sum 537,919,488 B (513 MiB),
+  test 39.355 s, runner 67.663 s, TRX
+  df91c4fdd56b2a4aef1fd7ba93d620c6e99343bdcb47f688537119acef0838f2.
+  Fixture-through-readback 38.327 s, cumulative allocated 140,292,264 B,
+  sampled working set 271,126,528 B (not peak).
+Each actual archive member length/hash and full manifest checked,
+raw accepted, menu listing exactly selected archive, typed Committed,
+new generation, original archive bytes unchanged, old live-only marker
+absent, restored files byte exact with no journal/debt. Prior causal REDs
+precisely the former member and aggregate trusted expanded budgets.
+Other successful controls include structural ZIP64 50, original payload
+CRC3, original admission5, inventory structural12 + adjacent7, metadata
+and manifest, alias24, topology13, browser16, config large2, original
+large resource history1, actual former many-member and passive archive
+controls. Rechecks complete. Linux only. No whole playable turn,
+story-history identity or peak-memory qualification inferred from these
+generic tests. Next actual T009b current-head console/browser live and
+cold Save/Load with independent review, not closure.

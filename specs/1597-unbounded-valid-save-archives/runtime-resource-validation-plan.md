@@ -46,3 +46,8 @@ measured valid fixture; it still has eager typed domain costs. No
 speculative authority-context rewrite for this result alone. Continue
 T009 exact cap removal and actual live game, optimize only measured
 relevant failure or disproportionate work with safe source admission.
+
+Independent bounded OUTCOME accepted: nine scoped actual cases
+and exact measured selected ordinary path. T008e2 complete only for this
+scope; T009b still requires real ordinary gameplay and cold restored-state
+consumer, not extrapolated from the selected phases.
