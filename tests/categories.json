@@ -2896,6 +2896,60 @@
       ]
     },
     {
+      "id": "save-archive-item-journal-owner-admission",
+      "responsibility": "#1597 T008d actual current canonical item journal, item/index/owner agreement and normal producer Save/list/typed Load exact bytes.",
+      "excludes": "No whole gameplay or general item journal runtime, other owner-source roots or entire issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/CanonicalResourceOwnerAuthorityComposer.cs",
+        "BookOfEternityClient/Services/MortalItemCarrierCatalog.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveItemJournalStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveItemJournalStreamingTests.ActualWriterSmallItemJournalLoadsWithExactOwner"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-archive-real-large-item-journal-owner",
+      "responsibility": "#1597 T008d actual schema-valid canonical item journal over 64MiB, original exact item/owner/index identity and ordinary Save/list/typed Load.",
+      "excludes": "No actually played 5000 entries, full gameplay or general item journal runtime, other owner-source roots or entire issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/CanonicalResourceOwnerAuthorityComposer.cs",
+        "BookOfEternityClient/Services/MortalItemCarrierCatalog.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveItemJournalStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveItemJournalStreamingTests.ActualWriterLargeItemJournalLoadsWithExactOwner"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-skill-closure-admission",
       "responsibility": "#1597 T008c actual normal producer with schema-valid player skills and exact mastery pair, real Save/list/typed Load and original closure/byte identity.",
       "excludes": "No actual skill acquisition, full gameplay or all skill runtime readers, other semantic documents, or entire issue qualification.",
