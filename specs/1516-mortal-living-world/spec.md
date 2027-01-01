@@ -640,3 +640,39 @@ checkpoint and user report; it is not a new run and does not recreate raw saves.
   a public disclosure, or a claim of comprehensive simulation coverage.
   The separate narrative-without-effects audit gap remains open. Private
   diagnostics and autosaves are not versioned; no hosted CI was run.
+
+## 2027-01-01 — final bounded Mortal acceptance reconciliation
+
+Independent scope review against #1516 and FR-001–010 finds no outstanding
+blocker in the original structured Mortal living-world contract and the
+requested connected Linux live journey. The checked implementation tasks
+and actual T016 42–53+54 trajectory above establish due and quiet windows,
+off-screen NPC activities and movement, location-threat and separate
+location effects, faction agenda and project completion, public/private
+evidence, atomic wrong-effect refusal and same-original repair, and cold
+Load followed by one accepted successor without duplicated receipts.
+
+The expanded checkboxes and FAIL records above are historical scope gates,
+not current blanket implementation failures: the representative road effect
+is qualified including route projection, and the exact off-screen newly
+created whistle acquisition and cold Load are qualified in their stated
+slice. No separate existing-item transfer, equipment slot or equipment-use
+claim is made. The owner clarified that such events are examples of coherent
+GM choices, not outcomes forced by the client. The literal crossing
+omission vs dream is qualified through a real independent review
+([separate roles](live-crossing-role-audit.md)); the actual later opt-in
+console/browser reviewer uses the existing GM relay, not an API.
+The historical unchecked arbitrary prose-only test remains a valid
+limitation when the independent reviewer is off. Structured state/effect
+validation remains mandatory; no claim of all natural-language semantics
+or anti-tamper protection.
+
+Current exact test-only checkpoint 64f7ac19ed8196437d70fbd494d7d0ad22881aed
+adds selected browser joint real cleanup cold images and affected existing
+controls (1/1 + 8/8); earlier actual native Firefox accepted selected turn,
+same-tab display and ordinary Save/Load remain independently checked.
+See [held-guided joint evidence](held-guided-joint-cancellation-plan.md).
+This is bounded Linux acceptance, not Windows, whole physical 1 GiB game,
+all shared #1515 audit modes, #1590 historical exception, 900-second speed
+qualification, all possible interrupted cuts or #1368 afterlife acceptance.
+No main merge, issue closure, hosted CI dispatch or raw evidence upload.
