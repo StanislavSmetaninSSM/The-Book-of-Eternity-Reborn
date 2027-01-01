@@ -1,0 +1,19 @@
+# #1597 T008e — configuration transport and local reviewer preference
+
+## Scope and source finding
+Configuration is an optional genuine save member and separately a local preference owner. The existing writer uses a full byte array for config.json; generic archive 64MiB cap rejects legitimate legal layout even though ordinary writer can produce it. Load captures detached config with generic scratch recapture after extraction hook and reads it via File.ReadAllBytes, then reads live and archive through MemoryStream.ToArray before merging. Preserve current case-insensitive strict duplicate JSON checks, defaults, archived unrelated settings, local reviewer preference, BOM, encoding, exact key spelling, unknown fields, line endings and unchanged bytes when same. Do not redesign settings schema, UI preference, or introduce any fixed cap. Distinguish actual large valid format stress from normal gameplay, and platform resource limits.
+
+## Baseline and prospective design
+1. Real ordinary writer small UTF16 differing preference PASS; large UTF8 same preference and UTF16 differing preference with 70MiB legal trailing JSON whitespace: exact saved payload and manifest SHA/length, raw archive preflight/list/typed Load, exact old state/source on refusal and exact recovered Config/Runtime on success. Baseline must reproduce actual old cap after ordinary Save.
+2. Scope Save config streaming to exact ordinary source handle and manifested SHA/length; preserve explicit optional absence and no fallback into unrelated recorder. Share existing AddOrdinaryFileToArchiveAsync mechanics, with required-vs-optional original semantics; no duplicate reads.
+3. Bind original archive config identity (SHA/length with completed CRC) and explicit absence to actual detached stage, not generic pathname recapture. Prefer reusing the admitted manifest row digest when exact original payload is validated; manifestless config still compute exact original digest. Verify original present/absent/stage drift and revalidate under actual publication scope. Config source formatting and encoding not canonical gameplay JSON restriction.
+4. Decode existing accepted BOM encodings and strict duplicate/typed settings with source-bound stream instead of multiple full expanded byte copies. Actual semantic whole text/DOM may still be allocated. A changed local preference is an explicit derived postimage, not authoritative original. Reuse normal settings transformation semantics including optional insertion and encoding reversibility; ensure derived candidate exact bytes/length/hash and genuine publication; no rebind to arbitrary mutable live file. For changed preference, consider streaming byte copy around exact token offsets instead of materializing many copies; only do so after precise source/test design, not weakened duplicate checks/encoding. Keep byte-array public/local callers compatible.
+5. Direct tests source drift+absence both manifest modes, matching/differing local preference, duplicate/invalid config existing behavior, old missing config preserving local file, UTF8/UTF16 and existing menu tests. Profile mirror and original boundaries unchanged. Use narrow categories and exact PDB/runner evidence. T009 total and remaining entry caps removal and large generic aggregate separate; then live ordinary loaded gameplay across console/browser as previously required.
+
+No production edits before causal actual baseline, no matching arbitrary quota on save. Current T008d4 build/test remains active; this draft sits outside checkout.
+
+Baseline classification: present drift (two exact manifest modes) is a
+new failing causal authority test if original implementation commits
+the mutated valid stage. Absent introduction is an existing complete
+staging namespace refusal control, not a claim of old unsafe commit.
+Require no acquisition/publication, source/live exact preservation.

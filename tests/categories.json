@@ -2,6 +2,114 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "save-archive-config-small",
+      "responsibility": "Actual ordinary writer small UTF16 settings with exact local reviewer preference replacement and unrelated original bytes.",
+      "excludes": "#1597 T008e bounded configuration layout/authority only; no real long gameplay or full project qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient/Core/StateManager.LocalSettings.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveSettingsSizeTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveSettingsSizeTests.ActualWriterSmallConfigurationPreservesLocalPreference"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-archive-config-large",
+      "responsibility": "Actual ordinary writer large legally formatted UTF8/UTF16 settings including matching and differing user local preference; exact raw/hash and loaded settings.",
+      "excludes": "#1597 T008e bounded configuration layout/authority only; no real long gameplay or full project qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient/Core/StateManager.LocalSettings.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveSettingsSizeTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveSettingsSizeTests.ActualWriterLargeConfigurationPreservesUnrelatedBytesAndLocalPreference"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-archive-config-original",
+      "responsibility": "Detached present configuration exact canonical source identity, manifested and manifestless; refuse changed original.",
+      "excludes": "#1597 T008e bounded configuration layout/authority only; no real long gameplay or full project qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient/Core/StateManager.LocalSettings.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveSettingsSizeTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveSettingsSizeTests.DetachedConfigurationCannotChangeOriginal"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-archive-config-absent",
+      "responsibility": "Absent configuration cannot be introduced into detached stage, manifested and manifestless; existing namespace refusal control.",
+      "excludes": "#1597 T008e bounded configuration layout/authority only; no real long gameplay or full project qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient/Core/StateManager.LocalSettings.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveSettingsSizeTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveSettingsSizeTests.AbsentConfigurationCannotBeIntroducedInDetachedStage"
+          ]
+        }
+      ]
+    },
+    {
       "id": "streamed-remaining-owner-text-parser",
       "responsibility": "#1597 T008d4 strict chunked UTF8 canonical owner text decoder, BOM/extent and raw SHA parity.",
       "excludes": "No physical Load or complete runtime qualification.",
