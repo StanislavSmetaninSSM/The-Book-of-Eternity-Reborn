@@ -118,3 +118,54 @@ ZIP descriptor change and no global tamper protection claim.
 Existing focused manifest source helper checks the same SHA calculation
 and now CRC in the same loop. Existing legacy unmanifested route not
 newly qualified. Exact SOURCE review and fresh GREEN pending.
+
+### T008 prerequisite verified bounded GREEN (06:23 UTC)
+
+Exact source a03ee69ec66501822346ce9f212ae2e04f234fcb,
+independent SOURCE PASS. Incremental Debug client/Integration build
+110.80s zero errors/24 warnings. Actual causal payload CRC3/3 PASS,
+runner28.779s TRX
+5919eac133ca2ddc231ab2e338ffbe790cea80e177d294b76c763b71a23ba77d.
+Original binary clipped and CRC-only mismatch both now NotLoaded with
+named payload CRC mismatch; canonical soul clipped now NotLoaded
+with canonical soul CRC mismatch. Exact old gen/live marker/source/
+target bytes and absent journal pass. No skip/timeout/duplicates.
+
+First resource recheck actual 513MiB aggregate accepted raw/list but
+typed RolledBack due **No space left on device** writing the ordinary
+publication commit.tmp. Runner257.830s, TRX
+9eef3063c56619ceaab56b14b7cb97ae1691de1b4ab44082ff186088722ac46f.
+Not a CRC refusal, qualification PASS or comparable latency result.
+Actual disk observed zero available during load, OOM2 unchanged,
+owner test-root cleanup restored 2GiB. Consolidated 576 exact
+byte-identical historical diagnostic binary copies by verified
+same-content/mode/timestamp hardlinks, preserving all path contents;
+freed allocated3,426,209,792 bytes, ~5.2GiB available. No unique
+diagnostic, save payload or source removal; historical binary inode
+identity is no longer independent, do not reuse retained copies as
+fresh process fixtures. Mapping retained local-only.
+
+Same product and already built exact Integration DLL, fresh disk-root
+retest: actual 513MiB aggregate1/1 PASS runner68.787s, TRX
+b6d57155afbae3dc4ad878943202a5541a8b5886657158aaeda5a8555f9b0232.
+Actual fixture/save/readback+list/Load/restored phases
+1.514/6.085/8.197/33.670/34.529s, raw accepted/list1/Committed,
+exact bytes/gen/archive/no debt. Sampled final WS269.7MB, cumulative
+106.715MB allocation; free disk5.49GB before,4.95GB after restored,
+cleanup returns available capacity. Prior successful comparable
+test28.853s on a different source/space checkpoint, not an isolated
+performance measurement. Same-code failed resource recheck excluded
+from successful latency comparisons. Actual natural metadata1/1
+PASS runner33.888s, TRX
+6e9480d9ce4d60da6373ead52f5590bac793d20ff8d7e66591b58885c413759a,
+actual67,109,175 bytes, list3.056s/Load6.652/restored7.081,
+sampled WS797.7MB. Manifest21/21 runner32.988s, original5/5
+25.554s, native8/8 29.949s, alias24/24 37.269s. Unit build76.37s
+0 errors48 warnings, focused manifested source1/1 24.938s,
+CRC vectors4/4 23.588s, neighbor7/7 55.808s. Distinct75 scoped
+GREEN, plus separately documented resource FAIL resolved by same
+code after cleanup. No new OOM2/skip/timeout/duplicate; complete
+runner-owned cleanup. No arbitrary new caps nor other semantic
+reader change. This qualifies the existing two original read/hash
+loops and manifested payload CRC consistency only; note limitations
+above. Next actual soul >8MiB typed Save/Load route.
