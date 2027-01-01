@@ -2896,6 +2896,41 @@
       ]
     },
     {
+      "id": "streamed-item-journal-owner-neighbors",
+      "responsibility": "#1597 T008d existing companion scanner, strict current owner input, canonical item, historical reward and original Save integrity controls affected by the shared archive admission path.",
+      "excludes": "No full item lifecycle suite, Windows physical controls, other runtime owner paths or general gameplay qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/MortalItemCarrierCatalog.cs",
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/CanonicalResourceOwnerAuthorityComposer.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.MortalItemCarrierCatalogTests.Build_IndexesCompanionReferencesSeparatelyAndNeverTreatsThemAsCarrierItems"
+          ]
+        },
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.MortalItemMaterializationValidationTests.CanonicalCompletePlayerCreation_WithMatchingIndex_Passes",
+            "BookOfEternityClient.Tests.MortalItemMaterializationValidationTests+Companions.CanonicalHistoricalUnavailableQuestItem_IsNotTreatedAsOrphan",
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_SelfConsistentUnknownResourceOwnerIsRejected",
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_InvalidUtf8CanonicalResourceInputFailsClosed",
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveGameAsync_WritesIntegrityManifestCoveringEveryPayloadEntry"
+          ]
+        }
+      ]
+    },
+    {
       "id": "streamed-item-journal-owner-parser",
       "responsibility": "#1597 T008d strict journal owner DATA projection, original exact reference paths/order, ambiguity and recursive duplicate/raw UTF8 behavior.",
       "excludes": "No full journal validation or gameplay state reader qualification.",
