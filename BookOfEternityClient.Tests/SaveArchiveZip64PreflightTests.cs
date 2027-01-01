@@ -1,0 +1,216 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using BookOfEternityClient.Services;
+using Xunit;
+
+namespace BookOfEternityClient.Tests;
+
+/// <summary>
+/// #1597 actual writer ZIP64 threshold and compact structural epilogue
+/// fixtures. Tiny members do not claim a physical 4 GiB payload or full Load.
+/// </summary>
+public sealed class SaveArchiveZip64PreflightTests
+{
+    private const uint Eocd = 0x06054b50;
+    private const uint Zip64Eocd = 0x06064b50;
+    private const uint Locator = 0x07064b50;
+    private const int EocdLength = 22;
+    private const int LocatorLength = 20;
+    private const int Zip64RecordMinimum = 56;
+
+    [Theory]
+    [InlineData(65534)]
+    [InlineData(65535)]
+    [InlineData(65536)]
+    public void ActualWriterCountBoundaryPassesRawPreflight(int count)
+    {
+        using var archive = new MemoryStream();
+        using (var writer = new ZipArchive(archive, ZipArchiveMode.Create, leaveOpen: true))
+            for (var index = 0; index < count; index++)
+                writer.CreateEntry($"lore/e-{index:D5}.bin");
+        // Use the writer's actual epilogue, not a forged oversized count or
+        // a multi-gigabyte buffer. MemoryStream retains only these ZIP records.
+        var buffer = archive.GetBuffer().AsSpan(0, checked((int)archive.Length));
+        var classic = buffer[^EocdLength..];
+        Assert.Equal(Eocd, BinaryPrimitives.ReadUInt32LittleEndian(classic));
+        Assert.Equal((ushort)Math.Min(count, ushort.MaxValue),
+            BinaryPrimitives.ReadUInt16LittleEndian(classic[10..]));
+        var locator = buffer.Slice(buffer.Length - EocdLength - LocatorLength, LocatorLength);
+        if (count < ushort.MaxValue)
+            Assert.NotEqual(Locator, BinaryPrimitives.ReadUInt32LittleEndian(locator));
+        else
+        {
+            Assert.Equal(Locator, BinaryPrimitives.ReadUInt32LittleEndian(locator));
+            var recordOffset = checked((int)BinaryPrimitives.ReadUInt64LittleEndian(locator[8..]));
+            var record = buffer.Slice(recordOffset, Zip64RecordMinimum);
+            Assert.Equal(Zip64Eocd, BinaryPrimitives.ReadUInt32LittleEndian(record));
+            Assert.Equal((ulong)count, BinaryPrimitives.ReadUInt64LittleEndian(record[32..]));
+        }
+
+        archive.Position = 0;
+        using (var independent = new ZipArchive(archive, ZipArchiveMode.Read, leaveOpen: true))
+        {
+            Assert.Equal(count, independent.Entries.Count);
+            for (var index = 0; index < count; index++)
+            {
+                Assert.Equal($"lore/e-{index:D5}.bin", independent.Entries[index].FullName);
+                Assert.Equal(0L, independent.Entries[index].Length);
+            }
+        }
+        RequireRawAcceptance(archive);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    public void CompactReadableZip64EpiloguePassesRawPreflight(int extensibleBytes)
+    {
+        using var archive = MakeCompactZip64(extensibleBytes);
+        using (var independent = new ZipArchive(archive, ZipArchiveMode.Read, leaveOpen: true))
+        {
+            Assert.Equal(new[] { "lore/a.bin", "lore/b.bin" }, independent.Entries.Select(entry => entry.FullName));
+            using var first = independent.Entries[0].Open();
+            Assert.Equal(0x61, first.ReadByte());
+            Assert.Equal(-1, first.ReadByte());
+            using var second = independent.Entries[1].Open();
+            Assert.Equal(0x62, second.ReadByte());
+            Assert.Equal(-1, second.ReadByte());
+        }
+        RequireRawAcceptance(archive);
+    }
+
+    [Theory]
+    [InlineData("missing-locator")]
+    [InlineData("locator-disk")]
+    [InlineData("locator-multidisk")]
+    [InlineData("record-offset-outside")]
+    [InlineData("record-too-short")]
+    [InlineData("record-span-overlap")]
+    [InlineData("record-size-unrepresentable")]
+    [InlineData("record-disk")]
+    [InlineData("record-count-mismatch")]
+    [InlineData("classic-count-conflict")]
+    [InlineData("classic-size-conflict")]
+    [InlineData("classic-offset-conflict")]
+    [InlineData("extended-range-overrun")]
+    [InlineData("extended-count-under")]
+    public void CompactZip64RejectsMalformedEpilogueBeforeMaterialization(string kind)
+    {
+        using var valid = MakeCompactZip64(0);
+        var bytes = valid.ToArray();
+        var classic = bytes.AsSpan(bytes.Length - EocdLength, EocdLength);
+        var locator = bytes.AsSpan(bytes.Length - EocdLength - LocatorLength, LocatorLength);
+        int recordStart = checked((int)BinaryPrimitives.ReadUInt64LittleEndian(locator[8..]));
+        var record = bytes.AsSpan(recordStart, Zip64RecordMinimum);
+        Assert.Equal(Locator, BinaryPrimitives.ReadUInt32LittleEndian(locator));
+        Assert.Equal(Zip64Eocd, BinaryPrimitives.ReadUInt32LittleEndian(record));
+        switch (kind)
+        {
+            case "missing-locator":
+                BinaryPrimitives.WriteUInt32LittleEndian(locator, 0);
+                break;
+            case "locator-disk":
+                BinaryPrimitives.WriteUInt32LittleEndian(locator[4..], 1);
+                break;
+            case "locator-multidisk":
+                BinaryPrimitives.WriteUInt32LittleEndian(locator[16..], 2);
+                break;
+            case "record-offset-outside":
+                BinaryPrimitives.WriteUInt64LittleEndian(locator[8..], (ulong)bytes.Length + 1);
+                break;
+            case "record-too-short":
+                BinaryPrimitives.WriteUInt64LittleEndian(record[4..], 43);
+                break;
+            case "record-span-overlap":
+                BinaryPrimitives.WriteUInt64LittleEndian(record[4..], 45);
+                break;
+            case "record-size-unrepresentable":
+                BinaryPrimitives.WriteUInt64LittleEndian(record[4..], ulong.MaxValue);
+                break;
+            case "record-disk":
+                BinaryPrimitives.WriteUInt32LittleEndian(record[16..], 1);
+                break;
+            case "record-count-mismatch":
+                BinaryPrimitives.WriteUInt64LittleEndian(record[24..], 1);
+                break;
+            case "classic-count-conflict":
+                BinaryPrimitives.WriteUInt16LittleEndian(classic[8..], 1);
+                BinaryPrimitives.WriteUInt16LittleEndian(classic[10..], 1);
+                break;
+            case "classic-size-conflict":
+                BinaryPrimitives.WriteUInt32LittleEndian(classic[12..],
+                    checked(BinaryPrimitives.ReadUInt32LittleEndian(classic[12..]) + 1));
+                break;
+            case "classic-offset-conflict":
+                BinaryPrimitives.WriteUInt32LittleEndian(classic[16..],
+                    checked(BinaryPrimitives.ReadUInt32LittleEndian(classic[16..]) + 1));
+                break;
+            case "extended-range-overrun":
+                BinaryPrimitives.WriteUInt32LittleEndian(classic[12..], uint.MaxValue);
+                BinaryPrimitives.WriteUInt64LittleEndian(record[40..],
+                    checked(BinaryPrimitives.ReadUInt64LittleEndian(record[40..]) + 1));
+                break;
+            case "extended-count-under":
+                BinaryPrimitives.WriteUInt64LittleEndian(record[24..], 1);
+                BinaryPrimitives.WriteUInt64LittleEndian(record[32..], 1);
+                break;
+            default: throw new ArgumentOutOfRangeException(nameof(kind));
+        }
+
+        using var malformed = new MemoryStream(bytes, writable: false);
+        malformed.Position = 1;
+        var refusal = Record.Exception(() => SaveLoadService.ValidateTrustedArchiveBeforeMaterialization(malformed));
+        Assert.Equal(1, malformed.Position);
+        Assert.IsType<InvalidDataException>(refusal);
+    }
+
+    private static void RequireRawAcceptance(Stream stream)
+    {
+        stream.Position = 1;
+        var failure = Record.Exception(() => SaveLoadService.ValidateTrustedArchiveBeforeMaterialization(stream));
+        Assert.Equal(1, stream.Position);
+        Assert.Null(failure);
+    }
+
+    private static MemoryStream MakeCompactZip64(int extensibleBytes)
+    {
+        using var small = new MemoryStream();
+        using (var writer = new ZipArchive(small, ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var (name, content) in new[] { ("lore/a.bin", (byte)0x61), ("lore/b.bin", (byte)0x62) })
+            {
+                using var target = writer.CreateEntry(name).Open();
+                target.WriteByte(content);
+            }
+        var writerBytes = small.ToArray();
+        var classicOffset = writerBytes.Length - EocdLength;
+        var originalClassic = writerBytes.AsSpan(classicOffset, EocdLength);
+        Assert.Equal(Eocd, BinaryPrimitives.ReadUInt32LittleEndian(originalClassic));
+        Assert.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(originalClassic[10..]));
+        var centralSize = BinaryPrimitives.ReadUInt32LittleEndian(originalClassic[12..]);
+        var centralOffset = BinaryPrimitives.ReadUInt32LittleEndian(originalClassic[16..]);
+
+        // Explicit valid structural representation of the exact same tiny
+        // writer entries, with ZIP64 count sentinels, ordinary coherent
+        // size/offset and an optional bounded extensible sector.
+        var bytes = new byte[writerBytes.Length + Zip64RecordMinimum + extensibleBytes + LocatorLength];
+        writerBytes.AsSpan(0, classicOffset).CopyTo(bytes);
+        var record = bytes.AsSpan(classicOffset, Zip64RecordMinimum + extensibleBytes);
+        BinaryPrimitives.WriteUInt32LittleEndian(record, Zip64Eocd);
+        BinaryPrimitives.WriteUInt64LittleEndian(record[4..], (ulong)(44 + extensibleBytes));
+        BinaryPrimitives.WriteUInt16LittleEndian(record[12..], 45);
+        BinaryPrimitives.WriteUInt16LittleEndian(record[14..], 45);
+        BinaryPrimitives.WriteUInt64LittleEndian(record[24..], 2);
+        BinaryPrimitives.WriteUInt64LittleEndian(record[32..], 2);
+        BinaryPrimitives.WriteUInt64LittleEndian(record[40..], centralSize);
+        BinaryPrimitives.WriteUInt64LittleEndian(record[48..], centralOffset);
+        var locator = bytes.AsSpan(classicOffset + record.Length, LocatorLength);
+        BinaryPrimitives.WriteUInt32LittleEndian(locator, Locator);
+        BinaryPrimitives.WriteUInt64LittleEndian(locator[8..], (ulong)classicOffset);
+        BinaryPrimitives.WriteUInt32LittleEndian(locator[16..], 1);
+        var classic = bytes.AsSpan(bytes.Length - EocdLength);
+        originalClassic.CopyTo(classic);
+        BinaryPrimitives.WriteUInt16LittleEndian(classic[8..], ushort.MaxValue);
+        BinaryPrimitives.WriteUInt16LittleEndian(classic[10..], ushort.MaxValue);
+        return new MemoryStream(bytes, writable: false);
+    }
+}

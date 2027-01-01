@@ -84,3 +84,15 @@ claim from metadata: platform ZipArchive materializes O(actual entries),
 while raw preflight must not retain duplicate inventory, preallocate
 arbitrary count or read entire file. Keep any physical >4 GiB actual
 payload test for separate resource-measured work; truthful if not feasible.
+
+### Z1 test-only RED scaffold (2027-01-01)
+
+Dedicated `SaveArchiveZip64PreflightTests` and
+`save-archive-zip64-epilogue-structural` unit category: three actual writer
+count-boundary cases, two compact independently reader-accepted valid
+epilogues (0/4 bytes extensible sector), fourteen mutated single-disk,
+locator/record-length/offset/count/classic coherence/range cases.
+Platform-reader byte readback is separate from production raw preflight.
+No product change; build/run pending. No per-entry ZIP64 central extra
+coverage in this block. Older classic structural and real many-file
+Save/list/Load evidence remains unchanged.
