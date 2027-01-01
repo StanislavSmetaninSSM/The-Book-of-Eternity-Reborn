@@ -2,6 +2,62 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "save-archive-resource-root-admission",
+      "responsibility": "#1597 T008d3 actual current Mortal small resource definitions/state and exact owner/history agreement; real Save/list/typed Load.",
+      "excludes": "Not organic gameplay growth, no new resource mechanics, whole runtime or entire issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/ResourceDefinitionCatalog.cs",
+        "BookOfEternityClient/Services/ResourceStateContract.cs",
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveResourceRootStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveResourceRootStreamingTests.ActualWriterSmallCanonicalResourceRootLoads"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-archive-real-large-resource-root",
+      "responsibility": "#1597 T008d3 actual schema-valid resource definitions/state with >64MiB legal JSON layout; exact owner/history agreement and Save/list/typed Load.",
+      "excludes": "Not organic gameplay growth, no new resource mechanics, whole runtime or entire issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/ResourceDefinitionCatalog.cs",
+        "BookOfEternityClient/Services/ResourceStateContract.cs",
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveResourceRootStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveResourceRootStreamingTests.ActualWriterLargeValidResourceRootLoads"
+          ]
+        }
+      ]
+    },
+    {
       "id": "streamed-item-companion-owner-parser",
       "responsibility": "#1597 T008d2 exact projected reference scanner parity for additional standalone companions, explicit quest availability case order, strict recursive syntax and UTF8.",
       "excludes": "No game turn, full ordinary validation or unrelated owner roots.",
