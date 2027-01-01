@@ -34,6 +34,15 @@
     restored bytes; 93 scoped controls PASS. No giant browser display claim.
 - [ ] T008 Migrate buffered canonical soul/resource/skill and remaining
   Load/profile/refreshed state semantic readers in bounded owner slices.
+  - [x] T008a Remove the soul-specific cap with strict full source parsing,
+    scoped selected DATA, original archive/staged SHA/length and fresh typed
+    Load projection. Actual 9,513,292-byte 5,000-life payload and 64 scoped
+    checks PASS; no full general runtime claim.
+  - [ ] T008b Resource history: actual coherent Mortal history crossing
+    former generic per-entry limit; typed row streaming and fresh loaded
+    projection with exact resource/state/replay/owner agreement.
+  - [ ] T008c Remaining semantic resource/skill/config/profile and
+    ordinary runtime readers, as applicable.
 - [ ] T009 Verify no arbitrary archive thresholds remain, targeted tests and
   actual large Save/list/Load with measured resource limits and cold
   restored-state checks; independent final review and exact remote

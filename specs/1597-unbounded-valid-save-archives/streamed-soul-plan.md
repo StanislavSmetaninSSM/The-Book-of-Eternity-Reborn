@@ -240,3 +240,32 @@ image (not a new baseline), ordinary candidate revalidation and
 publication still recheck exact source. No-profile and legacy
 manifestless controls supplement the present-mirror causal tests.
 No extra full detached parser, no broader non-soul drift claim.
+
+### T008a final bounded GREEN (2027-01-01 06:54 UTC)
+
+Exact source 6f0e95ff476fbac48846ace85ca8c9d0f9bc0bd0
+(tree 6d4fce2665711e0e845234351eb87be9dd89b9ae).
+Independent source review accepted after original SHA/length join.
+Integration build276.13s, zero errors/222 warnings. Eight scoped
+cases PASS (small valid mirror + three malformed controls + four
+reached original/staged drift, with and without presented mirror
+and manifest); runner41.483s. All drift NotLoaded before any
+preparation/lifecycle lease/publication, preserved original
+source/generation/live namespace/runtime and removed owned scratch.
+TRX SHA256 11c4c1125883b75c1ca19f680cc56288bc3b5bb725a795849f1398e623384815.
+Real 9,513,292-byte 5,000-life payload PASS1/1, actual ordinary
+Save/list/typed Load Committed without debt, exact source/archive
+length/SHA/owner and restored mirror/runtime. Runner25.623s,
+sampled save-readback565ms, load2724ms, restored2774ms; sampled
+working sets 264.0/344.0/344.1MB (not peaks). TRX SHA256
+0d596f22877190a02907405959c315b26944707a9e13fa90b47451066afdac5f.
+Additional original admission5/5 runner29.016s, native names8/8
+35.131s, native boundaries6/6 30.632s, alias24/24 41.150s,
+CRC3/3 26.802s. Unit build74.05s zero errors/48 warnings.
+Mixed public Load6/6 runner51.586s and Save profile3/3
+22.503s. Total 64 distinct scoped GREEN, no skip/duplicate/
+timeout/incomplete cleanup; OOM counter2 stable, disk5.1GiB free.
+Only typed archive/Save/list/Load + actual loaded projection and
+affected adjacent paths qualified. No unrestricted whole-runtime
+gameplay claim or additional generic 64/512 MiB removal. Next
+T008b focused resource history, a genuinely growing semantic root.
