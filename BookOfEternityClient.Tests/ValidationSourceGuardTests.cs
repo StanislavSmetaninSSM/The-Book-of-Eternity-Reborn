@@ -244,7 +244,7 @@ public sealed class ValidationSourceGuardTests
                      (loadingSource, "internal async Task<PreparedLoadArchive> PrepareLoadArchiveAsync(",
                          "private static string CanonicalizeFixedLoadStatePath("),
                      (saveLoadSource, "private static async Task<SaveMetadata?> ReadSaveMetadataStreamAsync(",
-                         "private static bool IsTransientSaveMetadataOpenException(")
+                         "private async Task<int> AddDirectoryToArchive(")
                  })
         {
             var methodStart = source.IndexOf(methodName, StringComparison.Ordinal);

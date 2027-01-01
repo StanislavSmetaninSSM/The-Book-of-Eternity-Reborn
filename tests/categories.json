@@ -2691,6 +2691,45 @@
       ]
     },
     {
+      "id": "save-archive-inventory-neighbor-controls",
+      "responsibility": "#1597 inventory-policy cut adjacent controls: current expanded-byte/path invalid archive refuses before lifecycle, existing listing guard, exact realm fixture inventory metrics and raw-preflight-before-ZipArchive/retained source boundary.",
+      "excludes": "No all-save suite, ZIP64, newly unbounded byte payload or actual many-member Load qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs",
+        "BookOfEternityClient.IntegrationTests/FileSystemExampleFixtureIntegrityTests.cs"
+      ],
+      "related": [
+        {
+          "id": "save-archive-inventory-structural",
+          "when": "Count or name metadata admission changes."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.LoadGameAsync_ArchiveBudgetRejectionPrecedesLifecycleAndPreservesSession",
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.GetAvailableSavesAsync_RejectsOversizedMetadataThroughTrustedBudget",
+            "BookOfEternityClient.Tests.FileSystemExampleFixtureIntegrityTests.RealmSaveFixtures_RemainFarBelowTrustedArchiveBudgets"
+          ]
+        },
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.ValidationSourceGuardTests.ResourceAuthorityBoundaries_MustPreflightZipAndRetainLoadLeavesThroughPublication"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-large-current-turn-autosave",
       "responsibility": "#1553/#1516 T016 In-flight autosave omits current rollback backups and reserved live rollback names, retains durable lore and player mod lookalike, refuses stale generation, and lists and loads exact durable bytes.",
       "excludes": "No live turn, legacy rewrite, retention or shared archive admission changes.",

@@ -3,8 +3,10 @@
 - [x] T001 Reconcile owner request with historical #1501 and current #1516
   verified source, create tracked issue and separate exact parent branch;
   inspect full ordinary load preparation and actual downstream consumers.
-- [ ] T002 Independent design review and smallest causal test-only RED for
+- [x] T002 Independent design review and smallest causal test-only RED for
   central inventory old arbitrary thresholds; separate malformed controls.
+  Structural GREEN 12/12 and directly affected neighbors 5/5 + 7/7;
+  stale original source delimiter corrected and independently reviewed.
 - [ ] T003 Remove artificial inventory/name limits through structural
   preflight and prove listing/ordinary load for actual valid inventory.
 - [ ] T004 Support valid single-disk ZIP64 structural records/entry extras

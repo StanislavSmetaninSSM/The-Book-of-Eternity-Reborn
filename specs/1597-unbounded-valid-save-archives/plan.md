@@ -160,3 +160,43 @@ manifest hash, source/owner/lease and live preservation negatives; exact
 existing fixture inventory numbers and related current byte checks stay.
 Do not mark T003 actual ordinary Save/list/Load or ZIP64/byte/document
 work complete from A.1. Candidate build and selected GREEN pending.
+
+### A.1 verified structural metadata block
+
+Final selected Unit GREEN 12/12, no skip/duplicate/timeout, complete
+owned cleanup, runner 27.8914898s (test total 739ms). TRX
+20261231-224925-680-9-ac6c0554db3c44bbb54e57a4d44d08e8-categories
+SHA256 ce92049463a45651db997f699b5d55c38276465a8a242cdc6f3e4ebcfd863089.
+Owning Debug client/Unit build 226.59s, 0 errors (101 warnings);
+Integration build 133.13s, 0 errors (168 warnings).
+Direct `portable-load-original-admission` 5/5, runner 26.9791600s,
+complete cleanup; `save-archive-inventory-neighbor-controls` Integration
+6/6 passed, but the old source-string guard initially failed on a missing
+next-method name. This is demonstrably pre-existing in exact parent
+14792cc: SaveLoadService blob 58e3354b1dccb59817fbddef68f999a4f089a506
+lacks IsTransientSaveMetadataOpenException, whereas unchanged guard blob
+3c978670e95deb492d5d6cbc9902ccc7ca4d6bf5 still references it. The one-line
+test-only delimiter now points at the actual following AddDirectoryToArchive
+method; preflight-before-ZipArchive and all physical retained-authority
+assertions unchanged. Independently reviewed. Corrected neighbor 7/7 PASS
+(6 integration + 1 unit), runner 43.6928603s, no skipped/duplicate/timeouts,
+owned cleanup complete. Unit neighbor rebuild 68.90s/0 errors/48 warnings.
+No source guard failure concealed; no production behavior changed by that
+test correction. OOM counter unchanged (2).
+
+This is structural metadata admission: no hard 8192 count/2 MiB aggregate
+name ceilings, no descriptor list/array double buffering and exact record
+framing including optional signature. Does not claim full valid many-file
+Save/list/Load, ZIP64, 4/8/64/512 byte ceiling removal, or whole physical
+1 GiB session. Next atomic block is one actual supported writer archive with
+more than 8192 valid tiny durable files; use a shared valid nested path of
+~262 bytes per file to also exceed 2 MiB of aggregate name bytes while the
+existing manifest remains below its still-transitional 4 MiB cap. Real
+ordinary Save, list, inspect manifest, remove only test-created originals,
+ordinary typed Load, exact current generation/archive/hash/inventory
+readback. Measure phases and memory; if expensive, investigate the actual
+existing producer path-claim and publication consumers, not a fabricated
+speed comparison. ZIP64 parser tests afterward: real writer 65534/65535/
+65536-entry classic/extended epilogues, independently reader-accepted,
+and separate entry-size/offset extra field representation; see .NET
+runtime ZipArchive source and PKWARE APPNOTE sections 4.3.12–16/4.5.3.
