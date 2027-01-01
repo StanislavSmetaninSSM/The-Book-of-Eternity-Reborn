@@ -163,7 +163,7 @@ public sealed class BrowserMortalWorldWriteService
         var pending = PendingPlayerActionService.PrepareQueued(
             _fs, writeLease, playerAction, "browser-effect-action", NowText());
 
-        return await ExecuteAtomicAsync(
+        return (await ExecuteAtomicAsync(
             writeLease,
             owner,
             "Отправка противодействия эффекту",
@@ -178,7 +178,7 @@ public sealed class BrowserMortalWorldWriteService
             {
                 ["effectName"] = effect.Name,
                 ["action"] = action.Label
-            });
+            })).WithQueuedGmTurnObservation();
     }
 
     private static BrowserPromptWriteResult EffectActionUnavailable() =>
@@ -1318,6 +1318,17 @@ public sealed record BrowserPromptWriteResult(
     internal BrowserPreparedWriteDisposition? Disposition { get; init; }
     internal bool NeedsFollowUp { get; init; }
     internal bool ContinuationBlocked { get; init; }
+    internal bool QueuedGmTurn { get; init; }
+
+    // Explicitly called only by the direct pending-player-action writers,
+    // after the actual coordinator outcome was retained. A local completion,
+    // failure, uncertain disposition or cleanup debt never implies a queue.
+    internal BrowserPromptWriteResult WithQueuedGmTurnObservation() => this with
+    {
+        QueuedGmTurn = Success && !KeepSessionOpen && State == CommandExecutionState.Completed &&
+            Disposition == BrowserPreparedWriteDisposition.Committed && !NeedsFollowUp && !ContinuationBlocked
+    };
+
 
     internal BrowserPromptWriteResult RetainPublication(BrowserLocalWriteResult publication)
     {

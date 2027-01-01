@@ -64,6 +64,10 @@ export function createSettingsComponentHarness() {
   let ordinaryReads = 0;
   let commandPosts = 0;
   let actionPosts = 0;
+  let turnPending: boolean | null = null;
+  let turnNarrative = '';
+  let statusReads = 0;
+  let screenReads = 0;
   let navigations = 0;
   let loadOwner: any = null;
   let navigation = 0;
@@ -75,7 +79,9 @@ export function createSettingsComponentHarness() {
   const refreshOwner = { current: 0 };
   const api = {
     getMainMenu: async () => { ordinaryReads++; return ok(shell.menu); },
-    getSessionStatus: async () => ok({}), getGameScreen: async () => ok({ theme: { key: 'mortal-world', label: 'Мир', icon: 'book', accent: '#fff' } }),
+    getSessionStatus: async () => { statusReads++; return ok(turnPending === null ? {} : { gameSessionExists: true, pendingTurn: { hasActiveGmTurn: turnPending } }); },
+    getGameScreen: async () => { screenReads++; return ok({ theme: { key: 'mortal-world', label: 'Мир', icon: 'book', accent: '#fff' },
+      turnState: { state: turnPending ? 'pending-gm-turn' : 'ready' }, narrative: { text: turnNarrative } }); },
     getAudioSettings: async () => ok(initialAudio), getClientSettings: async () => {
       settingsReads++;
       const held = nextSettingsRead; nextSettingsRead = null;
@@ -104,7 +110,8 @@ export function createSettingsComponentHarness() {
     menu: { loadGeneration: 'fixture-generation', session: { gameSessionExists: true, hasReadableSoul: true, canStartBrowserWrite: true }, saves: [{ saveId: 'save', displayName: 'save', description: '', scopeLabel: '', characterName: '', turnLabel: '' }] },
     advancedEnabled: false, activeRoute: 'settings', setAdvancedEnabled() {},
     commandResult: null, clearCommandResult() { shell.commandResult = null; },
-    beginPromptTurnFollowup: () => (result: unknown) => { followedPromptResults.push(result); return true; },
+    beginPromptTurnFollowup: () => { const origin = shell.commandResult; return (result: unknown) => {
+      if (shell.commandResult !== origin) return false; followedPromptResults.push(result); return true; }; },
     setActiveRoute(route: string) { navigations++; navigation++; shell.activeRoute = route; },
     beginLoad: () => {
       if (loadOwner || shell.loadContinuationNotice || saveLatch?.isBlocked()) return null;
@@ -223,6 +230,7 @@ export function createSettingsComponentHarness() {
       throw new Error(`Uncontrolled component dependency: ${id}`);
     };
     runInNewContext(output, { require, exports: result.exports, module: result, console, crypto: globalThis.crypto,
+      performance: { now: () => 0 }, AbortSignal: globalThis.AbortSignal,
       setTimeout: (callback: () => void) => { timers.set(++timerId, callback); return timerId; },
       clearTimeout: (id: number) => timers.delete(id) });
     cache.set(file, result.exports);
@@ -243,10 +251,12 @@ export function createSettingsComponentHarness() {
   const settings = () => renderer('src/components/SettingsView.tsx', 'SettingsView');
   const audio = (writeScope: { generation: number }) => renderer('src/components/AudioPanel.tsx', 'AudioPanel', { writeScope });
   return { settings, launcher, provider, audio, commandResultView, shell, prompt, promptCancel, followedPromptResults, settingsPatches: () => settingsPatches, loadRequest: () => loadRequest, load, loadComplete, save, command, action, audioWrite, initialAudio, persistedSettings, timers,
+    setTurnObservation: (pending: boolean, narrative: string) => { turnPending = pending; turnNarrative = narrative; },
+    runNextTimer: () => { const first = timers.entries().next().value; if (!first) return false; timers.delete(first[0]); first[1](); return true; },
     setRefreshFailure: () => { refreshFailure = true; },
     setRealRefreshClient: (client: unknown) => { realRefreshClient = client; },
     holdNextSettingsRead: (request: Promise<any>) => { nextSettingsRead = request; },
     holdNextSettingsWrite: (request: Promise<any>) => { nextSettingsWrite = request; },
     realRefreshState: () => realRefreshState,
-    counts: () => ({ refreshes, settingsPosts, settingsReads, audioPosts, savePosts, loadPosts, loadCompletions, loadCancels, navigations, ordinaryReads, commandPosts, actionPosts, promptPosts, promptCancels }) };
+    counts: () => ({ refreshes, settingsPosts, settingsReads, audioPosts, savePosts, loadPosts, loadCompletions, loadCancels, navigations, ordinaryReads, commandPosts, actionPosts, promptPosts, promptCancels, statusReads, screenReads }) };
 }

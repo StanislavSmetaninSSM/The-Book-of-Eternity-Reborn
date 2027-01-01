@@ -12,6 +12,9 @@ public sealed class ExplorerCommandResult
     public List<UiNotification> Notifications { get; init; } = [];
     public UiPromptSession? InteractiveSession { get; init; }
     public string? PendingGmAction { get; init; }
+    /// <summary>Confirms an already queued client action; permits only read-only scene observation.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool QueuedGmTurn { get; init; }
     [JsonIgnore]
     internal Services.WoundCommandState? WoundCommandState { get; init; }
     [JsonIgnore]

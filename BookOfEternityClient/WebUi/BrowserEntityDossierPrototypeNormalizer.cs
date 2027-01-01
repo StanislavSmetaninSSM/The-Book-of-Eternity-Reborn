@@ -123,7 +123,8 @@ internal static class BrowserEntityDossierPrototypeNormalizer
             Prompts = ClonePrompts(result.Prompts),
             Notifications = CloneNotifications(result.Notifications),
             InteractiveSession = result.InteractiveSession,
-            PendingGmAction = result.PendingGmAction
+            PendingGmAction = result.PendingGmAction,
+            QueuedGmTurn = result.QueuedGmTurn
         };
     }
 

@@ -698,6 +698,8 @@ export interface ExplorerCommandResult {
   notifications: UiNotification[];
   interactiveSession: UiPromptSession | null;
   pendingGmAction?: string | null;
+  /** The client has already durably queued this prompt action; observe, never submit it again. */
+  queuedGmTurn?: boolean;
 }
 
 export type UiBlock =

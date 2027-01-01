@@ -30,7 +30,7 @@ internal sealed class BrowserWoundWriteService(FileSystemManager files, BrowserL
                 return (result.Success
                     ? BrowserPromptWriteResult.Completed("Действие отправлено", "Выбранная рана повторно проверена. Выбранное действие отправлено; результат появится после хода Мастера.")
                     : BrowserPromptWriteResult.Failed(CommandExecutionState.Blocked, UiNotificationSeverity.Warning,
-                        "Лечение не отправлено", result.Message)).RetainPublication(result);
+                        "Лечение не отправлено", result.Message)).RetainPublication(result).WithQueuedGmTurnObservation();
             }
             catch (Exception failure) when (failure is not CoordinatedStatePublicationUncertainException &&
                 failure is (InvalidDataException or InvalidOperationException or KeyNotFoundException))

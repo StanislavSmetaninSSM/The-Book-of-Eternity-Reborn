@@ -1187,3 +1187,19 @@ No inference from message text, no new endpoint, no change to provider/game
 timing or general file-lock policy. Verify actual handler queue/local/stale outcomes,
 existing ordinary observer, real queue marker/refusal/cancel and fresh browser
 live next scene after acceptance; retain failed evidence and absence of replay.
+
+
+02:12 UTC: test-only 78ef30112 changes produced the expected two causal
+failures: actual frontend command handler completed 9/10 (missing current queued
+observer), actual guaranteed browser backend staged the same real selection and
+unchanged game images, then failed the new serialized queued marker oracle.
+Backend build 0 errors, official target FAIL 1/1; neither failure was setup.
+Candidate carries optional queuedGmTurn only after known successful committed
+direct queue (no follow-up/blocked), guarded by original shell epoch, one-shot,
+existing read-only pending status/scene path. No change to action/settlement
+authority, no repeated POST. Actual frontend 12/12 including provider after
+Back, exact accepted scene, stale Load, local completion and stale handler.
+Frontend typecheck and Vite build completed, current dist index-MBRiIfrF.js.
+Backend full compilation and target/neighbor controls pending, independent
+SOURCE review pending. The earlier native turn's accepted evidence remains
+valid, but overall same-tab result was not qualified.

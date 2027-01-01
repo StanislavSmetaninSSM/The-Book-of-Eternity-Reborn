@@ -210,7 +210,8 @@ public sealed class ExplorerWebCommandService
             Prompts = result.Prompts,
             Notifications = result.Notifications,
             InteractiveSession = result.InteractiveSession,
-            PendingGmAction = result.PendingGmAction
+            PendingGmAction = result.PendingGmAction,
+            QueuedGmTurn = result.QueuedGmTurn
         };
 
         return BrowserEntityDossierPrototypeNormalizer.Normalize(projected);

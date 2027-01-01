@@ -453,6 +453,7 @@ public sealed partial class ExplorerWebPromptSessionService
         {
             Command = snapshot.Result.Command,
             State = writeResult.State,
+            QueuedGmTurn = writeResult.QueuedGmTurn,
             Blocks = blocks,
             Actions = snapshot.Result.Actions,
             Notifications =

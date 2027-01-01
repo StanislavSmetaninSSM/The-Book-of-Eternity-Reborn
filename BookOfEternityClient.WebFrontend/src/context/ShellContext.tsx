@@ -83,6 +83,8 @@ export interface ShellContextValue {
   executeCommand: (command: string) => Promise<void>;
   clearCommandResult: () => void;
   loadBrowserState: (isCurrent?: () => boolean) => Promise<void>;
+  /** Capture the originating shell before a prompt POST; an accepted queue indication starts only read-only observation. */
+  beginPromptTurnFollowup?: () => ((result: ExplorerCommandResult) => boolean);
   /** The originating shell may publish a confirmed reviewer-only setting without fetching game state. */
   beginReviewerSettingPublication?: () => ((enabled: boolean, isCurrent: () => boolean) => boolean) | null | undefined;
   /** The real shell owns synchronous load admission and retained interruption evidence. */
@@ -256,6 +258,22 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       : Promise.resolve(false));
   }, []);
 
+  const beginPromptTurnFollowup = useCallback(() => {
+    const epoch = operationEpoch.current;
+    const isCurrent = () => epoch === operationEpoch.current && !continuationBlocked() && !isLoadInProgress();
+    let started = false;
+    return (result: ExplorerCommandResult): boolean => {
+      if (started || !isCurrent() || result.queuedGmTurn !== true || result.state !== 'Completed' ||
+          result.interactiveSession !== null || result.pendingGmAction?.trim()) return false;
+      started = true;
+      const notice = 'Действие отправлено ГМ. Дождитесь обновления сцены.';
+      setComposerNotice(notice);
+      followQueuedTurn(isCurrent, notice);
+      void refreshEnqueuedState(isCurrent);
+      return true;
+    };
+  }, [continuationBlocked, isLoadInProgress, followQueuedTurn, refreshEnqueuedState]);
+
   const readyState = shellState.status === 'ready' ? shellState : null;
   const displayedTurnRefresh = readyState?.turnRefreshToken;
   useEffect(() => {
@@ -410,6 +428,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     executeCommand,
     clearCommandResult,
     loadBrowserState,
+    beginPromptTurnFollowup,
     beginReviewerSettingPublication,
     saveContinuationNotice,
     blockSaveContinuation,
@@ -441,6 +460,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     executeCommand,
     clearCommandResult,
     loadBrowserState,
+    beginPromptTurnFollowup,
     beginReviewerSettingPublication,
     saveContinuationNotice,
     blockSaveContinuation,

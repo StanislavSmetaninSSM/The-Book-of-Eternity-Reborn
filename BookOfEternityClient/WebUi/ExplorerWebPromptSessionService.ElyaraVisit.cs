@@ -38,7 +38,7 @@ public sealed partial class ExplorerWebPromptSessionService
             var result = (publication.Success
                 ? BrowserPromptWriteResult.Completed("Путь к Элиаре отправлен", "Цель проверена заново. После прибытия лечение и его цену нужно подтвердить отдельно.")
                 : BrowserPromptWriteResult.Failed(CommandExecutionState.Blocked, UiNotificationSeverity.Warning,
-                    "Переход не отправлен", publication.Message)).RetainPublication(publication);
+                    "Переход не отправлен", publication.Message)).RetainPublication(publication).WithQueuedGmTurnObservation();
             var removed = RemoveSnapshot(sessionId, snapshot);
             if (removed && !result.Success && !result.ContinuationBlocked) await ReleaseWoundLockAsync(lease, snapshot);
             return BuildDomainWriteResult(snapshot, result);

@@ -13,7 +13,7 @@ type LocalPromptResult = { commandResult: ExplorerCommandResult | null; result: 
 type PromptOperation = { commandResult: ExplorerCommandResult | null; kind: 'submit' | 'cancel' | 'action' };
 
 export function CommandResultView() {
-  const { advancedEnabled, commandResult, clearCommandResult, executeCommand, loadBrowserState } = useShell();
+  const { advancedEnabled, commandResult, clearCommandResult, executeCommand, loadBrowserState, beginPromptTurnFollowup } = useShell();
   const [promptAnswers, setPromptAnswers] = useState<PromptAnswers>({});
   const [promptOperation, setPromptOperation] = useState<'submit' | 'cancel' | 'action' | null>(null);
   const [localResult, setLocalResult] = useState<LocalPromptResult | null>(null);
@@ -74,6 +74,7 @@ export function CommandResultView() {
     activeOperation.current = operation;
     setPromptError(null);
     setPromptOperation('submit');
+    const followPromptTurn = beginPromptTurnFollowup?.();
     try {
       const response = await browserApi.submitPromptSession({
         sessionId: result.interactiveSession.sessionId,
@@ -84,6 +85,12 @@ export function CommandResultView() {
       if (response.ok) {
         setLocalResult({ commandResult, result: advancedEnabled ? response.data : sanitizeExplorerCommandResultForPlayer(response.data) });
         setPromptAnswers({});
+        if (response.data.queuedGmTurn === true && followPromptTurn) {
+          // The server already queued this exact action. The originating
+          // shell owns the read-only observer even after Back unmounts this view.
+          followPromptTurn(response.data);
+          return;
+        }
       } else setPromptError('Ответ не подтверждён. Форма остаётся открытой; проверьте состояние игры.');
       void loadBrowserState();
     } catch {

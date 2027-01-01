@@ -2,7 +2,7 @@ import type { BrowserApiClient } from '../src/api/client';
 import type { BrowserShellState } from '../src/context/ShellContext';
 import { loadShellState } from '../src/hooks/loadShellState';
 import { describe, expect, it, vi } from 'vitest';
-import { createSettingsComponentHarness, nodes, ok } from './helpers/settingsComponentHarness';
+import { createSettingsComponentHarness, flushPromises, nodes, ok } from './helpers/settingsComponentHarness';
 import { woundCase } from './helpers/woundCommandFixtures';
 import { canDisplaySettledTurnScene, waitForBrowserTurnSettled } from '../src/hooks/waitForBrowserTurnSettled';
 
@@ -93,6 +93,20 @@ describe('actual guided command result handler joins the existing queued-turn ob
       expect(h.counts()).toMatchObject({ promptPosts: 1, actionPosts: 0, promptCancels: 0, refreshes: queued ? 0 : 1 });
     });
   }
+  it('hands a confirmed queued reply to the still-current shell even if the user left the prompt tab', async () => {
+    const h = createSettingsComponentHarness();
+    h.shell.commandResult = woundCase('confirm');
+    const view = h.commandResultView();
+    const form = nodes(view.tree).find(node => node.type === 'prompt-form')!;
+    const work = form.props.onSubmit({ preventDefault() {} });
+    view.unmount(); // Route navigation, not command replacement or Load.
+    const answer = { ...woundCase('result'), queuedGmTurn: true };
+    h.prompt.resolve(ok(answer));
+    await work;
+    expect(h.followedPromptResults).toEqual([answer]);
+    expect(h.counts()).toMatchObject({ promptPosts: 1, actionPosts: 0, refreshes: 0 });
+  });
+
   it('does not follow a late confirmed response after the originating command is replaced', async () => {
     const h = createSettingsComponentHarness();
     h.shell.commandResult = woundCase('confirm');
@@ -105,5 +119,43 @@ describe('actual guided command result handler joins the existing queued-turn ob
     await work;
     expect(h.followedPromptResults).toEqual([]);
     expect(h.counts()).toMatchObject({ promptPosts: 1, actionPosts: 0, refreshes: 0 });
+  });
+});
+
+
+describe('actual ShellProvider owns guided prompt settlement refresh', () => {
+  it('keeps following after leaving the prompt view and publishes only current settled scene', async () => {
+    const h = createSettingsComponentHarness();
+    h.setTurnObservation(true, 'previous narrative');
+    const view = h.provider();
+    await flushPromises(); view.render();
+    const shell = () => view.tree.props.value;
+    expect(shell().gameScreen.narrative.text).toBe('previous narrative');
+    const submit = shell().beginPromptTurnFollowup();
+    expect(submit({ ...woundCase('result'), queuedGmTurn: true })).toBe(true);
+    expect(submit({ ...woundCase('result'), queuedGmTurn: true })).toBe(false);
+    shell().clearCommandResult(); // actual Back-to-scene does not retire the queued observation.
+    await flushPromises(); view.render();
+    expect(h.runNextTimer()).toBe(true);
+    await flushPromises(); view.render();
+    expect(shell().gameScreen.narrative.text).toBe('previous narrative');
+    h.setTurnObservation(false, 'accepted current scene');
+    expect(h.runNextTimer()).toBe(true);
+    await flushPromises(); view.render();
+    expect(shell().gameScreen.narrative.text).toBe('accepted current scene');
+    expect(h.counts().actionPosts).toBe(0);
+    expect(h.timers.size).toBe(0);
+  });
+
+  it('refuses stale prompt response after Load retires the originating shell epoch', async () => {
+    const h = createSettingsComponentHarness();
+    h.setTurnObservation(false, 'existing scene');
+    const view = h.provider(); await flushPromises(); view.render();
+    const shell = () => view.tree.props.value;
+    const publish = shell().beginPromptTurnFollowup();
+    const load = shell().beginLoad(); shell().finishLoad(load); view.render();
+    expect(publish({ ...woundCase('result'), queuedGmTurn: true })).toBe(false);
+    expect(h.timers.size).toBe(0);
+    expect(h.counts().actionPosts).toBe(0);
   });
 });
