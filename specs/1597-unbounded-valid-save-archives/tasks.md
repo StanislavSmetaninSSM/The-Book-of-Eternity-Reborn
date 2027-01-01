@@ -55,9 +55,13 @@
       journal with 5,000 valid narrative entries, exact owner projection/
       original-stage binding, Save/list/typed Load and canonical readback;
       376 scoped PASS. Other companion roots and ordinary runtime open.
-    - [ ] T008d2 Other standalone Mortal item companion roots, sharing
-      the same exact source/owner mechanism with quest availability
-      semantics preserved; then remaining owner documents.
+    - [x] T008d2 Other standalone Mortal item companion roots, sharing
+      the same exact source/owner mechanism; actual 71,634,064-byte item
+      text and 72,028,194-byte quest history Save/list/typed Load with
+      exact identity and preserved quest availability; 425 scoped PASS.
+    - [ ] T008d3 Required canonical resource definitions and state, shared
+      row-stream envelope and original fingerprints, preserve domain
+      limits and all resource/owner agreement; then other owner roots.
   - [ ] T008e Remaining config/profile and ordinary runtime readers,
     with full ordinary cold restored-state consumer evidence.
 - [ ] T009 Verify no arbitrary archive thresholds remain, targeted tests and
