@@ -1164,10 +1164,15 @@ public sealed class BrowserGenerationFencingSourceTests
             saveLoadingSource,
             StringComparison.Ordinal);
 
-        var manifestAdmission = ExtractMethod(saveLoadSource, "ValidateArchiveStructureAsync", "private static async Task");
+        var manifestAdmission = ExtractMethod(saveLoadSource, "ValidateArchiveStructureAsync", "private static async Task<ArchiveSemanticAdmission>");
         var parse = manifestAdmission.IndexOf("ReadManifestRows(manifestEntry", StringComparison.Ordinal);
-        var hash = manifestAdmission.IndexOf("ComputeArchiveEntrySha256Async(", StringComparison.Ordinal);
-        Assert.True(parse >= 0 && hash > parse);
+        var claimLoop = manifestAdmission.IndexOf("foreach (var (path, expected) in expectedEntries)", StringComparison.Ordinal);
+        Assert.True(parse >= 0 && claimLoop > parse);
+        // The optional manifestless configuration member has its own
+        // exact digest before returning; the manifest path must still
+        // hash each claimed actual entry after the complete row parse.
+        var hash = manifestAdmission.IndexOf("ComputeArchiveEntrySha256Async(", claimLoop, StringComparison.Ordinal);
+        Assert.True(hash > claimLoop);
         Assert.Contains("claimedPayloads.Add(actualEntry)", manifestAdmission, StringComparison.Ordinal);
         Assert.Contains("expectedEntries.Count != durablePayloadEntries.Count", manifestAdmission, StringComparison.Ordinal);
         Assert.Contains("if (_crc32.Value != _expectedCrc32)", saveManifestSource, StringComparison.Ordinal);
