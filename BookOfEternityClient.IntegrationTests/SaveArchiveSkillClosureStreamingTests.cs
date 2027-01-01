@@ -145,6 +145,8 @@ public sealed class SaveArchiveSkillClosureStreamingTests : IDisposable
                 var name = Name(index);
                 skill["skillName"] = name;
                 skill["combatEffect"]!["actionName"] = name;
+                // The older mastery fixture predates the required Damage poise field.
+                skill["combatEffect"]!["effects"]![0]!["poiseDamage"] = "10%";
                 skill["skillDescription"] = large ? LongSkillNotes(index) : $"Practice notes for {name}.";
                 // This is a schema-valid boundary stress of a legal skill
                 // description, not a claim about 64 actually played skills.
