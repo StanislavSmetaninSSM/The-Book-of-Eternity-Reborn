@@ -2,6 +2,62 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "save-archive-item-companion-owner-admission",
+      "responsibility": "#1597 T008d2 actual small canonical item text and quest history roots, exact item/index/owner, Save/list/typed Load.",
+      "excludes": "No actually played 5000 entries, full ordinary runtime or whole issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/CanonicalResourceOwnerAuthorityComposer.cs",
+        "BookOfEternityClient/Services/MortalItemJournalOwnerStreamProjection.cs",
+        "BookOfEternityClient/Services/QuestRewardAuthority.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveItemCompanionStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveItemCompanionStreamingTests.ActualWriterSmallCompanionLoadsWithExactOwner"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-archive-real-large-item-companion-owner",
+      "responsibility": "#1597 T008d2 actual valid item text and quest history above former 64MiB, exact active and unavailable reward references, Save/list/typed Load.",
+      "excludes": "No actually played 5000 entries, full ordinary runtime or whole issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/CanonicalResourceOwnerAuthorityComposer.cs",
+        "BookOfEternityClient/Services/MortalItemJournalOwnerStreamProjection.cs",
+        "BookOfEternityClient/Services/QuestRewardAuthority.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveItemCompanionStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveItemCompanionStreamingTests.ActualWriterLargeCompanionLoadsWithExactOwner"
+          ]
+        }
+      ]
+    },
+    {
       "id": "fr063-guaranteed-ordinary-held-selected-audit",
       "responsibility": "#1515/#1516 actual ordinary held guaranteed owner via current accepted validation, distinct selected reviewer and opt-out controls; original/candidate wound and resource DATA and exact successful settlement, one debit and History.",
       "excludes": "No full player/menu or native relay, reviewer-failure/repair or Windows qualification, no physical publication uncertainty override.",
