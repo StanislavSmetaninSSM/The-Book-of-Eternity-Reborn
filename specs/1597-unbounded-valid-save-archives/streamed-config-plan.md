@@ -44,3 +44,36 @@ comes from the validated original manifest iteration or an explicit
 manifestless exact CRC/SHA read. Separate derived sibling image is
 tracked along with the original and proven through full scratch namespace
 and exact source revalidation; no rewrite of selected save archive.
+
+## Bounded GREEN, 2027-01-01
+
+Exact tested source 44eada3eefc6bdf84b46280b2ba66f27bd117938,
+tree 1a16051bbc3f092d8d05bb4962c0132eba8fc38e. Integration
+439.83s and unit169.02s builds, both zero errors. Deployed client
+DLL SHA-256 6f731b03452c111687b76cd393a127b510b1d441d6615dbd68f3bf1f0e93b301
+and PDB 7d36c41424eb9f580e24ae6458e30d40bcb94be840b506049185e040bf2bbc24
+identical in both test projects (artifact identity, not separate PDB
+source qualification).
+
+All 20 official scoped categories / 21 TRX / 153 executed PASS;
+no skips, duplicate IDs, timeout or incomplete owned cleanup. Initial
+56: image codec11, small1, absent2, present original2, actual large2,
+original admission5, public consumers6, alias24, original CRC3.
+Additional 97: browser Load16 (including local reviewer preference),
+prepared settings21, console settings13, settings endpoints8, native
+names8, complete namespace topology13, public entry6, held browser
+autosave source8, large current-turn autosave1, real large owner2 and
+resource history1.
+
+Both actual prior configuration caps now accepted/listed1/Committed:
+UTF8 73,400,450 B matching local reviewer setting and UTF16 73,400,552 B
+with differing choice. Exact installed configuration hash/extent,
+unrelated archived data, current local preference, source archive and
+generation verified; runner50.230s; TRX SHA-256
+843ef3f7f3775bcc4ee1d74d20e7e15f8c06f3d92547a7b7053fc166ee8268dc.
+Both previously unsafe valid altered present stages now precise original
+digest rejection, NotLoaded before lease, old namespace and original
+untouched; TRX 568a985549d079de394982523b7ac993de82416d2d252944a8823c259229a687.
+Absent stage introduction also refuses before acquisition. OOM0, ~14GiB
+free at end. No new arbitrary config-size quota, no whole-state runtime
+or constant-memory claim, no hosted CI or raw diagnostics publication.

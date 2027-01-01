@@ -70,6 +70,12 @@
       PASS. Full ordinary runtime and generic ceilings remain open.
   - [ ] T008e Remaining config/profile and ordinary runtime readers,
     with full ordinary cold restored-state consumer evidence.
+    - [x] T008e1 Configuration exact stream and local reviewer preference,
+      actual 73,400,450/73,400,552-byte UTF8/UTF16 layout Save/list/typed
+      Load, original-stage drift refusal and 153 scoped PASS.
+    - [ ] T008e2 Actual ordinary RequiredFields/JsonIntegrity resource
+      history consumer, measured public/borrowed diagnostic parity; no
+      unnecessary rewrite of already-streamed generic integrity.
 - [ ] T009 Verify no arbitrary archive thresholds remain, targeted tests and
   actual large Save/list/Load with measured resource limits and cold
   restored-state checks; independent final review and exact remote
