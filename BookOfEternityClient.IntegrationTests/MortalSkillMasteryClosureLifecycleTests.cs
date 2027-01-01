@@ -137,7 +137,8 @@ public sealed partial class MortalSkillMasteryClosureLifecycleTests : IDisposabl
             ["sessionId"] = "closure-session", ["requestId"] = "closure-request", ["turnNumber"] = 1,
             ["requestTimestamp"] = "2026-11-11T00:00:00Z", ["playerAction"] = "use or forget a skill",
             ["files"] = new JsonObject { [ActivePath] = backup },
-            ["snapshotFileHashes"] = new JsonObject { [ActivePath] = PendingTurnSnapshotAuthority.ComputeSha256(json) },
+            // The current immutable reader verifies the actual saved snapshot bytes, including any writer encoding marker.
+            ["snapshotFileHashes"] = new JsonObject { [ActivePath] = PendingTurnSnapshotAuthority.ComputeSha256(File.ReadAllBytes(_fs.ResolvePath(backup))) },
             ["clientOwnedValidationHashes"] = new JsonObject(), ["rollbackBackups"] = new JsonObject(),
             ["rollbackBaselineFiles"] = new JsonArray(ActivePath), ["sourceLabel"] = "T103 closure test", ["manifestPayloadHash"] = ""
         };
