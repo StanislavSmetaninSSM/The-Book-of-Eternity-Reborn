@@ -63,9 +63,11 @@
       row-stream envelope, original fingerprints and domain/owner
       semantics; real 73,408,322/73,403,161-byte valid layout stress
       and exact loaded resource projection. 450 scoped PASS.
-    - [ ] T008d4 Remaining resource owner sources and persisted authority,
-      one strict decoder with exact owner/source/manifest/stage
-      identity; preserve authorized profile mirror postimage.
+    - [x] T008d4 Remaining resource owner sources and persisted authority,
+      strict decoder with exact owner/source/manifest/stage identity,
+      authorized profile mirror postimage; actual 71,638,138/73,400,381
+      byte inventory/authority layout Save/list/typed Load, 392 scoped
+      PASS. Full ordinary runtime and generic ceilings remain open.
   - [ ] T008e Remaining config/profile and ordinary runtime readers,
     with full ordinary cold restored-state consumer evidence.
 - [ ] T009 Verify no arbitrary archive thresholds remain, targeted tests and

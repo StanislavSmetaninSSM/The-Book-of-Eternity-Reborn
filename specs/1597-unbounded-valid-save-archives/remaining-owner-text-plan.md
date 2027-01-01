@@ -96,3 +96,41 @@ failed exactly on old per-entry expanded-size budget, list0 and
 NotLoaded, 0/2 PASS (runner44.152s). No skip, duplicate, timeout,
 fixture failure or incomplete owned cleanup; build0 errors;
 OOM0. Causal source-only candidate follows, not yet qualified.
+
+## Bounded GREEN and independent outcome, 2027-01-01
+
+Exact tested source candidate cdd485144883228ce33cf72b94391ff04960e4cb
+(tree db4a789dc350340d414761cf0540c07cca75d26e). Integration
+518.62s and unit 148.09s builds, zero errors; deployed client
+DLL SHA-256 bc373d2d68b9cf58bce4f504628a1668c5e59ae177df543211c9e64fa454c218
+and PDB 540c76a0e3be01f2fc711a688a8dba32485d85450a07669ddf5782df8ee1901a
+match across both test projects (artifact identity, not standalone PDB
+source qualification).
+
+Official serial evidence: 21 categories, 25 TRX, 392/392 executed PASS,
+no reported skips, duplicates, timeouts or incomplete owned cleanup.
+Initial 65 cases cover decoder13, direct owner/stage/alias/generated
+authority12, real large2, original admission5, public consumers6,
+alias24, original CRC3; adjacent 327 include resource state254
+(theory discovery estimate251, actual254 all complete), companion
+parser13 and journal neighbors6, companion15+large2, journal8+large1,
+resource roots6+large2, history3+large1, skill closure7+large1 and
+soul8. Actual former-cap failures now raw accepted, listed1 and typed
+Committed: inline item 71,638,138 B / 5,000 valid narrative entries,
+preserved exact original/hash/index/owner and canonical readback;
+genuine writer archive with legally padded equivalent authority
+73,400,381 B (not naturally writer-generated large authority),
+exact original archive and restored authority bytes. Combined actual
+large runner58.146s, TRX SHA-256
+d6a3ca94c405f47957ba75276a19e6d05915f044aa34c74e9e17487288a09de6.
+Inventory sampled process working set during Load 2,869,166,080 B,
+cumulative fixture-through-Load15.910s; not peak guarantee or
+comparative speed claim. OOM count0 and ~14GiB free at end.
+
+Independent exact source/outcome review PASS; existing profile mirror
+and actual adjacent previously-large resource/history/skill/item
+regressions preserved. Production owner documents still use actual
+whole semantic text/DOM as required by existing contracts; not constant
+memory, no arbitrary replacement cap, no broad ordinary runtime or
+whole issue qualification. T008e config/ordinary runtime and T009
+generic transitional ceilings and live gameplay remain open.
