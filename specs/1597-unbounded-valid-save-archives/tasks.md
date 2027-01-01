@@ -48,9 +48,16 @@
     Save/list/typed Load and restored raw identity; 369 scoped PASS.
     Independent review and existing resource history regression PASS.
     General active-skill validation/playable continuation still open.
-  - [ ] T008d Growing resource-owner source documents, including Mortal
-    item journals, other owner roots and resource definitions/state;
-    preserve actual strict contracts and no arbitrary byte limits.
+  - [ ] T008d Growing resource-owner source documents, other owner roots
+    and resource definitions/state; preserve actual strict contracts
+    and no arbitrary byte limits.
+    - [x] T008d1 Standalone Mortal item journal: actual 71,674,065-byte
+      journal with 5,000 valid narrative entries, exact owner projection/
+      original-stage binding, Save/list/typed Load and canonical readback;
+      376 scoped PASS. Other companion roots and ordinary runtime open.
+    - [ ] T008d2 Other standalone Mortal item companion roots, sharing
+      the same exact source/owner mechanism with quest availability
+      semantics preserved; then remaining owner documents.
   - [ ] T008e Remaining config/profile and ordinary runtime readers,
     with full ordinary cold restored-state consumer evidence.
 - [ ] T009 Verify no arbitrary archive thresholds remain, targeted tests and
