@@ -1105,3 +1105,40 @@ opens/grants/dispose completions, no unmatched occurrence; passive profile
 closed with zero open scopes or late completions. Actual source review accepted.
 This establishes the typed full client-side selected acceptance, not a Firefox
 or external GM relay execution; live browser/relay and cold Load remain open.
+
+### Actual Firefox guided original and measured completion budget, 01 January
+
+Fresh native Firefox/React selected guided treatment through the existing
+local relay: one command, target form and final explicitly confirmed form,
+all actual POST 200; no console treatment action. Exact staged browser
+original 7c13a4e5de9c48dc845389cdcf5a4280, request SHA256
+6088af6893ed81a41fc277c31012a19c9c34d9b267a30757bc1f57ea3b753125.
+Exactly one real GM response; fresh independent review PASS40/40, six findings,
+actual matching receipt consumed. Actual canonical energy2→0, health5→2,
+old wound stabilized and separate untreated QTE wound, NPC journal append,
+one story43 exact request and generation. This is not an accepted live
+session: bounded 1080s work expired during terminal cleanup, original
+terminalProcessing/ready/snapshot remain; driver FAIL, guardian physically
+reaped, logical owner unverified, no in-tab readback. No replay/adoption.
+Probe SHA256 cb71910fe968bd0ccc2aee0edda9d275bb62caa62149c31409a90c3fe1f70422.
+The earlier two disposable launches did not accept a turn: one Firefox
+background connection denied by environment; next actual confirmed staged
+request reached before premature harness HTTP wait expired. Local-only
+deny proxy zero forwarded (no browser security checks disabled); now click
+once and wait for actual client/relay consequence without re-submission.
+Raw logs remain local, no hosted CI, no limits increased.
+
+Measured native coarse inclusive common plan2 167.594s; preflight2
+77.598s; postpublication2 98.546s; actual story append25.657s. The
+same exact selected typed full flow's passive timing had 86 complete
+joint proof reads, including 9 story-source reads, four full proofs each.
+Story source already has independently fresh applied entry and exit
+proofs. Its nested output binder independently repeats both full reads
+inside that same bracket. First bounded performance RED targets two
+fresh complete physical proofs per actual passive story-source read,
+retaining exact detached output comparison, current narrative/other
+history reads and rechecks at the established boundaries. Explicit
+arbitrary-observer route preserves the old binder for transient mutation
+controls; no remote/browser source cache admission widened. This exact
+source-count target is not a timing claim. First run will demonstrate
+the old four-proof count after all actual append/retained byte checks.

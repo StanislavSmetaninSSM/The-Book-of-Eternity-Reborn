@@ -81,7 +81,7 @@ public sealed class JointAppliedStoryComponentTests
             PhysicalLoadTransactionOperations.Instance, new FileSystemManagerHooks { PassiveOperationTimings = timings });
         Assert.True(files.CanReuseCurrentSourceData);
         Assert.False(files.HasOperationTimingObserver);
-        var projectionCounts = new List<(string Stage, long Proofs, long Recompositions)>();
+        var projectionCounts = new List<(string Stage, long Proofs, long Recompositions, long ExpectedFreshProofs)>();
         var historyParseCounts = new List<(string Stage, long Proofs, long SecondParses, long Reuses)>();
 
         async Task<T> Observe<T>(string stage, Func<Task<T>> execute, int expectedStoryReads)
@@ -101,12 +101,14 @@ public sealed class JointAppliedStoryComponentTests
             var source = completed.Rows.SingleOrDefault(row => row.Name == "JointStorySource.VerifyCurrentSessionOperation");
             Assert.Equal(expectedStoryReads, source?.Started ?? 0);
             Assert.Equal(source?.Started ?? 0, source?.Completed ?? 0);
-            // Each actual completed proof must still run. Only the duplicate
-            // recomposition of the SAME private immutable signed original may
-            // disappear between its receipt and output-reference consumers.
+            // Each story read must have two independently fresh complete
+            // proofs: entry and exit. The inner presentation consumes the
+            // entry proof's detached receipt/output DATA, not two extra
+            // complete proofs within the same already-bracketed read. The
+            // separate observer route below keeps all original boundaries.
             var proofs = Assert.Single(completed.Rows, row => row.Name == "JointProof.RecoverStableMarkerAsync");
             var recompositions = Assert.Single(completed.Rows, row => row.Name == "JointProof.ProjectOriginalQteData");
-            Assert.Equal(expectedStoryReads == 0 ? 1L : expectedStoryReads * 4L, proofs.Started);
+            var expectedFreshProofs = expectedStoryReads == 0 ? 1L : expectedStoryReads * 2L;
             Assert.Equal(proofs.Started, proofs.Completed);
             Assert.Equal(recompositions.Started, recompositions.Completed);
             foreach (var historyScope in new[]
@@ -121,7 +123,7 @@ public sealed class JointAppliedStoryComponentTests
                 Assert.Equal(proofs.Started, metric.Started);
                 Assert.Equal(metric.Started, metric.Completed);
             }
-            projectionCounts.Add((stage, proofs.Started, recompositions.Started));
+            projectionCounts.Add((stage, proofs.Started, recompositions.Started, expectedFreshProofs));
             var secondParse = completed.Rows.SingleOrDefault(row => row.Name == "JointReceiptPartition.ParseCurrentHistory");
             var reuse = completed.Rows.SingleOrDefault(row => row.Name == "JointReceiptPartition.ReuseCurrentHistoryParse");
             Assert.Equal(secondParse?.Started ?? 0, secondParse?.Completed ?? 0);
@@ -236,8 +238,9 @@ public sealed class JointAppliedStoryComponentTests
             // Complete the real append/proof/repeat assertions before checking
             // the performance oracle, so a causal RED is not a setup-only hit.
             Assert.Equal(5, projectionCounts.Count);
-            Assert.All(projectionCounts, counts => Assert.True(counts.Proofs == counts.Recompositions,
-                $"{counts.Stage}: {counts.Proofs} completed proofs, {counts.Recompositions} original QTE recompositions"));
+            Assert.All(projectionCounts, counts => Assert.True(counts.Proofs == counts.ExpectedFreshProofs &&
+                counts.Proofs == counts.Recompositions,
+                $"{counts.Stage}: expected {counts.ExpectedFreshProofs} fresh complete bracket proofs, observed {counts.Proofs} completed proofs, {counts.Recompositions} original QTE recompositions"));
             Assert.Equal(5, historyParseCounts.Count);
             Assert.All(historyParseCounts, counts => Assert.True(counts.SecondParses == 0 && counts.Reuses == counts.Proofs,
                 $"{counts.Stage}: {counts.Proofs} complete proofs/fresh later reads, {counts.SecondParses} second parses, {counts.Reuses} exact-data reuses"));
