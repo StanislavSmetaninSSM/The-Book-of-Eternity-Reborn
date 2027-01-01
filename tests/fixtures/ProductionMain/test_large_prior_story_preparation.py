@@ -1,4 +1,5 @@
 """Exact fresh self-Save package placement and terminal data admission controls."""
+import ast
 import importlib.util
 import os
 from pathlib import Path
@@ -24,6 +25,29 @@ class LargePriorPreparation(unittest.TestCase):
             nested.rmdir()
             self.assertEqual(prep.deploy_runtime(package,session,False),nested)
             self.assertEqual(prep.relay_inventory(nested),prep.relay_inventory(package))
+
+    def test_verify_reaches_real_source_and_output_drift_guard(self):
+        # Execute the actual nested stage's verify branch. A deploy-local
+        # variable must not shadow its captured owning build source pins.
+        tree=ast.parse(Path(prep.__file__).read_text())
+        outer=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='prepare')
+        stage=next(n for n in ast.walk(outer) if isinstance(n,ast.FunctionDef) and n.name=='stage')
+        wrapper=ast.parse('def bind(repo,dest,source,outputs,projects):\n    return stage').body[0]
+        wrapper.body.insert(0,stage)
+        module=ast.fix_missing_locations(ast.Module(body=[wrapper],type_ignores=[]))
+        scope={'pins_match':prep.pins_match}
+        exec(compile(module,str(prep.__file__),'exec'),scope)
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name);repo=root/'repo';repo.mkdir();dest=root/'fresh'
+            (repo/'fixture.py').write_bytes(b'published source')
+            (repo/'runtime.dll').write_bytes(b'compiled output')
+            source={'fixture.py':prep.digest(repo/'fixture.py')}
+            outputs={'runtime.dll':prep.digest(repo/'runtime.dll')}
+            for relative in ('fixture.py','runtime.dll'):
+                p=repo/relative;original=p.read_bytes();p.write_bytes(b'drift')
+                with self.subTest(relative=relative),self.assertRaisesRegex(ValueError,'Closing input drift'):
+                    scope['bind'](repo,dest,source,outputs,{})('verify')
+                p.write_bytes(original)
 
     def test_real_pinned_terminal_inputs_publish_exact_new_package(self):
         # Use actual already-qualified Node and dependency files, no install, launch or API.

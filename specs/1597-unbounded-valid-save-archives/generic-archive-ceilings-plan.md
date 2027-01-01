@@ -173,3 +173,31 @@ controls. Rechecks complete. Linux only. No whole playable turn,
 story-history identity or peak-memory qualification inferred from these
 generic tests. Next actual T009b current-head console/browser live and
 cold Save/Load with independent review, not closure.
+
+## Real prior-story preparation first attempt — 2027-01-01
+
+Exact f91b437e fresh source/owning actual build: current locked frontend
+build passed; Debug client/bridge/helper built in 305.09 s, 53 warnings,
+0 errors. Native bootstrap passed. Full build manifest SHA-256
+12e3f3d8316fa3c8279d7fbe6768eee935b9494427f2bd1a99842f2d1b5146a3,
+32,396 tracked source and 1,059 output pins. Physically generated
+1,073,741,824-byte prior narrative fixture with 65,536 rows, maximum
+turn 40, independent SHA-256
+39ef5736cf25448b2ef969c0eff6f18699bc60831097d8cc83c0d7ad4eb2a818.
+First fresh native preparation completed native build, all three
+publishes, actual scout export and deploy (normal exits / guardian
+settlement), but verify refused with Python UnboundLocalError before
+prepared receipt: the newly added prior-story copy in nested
+stage reused the name 'source' and shadowed its captured owning
+source pin map. No game launched, no accepted turn. First test root
+retained; do not treat its incomplete receipt as prepared.
+
+Cause isolated: extracted actual verify closure against a real
+mutated source or output pin reproduced the same UnboundLocalError
+on both branches before correction. Rename only the prior input stream
+binding; corrected actual verify drift test rejects each file with
+Closing input drift, all four preparation DATA cases and existing
+22 tests pass. Product unchanged. Next: independent review and fresh
+actual preparation against exact updated source pins, identical
+compiler inputs and verified retained outputs if reused. No
+uncertain owner restart or synthetic accepted turn.

@@ -405,8 +405,8 @@ def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture
                     if prior_story is not None:
                         target=session/PRIOR_STORY_PATH
                         if target.exists() or target.is_symlink():raise ValueError('Fresh large prior story path already exists')
-                        with prior_story.open('rb') as source, target.open('xb') as output:
-                            shutil.copyfileobj(source,output,256*1024)
+                        with prior_story.open('rb') as prior_stream, target.open('xb') as output:
+                            shutil.copyfileobj(prior_stream,output,256*1024)
                         if file_witness(prior_story)!=FileWitness(prior_story_proof['Length'],prior_story_proof['SHA256']):
                             raise ValueError('Independent prior fixture source changed during copy')
                         verified['fixturePriorStory']=prior_fixture_readback(session,prior_story_proof)
