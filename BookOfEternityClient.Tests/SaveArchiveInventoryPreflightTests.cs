@@ -46,7 +46,7 @@ public sealed class SaveArchiveInventoryPreflightTests
         var descriptors = paths.Select(path =>
             new SaveLoadService.SaveArchiveEntryDescriptor(path, IsDirectory: false, Length: 0, CompressedLength: 0))
             .ToArray();
-        SaveLoadService.ValidateTrustedArchiveBudget(descriptors);
+        SaveLoadService.ValidateTrustedArchiveDescriptors(descriptors);
     }
 
     [Theory]

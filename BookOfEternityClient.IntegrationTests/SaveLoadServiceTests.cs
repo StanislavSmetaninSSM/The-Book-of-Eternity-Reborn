@@ -1751,9 +1751,7 @@ public sealed class SaveLoadServiceTests : IDisposable
         {
             await WritePaddedSaveMetadataAsync(
                 archive,
-                SaveLoadService
-                    .TrustedArchiveBudget
-                    .MaxEntryExpandedBytes + 1);
+                64L * 1024 * 1024 + 1); // former archive entry ceiling, fixture only
         }
 
         var listed = Assert.Single(await _service.GetAvailableSavesAsync("saves/manual_saves"));
@@ -2259,147 +2257,47 @@ public sealed class SaveLoadServiceTests : IDisposable
     }
 
     [Fact]
-    public void TrustedArchiveBudgets_AcceptExactLimitsAndRejectOverByOne()
+    public void TrustedArchiveDescriptors_AcceptFormerLimitsAndRejectInvalidStructure()
     {
-        var budget = SaveLoadService.TrustedArchiveBudget;
+        const long oldMemberLimit = 64L * 1024 * 1024;
+        const long oldAggregateLimit = 512L * 1024 * 1024;
 
-        // Count and cumulative valid name sizes are now structural rather
-        // than arbitrary archive quotas (#1597). The dedicated unit fixture
-        // exercises real above-former-quota ZIPs and malformed framing.
-        // This integration control still pins transitional byte constraints.
-        Assert.Throws<InvalidDataException>(() =>
-            SaveLoadService.ValidateTrustedArchiveBudget(
-                [
-                    new SaveLoadService.SaveArchiveEntryDescriptor(
-                        "game_state/world/state.json:foreign",
-                        IsDirectory: false,
-                        Length: 1,
-                        CompressedLength: 1)
-                ]));
-
-        // Streaming manifest semantics are now checked separately from
-        // the remaining buffered input budgets, including >64MiB structure.
-        SaveLoadService.ValidateTrustedArchiveBudget(
-            [new("save_manifest.json", IsDirectory: false,
-                Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
-        SaveLoadService.ValidateTrustedArchiveBudget(
-            [new("save_metadata.json", IsDirectory: false,
-                Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
-        SaveLoadService.ValidateTrustedArchiveBudget(
-            [new("game_state/meta/soul_state.json", IsDirectory: false,
-                Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
-        SaveLoadService.ValidateTrustedArchiveBudget(
-            [new(ResourceMaterializationContract.HistoryPath, IsDirectory: false,
-                Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
-        foreach (var path in new[] { ResourceMaterializationContract.DefinitionsPath, ResourceMaterializationContract.StatePath })
-            SaveLoadService.ValidateTrustedArchiveBudget(
-                [new(path, IsDirectory: false, Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
-        foreach (var path in new[] { ValidationService.CanonicalActiveSkillsPath, ValidationService.CanonicalSkillMasteryPath })
-            SaveLoadService.ValidateTrustedArchiveBudget(
-                [new(path, IsDirectory: false, Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
-        SaveLoadService.ValidateTrustedArchiveBudget(
-            [new(MortalItemCompanionOwnerStreamProjection.JournalPath, IsDirectory: false,
-                Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
-        foreach (var path in CanonicalResourceOwnerAuthorityComposer.SourceAuthorityPaths
-                     .Append(CanonicalResourceOwnerAuthorityComposer.AuthorityPath))
-            SaveLoadService.ValidateTrustedArchiveBudget(
-                [new(path, IsDirectory: false, Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
-        foreach (var path in new[] { "config.json", "CONFIG.JSON" })
-            SaveLoadService.ValidateTrustedArchiveBudget(
-                [new(path, IsDirectory: false, Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
-        var aggregateExact = Enumerable
-            .Range(
-                0,
-                checked((int)(
-                    budget.MaxTotalExpandedBytes /
-                    budget.MaxEntryExpandedBytes)))
-            .Select(index =>
-                new SaveLoadService.SaveArchiveEntryDescriptor(
-                    $"game_state/world/exact-{index:D2}.bin",
-                    IsDirectory: false,
-                    Length: budget.MaxEntryExpandedBytes,
-                    CompressedLength: 1024 * 1024))
-            .ToList();
-        SaveLoadService.ValidateTrustedArchiveBudget(aggregateExact);
-        // The full aggregate can now be one qualified opaque binary member.
-        // Keep eager-document and unresolved-path inputs at their old ceiling.
+        // The transport no longer distinguishes an admitted size class
+        // by path or payload type. These are descriptor-only witnesses;
+        // independent physical tests prove actual archive creation and Load.
+        var valid = new List<SaveLoadService.SaveArchiveEntryDescriptor>();
         foreach (var path in new[]
                  {
-                     "./CONFIG.JSON", "stories/current.jsonl",
-                     "game_state/player/sub/skills_active.json", "game_state/player/skill_mastery.json.bak",
-                     "SAVE_METADATA.JSON", "./save_metadata.json", "lore/save_metadata.json",
-                     "stories/mortal_life_0.jsonl", "stories/mortal_life_01.jsonl",
-                     "stories/mortal_life_2147483648.jsonl", "stories/nested/chaos_sea.jsonl",
-                     "stories/mortal_life_1.json", "stories/CHAOS_SEA.jsonl",
-                     "lore/document.json", "lore/subdir/document.json", "lore/../large.bin",
-                     "lore/subdir/../large.bin", "lore//large.bin", "lore/./large.bin",
-                     "lore/ subdir/large.bin", "lore/subdir /large.bin",
-                     "lore/subdir/large.BIN", "lore/subdir/.bin",
-                     "game_state/world/MORTAL_LIVING_WORLD_HISTORY.JSON",
-                     "game_state/world/nested/mortal_living_world_history.json",
-                     "game_state/world/mortal_living_world_history.json.bak"
+                     "lore/document.txt", "lore/subdir/document.json",
+                     "stories/mortal_life_1.jsonl", "game_state/world/state.json",
+                     "config.json", "save_manifest.json", "save_metadata.json",
+                     ResourceMaterializationContract.HistoryPath,
+                     ResourceMaterializationContract.DefinitionsPath,
+                     ResourceMaterializationContract.StatePath,
+                     AfterlifeEntityProfileState.StatePath
                  })
-        {
-            AssertEntryLimitBoundary(path, budget.MaxEntryExpandedBytes);
-        }
-        SaveLoadService.ValidateTrustedArchiveBudget(
-            [
-                new("lore/large.bin", IsDirectory: false,
-                    Length: budget.MaxTotalExpandedBytes, CompressedLength: 1)
-            ]);
-        // Opaque streamed files do not consume the allowance for eager inputs.
-        aggregateExact.Add(new("lore/large.bin", IsDirectory: false,
-            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
-        aggregateExact.Add(new("lore/subdir/large.bin", IsDirectory: false,
-            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
-        aggregateExact.Add(new("lore/a/b/another.bin", IsDirectory: false,
-            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
-        aggregateExact.Add(new("save_metadata.json", IsDirectory: false,
-            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
-        aggregateExact.Add(new("game_state/meta/soul_state.json", IsDirectory: false,
-            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
-        aggregateExact.Add(new(ResourceMaterializationContract.HistoryPath, IsDirectory: false,
-            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
-        foreach (var path in new[] { ResourceMaterializationContract.DefinitionsPath, ResourceMaterializationContract.StatePath })
-            aggregateExact.Add(new(path, IsDirectory: false,
-                Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
-        foreach (var path in new[] { ValidationService.CanonicalActiveSkillsPath, ValidationService.CanonicalSkillMasteryPath })
-            aggregateExact.Add(new(path, IsDirectory: false,
-                Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
-        aggregateExact.Add(new(MortalItemCompanionOwnerStreamProjection.JournalPath, IsDirectory: false,
-            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
-        foreach (var path in CanonicalResourceOwnerAuthorityComposer.SourceAuthorityPaths
-                     .Append(CanonicalResourceOwnerAuthorityComposer.AuthorityPath)
-                     .Where(path => !aggregateExact.Any(entry => entry.Path.Equals(path, StringComparison.OrdinalIgnoreCase))))
-            aggregateExact.Add(new(path, IsDirectory: false,
-                Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
-        aggregateExact.Add(new("config.json", IsDirectory: false,
-            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
-        // Archive transport does not enlarge the global turn-snapshot
-        // opaque "original member" exception.
-        Assert.False(SaveLoadService.IsOpaqueLoreBinary("lore/subdir/large.bin"));
-        foreach (var story in new[]
-                 {
-                     StoryService.GetStoryPath("Mortal World", 1),
-                     StoryService.GetStoryPath("Chaos Sea", 0),
-                     StoryService.GetStoryPath("Shining Abode", 0)
-                 })
-        {
-            aggregateExact.Add(new(story, IsDirectory: false,
-                Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
-        }
-        aggregateExact.Add(new(MortalLivingWorldSource.HistoryPath, IsDirectory: false,
-            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
-        SaveLoadService.ValidateTrustedArchiveBudget(aggregateExact);
+            valid.Add(new(path, IsDirectory: false,
+                Length: oldMemberLimit + 1, CompressedLength: 1));
+        valid.Add(new("lore/huge.txt", IsDirectory: false,
+            Length: oldAggregateLimit + 1, CompressedLength: 1));
+        valid.Add(new("lore/nested/", IsDirectory: true, Length: 0, CompressedLength: 0));
+        SaveLoadService.ValidateTrustedArchiveDescriptors(valid);
 
-        aggregateExact.Add(
-            new SaveLoadService.SaveArchiveEntryDescriptor(
-                "game_state/world/over-by-one.bin",
-                IsDirectory: false,
-                Length: 1,
-                CompressedLength: 1));
-        Assert.Throws<InvalidDataException>(() =>
-            SaveLoadService.ValidateTrustedArchiveBudget(aggregateExact));
+        // Rejection witnesses independent of size policy.
+        foreach (var invalid in new SaveLoadService.SaveArchiveEntryDescriptor[]
+                 {
+                     new("", false, 1, 1),
+                     new("game_state/world/state.json:foreign", false, 1, 1),
+                     new("lore/negative.txt", false, -1, 1),
+                     new("lore/negative-compressed.txt", false, 1, -1),
+                     new("lore/directory/", true, 1, 1)
+                 })
+            Assert.Throws<InvalidDataException>(() =>
+                SaveLoadService.ValidateTrustedArchiveDescriptors([invalid]));
+
+        // Archive transport does not enlarge the global turn-snapshot
+        // opaque original-member exception.
+        Assert.False(SaveLoadService.IsOpaqueLoreBinary("lore/subdir/large.bin"));
     }
 
     [Fact]
@@ -2466,15 +2364,15 @@ public sealed class SaveLoadServiceTests : IDisposable
     [Theory]
     [InlineData("manifest-malformed")]
     [InlineData("soul-state-malformed")]
-    [InlineData("aggregate-expanded")]
+    [InlineData("missing-soul")]
     [InlineData("alternate-data-stream")]
-    public async Task LoadGameAsync_ArchiveBudgetRejectionPrecedesLifecycleAndPreservesSession(
+    public async Task LoadGameAsync_InvalidArchiveRefusalPrecedesLifecycleAndPreservesSession(
         string attack)
     {
         var archivePath = Path.Combine(
             _rootPath,
-            $"budget-{attack}.zip");
-        await CreateBudgetAttackArchiveAsync(archivePath, attack);
+            $"invalid-{attack}.zip");
+        await CreateInvalidArchiveAsync(archivePath, attack);
         var before = CaptureSessionSnapshot(_fs.GameSessionPath);
         var lifecycleReached = false;
         var stateManager = new StateManager(
@@ -3190,34 +3088,10 @@ public sealed class SaveLoadServiceTests : IDisposable
         Assert.False(_fs.FileExists("game_state/control/ascension.json"));
     }
 
-    private static void AssertEntryLimitBoundary(
-        string path,
-        long exactLength)
-    {
-        SaveLoadService.ValidateTrustedArchiveBudget(
-            [
-                new SaveLoadService.SaveArchiveEntryDescriptor(
-                    path,
-                    IsDirectory: false,
-                    Length: exactLength,
-                    CompressedLength: exactLength)
-            ]);
-        Assert.Throws<InvalidDataException>(() =>
-            SaveLoadService.ValidateTrustedArchiveBudget(
-                [
-                    new SaveLoadService.SaveArchiveEntryDescriptor(
-                        path,
-                        IsDirectory: false,
-                        Length: exactLength + 1,
-                        CompressedLength: exactLength + 1)
-                ]));
-    }
-
-    private static async Task CreateBudgetAttackArchiveAsync(
+    private static async Task CreateInvalidArchiveAsync(
         string archivePath,
         string attack)
     {
-        var budget = SaveLoadService.TrustedArchiveBudget;
         using var archive = ZipFile.Open(
             archivePath,
             ZipArchiveMode.Create);
@@ -3235,19 +3109,11 @@ public sealed class SaveLoadServiceTests : IDisposable
                 await WriteArchiveEntryAsync(archive, "game_state/meta/soul_state.json", "{");
                 break;
 
-            case "aggregate-expanded":
-                const long aggregateMemberLength = 1024L * 1024;
-                var entryCount = checked((int)(
-                    budget.MaxTotalExpandedBytes /
-                    aggregateMemberLength + 1));
-                for (var index = 0; index < entryCount; index++)
-                {
-                    await WriteRepeatedArchiveBytesAsync(
-                        archive,
-                        $"game_state/world/aggregate-{index:D3}.bin",
-                        aggregateMemberLength);
-                }
-
+            case "missing-soul":
+                // This archive is structurally small and valid, but lacks
+                // the mandatory canonical soul root. Refuse for that actual
+                // reason, never because of former aggregate bytes.
+                await WriteArchiveEntryAsync(archive, "game_state/world/state.json", "{}");
                 break;
 
             case "alternate-data-stream":
@@ -3261,7 +3127,7 @@ public sealed class SaveLoadServiceTests : IDisposable
                 throw new ArgumentOutOfRangeException(
                     nameof(attack),
                     attack,
-                    "Unknown archive-budget attack fixture.");
+                    "Unknown invalid-archive fixture.");
         }
     }
 

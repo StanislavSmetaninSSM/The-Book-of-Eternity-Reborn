@@ -70,7 +70,7 @@ public static class PortableSaveResourceProbe
                 {
                     var descriptors = archive.Entries.Select(e => new SaveLoadService.SaveArchiveEntryDescriptor(
                         e.FullName, e.FullName.EndsWith('/'), e.Length, e.CompressedLength)).ToArray();
-                    SaveLoadService.ValidateTrustedArchiveBudget(descriptors);
+                    SaveLoadService.ValidateTrustedArchiveDescriptors(descriptors);
                     report["archiveEntryCount"] = descriptors.Length;
                     report["expandedBytes"] = descriptors.Sum(e => e.Length);
                 }

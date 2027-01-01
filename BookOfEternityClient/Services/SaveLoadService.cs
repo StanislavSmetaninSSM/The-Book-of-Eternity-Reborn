@@ -1,7 +1,6 @@
 using BookOfEternityClient.Services.GmRuntime;
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -34,20 +33,11 @@ internal sealed class SaveLoadServiceHooks
 /// </summary>
 public partial class SaveLoadService
 {
-    internal sealed record SaveArchiveBudget(
-        long MaxEntryExpandedBytes,
-        long MaxTotalExpandedBytes);
-
     internal sealed record SaveArchiveEntryDescriptor(
         string Path,
         bool IsDirectory,
         long Length,
         long CompressedLength);
-
-    internal static SaveArchiveBudget TrustedArchiveBudget { get; } =
-        new(
-            MaxEntryExpandedBytes: 64L * 1024 * 1024,
-            MaxTotalExpandedBytes: 512L * 1024 * 1024);
 
     private const string GameStateDirectory = "game_state";
     private const string GameStateArchivePrefix = GameStateDirectory + "/";
@@ -555,7 +545,7 @@ public partial class SaveLoadService
         cancellationToken.ThrowIfCancellationRequested();
         ValidateTrustedArchiveBeforeMaterialization(stream);
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
-        ValidateTrustedArchiveBudget(archive);
+        ValidateTrustedArchiveDescriptors(archive);
         cancellationToken.ThrowIfCancellationRequested();
         var entry = archive.GetEntry(SaveMetadataArchivePath);
         if (entry == null) return null;
@@ -730,112 +720,31 @@ public partial class SaveLoadService
         return normalizedPath;
     }
 
-    // Compression ratio is not validity: an ordinary Save can legitimately
-    // compress beyond 200:1. Load still checks exact expanded lengths and
-    // manifest hashes before publication.
-    internal static void ValidateTrustedArchiveBudget(
+    // Archive descriptor admission checks structural validity, not a
+    // product policy on compressed or expanded save size. Actual ZIP
+    // framing, extent, normalized path, CRC and original manifest checks
+    // remain independent before publication.
+    internal static void ValidateTrustedArchiveDescriptors(
         IEnumerable<SaveArchiveEntryDescriptor> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
-        long totalExpandedBytes = 0;
         foreach (var entry in entries)
-            ValidateTrustedArchiveEntryBudget(entry, ref totalExpandedBytes);
+            ValidateTrustedArchiveEntryDescriptor(entry);
     }
 
-    // The metadata inventory is checked against structural ZIP framing, not
-    // an artificial total count or name-byte quota. The remaining expanded
-    // payload budget is transitional until the actual consuming semantic
-    // readers are made stream-safe (#1597).
-    private static void ValidateTrustedArchiveEntryBudget(
-        SaveArchiveEntryDescriptor entry, ref long totalExpandedBytes)
+    private static void ValidateTrustedArchiveEntryDescriptor(SaveArchiveEntryDescriptor entry)
     {
-        var budget = TrustedArchiveBudget;
-        if (string.IsNullOrEmpty(entry.Path) ||
-            entry.Path.Contains(':'))
-        {
+        if (string.IsNullOrEmpty(entry.Path) || entry.Path.Contains(':'))
             throw new InvalidDataException(
                 "Save archive contains an empty path or alternate-data-stream syntax.");
-        }
 
         if (entry.Length < 0 || entry.CompressedLength < 0)
-        {
             throw new InvalidDataException(
                 $"Save archive entry '{entry.Path}' has a negative length.");
-        }
 
-        if (entry.IsDirectory)
-        {
-            if (entry.Length != 0)
-            {
-                throw new InvalidDataException(
-                    $"Save archive directory '{entry.Path}' contains payload bytes.");
-            }
-
-            return;
-        }
-
-        var normalizedPath = NormalizeHostArchiveSeparators(entry.Path);
-        // Save, detached extraction and staged publication stream passive binary lore,
-        // writer-named story JSONL and the exact durable Mortal receipt history.
-        // The semantic soul and resource history have their own complete
-        // source-owned streamed admission. Keep the existing generic budget
-        // for other semantic documents and unqualified paths.
-        long expandedLimit = budget.MaxEntryExpandedBytes;
-        var streamedMember = normalizedPath.Equals(SaveManifestArchivePath, StringComparison.OrdinalIgnoreCase) ||
-            normalizedPath.Equals(SoulStateArchivePath, StringComparison.OrdinalIgnoreCase) ||
-            normalizedPath.Equals(ResourceMaterializationContract.HistoryPath, StringComparison.OrdinalIgnoreCase) ||
-            normalizedPath.Equals(ResourceMaterializationContract.DefinitionsPath, StringComparison.OrdinalIgnoreCase) ||
-            normalizedPath.Equals(ResourceMaterializationContract.StatePath, StringComparison.OrdinalIgnoreCase) ||
-            normalizedPath.Equals(ValidationService.CanonicalActiveSkillsPath, StringComparison.OrdinalIgnoreCase) ||
-            normalizedPath.Equals(ValidationService.CanonicalSkillMasteryPath, StringComparison.OrdinalIgnoreCase) ||
-            CanonicalResourceOwnerAuthorityComposer.SourceAuthorityPaths.Contains(normalizedPath, StringComparer.OrdinalIgnoreCase) ||
-            normalizedPath.Equals(CanonicalResourceOwnerAuthorityComposer.AuthorityPath, StringComparison.OrdinalIgnoreCase) ||
-            normalizedPath.Equals("config.json", StringComparison.OrdinalIgnoreCase) ||
-            normalizedPath.Equals(SaveMetadataArchivePath, StringComparison.Ordinal) ||
-            IsPassiveLoreBinaryArchiveMember(normalizedPath) ||
-            IsCanonicalStoryArchiveMember(normalizedPath) ||
-            normalizedPath.Equals(MortalLivingWorldSource.HistoryPath, StringComparison.Ordinal);
-        if (entry.Length > expandedLimit && !streamedMember)
-        {
+        if (entry.IsDirectory && entry.Length != 0)
             throw new InvalidDataException(
-                $"Save archive entry '{entry.Path}' exceeds its trusted expanded-size budget.");
-        }
-
-        // These payloads are streamed through Save, extraction and staged
-        // publication, and are not decoded by the Load profile. The total
-        // here protects only the remaining unqualified durable namespace.
-        if (!streamedMember && !normalizedPath.Equals(
-                SaveManifestArchivePath,
-                StringComparison.OrdinalIgnoreCase) &&
-            !IsEphemeralArchivePath(normalizedPath))
-        {
-            if (entry.Length > budget.MaxTotalExpandedBytes - totalExpandedBytes)
-            {
-                throw new InvalidDataException(
-                    "Save archive exceeds the trusted aggregate durable expanded-size budget.");
-            }
-            totalExpandedBytes += entry.Length;
-        }
-    }
-
-    private static bool IsCanonicalStoryArchiveMember(string path)
-    {
-        if (path is "stories/chaos_sea.jsonl" or "stories/shining_abode.jsonl")
-            return true;
-
-        const string prefix = "stories/mortal_life_";
-        const string suffix = ".jsonl";
-        if (path.Length <= prefix.Length + suffix.Length ||
-            !path.StartsWith(prefix, StringComparison.Ordinal) ||
-            !path.EndsWith(suffix, StringComparison.Ordinal))
-            return false;
-
-        var digits = path.AsSpan(prefix.Length, path.Length - prefix.Length - suffix.Length);
-        foreach (var digit in digits)
-            if (digit is < '0' or > '9') return false;
-        return digits[0] != '0' &&
-            int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var incarnation) &&
-            incarnation > 0;
+                $"Save archive directory '{entry.Path}' contains payload bytes.");
     }
 
     internal static bool IsOpaqueLoreBinary(string path)
@@ -846,35 +755,6 @@ public partial class SaveLoadService
             path.StartsWith(prefix, StringComparison.Ordinal) &&
             path.EndsWith(suffix, StringComparison.Ordinal) &&
             path.AsSpan(prefix.Length).IndexOfAny('/', '\\') < 0;
-    }
-
-    // Archive transport can stream the ordinary passive binary lore class at
-    // any canonical nesting depth. Unlike the turn/snapshot contract above,
-    // this grants no special authority to original/candidate turn data. The
-    // ordinary Load profile, state refresh and generic JSON validation do not
-    // materialize these .bin members. Retain the old exact top-level class;
-    // require canonical lexical components for the newly admitted nested ones.
-    private static bool IsPassiveLoreBinaryArchiveMember(string path)
-    {
-        if (IsOpaqueLoreBinary(path)) return true;
-        const string prefix = "lore/";
-        const string suffix = ".bin";
-        if (!path.StartsWith(prefix, StringComparison.Ordinal) ||
-            !path.EndsWith(suffix, StringComparison.Ordinal))
-            return false;
-
-        var remaining = path.AsSpan(prefix.Length);
-        if (remaining.IndexOf('\\') >= 0) return false;
-        while (true)
-        {
-            var separator = remaining.IndexOf('/');
-            var component = separator < 0 ? remaining : remaining[..separator];
-            if (component.IsEmpty || component.SequenceEqual(".") ||
-                component.SequenceEqual("..") || component.Length != component.Trim().Length)
-                return false;
-            if (separator < 0) return component.Length > suffix.Length;
-            remaining = remaining[(separator + 1)..];
-        }
     }
 
     internal static void ValidateTrustedArchiveBeforeMaterialization(
@@ -975,7 +855,6 @@ public partial class SaveLoadService
             archiveStream.Position =
                 centralDirectoryOffset;
             long consumedCentralDirectoryBytes = 0;
-            long totalExpandedBytes = 0;
             var header =
                 new byte[centralDirectoryHeaderLength];
             var strictUtf8 =
@@ -1061,12 +940,12 @@ public partial class SaveLoadService
                 consumedCentralDirectoryBytes += recordLength;
                 ValidateRawLocalEntryBounds(archiveStream, resolved, centralDirectoryOffset,
                     tail, archiveLength - tailLength);
-                ValidateTrustedArchiveEntryBudget(
+                ValidateTrustedArchiveEntryDescriptor(
                     new SaveArchiveEntryDescriptor(
                         path,
                         IsArchiveDirectoryPath(path),
                         resolved.ExpandedLength,
-                        resolved.CompressedLength), ref totalExpandedBytes);
+                        resolved.CompressedLength));
             }
 
             // A declared count must consume exactly its central directory.
@@ -1146,7 +1025,7 @@ public partial class SaveLoadService
         string stagingSessionRoot,
         bool preserveNativePayloadNames = false)
     {
-        ValidateTrustedArchiveBudget(archive);
+        ValidateTrustedArchiveDescriptors(archive);
 
         var originalNameComparer = preserveNativePayloadNames && OperatingSystem.IsLinux()
             ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
@@ -1261,10 +1140,10 @@ public partial class SaveLoadService
         return admitted with { Configuration = configuration };
     }
 
-    private static void ValidateTrustedArchiveBudget(
+    private static void ValidateTrustedArchiveDescriptors(
         ZipArchive archive)
     {
-        ValidateTrustedArchiveBudget(
+        ValidateTrustedArchiveDescriptors(
             archive.Entries.Select(entry =>
                 new SaveArchiveEntryDescriptor(
                     entry.FullName,

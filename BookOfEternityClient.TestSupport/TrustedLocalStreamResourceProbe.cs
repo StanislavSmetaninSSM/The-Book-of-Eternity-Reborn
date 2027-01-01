@@ -202,7 +202,7 @@ public static class TrustedLocalStreamResourceProbe
         using var archive = ZipFile.OpenRead(path);
         var descriptors = archive.Entries.Select(entry => new SaveLoadService.SaveArchiveEntryDescriptor(
             entry.FullName, entry.FullName.EndsWith('/'), entry.Length, entry.CompressedLength)).ToArray();
-        SaveLoadService.ValidateTrustedArchiveBudget(descriptors);
+        SaveLoadService.ValidateTrustedArchiveDescriptors(descriptors);
         return descriptors;
     }
 

@@ -376,8 +376,10 @@ public static class PortableLoadResourceProbe
         var manifest = archive.GetEntry("save_manifest.json") ?? throw new InvalidDataException("Original manifest is missing.");
         var entries = archive.Entries.Select(entry => new SaveLoadService.SaveArchiveEntryDescriptor(
             entry.FullName, entry.FullName.EndsWith('/'), entry.Length, entry.CompressedLength)).ToArray();
-        SaveLoadService.ValidateTrustedArchiveBudget(entries);
-        if (manifest.Length > 4 * MiB) throw new InvalidDataException("Original manifest exceeds its accepted ceiling.");
+        SaveLoadService.ValidateTrustedArchiveDescriptors(entries);
+        // This historical diagnostic probe intentionally handles only its
+        // small manifest fixture; this is not an archive admission policy.
+        if (manifest.Length > 4 * MiB) throw new InvalidDataException("Manifest exceeds this bounded diagnostic probe's fixture scope.");
         return (entries.Length, entries.Sum(entry => (long)Encoding.UTF8.GetByteCount(entry.Path)),
             archive.Entries.Sum(entry => entry.Length), manifest.Length,
             archive.Entries.Count(entry => entry.Name.Length != 0 && entry.FullName != "save_manifest.json"));

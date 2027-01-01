@@ -13,7 +13,7 @@ namespace BookOfEternityClient.Tests;
 public sealed class FileSystemExampleFixtureIntegrityTests
 {
     [Fact]
-    public void RealmSaveFixtures_RemainFarBelowTrustedArchiveBudgets()
+    public void RealmSaveFixtures_MatchKnownInventoryAndStructuralValidity()
     {
         var fixtureNames = new[]
         {
@@ -43,7 +43,7 @@ public sealed class FileSystemExampleFixtureIntegrityTests
                         entry.CompressedLength))
                 .ToArray();
 
-            SaveLoadService.ValidateTrustedArchiveBudget(descriptors);
+            SaveLoadService.ValidateTrustedArchiveDescriptors(descriptors);
             var files = descriptors
                 .Where(entry => !entry.IsDirectory)
                 .ToArray();
@@ -61,13 +61,6 @@ public sealed class FileSystemExampleFixtureIntegrityTests
         Assert.Equal(60_825, observed.Max(item => item.LargestEntryBytes));
         Assert.Equal(3_735, observed.Max(item => item.NameUtf8Bytes));
 
-        var budget = SaveLoadService.TrustedArchiveBudget;
-        Assert.True(
-            observed.Max(item => item.ExpandedBytes) <
-            budget.MaxTotalExpandedBytes);
-        Assert.True(
-            observed.Max(item => item.LargestEntryBytes) <
-            budget.MaxEntryExpandedBytes);
     }
 
     [Theory]
