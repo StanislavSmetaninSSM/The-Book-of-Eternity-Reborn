@@ -32,7 +32,7 @@ public sealed partial class MortalSkillMasteryClosureLifecycleTests : IDisposabl
     public async Task AcceptedRefresh_RemovedOrRenamedSkillRejectsSnapshotOnlyMasteryAndCompensates(bool rename)
     {
         var before = Active("Fireball");
-        var backups = await SnapshotAsync(before);
+        var backups = await SnapshotAcceptedAsync(before);
         var raw = rename ? Active("Iceball") : new JsonObject { ["activeSkillChanges"] = new JsonArray(), ["removeActiveSkills"] = new JsonArray("Fireball") };
         await _fs.WriteFileAtomicAsync(ActivePath, raw.ToJsonString());
         await _fs.WriteFileAtomicAsync(MasteryPath, Mastery("Fireball"));
@@ -52,7 +52,7 @@ public sealed partial class MortalSkillMasteryClosureLifecycleTests : IDisposabl
     [InlineData(true)]
     public async Task AcceptedRefresh_RetainedMasteryOnlyOrSameTurnSkillPasses(bool newSkill)
     {
-        var backups = await SnapshotAsync(newSkill ? Active() : Active("Fireball"));
+        var backups = await SnapshotAcceptedAsync(newSkill ? Active() : Active("Fireball"));
         await _fs.WriteFileAtomicAsync(ActivePath, (newSkill ? Active("Fireball") : Active()).ToJsonString());
         await _fs.WriteFileAtomicAsync(MasteryPath, Mastery("Fireball"));
         Assert.Empty(await _validator.ValidateGameStateAsync(new GameStateValidationSelection(
@@ -124,6 +124,60 @@ public sealed partial class MortalSkillMasteryClosureLifecycleTests : IDisposabl
     {
         await _fs.WriteFileAtomicAsync(ActivePath, Active("Fireball").ToJsonString());
         await _fs.WriteFileAtomicAsync(MasteryPath, Mastery("Fireball"));
+    }
+
+    // The ordinary accepted-turn pipeline now authenticates the living-world
+    // original before the skill reducer. Seed the actual current clock and
+    // use the same signed closed observation family as ordinary Mortal tests.
+    private async Task<IReadOnlyDictionary<string, string>> SnapshotAcceptedAsync(JsonObject before)
+    {
+        const string sessionId = "closure-session";
+        const string requestId = "closure-request";
+        const string action = "use or forget a skill";
+        await _fs.WriteFileAtomicAsync(ActivePath, before.ToJsonString());
+        await _fs.WriteFileAtomicAsync(MortalLivingWorldSource.WorldTimePath, """{"currentTimeInMinutes":0}""");
+        var progression = await new ProgressionScheduleService(_fs, NullLogger<ProgressionScheduleService>.Instance)
+            .BuildControlForNextTurnAsync("Mortal World");
+        var control = System.Text.Json.JsonSerializer.SerializeToNode(progression);
+        await _fs.WriteFileAtomicAsync("input/turn_request.json", new JsonObject
+        {
+            ["sessionId"] = sessionId, ["requestId"] = requestId, ["turnNumber"] = 1,
+            ["currentRealm"] = "Mortal World", ["playerAction"] = action,
+            ["preGeneratedDices1d20"] = new JsonArray(), ["progressionControl"] = control!.DeepClone()
+        }.ToJsonString());
+
+        var observed = PendingTurnSnapshotPathPresenceV1.MortalLivingWorldLogicalPaths;
+        var tracked = CanonicalStateNormalizer.NormalizerRollbackTrackedFiles.Append(ActivePath)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        var rollbackBaseline = new JsonArray();
+        foreach (var path in tracked.Concat(observed).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(value => value, StringComparer.Ordinal))
+        {
+            var bytes = await _fs.ReadFileBytesAsync(path);
+            if (bytes is null) continue;
+            var backup = "game_state/control/pending_turn_snapshot/" + path;
+            await _fs.WriteFileAtomicBytesAsync(backup, bytes);
+            files.Add(path, backup);
+            hashes.Add(path, PendingTurnSnapshotAuthority.ComputeSha256(bytes));
+            if (tracked.Contains(path)) rollbackBaseline.Add(path);
+        }
+        var manifest = new JsonObject
+        {
+            ["sessionId"] = sessionId, ["requestId"] = requestId, ["turnNumber"] = 1,
+            ["requestTimestamp"] = "2026-11-11T00:00:00Z", ["playerAction"] = action,
+            ["preGeneratedDices1d20"] = new JsonArray(), ["progressionControl"] = control.DeepClone(),
+            ["files"] = System.Text.Json.JsonSerializer.SerializeToNode(files),
+            ["snapshotFileHashes"] = System.Text.Json.JsonSerializer.SerializeToNode(hashes),
+            ["originalPathPresenceV1"] = System.Text.Json.JsonSerializer.SerializeToNode(
+                PendingTurnSnapshotPathPresenceV1.CreateForObservation(files, hashes, observed)),
+            ["clientOwnedValidationHashes"] = new JsonObject(), ["rollbackBackups"] = new JsonObject(),
+            ["rollbackBaselineFiles"] = rollbackBaseline, ["sourceLabel"] = "T103 closure test", ["manifestPayloadHash"] = ""
+        };
+        manifest["manifestPayloadHash"] = PendingTurnSnapshotTestAuthority.ComputeManifestPayloadHash(manifest);
+        await _fs.WriteFileAtomicAsync("game_state/control/pending_turn_snapshot.json", manifest.ToJsonString());
+        await PendingTurnSnapshotTestAuthority.SyncAuthorityForCurrentManifestAsync(_fs);
+        return files;
     }
 
     private async Task<IReadOnlyDictionary<string, string>> SnapshotAsync(JsonObject before)
