@@ -1088,3 +1088,20 @@ receipt remain required. New detached control coherently rehashes a wrong
 treatment ordinal and must reject; deterministic story mutation control stays.
 The same actual selected integration remains the causal RED/GREEN. Build,
 execution and independent outcome are not yet qualified.
+
+
+Actual 3091b751d75fb998358610bd23e3dba4fab55e08 selected browser joint
+integration: PASS 1/1, official runner 309.731s, no skips, duplicates or
+timeout, complete owned cleanup. Integration build 300.27s, zero errors,
+221 warnings. TRX SHA256
+0eb4e6c48c3553fd46df63e0c54b72af1eeee21ae4170fe7bec86bded9485830.
+Actual common readback, applied progression, accepted outcome, committed
+v2 cleanup, empty snapshot prune and private receipt retirement reached;
+runtime turn43 returned with pending absent and exactly one appended story
+row (same request and generation). Current committed receipt validated
+against all retained images; both coherently rehashed wrong treatment ordinal
+and wrong deterministic story row rejected without live writes. 949 physical
+opens/grants/dispose completions, no unmatched occurrence; passive profile
+closed with zero open scopes or late completions. Actual source review accepted.
+This establishes the typed full client-side selected acceptance, not a Firefox
+or external GM relay execution; live browser/relay and cold Load remain open.
