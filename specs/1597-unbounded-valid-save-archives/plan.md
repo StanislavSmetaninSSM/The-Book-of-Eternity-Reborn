@@ -106,3 +106,23 @@ gameplay limits to accommodate task host.
 
 Independent source reconnaissance accepted these distinctions and identified
 the same read/metadata/ZIP64 blockers. Implementation not begun.
+
+### A.1 structural inventory test-only RED preparation
+
+New cheap `BookOfEternityClient.Tests/SaveArchiveInventoryPreflightTests.cs`
+owns independent raw reader and descriptor outcomes. The real platform
+writer creates distinct zero-byte payload names: 8193 ordinary short
+names, and 3000 nested names individually below 255 characters per
+component but together >2 MiB. Independently open through ZipArchive,
+verify exact order, count, entry length and names; then both raw and
+descriptor admission must allow these former metadata quotas, preserving
+stream position. No live Save/Load or ZIP64 claim from these small
+fixtures. Separate small two-member raw mutation controls require rejection
+of under/over-reported count, central directory past EOCD and multi-disk.
+The original structural parser may incorrectly accept under-reported count;
+observe actual causal RED before deciding the minimal supported correction,
+including any legitimate central-directory record framing. Old policy
+tests remain unchanged for first RED; adjust only affected old policy cases
+during intentional GREEN. Dedicated unit category
+`save-archive-inventory-structural`. Test-only checkpoint, build/run pending;
+no production behavior modified.

@@ -2666,6 +2666,31 @@
       ]
     },
     {
+      "id": "save-archive-inventory-structural",
+      "responsibility": "#1597: actual writer ZIP central inventory exceeding former entry count/name metadata quota, descriptor admission and malformed central count/range/single-disk controls, exact position restoration.",
+      "excludes": "No ZIP64, expanded payload size, semantic archive Load, listing, canonical publication or whole issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient.Tests/SaveArchiveInventoryPreflightTests.cs",
+        "BookOfEternityClient/Services/SaveLoadService.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveInventoryPreflightTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-large-current-turn-autosave",
       "responsibility": "#1553/#1516 T016 In-flight autosave omits current rollback backups and reserved live rollback names, retains durable lore and player mod lookalike, refuses stale generation, and lists and loads exact durable bytes.",
       "excludes": "No live turn, legacy rewrite, retention or shared archive admission changes.",
