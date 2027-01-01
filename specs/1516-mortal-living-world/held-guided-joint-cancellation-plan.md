@@ -1203,3 +1203,19 @@ Frontend typecheck and Vite build completed, current dist index-MBRiIfrF.js.
 Backend full compilation and target/neighbor controls pending, independent
 SOURCE review pending. The earlier native turn's accepted evidence remains
 valid, but overall same-tab result was not qualified.
+
+02:22 UTC: bounded source review found pre-response navigation can unmount the
+prompt and lose the queued reply. Independent handler red 12/13 reproduced
+precisely that loss. Final candidate hands the already-queued typed reply to
+the shell owner before local mount checks; a replacement command or explicit
+clear invalidates the captured command epoch before another response, and
+Load/blocked continuation still invalidates the operation epoch. After
+successful admission, Back does not cancel this read-only follower. Current
+official frontend 14/14 passed including actual handoff during route unmount,
+replacement command before reply, Load, and exact accepted current scene.
+Earlier neighbors 45+52+21 passed on prior frontend; repeat affected controls
+on final source before native acceptance. The previous integration compiler was
+killed (csc 137, system OOM counter 1→2). Three stopped diagnostic trees were
+copied byte-for-byte and verified before retiring redundant tmpfs originals,
+restoring available RAM; no game or test deadline changed. Serial backend
+rebuild and actual queue tests pending. No claim of full live success yet.

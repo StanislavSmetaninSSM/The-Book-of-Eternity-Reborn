@@ -173,6 +173,9 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   const [isCommandView, setIsCommandView] = useState(false);
   const composerSubmissionInFlight = useRef(false);
   const operationEpoch = useRef(0);
+  // Prompt ownership changes before a replacement command is dispatched,
+  // not when its potentially delayed HTTP response arrives.
+  const promptCommandEpoch = useRef(0);
   const turnRefreshEpoch = useRef(0);
   const followedTurnNotice = useRef<{ token: number; text: string } | null>(null);
   const { shellState, loadBrowserState: loadBrowserStateCore, refreshAfterSave: refreshAfterSaveCore,
@@ -260,10 +263,12 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
   const beginPromptTurnFollowup = useCallback(() => {
     const epoch = operationEpoch.current;
+    const commandEpoch = promptCommandEpoch.current;
     const isCurrent = () => epoch === operationEpoch.current && !continuationBlocked() && !isLoadInProgress();
     let started = false;
     return (result: ExplorerCommandResult): boolean => {
-      if (started || !isCurrent() || result.queuedGmTurn !== true || result.state !== 'Completed' ||
+      if (started || !isCurrent() || commandEpoch !== promptCommandEpoch.current ||
+          result.queuedGmTurn !== true || result.state !== 'Completed' ||
           result.interactiveSession !== null || result.pendingGmAction?.trim()) return false;
       started = true;
       const notice = 'Действие отправлено ГМ. Дождитесь обновления сцены.';
@@ -314,12 +319,14 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearCommandResult = useCallback(() => {
+    promptCommandEpoch.current++;
     setCommandResult(null);
     setIsCommandView(false);
   }, []);
 
   const executeCommand = useCallback(async (command: string) => {
     if (continuationBlocked() || isLoadInProgress()) return;
+    promptCommandEpoch.current++;
     const epoch = operationEpoch.current;
     const isCurrent = () => epoch === operationEpoch.current && !continuationBlocked() && !isLoadInProgress();
     setComposerNotice('Выполняю команду…');

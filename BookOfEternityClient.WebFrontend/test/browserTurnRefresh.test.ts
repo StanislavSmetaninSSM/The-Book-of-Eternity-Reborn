@@ -147,6 +147,20 @@ describe('actual ShellProvider owns guided prompt settlement refresh', () => {
     expect(h.timers.size).toBe(0);
   });
 
+  it('refuses old prompt queue delivery as soon as a replacement command starts', async () => {
+    const h = createSettingsComponentHarness();
+    h.setTurnObservation(false, 'existing scene');
+    const view = h.provider(); await flushPromises(); view.render();
+    const shell = () => view.tree.props.value;
+    const publish = shell().beginPromptTurnFollowup();
+    const replacement = shell().executeCommand('/new-command');
+    expect(publish({ ...woundCase('result'), queuedGmTurn: true })).toBe(false);
+    h.command.resolve(ok(woundCase('active')));
+    await replacement; await flushPromises(); view.render();
+    expect(h.counts().actionPosts).toBe(0);
+    expect(h.timers.size).toBe(0);
+  });
+
   it('refuses stale prompt response after Load retires the originating shell epoch', async () => {
     const h = createSettingsComponentHarness();
     h.setTurnObservation(false, 'existing scene');

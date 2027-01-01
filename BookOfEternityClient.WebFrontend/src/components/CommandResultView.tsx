@@ -81,16 +81,16 @@ export function CommandResultView() {
         ownerId: result.interactiveSession.ownerId,
         answers: promptAnswers
       });
+      const queuedReply = response.ok && response.data.queuedGmTurn === true && followPromptTurn;
+      // This read-only publication belongs to the captured shell/command
+      // owner, not the lifetime of the prompt component. Route navigation
+      // can unmount the view while the actual POST is still in flight.
+      if (queuedReply && response.ok) queuedReply(response.data);
       if (!mounted.current || activeCommand.current !== commandResult || activeOperation.current !== operation) return;
       if (response.ok) {
         setLocalResult({ commandResult, result: advancedEnabled ? response.data : sanitizeExplorerCommandResultForPlayer(response.data) });
         setPromptAnswers({});
-        if (response.data.queuedGmTurn === true && followPromptTurn) {
-          // The server already queued this exact action. The originating
-          // shell owns the read-only observer even after Back unmounts this view.
-          followPromptTurn(response.data);
-          return;
-        }
+        if (queuedReply) return;
       } else setPromptError('Ответ не подтверждён. Форма остаётся открытой; проверьте состояние игры.');
       void loadBrowserState();
     } catch {
