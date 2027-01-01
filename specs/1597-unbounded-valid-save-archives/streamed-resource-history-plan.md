@@ -131,3 +131,13 @@ double decode unless needed for actual identity/authority checks.
 Initial test-only compile at 06:57 UTC found two C# scope-local name
 collisions (history and row, CS0136). Rename archive-local variables
 only, preserving every fixture/assertion and production source.
+
+Small initial runtime baseline on df31ef4a reached actual Save/list/Load
+Committed of 7,351 bytes and exact state/definitions/history, but failed
+test line113 comparing live authority raw SHA to the already deliberately
+recomposed archive authority. Existing Save excludes the old authority
+member and serializes reconstructed semantic authority as canonical UTF-8,
+unlike fs's BOM-bearing ordinary writer. Match semantic live authority
+to actual archive document plus manifest exact raw SHA/length, then
+require restored raw SHA equal the archive. Keep original live bytes
+check on refusal. No product change; small test must pass before large.

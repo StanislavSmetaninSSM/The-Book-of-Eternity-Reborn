@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using BookOfEternityClient.Core;
 using BookOfEternityClient.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -58,6 +59,7 @@ public sealed class SaveArchiveResourceHistoryStreamingTests : IDisposable
             turnNumber: proof.Last.Turn), string.Join(Environment.NewLine, _logger.Errors));
         var source = Assert.Single(Directory.GetFiles(_files.ResolvePath("saves/manual_saves"), "*.zip"));
         var sourceHash = await HashFileAsync(source);
+        string archivedAuthorityHash;
         using (var archive = ZipFile.OpenRead(source))
         {
             var historyEntry = Assert.IsType<ZipArchiveEntry>(archive.GetEntry(ResourceMaterializationContract.HistoryPath));
@@ -70,6 +72,22 @@ public sealed class SaveArchiveResourceHistoryStreamingTests : IDisposable
                 item => item.GetProperty("path").GetString() == ResourceMaterializationContract.HistoryPath);
             Assert.Equal(length, manifestRow.GetProperty("length").GetInt64());
             Assert.Equal(historyHash, manifestRow.GetProperty("sha256").GetString(), ignoreCase: true);
+            // Save deliberately recomposes this authority document and serializes
+            // it as canonical UTF-8 (the live writer may have added a BOM).
+            // Verify semantic equality to the live original and exact archive
+            // payload identity for subsequent Load.
+            var authorityEntry = Assert.IsType<ZipArchiveEntry>(archive.GetEntry(CanonicalResourceOwnerAuthorityComposer.AuthorityPath));
+            using var authorityStream = authorityEntry.Open();
+            using var authorityBytes = new MemoryStream();
+            await authorityStream.CopyToAsync(authorityBytes);
+            var authorityPayload = authorityBytes.ToArray();
+            archivedAuthorityHash = Convert.ToHexString(SHA256.HashData(authorityPayload));
+            var liveAuthority = JsonNode.Parse(await _files.ReadFileAsync(CanonicalResourceOwnerAuthorityComposer.AuthorityPath) ?? "");
+            Assert.True(JsonNode.DeepEquals(liveAuthority, JsonNode.Parse(authorityPayload)));
+            var authorityRow = Assert.Single(manifest.RootElement.GetProperty("entries").EnumerateArray(),
+                item => item.GetProperty("path").GetString() == CanonicalResourceOwnerAuthorityComposer.AuthorityPath);
+            Assert.Equal(authorityPayload.LongLength, authorityRow.GetProperty("length").GetInt64());
+            Assert.Equal(archivedAuthorityHash, authorityRow.GetProperty("sha256").GetString(), ignoreCase: true);
         }
         Report("saved", length);
 
@@ -110,7 +128,7 @@ public sealed class SaveArchiveResourceHistoryStreamingTests : IDisposable
         Assert.Equal(historyHash, await HashFileAsync(receiver.ResolvePath(ResourceMaterializationContract.HistoryPath)));
         Assert.Equal(stateHash, await HashFileAsync(receiver.ResolvePath(ResourceMaterializationContract.StatePath)));
         Assert.Equal(definitionsHash, await HashFileAsync(receiver.ResolvePath(ResourceMaterializationContract.DefinitionsPath)));
-        Assert.Equal(authorityHash, await HashFileAsync(receiver.ResolvePath(CanonicalResourceOwnerAuthorityComposer.AuthorityPath)));
+        Assert.Equal(archivedAuthorityHash, await HashFileAsync(receiver.ResolvePath(CanonicalResourceOwnerAuthorityComposer.AuthorityPath)));
         Assert.True(receiverState.CurrentState.PlayerStatus.ResourceProjectionAvailable);
         var row = Assert.Single(receiverState.CurrentState.PlayerStatus.Resources, resource => resource.ResourceKey == "energy");
         Assert.Equal(proof.Last.AfterState!.Current, row.Current);
