@@ -653,19 +653,23 @@ public partial class GameEngine
                 throw new InvalidDataException(BrowserRecoveryMessage);
         var story = proof["story"]?.Deserialize<PendingPlayerActionService.StoryProof>(JsonOpts)
             ?? throw new InvalidDataException(BrowserRecoveryMessage);
-        await ValidateAcceptedBrowserStoryAndResultAsync(staged, manifest, story, read, physicalInventory, inspectHistory);
+        await ValidateAcceptedBrowserStoryAsync(staged, manifest, story, physicalInventory, inspectHistory);
         if (disposition == "mortalJointAcceptedAndCleanupComplete")
             await MortalQteDecisionPublication.RequireBrowserJointSettlementAsync(staged, manifest,
                 proof["jointMarkerHash"]?.GetValue<string>() ?? throw new InvalidDataException(BrowserRecoveryMessage),
                 proof["jointProjectionHash"]?.GetValue<string>() ?? throw new InvalidDataException(BrowserRecoveryMessage), story,
                 proof["jointOriginalSoulBase64"]?.GetValue<string>() ?? throw new InvalidDataException(BrowserRecoveryMessage), read);
-        else if (proof.ContainsKey("jointMarkerHash") || proof.ContainsKey("jointProjectionHash") || proof.ContainsKey("jointOriginalSoulBase64"))
-            throw new InvalidDataException(BrowserRecoveryMessage);
+        else
+        {
+            if (proof.ContainsKey("jointMarkerHash") || proof.ContainsKey("jointProjectionHash") || proof.ContainsKey("jointOriginalSoulBase64"))
+                throw new InvalidDataException(BrowserRecoveryMessage);
+            await RequireAcceptedSpiritualResultAsync(staged, manifest, read);
+        }
     }
 
-    private static async Task ValidateAcceptedBrowserStoryAndResultAsync(PendingPlayerActionService.Staged staged,
+    private static async Task ValidateAcceptedBrowserStoryAsync(PendingPlayerActionService.Staged staged,
         PendingTurnSnapshotManifest manifest, PendingPlayerActionService.StoryProof story,
-        Func<string,Task<byte[]?>> read,string[] physicalInventory,
+        string[] physicalInventory,
         Func<string,Func<Stream,long,bool>,Task<bool?>> inspectHistory)
     {
         if (!story.Path.StartsWith("stories/", StringComparison.Ordinal) || story.Path.Contains("..") ||
@@ -701,7 +705,5 @@ public partial class GameEngine
             original, accepted, story.RowJson, staged.Binding.ActionId, staged.Binding.Generation,
             staged.Binding.Action, manifest.TurnNumber)) != true)
             throw new InvalidDataException(BrowserRecoveryMessage);
-
-        await RequireAcceptedSpiritualResultAsync(staged, manifest, read);
     }
 }

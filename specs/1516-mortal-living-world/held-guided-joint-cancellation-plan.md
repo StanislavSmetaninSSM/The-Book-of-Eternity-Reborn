@@ -1061,3 +1061,30 @@ retain the explicit partial-publication caveat: before a confirmed publisher
 rollback, a deleted protected original may cause recovery refusal; classify
 as uncertain, do not promise automatic recovery from a partially mutated
 uncommitted cohort. Actual source/build/RED-GREEN verification still pending.
+
+
+### Browser joint selected-treatment result domain, 01 January
+
+Candidate 8b1468b9 built 0 errors; the real selected browser integration
+singleton reached the applied joint progression and returned runtime turn43.
+The accepted pending phase was held, however: the ordinary physical completion
+validator reconstructed a singleton resource semantic/operation ID instead of
+the genuine combined publication's exact registered debit. Actual FAIL 1/1
+(no timeout, skips or duplicates; complete owned cleanup), runner 298.062s.
+Original, ready and committed results were retained. This is not accepted
+browser gameplay. Prior 901/901 lock disposal remains separate evidence.
+
+Candidate correction separates the shared story scan from explicit ordinary
+versus joint settlement. Ordinary completion is unchanged; no fallback from
+ordinary refusal. Actual joint publication continues to require the full
+original/resource prefix, canonical debit/policy, joint applied progression,
+projection and story proofs. For the retired browser accepted receipt, join
+the frozen current wound History row to the independently authenticated
+guided choice, exact jointTreatment tuple, finalization, binding and original
+schedule. Reuse already captured immutable History bytes in each comparison
+operation; no new cache, no duplicate large original ResourceHistory and no
+new cold original authority. Current full footprint and exact physical
+receipt remain required. New detached control coherently rehashes a wrong
+treatment ordinal and must reject; deterministic story mutation control stays.
+The same actual selected integration remains the causal RED/GREEN. Build,
+execution and independent outcome are not yet qualified.

@@ -30,11 +30,11 @@ public partial class GameEngine
         var storyBytes = suffix.AfterBytes;
         var story = new PendingPlayerActionService.StoryProof(suffix.StoryPath, storyBytes.Length,
             PendingPlayerActionService.Hash(storyBytes), suffix.RowJson);
-        // Use the ordinary browser history and treatment result validators on
-        // the actual deterministic joint append. They neither append nor grant
-        // deletion authority; the full joint proof and images still own that.
-        await ValidateAcceptedBrowserStoryAndResultAsync(staged,manifest,story,
-            path=>_fs.ReadFileBytesAsync(lease,path),_fs.EnumerateFiles(lease,"*").ToArray(),
+        // The history scan is shared, but a joint treatment debit belongs to
+        // the combined publication's domain, not the ordinary singleton domain.
+        // Full live applied joint proof and exact retained images own cleanup.
+        await ValidateAcceptedBrowserStoryAsync(staged,manifest,story,
+            _fs.EnumerateFiles(lease,"*").ToArray(),
             (path,verify)=>_fs.InspectAcceptedBrowserHistoryAsync(lease,path,verify));
         var inventory = new JsonObject();
         foreach (var path in OriginalBrowserArtifactInventory(manifest))
@@ -57,6 +57,11 @@ public partial class GameEngine
         var originalSoul = await _fs.ReadFileBytesAsync(lease,originalSoulPath);
         if (originalSoul is null || PendingTurnSnapshotAuthority.ComputeSnapshotFileHash(frame.Payload,originalSoul) != originalSoulHash)
             throw new InvalidDataException(BrowserRecoveryMessage);
+        if (!retained.TryGetValue(WoundHistoryState.HistoryPath,out var treatmentHistory) || treatmentHistory is null)
+            throw new InvalidDataException(BrowserRecoveryMessage);
+        MortalQteDecisionPublication.RequireBrowserJointSelectedTreatment(staged, manifest,
+            StrictJsonAuthority.Deserialize<JsonObject>(CanonicalJsonUtf8.DecodeOneOptionalBom(marker),
+                JsonOpts, "owned browser joint marker")!, treatmentHistory);
         var proof = PendingPlayerActionService.StagingProof(staged);
         proof["jointOriginalSoulBase64"] = Convert.ToBase64String(originalSoul);
         proof["terminalDisposition"]="mortalJointAcceptedAndCleanupComplete";

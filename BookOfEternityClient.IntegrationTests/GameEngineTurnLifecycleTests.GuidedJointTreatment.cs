@@ -729,6 +729,23 @@ public sealed partial class GameEngineTurnLifecycleTests
                     byte[]? Current(string path) => File.Exists(_fs.ResolvePath(path)) ? File.ReadAllBytes(_fs.ResolvePath(path)) : null;
                     bool Exists(string path) => File.Exists(_fs.ResolvePath(path));
                     GameEngine.ValidateCompletedBrowserReceipt(phase,manifest,Current,Exists,physicalInventory);
+                    // A coherently rehashed joint release must still bind the
+                    // actual selected treatment row, not just the marker digest.
+                    var wrongMarker = JsonNode.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(
+                        Assert.IsType<byte[]>(Current(MortalQteDecisionPublication.StatePath))))!.AsObject();
+                    var wrongTreatment = wrongMarker["jointTreatment"]!.AsObject();
+                    wrongTreatment["treatmentHistoryOrdinal"] = wrongTreatment["treatmentHistoryOrdinal"]!.GetValue<int>() + 1;
+                    wrongMarker.Remove("fingerprint");
+                    wrongMarker["fingerprint"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                        System.Text.Encoding.UTF8.GetBytes("T070-MORTAL-QTE-JOINT-COMMON-PUBLICATION-V2\n" +
+                            WoundAcceptedTurnFingerprintWriter.CanonicalJson(wrongMarker))));
+                    var wrongMarkerBytes = MortalQteDecisionPublication.SerializePublicationRoot(wrongMarker);
+                    var wrongProof = JsonNode.Parse(phase.ProofJson!)!.AsObject();
+                    wrongProof["jointMarkerHash"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(wrongMarkerBytes));
+                    var wrongPhase = PendingPlayerActionService.Parse(PendingPlayerActionService.CreatePhase(phase,"accepted",wrongProof),receipt.Generation);
+                    var wrongBinding = Assert.Throws<InvalidDataException>(()=>GameEngine.ValidateCompletedBrowserReceipt(wrongPhase,manifest,
+                        path=>path==MortalQteDecisionPublication.StatePath ? wrongMarkerBytes : Current(path),Exists,physicalInventory));
+                    Assert.Contains("browser_joint_treatment_binding_changed",wrongBinding.Message);
                     var proof = JsonNode.Parse(phase.ProofJson!)!.AsObject();
                     var storyProof = proof["story"]!.AsObject();
                     var changedRow = JsonNode.Parse(storyProof["rowJson"]!.GetValue<string>())!.AsObject();
