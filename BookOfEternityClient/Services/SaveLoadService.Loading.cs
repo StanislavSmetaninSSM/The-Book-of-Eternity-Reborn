@@ -347,11 +347,12 @@ public partial class SaveLoadService
             var scratch = new TrustedLocalFileScope([stagingRoot]);
             var entries = new Dictionary<string, ZipArchiveEntry>(OperatingSystem.IsWindows()
                 ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            SoulStateStreamProjection.Result admittedSoul;
             using (var source = sourceImage.OpenRead())
             {
                 ValidateTrustedArchiveBeforeMaterialization(source);
                 using var archive = new ZipArchive(source, ZipArchiveMode.Read, leaveOpen: true);
-                await ValidateArchiveStructureAsync(archive, stagingRoot, preserveNativePayloadNames: true);
+                admittedSoul = await ValidateArchiveStructureAsync(archive, stagingRoot, preserveNativePayloadNames: true);
                 foreach (var entry in archive.Entries)
                 {
                     if (IsArchiveDirectoryPath(entry.FullName))
@@ -431,15 +432,24 @@ public partial class SaveLoadService
                 throw new InvalidDataException("The selected archive changed during preparation.");
             if (_hooks?.AfterLoadArchiveExtractedAsync != null)
                 await _hooks.AfterLoadArchiveExtractedAsync(stagingRoot);
-            var detachedSoul = PrepareDetachedLoadProfile(stagingRoot, entries.Keys);
+            // Bind the original validated archive member to the actual detached
+            // file before the source projection can influence any profile data.
+            // This mandatory join does not depend on an optional profile mirror.
+            if (!entries.ContainsKey(SoulStateArchivePath))
+                throw new InvalidDataException("Prepared archive is missing its canonical soul state.");
+            var soulImage = TrustedLocalFileImage.CaptureFile(scratch, Path.Combine(stagingRoot,
+                SoulStateArchivePath.Replace('/', Path.DirectorySeparatorChar)));
+            if (soulImage.Length != admittedSoul.Length ||
+                !string.Equals(soulImage.Sha256, admittedSoul.Sha256, StringComparison.Ordinal))
+                throw new InvalidDataException("Detached soul state differs from the validated original archive member.");
+            PrepareDetachedLoadProfile(stagingRoot, entries.Keys, admittedSoul.Root);
+            // Keep the exact original-bound image, not a recapture after
+            // projection. Candidate revalidation and publication verify it again.
             var images = entries.Keys.ToDictionary(relative => relative,
-                relative => TrustedLocalFileImage.CaptureFile(scratch,
-                    Path.Combine(stagingRoot, relative.Replace('/', Path.DirectorySeparatorChar))),
+                relative => relative.Equals(SoulStateArchivePath, StringComparison.Ordinal) ? soulImage :
+                    TrustedLocalFileImage.CaptureFile(scratch,
+                        Path.Combine(stagingRoot, relative.Replace('/', Path.DirectorySeparatorChar))),
                 OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-            if (detachedSoul != null && (!images.TryGetValue(SoulStateArchivePath, out var soulImage) ||
-                soulImage.Length != detachedSoul.Length ||
-                !string.Equals(soulImage.Sha256, detachedSoul.Sha256, StringComparison.Ordinal)))
-                throw new InvalidDataException("Detached soul state changed during profile preparation.");
             var config = Path.Combine(stagingRoot, "config.json");
             var settings = images.ContainsKey("config.json") ? StateManager.PrepareLocalLoadSettings(File.ReadAllBytes(config)) : null;
             var candidate = new PreparedLoadArchive(fullPath, sourceScope, sourceImage, stagingRoot, images, settings);
@@ -538,26 +548,17 @@ public partial class SaveLoadService
             throw new InvalidDataException("Incoming payload collides with the selected archive or its topology.");
     }
 
-    private static SoulStateStreamProjection.Result? PrepareDetachedLoadProfile(string stagingRoot, IEnumerable<string> paths)
+    private static void PrepareDetachedLoadProfile(string stagingRoot, IEnumerable<string> paths,
+        JsonObject admittedSoul)
     {
         var set = paths.ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         byte[]? Read(string relative) => set.Contains(relative)
             ? File.ReadAllBytes(Path.Combine(stagingRoot, relative.Replace('/', Path.DirectorySeparatorChar))) : null;
         var original = AfterlifeEntityProfileState.DecodeMirrorObject(Read(AfterlifeEntityProfileState.StatePath));
-        if (original == null) return null;
-        SoulStateStreamProjection.Result? soul = null;
-        if (set.Contains(SoulStateArchivePath))
-        {
-            var scope = new TrustedLocalFileScope([stagingRoot]);
-            using var stream = new FileStream(scope.ValidateFile(Path.Combine(stagingRoot,
-                SoulStateArchivePath.Replace('/', Path.DirectorySeparatorChar))),
-                FileMode.Open, FileAccess.Read, FileShare.Read, TrustedLocalFileImage.CopyBufferSize,
-                FileOptions.SequentialScan);
-            soul = SoulStateStreamProjection.Read(stream, stream.Length);
-        }
+        if (original == null) return;
         var projected = original.DeepClone().AsObject();
         AfterlifeEntityProfileState.ApplyPlayerSoulProfileClientAuthority(projected,
-            soul?.Root,
+            admittedSoul,
             AfterlifeEntityProfileState.DecodeMirrorObject(Read(ShiningAbodeState.StatePath)));
         if (!JsonNode.DeepEquals(original, projected))
         {
@@ -566,6 +567,5 @@ public partial class SaveLoadService
             output.Write(FileSystemManager.EncodeUtf8WithPreamble(projected.ToJsonString(SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)));
             output.Flush(flushToDisk: true);
         }
-        return soul;
     }
 }

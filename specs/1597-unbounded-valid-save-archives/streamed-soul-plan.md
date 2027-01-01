@@ -213,3 +213,30 @@ archive member. Add two reached drift controls (selected field and
 skipped life history) before correcting that join. First candidate
 compile found an ambiguous null record constructor (CS0121); explicit
 named parameter corrected. This WIP checkpoint is not GREEN.
+
+### T008a candidate reached RED and first large-path success (2027-01-01 06:42 UTC)
+
+Exact WIP e35f33289065abab8131a95df3532d9879be40b4,
+tree a719debd287ba1513bbf91043e0f3fdf96cabf47.
+Build 312.18s, zero errors, 222 warnings. Official six cases:
+4 PASS, two causal FAIL (selected soul name and skipped history
+altered in private staging after extraction). Both reached callback,
+actual Committed/prepared=1 instead of required NotLoaded.
+Runner34.533s, no skip, duplicate, timeout, incomplete cleanup.
+TRX SHA256 5a391c1ab1aa43cf6df66291b34b511639b67d1351435c95d970d035d1b3c74a.
+Separately actual natural 9,513,292-byte/5000-life large instance
+1/1 PASS, raw accepted, listed, typed Committed and exact restored
+payload and mirror; runner27.360s, sampled phases 730 / 2495 / 2530ms,
+working set 288.8/349.5/349.7MB (not peak); TRX
+5119d3c21377ff0be87f333fa5bb990cc0658a4704eabf59588db06cfaf13a60.
+OOM2 unchanged, disk 5.1GiB free. WIP still unqualified due drift.
+
+Independent source review accepted exact corrected route: return
+source projection from both original archive success branches;
+capture canonical staged image and compare original SHA/length
+after extraction callback BEFORE profile preparation. Reuse
+projection only as verified immutable DATA, retain same captured
+image (not a new baseline), ordinary candidate revalidation and
+publication still recheck exact source. No-profile and legacy
+manifestless controls supplement the present-mirror causal tests.
+No extra full detached parser, no broader non-soul drift claim.

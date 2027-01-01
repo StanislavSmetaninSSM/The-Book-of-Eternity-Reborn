@@ -2814,7 +2814,7 @@
     },
     {
       "id": "save-archive-streamed-soul-admission",
-      "responsibility": "#1597 actual normal writer small original soul with present player profile mirror/authority, invalid skipped duplicate/realm/malformed Save and typed Load controls.",
+      "responsibility": "#1597 actual normal writer small soul with present mirror/authority, strict skipped/realm/malformed controls and original-to-detached source drift refusal with/without mirror and manifest.",
       "excludes": "No whole menu/playable next-turn or all canonical readers, other semantic document size, spiritual mechanics or whole issue qualification.",
       "changeHints": [
         "BookOfEternityClient/Services/SaveLoadService.cs",
@@ -2822,7 +2822,8 @@
         "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
         "BookOfEternityClient/Services/AfterlifeEntityProfileState.cs",
         "BookOfEternityClient/Core/StateManager.cs",
-        "BookOfEternityClient.IntegrationTests/SaveArchiveSoulStreamingTests.cs"
+        "BookOfEternityClient.IntegrationTests/SaveArchiveSoulStreamingTests.cs",
+        "BookOfEternityClient.IntegrationTests/PortableLoadReplacementTests.cs"
       ],
       "related": [],
       "requirements": {
@@ -2838,7 +2839,8 @@
           "tests": [
             "BookOfEternityClient.Tests.SaveArchiveSoulStreamingTests.ActualWriterSmallSoulWithPresentMirrorLoads",
             "BookOfEternityClient.Tests.SaveArchiveSoulStreamingTests.StrictOriginalSoulRejectsInvalidSkippedContentOnSaveAndLoad",
-            "BookOfEternityClient.Tests.SaveArchiveSoulStreamingTests.AlteredDetachedSoulCannotBecomeOriginalAuthority"
+            "BookOfEternityClient.Tests.SaveArchiveSoulStreamingTests.AlteredDetachedSoulCannotBecomeOriginalAuthority",
+            "BookOfEternityClient.Tests.PortableLoadReplacementTests.DetachedSoulWithoutProfileCannotReplaceAdmittedOriginal"
           ]
         }
       ]

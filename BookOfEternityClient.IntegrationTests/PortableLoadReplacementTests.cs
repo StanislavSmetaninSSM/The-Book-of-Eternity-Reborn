@@ -263,6 +263,47 @@ public sealed partial class PortableLoadReplacementTests : IDisposable
         AssertOwnedScratchEmpty();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DetachedSoulWithoutProfileCannotReplaceAdmittedOriginal(bool manifested)
+    {
+        var source = await PrepareCurrentArchiveAsync();
+        using (var archive = ZipFile.Open(source, ZipArchiveMode.Update))
+        {
+            Assert.Null(archive.GetEntry(AfterlifeEntityProfileState.StatePath));
+            if (!manifested) archive.GetEntry("save_manifest.json")!.Delete();
+        }
+        var before = Snapshot(_files.GameSessionPath);
+        var generation = File.ReadAllBytes(_files.SessionGenerationPath);
+        var changed = 0;
+        _afterExtraction = staging =>
+        {
+            var target = Path.Combine(staging, SoulPath);
+            Assert.Equal(_loadedSoul, File.ReadAllBytes(target));
+            Assert.False(File.Exists(Path.Combine(staging, AfterlifeEntityProfileState.StatePath)));
+            File.WriteAllText(target,
+                """{"soulName":"Detached soul","currentRealm":"Mortal World","currentIncarnation":1}""",
+                new UTF8Encoding(false));
+            changed++;
+        };
+
+        var outcome = await _service.LoadGameWithOutcomeAsync(source);
+
+        Report(outcome);
+        Assert.Equal(1, changed);
+        Assert.Equal(LoadReplacementDisposition.NotLoaded, outcome.Disposition);
+        Assert.Contains("Detached soul state", outcome.Failure!.Message, StringComparison.Ordinal);
+        Assert.Equal(0, _prepared);
+        Assert.Equal(0, _lifecycleOpen);
+        Assert.Empty(_phases);
+        Assert.Equal(before.Keys.Order(), Snapshot(_files.GameSessionPath).Keys.Order());
+        AssertPreserved(before);
+        Assert.Equal(generation, File.ReadAllBytes(_files.SessionGenerationPath));
+        Assert.Equal("Old live soul", _state.CurrentState.SoulName);
+        AssertOwnedScratchEmpty();
+    }
+
     private async Task<string> PrepareCurrentArchiveAsync(bool archiveHasConfig = false,
         string selectedRelativePath = "import.zip", string? collision = null)
     {

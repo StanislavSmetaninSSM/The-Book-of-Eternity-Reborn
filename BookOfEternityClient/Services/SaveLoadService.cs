@@ -1096,9 +1096,10 @@ public partial class SaveLoadService
     /// Enables distinct original Linux payload names for typed load while retaining the original public reader contract.
     /// </param>
     /// <returns>
-    /// Completion only after each original durable payload has a unique validated manifest claim when a manifest exists.
+    /// Original canonical soul data and fingerprint, only after each original durable
+    /// payload has a unique validated manifest claim when a manifest exists.
     /// </returns>
-    private static async Task ValidateArchiveStructureAsync(
+    private static async Task<SoulStateStreamProjection.Result> ValidateArchiveStructureAsync(
         ZipArchive archive,
         string stagingSessionRoot,
         bool preserveNativePayloadNames = false)
@@ -1141,7 +1142,7 @@ public partial class SaveLoadService
         var manifestEntry = FindOriginalArchiveEntry(payloadEntries, SaveManifestArchivePath);
         if (manifestEntry == null)
         {
-            return;
+            return soulProjection;
         }
 
         var expectedEntries =
@@ -1206,6 +1207,7 @@ public partial class SaveLoadService
                     $"Save payload '{path}' does not match its manifested SHA-256 digest.");
             }
         }
+        return soulProjection;
     }
 
     private static void ValidateTrustedArchiveBudget(
