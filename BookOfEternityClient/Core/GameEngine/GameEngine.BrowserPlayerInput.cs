@@ -657,8 +657,9 @@ public partial class GameEngine
         if (disposition == "mortalJointAcceptedAndCleanupComplete")
             await MortalQteDecisionPublication.RequireBrowserJointSettlementAsync(staged, manifest,
                 proof["jointMarkerHash"]?.GetValue<string>() ?? throw new InvalidDataException(BrowserRecoveryMessage),
-                proof["jointProjectionHash"]?.GetValue<string>() ?? throw new InvalidDataException(BrowserRecoveryMessage), read);
-        else if (proof.ContainsKey("jointMarkerHash") || proof.ContainsKey("jointProjectionHash"))
+                proof["jointProjectionHash"]?.GetValue<string>() ?? throw new InvalidDataException(BrowserRecoveryMessage), story,
+                proof["jointOriginalSoulBase64"]?.GetValue<string>() ?? throw new InvalidDataException(BrowserRecoveryMessage), read);
+        else if (proof.ContainsKey("jointMarkerHash") || proof.ContainsKey("jointProjectionHash") || proof.ContainsKey("jointOriginalSoulBase64"))
             throw new InvalidDataException(BrowserRecoveryMessage);
     }
 

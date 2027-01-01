@@ -1044,3 +1044,20 @@ receipt, verifies every deletion/retained hash, one exact story row, then
 observes empty structure prune before receipt retirement and final absence.
 No second test-only authority or game mutation. Untouched console semantics
 and prior World-close fix remain. Candidate source review/build/tests pending.
+Independent review of the first source checkpoint accepted the mixed cohort
+and live/cold committed-boundary design but identified a detached row gap:
+ordinary story receipt bytes and identity alone allow a coherently rehashed
+edited narrative once the private receipt retires. Candidate now retains the
+exact original soul bytes in the typed browser accepted phase, authenticates
+against the signed snapshot's exact hash, joins the current soul/realm/incarnation,
+preparedAtUtc, narrative, location and conditionally derived references through
+the existing deterministic `CalculateMortalJointStoryRow`, comparing exact
+path/row with the receipt. No new story generator or general data cache. The
+actual positive committed-boundary test now validates the actual detached
+receipt, then supplies a separate read-only projection with the exact same
+original prefix and a rehashed edited narrative+phase receipt; it must fail
+specifically at the deterministic row check (no live bytes modified). Also
+retain the explicit partial-publication caveat: before a confirmed publisher
+rollback, a deleted protected original may cause recovery refusal; classify
+as uncertain, do not promise automatic recovery from a partially mutated
+uncommitted cohort. Actual source/build/RED-GREEN verification still pending.

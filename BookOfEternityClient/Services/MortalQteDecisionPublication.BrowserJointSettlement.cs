@@ -13,7 +13,7 @@ internal static partial class MortalQteDecisionPublication
     // marker, and must match the actual detached browser original exactly.
     internal static async Task RequireBrowserJointSettlementAsync(PendingPlayerActionService.Staged staged,
         GameEngine.PendingTurnSnapshotManifest manifest, string markerHash, string projectionHash,
-        Func<string, Task<byte[]?>> read)
+        PendingPlayerActionService.StoryProof story, string originalSoulBase64, Func<string, Task<byte[]?>> read)
     {
         var bytes = await read(StatePath) ?? throw Invalid("browser_joint_marker_missing");
         if (Digest(bytes) != markerHash || manifest.BrowserActionId != staged.Binding.ActionId ||
@@ -22,13 +22,14 @@ internal static partial class MortalQteDecisionPublication
         var root = StrictJsonAuthority.Deserialize<JsonObject>(CanonicalJsonUtf8.DecodeOneOptionalBom(bytes),
             SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed, "retired browser joint marker") ?? throw Invalid("browser_joint_marker_shape");
         var basis = MortalJointAcceptedOutputBasis.Read(root["outputBinding"]);
-        var fields = basis.InterfacePublication is null ? JointFields : JointFields.Append("niPublication").ToArray();
+        var publication = basis.InterfacePublication;
+        var fields = publication is null ? JointFields : JointFields.Append("niPublication").ToArray();
         var copy = root.DeepClone().AsObject(); copy.Remove("fingerprint");
         if (root.Count != fields.Length || root.Any(row => !fields.Contains(row.Key, StringComparer.Ordinal)) ||
             JointInteger(root,"schemaVersion") != 2 || Text(root,"fingerprint") != JointFingerprint(copy) ||
             Text(root,"generation") != staged.Binding.Generation || Text(root,"sessionId") != manifest.SessionId ||
             Text(root,"requestId") != manifest.RequestId || Text(root,"snapshotToken") != manifest.ManifestPayloadHash ||
-            JointInteger(root,"turn") != manifest.TurnNumber || basis.InterfacePublication is null)
+            JointInteger(root,"turn") != manifest.TurnNumber || publication is null)
             throw Invalid("browser_joint_marker_shape_or_tuple");
         var progression = ClosedMap(root["progression"], JointProgressionFields);
         if (Text(progression,"phase") != "applied") throw Invalid("browser_joint_progression_not_applied");
@@ -69,10 +70,12 @@ internal static partial class MortalQteDecisionPublication
             !Same(ReadJointProgressionImage(progression["reportAfter"]).Bytes, await read(ProgressionScheduleService.ReportPath)) ||
             Digest(await read(CharacteristicsService.JointDerivedProjectionPath)) != projectionHash || projectionHash == "absent" ||
             !Same(basis.NarrativeBytes, await read("output/narrative_response.json")) ||
-            !Same(basis.InterfacePublication.AfterBytes, await read(MortalJointInterfacePublication.InterfacePath)))
+            !Same(publication.AfterBytes, await read(MortalJointInterfacePublication.InterfacePath)))
             throw Invalid("browser_joint_progression_or_output_changed");
         foreach (var path in MechanicalCommandPaths.Append(MortalWoundOpportunityAdapter.DecisionPath))
             if (await read(path) is not null) throw Invalid("browser_joint_command_reappeared: " + path);
+        await StoryService.RequireRetiredBrowserJointStoryAsync(staged,manifest,story,originalSoulBase64,
+            Text(progression,"preparedAtUtc"),read);
         if (!Same(bytes, await read(StatePath))) throw Invalid("browser_joint_marker_changed_during_read");
     }
 }

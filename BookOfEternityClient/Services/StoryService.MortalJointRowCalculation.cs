@@ -78,4 +78,37 @@ public partial class StoryService
         // Existing publisher owns signed prefix recognition and BOM/newline framing.
         return new(GetStoryPath(inputs.OriginalRealm, inputs.OriginalIncarnation), row, reads);
     }
+
+    // The original is already retired when a browser accepted receipt is
+    // recovered. Its exact original soul DATA remains independently bound by
+    // the staged signed snapshot hash. Reuse the same deterministic row
+    // calculation; an internally rehashed but edited narrative/row is refused.
+    internal static async Task RequireRetiredBrowserJointStoryAsync(PendingPlayerActionService.Staged staged,
+        GameEngine.PendingTurnSnapshotManifest manifest, PendingPlayerActionService.StoryProof story,
+        string originalSoulBase64, string preparedAtUtc, Func<string, Task<byte[]?>> read)
+    {
+        var originalSoul = Convert.FromBase64String(originalSoulBase64);
+        if (Convert.ToBase64String(originalSoul) != originalSoulBase64 ||
+            !PendingTurnSnapshotAuthority.TryReadDetachedAuthorityPayload(staged.AuthorityJson,out var authority) || authority is null ||
+            authority.SnapshotHashMode != PendingTurnSnapshotAuthority.ExactSnapshotHashMode ||
+            !manifest.SnapshotFileHashes.TryGetValue(JointStoryRowInputs.SoulPath,out var originalHash) ||
+            PendingTurnSnapshotAuthority.ComputeSnapshotFileHash(authority,originalSoul) != originalHash)
+            throw new InvalidDataException("joint_browser_story_original_soul_changed");
+        var before = ReadJointStoryObject(originalSoul,"retired browser joint original soul");
+        var realm = ReadJointStoryString(before,"currentRealm") ?? throw new InvalidDataException("joint_browser_story_realm_missing");
+        var incarnation = ReadJointStoryIncarnation(before);
+        if (!RealmSemantics.IsMortalRealm(realm)) throw new InvalidDataException("joint_browser_story_realm_changed");
+        var soul = await read(JointStoryRowInputs.SoulPath) ?? throw new InvalidDataException("joint_browser_story_current_soul_missing");
+        var narrative = await read(JointStoryRowInputs.NarrativePath) ?? throw new InvalidDataException("joint_browser_story_current_narrative_missing");
+        var location = await read(JointStoryRowInputs.LocationPath) ?? throw new InvalidDataException("joint_browser_story_current_location_missing");
+        var references = new Dictionary<string,byte[]?>(StringComparer.Ordinal);
+        foreach(var path in GetMortalJointStoryReferenceReadPaths(staged.Binding.Action)) references.Add(path,await read(path));
+        var calculated = CalculateMortalJointStoryRow(new(staged.Binding.Generation,manifest.RequestId,manifest.TurnNumber,
+            realm,incarnation,staged.Binding.Action,preparedAtUtc,soul,narrative,location,
+            references.GetValueOrDefault(JointStoryRowInputs.GuardiansPath),references.GetValueOrDefault(JointStoryRowInputs.ResidentsPath),
+            references.GetValueOrDefault(JointStoryRowInputs.NpcPath)));
+        if (calculated.Path != story.Path || calculated.RowJson != story.RowJson)
+            throw new InvalidDataException("joint_browser_story_deterministic_row_changed");
+    }
+
 }

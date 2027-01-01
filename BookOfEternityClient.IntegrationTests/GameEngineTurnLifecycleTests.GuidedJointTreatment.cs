@@ -720,6 +720,29 @@ public sealed partial class GameEngineTurnLifecycleTests
                         Assert.False(File.Exists(_fs.ResolvePath(path)),"Original member remains: " + path);
                     foreach (var (path, hash) in receipt.RetainedHashes)
                         Assert.Equal(hash,File.Exists(_fs.ResolvePath(path)) ? PendingPlayerActionService.Hash(File.ReadAllBytes(_fs.ResolvePath(path))) : null);
+                    // Same-rehashed edited row cannot replace the deterministic
+                    // joint result once its original snapshot is retired. Use
+                    // a detached read projection only; never rewrite live history.
+                    var manifest = GameEngine.ValidateDetachedBrowserBinding(PendingPlayerActionService.ReadStaged(phase));
+                    var physicalInventory = Directory.EnumerateFiles(_fs.GameSessionPath,"*",SearchOption.AllDirectories)
+                        .Select(path=>Path.GetRelativePath(_fs.GameSessionPath,path).Replace('\\','/')).ToArray();
+                    byte[]? Current(string path) => File.Exists(_fs.ResolvePath(path)) ? File.ReadAllBytes(_fs.ResolvePath(path)) : null;
+                    bool Exists(string path) => File.Exists(_fs.ResolvePath(path));
+                    GameEngine.ValidateCompletedBrowserReceipt(phase,manifest,Current,Exists,physicalInventory);
+                    var proof = JsonNode.Parse(phase.ProofJson!)!.AsObject();
+                    var storyProof = proof["story"]!.AsObject();
+                    var changedRow = JsonNode.Parse(storyProof["rowJson"]!.GetValue<string>())!.AsObject();
+                    changedRow["narrative"] = changedRow["narrative"]!.GetValue<string>() + " Edited detached row.";
+                    // Preserve the actual ordinary one-line story encoding.
+                    var changedJson = JsonSerializer.Serialize(changedRow,new JsonSerializerOptions { WriteIndented = false });
+                    var changedStory = storyBefore.Concat(System.Text.Encoding.UTF8.GetBytes(changedJson + "\n")).ToArray();
+                    storyProof["rowJson"]=changedJson;
+                    storyProof["prefixBytes"]=changedStory.Length;
+                    storyProof["prefixHash"]=PendingPlayerActionService.Hash(changedStory);
+                    var changed = PendingPlayerActionService.Parse(PendingPlayerActionService.CreatePhase(phase,"accepted",proof),receipt.Generation);
+                    var refusal = Assert.Throws<InvalidDataException>(()=>GameEngine.ValidateCompletedBrowserReceipt(changed,manifest,
+                        path=>path==QteStoryPath ? changedStory : Current(path),Exists,physicalInventory));
+                    Assert.Contains("joint_browser_story_deterministic_row_changed",refusal.Message);
                 }
                 if (browserJointReview == true && checkpoint == SessionFinalizationCheckpoint.MortalJointCleanupSnapshotPrunedBeforeReceiptRetirement)
                 {

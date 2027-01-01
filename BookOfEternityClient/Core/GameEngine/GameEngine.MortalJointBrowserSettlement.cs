@@ -51,7 +51,14 @@ public partial class GameEngine
             !retained.TryGetValue(CharacteristicsService.JointDerivedProjectionPath,out var projection) || projection is null ||
             retained.ContainsKey(PendingPlayerActionService.PendingPath))
             throw new InvalidDataException(BrowserRecoveryMessage);
+        if (!manifest.Files.TryGetValue(StoryService.JointStoryRowInputs.SoulPath,out var originalSoulPath) ||
+            !manifest.SnapshotFileHashes.TryGetValue(StoryService.JointStoryRowInputs.SoulPath,out var originalSoulHash))
+            throw new InvalidDataException(BrowserRecoveryMessage);
+        var originalSoul = await _fs.ReadFileBytesAsync(lease,originalSoulPath);
+        if (originalSoul is null || PendingTurnSnapshotAuthority.ComputeSnapshotFileHash(frame.Payload,originalSoul) != originalSoulHash)
+            throw new InvalidDataException(BrowserRecoveryMessage);
         var proof = PendingPlayerActionService.StagingProof(staged);
+        proof["jointOriginalSoulBase64"] = Convert.ToBase64String(originalSoul);
         proof["terminalDisposition"]="mortalJointAcceptedAndCleanupComplete";
         proof["cleanupInventory"]=inventory;
         proof["story"]=JsonSerializer.SerializeToNode(story,JsonOpts);
