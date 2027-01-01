@@ -2813,6 +2813,59 @@
       ]
     },
     {
+      "id": "save-archive-streamed-metadata-admission",
+      "responsibility": "#1597 real writer archive with valid padded metadata above former 64MiB, updated exact manifest SHA and actual listing/typed Load; original metadata serializer compatibility and malformed controls.",
+      "excludes": "No large browser display, other semantic documents, physical >4GiB or whole game qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Metadata.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveMetadataStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 6,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveMetadataStreamingTests.ActualWriterArchiveWithPaddedMetadataAboveFormerLimitListsAndLoads",
+            "BookOfEternityClient.Tests.SaveArchiveMetadataStreamingTests.MetadataListingRetainsExistingSerializerContract"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-archive-real-large-metadata",
+      "responsibility": "#1597 actual normal writer produces save metadata above64MiB from one real description, exact listing field and manifested SHA/length/typed Load/restored original bytes.",
+      "excludes": "No large browser display, other semantic documents, physical >4GiB or whole game qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Metadata.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveMetadataStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 6,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveMetadataStreamingTests.ActualWriterAndListingPreserveLongDescriptionAboveFormerLimit"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-real-writer-large-manifest",
       "responsibility": "#1597 actual normal writer produces >4MiB integrity manifest from 5000 distinct valid long nested member names, ordinary list/typed Load, exact original manifest/digests/names/generation.",
       "excludes": "No padded manifest, physical >4GiB, other large semantic documents, full gameplay qualification.",
