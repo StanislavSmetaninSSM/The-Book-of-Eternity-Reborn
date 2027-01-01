@@ -671,9 +671,17 @@ public sealed class SaveLoadServiceTests : IDisposable
     public Task SaveListLoad_OrdinaryNestedBinariesAboveFormerAggregateLimit() =>
         SaveListLoadOrdinaryNestedBinary(9, 57L * 1024 * 1024);
 
-    private async Task SaveListLoadOrdinaryNestedBinary(int count, long memberLength)
+    [Fact]
+    public Task SaveListLoad_OrdinaryNestedTextAboveFormerMemberLimit() =>
+        SaveListLoadOrdinaryNestedBinary(1, 64L * 1024 * 1024 + 1, text: true);
+
+    [Fact]
+    public Task SaveListLoad_OrdinaryNestedTextsAboveFormerAggregateLimit() =>
+        SaveListLoadOrdinaryNestedBinary(9, 57L * 1024 * 1024, text: true);
+
+    private async Task SaveListLoadOrdinaryNestedBinary(int count, long memberLength, bool text = false)
     {
-        const string ownPrefix = "lore/passive-binary-load-fixture";
+        var ownPrefix = text ? "lore/passive-text-load-fixture" : "lore/passive-binary-load-fixture";
         var clock = Stopwatch.StartNew();
         var allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
         var expected = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -687,23 +695,43 @@ public sealed class SaveLoadServiceTests : IDisposable
         Directory.CreateDirectory(_fs.ResolvePath(ownPrefix));
         for (var i = 0; i < count; i++)
         {
-            var relative = $"{ownPrefix}/group-{i:D2}/payload.bin";
+            var relative = $"{ownPrefix}/group-{i:D2}/payload.{(text ? "txt" : "bin")}";
             var path = _fs.ResolvePath(relative);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await using (var source = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 // Actual sparse file read in full by the normal writer; the
                 // distinct nonzero leading and trailing markers pin identity.
-                source.WriteByte((byte)(0x30 + i));
-                source.SetLength(memberLength - 1);
-                source.Position = memberLength - 1;
-                source.WriteByte((byte)(0x70 + i));
+                if (text)
+                {
+                    // Legal real UTF-8/ASCII narrative lines, not sparse
+                    // NUL bytes. Distinct member index and trailing marker.
+                    var line = Encoding.UTF8.GetBytes($"Lore volume {i:D2}: the road crosses hills and river.\n");
+                    var block = new byte[64 * 1024];
+                    for (var j = 0; j < block.Length; j++)
+                        block[j] = line[j % line.Length];
+                    long remaining = memberLength - 1;
+                    while (remaining > 0)
+                    {
+                        int write = (int)Math.Min(block.Length, remaining);
+                        await source.WriteAsync(block.AsMemory(0, write));
+                        remaining -= write;
+                    }
+                    source.WriteByte((byte)'\n');
+                }
+                else
+                {
+                    source.WriteByte((byte)(0x30 + i));
+                    source.SetLength(memberLength - 1);
+                    source.Position = memberLength - 1;
+                    source.WriteByte((byte)(0x70 + i));
+                }
             }
             Assert.Equal(memberLength, new FileInfo(path).Length);
             expected.Add(relative, await HashFileAsync(path));
         }
         Report("fixture");
-        Assert.True(await _service.SaveGameAsync("real-large-binary", "former archive size ceilings"),
+        Assert.True(await _service.SaveGameAsync(text ? "real-large-text" : "real-large-binary", "former archive size ceilings"),
             string.Join(Environment.NewLine, _serviceLogger.Errors.Select(error => error.ToString())));
         var archivePath = Assert.Single(Directory.GetFiles(_fs.ResolvePath("saves/manual_saves"), "*.zip"));
         var archiveHash = await HashFileAsync(archivePath);
@@ -732,7 +760,7 @@ public sealed class SaveLoadServiceTests : IDisposable
         var initialGeneration = File.ReadAllBytes(_fs.SessionGenerationPath);
         Directory.Delete(_fs.ResolvePath(ownPrefix), recursive: true);
         Assert.False(Directory.Exists(_fs.ResolvePath(ownPrefix)));
-        const string liveOnly = "lore/passive-binary-live-only.bin";
+        var liveOnly = text ? "lore/passive-text-live-only.txt" : "lore/passive-binary-live-only.bin";
         await _fs.WriteFileAtomicAsync(liveOnly, "old live state");
         var freshFiles = new FileSystemManager(_rootPath, NullLogger<FileSystemManager>.Instance);
         var freshState = new StateManager(freshFiles, new GameSettings(), NullLogger<StateManager>.Instance);
@@ -752,6 +780,7 @@ public sealed class SaveLoadServiceTests : IDisposable
             Assert.False(Directory.Exists(freshFiles.ResolvePath(ownPrefix)));
             Assert.False(File.Exists(freshFiles.ActiveLoadTransactionJournalPath));
         }
+        if (text) Assert.Equal(archiveHash, await HashFileAsync(archivePath));
         Assert.Null(rawFailure);
         Assert.Equal(archivePath, Path.GetFullPath(Assert.Single(listed).FileName));
         Assert.Equal(LoadReplacementDisposition.Committed, loaded.Disposition);
@@ -775,7 +804,7 @@ public sealed class SaveLoadServiceTests : IDisposable
         Report("restored-readback");
 
         void Report(string phase) =>
-            Console.WriteLine($"SAVE_ARCHIVE_PHYSICAL_BYTES count={count} memberLength={memberLength} phase={phase} " +
+            Console.WriteLine($"SAVE_ARCHIVE_PHYSICAL_BYTES count={count} memberLength={memberLength} text={text} phase={phase} " +
                 $"elapsedMs={clock.ElapsedMilliseconds} allocatedBytes={GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore} " +
                 $"workingSet={Environment.WorkingSet} freeBytes={drive.AvailableFreeSpace}");
 

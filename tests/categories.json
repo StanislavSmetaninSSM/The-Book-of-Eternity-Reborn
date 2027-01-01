@@ -2,6 +2,137 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "save-archive-real-large-general-member",
+      "responsibility": "#1597 Actual writer nonexempt nested UTF8 text > former64MiB per-entry ceiling. Exact raw/list/typed Load, manifest, digests, restored bytes and generation.",
+      "excludes": "No arbitrary-size guarantee, full gameplay or constant RAM proof.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveListLoad_OrdinaryNestedTextAboveFormerMemberLimit"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-archive-real-large-general-aggregate",
+      "responsibility": "#1597 Actual writer nine nonexempt 57MiB nested UTF8 text members (513MiB) > former aggregate ceiling. Exact raw/list/typed Load, manifest, digests, restored bytes and generation.",
+      "excludes": "No arbitrary-size guarantee, full gameplay or constant RAM proof.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveListLoad_OrdinaryNestedTextsAboveFormerAggregateLimit"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "resource-runtime-required-fields-small",
+      "responsibility": "#1597 real small canonical Mortal resource history through actual public JsonIntegrity+RequiredFields, measured resource validation and raw unchanged.",
+      "excludes": "No whole gameplay, arbitrary-size or all ordinary runtime claim.",
+      "changeHints": [
+        "BookOfEternityClient/Services/Validation/ValidationService.ResourceMaterialization.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.BootstrapAndProtocol.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveResourceHistoryStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveResourceHistoryStreamingTests.ActualSmallResourceHistoryThroughRequiredFields"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "resource-runtime-required-fields-large",
+      "responsibility": "#1597 real 75k canonical Mortal resource history through actual public JsonIntegrity+RequiredFields, measured resource validation and exact raw unchanged.",
+      "excludes": "No whole gameplay, arbitrary-size or all ordinary runtime claim.",
+      "changeHints": [
+        "BookOfEternityClient/Services/Validation/ValidationService.ResourceMaterialization.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.BootstrapAndProtocol.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveResourceHistoryStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveResourceHistoryStreamingTests.ActualLargeResourceHistoryThroughRequiredFields"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "resource-runtime-admission-parity",
+      "responsibility": "#1597 public/borrowed resource diagnostic order, invalid definitions and missing/invalid pair, consumed command, unchanged existing state.",
+      "excludes": "No whole gameplay, arbitrary-size or all ordinary runtime claim.",
+      "changeHints": [
+        "BookOfEternityClient/Services/Validation/ValidationService.ResourceMaterialization.cs",
+        "BookOfEternityClient/Services/Validation/ValidationService.BootstrapAndProtocol.cs",
+        "BookOfEternityClient.IntegrationTests/ResourceRuntimeAdmissionParityTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.ResourceRuntimeAdmissionParityTests.InvalidDefinitionsKeepIssueOrderAndDoNotParseRemainingRoots",
+            "BookOfEternityClient.Tests.ResourceRuntimeAdmissionParityTests.ValidDefinitionsReportStateThenHistoryThenUnconsumedCommand"
+          ]
+        }
+      ]
+    },
+    {
       "id": "streamed-local-settings-image",
       "responsibility": "#1597 T008e source-bound settings decode, exact file-backed reviewer preference byte splice and preserved encoding/duplicate semantics.",
       "excludes": "No broad runtime qualification or constant-memory claim.",

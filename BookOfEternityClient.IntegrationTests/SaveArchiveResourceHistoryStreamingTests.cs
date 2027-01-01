@@ -39,6 +39,50 @@ public sealed class SaveArchiveResourceHistoryStreamingTests : IDisposable
     public Task ActualWriterLargeMortalResourceHistoryLoadsWithRuntimeProjection() =>
         RoundTripAsync(75_001, expectLarge: true);
 
+    [Fact]
+    public Task ActualSmallResourceHistoryThroughRequiredFields() => ValidateRequiredAsync(3, false);
+
+    [Fact]
+    public Task ActualLargeResourceHistoryThroughRequiredFields() => ValidateRequiredAsync(75_001, true);
+
+    private async Task ValidateRequiredAsync(int mutationCount, bool expectLarge)
+    {
+        var proof = await SeedHistoryAsync(mutationCount);
+        var paths = new[] { ResourceMaterializationContract.DefinitionsPath,
+            ResourceMaterializationContract.StatePath, ResourceMaterializationContract.HistoryPath,
+            CanonicalResourceOwnerAuthorityComposer.AuthorityPath };
+        var before = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var path in paths) before.Add(path, await HashFileAsync(_files.ResolvePath(path)));
+        var length = new FileInfo(_files.ResolvePath(ResourceMaterializationContract.HistoryPath)).Length;
+        Assert.Equal(expectLarge, length > FormerEntryLimit);
+        var generation = File.ReadAllBytes(_files.SessionGenerationPath);
+        Assert.False(_files.FileExists(ResourceMaterializationContract.CommandPath));
+        var validator = new ValidationService(_files, NullLogger<ValidationService>.Instance);
+        // Measure the actual selected RequiredFields path, including ordinary
+        // JSON integrity. Fixture construction and raw hash probes are excluded.
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        var beforeAllocated = GC.GetTotalAllocatedBytes(precise: true);
+        var beforeWorkingSet = Environment.WorkingSet;
+        var clock = Stopwatch.StartNew();
+        var issues = await validator.ValidateGameStateAsync(
+            GameStateValidationPhase.JsonIntegrity | GameStateValidationPhase.RequiredFields);
+        clock.Stop();
+        var allocated = GC.GetTotalAllocatedBytes(precise: true) - beforeAllocated;
+        Console.WriteLine($"RESOURCE_REQUIRED_FIELDS rows={proof.Count} bytes={length} elapsedMs={clock.ElapsedMilliseconds} allocatedBytes={allocated} workingSetBefore={beforeWorkingSet} sampledWorkingSetAfter={Environment.WorkingSet} errors={issues.Count(i => i.Severity == IssueSeverity.Error)}");
+        // This fixture is a valid canonical state. Focus on resource errors
+        // and report other selected-phase diagnostics without hiding them.
+        foreach (var issue in issues)
+            Console.WriteLine($"RESOURCE_REQUIRED_FIELDS_ISSUE {issue.FilePath} {issue.Code} {issue.Severity}");
+        Assert.DoesNotContain(issues, i => i.Severity == IssueSeverity.Error &&
+            (paths.Contains(i.FilePath, StringComparer.Ordinal) ||
+             (i.Code?.StartsWith("resource_", StringComparison.Ordinal) ?? false)));
+        foreach (var pair in before) Assert.Equal(pair.Value, await HashFileAsync(_files.ResolvePath(pair.Key)));
+        Assert.Equal(generation, File.ReadAllBytes(_files.SessionGenerationPath));
+        Assert.False(_files.FileExists(ResourceMaterializationContract.CommandPath));
+    }
+
     private async Task RoundTripAsync(int mutationCount, bool expectLarge)
     {
         var clock = Stopwatch.StartNew();
