@@ -41,6 +41,11 @@ export function createSettingsComponentHarness() {
   const audioWrite = deferred<any>();
   const command = deferred<any>();
   const action = deferred<any>();
+  const prompt = deferred<any>();
+  const promptCancel = deferred<any>();
+  let promptPosts = 0;
+  let promptCancels = 0;
+  const followedPromptResults: unknown[] = [];
   const persistedSettings = {
     language: { value: 'ru', choices: [] }, difficulty: { value: 'normal', choices: [] },
     showGmThoughts: false, mortalIndependentReviewerEnabled: false, accessibility: { fontScalePercent: 100, uiScalePercent: 100, reducedMotion: false },
@@ -79,6 +84,8 @@ export function createSettingsComponentHarness() {
     getCommandCoverage: async () => ok({}),
     executeExplorerCommand: () => { commandPosts++; return command.promise; },
     submitPlayerAction: () => { actionPosts++; return action.promise; },
+    submitPromptSession: () => { promptPosts++; return prompt.promise; },
+    cancelPromptSession: () => { promptCancels++; return promptCancel.promise; },
     updateClientSettings: async (patch: any) => {
       settingsPosts++; settingsPatches.push(patch);
       const held = nextSettingsWrite; nextSettingsWrite = null;
@@ -96,6 +103,8 @@ export function createSettingsComponentHarness() {
     readyState: { settings: ok(persistedSettings), audio: ok(initialAudio) },
     menu: { loadGeneration: 'fixture-generation', session: { gameSessionExists: true, hasReadableSoul: true, canStartBrowserWrite: true }, saves: [{ saveId: 'save', displayName: 'save', description: '', scopeLabel: '', characterName: '', turnLabel: '' }] },
     advancedEnabled: false, activeRoute: 'settings', setAdvancedEnabled() {},
+    commandResult: null, clearCommandResult() { shell.commandResult = null; },
+    beginPromptTurnFollowup: () => (result: unknown) => { followedPromptResults.push(result); return true; },
     setActiveRoute(route: string) { navigations++; navigation++; shell.activeRoute = route; },
     beginLoad: () => {
       if (loadOwner || shell.loadContinuationNotice || saveLatch?.isBlocked()) return null;
@@ -194,7 +203,10 @@ export function createSettingsComponentHarness() {
       if (id === 'framer-motion') return { motion: { nav: 'nav', div: 'div' } };
       if (id.includes('playerFacingCommandResult')) return { sanitizePlayerDefaultCommandResult: (v: unknown) => v };
       if (id.includes('CommandResult')) return { ActionCommandResult: () => null };
-      if (id.includes('PromptForm')) return { buildDefaultPromptAnswers: () => ({}) };
+      if (id.includes('PromptForm')) return { buildDefaultPromptAnswers: () => ({}), PromptForm: 'prompt-form' };
+      if (id.includes('BlockRenderer')) return { BlockList: 'block-list' };
+      if (id.includes('WoundCommandView')) return { WoundCommandView: 'wound-view' };
+      if (id.includes('woundPresentation')) return { validatedWoundView: (_: unknown) => 'treatment', woundPresentation: (_: unknown) => 'treatment' };
       if (id.includes('decorative')) return { OrnamentBorder: 'div' };
       if (id.includes('lib/motion')) return {};
 
@@ -204,7 +216,7 @@ export function createSettingsComponentHarness() {
       if (id.includes('waitForBrowserTurnSettled')) return module('src/hooks/waitForBrowserTurnSettled.ts');
       if (id.includes('refreshShellAfterSave')) return module('src/hooks/refreshShellAfterSave.ts');
       if (id.includes('refreshShellAfterLoad')) return module('src/hooks/refreshShellAfterLoad.ts');
-      if (id.includes('playerCopy')) return { toPlayerFacingText: (value: string, fallback: string) => value || fallback, sanitizeExplorerCommandResultForPlayer: (v: unknown) => v, playerLauncherAboutText: (v: string) => v };
+      if (id.includes('playerCopy')) return { toPlayerFacingText: (value: string, fallback: string) => value || fallback, sanitizeExplorerCommandResultForPlayer: (v: unknown) => v, sanitizePlayerMessage: (value: string) => ({ safe: value }), playerLauncherAboutText: (v: string) => v };
       if (id.includes('formatters')) return { toLauncherSaveFailureNotice: () => 'load failed', formatSidebarAudioSummary: () => '' };
       if (id === './AudioPanel') return { AudioPanel: () => null };
       if (id === './ErrorNotice') return { EmptyOrFailure: () => null };
@@ -226,14 +238,15 @@ export function createSettingsComponentHarness() {
     return instance;
   }
   const provider = () => renderer('src/context/ShellContext.tsx', 'ShellProvider', { children: null });
+  const commandResultView = () => renderer('src/components/CommandResultView.tsx', 'CommandResultView');
   const launcher = () => renderer('src/components/GameLauncher.tsx', 'GameLauncher', { menu: shell.menu });
   const settings = () => renderer('src/components/SettingsView.tsx', 'SettingsView');
   const audio = (writeScope: { generation: number }) => renderer('src/components/AudioPanel.tsx', 'AudioPanel', { writeScope });
-  return { settings, launcher, provider, audio, shell, settingsPatches: () => settingsPatches, loadRequest: () => loadRequest, load, loadComplete, save, command, action, audioWrite, initialAudio, persistedSettings, timers,
+  return { settings, launcher, provider, audio, commandResultView, shell, prompt, promptCancel, followedPromptResults, settingsPatches: () => settingsPatches, loadRequest: () => loadRequest, load, loadComplete, save, command, action, audioWrite, initialAudio, persistedSettings, timers,
     setRefreshFailure: () => { refreshFailure = true; },
     setRealRefreshClient: (client: unknown) => { realRefreshClient = client; },
     holdNextSettingsRead: (request: Promise<any>) => { nextSettingsRead = request; },
     holdNextSettingsWrite: (request: Promise<any>) => { nextSettingsWrite = request; },
     realRefreshState: () => realRefreshState,
-    counts: () => ({ refreshes, settingsPosts, settingsReads, audioPosts, savePosts, loadPosts, loadCompletions, loadCancels, navigations, ordinaryReads, commandPosts, actionPosts }) };
+    counts: () => ({ refreshes, settingsPosts, settingsReads, audioPosts, savePosts, loadPosts, loadCompletions, loadCancels, navigations, ordinaryReads, commandPosts, actionPosts, promptPosts, promptCancels }) };
 }

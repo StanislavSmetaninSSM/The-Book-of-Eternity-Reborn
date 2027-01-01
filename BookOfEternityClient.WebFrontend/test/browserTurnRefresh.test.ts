@@ -2,6 +2,8 @@ import type { BrowserApiClient } from '../src/api/client';
 import type { BrowserShellState } from '../src/context/ShellContext';
 import { loadShellState } from '../src/hooks/loadShellState';
 import { describe, expect, it, vi } from 'vitest';
+import { createSettingsComponentHarness, nodes, ok } from './helpers/settingsComponentHarness';
+import { woundCase } from './helpers/woundCommandFixtures';
 import { canDisplaySettledTurnScene, waitForBrowserTurnSettled } from '../src/hooks/waitForBrowserTurnSettled';
 
 describe('the submitted browser turn refresh', () => {
@@ -70,5 +72,38 @@ describe('the submitted browser turn refresh', () => {
     expect(await waitForBrowserTurnSettled(pending, () => true, () => now, async (delay) => { now += delay; })).toBe(false);
     expect(now).toBe(900000);
     expect(pending.mock.calls.length).toBeLessThan(94);
+  });
+});
+
+
+describe('actual guided command result handler joins the existing queued-turn observer', () => {
+  for (const queued of [true, false]) {
+    it(queued ? 'follows a confirmed already-queued turn without a second POST' : 'ordinary terminal prompt completion does not start a turn observer', async () => {
+      const h = createSettingsComponentHarness();
+      h.shell.commandResult = woundCase('confirm');
+      const view = h.commandResultView();
+      const form = nodes(view.tree).find(node => node.type === 'prompt-form');
+      expect(form).toBeDefined();
+      const work = form!.props.onSubmit({ preventDefault() {} });
+      expect(h.counts().promptPosts).toBe(1);
+      const answer = { ...woundCase('result'), queuedGmTurn: queued };
+      h.prompt.resolve(ok(answer));
+      await work;
+      expect(h.followedPromptResults).toEqual(queued ? [answer] : []);
+      expect(h.counts()).toMatchObject({ promptPosts: 1, actionPosts: 0, promptCancels: 0, refreshes: queued ? 0 : 1 });
+    });
+  }
+  it('does not follow a late confirmed response after the originating command is replaced', async () => {
+    const h = createSettingsComponentHarness();
+    h.shell.commandResult = woundCase('confirm');
+    const view = h.commandResultView();
+    const form = nodes(view.tree).find(node => node.type === 'prompt-form')!;
+    const work = form.props.onSubmit({ preventDefault() {} });
+    h.shell.commandResult = woundCase('active');
+    view.render();
+    h.prompt.resolve(ok({ ...woundCase('result'), queuedGmTurn: true }));
+    await work;
+    expect(h.followedPromptResults).toEqual([]);
+    expect(h.counts()).toMatchObject({ promptPosts: 1, actionPosts: 0, refreshes: 0 });
   });
 });

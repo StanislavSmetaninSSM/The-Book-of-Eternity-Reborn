@@ -12,6 +12,12 @@ namespace BookOfEternityClient.Tests;
 
 public sealed partial class ExplorerWoundSelfTreatmentTests
 {
+    private static bool QueuedMarker(ExplorerCommandResult result)
+    {
+        var response = JsonSerializer.SerializeToElement(result, SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed);
+        return response.TryGetProperty("queuedGmTurn", out var marker) && marker.ValueKind == JsonValueKind.True;
+    }
+
     private async Task<(string? Action, PendingPlayerActionService.Binding? Binding)> SelectPhysicalJourneyActionAsync(
         FileSystemManager files, GameEngineTestRuntime runtime, TestExplorerConsole console, string mode, bool browser,
         Dictionary<string, byte[]?> before)
@@ -28,7 +34,8 @@ public sealed partial class ExplorerWoundSelfTreatmentTests
         {
             var service = CreateCommands(files);
             var cancelled = await service.ExecuteAsync(new("/лечить", Owner));
-            await service.CancelPromptSessionAsync(new(cancelled.InteractiveSession!.SessionId, Owner));
+            var cancelResult = await service.CancelPromptSessionAsync(new(cancelled.InteractiveSession!.SessionId, Owner));
+            Assert.False(QueuedMarker(cancelResult));
             AssertMortalDiagnosisImages(before, files);
             var promptResult = await service.ExecuteAsync(new("/лечить", Owner));
             if (promptResult.Prompts.OfType<UiSelectionPrompt>().SingleOrDefault(prompt => prompt.Id == "wound_target") is { } targets)
@@ -37,6 +44,7 @@ public sealed partial class ExplorerWoundSelfTreatmentTests
                 promptResult = await service.SubmitPromptSessionAsync(new(promptResult.InteractiveSession!.SessionId,
                     new() { ["wound_target"] = JsonValue.Create(self.Value) }, Owner));
             }
+            Assert.False(QueuedMarker(promptResult));
             var prompt = Assert.IsType<UiSelectionPrompt>(Assert.Single(promptResult.Prompts, value => value.Id == "wound_selection"));
             var option = Assert.Single(prompt.Options, value => !value.Disabled && value.Label.Contains(choice.Name, StringComparison.Ordinal));
             if (mode == "procedure")
@@ -47,6 +55,7 @@ public sealed partial class ExplorerWoundSelfTreatmentTests
                 var unconfirmed = await service.SubmitPromptSessionAsync(new(promptResult.InteractiveSession!.SessionId,
                     new() { ["wound_selection"] = JsonValue.Create(option.Value), ["confirm_wound_treatment"] = JsonValue.Create(false) }, Owner));
                 Assert.Equal(CommandExecutionState.RequiresInput, unconfirmed.State);
+                Assert.False(QueuedMarker(unconfirmed));
                 Assert.Equal(promptResult.InteractiveSession.SessionId, unconfirmed.InteractiveSession!.SessionId);
                 var refusal = Assert.Single(unconfirmed.Notifications, value => value.Severity == UiNotificationSeverity.Error);
                 Assert.Contains("услов", refusal.Message); Assert.DoesNotContain("цикл", refusal.Message);
@@ -67,6 +76,7 @@ public sealed partial class ExplorerWoundSelfTreatmentTests
             var queued = Assert.IsType<PendingPlayerActionService.State>(await PendingPlayerActionService.ReadAsync(files, lease));
             Assert.Equal(choice.Selection, queued.Binding.SpiritualSelfTreatment);
             AssertMortalDiagnosisImages(before, files);
+            Assert.True(QueuedMarker(submitted), "Confirmed and durably queued prompt must expose the read-only turn refresh marker.");
             return (null, queued.Binding);
         }
         var confirmsBefore = console.ConfirmPrompts.Count;

@@ -1160,3 +1160,30 @@ all history/source images and before-append/readback remain. Arbitrary
 timing/read/recovery/mutation callbacks or fresh suppression use unchanged
 generic binder. No source cache eligibility widened, or authority,
 receipt, cutover or game behavior changed; no GREEN timing claim yet.
+
+
+### 1 January 02:05 UTC — real browser accepted; same-tab observation still RED
+
+Exact remote 7ab080ca: genuine Firefox form confirmation staged once; actual GM
+and independent reviewer PASS 40/40. Client accepted turn 43 once, appended one
+row, retired original/ready/browser pending, stopped all actual owners normally.
+Driver still failed its independent same-tab scene/readiness oracle by work 1080s.
+No repeat of accepted input. The four actual browser POSTs succeeded once.
+The completed guided form showed queued result but its scene observer is missing:
+CommandResultView.handlePromptSubmit loads the shell once, while ordinary queued
+actions start ShellContext.followQueuedTurn. Static display text is not an
+authority. First get a handler-level RED plus exact real backend staging contrast.
+
+Plan: carry a typed optional queuedGmTurn observation flag from successful known
+durable direct prompt queue publication (wound, mortal effect, existing Elyara
+visit), with no extra request submission or mechanics; missing/false, rejection,
+cancel, intermediate prompt and ambiguous cleanup do not authorize it. Preserve
+through existing command result projection. Bind the original shell epoch before
+submit; a successful current response joins the existing monotonic read-only
+settlement observer and single enqueue snapshot, not a second GM action. Navigation
+back may unmount the result view without cancelling an already-owned observation;
+Load/replacement, stopped continuation, new owner and stale reply remain fenced.
+No inference from message text, no new endpoint, no change to provider/game
+timing or general file-lock policy. Verify actual handler queue/local/stale outcomes,
+existing ordinary observer, real queue marker/refusal/cancel and fresh browser
+live next scene after acceptance; retain failed evidence and absence of replay.
