@@ -101,3 +101,63 @@ still eager; qualify ordinary current local read/loaded canonical
 scope separately, with actual existing combined Mortal birth Load
 continuation or real browser fixture and explicit resident memory
 evidence. Avoid disabling validators or skipping state health.
+
+## 2027-01-01 — bounded target outcome, compatibility still running
+
+Production checkpoint `5078963b42f50d58166eadc87529a2360639a443`:
+read the selected existing closure using the shared canonical row reader,
+strict UTF-8 and complete source JSON syntax. Retain exact fields, raw
+source CRC/SHA-256/length, optional-source presence, allowed unique
+Linux case alias with its actual spelling and current lease, and exact
+detached stage images; existing accepted-turn and original recorder paths
+keep their prior authorities. Independent source and alias reviews passed.
+No cache of authority; only source projection DATA within the existing
+operation. Complete original and fresh stage byte verification remain
+necessary, not redundant semantic re-parses.
+
+Causal baseline `bc7babe8a1fdb50f3162568147816aeb1c5aca49`: actual
+small Save/list/typed Load passed. Actual schema-valid 64-skill active
+file (70,427,532 bytes) saved with exact mastery, but preflight and
+typed Load rejected its former expanded-size budget, list was empty,
+old live generation/state/source remained unchanged. This baseline
+was captured before the cloud environment reset; compact findings and
+TRX identity `e960bbd8fa7733bff2478387ca5ab483f837206936f2b52c06f0c428f69e6064`
+are retained, not the raw diagnostic file.
+
+Exact new source restored from Git and fresh Linux builds completed.
+Qualification at WIP `dfd340e162eeb3bb57f8178d50094e6c856dcbde`,
+same production as above:
+
+- Parser parity, strict UTF-8, malformed shape and raw source fingerprint:
+  29/29 PASS (runner 26.716 s; TRX SHA-256
+  `8038427671f0890bbafbe2741720aa59adc57d7a5b1c5db807cd0a8b6456e937`).
+- Actual small Save/list/typed Load, four coherent stage mutation refusals
+  (both active and mastery, manifested and manifestless), valid unique
+  alias and inconsistent alias refusal: 7/7 PASS (runner 40.749 s; TRX
+  `ad60b256f2541f766db5c1a14529edabfdee7325f7e8e9ceff5b4f57884300ab`).
+- Actual same 70,427,532-byte active file with 64 legal complete skills
+  and matching mastery: 1/1 PASS (runner 45.903 s; TRX
+  `52241c22c3bc1a3e9c3c3db911bca1478d50401cc9089ff7b77563bff29eba6b`).
+  Raw preflight accepted, one listed archive, typed Load committed,
+  original archive/manifest and restored file hashes and lengths matched,
+  independent existing closure remained valid. Source and active live
+  state were checked separately. Sample cumulative elapsed: fixture
+  5.664 s, Save 7.874 s, Load 14.294 s, restored 14.407 s, independent
+  closure readback 14.644 s. Process working set sampled after Save
+  930,521,088 bytes and after Load 1,373,491,200 bytes, not peak or a
+  constant memory/speedup claim. No skip, duplicate, timeout or incomplete
+  owned cleanup in these three categories. OOM kill counter stayed zero
+  in the new environment.
+
+Two older accepted-refresh regression runs each had nine integration
+passes and four failures before the skill assertion: first legacy
+string hash versus current exact bytes, then missing signed Mortal
+realm and living-world source. Test-only corrections preserve the
+existing assertions and original authorities, using actual backup bytes
+and a genuine current clock/schedule/control plus closed original
+observation set. The five older Save/Load checks passed in those runs;
+the older complete category and affected reader/resource controls are
+still being rerun. No whole-issue or ordinary playable continuation
+claim. Large mastery physical boundary remains untested; this test
+contains 64 exact mastery rows with the large active file, not naturally
+played or acquired skills.
