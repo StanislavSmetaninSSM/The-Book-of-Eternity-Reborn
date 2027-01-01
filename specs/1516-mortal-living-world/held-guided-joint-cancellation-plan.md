@@ -1237,3 +1237,41 @@ official frontend 18/18 passed, including before/after reply tab navigation,
 old form replacement, stale Load, false marker, exact scene and no duplicate
 POST. Current actual browser acceptance remains pending; the previous full
 native client accepted one original but the old tab did not show it.
+
+
+### 1 January 02:54 UTC — real Firefox joint accepted, same-tab scene/Save/Load
+
+Remote production 9d8a27396c5063b759292f67ab6bb13c930164bd. Final browser target
+18/18, affected 45+52+21, two full real backend guided prompt journeys
+(guaranteed/procedure) PASS 2/2, independent final source review. Fresh actual
+deployed Firefox frontend index-dDs8MSSt.js, SHA256
+7630132cb0ed2fe772c256ed0423ab45ca97ac1d92b95a2b13060c25badf4fd9.
+Native bridge/daemon/GM relay actual original 3d845f31b4ab48a7b93bb572fe766783,
+request SHA256 dfbd3ade4e324685459206c1cf1a2f5dc7b3779fa133d8d945e752ca227d3ae4.
+One real form confirmation, one actual GM publication/execution and accepted
+turn43; independent PASS40/40, six supported findings, exact packet
+394a7bd87920cab01d5af4ccabe0ad781ecba4bb451b7acf9fdde5ca6ea11690,
+consumed verdict 98d27bfe2a4875196048dd059d50f2b948264d3bb8bb87bfe56c2cd515a05ca5.
+Old II side stabilized, separate untreated II stone wound, energy0 and health2;
+one history row appended to prior42, no other claimed object change.
+Same actual Firefox tab displayed exact accepted scene and enabled composer,
+normal browser/client/bridge/daemon/RPC closure, all 115 world hashes and eight
+original control absences checked directly. Probe be56fe0b3181d32afa4f3c8d4dcaff6875c716c2f647290560f867a67de33040,
+DOM 74e2a91b345adda80070d03bdd0f02d7a6b51ba295c795b667c84da03770e9b7.
+Accepted evidence at 959.53s, elapsed 983.444s with original 1080s work budget.
+Reference 900s remains unqualified; not a general speedup claim. Earlier
+third/fourth incomplete runs remain separate, not replayed.
+
+Ordinary actual manual Save after stopped original passed, no game action,
+guardian normal, exact archive 968310 bytes SHA256
+c35ab8413fc59d7f019c0755e5fedc26ba29d7b9814652cc2121993560bcccb7.
+Driver result a0789b3c30965f7fd5787014bd56b8f2028bbc8bbffdd2493d3fc8034817dc8b,
+proof 44e5e462c147a629ec90b1d9ce4c67e6a526bc6fd7b25de88fdfdb0328c40a71.
+Fresh independent cold ordinary Load from sole archive and muted config passed
+11.477s, no action, 28 scope roots (27 files byte-identical + resource-owner
+semantic digest) and 11 absences including browser/wound pending controls
+verified again. Loaded story42/43 exact current original, archive unchanged.
+Cold result b43247abb8b334ae1f2f22f99b1d1abebe8f8627a052ee627b4d934168549f60,
+loaded proof 487dd7951c08b6111d0d4c52ab86a8c26eaa26e19259a007ab4cf020044b689e.
+Current work continues with explicit browser-joint committed-cleanup interruption
+and cold recovery cuts, not an unauthorized main merge or issue closure.
