@@ -35,7 +35,6 @@ internal sealed class SaveLoadServiceHooks
 public partial class SaveLoadService
 {
     internal sealed record SaveArchiveBudget(
-        long MaxManifestExpandedBytes,
         long MaxSoulStateExpandedBytes,
         long MaxEntryExpandedBytes,
         long MaxTotalExpandedBytes);
@@ -48,7 +47,6 @@ public partial class SaveLoadService
 
     internal static SaveArchiveBudget TrustedArchiveBudget { get; } =
         new(
-            MaxManifestExpandedBytes: 4L * 1024 * 1024,
             MaxSoulStateExpandedBytes: 8L * 1024 * 1024,
             MaxEntryExpandedBytes: 64L * 1024 * 1024,
             MaxTotalExpandedBytes: 512L * 1024 * 1024);
@@ -335,13 +333,7 @@ public partial class SaveLoadService
                             entry => entry.Path,
                             StringComparer.Ordinal)
                         .ToArray());
-                await AddBytesToArchiveAsync(
-                    archive,
-                    SaveManifestArchivePath,
-                    Encoding.UTF8.GetBytes(
-                        JsonSerializer.Serialize(
-                            manifest,
-                            SaveManifestJsonOptions)));
+                await WriteManifestAsync(archive, manifest);
             }
             archiveSources?.Complete();
             await stagedFile.Stream.FlushAsync();
@@ -740,16 +732,13 @@ public partial class SaveLoadService
         // writer-named story JSONL and the exact durable Mortal receipt history.
         // The Load profile does not materialize these members as documents.
         // Keep the existing budget for other documents and unqualified paths.
-        long? expandedLimit = normalizedPath.Equals(
-                SaveManifestArchivePath,
-                StringComparison.OrdinalIgnoreCase)
-            ? budget.MaxManifestExpandedBytes
-            : normalizedPath.Equals(
+        long expandedLimit = normalizedPath.Equals(
                 SoulStateArchivePath,
                 StringComparison.OrdinalIgnoreCase)
                 ? budget.MaxSoulStateExpandedBytes
                 : budget.MaxEntryExpandedBytes;
-        var streamedMember = IsPassiveLoreBinaryArchiveMember(normalizedPath) ||
+        var streamedMember = normalizedPath.Equals(SaveManifestArchivePath, StringComparison.OrdinalIgnoreCase) ||
+            IsPassiveLoreBinaryArchiveMember(normalizedPath) ||
             IsCanonicalStoryArchiveMember(normalizedPath) ||
             normalizedPath.Equals(MortalLivingWorldSource.HistoryPath, StringComparison.Ordinal);
         if (entry.Length > expandedLimit && !streamedMember)
@@ -1143,31 +1132,9 @@ public partial class SaveLoadService
             return;
         }
 
-        var manifestBytes = await ReadArchiveEntryBytesAsync(
-            manifestEntry,
-            TrustedArchiveBudget.MaxManifestExpandedBytes,
-            "Save integrity manifest");
-        var manifest =
-            StrictJsonAuthority.Deserialize<SaveIntegrityManifest>(
-                StripUtf8Bom(manifestBytes),
-                SaveManifestJsonOptions,
-                "Save integrity manifest")
-            ?? throw new InvalidDataException(
-                "Save integrity manifest is null.");
-
-        if (manifest.SchemaVersion != SaveManifestSchemaVersion ||
-            !manifest.Algorithm.Equals(
-                SaveManifestHashAlgorithm,
-                StringComparison.OrdinalIgnoreCase) ||
-            manifest.Entries == null)
-        {
-            throw new InvalidDataException(
-                "Save integrity manifest has an unsupported schema or hash algorithm.");
-        }
-
         var expectedEntries =
             new Dictionary<string, SaveIntegrityManifestEntry>(originalNameComparer);
-        foreach (var manifestPayload in manifest.Entries)
+        ReadManifestRows(manifestEntry, manifestPayload =>
         {
             var normalizedPath = NormalizeArchiveEntryPath(
                 stagingSessionRoot,
@@ -1185,7 +1152,7 @@ public partial class SaveLoadService
                 throw new InvalidDataException(
                     $"Save integrity manifest contains invalid or duplicate entry '{manifestPayload.Path}'.");
             }
-        }
+        });
 
         var durablePayloadEntries = payloadEntries
             .Where(pair =>

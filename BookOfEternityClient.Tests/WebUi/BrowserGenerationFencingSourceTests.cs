@@ -722,6 +722,14 @@ public sealed class BrowserGenerationFencingSourceTests
             "BookOfEternityClient",
             "Services",
             "SaveLoadService.cs"));
+        var saveManifestSource = File.ReadAllText(SourcePath(
+            "BookOfEternityClient",
+            "Services",
+            "SaveLoadService.Manifest.cs"));
+        var saveLoadingSource = File.ReadAllText(SourcePath(
+            "BookOfEternityClient",
+            "Services",
+            "SaveLoadService.Loading.cs"));
         var actorContractSource = File.ReadAllText(SourcePath(
             "BookOfEternityClient",
             "Services",
@@ -880,16 +888,21 @@ public sealed class BrowserGenerationFencingSourceTests
             archiveEntryHash,
             StringComparison.Ordinal);
         Assert.Contains(
-            "StrictJsonAuthority.Deserialize<SaveIntegrityManifest>",
+            "ReadManifestRows(manifestEntry",
             saveLoadSource,
             StringComparison.Ordinal);
+        Assert.Contains("new HashSet<string>(StringComparer.OrdinalIgnoreCase)",
+            saveManifestSource, StringComparison.Ordinal);
+        Assert.Contains("if (!seen.Add(name))", saveManifestSource, StringComparison.Ordinal);
+        Assert.Contains("ReadUnknownManifestValue(reader, reader.ReadRequired())",
+            saveManifestSource, StringComparison.Ordinal);
         Assert.Contains(
             "game_state/meta/soul_state.json",
             saveLoadSource,
             StringComparison.Ordinal);
         Assert.Contains(
             "await ValidateArchiveStructureAsync(",
-            saveLoadSource,
+            saveLoadingSource,
             StringComparison.Ordinal);
 
         var activeSkillStart = actorContractSource.IndexOf(

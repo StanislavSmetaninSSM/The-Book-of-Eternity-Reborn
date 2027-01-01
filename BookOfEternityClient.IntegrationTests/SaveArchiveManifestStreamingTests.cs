@@ -62,16 +62,20 @@ public sealed class SaveArchiveManifestStreamingTests : IDisposable
 
     [Theory]
     [InlineData("compatible-order-and-unknowns", true)]
+    [InlineData("large-unknown-token-and-following-row", true)]
     [InlineData("root-case-duplicate", false)]
     [InlineData("root-escape-duplicate", false)]
     [InlineData("row-case-duplicate", false)]
     [InlineData("unknown-nested-duplicate", false)]
+    [InlineData("large-token-nested-duplicate", false)]
     [InlineData("wrong-schema", false)]
     [InlineData("wrong-length", false)]
+    [InlineData("wrong-length-type", false)]
     [InlineData("wrong-hash", false)]
     [InlineData("missing-claim", false)]
     [InlineData("extra-claim", false)]
     [InlineData("trailing-json", false)]
+    [InlineData("truncated-json", false)]
     public async Task OriginalManifestCompatibilityAndStrictClaimsRemainExact(string scenario, bool accepted)
     {
         var source = await MakeSourceAsync();
@@ -99,6 +103,11 @@ public sealed class SaveArchiveManifestStreamingTests : IDisposable
             case "root-case-duplicate":
                 text = text.Insert(1, "\"SCHEMAVERSION\":1,");
                 break;
+            case "large-unknown-token-and-following-row":
+                // Cross several actual I/O blocks within a single string,
+                // then parse the complete original fields from the tail.
+                text = text.Insert(1, "\"extra\":" + JsonSerializer.Serialize(new string('Ж', 90_000)) + ",");
+                break;
             case "root-escape-duplicate":
                 text = text.Insert(1, "\"schema\\u0056ersion\":1,");
                 break;
@@ -110,12 +119,20 @@ public sealed class SaveArchiveManifestStreamingTests : IDisposable
             case "unknown-nested-duplicate":
                 text = text.Insert(1, "\"extra\":{\"nested\":[{\"value\":1,\"VALUE\":1}]},");
                 break;
+            case "large-token-nested-duplicate":
+                text = text.Insert(1, "\"extra\":{\"nested\":[{\"value\":" +
+                    JsonSerializer.Serialize(new string('Ж', 90_000)) + ",\"VALUE\":1}]},");
+                break;
             case "wrong-schema":
                 manifest["schemaVersion"] = 2;
                 text = manifest.ToJsonString();
                 break;
             case "wrong-length":
                 original["length"] = original["length"]!.GetValue<long>() + 1;
+                text = manifest.ToJsonString();
+                break;
+            case "wrong-length-type":
+                original["length"] = original["length"]!.GetValue<long>().ToString(System.Globalization.CultureInfo.InvariantCulture);
                 text = manifest.ToJsonString();
                 break;
             case "wrong-hash":
@@ -132,6 +149,9 @@ public sealed class SaveArchiveManifestStreamingTests : IDisposable
                 break;
             case "trailing-json":
                 text += "{}";
+                break;
+            case "truncated-json":
+                text = text[..^1];
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(scenario));

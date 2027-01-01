@@ -87,3 +87,36 @@ format remain real structural constraints, not invented file limits.
    resource checks with existing disk limits. After exact source review
    and verified candidate closeout, continue T007b save_metadata.json
    reader/writer and remaining semantic consumers.
+
+### Exact causal RED and candidate (2027-01-01 05:05 UTC)
+
+Test-only b7e4fd319257332a82b2fb495446ca547bfdee45, integration
+build150.56s, zero errors,169 warnings. Official 12 cases:
+11 existing compatibility/strict-claim controls PASS, only the
+actual valid padded >4MiB manifest fails at the old size gate,
+listing0, actual typed NotLoaded, exact old generation/live marker/
+manifest fixture absent/journal absent; writer archive and its original
+rows independently parsed and all payload SHA/length checked. Runner
+35.619s, no skip/timeout/duplicate, owned cleanup complete. TRX
+e9621ff7bd9434c5b3e93ae8be7c2676499939e05333fdc15e75b2f08909e933.
+This is not an actual naturally large writer manifest.
+
+Candidate streams writer directly using exact original serializer options
+and order. Removes former 4MiB cap for the integrity manifest name
+(case-insensitive as existing identity mapping); semantic document byte
+ceilings remain. Reads ZIP entries using a small token buffer with exact
+advertised length and real stream EOF checks, optional exact UTF-8 BOM,
+strict string/number types and original default values; recursive duplicate
+name checks on known and unknown object members. Grow only for actual
+incomplete input and geometrically refill to avoid byte-at-a-time
+rescanning; release oversized carry when possible. Parse rows into the
+existing provisional normalized claims dictionary (no full encoded
+manifest, DOM, duplicate parsed row list); full root/schema complete
+before the original hash/length/claim/reference/coverage join, no
+publication authority changes. Two additional large actual token controls
+exercise multiple buffer rows and nested duplicate after large token.
+Old size-only boundary now permits manifest descriptor >64MiB, old
+malformed manifest control has real mandatory roots rather than
+size-only refusal. Existing manifested-save authority source guard
+follows current parser and existing Load partial without removing
+other guard assertions. Source review and fresh GREEN pending.

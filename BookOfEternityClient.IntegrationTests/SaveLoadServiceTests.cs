@@ -549,9 +549,9 @@ public sealed class SaveLoadServiceTests : IDisposable
             Assert.Equal(count, actual.Count);
             Assert.All(paths, path => Assert.Equal(0, actual[path].Length));
             var manifestEntry = Assert.IsType<ZipArchiveEntry>(archive.GetEntry("save_manifest.json"));
-            // Manifest/semantic byte treatment is a separate #1597 stage;
-            // deliberately keep this valid inventory fixture below that gate.
-            Assert.True(manifestEntry.Length <= SaveLoadService.TrustedArchiveBudget.MaxManifestExpandedBytes);
+            // Historical T003 fixture is intentionally below the former
+            // 4 MiB limit, not the distinct natural large-manifest fixture.
+            Assert.True(manifestEntry.Length <= 4L * 1024 * 1024);
             using var manifestStream = manifestEntry.Open();
             using var manifest = await JsonDocument.ParseAsync(manifestStream);
             var rows = manifest.RootElement.GetProperty("entries").EnumerateArray()
@@ -2235,9 +2235,11 @@ public sealed class SaveLoadServiceTests : IDisposable
                         CompressedLength: 1)
                 ]));
 
-        AssertEntryLimitBoundary(
-            "save_manifest.json",
-            budget.MaxManifestExpandedBytes);
+        // Streaming manifest semantics are now checked separately from
+        // the remaining buffered input budgets, including >64MiB structure.
+        SaveLoadService.ValidateTrustedArchiveBudget(
+            [new("save_manifest.json", IsDirectory: false,
+                Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
         AssertEntryLimitBoundary(
             "game_state/meta/soul_state.json",
             budget.MaxSoulStateExpandedBytes);
@@ -2376,7 +2378,7 @@ public sealed class SaveLoadServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("manifest-expanded")]
+    [InlineData("manifest-malformed")]
     [InlineData("soul-state-expanded")]
     [InlineData("aggregate-expanded")]
     [InlineData("alternate-data-stream")]
@@ -3135,11 +3137,12 @@ public sealed class SaveLoadServiceTests : IDisposable
             ZipArchiveMode.Create);
         switch (attack)
         {
-            case "manifest-expanded":
-                await WriteRepeatedArchiveBytesAsync(
-                    archive,
-                    "save_manifest.json",
-                    budget.MaxManifestExpandedBytes + 1);
+            case "manifest-malformed":
+                // The former arbitrary manifest-size quota is gone. A
+                // malformed actual manifest is still refused independently
+                // of its size after the required canonical roots are present.
+                await WriteLegacySoulStateAsync(archive);
+                await WriteArchiveEntryAsync(archive, "save_manifest.json", "{");
                 break;
 
             case "soul-state-expanded":

@@ -2813,6 +2813,32 @@
       ]
     },
     {
+      "id": "save-archive-manifest-source-guard",
+      "responsibility": "#1597 existing Phase43 manifested-save and owner-boundary source contract following streaming manifest parser/Load partial routing.",
+      "excludes": "No runtime browser, other Phase43 categories or whole feature qualification.",
+      "changeHints": [
+        "BookOfEternityClient.Tests/WebUi/BrowserGenerationFencingSourceTests.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Manifest.cs",
+        "BookOfEternityClient/Services/SaveLoadService.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.WebUi.BrowserGenerationFencingSourceTests.Phase43AuthorityBoundaries_KeepOwnedPostImagesManifestedSavesAndAncestorFencing"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-streamed-manifest-admission",
       "responsibility": "#1597 actual writer archive with subsequent valid padded manifest above 4MiB; typed Load, strict recursive duplicates and exact original hash/length/coverage, compatible field order/unknown/BOM.",
       "excludes": "No naturally large writer manifest, other semantic documents, physical >4GiB or full gameplay qualification.",
