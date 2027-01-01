@@ -603,7 +603,8 @@ public sealed partial class GameEngineTurnLifecycleTests
         bool selectedReviewer = false, bool wrongDigest = false, bool pauseCommonForCold = false,
         bool coldReviewAfterRefusal = false, bool coldCancelAfterRefusal = false, bool cancelRetryFaults = false,
         bool cancelHistoryRefusal = false, bool cancelDaemonOwner = false, bool? browserJointReview = null,
-        Action<string>? browserProfileEvent = null)
+        Action<string>? browserProfileEvent = null,
+        Func<SessionFinalizationCheckpoint, Task>? captureBrowserCleanupCut = null)
     {
         using var owned = new CleanupOwnedFixture(_rootPath, line => _directGachaOutput?.WriteLine(line));
         IDisposable? predecessorInput = null;
@@ -760,6 +761,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                     var refusal = Assert.Throws<InvalidDataException>(()=>GameEngine.ValidateCompletedBrowserReceipt(changed,manifest,
                         path=>path==QteStoryPath ? changedStory : Current(path),Exists,physicalInventory));
                     Assert.Contains("joint_browser_story_deterministic_row_changed",refusal.Message);
+                    if (captureBrowserCleanupCut is not null) await captureBrowserCleanupCut(checkpoint);
                 }
                 if (browserJointReview == true && checkpoint == SessionFinalizationCheckpoint.MortalJointCleanupSnapshotPrunedBeforeReceiptRetirement)
                 {
@@ -767,6 +769,7 @@ public sealed partial class GameEngineTurnLifecycleTests
                     Assert.False(Directory.Exists(_fs.ResolvePath("game_state/control/pending_turn_snapshot")));
                     Assert.True(File.Exists(_fs.MortalJointCleanupReceiptPath));
                     Assert.Equal(acceptedBrowserPhase,File.ReadAllBytes(_fs.ResolvePath(PendingPlayerActionService.PendingPath)));
+                    if (captureBrowserCleanupCut is not null) await captureBrowserCleanupCut(checkpoint);
                 }
                 if (checkpoint == SessionFinalizationCheckpoint.MortalJointCommonReadbackSettledBeforeProgression)
                 {

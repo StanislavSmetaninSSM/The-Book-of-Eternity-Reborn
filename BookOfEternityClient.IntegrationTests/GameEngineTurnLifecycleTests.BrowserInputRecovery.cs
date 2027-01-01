@@ -201,6 +201,9 @@ public sealed partial class GameEngineTurnLifecycleTests
         await File.WriteAllTextAsync(output, JsonSerializer.Serialize(new
         {
             ProcessId = Environment.ProcessId, Blocked = refusal != null, ErrorType = refusal?.GetType().FullName,
+            ErrorMessage = refusal?.Message, ErrorStack = refusal?.StackTrace,
+            JointReceiptRemains = File.Exists(files.MortalJointCleanupReceiptPath),
+            JointSnapshotRemains = Directory.Exists(files.ResolvePath(LiveTurnPreparationService.PendingTurnSnapshotDirectory)),
             ClassifiedPhase = classified?.Phase, OriginalBrowserPhaseRefusal = refusal != null && files.IsOriginalBrowserPhaseRefusal(refusal),
             Before = before, After = Snapshot(), Scope = "actual GameEngine classification factory; no gameplay/relay/model"
         }));

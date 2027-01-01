@@ -1275,3 +1275,50 @@ Cold result b43247abb8b334ae1f2f22f99b1d1abebe8f8627a052ee627b4d934168549f60,
 loaded proof 487dd7951c08b6111d0d4c52ab86a8c26eaa26e19259a007ab4cf020044b689e.
 Current work continues with explicit browser-joint committed-cleanup interruption
 and cold recovery cuts, not an unauthorized main merge or issue closure.
+
+### 1 January 03:29 UTC — real browser joint committed cleanup cold images
+
+Test-only qualification at the actual two committed cleanup hooks (complete
+byte decision before snapshot-directory prune, after prune before receipt
+retirement). Both capture the owning selected browser original without a
+second lease; exact game files, generation and private receipt only. The
+genuine parent settles normally and removes its disposable owner/root before
+another child runs. No copied active Main, storage journal, authority grant,
+or lease. No production recovery behavior changed.
+
+The first separate-process run correctly refused a copied foreign absolute
+root; the initial oracle was wrong. Diagnostic rerun reached
+BrowserOriginalMainCondition.Validate, line 15, with all 84 game hashes
+unchanged and receipt/snapshot retained. Do not weaken this signed-origin
+guard or reinterpret this as a save-file anti-tamper requirement. From those
+two untouched images, four independently guardian-owned classifications
+at the original retired absolute path passed: only the exact accepted pending
+slot, receipt and empty original snapshot structure retired; all 83 remaining
+game file hashes and generation stayed exact; a second fresh classification
+for each image was byte-idempotent. No real gameplay or actual OS abrupt-kill
+claim. No source or command replay.
+
+Corrected official singleton
+mortal-guided-browser-joint-cold-cleanup-cuts PASS 1/1, 257.6529561s test,
+288.4101544s runner, no timeout/skips/duplicate; owned cleanup complete.
+TRX 20261231-222427-548-9-0eff5acb16774c8fa3237be17d078be7-categories,
+SHA256 9d30f64f8358ceae9c1a10a958cc6c90eb691e45e6ad8993e9033ca8d0497964.
+Actual stdout includes one foreign-root refusal with exact retention, two
+committed-root and two pruned-root positive fresh children, each 83 retained,
+and all fixture-root removal receipts. Final Debug integration build 133.43s,
+168 warnings, zero errors; DLL SHA256
+31b9ae50294513dfacd148e2aa6003b04878aebed10c58a580cc10d1b0eb2862.
+Independent SOURCE review accepted; same temporary parent chosen rather than
+hard-coded /tmp before the final build. Diagnostic archive is opt-in local
+test evidence only, never copied into Git. Current memory kill counter
+remained 2 throughout. Separate production native Firefox + ordinary Save /
+Load acceptance above remains valid; these cold images are narrower than
+actual process interruption at every possible cut.
+An initial accidental Release integration build failed on six existing CS1024
+markdown lines in DEBUG-disabled CombinedMortalBirth/CombinedMortalOrdinary
+tests; neither file changed. The production Release client built; the official
+integration runner uses Debug. No Release integration qualification is claimed.
+Directly affected existing browser-original-phase-refusal category PASS 8/8
+(including six fresh guardian-owned cold classifications), runner 50.0837557s,
+zero timeout/skip/duplicate, complete owned cleanup. No gameplay contract,
+default selection or production code changed by this regression block.

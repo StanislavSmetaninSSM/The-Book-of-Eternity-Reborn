@@ -3182,6 +3182,33 @@
       ]
     },
     {
+      "id": "mortal-guided-browser-joint-cold-cleanup-cuts",
+      "responsibility": "#1516 actual browser joint accepted cleanup: committed and snapshot-pruned durable images cold-classify at the signed original root in fresh independent processes; foreign root refuses, exact state retained and no replay.",
+      "excludes": "No simulated abrupt OS death, native Firefox/relay gameplay or whole recovery qualification.",
+      "changeHints": [
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserJointCleanupCold.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.GuidedJointTreatment.cs",
+        "BookOfEternityClient.IntegrationTests/GameEngineTurnLifecycleTests.BrowserInputRecovery.cs",
+        "BookOfEternityClient/Core/GameEngine/GameEngine.MortalJointTerminalCleanup.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.GameEngineTurnLifecycleTests.BrowserGuidedJointCommittedCleanupCutsRecoverWithoutReplaying"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mortal-guided-selected-reviewer-repair-and-digest",
       "responsibility": "#1515/#1516 actual guided guaranteed treatment and independent QTE with selected reviewer: real III-to-II same-original correction accepted after callback, separate first valid response held on a wrong digest with exact originals/no settlement.",
       "excludes": "No external detached reviewer verdict, abrupt restart, cold Load or full issue qualification.",
