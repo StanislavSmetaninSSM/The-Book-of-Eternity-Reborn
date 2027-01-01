@@ -2813,6 +2813,65 @@
       ]
     },
     {
+      "id": "save-archive-streamed-soul-admission",
+      "responsibility": "#1597 actual normal writer small original soul with present player profile mirror/authority, invalid skipped duplicate/realm/malformed Save and typed Load controls.",
+      "excludes": "No whole menu/playable next-turn or all canonical readers, other semantic document size, spiritual mechanics or whole issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Soul.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient/Services/AfterlifeEntityProfileState.cs",
+        "BookOfEternityClient/Core/StateManager.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveSoulStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveSoulStreamingTests.ActualWriterSmallSoulWithPresentMirrorLoads",
+            "BookOfEternityClient.Tests.SaveArchiveSoulStreamingTests.StrictOriginalSoulRejectsInvalidSkippedContentOnSaveAndLoad"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-archive-real-large-soul",
+      "responsibility": "#1597 real writer original soul >8MiB from 5000 actual shape life records, present stale mirror repair and fresh typed Load/runtime projections with exact raw file/manifest/authority.",
+      "excludes": "No whole menu/playable next-turn or all canonical readers, other semantic document size, spiritual mechanics or whole issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Soul.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient/Services/AfterlifeEntityProfileState.cs",
+        "BookOfEternityClient/Core/StateManager.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveSoulStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveSoulStreamingTests.ActualWriterLargeLifeHistorySoulWithPresentMirrorLoads"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-original-payload-crc",
       "responsibility": "#1597 actual ordinary binary and canonical soul ZIP payload visible-prefix SHA/length mismatch from platform clipping, plus CRC-only corruption, exact original admission before replacement.",
       "excludes": "No broad anti-tampering, jointly forged CRC+length proof, raw uncapped deflate, semantic size limits or whole gameplay.",
