@@ -173,7 +173,7 @@ public partial class StoryService
         t318Timer6?.Dispose();
         using var t318Timer8 = _fs.MeasureOperation("JointStorySource.ValidateAppliedBeforeAsync");
         MortalQteDecisionPublication.JointStoryPresentationData? presentation = null;
-        if (_fs.CanUseFreshJointStoryPresentationData)
+        if (applied.Phase == "applied" && _fs.CanUseFreshJointStoryPresentationData)
             presentation = await applied.ValidateCurrentStoryOutputAsync(_fs, lease);
         else
             await applied.ValidateCurrentAsync(_fs, lease);
