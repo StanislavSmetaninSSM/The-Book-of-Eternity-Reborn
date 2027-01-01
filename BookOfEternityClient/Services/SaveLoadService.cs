@@ -35,8 +35,6 @@ internal sealed class SaveLoadServiceHooks
 public partial class SaveLoadService
 {
     internal sealed record SaveArchiveBudget(
-        int MaxEntryCount,
-        long MaxTotalEntryNameUtf8Bytes,
         long MaxManifestExpandedBytes,
         long MaxSoulStateExpandedBytes,
         long MaxEntryExpandedBytes,
@@ -50,8 +48,6 @@ public partial class SaveLoadService
 
     internal static SaveArchiveBudget TrustedArchiveBudget { get; } =
         new(
-            MaxEntryCount: 8_192,
-            MaxTotalEntryNameUtf8Bytes: 2L * 1024 * 1024,
             MaxManifestExpandedBytes: 4L * 1024 * 1024,
             MaxSoulStateExpandedBytes: 8L * 1024 * 1024,
             MaxEntryExpandedBytes: 64L * 1024 * 1024,
@@ -699,90 +695,83 @@ public partial class SaveLoadService
     // compress beyond 200:1. Load still checks exact expanded lengths and
     // manifest hashes before publication.
     internal static void ValidateTrustedArchiveBudget(
-        IReadOnlyCollection<SaveArchiveEntryDescriptor> entries)
+        IEnumerable<SaveArchiveEntryDescriptor> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
-        var budget = TrustedArchiveBudget;
-        if (entries.Count > budget.MaxEntryCount)
-        {
-            throw new InvalidDataException(
-                $"Save archive contains more than {budget.MaxEntryCount} entries.");
-        }
-
-        long totalNameBytes = 0;
         long totalExpandedBytes = 0;
         foreach (var entry in entries)
+            ValidateTrustedArchiveEntryBudget(entry, ref totalExpandedBytes);
+    }
+
+    // The metadata inventory is checked against structural ZIP framing, not
+    // an artificial total count or name-byte quota. The remaining expanded
+    // payload budget is transitional until the actual consuming semantic
+    // readers are made stream-safe (#1597).
+    private static void ValidateTrustedArchiveEntryBudget(
+        SaveArchiveEntryDescriptor entry, ref long totalExpandedBytes)
+    {
+        var budget = TrustedArchiveBudget;
+        if (string.IsNullOrEmpty(entry.Path) ||
+            entry.Path.Contains(':'))
         {
-            if (string.IsNullOrEmpty(entry.Path) ||
-                entry.Path.Contains(':'))
+            throw new InvalidDataException(
+                "Save archive contains an empty path or alternate-data-stream syntax.");
+        }
+
+        if (entry.Length < 0 || entry.CompressedLength < 0)
+        {
+            throw new InvalidDataException(
+                $"Save archive entry '{entry.Path}' has a negative length.");
+        }
+
+        if (entry.IsDirectory)
+        {
+            if (entry.Length != 0)
             {
                 throw new InvalidDataException(
-                    "Save archive contains an empty path or alternate-data-stream syntax.");
+                    $"Save archive directory '{entry.Path}' contains payload bytes.");
             }
 
-            totalNameBytes += Encoding.UTF8.GetByteCount(entry.Path);
-            if (totalNameBytes >
-                budget.MaxTotalEntryNameUtf8Bytes)
+            return;
+        }
+
+        var normalizedPath = NormalizeHostArchiveSeparators(entry.Path);
+        // Save, detached extraction and staged publication stream opaque lore,
+        // writer-named story JSONL and the exact durable Mortal receipt history.
+        // The Load profile does not materialize these members as documents.
+        // Keep the existing budget for other documents and unqualified paths.
+        long? expandedLimit = normalizedPath.Equals(
+                SaveManifestArchivePath,
+                StringComparison.OrdinalIgnoreCase)
+            ? budget.MaxManifestExpandedBytes
+            : normalizedPath.Equals(
+                SoulStateArchivePath,
+                StringComparison.OrdinalIgnoreCase)
+                ? budget.MaxSoulStateExpandedBytes
+                : budget.MaxEntryExpandedBytes;
+        var streamedMember = IsOpaqueLoreBinary(normalizedPath) ||
+            IsCanonicalStoryArchiveMember(normalizedPath) ||
+            normalizedPath.Equals(MortalLivingWorldSource.HistoryPath, StringComparison.Ordinal);
+        if (entry.Length > expandedLimit && !streamedMember)
+        {
+            throw new InvalidDataException(
+                $"Save archive entry '{entry.Path}' exceeds its trusted expanded-size budget.");
+        }
+
+        // These payloads are streamed through Save, extraction and staged
+        // publication, and are not decoded by the Load profile. The total
+        // here protects only the remaining unqualified durable namespace.
+        if (!streamedMember && !normalizedPath.Equals(
+                SaveManifestArchivePath,
+                StringComparison.OrdinalIgnoreCase) &&
+            !IsEphemeralArchivePath(normalizedPath))
+        {
+            if (entry.Length > budget.MaxTotalExpandedBytes - totalExpandedBytes)
             {
                 throw new InvalidDataException(
-                    "Save archive entry names exceed the trusted UTF-8 budget.");
+                    "Save archive exceeds the trusted aggregate durable expanded-size budget.");
             }
-
-            if (entry.Length < 0 || entry.CompressedLength < 0)
-            {
-                throw new InvalidDataException(
-                    $"Save archive entry '{entry.Path}' has a negative length.");
-            }
-
-            if (entry.IsDirectory)
-            {
-                if (entry.Length != 0)
-                {
-                    throw new InvalidDataException(
-                        $"Save archive directory '{entry.Path}' contains payload bytes.");
-                }
-
-                continue;
-            }
-
-            var normalizedPath = NormalizeHostArchiveSeparators(entry.Path);
-            // Save, detached extraction and staged publication stream opaque lore,
-            // writer-named story JSONL and the exact durable Mortal receipt history.
-            // The Load profile does not materialize these members as documents.
-            // Keep the existing budget for other documents and unqualified paths.
-            long? expandedLimit = normalizedPath.Equals(
-                    SaveManifestArchivePath,
-                    StringComparison.OrdinalIgnoreCase)
-                ? budget.MaxManifestExpandedBytes
-                : normalizedPath.Equals(
-                    SoulStateArchivePath,
-                    StringComparison.OrdinalIgnoreCase)
-                    ? budget.MaxSoulStateExpandedBytes
-                    : budget.MaxEntryExpandedBytes;
-            var streamedMember = IsOpaqueLoreBinary(normalizedPath) ||
-                IsCanonicalStoryArchiveMember(normalizedPath) ||
-                normalizedPath.Equals(MortalLivingWorldSource.HistoryPath, StringComparison.Ordinal);
-            if (entry.Length > expandedLimit && !streamedMember)
-            {
-                throw new InvalidDataException(
-                    $"Save archive entry '{entry.Path}' exceeds its trusted expanded-size budget.");
-            }
-
-            // These payloads are streamed through Save, extraction and staged
-            // publication, and are not decoded by the Load profile. The total
-            // here protects only the remaining unqualified durable namespace.
-            if (!streamedMember && !normalizedPath.Equals(
-                    SaveManifestArchivePath,
-                    StringComparison.OrdinalIgnoreCase) &&
-                !IsEphemeralArchivePath(normalizedPath))
-            {
-                if (entry.Length > budget.MaxTotalExpandedBytes - totalExpandedBytes)
-                {
-                    throw new InvalidDataException(
-                        "Save archive exceeds the trusted aggregate durable expanded-size budget.");
-                }
-                totalExpandedBytes += entry.Length;
-            }
+            totalExpandedBytes += entry.Length;
         }
     }
 
@@ -925,13 +914,6 @@ public partial class SaveLoadService
                 throw new InvalidDataException(
                     "ZIP64 save archives exceed the trusted client-owned envelope.");
             }
-            if (totalEntryCount >
-                TrustedArchiveBudget.MaxEntryCount)
-            {
-                throw new InvalidDataException(
-                    $"Save archive contains more than {TrustedArchiveBudget.MaxEntryCount} entries.");
-            }
-
             var absoluteEndRecordOffset =
                 checked(
                     archiveLength -
@@ -941,7 +923,8 @@ public partial class SaveLoadService
                 (long)centralDirectoryOffset +
                 centralDirectorySize);
             if (centralDirectoryEnd >
-                absoluteEndRecordOffset)
+                absoluteEndRecordOffset ||
+                (long)totalEntryCount * centralDirectoryHeaderLength > centralDirectorySize)
             {
                 throw new InvalidDataException(
                     "Save archive central-directory bounds are invalid.");
@@ -949,11 +932,8 @@ public partial class SaveLoadService
 
             archiveStream.Position =
                 centralDirectoryOffset;
-            var descriptors =
-                new List<SaveArchiveEntryDescriptor>(
-                    totalEntryCount);
             long consumedCentralDirectoryBytes = 0;
-            long totalNameUtf8Bytes = 0;
+            long totalExpandedBytes = 0;
             var header =
                 new byte[centralDirectoryHeaderLength];
             var strictUtf8 =
@@ -1044,33 +1024,41 @@ public partial class SaveLoadService
                         ex);
                 }
 
-                totalNameUtf8Bytes = checked(
-                    totalNameUtf8Bytes +
-                    Encoding.UTF8.GetByteCount(path));
-                if (totalNameUtf8Bytes >
-                    TrustedArchiveBudget
-                        .MaxTotalEntryNameUtf8Bytes)
-                {
-                    throw new InvalidDataException(
-                        "Save archive entry names exceed the trusted UTF-8 budget.");
-                }
-
                 archiveStream.Seek(
                     checked((long)extraLength +
                             commentLength),
                     SeekOrigin.Current);
                 consumedCentralDirectoryBytes +=
                     recordLength;
-                descriptors.Add(
+                ValidateTrustedArchiveEntryBudget(
                     new SaveArchiveEntryDescriptor(
                         path,
                         IsArchiveDirectoryPath(path),
                         expandedLength,
-                        compressedLength));
+                        compressedLength), ref totalExpandedBytes);
             }
 
-            ValidateTrustedArchiveBudget(
-                descriptors);
+            // A declared count must consume exactly its central directory.
+            // ZIP permits one optional digital-signature record after the
+            // entries. Validate its framing only; it does not authenticate
+            // our save or grant permission. Arbitrary remaining bytes (e.g.
+            // an extra central file header when count is understated) refuse.
+            var remaining = centralDirectorySize - consumedCentralDirectoryBytes;
+            if (remaining != 0)
+            {
+                const int signatureHeaderLength = 6;
+                const uint centralDirectorySignature = 0x05054b50;
+                if (remaining < signatureHeaderLength)
+                    throw new InvalidDataException("Save archive central-directory remainder is invalid.");
+                Span<byte> signature = stackalloc byte[signatureHeaderLength];
+                archiveStream.ReadExactly(signature);
+                if (BinaryPrimitives.ReadUInt32LittleEndian(signature) != centralDirectorySignature ||
+                    signatureHeaderLength + BinaryPrimitives.ReadUInt16LittleEndian(signature[4..]) != remaining)
+                    throw new InvalidDataException("Save archive central-directory remainder is invalid.");
+                archiveStream.Seek(remaining - signatureHeaderLength, SeekOrigin.Current);
+            }
+            if (archiveStream.Position != centralDirectoryEnd)
+                throw new InvalidDataException("Save archive central-directory position is inconsistent.");
         }
         finally
         {
@@ -1256,22 +1244,13 @@ public partial class SaveLoadService
     private static void ValidateTrustedArchiveBudget(
         ZipArchive archive)
     {
-        if (archive.Entries.Count >
-            TrustedArchiveBudget.MaxEntryCount)
-        {
-            throw new InvalidDataException(
-                $"Save archive contains more than {TrustedArchiveBudget.MaxEntryCount} entries.");
-        }
-
         ValidateTrustedArchiveBudget(
-            archive.Entries
-                .Select(entry =>
-                    new SaveArchiveEntryDescriptor(
-                        entry.FullName,
-                        IsArchiveDirectoryPath(entry.FullName),
-                        entry.Length,
-                        entry.CompressedLength))
-                .ToArray());
+            archive.Entries.Select(entry =>
+                new SaveArchiveEntryDescriptor(
+                    entry.FullName,
+                    IsArchiveDirectoryPath(entry.FullName),
+                    entry.Length,
+                    entry.CompressedLength)));
     }
 
     private static string NormalizeArchiveEntryPath(

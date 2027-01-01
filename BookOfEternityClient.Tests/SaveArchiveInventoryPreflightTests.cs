@@ -88,6 +88,53 @@ public sealed class SaveArchiveInventoryPreflightTests
         Assert.IsType<InvalidDataException>(refusal);
     }
 
+    [Fact]
+    public void RawPreflightPreservesValidOptionalCentralDirectorySignature()
+    {
+        using var data = CreateArchiveWithCentralSignature("valid");
+        using (var zip = new ZipArchive(data, ZipArchiveMode.Read, leaveOpen: true))
+            Assert.Equal(new[] { "lore/a.bin", "lore/b.bin" }, zip.Entries.Select(entry => entry.FullName));
+        data.Position = 1;
+        SaveLoadService.ValidateTrustedArchiveBeforeMaterialization(data);
+        Assert.Equal(1, data.Position);
+    }
+
+    [Theory]
+    [InlineData("length-mismatch")]
+    [InlineData("wrong-signature")]
+    [InlineData("extra-record")]
+    public void RawPreflightRejectsUnframedCentralDirectoryRemainder(string damage)
+    {
+        using var data = CreateArchiveWithCentralSignature(damage);
+        data.Position = 1;
+        var refusal = Record.Exception(() => SaveLoadService.ValidateTrustedArchiveBeforeMaterialization(data));
+        Assert.Equal(1, data.Position);
+        Assert.IsType<InvalidDataException>(refusal);
+    }
+
+    private static MemoryStream CreateArchiveWithCentralSignature(string kind)
+    {
+        using var original = CreateArchive(["lore/a.bin", "lore/b.bin"]);
+        var bytes = original.ToArray();
+        int eocd = bytes.Length - 22;
+        Assert.Equal(0x06054b50u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(eocd)));
+        // ZIP central-directory digital signature is optional structural
+        // metadata, NOT game authentication. Keep exact framing only.
+        byte[] signature = [0x50, 0x4b, 0x05, 0x05, 0x02, 0x00, 0x4e, 0x43];
+        if (kind == "length-mismatch") signature[4] = 3;
+        else if (kind == "wrong-signature") signature[2] = 0x09;
+        else if (kind == "extra-record") signature = signature.Concat(signature).ToArray();
+        else Assert.Equal("valid", kind);
+        var expanded = new byte[bytes.Length + signature.Length];
+        bytes.AsSpan(0, eocd).CopyTo(expanded);
+        signature.CopyTo(expanded, eocd);
+        bytes.AsSpan(eocd).CopyTo(expanded.AsSpan(eocd + signature.Length));
+        var end = expanded.AsSpan(eocd + signature.Length, 22);
+        BinaryPrimitives.WriteUInt32LittleEndian(end[12..],
+            checked(BinaryPrimitives.ReadUInt32LittleEndian(end[12..]) + (uint)signature.Length));
+        return new MemoryStream(expanded, writable: false);
+    }
+
     private static string[] MakePaths(bool longNames)
     {
         // Each path segment is safely below a common filesystem component

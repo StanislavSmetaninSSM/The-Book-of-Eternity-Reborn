@@ -51356,7 +51356,7 @@
     },
     {
       "id": "portable-load-original-admission",
-      "responsibility": "Original admission controls retained by the portable load entry: actual corrupt ZIP, missing resource root and self-consistent unknown resource owner reject before leases; existing raw central-directory budget, exact descriptor limits and stream-position controls remain unchanged.",
+      "responsibility": "Original admission controls retained by the portable load entry: actual corrupt ZIP, missing resource root and self-consistent unknown resource owner reject before leases; existing raw structural stream-position and transitional expanded-byte descriptor controls; #1597 inventory structural negatives are owned by the separate save-archive-inventory-structural category.",
       "excludes": "Original public physical-load acceptance, resource-size qualification, save-only performance sweeps and all gameplay validation.",
       "changeHints": [
         "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
@@ -51379,7 +51379,6 @@
           "project": "integration",
           "tests": [
             "BookOfEternityClient.Tests.PortableLoadReplacementTests.OriginalArchiveAndResourceAdmissionRejectsBeforePortableDecision",
-            "BookOfEternityClient.Tests.SaveLoadServiceTests.TrustedArchivePreflight_RejectsCentralDirectoryMetadataBeforeZipArchiveMaterialization",
             "BookOfEternityClient.Tests.SaveLoadServiceTests.TrustedArchivePreflight_AcceptsBoundedArchiveAndRestoresStreamPosition",
             "BookOfEternityClient.Tests.SaveLoadServiceTests.TrustedArchiveBudgets_AcceptExactLimitsAndRejectOverByOne"
           ]

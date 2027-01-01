@@ -1996,50 +1996,10 @@ public sealed class SaveLoadServiceTests : IDisposable
     {
         var budget = SaveLoadService.TrustedArchiveBudget;
 
-        SaveLoadService.ValidateTrustedArchiveBudget(
-            Enumerable
-                .Range(0, budget.MaxEntryCount)
-                .Select(index =>
-                    new SaveLoadService.SaveArchiveEntryDescriptor(
-                        $"e/{index:D4}",
-                        IsDirectory: true,
-                        Length: 0,
-                        CompressedLength: 0))
-                .ToArray());
-        Assert.Throws<InvalidDataException>(() =>
-            SaveLoadService.ValidateTrustedArchiveBudget(
-                Enumerable
-                    .Range(0, budget.MaxEntryCount + 1)
-                    .Select(index =>
-                        new SaveLoadService.SaveArchiveEntryDescriptor(
-                            $"e/{index:D4}",
-                            IsDirectory: true,
-                            Length: 0,
-                            CompressedLength: 0))
-                    .ToArray()));
-
-        SaveLoadService.ValidateTrustedArchiveBudget(
-            [
-                    new SaveLoadService.SaveArchiveEntryDescriptor(
-                    new string(
-                        'n',
-                        checked((int)budget.MaxTotalEntryNameUtf8Bytes)),
-                    IsDirectory: true,
-                    Length: 0,
-                    CompressedLength: 0)
-            ]);
-        Assert.Throws<InvalidDataException>(() =>
-            SaveLoadService.ValidateTrustedArchiveBudget(
-                [
-                    new SaveLoadService.SaveArchiveEntryDescriptor(
-                        new string(
-                            'n',
-                            checked((int)
-                                budget.MaxTotalEntryNameUtf8Bytes + 1)),
-                        IsDirectory: true,
-                        Length: 0,
-                        CompressedLength: 0)
-                ]));
+        // Count and cumulative valid name sizes are now structural rather
+        // than arbitrary archive quotas (#1597). The dedicated unit fixture
+        // exercises real above-former-quota ZIPs and malformed framing.
+        // This integration control still pins transitional byte constraints.
         Assert.Throws<InvalidDataException>(() =>
             SaveLoadService.ValidateTrustedArchiveBudget(
                 [
@@ -2119,33 +2079,6 @@ public sealed class SaveLoadServiceTests : IDisposable
             SaveLoadService.ValidateTrustedArchiveBudget(aggregateExact));
     }
 
-    [Theory]
-    [InlineData("entry-count")]
-    [InlineData("entry-name-metadata")]
-    public async Task TrustedArchivePreflight_RejectsCentralDirectoryMetadataBeforeZipArchiveMaterialization(
-        string attack)
-    {
-        var archivePath = Path.Combine(
-            _rootPath,
-            $"raw-preflight-{attack}.zip");
-        await CreateBudgetAttackArchiveAsync(
-            archivePath,
-            attack);
-        await using var stream = new FileStream(
-            archivePath,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read);
-        stream.Position = 1;
-
-        Assert.Throws<InvalidDataException>(() =>
-            SaveLoadService
-                .ValidateTrustedArchiveBeforeMaterialization(
-                    stream));
-
-        Assert.Equal(1, stream.Position);
-    }
-
     [Fact]
     public async Task TrustedArchivePreflight_AcceptsBoundedArchiveAndRestoresStreamPosition()
     {
@@ -2208,8 +2141,6 @@ public sealed class SaveLoadServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("entry-count")]
-    [InlineData("entry-name-metadata")]
     [InlineData("manifest-expanded")]
     [InlineData("soul-state-expanded")]
     [InlineData("aggregate-expanded")]
@@ -2969,30 +2900,6 @@ public sealed class SaveLoadServiceTests : IDisposable
             ZipArchiveMode.Create);
         switch (attack)
         {
-            case "entry-count":
-                for (var index = 0;
-                     index <= budget.MaxEntryCount;
-                     index++)
-                {
-                    archive.CreateEntry(
-                        $"game_state/world/count-{index:D5}.json");
-                }
-
-                break;
-
-            case "entry-name-metadata":
-                const int nameLength = 64_000;
-                var nameCount = checked((int)(
-                    budget.MaxTotalEntryNameUtf8Bytes /
-                    nameLength + 1));
-                for (var index = 0; index < nameCount; index++)
-                {
-                    archive.CreateEntry(
-                        $"{index:D2}-{new string('n', nameLength - 3)}");
-                }
-
-                break;
-
             case "manifest-expanded":
                 await WriteRepeatedArchiveBytesAsync(
                     archive,

@@ -63,17 +63,11 @@ public sealed class FileSystemExampleFixtureIntegrityTests
 
         var budget = SaveLoadService.TrustedArchiveBudget;
         Assert.True(
-            observed.Max(item => item.EntryCount) <
-            budget.MaxEntryCount);
-        Assert.True(
             observed.Max(item => item.ExpandedBytes) <
             budget.MaxTotalExpandedBytes);
         Assert.True(
             observed.Max(item => item.LargestEntryBytes) <
             budget.MaxEntryExpandedBytes);
-        Assert.True(
-            observed.Max(item => item.NameUtf8Bytes) <
-            budget.MaxTotalEntryNameUtf8Bytes);
     }
 
     [Theory]

@@ -126,3 +126,37 @@ tests remain unchanged for first RED; adjust only affected old policy cases
 during intentional GREEN. Dedicated unit category
 `save-archive-inventory-structural`. Test-only checkpoint, build/run pending;
 no production behavior modified.
+
+### A.1 causal RED and candidate (2027-01-01 UTC)
+
+Initial official unit descriptor: 8/8 executed, 5 failures (four
+exact former count/name refusals at raw and descriptor gates, one
+under-reported central file-header count incorrectly accepted), 3
+structural negatives passed. Runner 22.6790897s, no skip/timeout/duplicate,
+owned cleanup complete. Added the valid optional ZIP central-directory
+digital-signature framing control (also parsed by the real writer reader)
+and three malformed residual controls before changing production. On
+unchanged production official 12/12 executed: 8 causal FAIL (same five
+plus three invalid residuals accepted), 4 PASS including legitimate
+signature; runner 26.7135529s, no duplicate/timeout, cleanup complete.
+The signature is only format metadata, never authentication.
+
+Candidate removes only artificial count/total-name fields and checks at
+all three metadata gates. Shared per-entry validation still applies exact
+existing transitional expanded-byte policy. Raw preflight processes every
+physical central file header once, verifies minimum possible directory
+extent for actual count, validates exact framing (optional single
+signature record must fill remainder exactly), and restores position.
+No descriptor list prior to ZipArchive, no duplicate descriptor array
+after it; actual ZipArchive inventory and required later manifest/semantic
+checks retain their owners. No new cache or deferred permission. This
+removes duplicate metadata allocation, not a claim of elapsed speedup.
+
+Earlier old count/aggregate-name refusal integration oracles (including
+invalid quota-only archives lacking mandatory roots) are intentionally
+superseded by the specific real-writer positive/structural unit cases.
+Retain byte-budget, alternate-data-stream, missing canonical roots,
+manifest hash, source/owner/lease and live preservation negatives; exact
+existing fixture inventory numbers and related current byte checks stay.
+Do not mark T003 actual ordinary Save/list/Load or ZIP64/byte/document
+work complete from A.1. Candidate build and selected GREEN pending.
