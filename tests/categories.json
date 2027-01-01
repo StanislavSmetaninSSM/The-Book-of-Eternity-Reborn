@@ -2846,6 +2846,62 @@
       ]
     },
     {
+      "id": "save-archive-resource-history-admission",
+      "responsibility": "#1597 T008b genuine Mortal bootstrap, coherent small typed resource history, actual ordinary Save/list/Load, current resource projection, original bytes and replay identity.",
+      "excludes": "No whole game turn or all resource runtime readers, other documents, or whole issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/ResourceHistoryState.cs",
+        "BookOfEternityClient/Services/ResourceProjectionService.cs",
+        "BookOfEternityClient/Core/StateManager.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveResourceHistoryStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 5,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveResourceHistoryStreamingTests.ActualWriterSmallMortalResourceHistoryLoadsWithRuntimeProjection"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-archive-real-large-resource-history",
+      "responsibility": "#1597 T008b actual canonical resource history >64MiB from coherent 75001 added transitions; real Save/list/Load, exact original bytes, typed runtime projection and replay checks.",
+      "excludes": "No 75001 actually played turns, entire runtime, other large semantic documents, or whole issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/ResourceHistoryState.cs",
+        "BookOfEternityClient/Services/ResourceProjectionService.cs",
+        "BookOfEternityClient/Core/StateManager.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveResourceHistoryStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveResourceHistoryStreamingTests.ActualWriterLargeMortalResourceHistoryLoadsWithRuntimeProjection"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-real-large-soul",
       "responsibility": "#1597 real writer original soul >8MiB from 5000 actual shape life records, present stale mirror repair and fresh typed Load/runtime projections with exact raw file/manifest/authority.",
       "excludes": "No whole menu/playable next-turn or all canonical readers, other semantic document size, spiritual mechanics or whole issue qualification.",
