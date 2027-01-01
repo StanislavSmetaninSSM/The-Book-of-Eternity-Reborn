@@ -24,7 +24,12 @@
   refusal preserved original generation and namespace marker in RED.
   Broader eager semantic aggregate removal remains T007–T009.
 - [ ] T007 Migrate buffered manifest and metadata semantic reads; preserve
-  closed-schema exact joined integrity, list/Save/Load and invalid cases.
+  exact joined integrity, list/Save/Load and invalid cases.
+  - [x] T007a Integrity manifest streaming writer/reader: actual writer
+    4,786,278-byte manifest Save/list/Load, strict recursive duplicates,
+    exact claim and ZIP CRC/length controls; 134 scoped checks PASS.
+    One separately documented pre-existing broad source-guard failure.
+  - [ ] T007b Player-facing save metadata streaming and actual large listing/Load.
 - [ ] T008 Migrate buffered canonical soul/resource/skill and remaining
   Load/profile/refreshed state semantic readers in bounded owner slices.
 - [ ] T009 Verify no arbitrary archive thresholds remain, targeted tests and

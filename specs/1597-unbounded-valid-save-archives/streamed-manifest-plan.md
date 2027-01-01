@@ -232,3 +232,17 @@ and add independent focused source guard invoking that same helper
 plus exact CRC, writer stream, full manifest-before-hash and claim
 coverage checks. Do not claim broad Phase43 passed; no unrelated
 product changes. Focused test pending.
+
+### T007a closure (05:38 UTC)
+
+Test-only focused source guard rebuild65.57s zero errors /48 warnings,
+official1/1 PASS48ms, runner24.070s, complete owner cleanup, no
+skip/duplicate/timeout. Exact original SHA stream, claim coverage,
+manifest parse before payload hash, recursive duplicates, CRC, direct
+writer and actual Load partial routing are asserted without relying on
+the previously stale unrelated broad overload guard, which retains every
+assertion. All134 bounded distinct positive/control checks above pass,
+plus one documented separate pre-existing broad source guard FAIL.
+Production unchanged since daabd75c; final scope T007a only.
+Next T007b actual metadata writer/listing, then all remaining semantic
+documents; no whole #1597 completion or main merge/issue closure.
