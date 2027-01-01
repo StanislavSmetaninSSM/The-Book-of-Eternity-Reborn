@@ -661,6 +661,9 @@ public sealed partial class GameEngineTurnLifecycleTests
         var graphCut = 0;
         var reviewCalls = 0;
         var settledCalls = 0;
+        var browserCleanupCommits = 0;
+        var browserCleanupPrunes = 0;
+        byte[]? acceptedBrowserPhase = null;
         Exception? repairFailure = null;
         const string repairPath = "game_state/control/validation_repair_request.json";
         const string readyPath = "game_state/control/validation_repair_ready.json";
@@ -693,6 +696,38 @@ public sealed partial class GameEngineTurnLifecycleTests
             AtCheckpointAsync = async checkpoint =>
             {
                 browserProfileEvent?.Invoke("Checkpoint: " + checkpoint);
+                if (browserJointReview == true && checkpoint == SessionFinalizationCheckpoint.MortalJointCleanupCommittedBeforeSnapshotPrune)
+                {
+                    browserCleanupCommits++;
+                    // The actual owning cleanup lease is held at this boundary.
+                    // Observe its physical committed images; never take a second lease.
+                    var receipt = Assert.IsType<MortalJointCleanupReceipt>(JsonSerializer.Deserialize<MortalJointCleanupReceipt>(
+                        File.ReadAllBytes(_fs.MortalJointCleanupReceiptPath)));
+                    Assert.Equal(2, receipt.SchemaVersion);
+                    Assert.Equal(turn!.RequestId, receipt.RequestId);
+                    Assert.Equal(43, receipt.Turn);
+                    acceptedBrowserPhase = File.ReadAllBytes(_fs.ResolvePath(PendingPlayerActionService.PendingPath));
+                    var phase = PendingPlayerActionService.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(acceptedBrowserPhase),receipt.Generation);
+                    Assert.Equal("accepted",phase.Phase);
+                    Assert.Equal(turn.RequestId,phase.Binding.ActionId);
+                    Assert.Equal("mortalJointAcceptedAndCleanupComplete",JsonNode.Parse(phase.ProofJson!)!["terminalDisposition"]!.GetValue<string>());
+                    Assert.Equal(PendingPlayerActionService.Hash(acceptedBrowserPhase),receipt.RetainedHashes[PendingPlayerActionService.PendingPath]);
+                    Assert.Equal(QteStoryPath,receipt.StoryPath);
+                    var story = File.ReadAllBytes(_fs.ResolvePath(QteStoryPath));
+                    Assert.True(story.AsSpan().StartsWith(storyBefore));
+                    Assert.Single(CanonicalJsonUtf8.DecodeOneOptionalBom(story[storyBefore.Length..]).Split('\n',StringSplitOptions.RemoveEmptyEntries));
+                    foreach (var path in receipt.MissingPaths)
+                        Assert.False(File.Exists(_fs.ResolvePath(path)),"Original member remains: " + path);
+                    foreach (var (path, hash) in receipt.RetainedHashes)
+                        Assert.Equal(hash,File.Exists(_fs.ResolvePath(path)) ? PendingPlayerActionService.Hash(File.ReadAllBytes(_fs.ResolvePath(path))) : null);
+                }
+                if (browserJointReview == true && checkpoint == SessionFinalizationCheckpoint.MortalJointCleanupSnapshotPrunedBeforeReceiptRetirement)
+                {
+                    browserCleanupPrunes++;
+                    Assert.False(Directory.Exists(_fs.ResolvePath("game_state/control/pending_turn_snapshot")));
+                    Assert.True(File.Exists(_fs.MortalJointCleanupReceiptPath));
+                    Assert.Equal(acceptedBrowserPhase,File.ReadAllBytes(_fs.ResolvePath(PendingPlayerActionService.PendingPath)));
+                }
                 if (checkpoint == SessionFinalizationCheckpoint.MortalJointCommonReadbackSettledBeforeProgression)
                 {
                     settledCalls++;
@@ -895,6 +930,9 @@ public sealed partial class GameEngineTurnLifecycleTests
                 }
                 Assert.True(runtime.GameLoop.TurnNumber == 43 && !_fs.FileExists(PendingPlayerActionService.PendingPath),
                     "Selected browser joint must settle the exact original and return the ordinary player state. " + log.Describe());
+                Assert.Equal(1,browserCleanupCommits);
+                Assert.Equal(1,browserCleanupPrunes);
+                Assert.False(File.Exists(_fs.MortalJointCleanupReceiptPath));
                 var browserStory = Assert.IsType<byte[]>(await _fs.ReadFileBytesAsync(QteStoryPath));
                 Assert.True(browserStory.AsSpan().StartsWith(storyBefore));
                 var row = JsonNode.Parse(Assert.Single(CanonicalJsonUtf8.DecodeOneOptionalBom(browserStory[storyBefore.Length..])

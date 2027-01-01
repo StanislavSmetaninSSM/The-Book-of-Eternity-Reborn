@@ -642,7 +642,8 @@ public partial class GameEngine
     {
         var staged = PendingPlayerActionService.ReadStaged(state);
         var proof = JsonNode.Parse(state.ProofJson!)!.AsObject();
-        if (proof["terminalDisposition"]?.GetValue<string>() != "ordinaryAcceptedAndCleanupComplete")
+        var disposition = proof["terminalDisposition"]?.GetValue<string>();
+        if (disposition is not ("ordinaryAcceptedAndCleanupComplete" or "mortalJointAcceptedAndCleanupComplete"))
             throw new InvalidDataException(BrowserRecoveryMessage);
         var inventory = proof["cleanupInventory"]?.AsObject() ?? throw new InvalidDataException(BrowserRecoveryMessage);
         var expectedInventory = OriginalBrowserArtifactInventory(manifest).ToArray();
@@ -652,6 +653,20 @@ public partial class GameEngine
                 throw new InvalidDataException(BrowserRecoveryMessage);
         var story = proof["story"]?.Deserialize<PendingPlayerActionService.StoryProof>(JsonOpts)
             ?? throw new InvalidDataException(BrowserRecoveryMessage);
+        await ValidateAcceptedBrowserStoryAndResultAsync(staged, manifest, story, read, physicalInventory, inspectHistory);
+        if (disposition == "mortalJointAcceptedAndCleanupComplete")
+            await MortalQteDecisionPublication.RequireBrowserJointSettlementAsync(staged, manifest,
+                proof["jointMarkerHash"]?.GetValue<string>() ?? throw new InvalidDataException(BrowserRecoveryMessage),
+                proof["jointProjectionHash"]?.GetValue<string>() ?? throw new InvalidDataException(BrowserRecoveryMessage), read);
+        else if (proof.ContainsKey("jointMarkerHash") || proof.ContainsKey("jointProjectionHash"))
+            throw new InvalidDataException(BrowserRecoveryMessage);
+    }
+
+    private static async Task ValidateAcceptedBrowserStoryAndResultAsync(PendingPlayerActionService.Staged staged,
+        PendingTurnSnapshotManifest manifest, PendingPlayerActionService.StoryProof story,
+        Func<string,Task<byte[]?>> read,string[] physicalInventory,
+        Func<string,Func<Stream,long,bool>,Task<bool?>> inspectHistory)
+    {
         if (!story.Path.StartsWith("stories/", StringComparison.Ordinal) || story.Path.Contains("..") ||
             story.Path.Contains('\\') || !story.Path.EndsWith(".jsonl", StringComparison.Ordinal) || story.PrefixBytes <= 0)
             throw new InvalidDataException(BrowserRecoveryMessage);
@@ -682,8 +697,8 @@ public partial class GameEngine
 
         var accepted = new BrowserAcceptedHistoryScan.Prefix(story.PrefixBytes, story.PrefixHash);
         if (await inspectHistory(story.Path, (stream, length) => BrowserAcceptedHistoryScan.VerifyStory(stream, length,
-            original, accepted, story.RowJson, state.Binding.ActionId, state.Binding.Generation,
-            state.Binding.Action, manifest.TurnNumber)) != true)
+            original, accepted, story.RowJson, staged.Binding.ActionId, staged.Binding.Generation,
+            staged.Binding.Action, manifest.TurnNumber)) != true)
             throw new InvalidDataException(BrowserRecoveryMessage);
 
         await RequireAcceptedSpiritualResultAsync(staged, manifest, read);

@@ -1161,8 +1161,8 @@ public partial class GameEngine
                         presentation => reviewedHeldPresentation = presentation);
                 if (validationDisposition == AcceptedTurnValidationDisposition.MortalJointRepairCompletionReady)
                 {
-                    if (lateBrowserStaged == null && await TryReconcileMortalJointStoryTurnAsync(
-                        "newly published late joint completion", snapshotContext) is { } newlyPublishedJointCompletion)
+                    if (await TryReconcileMortalJointStoryTurnAsync(
+                        "newly published late joint completion", snapshotContext, lateBrowserStaged) is { } newlyPublishedJointCompletion)
                         return newlyPublishedJointCompletion == MortalJointStoryTurnDisposition.HeldBlocked;
                     PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalJointRepairPublicationHeldBlocked);
                     return true;
@@ -2289,8 +2289,8 @@ public partial class GameEngine
                 presentation => reviewedHeldPresentation = presentation);
         if (validationDisposition == AcceptedTurnValidationDisposition.MortalJointRepairCompletionReady)
         {
-            if (browserStaged == null && await TryReconcileMortalJointStoryTurnAsync(
-                "newly published active joint completion", activeSnapshotContext) is not null) return;
+            if (await TryReconcileMortalJointStoryTurnAsync(
+                "newly published active joint completion", activeSnapshotContext, browserStaged) is not null) return;
             PreserveAcceptedTurnForTreatmentPublicationRetry(AcceptedTurnValidationDisposition.MortalJointRepairPublicationHeldBlocked);
             return;
         }

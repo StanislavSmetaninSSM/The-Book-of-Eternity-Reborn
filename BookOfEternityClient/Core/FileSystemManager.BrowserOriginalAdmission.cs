@@ -281,27 +281,66 @@ public partial class FileSystemManager
             if(!Processing || Staged == null) throw BrowserOriginalMainCondition.Invalid();
             if(!Cleanup)
             {
-                var manifest=_files.ValidateOriginalBrowserAdmission(Staged,verifyPhysical:true);
-#if DEBUG
-                _files.BrowserDiagnosticMark("rollback-cleanup-original-proof-finished");
-#endif
-                var payload=GameEngine.ValidateOriginalBrowserAuthority(manifest,Staged.AuthorityJson,_files.ReadOriginalBrowserBytes);
-#if DEBUG
-                _files.BrowserDiagnosticMark("rollback-cleanup-authority-proof-finished");
-#endif
-                var inventory=new Dictionary<string,string>(StringComparer.Ordinal);
-                foreach(var (logical,path) in manifest.Files)inventory.Add(path,manifest.SnapshotFileHashes[logical]);
-                foreach(var (logical,path) in payload.RollbackBackups)inventory.Add(path,payload.RollbackBackupHashes[logical]);
-                foreach(var path in new[]{"input/turn_request.json",BrowserManifestPath,PendingTurnSnapshotAuthority.AuthorityPath})
-                    inventory.Add(path,Convert.ToHexString(SHA256.HashData(_files.ReadOriginalBrowserBytes(path)??throw BrowserOriginalMainCondition.Invalid())));
-                _cleanupInventory=inventory;
-                ValidateCleanupInventory();
+                CaptureCleanupInventory();
                 Cleanup=true;
 #if DEBUG
                 _files.BrowserDiagnosticMark("rollback-cleanup-inventory-proof-finished");
 #endif
             }
             else ValidateCleanupInventory();
+        }
+        private void CaptureCleanupInventory()
+        {
+            var manifest=_files.ValidateOriginalBrowserAdmission(Staged!,verifyPhysical:true);
+#if DEBUG
+            _files.BrowserDiagnosticMark("rollback-cleanup-original-proof-finished");
+#endif
+            var payload=GameEngine.ValidateOriginalBrowserAuthority(manifest,Staged!.AuthorityJson,_files.ReadOriginalBrowserBytes);
+#if DEBUG
+            _files.BrowserDiagnosticMark("rollback-cleanup-authority-proof-finished");
+#endif
+            var inventory=new Dictionary<string,string>(StringComparer.Ordinal);
+            foreach(var (logical,path) in manifest.Files)inventory.Add(path,manifest.SnapshotFileHashes[logical]);
+            foreach(var (logical,path) in payload.RollbackBackups)inventory.Add(path,payload.RollbackBackupHashes[logical]);
+            foreach(var path in new[]{"input/turn_request.json",BrowserManifestPath,PendingTurnSnapshotAuthority.AuthorityPath})
+                inventory.Add(path,Convert.ToHexString(SHA256.HashData(_files.ReadOriginalBrowserBytes(path)??throw BrowserOriginalMainCondition.Invalid())));
+            _cleanupInventory=inventory;
+            ValidateCleanupInventory();
+        }
+
+        // The joint publisher batches the pending accepted receipt with the
+        // original deletion cohort. Keep the original readable through each
+        // fresh prepublication/confirmed-rollback proof; only a known commit
+        // may switch this exact live owner into its cleanup phase.
+        private (string Before, string After)? _preparedJointCleanup;
+        internal void PrepareJointCleanup(string before, string after)
+        {
+            ValidateOwner(MainAdmissions.Value);
+            if (!Processing || Cleanup || Staged == null || ExpectedPendingJson != before ||
+                ExpectedState?.Phase != "terminalProcessing" ||
+                _files.ReadOriginalBrowserText(PendingPlayerActionService.PendingPath) != before)
+                throw BrowserOriginalMainCondition.Invalid();
+            var accepted = PendingPlayerActionService.Parse(after, Binding.Generation);
+            if (accepted.Phase != "accepted" || JsonNode.Parse(accepted.ProofJson!)?["terminalDisposition"]?.GetValue<string>() != "mortalJointAcceptedAndCleanupComplete")
+                throw BrowserOriginalMainCondition.Invalid();
+            RequireInvariantBinding(accepted);
+            RequireOriginalTuple(PendingPlayerActionService.ReadStaged(accepted), Staged);
+            CaptureCleanupInventory();
+            _preparedJointCleanup=(before,after);
+        }
+        internal void ObserveCommittedJointCleanup(string before, string after)
+        {
+            ValidateOwner(MainAdmissions.Value);
+            if (Cleanup || !Processing || _preparedJointCleanup != (before,after) ||
+                ExpectedPendingJson != before || _cleanupInventory == null ||
+                _files.ReadOriginalBrowserText(PendingPlayerActionService.PendingPath) != after)
+                throw BrowserOriginalMainCondition.Invalid();
+            ValidateCleanupInventory();
+            if (_cleanupInventory.Keys.Any(path => _files.ReadOriginalBrowserBytes(path) != null))
+                throw BrowserOriginalMainCondition.Invalid();
+            Cleanup=true;
+            ObservePublishedPhase(before,after);
+            _preparedJointCleanup=null;
         }
         // A cleanup batch can ask only for the hash of a member already
         // authenticated into this exact original owner's cleanup inventory.
@@ -510,6 +549,14 @@ public partial class FileSystemManager
     }
 
     internal void AllowBrowserOriginalCleanup() => CurrentBrowserOriginalScope()?.BeginCleanup();
+    internal void PrepareBrowserJointCleanup(CanonicalWriteLease lease, string before, string after,
+        string session, string request, int turn, string token) =>
+        (CaptureBrowserLocationComparisonOwner(lease,session,request,turn,token) ?? throw BrowserOriginalMainCondition.Invalid())
+            .PrepareJointCleanup(before,after);
+    internal void ObserveCommittedBrowserJointCleanup(CanonicalWriteLease lease, string before, string after,
+        string session, string request, int turn, string token) =>
+        (CaptureBrowserLocationComparisonOwner(lease,session,request,turn,token) ?? throw BrowserOriginalMainCondition.Invalid())
+            .ObserveCommittedJointCleanup(before,after);
     internal void ObserveBrowserOriginalPhasePublication(string previous,string? next) =>
         CurrentBrowserOriginalScope()?.ObservePublishedPhase(previous,next);
     private BrowserOriginalOperationScope? CurrentBrowserOriginalScope()

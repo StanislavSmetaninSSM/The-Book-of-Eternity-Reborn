@@ -1008,3 +1008,39 @@ proof reads, not by broad guard relaxation. Check cold recovery/committed
 journal versus incomplete/unknown mutation, exact afterimages, failure
 before commit and after commit, and refusal of foreign tuples. Source review
 of design pending. No browser acceptance or follow-up user action yet.
+
+### 1 January 00:07 UTC — same-owner browser completion candidate (WIP)
+
+The candidate extends only actual newly-published `CompletionReady` with the
+same scoped browser staged original and exact live terminalProcessing; both
+active and late claimed routes pass the original binding, while pre-claim
+ordinary reconciliation and cold terminalProcessing admission remain unchanged.
+Existing full read-only joint reconciliation, deterministic story proof,
+projection, runtime advancement and destructive proof are preserved. Existing
+browser history/result validator checks that very row (full AfterBytes
+hash/length), not a second ordinary story append. One accepted pending phase
+member joins the existing exact deletion batch and private receipt (schema2
+only for this one update; schema1 deletion-only preserved). New marker/projection
+hashes and the detached reader verify the retained schema2 marker fingerprint,
+exact original header bytes/text and tuple, complete footprint, QTE receipt,
+progression afterimages, narrative/interface and command absences; existing
+browser guided result and exact original prefix/row still validated independently.
+This detached reader does not create original or publication authority.
+
+Prepare the browser cleanup inventory at the final prepared-namespace fence
+while preserving the existing processing scope, including the fresh recheck
+on any verified publisher rollback. ONLY after its known committed atomic
+outcome and exact pending/original afterimages promote that same scope to
+Cleanup and observe the actual accepted phase; then read back exact cohort,
+prune known empty snapshot structure and retire private receipt. Finally
+validate accepted receipt and remove only its exact pending member by the
+existing trusted CAS decision. Cold accepted phase still passes existing
+unscoped completed receipt admission; partial/unknown protected originals stay
+blocked rather than being auto-replayed. Separate fault coverage required for
+before/after commit/receipt retirement and foreign drift, and no claim of
+unqualified cold interrupted terminalProcessing recovery or explicit cancel.
+Positive integration now also observes actual atomic accepted phase + schema2
+receipt, verifies every deletion/retained hash, one exact story row, then
+observes empty structure prune before receipt retirement and final absence.
+No second test-only authority or game mutation. Untouched console semantics
+and prior World-close fix remain. Candidate source review/build/tests pending.

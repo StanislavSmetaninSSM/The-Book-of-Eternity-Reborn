@@ -30,7 +30,8 @@ public partial class GameEngine
     /// Session replacement propagates to the caller.
     /// </returns>
     private async Task<MortalJointCleanupResult> CleanupEligibleMortalJointTerminalAsync(
-        FileSystemManager.CanonicalWriteLease lease, ValidatedPendingTurnSnapshotContext frame)
+        FileSystemManager.CanonicalWriteLease lease, ValidatedPendingTurnSnapshotContext frame,
+        PendingPlayerActionService.Staged? browserStaged = null)
     {
         try
         {
@@ -120,6 +121,14 @@ public partial class GameEngine
             cleanupTimer11?.Dispose();
             using var cleanupTimer12 = _fs.MeasureOperation("JointCleanup.ReadGeneration");
             var generation = _fs.ReadLocalGenerationSnapshot(lease).Binding;
+            CanonicalLocalFileChange? browserMember = null;
+            if (browserStaged is not null)
+            {
+                browserMember = await PrepareMortalJointBrowserAcceptedMemberAsync(lease,frame,browserStaged,suffix,members,retained);
+                members.Add(browserMember);
+            }
+            else if (frame.Manifest.BrowserActionId is not null)
+                throw new InvalidDataException("joint_cleanup_browser_owner_missing");
             var cleanupReceipt = MortalJointCleanupReceipt.Capture(
                 generation.Id ?? throw new InvalidDataException("joint_cleanup_generation_missing"),
                 frame.SessionId, frame.RequestId, frame.TurnNumber, suffix.StoryPath, members, retained);
@@ -163,6 +172,9 @@ public partial class GameEngine
                     cleanupTimer22?.Dispose();
                     using var cleanupTimer23 = _fs.MeasureOperation("JointCleanup.PreparedNamespace.VerifyImagesAsync");
                     await RequireMortalJointCleanupImagesAsync(lease, members, retained, after: false);
+                    if (browserMember is not null)
+                        _fs.PrepareBrowserJointCleanup(lease,CanonicalJsonUtf8.DecodeOneOptionalBom(browserMember.Before!),
+                            CanonicalJsonUtf8.DecodeOneOptionalBom(browserMember.After!),frame.SessionId,frame.RequestId,frame.TurnNumber,frame.Payload.ManifestPayloadHash);
                     cleanupTimer23?.Dispose();
                     cleanupTimer19?.Dispose();
                 }, reusePreparedProofData: true, allowLegacyUnclassifiedRetry: false, jointCleanupReceipt: cleanupReceipt);
@@ -171,6 +183,9 @@ public partial class GameEngine
             if (outcome.Disposition != TrustedLocalPublicationDisposition.Committed)
                 return new(MortalJointCleanupDisposition.HeldBlocked, "joint_cleanup_publication_not_committed: " + outcome.Failure?.Message);
             _fs.RequireCommittedLocalPublication(outcome);
+            if (browserMember is not null)
+                _fs.ObserveCommittedBrowserJointCleanup(lease,CanonicalJsonUtf8.DecodeOneOptionalBom(browserMember.Before!),
+                    CanonicalJsonUtf8.DecodeOneOptionalBom(browserMember.After!),frame.SessionId,frame.RequestId,frame.TurnNumber,frame.Payload.ManifestPayloadHash);
             cleanupTimer24?.Dispose();
             // Resolve retained publisher debt before classifying cleanup success.
             // Original deletion means no later parsed marker can reissue this
@@ -193,6 +208,8 @@ public partial class GameEngine
             // afterimages; any later owner must re-read them in full.
             await _fs.CompleteMortalJointSnapshotStructureCleanupAsync(lease, cleanupReceipt,
                 () => InvokeSessionFinalizationCheckpointAsync(SessionFinalizationCheckpoint.MortalJointCleanupSnapshotPrunedBeforeReceiptRetirement));
+            if (browserMember is not null)
+                await ClearMortalJointBrowserAcceptedPhaseAsync(lease,browserMember,frame);
             if (_fs.ReadLocalGenerationSnapshot(lease).Binding != generation ||
                 _gameLoop.SessionId != frame.SessionId || _gameLoop.TurnNumber != frame.TurnNumber)
                 throw new InvalidDataException("joint_cleanup_owner_changed_after_structure");

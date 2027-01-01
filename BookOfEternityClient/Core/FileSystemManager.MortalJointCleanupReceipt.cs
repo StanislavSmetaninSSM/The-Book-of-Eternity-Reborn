@@ -21,11 +21,18 @@ internal sealed record MortalJointCleanupReceipt(
 {
     internal static MortalJointCleanupReceipt Capture(string generation, string session, string request,
         int turn, string storyPath, IReadOnlyList<CanonicalLocalFileChange> members,
-        IReadOnlyDictionary<string, byte[]?> retained) =>
-        new(1, generation, session, request, turn, storyPath,
-            members.Select(member => member.RelativePath).ToArray(),
-            retained.ToDictionary(pair => pair.Key,
-                pair => pair.Value is null ? null : Convert.ToHexString(SHA256.HashData(pair.Value)), StringComparer.Ordinal));
+        IReadOnlyDictionary<string, byte[]?> retained)
+    {
+        var changed = members.Where(member => member.After != null).ToArray();
+        if (changed.Length > 1 || changed.Any(member => member.RelativePath != PendingPlayerActionService.PendingPath || member.Before is null))
+            throw new InvalidDataException("Joint cleanup supports only its one exact accepted browser phase update.");
+        var hashes = retained.ToDictionary(pair => pair.Key,
+            pair => pair.Value is null ? null : Convert.ToHexString(SHA256.HashData(pair.Value)), StringComparer.Ordinal);
+        if (changed.Length == 1)
+            hashes.Add(changed[0].RelativePath, Convert.ToHexString(SHA256.HashData(changed[0].After!)));
+        return new(changed.Length == 0 ? 1 : 2, generation, session, request, turn, storyPath,
+            members.Where(member => member.After == null).Select(member => member.RelativePath).ToArray(), hashes);
+    }
 }
 
 public partial class FileSystemManager
@@ -71,7 +78,7 @@ public partial class FileSystemManager
 
     private static void ValidateJointCleanupReceipt(MortalJointCleanupReceipt value)
     {
-        if (value.SchemaVersion != 1 || !Guid.TryParseExact(value.Generation, "N", out var generation) ||
+        if (value.SchemaVersion is not (1 or 2) || !Guid.TryParseExact(value.Generation, "N", out var generation) ||
             generation.ToString("N") != value.Generation || string.IsNullOrWhiteSpace(value.SessionId) ||
             string.IsNullOrWhiteSpace(value.RequestId) || value.Turn <= 0 || value.MissingPaths is null ||
             value.RetainedHashes is null || value.StoryPath is null || !value.StoryPath.StartsWith("stories/mortal_life_", StringComparison.Ordinal) ||
@@ -80,6 +87,9 @@ public partial class FileSystemManager
         PendingTurnSnapshotAuthority.RequireExactSignedPaths(value.MissingPaths.Concat(value.RetainedHashes.Keys));
         if (value.MissingPaths.Distinct(StringComparer.Ordinal).Count() != value.MissingPaths.Length ||
             value.MissingPaths.Any(value.RetainedHashes.ContainsKey) ||
+            (value.SchemaVersion == 2
+                ? !Guid.TryParseExact(value.RequestId, "N", out _) || !value.RetainedHashes.TryGetValue(PendingPlayerActionService.PendingPath, out var pending) || pending is null
+                : value.RetainedHashes.ContainsKey(PendingPlayerActionService.PendingPath)) ||
             value.MissingPaths.Any(path => !IsJointCleanupDeletionMember(path)) ||
             JointCleanupRequiredDeletionMembers.Any(path => !value.MissingPaths.Contains(path, StringComparer.Ordinal)) ||
             JointCleanupMandatoryRetained.Any(path => !value.RetainedHashes.ContainsKey(path)) ||
@@ -94,10 +104,34 @@ public partial class FileSystemManager
         IReadOnlyList<CanonicalLocalFileChange> members, string generation)
     {
         ValidateJointCleanupReceipt(value);
-        if (lease.WorkerPurpose != null || value.Generation != generation || !members.All(member => member.After is null) ||
-            !value.MissingPaths.SequenceEqual(members.Select(member => member.RelativePath), StringComparer.Ordinal) ||
-            HasMortalJointCleanupReceiptEvidence())
+        var updated = members.Where(member => member.After != null).ToArray();
+        if (lease.WorkerPurpose != null || value.Generation != generation ||
+            !value.MissingPaths.SequenceEqual(members.Where(member => member.After == null).Select(member => member.RelativePath), StringComparer.Ordinal) ||
+            HasMortalJointCleanupReceiptEvidence() || (value.SchemaVersion == 1 ? updated.Length != 0 : updated.Length != 1))
             throw new InvalidDataException("Joint cleanup receipt requires its exact original deletion cohort.");
+        if (value.SchemaVersion == 2)
+        {
+            var member = updated[0];
+            if (member.RelativePath != PendingPlayerActionService.PendingPath || member.Before == null ||
+                value.RetainedHashes[member.RelativePath] != Convert.ToHexString(SHA256.HashData(member.After!)))
+                throw new InvalidDataException("Joint cleanup browser settlement image changed.");
+            var before = PendingPlayerActionService.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(member.Before), generation);
+            var after = PendingPlayerActionService.Parse(CanonicalJsonUtf8.DecodeOneOptionalBom(member.After!), generation);
+            var original = PendingPlayerActionService.ReadStaged(before);
+            var accepted = PendingPlayerActionService.ReadStaged(after);
+            var manifest = GameEngine.ValidateDetachedBrowserBinding(original);
+            _ = GameEngine.ValidateDetachedBrowserBinding(accepted);
+            if (before.Phase != "terminalProcessing" || after.Phase != "accepted" ||
+                before.Binding.ActionId != value.RequestId || after.Binding.ActionId != value.RequestId ||
+                before.Binding.SpiritualSelfTreatment != after.Binding.SpiritualSelfTreatment ||
+                original.RequestJson != accepted.RequestJson || original.ManifestJson != accepted.ManifestJson ||
+                original.AuthorityJson != accepted.AuthorityJson || original.HistoryJson != accepted.HistoryJson ||
+                original.SpiritualWoundRequestBytesBase64 != accepted.SpiritualWoundRequestBytesBase64 ||
+                manifest.SessionId != value.SessionId || manifest.TurnNumber != value.Turn ||
+                JsonNode.Parse(after.ProofJson!)?["terminalDisposition"]?.GetValue<string>() != "mortalJointAcceptedAndCleanupComplete" ||
+                CaptureBrowserLocationComparisonOwner(lease, manifest.SessionId, manifest.RequestId, manifest.TurnNumber, manifest.ManifestPayloadHash) is null)
+                throw new InvalidDataException("Joint cleanup browser settlement original changed.");
+        }
     }
 
     private (MortalJointCleanupReceipt Value, byte[] Bytes)? ReadMortalJointCleanupReceipt(CanonicalWriteLease lease)
@@ -167,6 +201,9 @@ public partial class FileSystemManager
             foreach (var (path, hash) in value.RetainedHashes)
                 if (await ReadExactOrdinarySha256Async(lease, path) != hash)
                     throw new InvalidDataException("Private joint cleanup no longer has its retained afterimage: " + path);
+        if (value.SchemaVersion == 2 &&
+            await ReadExactOrdinarySha256Async(lease, PendingPlayerActionService.PendingPath) != value.RetainedHashes[PendingPlayerActionService.PendingPath])
+            throw new InvalidDataException("Private joint cleanup no longer has its accepted browser afterimage.");
         // A receipt is not a substitute for the retained settled tuple.
         var markerBytes = await ReadFileBytesAsync(lease, MortalQteDecisionPublication.StatePath)
             ?? throw new InvalidDataException("Private joint cleanup retained marker is missing.");

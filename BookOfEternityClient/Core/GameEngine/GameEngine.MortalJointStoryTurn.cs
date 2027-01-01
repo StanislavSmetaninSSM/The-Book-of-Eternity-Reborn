@@ -14,7 +14,8 @@ public partial class GameEngine
     // schema/tuple look is applicability only; every operation requires fresh
     // original/G/whole-union/phase proof and the normal canonical/narrative pass.
     private async Task<MortalJointStoryTurnDisposition?> TryReconcileMortalJointStoryTurnAsync(
-        string source, ValidatedPendingTurnSnapshotContext? frame)
+        string source, ValidatedPendingTurnSnapshotContext? frame,
+        PendingPlayerActionService.Staged? browserStaged = null)
     {
         using var namedJointStoryTimer1 = _fs.MeasureOperation("JointStory.TryReconcileMortalJointStoryTurnAsync");
         if (frame is null) return null;
@@ -22,11 +23,29 @@ public partial class GameEngine
         var claimed = MatchesMortalJointRepairOutcomeFrame(frame, frame.TurnNumber) &&
             _mortalJointRepairCanonicalRefresh?.Disposition is (MortalJointRepairPublicationDisposition.Committed or
                 MortalJointRepairPublicationDisposition.PublicationUncertain);
+        // Browser dispatch is only from the actual already-claimed terminal
+        // original after its CompletionReady validation, never staged/cold
+        // recovery. A console owner cannot adopt the browser tuple either.
+        if (browserStaged is not null && (!claimed ||
+                _mortalJointRepairCanonicalRefresh?.Disposition != MortalJointRepairPublicationDisposition.Committed ||
+                frame.Manifest.BrowserActionId != browserStaged.Binding.ActionId ||
+                frame.Manifest.BrowserSessionGeneration != browserStaged.Binding.Generation) ||
+            browserStaged is null && frame.Manifest.BrowserActionId is not null)
+            return HoldMortalJointStoryTurn("The joint browser processing original is not the current committed owner.");
         try
         {
             using var namedStoryInitialLease = _fs.MeasureOperation("JointStory.InitialInspectionLease");
             await using (var lease = await _fs.AcquireCanonicalWriteLeaseAsync())
             {
+                if (browserStaged is not null)
+                {
+                    var state = await PendingPlayerActionService.ReadAsync(_fs, lease);
+                    if (state?.Phase != "terminalProcessing" || state.Json != browserStaged.Json ||
+                        PendingPlayerActionService.ReadRepairWait(state) != null ||
+                        _fs.CaptureBrowserLocationComparisonOwner(lease,frame.SessionId,frame.RequestId,frame.TurnNumber,frame.Payload.ManifestPayloadHash) is null ||
+                        ValidateDetachedBrowserBinding(browserStaged).ManifestPayloadHash != frame.Payload.ManifestPayloadHash)
+                        return HoldMortalJointStoryTurn("The joint browser terminal original changed.");
+                }
                 // Nonauthorizing protection precedes marker applicability. Erasing
                 // the marker cannot hide a changed signed occurrence/receipt/history
                 // partition and send already-published mechanics to ordinary rollback.
@@ -143,7 +162,7 @@ public partial class GameEngine
                 if (_gameLoop.SessionId != frame.SessionId) throw new InvalidDataException("joint_story_turn_runtime_session_drift");
                 await AdvanceVerifiedMortalJointRuntimeAsync(_fs, lease, _gameLoop, frame.TurnNumber);
                 using var namedJointStoryTimer14 = _fs.MeasureOperation("JointStory.CleanupEligibleTerminalAsync");
-                cleanup = await CleanupEligibleMortalJointTerminalAsync(lease, frame);
+                cleanup = await CleanupEligibleMortalJointTerminalAsync(lease, frame, browserStaged);
                 namedJointStoryTimer14?.Dispose();
                 if (cleanup.Disposition != MortalJointCleanupDisposition.CommittedAndVerified || cleanup.Response is null)
                     return HoldMortalJointStoryTurn("The owned terminal cleanup is not verified: " + cleanup.Failure);
