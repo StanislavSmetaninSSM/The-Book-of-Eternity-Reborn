@@ -79,6 +79,70 @@ public sealed class SaveArchiveZip64PreflightTests
         RequireRawAcceptance(archive);
     }
 
+    [Fact]
+    public void OptionalCoherentZip64LocatorWithOrdinaryClassicFieldsPasses()
+    {
+        using var extended = MakeCompactZip64(0);
+        var bytes = extended.ToArray();
+        var classic = bytes.AsSpan(bytes.Length - EocdLength);
+        BinaryPrimitives.WriteUInt16LittleEndian(classic[8..], 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(classic[10..], 2);
+        using var data = new MemoryStream(bytes, writable: false);
+        RequireIndependentTinyReader(data);
+        RequireRawAcceptance(data);
+    }
+
+    [Fact]
+    public void CoincidentalLocatorSignatureInsideClassicDirectoryIsNotAnEpilogue()
+    {
+        var classic = MakeClassicWriterArchive();
+        var eocd = classic.Length - EocdLength;
+        // An ordinary framed central signature is exactly in the declared
+        // directory, and its 20 opaque bytes happen to begin with a locator
+        // signature. They are not an extended end record.
+        byte[] signature = new byte[6 + LocatorLength];
+        BinaryPrimitives.WriteUInt32LittleEndian(signature, 0x05054b50);
+        BinaryPrimitives.WriteUInt16LittleEndian(signature.AsSpan(4), LocatorLength);
+        BinaryPrimitives.WriteUInt32LittleEndian(signature.AsSpan(6), Locator);
+        var bytes = new byte[classic.Length + signature.Length];
+        classic.AsSpan(0, eocd).CopyTo(bytes);
+        signature.CopyTo(bytes, eocd);
+        classic.AsSpan(eocd).CopyTo(bytes.AsSpan(eocd + signature.Length));
+        var end = bytes.AsSpan(bytes.Length - EocdLength);
+        BinaryPrimitives.WriteUInt32LittleEndian(end[12..],
+            checked(BinaryPrimitives.ReadUInt32LittleEndian(end[12..]) + (uint)signature.Length));
+        using var data = new MemoryStream(bytes, writable: false);
+        RequireIndependentTinyReader(data);
+        RequireRawAcceptance(data);
+    }
+
+    [Fact]
+    public void MaximumZipCommentPlacesRequiredLocatorOutsideCapturedTail()
+    {
+        using var extended = MakeCompactZip64(0);
+        var original = extended.ToArray();
+        var bytes = new byte[original.Length + ushort.MaxValue];
+        original.CopyTo(bytes, 0);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(original.Length - 2), ushort.MaxValue);
+        bytes.AsSpan(original.Length).Fill((byte)'x');
+        using var data = new MemoryStream(bytes, writable: false);
+        RequireIndependentTinyReader(data);
+        RequireRawAcceptance(data);
+    }
+
+    private static void RequireIndependentTinyReader(Stream data)
+    {
+        data.Position = 0;
+        using var reader = new ZipArchive(data, ZipArchiveMode.Read, leaveOpen: true);
+        Assert.Equal(new[] { "lore/a.bin", "lore/b.bin" }, reader.Entries.Select(entry => entry.FullName));
+        using var first = reader.Entries[0].Open();
+        Assert.Equal(0x61, first.ReadByte());
+        Assert.Equal(-1, first.ReadByte());
+        using var second = reader.Entries[1].Open();
+        Assert.Equal(0x62, second.ReadByte());
+        Assert.Equal(-1, second.ReadByte());
+    }
+
     [Theory]
     [InlineData("missing-locator")]
     [InlineData("locator-disk")]
@@ -185,7 +249,7 @@ public sealed class SaveArchiveZip64PreflightTests
         Assert.Null(failure);
     }
 
-    private static MemoryStream MakeCompactZip64(int extensibleBytes)
+    private static byte[] MakeClassicWriterArchive()
     {
         using var small = new MemoryStream();
         using (var writer = new ZipArchive(small, ZipArchiveMode.Create, leaveOpen: true))
@@ -194,7 +258,12 @@ public sealed class SaveArchiveZip64PreflightTests
                 using var target = writer.CreateEntry(name).Open();
                 target.WriteByte(content);
             }
-        var writerBytes = small.ToArray();
+        return small.ToArray();
+    }
+
+    private static MemoryStream MakeCompactZip64(int extensibleBytes)
+    {
+        var writerBytes = MakeClassicWriterArchive();
         var classicOffset = writerBytes.Length - EocdLength;
         var originalClassic = writerBytes.AsSpan(classicOffset, EocdLength);
         Assert.Equal(Eocd, BinaryPrimitives.ReadUInt32LittleEndian(originalClassic));

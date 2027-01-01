@@ -135,3 +135,32 @@ manifest, and later semantic/owner gates retain their roles. Entry
 ZIP64 central extra-field handling remains a distinct Z2 RED/GREEN;
 this candidate intentionally does not remove that remaining entry
 sentinel refusal. Build and GREEN pending, no physical 4 GiB claim.
+
+### Z1 base GREEN and next combined test-only build (04:15 UTC)
+
+Official Z1 22/22 PASS (2s test execution, 25.9317044s runner) and original
+classic inventory structural category 12/12 PASS (936ms execution,
+24.8473108s runner). No skip, duplicate or timeout; owned cleanup complete.
+Owning Debug client/Unit build245.37s, 101 warnings, zero errors. Independent
+SOURCE review bounded PASS. The real 65534/65535/65536 writer counts and
+independent reader controls pass; unsupported entry-level ZIP64 is not
+qualified by this. No physical 4 GiB or gameplay claim.
+
+Before the next product change, add the three independently meaningful Z1
+routing positives from source review in the same next test-only unit build:
+coherent optional locator with all classic fields ordinary, incidental locator
+signature *inside* a correctly framed classic central signature payload,
+actual 65535-byte comment moving the required locator outside the EOF tail.
+Final Z1 planned 25 cases, no product change needed if these green.
+
+Z2 separate SaveArchiveZip64EntryPreflightTests real tiny writer stream
+with independent ordinary EOCD; compact central-only conditional 0x0001
+fields using actual writer sizes/offset and byte readback, positive masks
+including expanded-only, compressed-only, both, offset, disk, mixed fields,
+unknown framed extras before/after, ordinary unknown-only. Thirteen
+malformed cases: missing/truncated/overrun/duplicate/unexpected data,
+nonzero disk, nonrepresentable size and impossible local offset/compressed
+range, and classic invalid metadata. Actual independent ZipArchive reader
+acceptance required for each positive before causal RED on product raw
+preflight. No fake size measurement or whole archive buffering claim.
+Build and run pending; no Z2 production change.
