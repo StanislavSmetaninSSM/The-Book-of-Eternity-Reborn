@@ -59,9 +59,13 @@
       the same exact source/owner mechanism; actual 71,634,064-byte item
       text and 72,028,194-byte quest history Save/list/typed Load with
       exact identity and preserved quest availability; 425 scoped PASS.
-    - [ ] T008d3 Required canonical resource definitions and state, shared
-      row-stream envelope and original fingerprints, preserve domain
-      limits and all resource/owner agreement; then other owner roots.
+    - [x] T008d3 Required canonical resource definitions and state, shared
+      row-stream envelope, original fingerprints and domain/owner
+      semantics; real 73,408,322/73,403,161-byte valid layout stress
+      and exact loaded resource projection. 450 scoped PASS.
+    - [ ] T008d4 Remaining resource owner sources and persisted authority,
+      one strict decoder with exact owner/source/manifest/stage
+      identity; preserve authorized profile mirror postimage.
   - [ ] T008e Remaining config/profile and ordinary runtime readers,
     with full ordinary cold restored-state consumer evidence.
 - [ ] T009 Verify no arbitrary archive thresholds remain, targeted tests and

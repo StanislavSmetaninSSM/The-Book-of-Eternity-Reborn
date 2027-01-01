@@ -101,3 +101,74 @@ rules unchanged. Verify the actual loaded energy row and resources
 count with original current typed values in the new GREEN fixtures.
 No change to general ordinary turn/menu runtime readers, no stored
 authority from archive preparation and no gameplay continuation claim.
+
+
+## Final bounded verification — 2027-01-01
+
+Exact tested candidate `ff70a8a4d00784764ab05ff3ec189488de2c5028`
+(tree `5d539a77e513a67b17b20c9f6162312908d309b2`). Integration build
+471.71 s (222 warnings, zero errors) and Unit 143.50 s (48 warnings,
+zero errors). Independent source review accepted shared row parser,
+full wrong-root syntax parity and loaded-only fresh ownership route.
+All 21 official categories completed serially, no skip, timeout,
+duplicate or incomplete runner-owned cleanup. **450 scoped test
+executions PASS**, not unique whole project or full gameplay suite.
+
+| Official category | PASS | Runner wall | TRX SHA-256 |
+|---|---:|---:|---|
+| `streamed-resource-root-parser` | 36 | 00:00:29.3545936 | `514d1ff41dc1cc79ac8ecafcddef1e47f3c68e5df8f807274716c784b2e1c326` |
+| `save-archive-resource-root-admission` | 6 | 00:00:45.7493637 | `d8efe9c1420bbe29992e785c34c2363c28c5b9bca2b743a08117872d7582951a` |
+| `save-archive-real-large-resource-root` | 2 | 00:01:00.3641896 | `1584ce6ab34583f06bd654bfe175425b8e7c5f053d211b08f5f1609713b1da20` |
+| `streamed-resource-history-parser` | 10 | 00:00:31.2150763 | `6aa004fae1dfae0312c50a1e441cce3078fb912441b90b417db9a5201296e1af` |
+| `resources-state` | 254 | 00:01:00.2666153 | `d17f83d712017ccab3cc48fd9cd31cb18d8010005c52600199a8a8333e7ed6d1`<br>`5152552ea7a6ceafe1cede58d9644c1c71faee85da782b828f3cc76c9a28bfc1`<br>`14aac004bad52c4c5c4222bcf1c957ad31d9483e8344964a486211fc916b4950` |
+| `save-archive-resource-history-admission` | 3 | 00:00:37.3341946 | `4992c75d57d84022916dbe1c82bea00db06d4bc21ec19dd37ee0f68d16ac811a` |
+| `save-archive-real-large-resource-history` | 1 | 00:01:23.5474039 | `0c18ac36c4ad8d1e1b164ad61460fd1060d00a3c7e4364782117f24542f14c10` |
+| `portable-load-original-admission` | 5 | 00:00:34.0758908 | `0f84bc2f7ce533bb5f21fdc9029062615e5fae4d74e15ba78d519c57dd775c1c` |
+| `portable-load-alias-admission` | 24 | 00:00:44.1165260 | `bac80256980198b05d3b849913411b82917aa528a034ac18796c93f09db42433` |
+| `save-archive-original-payload-crc` | 3 | 00:00:32.6723096 | `5c5e9183595623fc8147013e1d563501f649a329d04d7acaa0f651c5c373289e` |
+| `save-archive-streamed-soul-admission` | 8 | 00:00:40.2582253 | `3ddce3fdd6dce3cab62e4dc79752e25b11b2fe67ec9b6478e0b10ca45bc1330d` |
+| `streamed-skill-closure-parser` | 29 | 00:00:34.3995792 | `f0847dcf382862b21b7693889b50c9e7995b45977a1a62c2b38ef323683af669` |
+| `save-archive-skill-closure-admission` | 7 | 00:00:49.1556246 | `438b2885b48fc5d0d72f87c5967552c39d15f99005163782123379b360ec0f9f` |
+| `save-archive-real-large-skill-closure` | 1 | 00:00:49.7369842 | `5de6dfb232bb908d353e6411de6a62b22071b25b0787ac56aa70f9f36315162b` |
+| `streamed-item-companion-owner-parser` | 13 | 00:00:37.1241251 | `2d9722733b1796172ca6643cbcc329c8c3e0ec2938010dfa9b01a96963e5942b` |
+| `save-archive-item-companion-owner-admission` | 15 | 00:00:52.4847009 | `d59a35d168ffe5df64b4b8c6be7352042ff8ff8f5958387a6f964810f05a0a01` |
+| `save-archive-real-large-item-companion-owner` | 2 | 00:00:59.6530947 | `0b348871aeaaaf9791f79df042a982d105921b3e617d3262d5a9d7bca7bdee6b` |
+| `streamed-item-journal-owner-parser` | 16 | 00:00:26.7628483 | `09bd931e10b773f5ffe1e18f89dd16063284ec45145ac9d9174059cb64da1983` |
+| `save-archive-item-journal-owner-admission` | 8 | 00:00:40.8254039 | `e0c20e9a80410dc83da20805fa9eb0891e8d13545c8c748d69afe6ca20b5cd42` |
+| `save-archive-real-large-item-journal-owner` | 1 | 00:00:51.8647500 | `dbabe0619dfe5da5c4972ae9c92b874c3cf9d6680879f188a119b4b5b0fe993c` |
+| `streamed-item-journal-owner-neighbors` | 6 | 00:01:03.7156880 | `7c997efa7c644add5325ba8b9774e6fd4d492ced7cd98ac95dcbc05d7f35c728`<br>`2fe0fc4b6cebdc861fbd7cdfbe3756d176f479ecab0412bc38946b5c1c31fea5` |
+
+Actual state 73,403,161 bytes / 3 genuine state entries and definitions
+73,408,322 bytes / 9 genuine definitions, enlarged solely by valid
+JSON formatting (not organic game growth). Both same prior RED
+fixtures now raw accepted, list 1, typed Committed, new generation,
+old live marker retired, exact source/archive/manifest/restore,
+original state/history fingerprints and recomposed owner agreement.
+Loaded actual Mortal player projection available, energy current/max
+equal to original typed ledger, 3 resource rows. Existing typed
+canonical readback passed. State sampled elapsed saved 8.935 s /
+load 17.725 s / readback 19.089 s, sampled working set after Save
+722,497,536 and after Load 1,108,480,000 bytes. Definitions saved
+4.234 s / load 12.488 s / readback 14.135 s, working set after Save
+1,318,551,552 and after Load 1,664,081,920 bytes. No peak or direct
+comparison against refused baseline. OOM counter zero in current
+recovered environment.
+
+36 parser checks exercise old/new exact root/typed diagnostics,
+domain limits, arbitrary decimal/duplicate/Unicode identity semantics,
+malformed UTF8/extent, actual BOM and partial value reads. Six direct
+checks include both small actual archives and four independent
+manifested/manifestless required detached source drift refusals,
+before lease/publication. Existing resource history/skill/companion/
+journal real large controls requalified. Fresh loaded root projection
+consumes three current exact ordinary files under the same lease;
+non-ordinary/mixed route and all ordinary runtime consumers unchanged.
+No raw diagnostic publication, no hosted CI, broader owner roots and
+general byte caps/config/profile/ordinary runtime/large live checks
+remain open.
+
+Independent final review parsed the 24 TRX and 21 runner summaries:
+450 executed/PASS, no failed or notExecuted, exact prior causal
+cap refusal and same fixture committed Load and loaded resource
+projection readback. Accepted this named source/owner and initial
+loaded-resource projection scope only, not normal next-turn gameplay.
