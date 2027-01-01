@@ -718,18 +718,6 @@ public sealed class BrowserGenerationFencingSourceTests
             "BookOfEternityClient",
             "Core",
             "ReversibleFilePublication.cs"));
-        var saveLoadSource = File.ReadAllText(SourcePath(
-            "BookOfEternityClient",
-            "Services",
-            "SaveLoadService.cs"));
-        var saveManifestSource = File.ReadAllText(SourcePath(
-            "BookOfEternityClient",
-            "Services",
-            "SaveLoadService.Manifest.cs"));
-        var saveLoadingSource = File.ReadAllText(SourcePath(
-            "BookOfEternityClient",
-            "Services",
-            "SaveLoadService.Loading.cs"));
         var actorContractSource = File.ReadAllText(SourcePath(
             "BookOfEternityClient",
             "Services",
@@ -867,43 +855,7 @@ public sealed class BrowserGenerationFencingSourceTests
             observation,
             StringComparison.Ordinal);
 
-        Assert.Contains(
-            "save_manifest.json",
-            saveLoadSource,
-            StringComparison.Ordinal);
-        var archiveEntryHash = ExtractMethod(
-            saveLoadSource,
-            "ComputeArchiveEntrySha256Async",
-            "private static async Task<string>");
-        Assert.Contains(
-            "IncrementalHash.CreateHash(HashAlgorithmName.SHA256)",
-            archiveEntryHash,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "hash.AppendData(",
-            archiveEntryHash,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "total != expectedLength",
-            archiveEntryHash,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "ReadManifestRows(manifestEntry",
-            saveLoadSource,
-            StringComparison.Ordinal);
-        Assert.Contains("new HashSet<string>(StringComparer.OrdinalIgnoreCase)",
-            saveManifestSource, StringComparison.Ordinal);
-        Assert.Contains("if (!seen.Add(name))", saveManifestSource, StringComparison.Ordinal);
-        Assert.Contains("ReadUnknownManifestValue(reader, reader.ReadRequired())",
-            saveManifestSource, StringComparison.Ordinal);
-        Assert.Contains(
-            "game_state/meta/soul_state.json",
-            saveLoadSource,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "await ValidateArchiveStructureAsync(",
-            saveLoadingSource,
-            StringComparison.Ordinal);
+        AssertManifestedSaveSourceAuthority();
 
         var activeSkillStart = actorContractSource.IndexOf(
             "private static bool IsUsableMortalActiveCombatSkill",
@@ -1150,6 +1102,75 @@ public sealed class BrowserGenerationFencingSourceTests
         Assert.All(
             requiredFragments,
             fragment => Assert.Contains(fragment, method, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void StreamedManifestKeepsExactPayloadAndOriginalAdmissionFencing()
+    {
+        AssertManifestedSaveSourceAuthority();
+    }
+
+    private static void AssertManifestedSaveSourceAuthority()
+    {
+        var saveLoadSource = File.ReadAllText(SourcePath(
+            "BookOfEternityClient",
+            "Services",
+            "SaveLoadService.cs"));
+        var saveManifestSource = File.ReadAllText(SourcePath(
+            "BookOfEternityClient",
+            "Services",
+            "SaveLoadService.Manifest.cs"));
+        var saveLoadingSource = File.ReadAllText(SourcePath(
+            "BookOfEternityClient",
+            "Services",
+            "SaveLoadService.Loading.cs"));
+        Assert.Contains(
+            "save_manifest.json",
+            saveLoadSource,
+            StringComparison.Ordinal);
+        var archiveEntryHash = ExtractMethod(
+            saveLoadSource,
+            "ComputeArchiveEntrySha256Async",
+            "private static async Task<string>");
+        Assert.Contains(
+            "IncrementalHash.CreateHash(HashAlgorithmName.SHA256)",
+            archiveEntryHash,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "hash.AppendData(",
+            archiveEntryHash,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "total != expectedLength",
+            archiveEntryHash,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "ReadManifestRows(manifestEntry",
+            saveLoadSource,
+            StringComparison.Ordinal);
+        Assert.Contains("new HashSet<string>(StringComparer.OrdinalIgnoreCase)",
+            saveManifestSource, StringComparison.Ordinal);
+        Assert.Contains("if (!seen.Add(name))", saveManifestSource, StringComparison.Ordinal);
+        Assert.Contains("ReadUnknownManifestValue(reader, reader.ReadRequired())",
+            saveManifestSource, StringComparison.Ordinal);
+        Assert.Contains(
+            "game_state/meta/soul_state.json",
+            saveLoadSource,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "await ValidateArchiveStructureAsync(",
+            saveLoadingSource,
+            StringComparison.Ordinal);
+
+        var manifestAdmission = ExtractMethod(saveLoadSource, "ValidateArchiveStructureAsync", "private static async Task");
+        var parse = manifestAdmission.IndexOf("ReadManifestRows(manifestEntry", StringComparison.Ordinal);
+        var hash = manifestAdmission.IndexOf("ComputeArchiveEntrySha256Async(", StringComparison.Ordinal);
+        Assert.True(parse >= 0 && hash > parse);
+        Assert.Contains("claimedPayloads.Add(actualEntry)", manifestAdmission, StringComparison.Ordinal);
+        Assert.Contains("expectedEntries.Count != durablePayloadEntries.Count", manifestAdmission, StringComparison.Ordinal);
+        Assert.Contains("if (_crc32.Value != _expectedCrc32)", saveManifestSource, StringComparison.Ordinal);
+        Assert.Contains("await JsonSerializer.SerializeAsync(output, manifest, SaveManifestJsonOptions)",
+            saveManifestSource, StringComparison.Ordinal);
     }
 
     private static string ExtractMethod(string source, string methodName)

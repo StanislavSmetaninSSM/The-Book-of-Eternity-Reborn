@@ -2865,7 +2865,7 @@
     },
     {
       "id": "save-archive-manifest-source-guard",
-      "responsibility": "#1597 existing Phase43 manifested-save and owner-boundary source contract following streaming manifest parser/Load partial routing.",
+      "responsibility": "#1597 focused manifested-save source contract following streaming parser/CRC/exact hash join and Load partial routing; also retained by existing broad Phase43 guard.",
       "excludes": "No runtime browser, other Phase43 categories or whole feature qualification.",
       "changeHints": [
         "BookOfEternityClient.Tests/WebUi/BrowserGenerationFencingSourceTests.cs",
@@ -2884,7 +2884,7 @@
         {
           "project": "unit",
           "tests": [
-            "BookOfEternityClient.Tests.WebUi.BrowserGenerationFencingSourceTests.Phase43AuthorityBoundaries_KeepOwnedPostImagesManifestedSavesAndAncestorFencing"
+            "BookOfEternityClient.Tests.WebUi.BrowserGenerationFencingSourceTests.StreamedManifestKeepsExactPayloadAndOriginalAdmissionFencing"
           ]
         }
       ]

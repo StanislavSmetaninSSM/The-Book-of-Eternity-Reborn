@@ -183,3 +183,52 @@ compatibility would be a distinct change rather than duplicate
 decompression. Player save tampering is out of scope; existing
 manifest SHA/owner validation remains. Candidate and new controls
 pending fresh GREEN.
+
+### Final exact source runtime/structure GREEN; broad prior-source guard separated (05:35 UTC)
+
+On exact CRC candidate daabd75c3235aaf7d7eba6936371a5fc691152a1
+independent SOURCE PASS. Debug client/Integration build347.44s,
+zero errors /222 warnings. Manifest21/21 official runner42.806s,
+TRX b1e4c985fa4d21059e6406df38d34386670495df9bc2f406e5d94dd0574fefc1.
+The reached short advertised-length clip now actual NotLoaded,
+declared ZIP CRC mismatch; +1 declared size still exact truncation
+and central CRC-only corruption refuses before publication. Old
+and new valid cases, byte-format parity with Unicode, invalid
+UTF-8, duplicate/claim controls passed.
+
+Actual ordinary writer with 5000 valid nested binary names naturally
+emits 4,786,278-byte manifest. Official1/1 PASS runner82.129s,
+fixture/save/list/archive-readback/load/restored timestamps
+0.521/32.978/33.129/33.496/58.408/58.509s, sampled final
+working set392.1MB, cumulative allocation17.216GB not resident or peak.
+Exact original archive, restored names/zero-length byte SHA rows,
+new generation/absence/no follow-up or journal asserted.
+TRX 8ce323ad2a36c29bfe412b1c3a5a064d0dab5d297156188309cbe3eb4d1e868a.
+Distinct 8193 original fixture1/1 PASS runner106.011s, manifest
+3,253,899 bytes, actual restored74.724s, sampled WS370.4MB.
+TRX 9ad1d558d1046b67228d6fba08787aa1d506ebc3c506e774cc1489efb84e47e4.
+Original admission5/5 runner29.908s, native names8/8 26.806s, alias
+24/24 33.779s. All six official integration categories total60/60.
+
+Unit Debug84.25s zero errors/48 warnings. CRC vectors4/4 runner31.946s,
+neighbor7/7 runner48.821s, classic12/12 23.826s, entry25/25
+27.807s and epilogue25/25 25.395s. All 133 scoped cases above passed
+with exact completed selection, no skip, duplicate or timeout and
+owned cleanup; OOM counter2 unchanged.
+
+The additional broad Phase43 source guard failed1/1 at its FIRST
+canonical writer overload assertion (line742) before any manifest
+assertion. Runner24.302s, TRX
+1801bd6d643019a1cafeff91c617d61e21db39a12933b40f53422add71e446c2.
+Confirmed exact remote pre-manifest b7e4fd319: FileSystemManager.cs
+blob6f2c754b8b461827a15f6b89bff71fd91a42b13c identical to current;
+its first WriteFileAtomicBytesAsync internal overload already forwards
+to WriteOrdinaryFileAtomicBytesAsync. Original broad test blob
+4d978c92378bd43dc4178eef2ca850bd5b2656cd contains same first generic
+overload selection and order assertion. The mismatch is pre-existing
+and outside this manifest modification. Preserve every broad assertion,
+including its manifested-save block factored into shared helper,
+and add independent focused source guard invoking that same helper
+plus exact CRC, writer stream, full manifest-before-hash and claim
+coverage checks. Do not claim broad Phase43 passed; no unrelated
+product changes. Focused test pending.
