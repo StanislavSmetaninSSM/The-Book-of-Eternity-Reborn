@@ -86,3 +86,35 @@ disk-backed roots. Then check actual menu/next-turn consumers if
 possible within this scope. No full #1597 completion until further
 eager resource/skill/config/profile/other readers and artificial
 aggregate constraints are actually resolved.
+
+### T008 prerequisite actual transport CRC RED (2027-01-01 06:06 UTC)
+
+Test-only f773681df30fb8b40919a99820ebe42ffdad9b84, build159.27s
+zero errors/169 warnings. Independent SOURCE PASS. Three actual
+normal writer archive cases: ordinary compressed binary prefix with
+nonzero final byte hidden by shortened central expanded declaration;
+canonical soul valid JSON + actual trailing spaces similarly shortened;
+ordinary CRC-only flip (same exact manifested SHA/length). For the
+clipped two, actual full original member/CRC verified before central
+change, then independent ZipArchive view confirms visible prefix
+matching revised manifest SHA and length but unchanged differing full
+CRC (zlib independently verified distinct). Raw admission and list
+valid; actual ordinary typed Load incorrectly Committed all three.
+Official causal FAIL3/3 reached exact disposition, runner37.233s
+no skip/dup/timeout, owned cleanup complete. TRX
+bc0244f10ceb7f12da80d2a5e08c0fba1603b3efb40da63c673d99b3cb8cdc0c.
+This proves a specific format-consistency hole in both original
+semantic and manifested data paths, not a resource or fixture error.
+No coherent forged length+CRC proof.
+
+Candidate computes standard already-verified ZipPayloadCrc32 over each
+newly received actual byte during the existing buffered canonical-data
+read and already-required manifested SHA read. Preserve original
+exact-length check, stronger overflow-safe subtraction, SHA, parse,
+owner, fresh generation/source and prepublication refusal. Verify CRC
+before successful return (including empty-entry CRC) and no second
+decompression. Do not change unrelated runtime writers, no generic raw
+ZIP descriptor change and no global tamper protection claim.
+Existing focused manifest source helper checks the same SHA calculation
+and now CRC in the same loop. Existing legacy unmanifested route not
+newly qualified. Exact SOURCE review and fresh GREEN pending.

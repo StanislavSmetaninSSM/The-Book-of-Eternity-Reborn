@@ -1144,6 +1144,8 @@ public sealed class BrowserGenerationFencingSourceTests
             "total != expectedLength",
             archiveEntryHash,
             StringComparison.Ordinal);
+        Assert.Contains("crc.Append(buffer.AsSpan(0, read))", archiveEntryHash, StringComparison.Ordinal);
+        Assert.Contains("crc.Value != entry.Crc32", archiveEntryHash, StringComparison.Ordinal);
         Assert.Contains(
             "ReadManifestRows(manifestEntry",
             saveLoadSource,

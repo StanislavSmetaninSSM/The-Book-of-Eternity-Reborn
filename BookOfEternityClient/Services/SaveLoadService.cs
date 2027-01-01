@@ -1450,6 +1450,7 @@ public partial class SaveLoadService
         using var buffer = new MemoryStream(
             checked((int)entry.Length));
         var chunk = new byte[64 * 1024];
+        var crc = new ZipPayloadCrc32();
         long total = 0;
         while (true)
         {
@@ -1457,13 +1458,14 @@ public partial class SaveLoadService
             if (read == 0)
                 break;
 
-            total += read;
-            if (total > maximumLength || total > entry.Length)
+            if (read > maximumLength - total || read > entry.Length - total)
             {
                 throw new InvalidDataException(
                     $"{authorityName} exceeded its advertised expanded length.");
             }
 
+            total += read;
+            crc.Append(chunk.AsSpan(0, read));
             await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
         }
 
@@ -1473,6 +1475,8 @@ public partial class SaveLoadService
                 $"{authorityName} did not match its advertised expanded length.");
         }
 
+        if (crc.Value != entry.Crc32)
+            throw new InvalidDataException($"{authorityName} does not match its declared ZIP CRC-32.");
         return buffer.ToArray();
     }
 
@@ -1484,6 +1488,7 @@ public partial class SaveLoadService
         using var hash =
             IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = new byte[64 * 1024];
+        var crc = new ZipPayloadCrc32();
         long total = 0;
         while (true)
         {
@@ -1491,13 +1496,14 @@ public partial class SaveLoadService
             if (read == 0)
                 break;
 
-            total += read;
-            if (total > expectedLength)
+            if (expectedLength < 0 || read > expectedLength - total)
             {
                 throw new InvalidDataException(
                     $"Save payload '{entry.FullName}' exceeded its advertised expanded length.");
             }
 
+            total += read;
+            crc.Append(buffer.AsSpan(0, read));
             hash.AppendData(buffer, 0, read);
         }
 
@@ -1507,6 +1513,12 @@ public partial class SaveLoadService
                 $"Save payload '{entry.FullName}' did not match its advertised expanded length.");
         }
 
+        // The original platform view can clip decompression to a shorter
+        // claimed expanded length. A matching manifested prefix SHA alone
+        // does not witness the original ZIP CRC. Check both in the existing
+        // single read rather than adding a second decompression.
+        if (crc.Value != entry.Crc32)
+            throw new InvalidDataException($"Save payload '{entry.FullName}' does not match its declared ZIP CRC-32.");
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
