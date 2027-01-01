@@ -2813,6 +2813,31 @@
       ]
     },
     {
+      "id": "save-archive-original-payload-crc",
+      "responsibility": "#1597 actual ordinary binary and canonical soul ZIP payload visible-prefix SHA/length mismatch from platform clipping, plus CRC-only corruption, exact original admission before replacement.",
+      "excludes": "No broad anti-tampering, jointly forged CRC+length proof, raw uncapped deflate, semantic size limits or whole gameplay.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchivePayloadIntegrityTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchivePayloadIntegrityTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-streamed-metadata-admission",
       "responsibility": "#1597 real writer archive with valid padded metadata above former 64MiB, updated exact manifest SHA and actual listing/typed Load; original metadata serializer compatibility and malformed controls.",
       "excludes": "No large browser display, other semantic documents, physical >4GiB or whole game qualification.",
