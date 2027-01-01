@@ -161,3 +161,27 @@ still being rerun. No whole-issue or ordinary playable continuation
 claim. Large mastery physical boundary remains untested; this test
 contains 64 exact mastery rows with the large active file, not naturally
 played or acquired skills.
+
+### Final compatibility result (same product and fixture source)
+
+All 369 scoped executions passed: selected parser 29, target 7+1,
+canonical skill closure 32, shared resource history parser 10,
+resources-state 254, actual small resource history/stage 3, actual
+large resource history 1, portable original admission 5, alias
+admission 24, original ZIP payload CRC 3. All category runners
+completed their planned membership, with no skips, duplicate IDs,
+timeouts or incomplete owned cleanup. The canonical lifecycle category
+now passed 13 integration + 19 unit after the test-only original-source
+correction (runner 73.960 s), including the four previously stale tests.
+It does not establish general runtime or QTE behavior.
+
+The real 96,545,346-byte / 75,004-row resource history passed again
+on the shared renamed reader (runner 96.680 s; TRX SHA-256
+`d1956fbd9ee84d7f71fa788db2fdfb199fde1badc0572fa1b392c0a7375e5491`).
+Raw admission accepted, one listed archive, typed Load committed,
+same original/restore hashes and replay. Sampled elapsed Load
+58.802 s and working set 768,405,504 bytes; measurements are not
+a comparative speed claim. OOM kill counter in the recovered cloud
+remained zero; actual free workspace disk at final check 15 GiB.
+The direct skill target and affected existing categories are qualified
+for this bounded slice. Generic semantic and aggregate limits remain.

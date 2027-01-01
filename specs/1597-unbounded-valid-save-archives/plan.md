@@ -262,3 +262,25 @@ Proceed to the separately planned [ZIP64 structural block](zip64-structural-plan
 The former artificial 8192/2 MiB quotas are gone for the supported
 classic ZIP format. ZIP64 framing and four transitional expanded
 byte/document ceilings remain open.
+
+### Historical large-world evidence to reuse for final qualification
+
+Ancestor #1553 recorded actual Linux console cold Load of
+1,073,742,020 bytes of story (synthetic scale rows alongside prior
+accepted story), actual relay one accepted 705-byte row, normal
+shutdown and separate cold exact autosave Load. Historical source
+45c5cd7c, evidence commit 07b89aac858502eebc6f3b4b7d6bce5e35b5830f,
+`specs/1553-portable-local-storage/live-cold-load-1g-20261211.md`.
+First run 221.721 s, second 50.832 s, sampled client peak 233,320 KiB.
+This is historical lineage, not current-head or browser/reviewer/QTE
+qualification, and not a 1 GiB compressed ZIP. A separate historical
+passive lore 1 GiB source Load (2749181a) had a 1,054,385-byte highly
+compressible archive, reached input but normal shutdown unqualified.
+Earlier story publication ENOSPC (dd9058b4) saw journal, partial commit,
+staged and installed images coexist at about 5.57 GB, 12 KiB free,
+no accepted turn. Plan a current-head large run only after semantic
+and aggregate admission fixes; inspect actual free capacity through
+build, stage/journal and accepted turn, record actual resource evidence,
+and distinguish expanded durable bytes, physical archive size, typed
+Load and ordinary playable continuation. Do not introduce a new artificial
+save threshold or infer a broad qualification from the prior run.

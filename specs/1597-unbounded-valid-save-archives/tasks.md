@@ -43,8 +43,16 @@
     source SHA and fresh loaded projection with exact resource/state/
     replay/owner agreement; 314 scoped executions PASS. Generic runtime/
     later live turn readers not yet qualified.
-  - [ ] T008c Remaining semantic resource/skill/config/profile and
-    ordinary runtime readers, as applicable.
+  - [x] T008c Current player skill closure: actual 70,427,532-byte
+    active skill file, 64 complete legal profiles with exact mastery,
+    Save/list/typed Load and restored raw identity; 369 scoped PASS.
+    Independent review and existing resource history regression PASS.
+    General active-skill validation/playable continuation still open.
+  - [ ] T008d Growing resource-owner source documents, including Mortal
+    item journals, other owner roots and resource definitions/state;
+    preserve actual strict contracts and no arbitrary byte limits.
+  - [ ] T008e Remaining config/profile and ordinary runtime readers,
+    with full ordinary cold restored-state consumer evidence.
 - [ ] T009 Verify no arbitrary archive thresholds remain, targeted tests and
   actual large Save/list/Load with measured resource limits and cold
   restored-state checks; independent final review and exact remote
