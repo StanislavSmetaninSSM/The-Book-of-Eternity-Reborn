@@ -2896,6 +2896,32 @@
       ]
     },
     {
+      "id": "streamed-item-journal-owner-parser",
+      "responsibility": "#1597 T008d strict journal owner DATA projection, original exact reference paths/order, ambiguity and recursive duplicate/raw UTF8 behavior.",
+      "excludes": "No full journal validation or gameplay state reader qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/CanonicalArchiveJsonReader.cs",
+        "BookOfEternityClient/Services/MortalItemJournalOwnerStreamProjection.cs",
+        "BookOfEternityClient/Services/MortalItemCarrierCatalog.cs",
+        "BookOfEternityClient.Tests/MortalItemJournalOwnerStreamProjectionTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.MortalItemJournalOwnerStreamProjectionTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-item-journal-owner-admission",
       "responsibility": "#1597 T008d actual current canonical item journal, item/index/owner agreement and normal producer Save/list/typed Load exact bytes.",
       "excludes": "No whole gameplay or general item journal runtime, other owner-source roots or entire issue qualification.",
@@ -2903,6 +2929,10 @@
         "BookOfEternityClient/Services/SaveLoadService.cs",
         "BookOfEternityClient/Services/CanonicalResourceOwnerAuthorityComposer.cs",
         "BookOfEternityClient/Services/MortalItemCarrierCatalog.cs",
+        "BookOfEternityClient/Services/CanonicalArchiveJsonReader.cs",
+        "BookOfEternityClient/Services/MortalItemJournalOwnerStreamProjection.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Skills.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
         "BookOfEternityClient.IntegrationTests/SaveArchiveItemJournalStreamingTests.cs"
       ],
       "related": [],
@@ -2917,7 +2947,10 @@
         {
           "project": "integration",
           "tests": [
-            "BookOfEternityClient.Tests.SaveArchiveItemJournalStreamingTests.ActualWriterSmallItemJournalLoadsWithExactOwner"
+            "BookOfEternityClient.Tests.SaveArchiveItemJournalStreamingTests.ActualWriterSmallItemJournalLoadsWithExactOwner",
+            "BookOfEternityClient.Tests.SaveArchiveItemJournalStreamingTests.DetachedJournalCannotReplaceAdmittedOriginal",
+            "BookOfEternityClient.Tests.SaveArchiveItemJournalStreamingTests.DetachedJournalCannotIntroduceAnAbsentOriginal",
+            "BookOfEternityClient.Tests.SaveArchiveItemJournalStreamingTests.OrdinarySaveResolvesUniqueJournalCaseAliasBeforeCopy"
           ]
         }
       ]
@@ -2930,6 +2963,10 @@
         "BookOfEternityClient/Services/SaveLoadService.cs",
         "BookOfEternityClient/Services/CanonicalResourceOwnerAuthorityComposer.cs",
         "BookOfEternityClient/Services/MortalItemCarrierCatalog.cs",
+        "BookOfEternityClient/Services/CanonicalArchiveJsonReader.cs",
+        "BookOfEternityClient/Services/MortalItemJournalOwnerStreamProjection.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Skills.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
         "BookOfEternityClient.IntegrationTests/SaveArchiveItemJournalStreamingTests.cs"
       ],
       "related": [],

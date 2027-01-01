@@ -76,3 +76,37 @@ qualified. No generic cap removal for other owner roots yet.
 Optimization: retain only selected reference DATA plus structural
 skeleton within one operation, no authority cache, complete raw and
 fresh staged checks mandatory. Preserve all normal text readers.
+
+## Actual causal baseline, 2027-01-01
+
+Exact unchanged-product test checkpoint
+`a4782acf8357c08e02c92db35aaf5b8f8b4bbc10`: Integration build zero
+errors, 169 warnings, 264.66 s. Actual small 327-byte journal (two legal
+entries), original canonical item/index, resource owner and exact actual
+Save/list/typed committed Load plus independent canonical readback PASS
+1/1 (runner 34.694 s; TRX SHA-256
+`d90ee522717079ec6d5fa9ce35d4ab91485bc6fc692d5afb4d65f21cee847a3d`).
+Actual large canonical journal 71,674,065 bytes / 5,000 legal narrative
+strings; existing current item and journal validators completed, actual
+Save succeeded, then raw preflight specifically refused
+`game_state/npcs/item_journals.json` former trusted expanded-size
+budget. Listing empty, typed NotLoaded, old generation/live marker,
+original item/index/owner, old journal absence and source archive
+preserved. Test 0/1 expected causal RED (runner 51.158 s; TRX
+`9041c1001003af28bd129099e05f1d354f93cf4ce0e9ff30e4226451e1d95972`).
+No skip, timeout, duplicate or incomplete owned cleanup. Sample
+elapsed fixture 10.157 s, saved 14.183 s, refused Load 14.999 s;
+sampled working set after Save 1,618,165,760 and after refusal
+1,690,357,760 bytes, not peak or comparable to an admitted Load.
+OOM kill counter zero in the recovered environment.
+
+Candidate after RED uses shared canonical token framing and existing
+scanner's three reference-property sets, preserving nested structured
+paths and order, null vs non-null, actual relevant string content and
+full raw syntax/strict duplicate checks. Retains only projection DATA
+for resource-owner composition; no global cache or original-journal
+replacement. The full existing current journal/item validators are
+separate and still read the original. Same optional archive-member
+source spelling and copy/stage digest fences generalized from the
+previous skill route; original recorder fallback remains. Candidate
+verification pending.

@@ -185,7 +185,9 @@ public partial class SaveLoadService
             var resourceAdmission = await ValidateCanonicalResourceStateForSaveAsync(
                 canonicalSnapshotLease, admittedSoul,
                 streamOrdinaryHistory: rollbackScope == null &&
-                    _fs.UsesTrustedLocalWriter(canonicalSnapshotLease, ResourceMaterializationContract.HistoryPath));
+                    _fs.UsesTrustedLocalWriter(canonicalSnapshotLease, ResourceMaterializationContract.HistoryPath),
+                streamOrdinaryJournal: rollbackScope == null &&
+                    _fs.UsesTrustedLocalWriter(canonicalSnapshotLease, MortalItemJournalOwnerStreamProjection.Path));
             var skillAdmission = await ValidateCanonicalSkillMasteryForSaveAsync(canonicalSnapshotLease,
                 streamOrdinary: rollbackScope == null &&
                     _fs.UsesTrustedLocalWriter(canonicalSnapshotLease, ValidationService.CanonicalActiveSkillsPath) &&
@@ -251,6 +253,11 @@ public partial class SaveLoadService
                     claim.Length == resourceAdmission.History.Length &&
                     claim.Sha256.Equals(resourceAdmission.History.Sha256, StringComparison.Ordinal)))
                     throw new InvalidDataException("Canonical resource history admission has no matching original archive payload.");
+
+                if (resourceAdmission.Journal != null)
+                    RequireOptionalArchivePayload(MortalItemJournalOwnerStreamProjection.Path,
+                        resourceAdmission.Journal.Identity, resourceAdmission.Journal.SourcePath,
+                        manifestEntries, "Canonical item journal admission");
 
                 if (skillAdmission != null)
                     RequireSkillArchivePayloads(skillAdmission, manifestEntries);
@@ -766,6 +773,7 @@ public partial class SaveLoadService
             normalizedPath.Equals(ResourceMaterializationContract.HistoryPath, StringComparison.OrdinalIgnoreCase) ||
             normalizedPath.Equals(ValidationService.CanonicalActiveSkillsPath, StringComparison.OrdinalIgnoreCase) ||
             normalizedPath.Equals(ValidationService.CanonicalSkillMasteryPath, StringComparison.OrdinalIgnoreCase) ||
+            normalizedPath.Equals(MortalItemJournalOwnerStreamProjection.Path, StringComparison.OrdinalIgnoreCase) ||
             normalizedPath.Equals(SaveMetadataArchivePath, StringComparison.Ordinal) ||
             IsPassiveLoreBinaryArchiveMember(normalizedPath) ||
             IsCanonicalStoryArchiveMember(normalizedPath) ||
@@ -1153,9 +1161,9 @@ public partial class SaveLoadService
         }
 
         var soulProjection = await ValidateSoulStateEntryAsync(soulStateEntry);
-        var historyIdentity = await ValidateArchivedResourceStateAsync(payloadEntries, soulProjection);
+        var resourceIdentities = await ValidateArchivedResourceStateAsync(payloadEntries, soulProjection);
         var skills = await ValidateArchivedSkillMasteryAsync(payloadEntries);
-        var admitted = new ArchiveSemanticAdmission(soulProjection, historyIdentity, skills);
+        var admitted = new ArchiveSemanticAdmission(soulProjection, resourceIdentities.History, skills, resourceIdentities.Journal);
 
         var manifestEntry = FindOriginalArchiveEntry(payloadEntries, SaveManifestArchivePath);
         if (manifestEntry == null)
@@ -1277,13 +1285,20 @@ public partial class SaveLoadService
 
     private sealed record ArchiveMemberIdentity(long Length, string Sha256);
     private sealed record ArchiveSemanticAdmission(SoulStateStreamProjection.Result Soul,
-        ArchiveMemberIdentity History, SkillArchiveAdmission Skills);
-    private sealed record SaveResourceAdmission(string AuthorityJson, ArchiveMemberIdentity? History);
+        ArchiveMemberIdentity History, SkillArchiveAdmission Skills, ArchiveMemberIdentity? Journal);
+    private sealed record OptionalSaveMemberAdmission(ArchiveMemberIdentity? Identity, string? SourcePath);
+    private sealed record SaveResourceAdmission(string AuthorityJson, ArchiveMemberIdentity? History,
+        OptionalSaveMemberAdmission? Journal);
+    private sealed record ResourceArchiveAdmission(ArchiveMemberIdentity History, ArchiveMemberIdentity? Journal);
+
+    private static ArchiveMemberIdentity? ItemJournalIdentity(MortalItemJournalOwnerStreamProjection.Result? result) =>
+        result == null ? null : new ArchiveMemberIdentity(result.Length, result.Sha256 ??
+            throw new InvalidDataException("Canonical item journal admission has no complete original fingerprint."));
 
     private async Task<SaveResourceAdmission> ValidateCanonicalResourceStateForSaveAsync(
         FileSystemManager.CanonicalWriteLease canonicalSnapshotLease,
         SoulStateStreamProjection.Result? admittedSoul,
-        bool streamOrdinaryHistory)
+        bool streamOrdinaryHistory, bool streamOrdinaryJournal)
     {
         var definitionsJson = await ReadCanonicalStateForSaveAsync(
             canonicalSnapshotLease,
@@ -1292,6 +1307,11 @@ public partial class SaveLoadService
             canonicalSnapshotLease,
             ResourceMaterializationContract.StatePath);
         ArchiveMemberIdentity? historyIdentity = null;
+        var journal = streamOrdinaryJournal
+            ? await ReadOrdinaryOptionalArchiveMemberAsync(MortalItemJournalOwnerStreamProjection.Path,
+                candidate => MortalItemJournalOwnerStreamProjection.ReadOrdinaryAsync(_fs, canonicalSnapshotLease, candidate),
+                "Canonical item journal source")
+            : default;
         var authorityJson = await ValidateResourceDocumentsAsync(
             definitionsJson,
             stateJson,
@@ -1311,9 +1331,12 @@ public partial class SaveLoadService
             "Canonical save resource authority",
             path => admittedSoul != null && path.Equals(SoulStateArchivePath, StringComparison.Ordinal)
                 ? Task.FromResult<string?>(admittedSoul.Root.ToJsonString())
-                : ReadCanonicalStateForSaveAsync(canonicalSnapshotLease, path),
+                : streamOrdinaryJournal && path.Equals(MortalItemJournalOwnerStreamProjection.Path, StringComparison.Ordinal)
+                    ? Task.FromResult(journal.Result?.Json)
+                    : ReadCanonicalStateForSaveAsync(canonicalSnapshotLease, path),
             requirePersistedAuthorityRoot: true);
-        return new(authorityJson, historyIdentity);
+        return new(authorityJson, historyIdentity, streamOrdinaryJournal
+            ? new OptionalSaveMemberAdmission(ItemJournalIdentity(journal.Result), journal.SourcePath) : null);
     }
 
     /// <summary>
@@ -1344,7 +1367,7 @@ public partial class SaveLoadService
         return alias;
     }
 
-    private static async Task<ArchiveMemberIdentity> ValidateArchivedResourceStateAsync(
+    private static async Task<ResourceArchiveAdmission> ValidateArchivedResourceStateAsync(
         IReadOnlyDictionary<string, ZipArchiveEntry> payloadEntries,
         SoulStateStreamProjection.Result soulProjection)
     {
@@ -1358,6 +1381,7 @@ public partial class SaveLoadService
             ?? throw new InvalidDataException(
                 $"Save archive is missing mandatory canonical state '{ResourceMaterializationContract.HistoryPath}'.");
         ArchiveMemberIdentity? historyIdentity = null;
+        var journal = await ReadArchivedItemJournalAsync(payloadEntries);
         _ = await ValidateResourceDocumentsAsync(
             definitionsJson,
             stateJson,
@@ -1378,10 +1402,25 @@ public partial class SaveLoadService
             "Save archive resource authority",
             path => path.Equals(SoulStateArchivePath, StringComparison.Ordinal)
                 ? Task.FromResult<string?>(soulProjection.Root.ToJsonString())
-                : ReadOptionalArchiveEntryAsync(payloadEntries, path),
+                : path.Equals(MortalItemJournalOwnerStreamProjection.Path, StringComparison.Ordinal)
+                    ? Task.FromResult(journal?.Json)
+                    : ReadOptionalArchiveEntryAsync(payloadEntries, path),
             requirePersistedAuthorityRoot: true);
-        return historyIdentity ??
-            throw new InvalidDataException("Resource history admission has no original archive member.");
+        return new ResourceArchiveAdmission(historyIdentity ??
+            throw new InvalidDataException("Resource history admission has no original archive member."),
+            ItemJournalIdentity(journal));
+    }
+
+    private static async Task<MortalItemJournalOwnerStreamProjection.Result?> ReadArchivedItemJournalAsync(
+        IReadOnlyDictionary<string, ZipArchiveEntry> entries)
+    {
+        var entry = FindOriginalArchiveEntry(entries, MortalItemJournalOwnerStreamProjection.Path);
+        if (entry == null) return null;
+        await using var input = entry.Open();
+        using var exact = new ZipEntryExactReadStream(input, entry.Length, entry.Crc32, "Canonical item journal owner");
+        var result = MortalItemJournalOwnerStreamProjection.Read(exact, entry.Length);
+        if (result.Sha256 != null) await exact.CompleteAsync(CancellationToken.None);
+        return result;
     }
 
     private static async Task<string> ReadRequiredResourceEntryAsync(

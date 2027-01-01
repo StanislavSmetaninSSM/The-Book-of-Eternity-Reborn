@@ -144,6 +144,11 @@ internal sealed class MortalItemCarrierCatalog
         return result;
     }
 
+    // The source projection uses the same scanner vocabulary, not a second policy.
+    internal static bool IsDirectCompanionReferenceProperty(string name) => Builder.IsDirectCompanionReference(name);
+    internal static bool IsCompanionReferenceArrayProperty(string name) => Builder.IsCompanionReferenceArray(name);
+    internal static bool IsCompanionReferenceMapProperty(string name) => Builder.IsCompanionReferenceMap(name);
+
     private sealed class Builder
     {
         private static readonly string[] NpcSections = { "UpdateNPCs", "NPCsInScene" };
@@ -180,6 +185,10 @@ internal sealed class MortalItemCarrierCatalog
                 "equipment",
                 "equipmentSlots"
             };
+
+        internal static bool IsDirectCompanionReference(string name) => DirectCompanionReferenceProperties.Contains(name);
+        internal static bool IsCompanionReferenceArray(string name) => CompanionReferenceArrayProperties.Contains(name);
+        internal static bool IsCompanionReferenceMap(string name) => CompanionReferenceMapProperties.Contains(name);
 
         private readonly IdentityAmbiguityTracker _ambiguity;
         private readonly Dictionary<string, string> _firstItemPath = new(StringComparer.Ordinal);

@@ -50,10 +50,11 @@ internal sealed class CanonicalArchiveJsonReader : IDisposable
         }
     }
 
-    internal JsonTokenType ReadRequired(out string? name) => ReadToken(out var type, out name) ? type :
+    internal JsonTokenType ReadRequired(out string? name, bool includeStringValue = false) =>
+        ReadToken(out var type, out name, includeStringValue) ? type :
         throw new JsonException($"{_authorityName} ended before its JSON value was complete.");
 
-    internal bool ReadToken(out JsonTokenType type, out string? name)
+    internal bool ReadToken(out JsonTokenType type, out string? name, bool includeStringValue = false)
     {
         if (_finished) { type = default; name = null; return false; }
         while (true)
@@ -69,7 +70,8 @@ internal sealed class CanonicalArchiveJsonReader : IDisposable
             if (json.Read())
             {
                 type = json.TokenType;
-                name = type == JsonTokenType.PropertyName ? json.GetString() : null;
+                name = type == JsonTokenType.PropertyName || (includeStringValue && type == JsonTokenType.String)
+                    ? json.GetString() : null;
                 Commit(ref json);
                 return true;
             }

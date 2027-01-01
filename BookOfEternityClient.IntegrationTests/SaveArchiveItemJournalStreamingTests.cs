@@ -38,6 +38,141 @@ public sealed class SaveArchiveItemJournalStreamingTests : IDisposable
     [Fact]
     public Task ActualWriterLargeItemJournalLoadsWithExactOwner() => VerifyAsync(5_000, true);
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public async Task DetachedJournalCannotReplaceAdmittedOriginal(bool manifested, bool changeNarrative)
+    {
+        await SeedAsync(2, false);
+        var service = new SaveLoadService(_files, _state, _logger);
+        Assert.True(await service.SaveGameAsync("journal-drift", "Original item journal"));
+        var archivePath = Assert.Single(Directory.GetFiles(_files.ResolvePath("saves/manual_saves"), "*.zip"));
+        if (!manifested)
+        {
+            using var archive = ZipFile.Open(archivePath, ZipArchiveMode.Update);
+            archive.GetEntry("save_manifest.json")!.Delete();
+        }
+        var sourceHash = await HashFileAsync(archivePath);
+        var before = await HashFileAsync(_files.ResolvePath(Journal));
+        var itemBefore = await HashFileAsync(_files.ResolvePath(Inventory));
+        var indexBefore = await HashFileAsync(_files.ResolvePath(Index));
+        var generation = File.ReadAllBytes(_files.SessionGenerationPath);
+        await _files.WriteFileAtomicAsync(LiveOnly, "old live");
+        int changes = 0, prepared = 0;
+        var loader = new SaveLoadService(_files, _state, _logger, new SaveLoadServiceHooks
+        {
+            AfterLoadArchiveExtractedAsync = staging =>
+            {
+                var path = System.IO.Path.Combine(staging, Journal);
+                var root = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+                var row = root["entries"]![0]!.AsObject();
+                if (changeNarrative)
+                    row["journalEntries"]![0] = "Changed but valid narrative.";
+                else
+                {
+                    // The other existing reference field names the same exact item.
+                    row["existedId"] = row["itemId"]!.DeepClone();
+                    row.Remove("itemId");
+                }
+                File.WriteAllText(path, root.ToJsonString(), new UTF8Encoding(false));
+                changes++;
+                return Task.CompletedTask;
+            },
+            BeforeLoadLeaseAcquisitionAsync = () => { prepared++; return Task.CompletedTask; }
+        });
+        var result = await loader.LoadGameWithOutcomeAsync(archivePath);
+        Assert.Equal(1, changes);
+        Assert.Equal(0, prepared);
+        Assert.Equal(LoadReplacementDisposition.NotLoaded, result.Disposition);
+        Assert.Contains("Detached item journal state", result.Failure!.Message, StringComparison.Ordinal);
+        Assert.Equal(generation, File.ReadAllBytes(_files.SessionGenerationPath));
+        Assert.Equal(before, await HashFileAsync(_files.ResolvePath(Journal)));
+        Assert.Equal(itemBefore, await HashFileAsync(_files.ResolvePath(Inventory)));
+        Assert.Equal(indexBefore, await HashFileAsync(_files.ResolvePath(Index)));
+        Assert.Equal(sourceHash, await HashFileAsync(archivePath));
+        Assert.Equal("old live", await _files.ReadFileAsync(LiveOnly));
+        Assert.False(File.Exists(_files.ActiveLoadTransactionJournalPath));
+    }
+
+    [Fact]
+    public async Task DetachedJournalCannotIntroduceAnAbsentOriginal()
+    {
+        var service = new SaveLoadService(_files, _state, _logger);
+        Assert.False(_files.FileExists(Journal));
+        Assert.True(await service.SaveGameAsync("journal-absence", "No original journal"));
+        var archivePath = Assert.Single(Directory.GetFiles(_files.ResolvePath("saves/manual_saves"), "*.zip"));
+        var sourceHash = await HashFileAsync(archivePath);
+        var generation = File.ReadAllBytes(_files.SessionGenerationPath);
+        await _files.WriteFileAtomicAsync(LiveOnly, "old live");
+        int prepared = 0;
+        var loader = new SaveLoadService(_files, _state, _logger, new SaveLoadServiceHooks
+        {
+            AfterLoadArchiveExtractedAsync = staging =>
+            {
+                var path = System.IO.Path.Combine(staging, Journal);
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, """{"entries":[]}""", new UTF8Encoding(false));
+                return Task.CompletedTask;
+            },
+            BeforeLoadLeaseAcquisitionAsync = () => { prepared++; return Task.CompletedTask; }
+        });
+        var result = await loader.LoadGameWithOutcomeAsync(archivePath);
+        Assert.Equal(LoadReplacementDisposition.NotLoaded, result.Disposition);
+        Assert.Equal(0, prepared);
+        Assert.Contains("Unexpected detached item journal state", result.Failure!.Message, StringComparison.Ordinal);
+        Assert.False(_files.FileExists(Journal));
+        Assert.Equal(generation, File.ReadAllBytes(_files.SessionGenerationPath));
+        Assert.Equal(sourceHash, await HashFileAsync(archivePath));
+        Assert.Equal("old live", await _files.ReadFileAsync(LiveOnly));
+        Assert.False(File.Exists(_files.ActiveLoadTransactionJournalPath));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OrdinarySaveResolvesUniqueJournalCaseAliasBeforeCopy(bool valid)
+    {
+        await SeedAsync(2, false);
+        const string aliasPath = "game_state/npcs/ITEM_JOURNALS.JSON";
+        var source = _files.ResolvePath(Journal);
+        var alias = _files.ResolvePath(aliasPath);
+        var temporary = source + ".case-move";
+        File.Move(source, temporary);
+        File.Move(temporary, alias);
+        if (!valid)
+        {
+            var root = JsonNode.Parse(File.ReadAllText(alias))!.AsObject();
+            root["entries"]![0]!["sourceItemId"] = ItemId.ToUpperInvariant();
+            File.WriteAllText(alias, root.ToJsonString(), new UTF8Encoding(false));
+        }
+        var original = await HashFileAsync(alias);
+        var service = new SaveLoadService(_files, _state, _logger);
+        Assert.Equal(valid, await service.SaveGameAsync("journal-case-alias", "Exact journal alias"));
+        Assert.Equal(original, await HashFileAsync(alias));
+        if (!valid)
+        {
+            Assert.Contains(_logger.Errors, error => error.ToString().Contains(
+                "mortal_item_materialization_identity_ambiguity", StringComparison.Ordinal));
+            Assert.Empty(await service.GetAvailableSavesAsync("saves/manual_saves"));
+            return;
+        }
+        Assert.Single(await service.GetAvailableSavesAsync("saves/manual_saves"));
+        var archivePath = Assert.Single(Directory.GetFiles(_files.ResolvePath("saves/manual_saves"), "*.zip"));
+        using (var archive = ZipFile.OpenRead(archivePath))
+        {
+            var entry = Assert.IsType<ZipArchiveEntry>(archive.GetEntry(aliasPath));
+            await using var stream = entry.Open();
+            Assert.Equal(original, Convert.ToHexString(await SHA256.HashDataAsync(stream)));
+        }
+        var result = await service.LoadGameWithOutcomeAsync(archivePath);
+        Assert.Equal(LoadReplacementDisposition.Committed, result.Disposition);
+        Assert.Equal(original, await HashFileAsync(_files.ResolvePath(Journal)));
+        if (OperatingSystem.IsLinux()) Assert.False(File.Exists(alias));
+        Assert.False(File.Exists(_files.ActiveLoadTransactionJournalPath));
+    }
+
     private async Task VerifyAsync(int entryCount, bool large)
     {
         var clock = Stopwatch.StartNew();
