@@ -2271,6 +2271,10 @@ public sealed class SaveLoadServiceTests : IDisposable
         SaveLoadService.ValidateTrustedArchiveBudget(
             [new(MortalItemCompanionOwnerStreamProjection.JournalPath, IsDirectory: false,
                 Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
+        foreach (var path in CanonicalResourceOwnerAuthorityComposer.SourceAuthorityPaths
+                     .Append(CanonicalResourceOwnerAuthorityComposer.AuthorityPath))
+            SaveLoadService.ValidateTrustedArchiveBudget(
+                [new(path, IsDirectory: false, Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
         var aggregateExact = Enumerable
             .Range(
                 0,
@@ -2295,7 +2299,6 @@ public sealed class SaveLoadServiceTests : IDisposable
                      "stories/mortal_life_0.jsonl", "stories/mortal_life_01.jsonl",
                      "stories/mortal_life_2147483648.jsonl", "stories/nested/chaos_sea.jsonl",
                      "stories/mortal_life_1.json", "stories/CHAOS_SEA.jsonl",
-                     AfterlifeEntityProfileState.StatePath, ShiningAbodeState.StatePath,
                      "lore/document.json", "lore/subdir/document.json", "lore/../large.bin",
                      "lore/subdir/../large.bin", "lore//large.bin", "lore/./large.bin",
                      "lore/ subdir/large.bin", "lore/subdir /large.bin",
@@ -2333,6 +2336,11 @@ public sealed class SaveLoadServiceTests : IDisposable
                 Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
         aggregateExact.Add(new(MortalItemCompanionOwnerStreamProjection.JournalPath, IsDirectory: false,
             Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
+        foreach (var path in CanonicalResourceOwnerAuthorityComposer.SourceAuthorityPaths
+                     .Append(CanonicalResourceOwnerAuthorityComposer.AuthorityPath)
+                     .Where(path => !aggregateExact.Any(entry => entry.Path.Equals(path, StringComparison.OrdinalIgnoreCase))))
+            aggregateExact.Add(new(path, IsDirectory: false,
+                Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
         // Archive transport does not enlarge the global turn-snapshot
         // opaque "original member" exception.
         Assert.False(SaveLoadService.IsOpaqueLoreBinary("lore/subdir/large.bin"));

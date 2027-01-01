@@ -68,17 +68,9 @@ internal static class CanonicalResourceOwnerAuthorityComposer
         ArgumentNullException.ThrowIfNull(readDocumentAsync);
 
         var issues = new List<ValidationIssue>();
-        var documents = new Dictionary<string, string?>(StringComparer.Ordinal);
-
-        async Task<string?> ReadAsync(string path)
-        {
-            if (!documents.TryGetValue(path, out var json))
-            {
-                json = await readDocumentAsync(path);
-                documents.Add(path, json);
-            }
-            return json;
-        }
+        // Each declared source is consumed once by this composition; retain
+        // typed owners, not another operation-wide copy of every raw string.
+        Task<string?> ReadAsync(string path) => readDocumentAsync(path);
 
         var inventory = ParseOptionalObject(
             await ReadAsync(InventoryEquipmentService.ItemsPath),
@@ -587,7 +579,9 @@ internal static class CanonicalResourceOwnerAuthorityComposer
                 "resource_owner_duplicate_property");
             if (duplicateIssues.Count != 0)
                 return false;
-            root = JsonNode.Parse(document.RootElement.GetRawText())!.AsObject();
+            // The original text was already accepted by the strict duplicate scan.
+            // Avoid manufacturing another whole raw root string.
+            root = JsonNode.Parse(json)!.AsObject();
             return true;
         }
         catch (JsonException)

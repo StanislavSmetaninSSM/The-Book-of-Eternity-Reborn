@@ -261,6 +261,15 @@ public partial class SaveLoadService
                     RequireOptionalArchivePayload(ResourceMaterializationContract.StatePath,
                         resourceAdmission.State, ResourceMaterializationContract.StatePath,
                         manifestEntries, "Canonical resource state admission");
+                foreach (var (path, owner) in resourceAdmission.Owners)
+                {
+                    // The authority member is intentionally generated from the
+                    // exact validated semantic equality, not copied raw.
+                    if (path.Equals(CanonicalResourceOwnerAuthorityComposer.AuthorityPath, StringComparison.Ordinal))
+                        continue;
+                    RequireOptionalArchivePayload(path, owner.Identity, owner.SourcePath,
+                        manifestEntries, "Canonical resource owner admission");
+                }
                 foreach (var (path, companion) in resourceAdmission.Companions)
                     RequireOptionalArchivePayload(path, companion.Identity, companion.SourcePath,
                         manifestEntries, ItemCompanionAdmissionLabel(path));
@@ -781,7 +790,8 @@ public partial class SaveLoadService
             normalizedPath.Equals(ResourceMaterializationContract.StatePath, StringComparison.OrdinalIgnoreCase) ||
             normalizedPath.Equals(ValidationService.CanonicalActiveSkillsPath, StringComparison.OrdinalIgnoreCase) ||
             normalizedPath.Equals(ValidationService.CanonicalSkillMasteryPath, StringComparison.OrdinalIgnoreCase) ||
-            CanonicalResourceOwnerAuthorityComposer.MortalItemCompanionPaths.Contains(normalizedPath, StringComparer.OrdinalIgnoreCase) ||
+            CanonicalResourceOwnerAuthorityComposer.SourceAuthorityPaths.Contains(normalizedPath, StringComparer.OrdinalIgnoreCase) ||
+            normalizedPath.Equals(CanonicalResourceOwnerAuthorityComposer.AuthorityPath, StringComparison.OrdinalIgnoreCase) ||
             normalizedPath.Equals(SaveMetadataArchivePath, StringComparison.Ordinal) ||
             IsPassiveLoreBinaryArchiveMember(normalizedPath) ||
             IsCanonicalStoryArchiveMember(normalizedPath) ||
@@ -1172,7 +1182,7 @@ public partial class SaveLoadService
         var resourceIdentities = await ValidateArchivedResourceStateAsync(payloadEntries, soulProjection);
         var skills = await ValidateArchivedSkillMasteryAsync(payloadEntries);
         var admitted = new ArchiveSemanticAdmission(soulProjection, resourceIdentities.History, skills,
-            resourceIdentities.Companions, resourceIdentities.Definitions, resourceIdentities.State);
+            resourceIdentities.Companions, resourceIdentities.Definitions, resourceIdentities.State, resourceIdentities.Owners);
 
         var manifestEntry = FindOriginalArchiveEntry(payloadEntries, SaveManifestArchivePath);
         if (manifestEntry == null)
@@ -1296,14 +1306,20 @@ public partial class SaveLoadService
     private sealed record ArchiveSemanticAdmission(SoulStateStreamProjection.Result Soul,
         ArchiveMemberIdentity History, SkillArchiveAdmission Skills,
         IReadOnlyDictionary<string, ArchiveMemberIdentity?> Companions,
-        ArchiveMemberIdentity Definitions, ArchiveMemberIdentity State);
+        ArchiveMemberIdentity Definitions, ArchiveMemberIdentity State,
+        IReadOnlyDictionary<string, ArchiveMemberIdentity?> Owners);
     private sealed record OptionalSaveMemberAdmission(ArchiveMemberIdentity? Identity, string? SourcePath);
     private sealed record SaveResourceAdmission(string AuthorityJson, ArchiveMemberIdentity? History,
         IReadOnlyDictionary<string, OptionalSaveMemberAdmission> Companions,
-        ArchiveMemberIdentity? Definitions, ArchiveMemberIdentity? State);
+        ArchiveMemberIdentity? Definitions, ArchiveMemberIdentity? State,
+        IReadOnlyDictionary<string, OptionalSaveMemberAdmission> Owners);
     private sealed record ResourceArchiveAdmission(ArchiveMemberIdentity History,
         IReadOnlyDictionary<string, ArchiveMemberIdentity?> Companions,
-        ArchiveMemberIdentity Definitions, ArchiveMemberIdentity State);
+        ArchiveMemberIdentity Definitions, ArchiveMemberIdentity State,
+        IReadOnlyDictionary<string, ArchiveMemberIdentity?> Owners);
+
+    private static ArchiveMemberIdentity? OwnerTextIdentity(CanonicalOwnerTextAdmission? result) =>
+        result == null ? null : new(result.Length, result.Sha256);
 
     private static ArchiveMemberIdentity RequiredResourceRootIdentity<TResult>(
         CanonicalResourceRootAdmission<TResult> source, string path) =>
@@ -1356,6 +1372,7 @@ public partial class SaveLoadService
                     ItemCompanionSourceLabel(path)));
             }
         }
+        var ownerDocuments = new Dictionary<string, OptionalSaveMemberAdmission>(StringComparer.Ordinal);
         var authorityJson = await ValidateResourceDocumentsAsync(
             definitionsResult,
             async definitions =>
@@ -1383,15 +1400,35 @@ public partial class SaveLoadService
                 return streamed.Result;
             },
             "Canonical save resource authority",
-            path => admittedSoul != null && path.Equals(SoulStateArchivePath, StringComparison.Ordinal)
-                ? Task.FromResult<string?>(admittedSoul.Root.ToJsonString())
-                : companions.TryGetValue(path, out var companion)
-                    ? Task.FromResult(companion.Result?.Json)
-                    : ReadCanonicalStateForSaveAsync(canonicalSnapshotLease, path),
+            async path =>
+            {
+                if (path.Equals(SoulStateArchivePath, StringComparison.Ordinal))
+                    return admittedSoul != null ? admittedSoul.Root.ToJsonString() :
+                        await ReadCanonicalStateForSaveAsync(canonicalSnapshotLease, path);
+                if (companions.TryGetValue(path, out var companion)) return companion.Result?.Json;
+                if (!streamOrdinaryOwnerDocuments || !_fs.UsesTrustedLocalWriter(canonicalSnapshotLease, path))
+                    return await ReadCanonicalStateForSaveAsync(canonicalSnapshotLease, path);
+
+                // Persisted resource authority remains the required exact
+                // current source; its generated canonical output is separate.
+                if (path.Equals(CanonicalResourceOwnerAuthorityComposer.AuthorityPath, StringComparison.Ordinal))
+                {
+                    var original = await CanonicalOwnerTextStream.ReadOrdinaryAsync(_fs, canonicalSnapshotLease, path);
+                    ownerDocuments.Add(path, new(OwnerTextIdentity(original), original == null ? null : path));
+                    return original?.Text;
+                }
+                // Existing fixed-member alias handling preserves a single
+                // actual case spelling. Bind that physical source in the manifest.
+                var member = await ReadOrdinaryOptionalArchiveMemberAsync(path,
+                    candidate => CanonicalOwnerTextStream.ReadOrdinaryAsync(_fs, canonicalSnapshotLease, candidate),
+                    "Canonical resource owner source");
+                ownerDocuments.Add(path, new(OwnerTextIdentity(member.Result), member.SourcePath));
+                return member.Result?.Text;
+            },
             requirePersistedAuthorityRoot: true);
         return new(authorityJson, historyIdentity, companions.ToDictionary(pair => pair.Key,
             pair => new OptionalSaveMemberAdmission(ItemCompanionIdentity(pair.Key, pair.Value.Result),
-                pair.Value.SourcePath), StringComparer.Ordinal), definitionIdentity, stateIdentity);
+                pair.Value.SourcePath), StringComparer.Ordinal), definitionIdentity, stateIdentity, ownerDocuments);
     }
 
     /// <summary>
@@ -1439,6 +1476,7 @@ public partial class SaveLoadService
         var companions = new Dictionary<string, MortalItemCompanionOwnerStreamProjection.Result?>(StringComparer.Ordinal);
         foreach (var path in CanonicalResourceOwnerAuthorityComposer.MortalItemCompanionPaths)
             companions.Add(path, await ReadArchivedItemCompanionAsync(payloadEntries, path));
+        var ownerDocuments = new Dictionary<string, ArchiveMemberIdentity?>(StringComparer.Ordinal);
         _ = await ValidateResourceDocumentsAsync(
             definitionsRoot.Result,
             async definitions =>
@@ -1465,18 +1503,22 @@ public partial class SaveLoadService
                 return streamed.Result;
             },
             "Save archive resource authority",
-            path => path.Equals(SoulStateArchivePath, StringComparison.Ordinal)
-                ? Task.FromResult<string?>(soulProjection.Root.ToJsonString())
-                : companions.TryGetValue(path, out var companion)
-                    ? Task.FromResult(companion?.Json)
-                    : ReadOptionalArchiveEntryAsync(payloadEntries, path),
+            async path =>
+            {
+                if (path.Equals(SoulStateArchivePath, StringComparison.Ordinal)) return soulProjection.Root.ToJsonString();
+                if (companions.TryGetValue(path, out var companion)) return companion?.Json;
+                var original = await ReadArchivedOwnerTextAsync(payloadEntries, path);
+                ownerDocuments.Add(path, OwnerTextIdentity(original));
+                return original?.Text;
+            },
             requirePersistedAuthorityRoot: true);
         return new ResourceArchiveAdmission(historyIdentity ??
             throw new InvalidDataException("Resource history admission has no original archive member."),
             companions.ToDictionary(pair => pair.Key, pair => ItemCompanionIdentity(pair.Key, pair.Value),
                 StringComparer.Ordinal),
             RequiredResourceRootIdentity(definitionsRoot, ResourceMaterializationContract.DefinitionsPath),
-            stateIdentity ?? throw new InvalidDataException("Canonical resource state admission has no original archive member."));
+            stateIdentity ?? throw new InvalidDataException("Canonical resource state admission has no original archive member."),
+            ownerDocuments);
     }
 
     private static async Task<MortalItemCompanionOwnerStreamProjection.Result?> ReadArchivedItemCompanionAsync(
@@ -1508,31 +1550,16 @@ public partial class SaveLoadService
         return result;
     }
 
-    private static async Task<string?> ReadOptionalArchiveEntryAsync(
-        IReadOnlyDictionary<string, ZipArchiveEntry> payloadEntries,
-        string path)
+    private static async Task<CanonicalOwnerTextAdmission?> ReadArchivedOwnerTextAsync(
+        IReadOnlyDictionary<string, ZipArchiveEntry> entries, string path)
     {
-        var entry = FindOriginalArchiveEntry(payloadEntries, path);
-        if (entry == null)
-            return null;
-
-        var bytes = await ReadArchiveEntryBytesAsync(
-            entry,
-            TrustedArchiveBudget.MaxEntryExpandedBytes,
-            $"Canonical state '{path}'");
-        try
-        {
-            return new UTF8Encoding(
-                    encoderShouldEmitUTF8Identifier: false,
-                    throwOnInvalidBytes: true)
-                .GetString(StripUtf8Bom(bytes).Span);
-        }
-        catch (DecoderFallbackException exception)
-        {
-            throw new InvalidDataException(
-                $"Canonical resource state '{path}' is not valid UTF-8.",
-                exception);
-        }
+        var entry = FindOriginalArchiveEntry(entries, path);
+        if (entry == null) return null;
+        await using var input = entry.Open();
+        using var exact = new ZipEntryExactReadStream(input, entry.Length, entry.Crc32, $"Canonical state '{path}'");
+        var result = await CanonicalOwnerTextStream.ReadAsync(exact, entry.Length, path);
+        await exact.CompleteAsync(CancellationToken.None);
+        return result;
     }
 
     private static async Task<string> ValidateResourceDocumentsAsync(
@@ -1604,52 +1631,6 @@ public partial class SaveLoadService
             ? "invalid canonical resource root"
             : string.Join(", ", issues.Select(issue => issue.Code).Distinct());
         throw new InvalidDataException($"{authorityName} is incompatible: {codes}.");
-    }
-
-    private static async Task<byte[]> ReadArchiveEntryBytesAsync(
-        ZipArchiveEntry entry,
-        long maximumLength,
-        string authorityName, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (entry.Length < 0 || entry.Length > maximumLength)
-        {
-            throw new InvalidDataException(
-                $"{authorityName} exceeds its trusted expanded-size budget.");
-        }
-
-        await using var stream = entry.Open();
-        using var buffer = new MemoryStream(
-            checked((int)entry.Length));
-        var chunk = new byte[64 * 1024];
-        var crc = new ZipPayloadCrc32();
-        long total = 0;
-        while (true)
-        {
-            var read = await stream.ReadAsync(chunk, cancellationToken);
-            if (read == 0)
-                break;
-
-            if (read > maximumLength - total || read > entry.Length - total)
-            {
-                throw new InvalidDataException(
-                    $"{authorityName} exceeded its advertised expanded length.");
-            }
-
-            total += read;
-            crc.Append(chunk.AsSpan(0, read));
-            await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
-        }
-
-        if (total != entry.Length)
-        {
-            throw new InvalidDataException(
-                $"{authorityName} did not match its advertised expanded length.");
-        }
-
-        if (crc.Value != entry.Crc32)
-            throw new InvalidDataException($"{authorityName} does not match its declared ZIP CRC-32.");
-        return buffer.ToArray();
     }
 
     private static async Task<string> ComputeArchiveEntrySha256Async(

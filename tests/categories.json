@@ -2,14 +2,41 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "streamed-remaining-owner-text-parser",
+      "responsibility": "#1597 T008d4 strict chunked UTF8 canonical owner text decoder, BOM/extent and raw SHA parity.",
+      "excludes": "No physical Load or complete runtime qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/CanonicalOwnerTextStream.cs",
+        "BookOfEternityClient.Tests/CanonicalOwnerTextStreamTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.CanonicalOwnerTextStreamTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-remaining-owner-admission",
-      "responsibility": "#1597 T008d4 actual canonical small inline readable item, exact inventory/index/owner and ordinary Save/list/typed Load.",
+      "responsibility": "#1597 T008d4 canonical owner exact raw and semantic admission, detached drift/absence refusal, inventory alias and generated authority parity.",
       "excludes": "Not actual played 5000 entries or naturally writer-generated 70MiB authority, no full ordinary runtime or whole issue qualification.",
       "changeHints": [
         "BookOfEternityClient/Services/CanonicalResourceOwnerAuthorityComposer.cs",
         "BookOfEternityClient/Services/SaveLoadService.cs",
         "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
-        "BookOfEternityClient.IntegrationTests/SaveArchiveRemainingOwnerStreamingTests.cs"
+        "BookOfEternityClient.IntegrationTests/SaveArchiveRemainingOwnerStreamingTests.cs",
+        "BookOfEternityClient/Services/CanonicalOwnerTextStream.cs",
+        "BookOfEternityClient/Services/AfterlifeEntityProfileState.cs"
       ],
       "related": [],
       "requirements": {
@@ -23,7 +50,10 @@
         {
           "project": "integration",
           "tests": [
-            "BookOfEternityClient.Tests.SaveArchiveRemainingOwnerStreamingTests.ActualWriterSmallInlineReadableItemLoadsWithExactOwner"
+            "BookOfEternityClient.Tests.SaveArchiveRemainingOwnerStreamingTests.ActualWriterSmallInlineReadableItemLoadsWithExactOwner",
+            "BookOfEternityClient.Tests.SaveArchiveRemainingOwnerStreamingTests.DetachedRemainingOwnerCannotChangeOrIntroduceOriginal",
+            "BookOfEternityClient.Tests.SaveArchiveRemainingOwnerStreamingTests.OrdinaryInventoryCaseAliasJoinsExactPhysicalOriginal",
+            "BookOfEternityClient.Tests.SaveArchiveRemainingOwnerStreamingTests.SaveRecomposesEqualPersistedOwnerAuthorityWithoutRewritingLiveRawSource"
           ]
         }
       ]

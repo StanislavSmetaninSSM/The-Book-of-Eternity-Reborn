@@ -2,6 +2,8 @@ using BookOfEternityClient.Services.GmRuntime;
 using System.Buffers;
 using System.Collections.Frozen;
 using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Nodes;
 using BookOfEternityClient.Configuration;
 using BookOfEternityClient.Core;
@@ -462,7 +464,10 @@ public partial class SaveLoadService
             var companionImages = admitted.Companions.ToDictionary(pair => pair.Key,
                 pair => BindOriginalOptionalArchiveStage(pair.Key, pair.Value, entries.ContainsKey(pair.Key),
                     scratch, stagingRoot, ItemCompanionStageLabel(pair.Key)), StringComparer.Ordinal);
-            PrepareDetachedLoadProfile(stagingRoot, entries.Keys, admitted.Soul.Root);
+            var ownerImages = admitted.Owners.ToDictionary(pair => pair.Key,
+                pair => BindOriginalOptionalArchiveStage(pair.Key, pair.Value, entries.ContainsKey(pair.Key),
+                    scratch, stagingRoot, "resource owner state"), StringComparer.Ordinal);
+            var profilePostImage = await PrepareDetachedLoadProfileAsync(stagingRoot, scratch, ownerImages, admitted.Soul.Root);
             // Keep the exact original-bound image, not a recapture after
             // projection. Candidate revalidation and publication verify it again.
             var images = entries.Keys.ToDictionary(relative => relative,
@@ -473,6 +478,9 @@ public partial class SaveLoadService
                     relative.Equals(ValidationService.CanonicalActiveSkillsPath, StringComparison.Ordinal) ? activeSkillImage! :
                     relative.Equals(ValidationService.CanonicalSkillMasteryPath, StringComparison.Ordinal) ? skillMasteryImage! :
                     companionImages.TryGetValue(relative, out var companionImage) ? companionImage! :
+                    profilePostImage != null && relative.Equals(AfterlifeEntityProfileState.StatePath, StringComparison.Ordinal)
+                        ? profilePostImage :
+                    ownerImages.TryGetValue(relative, out var ownerImage) ? ownerImage! :
                     TrustedLocalFileImage.CaptureFile(scratch,
                         Path.Combine(stagingRoot, relative.Replace('/', Path.DirectorySeparatorChar))),
                 OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -555,7 +563,7 @@ public partial class SaveLoadService
             .Concat(AfterlifeContractRegistry.All.Select(surface => surface.Path))
             .Concat(QteSceneService.BrowserTransactionRollbackPaths)
             .Concat(supplements)
-            .Concat(CanonicalResourceOwnerAuthorityComposer.MortalItemCompanionPaths);
+            .Concat(CanonicalResourceOwnerAuthorityComposer.SourceAuthorityPaths);
         var paths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in declarations)
         {
@@ -577,24 +585,54 @@ public partial class SaveLoadService
             throw new InvalidDataException("Incoming payload collides with the selected archive or its topology.");
     }
 
-    private static void PrepareDetachedLoadProfile(string stagingRoot, IEnumerable<string> paths,
-        JsonObject admittedSoul)
+    private static async Task<TrustedLocalFileImage?> PrepareDetachedLoadProfileAsync(string stagingRoot, TrustedLocalFileScope scratch,
+        IReadOnlyDictionary<string, TrustedLocalFileImage?> ownerImages, JsonObject admittedSoul)
     {
-        var set = paths.ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        byte[]? Read(string relative) => set.Contains(relative)
-            ? File.ReadAllBytes(Path.Combine(stagingRoot, relative.Replace('/', Path.DirectorySeparatorChar))) : null;
-        var original = AfterlifeEntityProfileState.DecodeMirrorObject(Read(AfterlifeEntityProfileState.StatePath));
-        if (original == null) return;
+        var profilePath = AfterlifeEntityProfileState.StatePath;
+        var profileImage = ownerImages.GetValueOrDefault(profilePath);
+        var original = AfterlifeEntityProfileState.DecodeMirrorText(await ReadBoundOwnerTextAsync(profilePath, profileImage));
+        if (original == null) return null;
         var projected = original.DeepClone().AsObject();
+        var abodePath = ShiningAbodeState.StatePath;
         AfterlifeEntityProfileState.ApplyPlayerSoulProfileClientAuthority(projected,
             admittedSoul,
-            AfterlifeEntityProfileState.DecodeMirrorObject(Read(ShiningAbodeState.StatePath)));
-        if (!JsonNode.DeepEquals(original, projected))
+            AfterlifeEntityProfileState.DecodeMirrorText(await ReadBoundOwnerTextAsync(
+                abodePath, ownerImages.GetValueOrDefault(abodePath))));
+        if (JsonNode.DeepEquals(original, projected)) return null;
+
+        // The mirror is the one deliberate transformation after original
+        // admission. Revalidate the exact preimage under the same exclusive
+        // handle before changing any bytes; retain its actual postimage.
+        var path = scratch.ValidateFile(Path.Combine(stagingRoot,
+            profilePath.Replace('/', Path.DirectorySeparatorChar)), allowMissing: false);
+        using (var output = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            var path = Path.Combine(stagingRoot, AfterlifeEntityProfileState.StatePath.Replace('/', Path.DirectorySeparatorChar));
-            using var output = new FileStream(path, FileMode.Truncate, FileAccess.Write, FileShare.None);
-            output.Write(FileSystemManager.EncodeUtf8WithPreamble(projected.ToJsonString(SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)));
+            if (profileImage == null || output.Length != profileImage.Length ||
+                !string.Equals(Convert.ToHexString(SHA256.HashData(output)), profileImage.Sha256, StringComparison.Ordinal))
+                throw new InvalidDataException("Detached entity profile changed before its authorized mirror update.");
+            output.Position = 0;
+            output.SetLength(0);
+            using (var writer = new StreamWriter(output, new UTF8Encoding(true), leaveOpen: true))
+                writer.Write(projected.ToJsonString(SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed));
             output.Flush(flushToDisk: true);
+            output.Position = 0;
+            var length = output.Length;
+            var sha = Convert.ToHexString(SHA256.HashData(output));
+            if (output.Position != length || output.Length != length)
+                throw new InvalidDataException("Detached entity profile postimage changed during its authorized mirror update.");
+            // Bind the actual authorized output while the exclusive handle is
+            // still held; later candidate revalidation checks the same digest.
+            return TrustedLocalFileImage.FromObservedFile(scratch, path, length, sha);
         }
+    }
+
+    private static async Task<string?> ReadBoundOwnerTextAsync(string path, TrustedLocalFileImage? image)
+    {
+        if (image == null) return null;
+        using var input = image.OpenRead();
+        var read = await CanonicalOwnerTextStream.ReadAsync(input, image.Length, path);
+        if (!string.Equals(read.Sha256, image.Sha256, StringComparison.Ordinal))
+            throw new InvalidDataException($"Detached resource owner changed before mirror projection: '{path}'.");
+        return read.Text;
     }
 }

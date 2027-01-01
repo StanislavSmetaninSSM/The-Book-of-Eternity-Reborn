@@ -512,7 +512,11 @@ internal static class AfterlifeEntityProfileState
         if (bytes == null) return null;
         using var stream = new MemoryStream(bytes, writable: false);
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        var raw = reader.ReadToEnd();
+        return DecodeMirrorText(reader.ReadToEnd());
+    }
+
+    internal static JsonObject? DecodeMirrorText(string? raw)
+    {
         if (string.IsNullOrWhiteSpace(raw)) return null;
         try { return JsonNode.Parse(raw) as JsonObject; }
         catch (System.Text.Json.JsonException) { return null; }

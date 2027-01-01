@@ -16,6 +16,10 @@ public sealed class SaveArchiveRemainingOwnerStreamingTests : IDisposable
 {
     private const string Inventory = InventoryEquipmentService.ItemsPath;
     private const string Index = MortalItemIdentityState.StatePath;
+    private const string Authority = CanonicalResourceOwnerAuthorityComposer.AuthorityPath;
+    private const string Profiles = AfterlifeEntityProfileState.StatePath;
+    private const string Abode = ShiningAbodeState.StatePath;
+    private const string NpcCore = NpcCoreChangesContract.NpcCorePath;
     private const string ItemId = "itm_long_inventory_fixture";
     private const string LiveOnly = "lore/inventory-stream-old-live.bin";
     private const long FormerEntryLimit = 64L * 1024 * 1024;
@@ -137,6 +141,146 @@ public sealed class SaveArchiveRemainingOwnerStreamingTests : IDisposable
         Assert.Equal(authorityLength, new FileInfo(_files.ResolvePath(path)).Length);
         Assert.Equal(authorityHash, await HashFileAsync(_files.ResolvePath(path)));
         await AssertCurrentCanonicalAsync(_files);
+    }
+
+    [Theory]
+    [InlineData(Inventory, true, true)]
+    [InlineData(Inventory, true, false)]
+    [InlineData(Index, true, true)]
+    [InlineData(Authority, true, false)]
+    [InlineData(Authority, true, true)]
+    [InlineData(Profiles, true, true)]
+    [InlineData(Profiles, false, false)]
+    [InlineData(Abode, true, false)]
+    [InlineData(NpcCore, false, true)]
+    public async Task DetachedRemainingOwnerCannotChangeOrIntroduceOriginal(string member, bool present, bool manifested)
+    {
+        await SeedAsync(2, false);
+        await AssertCurrentCanonicalAsync(_files);
+        if (member == Profiles && present)
+            await _files.WriteFileAtomicAsync(member, AfterlifeEntityProfileState.CreateDefaultRoot().ToJsonString());
+        if (member == Abode && present)
+            await _files.WriteFileAtomicAsync(member, ShiningAbodeState.CreateDefaultState().ToJsonString());
+        Assert.Equal(present, _files.FileExists(member));
+        var memberText = present ? (await _files.ReadFileAsync(member))! :
+            member == Profiles ? AfterlifeEntityProfileState.CreateDefaultRoot().ToJsonString() : """{"NPCsInScene":[]}""";
+        var roots = new[] { Inventory, Index, Authority, member }.Distinct(StringComparer.Ordinal).ToArray();
+        var before = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var root in roots)
+            before.Add(root, _files.FileExists(root) ? await HashFileAsync(_files.ResolvePath(root)) : null);
+        var service = new SaveLoadService(_files, _state, _logger);
+        Assert.True(await service.SaveGameAsync("owner-drift", "Exact original resource owner"),
+            string.Join(Environment.NewLine, _logger.Errors));
+        var archivePath = Assert.Single(Directory.GetFiles(_files.ResolvePath("saves/manual_saves"), "*.zip"));
+        if (!manifested)
+        {
+            using var archive = ZipFile.Open(archivePath, ZipArchiveMode.Update);
+            archive.GetEntry("save_manifest.json")!.Delete();
+        }
+        var sourceHash = await HashFileAsync(archivePath);
+        var generation = File.ReadAllBytes(_files.SessionGenerationPath);
+        await _files.WriteFileAtomicAsync(LiveOnly, "old live");
+        int extracted = 0, prepared = 0;
+        var loader = new SaveLoadService(_files, _state, _logger, new SaveLoadServiceHooks
+        {
+            AfterLoadArchiveExtractedAsync = staging =>
+            {
+                var target = Path.Combine(staging, member);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                // Existing current semantics unchanged; this is unauthorized original raw drift.
+                File.WriteAllText(target, memberText + "\n", new UTF8Encoding(false));
+                extracted++;
+                return Task.CompletedTask;
+            },
+            BeforeLoadLeaseAcquisitionAsync = () => { prepared++; return Task.CompletedTask; }
+        });
+        var result = await loader.LoadGameWithOutcomeAsync(archivePath);
+        Assert.Equal(1, extracted);
+        Assert.Equal(0, prepared);
+        Assert.Equal(LoadReplacementDisposition.NotLoaded, result.Disposition);
+        Assert.Contains(present ? "Detached resource owner state" : "Unexpected detached resource owner state",
+            result.Failure!.Message, StringComparison.Ordinal);
+        Assert.Contains(member, result.Failure!.Message, StringComparison.Ordinal);
+        Assert.Equal(generation, File.ReadAllBytes(_files.SessionGenerationPath));
+        Assert.Equal(sourceHash, await HashFileAsync(archivePath));
+        foreach (var pair in before)
+        {
+            Assert.Equal(pair.Value != null, _files.FileExists(pair.Key));
+            if (pair.Value != null)
+                Assert.Equal(pair.Value, await HashFileAsync(_files.ResolvePath(pair.Key)));
+        }
+        Assert.Equal("old live", await _files.ReadFileAsync(LiveOnly));
+        Assert.False(File.Exists(_files.ActiveLoadTransactionJournalPath));
+    }
+
+    [Fact]
+    public async Task OrdinaryInventoryCaseAliasJoinsExactPhysicalOriginal()
+    {
+        await SeedAsync(2, false);
+        await AssertCurrentCanonicalAsync(_files);
+        const string aliasPath = "game_state/inventory/ITEMS.JSON";
+        var path = _files.ResolvePath(Inventory);
+        var alias = _files.ResolvePath(aliasPath);
+        var temp = path + ".case-move";
+        File.Move(path, temp);
+        File.Move(temp, alias);
+        var originalHash = await HashFileAsync(alias);
+        var service = new SaveLoadService(_files, _state, _logger);
+        Assert.True(await service.SaveGameAsync("owner-case-alias", "Exact original inventory alias"),
+            string.Join(Environment.NewLine, _logger.Errors));
+        Assert.Equal(originalHash, await HashFileAsync(alias));
+        var archivePath = Assert.Single(Directory.GetFiles(_files.ResolvePath("saves/manual_saves"), "*.zip"));
+        using (var archive = ZipFile.OpenRead(archivePath))
+        {
+            var entry = Assert.IsType<ZipArchiveEntry>(archive.GetEntry(aliasPath));
+            using var stream = entry.Open();
+            Assert.Equal(originalHash, Convert.ToHexString(await SHA256.HashDataAsync(stream)));
+        }
+        Assert.Single(await service.GetAvailableSavesAsync("saves/manual_saves"));
+        var outcome = await service.LoadGameWithOutcomeAsync(archivePath);
+        Assert.Equal(LoadReplacementDisposition.Committed, outcome.Disposition);
+        Assert.Equal(originalHash, await HashFileAsync(_files.ResolvePath(Inventory)));
+        if (OperatingSystem.IsLinux()) Assert.False(File.Exists(alias));
+        Assert.False(File.Exists(_files.ActiveLoadTransactionJournalPath));
+    }
+
+    [Fact]
+    public async Task SaveRecomposesEqualPersistedOwnerAuthorityWithoutRewritingLiveRawSource()
+    {
+        await SeedAsync(2, false);
+        var source = _files.ResolvePath(Authority);
+        var original = (await _files.ReadFileAsync(Authority))!;
+        File.WriteAllText(source, "\n " + original + " \n", new UTF8Encoding(true));
+        var liveHash = await HashFileAsync(source);
+        var service = new SaveLoadService(_files, _state, _logger);
+        Assert.True(await service.SaveGameAsync("authority-generated", "Equivalent source owner layout"),
+            string.Join(Environment.NewLine, _logger.Errors));
+        Assert.Equal(liveHash, await HashFileAsync(source));
+        var archivePath = Assert.Single(Directory.GetFiles(_files.ResolvePath("saves/manual_saves"), "*.zip"));
+        string archiveHash;
+        using (var archive = ZipFile.OpenRead(archivePath))
+        {
+            var entry = archive.GetEntry(Authority)!;
+            byte[] bytes;
+            using (var stream = entry.Open())
+            using (var copy = new MemoryStream())
+            {
+                await stream.CopyToAsync(copy);
+                bytes = copy.ToArray();
+            }
+            archiveHash = Convert.ToHexString(SHA256.HashData(bytes));
+            Assert.NotEqual(liveHash, archiveHash);
+            Assert.True(JsonNode.DeepEquals(JsonNode.Parse(original), JsonNode.Parse(bytes)));
+            using var manifestStream = archive.GetEntry("save_manifest.json")!.Open();
+            using var manifest = JsonDocument.Parse(manifestStream);
+            var row = Assert.Single(manifest.RootElement.GetProperty("entries").EnumerateArray(),
+                item => item.GetProperty("path").GetString() == Authority);
+            Assert.Equal(bytes.LongLength, row.GetProperty("length").GetInt64());
+            Assert.Equal(archiveHash, row.GetProperty("sha256").GetString(), ignoreCase: true);
+        }
+        var outcome = await service.LoadGameWithOutcomeAsync(archivePath);
+        Assert.Equal(LoadReplacementDisposition.Committed, outcome.Disposition);
+        Assert.Equal(archiveHash, await HashFileAsync(_files.ResolvePath(Authority)));
     }
 
     private async Task VerifyAsync(int entryCount, bool large)

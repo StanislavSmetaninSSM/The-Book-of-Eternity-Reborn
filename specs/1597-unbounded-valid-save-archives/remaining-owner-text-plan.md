@@ -85,3 +85,14 @@ resource/companion/soul/archive paths. No broader ordinary runtime
 claim. Config/profile remaining eager runtime paths and final generic
 aggregate/member cap removal, real large aggregate and live
 game/relay verification are separate T008e/T009.
+
+## Causal baseline, 2027-01-01
+
+Exact test-only 8d6f1f9a. Actual small inventory 4,384 B
+accepted/list1/Committed, 1/1 PASS (runner39.594s). Actual
+large inventory 71,638,138 B / 5,000 valid text entries and
+writer archive with legal equivalent authority layout 73,400,381 B
+failed exactly on old per-entry expanded-size budget, list0 and
+NotLoaded, 0/2 PASS (runner44.152s). No skip, duplicate, timeout,
+fixture failure or incomplete owned cleanup; build0 errors;
+OOM0. Causal source-only candidate follows, not yet qualified.
