@@ -62,7 +62,7 @@ public sealed class SaveArchiveZip64PreflightTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(4)]
+    [InlineData(10)]
     public void CompactReadableZip64EpiloguePassesRawPreflight(int extensibleBytes)
     {
         using var archive = MakeCompactZip64(extensibleBytes);
@@ -94,9 +94,13 @@ public sealed class SaveArchiveZip64PreflightTests
     [InlineData("classic-offset-conflict")]
     [InlineData("extended-range-overrun")]
     [InlineData("extended-count-under")]
+    [InlineData("extensible-header-short")]
+    [InlineData("extensible-size-too-large")]
+    [InlineData("extensible-size-too-small")]
     public void CompactZip64RejectsMalformedEpilogueBeforeMaterialization(string kind)
     {
-        using var valid = MakeCompactZip64(0);
+        using var valid = MakeCompactZip64(kind == "extensible-header-short" ? 4 :
+            kind.StartsWith("extensible-", StringComparison.Ordinal) ? 10 : 0);
         var bytes = valid.ToArray();
         var classic = bytes.AsSpan(bytes.Length - EocdLength, EocdLength);
         var locator = bytes.AsSpan(bytes.Length - EocdLength - LocatorLength, LocatorLength);
@@ -154,6 +158,15 @@ public sealed class SaveArchiveZip64PreflightTests
                 BinaryPrimitives.WriteUInt64LittleEndian(record[24..], 1);
                 BinaryPrimitives.WriteUInt64LittleEndian(record[32..], 1);
                 break;
+            case "extensible-header-short":
+                // The compact fixture contains only four bytes of the required
+                // six-byte extension header; record length itself is accurate.
+                break;
+            case "extensible-size-too-large":
+            case "extensible-size-too-small":
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(recordStart + Zip64RecordMinimum + 2),
+                    kind == "extensible-size-too-large" ? 5u : 3u);
+                break;
             default: throw new ArgumentOutOfRangeException(nameof(kind));
         }
 
@@ -203,6 +216,16 @@ public sealed class SaveArchiveZip64PreflightTests
         BinaryPrimitives.WriteUInt64LittleEndian(record[32..], 2);
         BinaryPrimitives.WriteUInt64LittleEndian(record[40..], centralSize);
         BinaryPrimitives.WriteUInt64LittleEndian(record[48..], centralOffset);
+        if (extensibleBytes >= 6)
+        {
+            // APPNOTE 4.3.14.3–4: each extensible data block has a
+            // two-byte identifier and a four-byte following body length.
+            // We verify framing of opaque extension data, never its authority.
+            var extension = record[Zip64RecordMinimum..];
+            BinaryPrimitives.WriteUInt16LittleEndian(extension, 0xcafe);
+            BinaryPrimitives.WriteUInt32LittleEndian(extension[2..], (uint)(extensibleBytes - 6));
+            extension[6..].Fill(0x4c);
+        }
         var locator = bytes.AsSpan(classicOffset + record.Length, LocatorLength);
         BinaryPrimitives.WriteUInt32LittleEndian(locator, Locator);
         BinaryPrimitives.WriteUInt64LittleEndian(locator[8..], (ulong)classicOffset);

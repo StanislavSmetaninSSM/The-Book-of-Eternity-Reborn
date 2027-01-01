@@ -96,3 +96,13 @@ Platform-reader byte readback is separate from production raw preflight.
 No product change; build/run pending. No per-entry ZIP64 central extra
 coverage in this block. Older classic structural and real many-file
 Save/list/Load evidence remains unchanged.
+Independent SOURCE review flagged that the original four-byte extensible
+sector was merely reader-tolerated, not well-framed. Before the RED run,
+corrected the valid extended case to a ten-byte block with six-byte
+header and four opaque bytes, per APPNOTE 4.3.14.3–4. Added three
+structural negatives for short extension header and body over/under-run.
+Preserve framed unknown extension data without interpreting it as
+authority, skip by checked declared extent; do not allocate based on
+its length. The original test-only build succeeded but did not execute
+before this precision correction. Final RED fixture 22 cases (three
+writer counts, two compact valid epilogues, seventeen malformed).
