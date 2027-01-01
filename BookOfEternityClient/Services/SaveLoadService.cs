@@ -955,15 +955,6 @@ public partial class SaveLoadService
                 var localHeaderOffset = BinaryPrimitives
                     .ReadUInt32LittleEndian(
                         headerSpan.Slice(42, 4));
-                if (entryDisk != 0 ||
-                    compressedLength == uint.MaxValue ||
-                    expandedLength == uint.MaxValue ||
-                    localHeaderOffset == uint.MaxValue)
-                {
-                    throw new InvalidDataException(
-                        "ZIP64 or multi-disk save entries exceed the trusted client-owned envelope.");
-                }
-
                 var recordLength = checked(
                     (long)centralDirectoryHeaderLength +
                     nameLength +
@@ -992,18 +983,18 @@ public partial class SaveLoadService
                         ex);
                 }
 
-                archiveStream.Seek(
-                    checked((long)extraLength +
-                            commentLength),
-                    SeekOrigin.Current);
-                consumedCentralDirectoryBytes +=
-                    recordLength;
+                var resolved = ReadCentralEntryEnvelope(archiveStream,
+                    extraLength, expandedLength, compressedLength, localHeaderOffset, entryDisk);
+                archiveStream.Seek(commentLength, SeekOrigin.Current);
+                consumedCentralDirectoryBytes += recordLength;
+                ValidateRawLocalEntryBounds(archiveStream, resolved, centralDirectoryOffset,
+                    tail, archiveLength - tailLength);
                 ValidateTrustedArchiveEntryBudget(
                     new SaveArchiveEntryDescriptor(
                         path,
                         IsArchiveDirectoryPath(path),
-                        expandedLength,
-                        compressedLength), ref totalExpandedBytes);
+                        resolved.ExpandedLength,
+                        resolved.CompressedLength), ref totalExpandedBytes);
             }
 
             // A declared count must consume exactly its central directory.

@@ -182,3 +182,34 @@ even with valid extension disk zero. Correct the test oracle before
 product changes to retain the explicit actual reader limitation and
 separately require valid raw single-disk structure. No claim of readable
 ordinary Load for this layout. Rebuild/causal RED again before Z2 code.
+
+### Z2 corrected causal RED and candidate (04:21 UTC)
+
+Corrected test-only WIP deb0390c49b74fdb8c358a55f06b3a942920a0b5.
+Official entry category 21 cases executed, 10 causal FAIL / 11 PASS,
+runner 23.5650636s, complete owned cleanup, no skip/timeout/duplicate.
+Six independently reader-readable ZIP64 central conditional layouts and
+one valid raw disk-only layout reach the old blanket entry refusal. The
+latter has an independently asserted current .NET reader limitation, not a
+readable-save claim (ordinary current writer uses single-disk zero). Three
+classic malformed entries were not refused. Corrected Debug unit build
+65.90s, zero errors/48 warnings.
+
+New product candidate uses one pass over each actual declared central extra
+field; fixed 4-byte TLV header and fixed maximum 28-byte ZIP64 conditional
+field buffer (format width, not an archive/data quota). Only one 0x0001
+record with precisely the required saturated classic fields in APPNOTE
+order is accepted; unknown framed extras are skipped, missing/surplus/
+duplicate/truncated fields or nonzero resolved disk/unrepresentable
+size fail. Use the actual resolved long expanded/compressed lengths and
+local offset. Validate minimum local record extent before seeking and
+verify actual small local header signature + name/extra widths and
+compressed extent before the central directory. Reuse already read
+immutable EOF tail bytes if the complete header lies there; otherwise
+one fixed small seek/read and restore the central cursor. No second
+decompression or declared-size allocation; data descriptor/local sizes
+are not incorrectly equated to central sizes. Preserve existing full
+payload hash/length and semantic checks, transitional byte budget, exact
+central framing and original stream position.
+Candidate build/GREEN pending. No actual physical >4 GiB or arbitrary byte
+limit removal claimed; current .NET disk-only layout limitation remains explicit.

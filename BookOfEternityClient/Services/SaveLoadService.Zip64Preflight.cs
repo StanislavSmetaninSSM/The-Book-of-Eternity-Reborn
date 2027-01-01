@@ -119,6 +119,128 @@ public partial class SaveLoadService
         return new(extendedTotalEntries, extendedSize, extendedOffset, recordOffset);
     }
 
+    private readonly record struct ArchiveCentralEntry(
+        long ExpandedLength, long CompressedLength, long LocalHeaderOffset);
+
+    /// <summary>
+    /// Resolves the conditional ZIP64 central-entry fields independently of
+    /// the archive epilogue. Walk the declared extra TLV range once; never
+    /// buffer an unrelated extra field or consume the central comment.
+    /// </summary>
+    private static ArchiveCentralEntry ReadCentralEntryEnvelope(Stream archiveStream,
+        ushort extraLength, uint classicExpanded, uint classicCompressed,
+        uint classicLocalOffset, ushort classicDisk)
+    {
+        var needsExpanded = classicExpanded == uint.MaxValue;
+        var needsCompressed = classicCompressed == uint.MaxValue;
+        var needsOffset = classicLocalOffset == uint.MaxValue;
+        var needsDisk = classicDisk == ushort.MaxValue;
+        var expectedWidth = (needsExpanded ? 8 : 0) + (needsCompressed ? 8 : 0) +
+            (needsOffset ? 8 : 0) + (needsDisk ? 4 : 0);
+
+        long expanded = classicExpanded;
+        long compressed = classicCompressed;
+        long offset = classicLocalOffset;
+        uint disk = classicDisk;
+        var remaining = (int)extraLength;
+        var seen = false;
+        Span<byte> header = stackalloc byte[4];
+        Span<byte> data = stackalloc byte[28]; // four conditional ZIP64 fields, not a quota
+        while (remaining != 0)
+        {
+            if (remaining < header.Length)
+                throw new InvalidDataException("Save archive has a truncated central entry extra-field header.");
+            archiveStream.ReadExactly(header);
+            remaining -= header.Length;
+            var field = BinaryPrimitives.ReadUInt16LittleEndian(header);
+            var width = BinaryPrimitives.ReadUInt16LittleEndian(header[2..]);
+            if (width > remaining)
+                throw new InvalidDataException("Save archive central entry extra field exceeds its declared range.");
+            if (field != 0x0001)
+                archiveStream.Seek(width, SeekOrigin.Current);
+            else
+            {
+                // APPNOTE 4.5.3: only the fields whose classical value is
+                // saturated are included, in this fixed order. No duplicate
+                // or surplus alternate representation is admitted.
+                if (seen || expectedWidth == 0 || width != expectedWidth)
+                    throw new InvalidDataException("ZIP64 save entry has duplicate or inconsistent extended fields.");
+                seen = true;
+                archiveStream.ReadExactly(data[..width]);
+                var cursor = 0;
+                if (needsExpanded)
+                {
+                    expanded = ReadZip64NonnegativeLong(data[cursor..], "entry expanded length");
+                    cursor += 8;
+                }
+                if (needsCompressed)
+                {
+                    compressed = ReadZip64NonnegativeLong(data[cursor..], "entry compressed length");
+                    cursor += 8;
+                }
+                if (needsOffset)
+                {
+                    offset = ReadZip64NonnegativeLong(data[cursor..], "entry local header offset");
+                    cursor += 8;
+                }
+                if (needsDisk)
+                    disk = BinaryPrimitives.ReadUInt32LittleEndian(data[cursor..]);
+            }
+            remaining -= width;
+        }
+
+        if (expectedWidth != 0 && !seen)
+            throw new InvalidDataException("ZIP64 save entry lacks its required extended fields.");
+        if (disk != 0)
+            throw new InvalidDataException("Multi-disk save archive entries are unsupported.");
+        return new(expanded, compressed, offset);
+    }
+
+    /// <summary>
+    /// Check the resolved local record's actual header and compressed byte
+    /// extent before the central directory. This does not infer payload
+    /// integrity or demand local sizes equal to central sizes (e.g. data
+    /// descriptor writers). The existing archive reader and manifested
+    /// length/hash checks remain the full payload validation. Reuse only
+    /// the initial preflight tail DATA when its header lies in that range.
+    /// </summary>
+    private static void ValidateRawLocalEntryBounds(Stream archiveStream,
+        ArchiveCentralEntry entry, long centralDirectoryOffset,
+        ReadOnlySpan<byte> tail, long tailOffset)
+    {
+        const uint localHeaderSignature = 0x04034b50;
+        const int localHeaderLength = 30;
+        if (entry.LocalHeaderOffset > centralDirectoryOffset - localHeaderLength)
+            throw new InvalidDataException("Save archive local entry offset exceeds its physical range.");
+        var available = centralDirectoryOffset - entry.LocalHeaderOffset - localHeaderLength;
+        if (entry.CompressedLength > available)
+            throw new InvalidDataException("Save archive compressed entry exceeds its physical range.");
+
+        Span<byte> header = stackalloc byte[localHeaderLength];
+        if (entry.LocalHeaderOffset >= tailOffset &&
+            entry.LocalHeaderOffset - tailOffset <= tail.Length - localHeaderLength)
+        {
+            tail.Slice((int)(entry.LocalHeaderOffset - tailOffset), localHeaderLength).CopyTo(header);
+        }
+        else
+        {
+            var centralCursor = archiveStream.Position;
+            try
+            {
+                archiveStream.Position = entry.LocalHeaderOffset;
+                archiveStream.ReadExactly(header);
+            }
+            finally { archiveStream.Position = centralCursor; }
+        }
+        if (BinaryPrimitives.ReadUInt32LittleEndian(header) != localHeaderSignature)
+            throw new InvalidDataException("Save archive local entry header signature is invalid.");
+        var localMetadataLength = (long)BinaryPrimitives.ReadUInt16LittleEndian(header[26..]) +
+            BinaryPrimitives.ReadUInt16LittleEndian(header[28..]);
+        if (localMetadataLength > available ||
+            entry.CompressedLength > available - localMetadataLength)
+            throw new InvalidDataException("Save archive local entry data exceeds its physical range.");
+    }
+
     private static long ReadZip64NonnegativeLong(ReadOnlySpan<byte> field, string name)
     {
         var value = BinaryPrimitives.ReadUInt64LittleEndian(field);
