@@ -2730,6 +2730,37 @@
       ]
     },
     {
+      "id": "save-archive-real-many-members",
+      "responsibility": "#1597 genuine ordinary writer Save/list/typed Load of 8193 zero-byte durable members with valid nested names also exceeding former total-name quota, exact manifest/restored inventory/archive/generation and old live removal.",
+      "excludes": "No expanded-byte limit removal, ZIP64, physical 1 GiB, full GM gameplay or whole issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [
+        {
+          "id": "save-archive-inventory-structural",
+          "when": "Inventory count/name policy or central directory framing changes."
+        }
+      ],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveListLoad_ValidWriterInventoryAboveFormerCountAndNameLimits"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-large-current-turn-autosave",
       "responsibility": "#1553/#1516 T016 In-flight autosave omits current rollback backups and reserved live rollback names, retains durable lore and player mod lookalike, refuses stale generation, and lists and loads exact durable bytes.",
       "excludes": "No live turn, legacy rewrite, retention or shared archive admission changes.",

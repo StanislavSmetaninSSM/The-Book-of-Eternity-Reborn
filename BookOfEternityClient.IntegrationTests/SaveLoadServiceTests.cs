@@ -509,6 +509,108 @@ public sealed class SaveLoadServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveListLoad_ValidWriterInventoryAboveFormerCountAndNameLimits()
+    {
+        const int count = 8193;
+        const long formerNameBytes = 2L * 1024 * 1024;
+        var ownPrefix = "lore/inventory-" + new string('a', 112);
+        var nestedPrefix = ownPrefix + "/" + new string('b', 120);
+        var paths = Enumerable.Range(0, count).Select(i => $"{nestedPrefix}/entry-{i:D5}.bin").ToArray();
+        Assert.True(paths.Sum(path => (long)Encoding.UTF8.GetByteCount(path)) > formerNameBytes);
+        Assert.True(paths.All(path => path.Split('/').All(component => component.Length <= 255)));
+        var unique = new HashSet<string>(paths, StringComparer.Ordinal);
+        Assert.Equal(count, unique.Count);
+        var emptyHash = Convert.ToHexString(SHA256.HashData(Array.Empty<byte>()));
+        var clock = Stopwatch.StartNew();
+        var allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
+        Directory.CreateDirectory(_fs.ResolvePath(nestedPrefix));
+        foreach (var path in paths)
+        {
+            // This test owns the fixture namespace. Zero-length data has an
+            // exact hash and proves inventory transport without large payload
+            // buffers or manufactured canonical semantic changes.
+            using var file = new FileStream(_fs.ResolvePath(path), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        }
+        Report("fixture");
+        Assert.True(await _service.SaveGameAsync("many-ordinary-members", "former inventory quotas"),
+            string.Join(Environment.NewLine, _serviceLogger.Errors.Select(error => error.ToString())));
+        Report("save");
+
+        var listed = Assert.Single(await _service.GetAvailableSavesAsync("saves/manual_saves"));
+        var archivePath = Path.GetFullPath(listed.FileName);
+        Assert.True(File.Exists(archivePath));
+        Report("list");
+        using (var archive = ZipFile.OpenRead(archivePath))
+        {
+            Assert.True(archive.Entries.Count > 8192);
+            Assert.True(archive.Entries.Sum(entry => (long)Encoding.UTF8.GetByteCount(entry.FullName)) > formerNameBytes);
+            var actual = archive.Entries.Where(entry => entry.FullName.StartsWith(nestedPrefix + "/", StringComparison.Ordinal))
+                .ToDictionary(entry => entry.FullName, StringComparer.Ordinal);
+            Assert.Equal(count, actual.Count);
+            Assert.All(paths, path => Assert.Equal(0, actual[path].Length));
+            var manifestEntry = Assert.IsType<ZipArchiveEntry>(archive.GetEntry("save_manifest.json"));
+            // Manifest/semantic byte treatment is a separate #1597 stage;
+            // deliberately keep this valid inventory fixture below that gate.
+            Assert.True(manifestEntry.Length <= SaveLoadService.TrustedArchiveBudget.MaxManifestExpandedBytes);
+            using var manifestStream = manifestEntry.Open();
+            using var manifest = await JsonDocument.ParseAsync(manifestStream);
+            var rows = manifest.RootElement.GetProperty("entries").EnumerateArray()
+                .Where(row => unique.Contains(row.GetProperty("path").GetString()!))
+                .ToDictionary(row => row.GetProperty("path").GetString()!, StringComparer.Ordinal);
+            Assert.Equal(count, rows.Count);
+            foreach (var path in paths)
+            {
+                Assert.Equal(0, rows[path].GetProperty("length").GetInt64());
+                Assert.Equal(emptyHash, rows[path].GetProperty("sha256").GetString(), ignoreCase: true);
+            }
+        }
+        var archiveHash = await HashFileAsync(archivePath);
+        var initialGeneration = File.ReadAllBytes(_fs.SessionGenerationPath);
+        Report("archive-readback");
+
+        // Never reuse the original data as readback. The actual normal Load
+        // must restore every exact name to the verified test-owned namespace.
+        Directory.Delete(_fs.ResolvePath(ownPrefix), recursive: true);
+        Assert.False(Directory.Exists(_fs.ResolvePath(ownPrefix)));
+        const string liveOnly = "lore/inventory-live-only.bin";
+        await _fs.WriteFileAtomicAsync(liveOnly, "old live state");
+        var freshFiles = new FileSystemManager(_rootPath, NullLogger<FileSystemManager>.Instance);
+        var freshState = new StateManager(freshFiles, new GameSettings(), NullLogger<StateManager>.Instance);
+        var fresh = new SaveLoadService(freshFiles, freshState, _serviceLogger);
+        var loaded = await fresh.LoadGameWithOutcomeAsync(archivePath);
+        Assert.Equal(LoadReplacementDisposition.Committed, loaded.Disposition);
+        Assert.Equal(archivePath, loaded.SelectedSourcePath);
+        Assert.NotNull(loaded.EstablishedGeneration);
+        Assert.Null(loaded.Failure);
+        Assert.False(loaded.NeedsFollowUp);
+        Assert.False(loaded.ContinuationBlocked);
+        Assert.False(initialGeneration.AsSpan().SequenceEqual(File.ReadAllBytes(freshFiles.SessionGenerationPath)));
+        Assert.False(freshFiles.FileExists(liveOnly));
+        Assert.False(File.Exists(freshFiles.ActiveLoadTransactionJournalPath));
+        Report("load");
+
+        var restored = Directory.EnumerateFiles(freshFiles.ResolvePath(ownPrefix), "*", SearchOption.AllDirectories)
+            .ToDictionary(path => Path.GetRelativePath(freshFiles.GameSessionPath, path).Replace('\\', '/'), StringComparer.Ordinal);
+        Assert.Equal(count, restored.Count);
+        Assert.True(unique.SetEquals(restored.Keys));
+        Assert.All(restored.Values, path => Assert.Equal(0, new FileInfo(path).Length));
+        Assert.Equal(archiveHash, await HashFileAsync(archivePath));
+        Assert.Equal(1, Directory.GetFiles(freshFiles.ResolvePath("saves/manual_saves"), "*.zip").Length);
+        Report("restored-readback");
+
+        void Report(string phase) =>
+            Console.WriteLine($"SAVE_ARCHIVE_MANY_MEMBERS phase={phase} elapsedMs={clock.ElapsedMilliseconds} " +
+                $"allocatedBytes={GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore} " +
+                $"workingSet={Environment.WorkingSet}");
+
+        static async Task<string> HashFileAsync(string path)
+        {
+            await using var stream = File.OpenRead(path);
+            return Convert.ToHexString(await SHA256.HashDataAsync(stream));
+        }
+    }
+
+    [Fact]
     public async Task SaveGameAsync_StreamsLargeOrdinaryPayloadAndRecordsItsExactManifest()
     {
         const string relative = "lore/large-world.bin";

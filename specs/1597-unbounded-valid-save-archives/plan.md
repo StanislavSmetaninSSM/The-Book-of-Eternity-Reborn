@@ -200,3 +200,25 @@ speed comparison. ZIP64 parser tests afterward: real writer 65534/65535/
 65536-entry classic/extended epilogues, independently reader-accepted,
 and separate entry-size/offset extra field representation; see .NET
 runtime ZipArchive source and PKWARE APPNOTE sections 4.3.12–16/4.5.3.
+
+### A.2 actual supported writer inventory — test-only preparation
+
+After exact structural checkpoint 0cfb3f2ed2a4b5e0e8f63aa3069d0d69b7bc5033,
+one genuine SaveLoadService integration fixture creates 8193 zero-byte
+durable members in its newly owned nested lore subtree, valid individually
+short components and >2 MiB of cumulative names. Ordinary Save then actual
+list, manifest exact length/empty SHA and path inventory; confirm existing
+4 MiB manifest cap remains outside tested input. Delete only fixture-owned
+originals, introduce distinct old-live marker, invoke ordinary
+LoadGameWithOutcomeAsync with fresh services, require Committed,
+no failure/follow-up/block, a different real generation and marker
+retirement, exact all 8193 restored files/names and unchanged source
+archive hash and library. This is actual full Save/list/Load operation
+of tiny file data, not a physical large total-byte/ZIP64 or game-turn claim.
+Named fixture/save/list/readback/load/restored phases report elapsed,
+allocated bytes, current working set; note limits of available diagnostics.
+Use the 10-minute dedicated save-archive-real-many-members category.
+The actual Save path currently performs a linear prior manifest path
+search per entry. Observe real cost before optimization; do not add a
+new cache to improve theoretical count at the expense of owner semantics.
+Test-only build/run pending; no new product change in this block.
