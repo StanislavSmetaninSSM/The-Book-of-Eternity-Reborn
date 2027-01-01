@@ -60,3 +60,35 @@ before Load only in the owned fixture. Check workspace and OOM
 counters at each phase; genuine resource exhaustion remains a
 resource limit, never a behavior PASS. No new immutable-result cache:
 raw validation, staged identity and generation revalidation retained.
+
+### Actual causal RED (2027-01-01 04:42 UTC)
+
+Test-only remote f6283d5bfcad75c2ed1ee97d0602ef6a6c599cea,
+Debug Integration build155.98s zero errors,169 warnings. Exact two
+distinct official singleton cases reached normal Save, independent
+manifest/hash/readback, listing and actual typed Load, followed by
+unchanged live marker/generation and journal absence on refusal.
+One 67,108,865-byte member: raw and actual Load refuse with
+"exceeds its trusted expanded-size budget", list0, NotLoaded.
+Test2.10s measured interior, runner31.548s, TRX
+b3f2d033ca5f9ad414ccd10e2ea46a67fe669f0b1597bb82c73c4f584af83ec6.
+Nine 59,768,832-byte members (537,919,488 total):
+raw and actual Load refuse with "exceeds the trusted aggregate durable
+expanded-size budget", list0, NotLoaded; measured interior10.263s,
+runner38.289s, TRX
+e65d4711f3ace41eced880ccf11029da4683e7c9365931f2efc1cb446989b57f.
+Both expected causal FAIL1/1, no skip/timeout/duplicate, runner cleanup
+complete. Sparse input was actual file length, full bytes hashed/read
+via genuine writer; no materialized Load in RED. Workspace disk
+available ~2.17GB, OOM2 unchanged.
+
+Candidate confines newly streamed passive nested binary lore class to
+archive admission; preserve prior global top-level opaque-lore predicate
+and all turn/snapshot uses unchanged. New canonical nested predicate
+checks exact prefix/suffix, component shape, no empty/dot/dotdot,
+backslash or surrounding whitespace, requires a nonempty stem; late
+canonical path/topology/hash/ownership checks remain intact. No new
+semantic-document exemptions. Exact old semantic limit and unresolved
+alias boundary controls remain and nested valid members now positive;
+assert the global predicate still rejects nested members. Candidate
+SOURCE review and new builds/GREEN pending.

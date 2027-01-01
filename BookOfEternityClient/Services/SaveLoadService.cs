@@ -736,7 +736,7 @@ public partial class SaveLoadService
         }
 
         var normalizedPath = NormalizeHostArchiveSeparators(entry.Path);
-        // Save, detached extraction and staged publication stream opaque lore,
+        // Save, detached extraction and staged publication stream passive binary lore,
         // writer-named story JSONL and the exact durable Mortal receipt history.
         // The Load profile does not materialize these members as documents.
         // Keep the existing budget for other documents and unqualified paths.
@@ -749,7 +749,7 @@ public partial class SaveLoadService
                 StringComparison.OrdinalIgnoreCase)
                 ? budget.MaxSoulStateExpandedBytes
                 : budget.MaxEntryExpandedBytes;
-        var streamedMember = IsOpaqueLoreBinary(normalizedPath) ||
+        var streamedMember = IsPassiveLoreBinaryArchiveMember(normalizedPath) ||
             IsCanonicalStoryArchiveMember(normalizedPath) ||
             normalizedPath.Equals(MortalLivingWorldSource.HistoryPath, StringComparison.Ordinal);
         if (entry.Length > expandedLimit && !streamedMember)
@@ -803,6 +803,35 @@ public partial class SaveLoadService
             path.StartsWith(prefix, StringComparison.Ordinal) &&
             path.EndsWith(suffix, StringComparison.Ordinal) &&
             path.AsSpan(prefix.Length).IndexOfAny('/', '\\') < 0;
+    }
+
+    // Archive transport can stream the ordinary passive binary lore class at
+    // any canonical nesting depth. Unlike the turn/snapshot contract above,
+    // this grants no special authority to original/candidate turn data. The
+    // ordinary Load profile, state refresh and generic JSON validation do not
+    // materialize these .bin members. Retain the old exact top-level class;
+    // require canonical lexical components for the newly admitted nested ones.
+    private static bool IsPassiveLoreBinaryArchiveMember(string path)
+    {
+        if (IsOpaqueLoreBinary(path)) return true;
+        const string prefix = "lore/";
+        const string suffix = ".bin";
+        if (!path.StartsWith(prefix, StringComparison.Ordinal) ||
+            !path.EndsWith(suffix, StringComparison.Ordinal))
+            return false;
+
+        var remaining = path.AsSpan(prefix.Length);
+        if (remaining.IndexOf('\\') >= 0) return false;
+        while (true)
+        {
+            var separator = remaining.IndexOf('/');
+            var component = separator < 0 ? remaining : remaining[..separator];
+            if (component.IsEmpty || component.SequenceEqual(".") ||
+                component.SequenceEqual("..") || component.Length != component.Trim().Length)
+                return false;
+            if (separator < 0) return component.Length > suffix.Length;
+            remaining = remaining[(separator + 1)..];
+        }
     }
 
     internal static void ValidateTrustedArchiveBeforeMaterialization(

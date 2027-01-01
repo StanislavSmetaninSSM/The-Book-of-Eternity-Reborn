@@ -2264,7 +2264,10 @@ public sealed class SaveLoadServiceTests : IDisposable
                      "stories/mortal_life_2147483648.jsonl", "stories/nested/chaos_sea.jsonl",
                      "stories/mortal_life_1.json", "stories/CHAOS_SEA.jsonl",
                      AfterlifeEntityProfileState.StatePath, ShiningAbodeState.StatePath,
-                     "lore/document.json", "lore/subdir/large.bin", "lore/../large.bin",
+                     "lore/document.json", "lore/subdir/document.json", "lore/../large.bin",
+                     "lore/subdir/../large.bin", "lore//large.bin", "lore/./large.bin",
+                     "lore/ subdir/large.bin", "lore/subdir /large.bin",
+                     "lore/subdir/large.BIN", "lore/subdir/.bin",
                      "game_state/world/MORTAL_LIVING_WORLD_HISTORY.JSON",
                      "game_state/world/nested/mortal_living_world_history.json",
                      "game_state/world/mortal_living_world_history.json.bak"
@@ -2280,6 +2283,13 @@ public sealed class SaveLoadServiceTests : IDisposable
         // Opaque streamed files do not consume the allowance for eager inputs.
         aggregateExact.Add(new("lore/large.bin", IsDirectory: false,
             Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
+        aggregateExact.Add(new("lore/subdir/large.bin", IsDirectory: false,
+            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
+        aggregateExact.Add(new("lore/a/b/another.bin", IsDirectory: false,
+            Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
+        // Archive transport does not enlarge the global turn-snapshot
+        // opaque "original member" exception.
+        Assert.False(SaveLoadService.IsOpaqueLoreBinary("lore/subdir/large.bin"));
         foreach (var story in new[]
                  {
                      StoryService.GetStoryPath("Mortal World", 1),
