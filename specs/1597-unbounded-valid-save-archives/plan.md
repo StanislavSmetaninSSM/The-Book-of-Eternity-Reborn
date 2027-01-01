@@ -1,0 +1,108 @@
+# Plan — #1597 valid archive sizes (WIP 2027-01-01)
+
+Issue [#1597](https://github.com/StanislavSmetaninSSM/The-Book-of-Eternity-Reborn/issues/1597),
+exact separately created working branch from #1516 accepted checkpoint
+14792cc32517bc7d1738f6835192827cb13cffbb. No main merge/issue closure.
+
+## Source reconnaissance
+
+- `SaveLoadService.cs`: TrustedArchiveBudget at lines 39–58; descriptor
+  checks at 701–785 (4 MiB manifest, 8 MiB soul, 64 MiB general,
+  512 MiB aggregate, 8192 entries and 2 MiB accumulated UTF-8 names).
+  Only writer-named story JSONL, exact Mortal living-world history and
+  root lore .bin have explicit streaming size exceptions. The raw central
+  preflight (819–1090) repeats thresholds and refuses ZIP64 sentinel
+  metadata; later ZipArchive preflight repeats the descriptor selection.
+  Both metadata listing (534–544) and ordinary Load call these gates.
+- Existing actual selected-source `TrustedLocalFileImage.CaptureFile` and
+  `PreparedLoadArchive` are file-backed. Loading.cs:332–442 verifies the
+  original inventory/hash, stages using a rented bounded buffer, checks
+  advertised expanded length, captures file-backed images. At present it
+  separately decompresses for manifest hashes and extraction. Preserve
+  the current exact source/current owner revalidation, private staging
+  and atomic namespace replacement; explore a same-operation staged
+  hash/image only where stable and equivalent rather than a new cache.
+- Semantic archive reads at SaveLoadService.cs:1170,1302,1360–1416,
+  1503–1542 and .Skills.cs still allocate whole byte buffers/string/JSON
+  graphs. Listing metadata, manifest, soul, resource roots/history/owner,
+  skills, config, and detached afterlife profile transformation have
+  distinct real semantics. Loading.cs:434–440,537–557 and
+  StateManager.RefreshGameStateCoreAsync:179–405 include later consumers
+  reading whole canonical documents, including chat log, current location,
+  soul, resource authority, guardians, profile/settings and output.
+  Therefore merely setting maximumLength=long.MaxValue (or deleting
+  all limits) would create unsafe allocations and possibly committed
+  continuation failure. No new absolute quota will replace them.
+- Ordinary Save producer already streams ordinary file data and records
+  exact length/hash. Existing save metadata and semantic-document owners
+  may still read whole JSON. `save-large-ordinary-member-streaming` proves
+  producer only; known opaque lore/story exemptions and accepted T016
+  autosave cannot be generalized to every member or 1 GiB whole game.
+
+## Sequence (test first, one bounded owner at a time)
+
+A. Separate raw archive structural preflight from artificial count/name
+budgets. Use standards-defined record bounds, checked arithmetic, exact
+inventory and actual stream length. Cheap real raw ZIP and descriptor
+RED for valid prior-over-limit inventory, with malformed/truncated/count
+mismatch/invalid names, path and duplicate negative controls. ZIP64 locator,
+EOCD and extra-field parsing in a distinct sub-block with tiny structural
+fixtures (actual >4 GiB source only if environment permits); multi-disk
+unsupported. Preserve source position. Inventory costs may scale with
+actual number of valid members, not a synthetic count-sized allocation.
+Do not silently mark large-byte semantic qualification from A.
+
+B. Prove phase-appropriate transport for an actual formerly disallowed
+valid durable member and total payload. First trace the complete Save,
+list, ordinary Load preparation, publication and restored-state consumer.
+Do not widen general buffers just to qualify a byte test. Move byte-size
+admission out of structural checks for proven streamed DATA; do not
+perpetuate unsound path-by-path exceptions. Audit all actual semantic
+read boundaries and keep any remaining transitional guard explicitly open.
+Use the existing pooled staging owner, exact immutable source/destination
+hash proof and existing fresh checks. Demonstrate a real >64 MiB + 1
+member and (if safe) an aggregate that crosses 512 MiB in serial test
+environment; no giant sparse file or raw archive in Git. Test one same-root
+Save/list/Load with exact source, restored length/hash, generation,
+unchanged unrelated old state on negative and no duplicate publication.
+Record actual allocations/RSS/elapsed/I/O; do not conflate a physically
+large file with valid semantic data after Load.
+
+C. Migrate specifically buffered archive metadata/manifest/semantic
+consumers (manifest/metadata first, then source-bound soul/resource/skills
+and linked afterlife/config/profile/other refreshed canonical roots per
+actual consumer). Use bounded streaming token/entry validation or
+transaction-owned disk-backed keyed data where necessary; retain strict
+schema, duplicate/UTF-8/closed document, path, role/cross-reference and
+authority. Verify actual old gates removed for valid data and no full
+archive-payload sized temporary byte copies. Domain-specific schema limits
+are not silently changed. Rerun exact related owner/canonical publication
+and invalid/abort cases after each slice. Complete only when all arbitrary
+archive byte/count/name ceilings are gone.
+
+## Existing test ownership / performance
+
+Inspect `portable-load-original-admission` (old exact budget and raw
+central-directory controls), `portable-load-entry` and resource inventory
+publication/rollback categories, `save-large-ordinary-member-streaming`,
+`save-large-current-turn-autosave`, listing, exact alias and topology
+categories. Replace prior arbitrary over-by-one *policy* expectations
+only when the corresponding behavior intentionally changes; retain every
+structural and semantic failure. Add a separate exact #1597 descriptor
+with change hints/responsibility/exclusions, no broad runner selection.
+Official Debug runner only for selected integration tests; separate
+Release product build as needed, no broad suite or hosted CI.
+
+No cache of leases, proofs or current owners. Existing selected
+file-backed image+scratch owner lifetime is one fully prepared candidate
+until committed, refused or retained for uncertainty; reuse only immutable
+DATA with exact original source, path inventory and stage generation.
+Required fresh selected archive/staging/owner revalidation is not redundant
+hash work. Large input creation via existing fixture/stream once for each
+necessary control; serial actual test under available RAM/disk. System OOM
+counter currently 2, current /tmp has ~1.1 GiB available, workspace ~2.1 GiB;
+measure again before each heavy step, preserve raw elsewhere, don't change
+gameplay limits to accommodate task host.
+
+Independent source reconnaissance accepted these distinctions and identified
+the same read/metadata/ZIP64 blockers. Implementation not begun.
