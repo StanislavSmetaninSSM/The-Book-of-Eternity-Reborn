@@ -962,8 +962,9 @@ previous=strict_settings(previous_bytes) if previous_bytes is not None else None
 if route['Route']=='ordinary-save-with-storage-retrieve':
     if sys.flags.optimize:raise ValueError('Retrieve-save requires normal assertion-enabled fixture execution')
     console_routes.require_storage_retrieve_profile(trace_profile,action_bytes,route_bytes,seed_bytes,previous_bytes)
+large_prior_launch=None
 if route['Route']=='self-save-load-turn':
-    phase_evidence.require_self_save_launch(out,seed_path,seed_bytes,action_bytes,receipt_helper,trace_profile,previous,sys.flags.optimize)
+    large_prior_launch=phase_evidence.require_self_save_launch(out,seed_path,seed_bytes,action_bytes,receipt_helper,trace_profile,previous,sys.flags.optimize)
 if restored_diagnostic and route['Route']!='birth':raise ValueError('Diagnostic import cannot run local storage routes')
 if cold_loaded:
     if trace_profile.get('SeedSHA256')!=sha(seed_bytes) or trace_profile.get('ActionSHA256')!=sha(Path(sys.argv[3]).read_bytes()):raise ValueError('Cold descriptor/action profile pin differs')
@@ -982,6 +983,8 @@ else:
     package_manifest,package_sha=phase_evidence.relay_package_preflight(out,ship,__file__)
     phase_evidence.receipt_package_proved(receipt_helper,package_manifest['ReceiptHelperPins'])
     historical_session=seed['sessionId']
+if package_manifest.get('LargePriorStory')!=trace_profile.get('LargePriorStory'):
+    raise ValueError('Large prior history package/profile differs')
 # This distinct fixture route observes the ordinary post-publication refusal
 # without a selected-review preview. It grants no authority and leaves all
 # exact package/descriptor/deployed and original lifecycle checks mandatory.
@@ -1002,7 +1005,18 @@ story_before=story.read_bytes()
 setup_line=story_before.splitlines()[0]
 if not restored_diagnostic and not cold_loaded:
     assert hashlib.sha256(setup_line).hexdigest()==seed['setupStoryEntrySha256'], 'Setup marker changed'
-all_entries=[json.loads(line) for path in (session/'stories').glob('*.jsonl') for line in path.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+if 'LargePriorStory' in trace_profile:
+    if route['Route']!='self-save-load-turn' or previous is not None or restored_diagnostic or cold_loaded:
+        raise ValueError('Large prior story restricted to explicit fresh self-Save/Load profile')
+    prior=phase_evidence.prior_fixture_readback(session,trace_profile['LargePriorStory'])
+    if prior!=large_prior_launch:raise ValueError('Prior story launch witness changed')
+    # The independent fixture parser just checked every prior row, none
+    # with requestId. Only these turn/identity projections are consumed
+    # below. Keep the small actual setup story exact.
+    all_entries=[json.loads(line) for line in story_before.decode('utf-8-sig').splitlines() if line.strip()]
+    all_entries.append({'turn':prior['MaximumTurn']})
+else:
+    all_entries=[json.loads(line) for path in (session/'stories').glob('*.jsonl') for line in path.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
 guardian_bytes=Path(sys.argv[5]).with_name('guardian.json').read_bytes() if previous else None
 guardian=strict_settings(guardian_bytes) if previous else None
 joint_held_reentry=trace_profile.get('DiagnosticBudgetProfile')=='guided-joint-held-reentry'
@@ -1704,7 +1718,7 @@ def save_current_turn(expected_saved_turn):
     prior=cut;cut=client.send((save_name+'\r').encode(),'fresh unique Save name',lambda:client.console.view.prompt('Название сохранения:',prior))
     until(lambda:client.console.view.prompt('Описание (необязательно):',cut),8,'actual Save description prompt')
     prior=cut;save_result_cut=client.send(b'\r','empty optional Save description',lambda:client.console.view.prompt('Описание (необязательно):',prior))
-    until(lambda:complete_save_observation(client.console.view,bytes(client.capture),save_result_cut),10,'complete exact clean Save outcome')
+    until(lambda:complete_save_observation(client.console.view,bytes(client.capture),save_result_cut),120 if 'LargePriorStory' in trace_profile else 10,'complete exact clean Save outcome')
     new_saves=set(saves.glob('*.zip'))-old_saves
     if len(new_saves)!=1:raise RuntimeError('Actual Save did not produce one distinct archive')
     if any(not p.is_file() or p.is_symlink() or sha(p.read_bytes())!=digest for p,digest in old_hashes.items()):raise ValueError('Prior Save archive changed')
@@ -1838,7 +1852,7 @@ def load_created_save(saved):
     load_proof=selection_proof(bytes(client.capture),load_selection_cut,console_routes.entry_menu(load_menu,load_clear=True),load_label,client.console.view)
     load_cut=client.send(b'\r','one actual Load of original unique archive',lambda:current_client_load_profile()==load_menu['profile'] and retained_selection(bytes(client.capture),load_proof)==load_label)
     result['LoadActionCut']=load_cut
-    until(lambda:b'boe-load-session-completed' in bytes(client.capture[load_cut:]),30,'actual completed Load observation')
+    until(lambda:b'boe-load-session-completed' in bytes(client.capture[load_cut:]),240 if 'LargePriorStory' in trace_profile else 30,'actual completed Load observation')
     fresh_player(client,load_cut,15);client_prompt=True
     installed=read_json(record_path)
     observed=phase_evidence.validated_load_observation(bytes(client.capture),load_cut,load_expected,installed)
@@ -1861,15 +1875,15 @@ def load_created_save(saved):
 def self_save_load_before_turn():
     global self_save_load_context
     phase_evidence.require_self_save_initial(session,previous,restored_diagnostic,cold_loaded,expected_turn)
-    before=phase_evidence.self_save_load_snapshot(session,story,relay_queue)
+    before=phase_evidence.self_save_load_snapshot(session,story,relay_queue,trace_profile.get('LargePriorStory'))
     saved=save_current_turn(41)
     content_proof=phase_evidence.verify_self_save_archive(saved['ArchiveBytes'],before)
-    after_save=phase_evidence.self_save_load_snapshot(session,story,relay_queue)
+    after_save=phase_evidence.self_save_load_snapshot(session,story,relay_queue,trace_profile.get('LargePriorStory'))
     if before!=after_save:raise ValueError('Own Save changed setup story/scoped DATA/settings/queue')
     pin=phase_evidence.self_save_archive_pin(session,Path(saved['ArchivePath']),saved['ArchiveBytes'])
     self_save_load_context=saved
     load_created_save(saved)
-    after_load=phase_evidence.self_save_load_snapshot(session,story,relay_queue)
+    after_load=phase_evidence.self_save_load_snapshot(session,story,relay_queue,trace_profile.get('LargePriorStory'))
     if before!=after_load:raise ValueError('Own Load did not restore exact setup scoped DATA/settings')
     if phase_evidence.self_save_archive_pin(session,Path(saved['ArchivePath']),saved['ArchiveBytes'])!=pin:raise ValueError('Own Save mode/path changed across Load')
     if result['PostLoadDaemonContinuity']['OriginalGuardRawHex']!=result['PostLoadDaemonContinuity']['PostLoadGuardRawHex']:
@@ -1900,7 +1914,7 @@ def self_save_load_pre_action():
     current_record=read_json(record_path);current_status=rpc({'command':'status'})
     if current_record!=result['TurnRunningRecord']:raise ValueError('Fresh B main record inconsistent before sole action')
     phase_evidence.require_self_save_turn_status(result,current_status,True)
-    readback=phase_evidence.self_save_load_snapshot(session,story,relay_queue)
+    readback=phase_evidence.self_save_load_snapshot(session,story,relay_queue,trace_profile.get('LargePriorStory'))
     if readback!=result['SelfSaveLoadProof']['Before']:raise ValueError('Setup DATA/story/settings changed before B action')
     if phase_evidence.self_save_archive_pin(session,Path(saved['ArchivePath']),saved['ArchiveBytes'])!=result['SelfSaveLoadProof']['Archive']:raise ValueError('Own Save path/hash/mode changed before B action')
     if result['PostLoadDaemonContinuity']['OriginalGuardRawHex']!=result['PostLoadDaemonContinuity']['PostLoadGuardRawHex']:

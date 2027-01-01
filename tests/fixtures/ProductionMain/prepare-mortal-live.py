@@ -11,6 +11,7 @@ import subprocess
 import time
 import zipfile
 import joint_seed_fixture
+from streamed_live_evidence import prior_fixture_witness, prior_fixture_readback, file_witness, FileWitness, PRIOR_STORY_PATH
 from relay_phase_evidence import (require_native_bootstrap_path_budget,
     relay_inventory, relay_package_preflight, strict_settings)
 
@@ -24,7 +25,8 @@ SEED_EXPORTS={
 
 def digest(path):
     """Hash actual file bytes at the current freshness boundary."""
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    with Path(path).open('rb') as source:
+        return hashlib.file_digest(source,'sha256').hexdigest()
 
 
 def safe_member(root, relative):
@@ -268,7 +270,7 @@ def install_fixture_prior_history(source,session):
             'path':'game_state/world/mortal_living_world_history.json','syntheticPriorDataOnly':True}
 
 
-def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture_prior_history=None, joint_seed_result=None):
+def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture_prior_history=None, joint_seed_result=None, fixture_prior_story=None):
     """Coordinate real publication/export once; write final readiness only after joins."""
     repo=Path(repo).absolute();dest=Path(destination).absolute();build_path=Path(build_manifest).absolute()
     if seed_scenario not in SEED_EXPORTS:raise ValueError('Unknown Mortal setup scenario')
@@ -279,6 +281,12 @@ def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture
         if seed_scenario!="offscreen-dual-due" or not prior_history.is_file() or prior_history.is_symlink():
             raise ValueError('Explicit prior history is limited to a fresh offscreen-dual-due fixture')
     else:prior_history=None
+    if fixture_prior_story is not None:
+        prior_story=Path(fixture_prior_story).absolute()
+        if seed_scenario!='scout' or joint_seed or prior_history is not None or prior_story.is_symlink() or not prior_story.is_file():
+            raise ValueError('Large prior story requires a fresh explicit scout setup')
+        prior_story_proof=prior_fixture_witness(prior_story)
+    else:prior_story=None;prior_story_proof=None
     build_raw=build_path.read_bytes();build=strict_settings(build_raw)
     if build.get('configuration')!='Debug' or build.get('framework')!='net8.0' or not build.get('toolVersions'):
         raise ValueError('Owning build configuration/tool versions required')
@@ -337,12 +345,23 @@ def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture
                         # session, not a native accepted turn. Record exact
                         # bytes before the ordinary client later validates it.
                         verified['fixturePriorHistory']=install_fixture_prior_history(prior_history,session)
+                    if prior_story is not None:
+                        target=session/PRIOR_STORY_PATH
+                        if target.exists() or target.is_symlink():raise ValueError('Fresh large prior story path already exists')
+                        with prior_story.open('rb') as source, target.open('xb') as output:
+                            shutil.copyfileobj(source,output,256*1024)
+                        if file_witness(prior_story)!=FileWitness(prior_story_proof['Length'],prior_story_proof['SHA256']):
+                            raise ValueError('Independent prior fixture source changed during copy')
+                        verified['fixturePriorStory']=prior_fixture_readback(session,prior_story_proof)
                     shutil.copytree(package,session/'_runtime');shutil.copytree(repo/'tools/gm-relay',phase/'relay')
                     (phase/'empty-user.npmrc').write_bytes(b'');(phase/'empty-global.npmrc').write_bytes(b'')
                     private_tree(dest)
                     pins={'RuntimePins':relay_inventory(session/'_runtime'),'RelayPins':relay_inventory(phase/'relay'),
                           'ReceiptHelperPins':relay_inventory(helper),'DriverSHA256':digest(driver),
                           'EvidenceModuleSHA256':digest(evidence),'ConsoleRouteModuleSHA256':digest(driver.with_name('mortal_console_routes.py'))}
+                    if prior_story_proof is not None:
+                        pins['LargePriorStory']=prior_story_proof
+                        pins['StreamedEvidenceModuleSHA256']=digest(driver.with_name('streamed_live_evidence.py'))
                     if joint_seed:
                         pins['JointSeedModuleSHA256']=digest(driver.with_name('joint_seed_fixture.py'))
                         pins['JointSeedDescriptorSHA256']=digest(seed_path)
@@ -354,6 +373,7 @@ def prepare(repo, destination, build_manifest, seed_scenario="scout", *, fixture
                     if inventory(package)!=inventory(session/'_runtime'):raise ValueError('Runtime deployment drift')
                     relay_package_preflight(phase,session/'_runtime',driver)
                     if strict_settings((phase/'relay-phase-package.json').read_bytes())['ReceiptHelperPins']!=relay_inventory(helper):raise ValueError('Helper deployment drift')
+                    if prior_story_proof is not None:prior_fixture_readback(session,prior_story_proof)
                     if joint_seed:joint_seed_fixture.validate_deployed(strict_settings(seed_path.read_bytes()),dest/'play')
                     for folder in ('input','ready') if joint_seed else ('input','output','ready'):
                         path=session/folder
@@ -403,4 +423,5 @@ if __name__=='__main__':
     parser.add_argument('--seed-scenario', choices=SEED_EXPORTS, default='scout')
     parser.add_argument('--fixture-prior-history',help='Synthetic prior receipt file for a fresh offscreen-dual-due test only')
     parser.add_argument('--joint-seed-result',help='Qualified Linux QTE42 test setup result, not a prior native relay turn')
-    args=parser.parse_args();prepare(args.repo,args.destination,args.build_manifest,args.seed_scenario,fixture_prior_history=args.fixture_prior_history,joint_seed_result=args.joint_seed_result)
+    parser.add_argument('--fixture-prior-story',help='Explicit independently generated earlier-incarnation story for fresh #1597 scout fixture')
+    args=parser.parse_args();prepare(args.repo,args.destination,args.build_manifest,args.seed_scenario,fixture_prior_history=args.fixture_prior_history,joint_seed_result=args.joint_seed_result,fixture_prior_story=args.fixture_prior_story)

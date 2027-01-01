@@ -44,3 +44,51 @@ underlying accumulator/size-only allowlist, preserves structural raw
 framing and exact manifest/publication semantics. Bounded diagnostic
 probe's 4MiB manifest fixture scope is not an admission policy. No
 success or live qualification until verified.
+
+## T009 large ordinary live qualification preparation — WIP 2027-01-01
+
+Base candidate 095b52989638578313b9b8e9290df8475be5e826. Existing
+regression run remains in progress. Test-only opt-in prior-incarnation
+story fixture for the existing real console self-save-load-turn route:
+generate a separate synthetic prior file `stories/mortal_life_1.jsonl`,
+with 65,536 fixed 16 KiB narrative JSONL rows, turns 1–40, no request
+identity or claim of actual gameplay. Preserve small real setup41 in the
+active incarnation, the original manual Save and ordinary Load A→B
+with independent typed receipt, one actual GM relay request and
+accepted turn42 only. Generate with
+`python3 -B tests/fixtures/ProductionMain/seed-large-prior-story.py --output <new-file> --target-bytes 1073741824`.
+Use the explicit `prepare-mortal-live.py --fixture-prior-story <file>`,
+fresh scout seed, matching profile and sealed package. No change to
+default game/other live profiles or production timelimits.
+
+Evidence now hashes complete ordinary files in chunks, checks exact
+archive manifest lengths/SHA and ZIP CRC to EOF, pins prior SHA,
+length, row count and maximum turn, and joins prior witness across
+publication, Save, archive, real Load, before player action and final
+disk. Exact final two story paths required. Full repair/original
+ownership, request identity and old active-story scoped proof retained.
+Prior fixture parsing is one fresh source read per explicit preparation
+and admission; immutable row summary reused within the same operation,
+but fresh physical SHA/length at each effect/ownership boundary is
+deliberate; no proof cache or borrowed authority across mutation.
+The synthetic repeating story may create a small compressed ZIP;
+existing bounded native driver's complete compressed archive byte check
+remains, so measure actual compressed size, memory, disk, time, not
+claim arbitrary compressed archives or constant RAM.
+
+Linux x86_64, Python 3, exact pinned Node 24.22.3, .NET SDK10.0.404,
+runtime8.0.34, PowerShell7.7.0. Draft local Python controls
+`test_streamed_live_evidence.py` 5/5,
+`test_large_prior_story_route.py` 5/5,
+`test-self-save-load-turn.py` 20/20,
+`test-mortal-preparation.py` 22/22; 52/52, no failures. Causal RED
+actual driver binding AttributeError and extra final-story false-positive
+were confirmed and corrected. Independent `audit_scope_reconciliation`
+bounded SOURCE PASS after binding fix; final stricter inventory
+control passed. Not an actual game run. Remaining: verify official
+regressions; exact current remote clean source/runtime build and
+native pinned package; run actual 1 GiB ordinary console Save/Load
+and GM turn; load exact own accepted autosave in real Firefox, next
+actual GM relay turn and fresh ordinary cold Load; verify unchanged
+prior history, exactly one active row per accepted turn, real browser
+result/composer and clean process closure. No hosted CI or main merge.

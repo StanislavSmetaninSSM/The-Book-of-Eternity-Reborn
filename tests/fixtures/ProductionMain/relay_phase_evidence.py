@@ -5,6 +5,12 @@ proofs are freshly checked at boundaries. No cross-phase cache.
 """
 import base64, hashlib, json, re, stat, sys
 from pathlib import Path
+PRIOR_STORY_PATH = "stories/mortal_life_1.jsonl"
+
+def prior_fixture_readback(*args, **kwargs):
+    # The default legacy routes and detached source loaders do not require this optional module.
+    from streamed_live_evidence import prior_fixture_readback as readback
+    return readback(*args, **kwargs)
 
 def parse_observed_diagnostic_trace_row(filename, raw, nonce, root, pids, owner):
     """Strict observed artifact DATA, never authority. Caller checks private files and
@@ -398,6 +404,9 @@ def relay_package_preflight(out,ship,driver):
     if manifest['DriverSHA256']!=sha(Path(driver).read_bytes()):raise ValueError('Prepared driver pin mismatch')
     if manifest.get('EvidenceModuleSHA256')!=sha(Path(__file__).read_bytes()):raise ValueError('Prepared evidence module pin mismatch')
     if manifest.get('ConsoleRouteModuleSHA256')!=sha(Path(__file__).with_name('mortal_console_routes.py').read_bytes()):raise ValueError('Prepared console route module pin mismatch')
+    if 'LargePriorStory' in manifest:
+        if manifest.get('StreamedEvidenceModuleSHA256')!=sha(Path(__file__).with_name('streamed_live_evidence.py').read_bytes()):
+            raise ValueError('Prepared streamed live evidence module pin mismatch')
     return manifest,sha(raw)
 
 TERMINAL_SOURCE_FILES=frozenset({
@@ -450,7 +459,11 @@ def relay_published_owner_join(record,status,pipe,previous):
 
 def relay_inventory(root):
     root=Path(root)
-    return {str(p.relative_to(root)):sha(p.read_bytes()) for p in sorted(root.rglob('*')) if p.is_file() and '__pycache__' not in p.parts}
+    result={}
+    for p in sorted(root.rglob('*')):
+        if p.is_file() and '__pycache__' not in p.parts:
+            with p.open('rb') as source:result[str(p.relative_to(root))]=hashlib.file_digest(source,'sha256').hexdigest()
+    return result
 
 def relay_world_inventory(session):
     # Includes exact final status/control/story bytes. No cached authority or semantic reconstruction.
@@ -1293,6 +1306,15 @@ def relay_self_save_load_turn_cleanup_proved(value, client_output, action_cut, e
             or re.fullmatch('[0-9a-f]{64}',pin['SHA256']) is None or pin['SHA256']!=value['LoadArchiveSHA256']
             or proof['FinalArchiveReadback']!=pin or value['FinalConfigSHA256']!=before['ConfigSHA256']):return False
         content=proof['ArchiveContentProof'];manifest_raw=bytes.fromhex(content['ManifestRawHex'])
+        # The old self-save proof remains exactly scoped. Only the
+        # explicitly pinned new profile adds this prior-story witness.
+        prior=before.get('LargePriorStory')
+        if prior is not None:
+            if (content.get('LargePriorStoryVerified')!=prior or
+                value.get('PhasePackage',{}).get('LargePriorStory')!=prior or
+                value['FinalWorldPins'].get(PRIOR_STORY_PATH)!=prior['SHA256'] or
+                {p for p in value['FinalWorldPins'] if p.startswith('stories/') and p.endswith('.jsonl')}!={PRIOR_STORY_PATH,before['StoryPath']}):return False
+        elif 'LargePriorStoryVerified' in content or (value.get('PhasePackage',{}).get('LargePriorStory') is not None):return False
         if (any(content[k] is not True for k in ('ManifestVerified','ConfigBytesExact','RuntimeAbsent'))
             or content['ConfigSHA256']!=before['ConfigSHA256'] or content['ManifestSHA256']!=sha(manifest_raw)
             or type(content['ManifestLength']) is not int or content['ManifestLength']!=len(manifest_raw)
@@ -1740,11 +1762,16 @@ def self_save_archive_pin(session, archive, raw, *, final=False):
     return {'Path':str(archive),'Name':archive.name,'SHA256':sha(raw),'Mode':stat.S_IMODE(archive.stat().st_mode)}
 
 
-def self_save_load_snapshot(session, story, queue):
+def self_save_load_snapshot(session, story, queue, large_prior=None):
     """Actual initial scoped DATA, never a fabricated accepted-turn result/authority."""
     session=_restored_plain_path(Path(session),True);story=_restored_plain_path(Path(story));queue=_restored_plain_path(Path(queue),True)
-    if story!=session/'stories/mortal_life_2.jsonl' or list((session/'stories').glob('*.jsonl'))!=[story]:
+    actual_stories=list((session/'stories').glob('*.jsonl'))
+    if story!=session/'stories/mortal_life_2.jsonl':
         raise ValueError('Self-Save initial story inventory differs')
+    if large_prior is None:
+        if actual_stories!=[story]:raise ValueError('Self-Save initial story inventory differs')
+    elif set(actual_stories)!={story,session/PRIOR_STORY_PATH}:
+        raise ValueError('Large-prior Self-Save story inventory differs')
     raw=story.read_bytes();rows=[strict_settings(line) for line in raw.decode('utf-8-sig').splitlines() if line.strip()]
     if len(rows)!=1 or type(rows[0].get('turn')) is not int or rows[0]['turn']!=41:
         raise ValueError('Self-Save requires only setup41, not accepted gameplay')
@@ -1761,7 +1788,10 @@ def self_save_load_snapshot(session, story, queue):
     files[history]=_restored_plain_path(path).read_bytes().hex() if path.exists() or path.is_symlink() else None
     story_name=story.relative_to(session).as_posix();files[story_name]=raw.hex()
     config=_restored_plain_path(session/'config.json').read_bytes()
-    return {'Turn':41,'StoryPath':story_name,'Files':files,'Queue':{},'ConfigSHA256':sha(config),'ConfigRawHex':config.hex()}
+    snapshot={'Turn':41,'StoryPath':story_name,'Files':files,'Queue':{},'ConfigSHA256':sha(config),'ConfigRawHex':config.hex()}
+    if large_prior is not None:
+        snapshot['LargePriorStory']=prior_fixture_readback(session,large_prior)
+    return snapshot
 
 
 def self_save_runtime_root(base):
@@ -1799,12 +1829,29 @@ def verify_self_save_archive(raw, snapshot):
             if (type(path) is not str or path=='save_manifest.json' or path.casefold() in seen or names.count(path)!=1
                 or type(row['length']) is not int or row['length']<0 or type(row['sha256']) is not str
                 or re.fullmatch('[0-9a-fA-F]{64}',row['sha256']) is None):raise ValueError('Own Save manifest path/value differs')
-            seen.add(path.casefold());payload=archive.read(path)
-            if len(payload)!=row['length'] or sha(payload)!=row['sha256'].lower():raise ValueError('Own Save payload length/hash differs')
+            seen.add(path.casefold())
+            digest=hashlib.sha256();length=0
+            # Read every full member through ZIP EOF/CRC without building
+            # a full expanded byte array. The scoped small DATA equality
+            # above and full original manifest authority are unchanged.
+            with archive.open(path) as payload:
+                while True:
+                    block=payload.read(256*1024)
+                    if not block:break
+                    length+=len(block);digest.update(block)
+            if length!=row['length'] or digest.hexdigest()!=row['sha256'].lower():raise ValueError('Own Save payload length/hash differs')
+            if snapshot.get('LargePriorStory') is not None and path==PRIOR_STORY_PATH:
+                prior=snapshot['LargePriorStory']
+                if length!=prior['Length'] or digest.hexdigest()!=prior['SHA256']:
+                    raise ValueError('Own Save large prior story differs from independent fixture witness')
         if seen!={name.casefold() for name in names if name!='save_manifest.json'}:
             raise ValueError('Own Save manifest coverage differs')
-    return {'ManifestVerified':True,'ConfigBytesExact':True,'RuntimeAbsent':True,'ConfigSHA256':sha(config),
+        if snapshot.get('LargePriorStory') is not None and PRIOR_STORY_PATH not in names:
+            raise ValueError('Own Save large prior story absent')
+    proof={'ManifestVerified':True,'ConfigBytesExact':True,'RuntimeAbsent':True,'ConfigSHA256':sha(config),
         'ManifestRawHex':manifest_raw.hex(),'ManifestLength':len(manifest_raw),'ManifestSHA256':sha(manifest_raw),'ManifestEntries':len(seen)}
+    if snapshot.get('LargePriorStory') is not None:proof['LargePriorStoryVerified']=dict(snapshot['LargePriorStory'])
+    return proof
 
 
 def require_self_save_launch(out, seed_path, seed_raw, action_raw, receipt_helper, profile, previous, optimized):
@@ -1819,6 +1866,12 @@ def require_self_save_launch(out, seed_path, seed_raw, action_raw, receipt_helpe
     seed=strict_settings(seed_raw)
     if seed.get('kind')!='seeded-live-mortal' or seed.get('basePath')!=str(root/'play'):
         raise ValueError('Self-Save seed is not this fresh initial root')
+    if 'LargePriorStory' in profile:
+        package=strict_settings(_restored_plain_path(out/'relay-phase-package.json').read_bytes())
+        if (package.get('LargePriorStory')!=profile['LargePriorStory'] or
+            package.get('StreamedEvidenceModuleSHA256')!=sha(Path(__file__).with_name('streamed_live_evidence.py').read_bytes())):
+            raise ValueError('Large prior story fixture or evidence module not bound')
+        return prior_fixture_readback(root/'play/game_session',profile['LargePriorStory'],parse=True)
 
 
 def require_self_save_turn_status(value, status, require_ready=False):
