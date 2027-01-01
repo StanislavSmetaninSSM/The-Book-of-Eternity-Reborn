@@ -453,9 +453,9 @@ public partial class SaveLoadService
                 admitted.Skills.Active, entries.ContainsKey(ValidationService.CanonicalActiveSkillsPath), scratch, stagingRoot);
             var skillMasteryImage = BindOriginalSkillStage(ValidationService.CanonicalSkillMasteryPath,
                 admitted.Skills.Mastery, entries.ContainsKey(ValidationService.CanonicalSkillMasteryPath), scratch, stagingRoot);
-            var journalImage = BindOriginalOptionalArchiveStage(MortalItemJournalOwnerStreamProjection.Path,
-                admitted.Journal, entries.ContainsKey(MortalItemJournalOwnerStreamProjection.Path),
-                scratch, stagingRoot, "item journal state");
+            var companionImages = admitted.Companions.ToDictionary(pair => pair.Key,
+                pair => BindOriginalOptionalArchiveStage(pair.Key, pair.Value, entries.ContainsKey(pair.Key),
+                    scratch, stagingRoot, ItemCompanionStageLabel(pair.Key)), StringComparer.Ordinal);
             PrepareDetachedLoadProfile(stagingRoot, entries.Keys, admitted.Soul.Root);
             // Keep the exact original-bound image, not a recapture after
             // projection. Candidate revalidation and publication verify it again.
@@ -464,7 +464,7 @@ public partial class SaveLoadService
                     relative.Equals(ResourceMaterializationContract.HistoryPath, StringComparison.Ordinal) ? historyImage :
                     relative.Equals(ValidationService.CanonicalActiveSkillsPath, StringComparison.Ordinal) ? activeSkillImage! :
                     relative.Equals(ValidationService.CanonicalSkillMasteryPath, StringComparison.Ordinal) ? skillMasteryImage! :
-                    relative.Equals(MortalItemJournalOwnerStreamProjection.Path, StringComparison.Ordinal) ? journalImage! :
+                    companionImages.TryGetValue(relative, out var companionImage) ? companionImage! :
                     TrustedLocalFileImage.CaptureFile(scratch,
                         Path.Combine(stagingRoot, relative.Replace('/', Path.DirectorySeparatorChar))),
                 OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -532,7 +532,6 @@ public partial class SaveLoadService
             ResourceMaterializationContract.HistoryPath,
             ValidationService.CanonicalActiveSkillsPath,
             ValidationService.CanonicalSkillMasteryPath,
-            MortalItemJournalOwnerStreamProjection.Path,
             CanonicalResourceOwnerAuthorityComposer.AuthorityPath,
             "config.json",
             "game_state/history/chat_log.json",
@@ -547,7 +546,8 @@ public partial class SaveLoadService
             .Concat(CanonicalStateNormalizer.NormalizerRollbackTrackedFiles)
             .Concat(AfterlifeContractRegistry.All.Select(surface => surface.Path))
             .Concat(QteSceneService.BrowserTransactionRollbackPaths)
-            .Concat(supplements);
+            .Concat(supplements)
+            .Concat(CanonicalResourceOwnerAuthorityComposer.MortalItemCompanionPaths);
         var paths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in declarations)
         {

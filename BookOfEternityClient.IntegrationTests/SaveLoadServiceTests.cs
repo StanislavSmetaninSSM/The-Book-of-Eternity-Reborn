@@ -2266,7 +2266,7 @@ public sealed class SaveLoadServiceTests : IDisposable
             SaveLoadService.ValidateTrustedArchiveBudget(
                 [new(path, IsDirectory: false, Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
         SaveLoadService.ValidateTrustedArchiveBudget(
-            [new(MortalItemJournalOwnerStreamProjection.Path, IsDirectory: false,
+            [new(MortalItemCompanionOwnerStreamProjection.JournalPath, IsDirectory: false,
                 Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
         var aggregateExact = Enumerable
             .Range(
@@ -2325,7 +2325,7 @@ public sealed class SaveLoadServiceTests : IDisposable
         foreach (var path in new[] { ValidationService.CanonicalActiveSkillsPath, ValidationService.CanonicalSkillMasteryPath })
             aggregateExact.Add(new(path, IsDirectory: false,
                 Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
-        aggregateExact.Add(new(MortalItemJournalOwnerStreamProjection.Path, IsDirectory: false,
+        aggregateExact.Add(new(MortalItemCompanionOwnerStreamProjection.JournalPath, IsDirectory: false,
             Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
         // Archive transport does not enlarge the global turn-snapshot
         // opaque "original member" exception.

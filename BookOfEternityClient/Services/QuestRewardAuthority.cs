@@ -19,7 +19,7 @@ internal static class QuestRewardAuthority
     public const string MortalItemTransitionAuthorityMismatchCode =
         "mortal_item_materialization_quest_reward_authority_mismatch";
 
-    private const string QuestHistoryPath = "game_state/quests/quest_history.json";
+    internal const string QuestHistoryPath = "game_state/quests/quest_history.json";
 
     private static readonly string[] ItemCollectionNames = ["items", "UpdateInventory"];
     private static readonly string[] SkillCollectionNames = ["activeSkillChanges", "passiveSkillChanges", "skills", "skillHistory"];
@@ -45,6 +45,9 @@ internal static class QuestRewardAuthority
     [
         "authorityStatus", "availability", "availabilityStatus", "authorityState", "state", "status"
     ];
+    internal static bool IsUnavailableStatusProperty(string propertyName) =>
+        StatusFields.Contains(propertyName, StringComparer.OrdinalIgnoreCase);
+
     private static readonly string[] ReasonFields =
     [
         "reason", "historicalReason", "unavailableReason", "unresolvedReason", "authorityReason", "historyReason"

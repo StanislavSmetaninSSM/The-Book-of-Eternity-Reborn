@@ -65,3 +65,23 @@ alone is insufficient. Soul summary name fallback and terminalGameOver
 state/message must be preserved if extending existing sidecar projection.
 Full save-list description is another UI consumer; do not truncate
 archive data. Consider distinct preview only if measured and needed.
+
+## Actual causal RED, 2027-01-01
+
+Test-only exact checkpoint `ea480afb2aeacb3806ee69459080c742e1f27826`.
+Integration build 236.01 s, 169 warnings, zero errors. Small actual
+item text 310 bytes and quest history 702 bytes both canonical shape,
+item/current reward authority, actual writer Save, raw accepted/list 1,
+typed Committed and exact readback, official 2/2 PASS runner 33.675 s,
+TRX SHA-256 `1ae77e26d57df072172fc6c8b998b6582ac680bc5633dd8b05b140e459eb401a`.
+Same shapes large actual text 71,634,064 bytes and quest history
+72,028,194 bytes, 5,000 valid prose records each. Full targeted fixture
+validation and real writer Save completed. Both raw preflight and typed
+Load refused the respective exact former expanded-size budget, listing
+empty, typed NotLoaded; old generation/live marker/member absence,
+inventory/index/owner and source archive remained unchanged. Expected
+causal 0/2 RED runner 58.539 s, TRX SHA-256
+`602859756c587ab22b83d5cc7c2c8b515aa22705f5dff3e596a84ab7d54fe640`.
+No skip, duplicate, timeout or incomplete cleanup; OOM kill counter 0.
+Candidate generalization and verification follow; this is not a live
+played-game qualification.

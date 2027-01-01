@@ -24,14 +24,14 @@ internal static class CanonicalResourceOwnerAuthorityComposer
     internal const string AuthorityPath =
         "game_state/resources/resource_owner_authority.json";
 
-    private static readonly string[] MortalItemCompanionPaths =
+    internal static readonly IReadOnlyList<string> MortalItemCompanionPaths = Array.AsReadOnly(new[]
     {
         "game_state/inventory/item_bonds.json",
         "game_state/inventory/item_text_updates.json",
         "game_state/inventory/recipes.json",
         "game_state/npcs/item_journals.json",
-        "game_state/quests/quest_history.json"
-    };
+        QuestRewardAuthority.QuestHistoryPath
+    });
 
     internal static readonly IReadOnlyList<string> SourceAuthorityPaths =
         new[]

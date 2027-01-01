@@ -2,13 +2,40 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "streamed-item-companion-owner-parser",
+      "responsibility": "#1597 T008d2 exact projected reference scanner parity for additional standalone companions, explicit quest availability case order, strict recursive syntax and UTF8.",
+      "excludes": "No game turn, full ordinary validation or unrelated owner roots.",
+      "changeHints": [
+        "BookOfEternityClient/Services/MortalItemCompanionOwnerStreamProjection.cs",
+        "BookOfEternityClient/Services/CanonicalResourceOwnerAuthorityComposer.cs",
+        "BookOfEternityClient/Services/QuestRewardAuthority.cs",
+        "BookOfEternityClient.Tests/MortalItemCompanionOwnerStreamProjectionTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 2,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.MortalItemCompanionOwnerStreamProjectionTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-item-companion-owner-admission",
       "responsibility": "#1597 T008d2 actual small canonical item text and quest history roots, exact item/index/owner, Save/list/typed Load.",
       "excludes": "No actually played 5000 entries, full ordinary runtime or whole issue qualification.",
       "changeHints": [
         "BookOfEternityClient/Services/SaveLoadService.cs",
         "BookOfEternityClient/Services/CanonicalResourceOwnerAuthorityComposer.cs",
-        "BookOfEternityClient/Services/MortalItemJournalOwnerStreamProjection.cs",
+        "BookOfEternityClient/Services/MortalItemCompanionOwnerStreamProjection.cs",
         "BookOfEternityClient/Services/QuestRewardAuthority.cs",
         "BookOfEternityClient.IntegrationTests/SaveArchiveItemCompanionStreamingTests.cs"
       ],
@@ -24,7 +51,10 @@
         {
           "project": "integration",
           "tests": [
-            "BookOfEternityClient.Tests.SaveArchiveItemCompanionStreamingTests.ActualWriterSmallCompanionLoadsWithExactOwner"
+            "BookOfEternityClient.Tests.SaveArchiveItemCompanionStreamingTests.ActualWriterSmallCompanionLoadsWithExactOwner",
+            "BookOfEternityClient.Tests.SaveArchiveItemCompanionStreamingTests.DetachedCompanionCannotChangeOrIntroduceOriginal",
+            "BookOfEternityClient.Tests.SaveArchiveItemCompanionStreamingTests.OrdinarySavePreservesUniqueCompanionCaseAlias",
+            "BookOfEternityClient.Tests.SaveArchiveItemCompanionStreamingTests.OrdinaryQuestProjectionDoesNotSkipAvailableConfusableReward"
           ]
         }
       ]
@@ -36,7 +66,7 @@
       "changeHints": [
         "BookOfEternityClient/Services/SaveLoadService.cs",
         "BookOfEternityClient/Services/CanonicalResourceOwnerAuthorityComposer.cs",
-        "BookOfEternityClient/Services/MortalItemJournalOwnerStreamProjection.cs",
+        "BookOfEternityClient/Services/MortalItemCompanionOwnerStreamProjection.cs",
         "BookOfEternityClient/Services/QuestRewardAuthority.cs",
         "BookOfEternityClient.IntegrationTests/SaveArchiveItemCompanionStreamingTests.cs"
       ],
@@ -2992,7 +3022,7 @@
       "excludes": "No full journal validation or gameplay state reader qualification.",
       "changeHints": [
         "BookOfEternityClient/Services/CanonicalArchiveJsonReader.cs",
-        "BookOfEternityClient/Services/MortalItemJournalOwnerStreamProjection.cs",
+        "BookOfEternityClient/Services/MortalItemCompanionOwnerStreamProjection.cs",
         "BookOfEternityClient/Services/MortalItemCarrierCatalog.cs",
         "BookOfEternityClient.Tests/MortalItemJournalOwnerStreamProjectionTests.cs"
       ],
@@ -3021,7 +3051,7 @@
         "BookOfEternityClient/Services/CanonicalResourceOwnerAuthorityComposer.cs",
         "BookOfEternityClient/Services/MortalItemCarrierCatalog.cs",
         "BookOfEternityClient/Services/CanonicalArchiveJsonReader.cs",
-        "BookOfEternityClient/Services/MortalItemJournalOwnerStreamProjection.cs",
+        "BookOfEternityClient/Services/MortalItemCompanionOwnerStreamProjection.cs",
         "BookOfEternityClient/Services/SaveLoadService.Skills.cs",
         "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
         "BookOfEternityClient.IntegrationTests/SaveArchiveItemJournalStreamingTests.cs"
@@ -3055,7 +3085,7 @@
         "BookOfEternityClient/Services/CanonicalResourceOwnerAuthorityComposer.cs",
         "BookOfEternityClient/Services/MortalItemCarrierCatalog.cs",
         "BookOfEternityClient/Services/CanonicalArchiveJsonReader.cs",
-        "BookOfEternityClient/Services/MortalItemJournalOwnerStreamProjection.cs",
+        "BookOfEternityClient/Services/MortalItemCompanionOwnerStreamProjection.cs",
         "BookOfEternityClient/Services/SaveLoadService.Skills.cs",
         "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
         "BookOfEternityClient.IntegrationTests/SaveArchiveItemJournalStreamingTests.cs"

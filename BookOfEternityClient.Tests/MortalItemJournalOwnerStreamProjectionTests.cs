@@ -8,7 +8,7 @@ namespace BookOfEternityClient.Tests;
 
 public sealed class MortalItemJournalOwnerStreamProjectionTests
 {
-    private const string Journal = MortalItemJournalOwnerStreamProjection.Path;
+    private const string Journal = MortalItemCompanionOwnerStreamProjection.JournalPath;
 
     [Theory]
     [InlineData("""{"entries":[{"itemId":"book_1","journalEntries":["Plain text",{"description":"Page","sourceItemId":"book_2"}]},null,false]}""")]
@@ -21,7 +21,7 @@ public sealed class MortalItemJournalOwnerStreamProjectionTests
     {
         var bytes = Encoding.UTF8.GetBytes(original);
         using var input = new MemoryStream(bytes);
-        var result = MortalItemJournalOwnerStreamProjection.Read(input, bytes.Length);
+        var result = MortalItemCompanionOwnerStreamProjection.Read(input, bytes.Length, Journal);
         Assert.Equal(Convert.ToHexString(SHA256.HashData(bytes)), result.Sha256);
         Assert.Equal(bytes.Length, input.Position);
         var expected = Build(original);
@@ -46,7 +46,7 @@ public sealed class MortalItemJournalOwnerStreamProjectionTests
     public void MalformedOrDuplicateSourceNeverAcquiresFingerprint(string original)
     {
         using var input = new MemoryStream(Encoding.UTF8.GetBytes(original));
-        var result = MortalItemJournalOwnerStreamProjection.Read(input, input.Length);
+        var result = MortalItemCompanionOwnerStreamProjection.Read(input, input.Length, Journal);
         Assert.Null(result.Sha256);
         Assert.Equal("!", result.Json);
     }
@@ -58,7 +58,7 @@ public sealed class MortalItemJournalOwnerStreamProjectionTests
         var original = "{\"entries\":[{\"itemId\":\"book_1\",\"journalEntries\":[\"" + text + "\",{\"sourceItemId\":\"book_2\"}]}]}";
         var bytes = new UTF8Encoding(true).GetPreamble().Concat(Encoding.UTF8.GetBytes(original)).ToArray();
         using var input = new MemoryStream(bytes);
-        var result = MortalItemJournalOwnerStreamProjection.Read(input, bytes.LongLength);
+        var result = MortalItemCompanionOwnerStreamProjection.Read(input, bytes.LongLength, Journal);
         Assert.Equal(Convert.ToHexString(SHA256.HashData(bytes)), result.Sha256);
         Assert.Equal(bytes.LongLength, input.Position);
         Assert.DoesNotContain(text, result.Json);
@@ -72,7 +72,7 @@ public sealed class MortalItemJournalOwnerStreamProjectionTests
         var index = Array.IndexOf(bytes, (byte)'g');
         bytes[index] = 0xff;
         using var input = new MemoryStream(bytes);
-        Assert.Throws<InvalidDataException>(() => MortalItemJournalOwnerStreamProjection.Read(input, bytes.LongLength));
+        Assert.Throws<InvalidDataException>(() => MortalItemCompanionOwnerStreamProjection.Read(input, bytes.LongLength, Journal));
     }
 
     private static MortalItemCarrierCatalog Build(string json) =>
