@@ -178,8 +178,31 @@ internal static class ResourceProjectionService
         if (!definitions.IsValid || definitions.Catalog == null) return Unavailable();
         var state = ResourceStateContract.ParseCanonical(stateJson, definitions.Catalog, allowMissingPristine: false);
         if (!state.IsValid || state.Ledger == null) return Unavailable();
-        var history = await ResourceHistoryState.ReadOrdinaryStreamAsync(files, lease, definitions.Catalog);
-        var parsed = CompleteCanonicalProjection(definitions.Catalog, state.Ledger, history.Result,
+        return await ProjectCanonicalStreamHistoryAsync(definitions.Catalog, state.Ledger,
+            files, lease, ownerScopes, audience);
+    }
+
+    // Loaded-specific path. Re-read the fresh current canonical roots under
+    // the same lease; do not recover authority from a prepared archive.
+    internal static async Task<ResourceProjectionResult> ProjectCanonicalStreamRootsAsync(
+        FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
+        IReadOnlyList<ResourceProjectionOwnerScope> ownerScopes, ResourceProjectionAudience audience)
+    {
+        var definitions = await ResourceDefinitionCatalog.ReadOrdinaryStreamAsync(files, lease);
+        if (!definitions.Result.IsValid || definitions.Result.Catalog == null) return Unavailable();
+        var state = await ResourceStateContract.ReadOrdinaryStreamAsync(files, lease, definitions.Result.Catalog);
+        if (!state.Result.IsValid || state.Result.Ledger == null) return Unavailable();
+        return await ProjectCanonicalStreamHistoryAsync(definitions.Result.Catalog, state.Result.Ledger,
+            files, lease, ownerScopes, audience);
+    }
+
+    private static async Task<ResourceProjectionResult> ProjectCanonicalStreamHistoryAsync(
+        ResourceDefinitionCatalog definitions, ResourceStateLedger state,
+        FileSystemManager files, FileSystemManager.CanonicalWriteLease lease,
+        IReadOnlyList<ResourceProjectionOwnerScope> ownerScopes, ResourceProjectionAudience audience)
+    {
+        var history = await ResourceHistoryState.ReadOrdinaryStreamAsync(files, lease, definitions);
+        var parsed = CompleteCanonicalProjection(definitions, state, history.Result,
             "sha256:0000000000000000000000000000000000000000000000000000000000000000");
         return parsed == null ? Unavailable() : ProjectParsed(parsed, ownerScopes, audience);
     }

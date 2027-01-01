@@ -44,6 +44,61 @@ public sealed class SaveArchiveResourceRootStreamingTests : IDisposable
     [InlineData(State)]
     public Task ActualWriterLargeValidResourceRootLoads(string member) => RoundTripAsync(member, true);
 
+    [Theory]
+    [InlineData(Definitions, true)]
+    [InlineData(Definitions, false)]
+    [InlineData(State, true)]
+    [InlineData(State, false)]
+    public async Task DetachedRequiredRootCannotChangeOriginalRawIdentity(string member, bool manifested)
+    {
+        await MortalLiveSeedBuilder.PrepareAsync(_files, TestRepoPaths.BaseSessionRoot, seed: null, stateOnly: true);
+        var before = await ReadAndVerifyAsync(_files);
+        var roots = new[] { Definitions, State, History, Authority };
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var path in roots)
+            hashes.Add(path, await HashFileAsync(_files.ResolvePath(path)));
+        var service = new SaveLoadService(_files,
+            new StateManager(_files, new(), NullLogger<StateManager>.Instance), _logger);
+        Assert.True(await service.SaveGameAsync("resource-root-drift", "Original canonical resource roots"),
+            string.Join(Environment.NewLine, _logger.Errors));
+        var archivePath = Assert.Single(Directory.GetFiles(_files.ResolvePath("saves/manual_saves"), "*.zip"));
+        if (!manifested)
+        {
+            using var archive = ZipFile.Open(archivePath, ZipArchiveMode.Update);
+            archive.GetEntry("save_manifest.json")!.Delete();
+        }
+        var sourceHash = await HashFileAsync(archivePath);
+        var generation = File.ReadAllBytes(_files.SessionGenerationPath);
+        await _files.WriteFileAtomicAsync(LiveOnly, "old live");
+        int extracted = 0, prepared = 0;
+        var loader = new SaveLoadService(_files,
+            new StateManager(_files, new(), NullLogger<StateManager>.Instance), _logger, new SaveLoadServiceHooks
+        {
+            AfterLoadArchiveExtractedAsync = staging =>
+            {
+                // Valid JSON formatting drift with unchanged domain semantics.
+                File.AppendAllText(Path.Combine(staging, member), "\n", new UTF8Encoding(false));
+                extracted++;
+                return Task.CompletedTask;
+            },
+            BeforeLoadLeaseAcquisitionAsync = () => { prepared++; return Task.CompletedTask; }
+        });
+        var outcome = await loader.LoadGameWithOutcomeAsync(archivePath);
+        Assert.Equal(1, extracted);
+        Assert.Equal(0, prepared);
+        Assert.Equal(LoadReplacementDisposition.NotLoaded, outcome.Disposition);
+        Assert.Contains(member == Definitions ? "Detached resource definitions" : "Detached resource state",
+            outcome.Failure!.Message, StringComparison.Ordinal);
+        Assert.Contains(member, outcome.Failure!.Message, StringComparison.Ordinal);
+        Assert.Equal(generation, File.ReadAllBytes(_files.SessionGenerationPath));
+        Assert.Equal(sourceHash, await HashFileAsync(archivePath));
+        foreach (var path in roots)
+            Assert.Equal(hashes[path], await HashFileAsync(_files.ResolvePath(path)));
+        Assert.Equal("old live", await _files.ReadFileAsync(LiveOnly));
+        Assert.False(File.Exists(_files.ActiveLoadTransactionJournalPath));
+        Assert.Equal(before, await ReadAndVerifyAsync(_files));
+    }
+
     private async Task RoundTripAsync(string member, bool large)
     {
         var clock = Stopwatch.StartNew();
@@ -108,8 +163,8 @@ public sealed class SaveArchiveResourceRootStreamingTests : IDisposable
         Assert.False(_files.FileExists(member));
         await _files.WriteFileAtomicAsync(LiveOnly, "old live");
         var receiver = new FileSystemManager(_root, NullLogger<FileSystemManager>.Instance);
-        var loader = new SaveLoadService(receiver,
-            new StateManager(receiver, new(), NullLogger<StateManager>.Instance), _logger);
+        var receiverState = new StateManager(receiver, new(), NullLogger<StateManager>.Instance);
+        var loader = new SaveLoadService(receiver, receiverState, _logger);
         var outcome = await loader.LoadGameWithOutcomeAsync(archivePath);
         Report("load");
         Console.WriteLine($"RESOURCE_ROOT_STREAM member={member} rows={count} bytes={length} raw={raw?.Message ?? "accepted"} listed={listed.Count} disposition={outcome.Disposition} failure={outcome.Failure?.Message}");
@@ -139,6 +194,11 @@ public sealed class SaveArchiveResourceRootStreamingTests : IDisposable
             Assert.Equal(original[path].Hash, await HashFileAsync(file));
         }
         Assert.Equal(archivedAuthority, await HashFileAsync(receiver.ResolvePath(Authority)));
+        Assert.True(receiverState.CurrentState.PlayerStatus.ResourceProjectionAvailable);
+        var energy = Assert.Single(receiverState.CurrentState.PlayerStatus.Resources, resource => resource.ResourceKey == "energy");
+        Assert.Equal(baseline.EnergyCurrent, energy.Current);
+        Assert.Equal(baseline.EnergyMaximum, energy.Maximum);
+        Assert.Equal(3, receiverState.CurrentState.PlayerStatus.Resources.Count);
         Report("restored");
         Assert.Equal(baseline, await ReadAndVerifyAsync(receiver));
         Report("canonical-readback");
@@ -178,7 +238,7 @@ public sealed class SaveArchiveResourceRootStreamingTests : IDisposable
         return count;
     }
 
-    private sealed record ResourceProof(string Definitions, string State, string History, int Count);
+    private sealed record ResourceProof(string Definitions, string State, string History, int Count, decimal EnergyCurrent, decimal EnergyMaximum);
 
     private static async Task<ResourceProof> ReadAndVerifyAsync(FileSystemManager files)
     {
@@ -194,8 +254,9 @@ public sealed class SaveArchiveResourceRootStreamingTests : IDisposable
             CanonicalResourceOwnerAuthorityPurpose.ExistingSessionValidation);
         Assert.True(owner.IsValid, string.Join(Environment.NewLine, owner.Issues));
         Assert.Empty(owner.Authority!.ValidateCanonicalAgreement(state.Ledger!, history.History));
-        return new(definitions.Catalog!.ToCanonicalJson(), state.Ledger!.Fingerprint,
-            history.History.Fingerprint, state.Ledger.Entries.Count);
+        var energy = Assert.Single(state.Ledger!.Entries, entry => entry.Coordinate.ResourceKey == "energy");
+        return new(definitions.Catalog!.ToCanonicalJson(), state.Ledger.Fingerprint,
+            history.History.Fingerprint, state.Ledger.Entries.Count, energy.Current, energy.Maximum);
     }
 
     private static async Task<string> HashFileAsync(string path)

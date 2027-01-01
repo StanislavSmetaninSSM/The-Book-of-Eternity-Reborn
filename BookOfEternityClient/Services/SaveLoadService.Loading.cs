@@ -449,6 +449,12 @@ public partial class SaveLoadService
             if (historyImage.Length != admitted.History.Length ||
                 !string.Equals(historyImage.Sha256, admitted.History.Sha256, StringComparison.Ordinal))
                 throw new InvalidDataException("Detached resource history differs from the validated original archive member.");
+            var definitionImage = BindOriginalOptionalArchiveStage(ResourceMaterializationContract.DefinitionsPath,
+                admitted.Definitions, entries.ContainsKey(ResourceMaterializationContract.DefinitionsPath),
+                scratch, stagingRoot, "resource definitions")!;
+            var stateImage = BindOriginalOptionalArchiveStage(ResourceMaterializationContract.StatePath,
+                admitted.State, entries.ContainsKey(ResourceMaterializationContract.StatePath),
+                scratch, stagingRoot, "resource state")!;
             var activeSkillImage = BindOriginalSkillStage(ValidationService.CanonicalActiveSkillsPath,
                 admitted.Skills.Active, entries.ContainsKey(ValidationService.CanonicalActiveSkillsPath), scratch, stagingRoot);
             var skillMasteryImage = BindOriginalSkillStage(ValidationService.CanonicalSkillMasteryPath,
@@ -462,6 +468,8 @@ public partial class SaveLoadService
             var images = entries.Keys.ToDictionary(relative => relative,
                 relative => relative.Equals(SoulStateArchivePath, StringComparison.Ordinal) ? soulImage :
                     relative.Equals(ResourceMaterializationContract.HistoryPath, StringComparison.Ordinal) ? historyImage :
+                    relative.Equals(ResourceMaterializationContract.DefinitionsPath, StringComparison.Ordinal) ? definitionImage :
+                    relative.Equals(ResourceMaterializationContract.StatePath, StringComparison.Ordinal) ? stateImage :
                     relative.Equals(ValidationService.CanonicalActiveSkillsPath, StringComparison.Ordinal) ? activeSkillImage! :
                     relative.Equals(ValidationService.CanonicalSkillMasteryPath, StringComparison.Ordinal) ? skillMasteryImage! :
                     companionImages.TryGetValue(relative, out var companionImage) ? companionImage! :

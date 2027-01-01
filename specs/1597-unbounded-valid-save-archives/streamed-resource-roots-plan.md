@@ -72,3 +72,32 @@ exact decimal/confusable identifiers/transition, malformed UTF8 and
 original stage mutation (manifested/manifestless) with unchanged
 source/old generation, plus actual large two and targeted prior
 shared history/owner/original/soul/skill/companion controls.
+
+## Actual causal baseline — 2027-01-01
+
+Exact unchanged-product test-only checkpoint
+`deca2aeef865a4b1292c61e34299f35167afdf9f` (Integration build
+234.02 s, 169 warnings, zero errors). Small actual state 1,721 bytes,
+3 rows; definitions 6,882 bytes, 9 rows; exact writer Save, raw
+accepted/list1/typed Committed, fingerprint/owner agreement and
+readback. Official 2/2 PASS 39.522 s, TRX SHA-256
+`d2fa6cb6cf6a515d228d6c25e3bbdfda9ffd87f2302ea0ab52864bcc2e2a60dd`.
+Large same real canonical rows with legal layout: state 73,403,161
+bytes and definitions 73,408,322 bytes. Previous current typed
+schema/owner/fingerprint validation, actual writer Save and manifest
+completed; raw admission and typed Load failed at the exact old
+per-member expanded-size cap, listing 0, NotLoaded and old protected
+state/generation/member absence/source archive retained. Expected
+causal 0/2 RED runner 46.450 s, TRX SHA-256
+`d7f15617530c419d074f84e0d90ccfb23262ca7483d90e1c1873d78e751a8f9c`.
+No skip/timeout/duplicate/unclean owner and OOM counter 0.
+
+Candidate includes the specific ordinary loaded-resource projection:
+fresh same-lease typed definition and state roots plus previously
+streamed history, only when loaded mode and three actual ordinary
+writer paths, with existing mixed/non-ordinary fallback. Exact
+previous CompleteCanonicalProjection and visibility/owner scope
+rules unchanged. Verify the actual loaded energy row and resources
+count with original current typed values in the new GREEN fixtures.
+No change to general ordinary turn/menu runtime readers, no stored
+authority from archive preparation and no gameplay continuation claim.

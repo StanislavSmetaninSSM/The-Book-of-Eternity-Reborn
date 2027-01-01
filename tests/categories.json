@@ -2,14 +2,44 @@
   "schemaVersion": 1,
   "categories": [
     {
+      "id": "streamed-resource-root-parser",
+      "responsibility": "#1597 T008d3 shared definition/state typed stream envelope parity, exact domain/global identity and raw UTF8/extent.",
+      "excludes": "No gameplay progression or whole runtime/issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/CanonicalResourceArrayStream.cs",
+        "BookOfEternityClient/Services/ResourceDefinitionCatalog.cs",
+        "BookOfEternityClient/Services/ResourceStateContract.cs",
+        "BookOfEternityClient.Tests/ResourceRootStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": false,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 3,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "unit",
+          "tests": [
+            "BookOfEternityClient.Tests.ResourceRootStreamingTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-resource-root-admission",
       "responsibility": "#1597 T008d3 actual current Mortal small resource definitions/state and exact owner/history agreement; real Save/list/typed Load.",
       "excludes": "Not organic gameplay growth, no new resource mechanics, whole runtime or entire issue qualification.",
       "changeHints": [
         "BookOfEternityClient/Services/ResourceDefinitionCatalog.cs",
         "BookOfEternityClient/Services/ResourceStateContract.cs",
+        "BookOfEternityClient/Services/CanonicalResourceArrayStream.cs",
         "BookOfEternityClient/Services/SaveLoadService.cs",
         "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient/Services/ResourceProjectionService.cs",
+        "BookOfEternityClient/Core/StateManager.cs",
         "BookOfEternityClient.IntegrationTests/SaveArchiveResourceRootStreamingTests.cs"
       ],
       "related": [],
@@ -24,7 +54,8 @@
         {
           "project": "integration",
           "tests": [
-            "BookOfEternityClient.Tests.SaveArchiveResourceRootStreamingTests.ActualWriterSmallCanonicalResourceRootLoads"
+            "BookOfEternityClient.Tests.SaveArchiveResourceRootStreamingTests.ActualWriterSmallCanonicalResourceRootLoads",
+            "BookOfEternityClient.Tests.SaveArchiveResourceRootStreamingTests.DetachedRequiredRootCannotChangeOriginalRawIdentity"
           ]
         }
       ]
@@ -36,8 +67,11 @@
       "changeHints": [
         "BookOfEternityClient/Services/ResourceDefinitionCatalog.cs",
         "BookOfEternityClient/Services/ResourceStateContract.cs",
+        "BookOfEternityClient/Services/CanonicalResourceArrayStream.cs",
         "BookOfEternityClient/Services/SaveLoadService.cs",
         "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient/Services/ResourceProjectionService.cs",
+        "BookOfEternityClient/Core/StateManager.cs",
         "BookOfEternityClient.IntegrationTests/SaveArchiveResourceRootStreamingTests.cs"
       ],
       "related": [],

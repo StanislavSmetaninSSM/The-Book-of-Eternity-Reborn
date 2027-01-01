@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using BookOfEternityClient.Core;
 
 namespace BookOfEternityClient.Services;
 
@@ -553,19 +554,31 @@ internal static class ResourceStateContract
         List<ValidationIssue> issues,
         ResourceAuthorityWorkMeter? workMeter)
     {
-        var parsed = new List<ResourceStateEntry>();
-        var exactCoordinates = new HashSet<ResourceCoordinate>(ResourceCoordinateComparer.Instance);
-        var confusableCoordinates = new HashSet<ConfusableResourceCoordinate>();
-        var exactTransitionIds = new HashSet<string>(StringComparer.Ordinal);
-        var confusableTransitionIds = new HashSet<string>(StringComparer.Ordinal);
+        var rows = new StateRows(definitions, issues, workMeter);
         var index = 0;
         foreach (var value in entries.EnumerateArray())
+            rows.Observe(value, index++);
+        return rows.Entries;
+    }
+
+    private sealed class StateRows(ResourceDefinitionCatalog definitions,
+        List<ValidationIssue> issues, ResourceAuthorityWorkMeter? workMeter)
+    {
+        private readonly List<ResourceStateEntry> parsed = new();
+        private readonly HashSet<ResourceCoordinate> exactCoordinates = new(ResourceCoordinateComparer.Instance);
+        private readonly HashSet<ConfusableResourceCoordinate> confusableCoordinates = new();
+        private readonly HashSet<string> exactTransitionIds = new(StringComparer.Ordinal);
+        private readonly HashSet<string> confusableTransitionIds = new(StringComparer.Ordinal);
+        internal IReadOnlyList<ResourceStateEntry> Entries => parsed;
+        internal IReadOnlyList<ValidationIssue> Issues => issues;
+
+        internal void Observe(JsonElement value, int index)
         {
             workMeter?.VisitStateDescriptor();
-            var path = $"{ResourceMaterializationContract.StatePath}.entries[{index++}]";
+            var path = $"{ResourceMaterializationContract.StatePath}.entries[{index}]";
             var entry = ParseEntry(value, path, definitions, issues);
             if (entry == null)
-                continue;
+                return;
 
             if (!exactCoordinates.Add(entry.Coordinate))
             {
@@ -609,9 +622,30 @@ internal static class ResourceStateContract
 
             parsed.Add(entry);
         }
-
-        return parsed;
     }
+
+    internal static CanonicalResourceRootAdmission<ResourceStateContractResult> ParseCanonicalStream(
+        Stream source, long length, ResourceDefinitionCatalog definitions, ResourceAuthorityWorkMeter? workMeter = null)
+    {
+        ArgumentNullException.ThrowIfNull(definitions);
+        var root = CanonicalResourceArrayStream.Read(source, length, ResourceMaterializationContract.StatePath,
+            "entries", "resource_state", ResourceMaterializationContract.MaxLiveEntries, "live entries",
+            () => new StateRows(definitions, new List<ValidationIssue>(), workMeter),
+            static (rows, element, index) => rows.Observe(element, index));
+        if (!root.CanUseRows || root.Rows == null)
+            return new(new ResourceStateContractResult(null, root.Issues), length, null);
+        var issues = root.Issues.Concat(root.Rows.Issues).ToArray();
+        if (issues.Length != 0)
+            return new(new ResourceStateContractResult(null, issues), length, null);
+        return new(new ResourceStateContractResult(new ResourceStateLedger(root.Rows.Entries, workMeter), issues),
+            length, root.Sha256);
+    }
+
+    internal static Task<CanonicalResourceRootAdmission<ResourceStateContractResult>> ReadOrdinaryStreamAsync(
+        FileSystemManager files, FileSystemManager.CanonicalWriteLease lease, ResourceDefinitionCatalog definitions) =>
+        CanonicalResourceArrayStream.ReadOrdinaryAsync(files, lease, ResourceMaterializationContract.StatePath,
+            (source, length) => ParseCanonicalStream(source, length, definitions),
+            () => new CanonicalResourceRootAdmission<ResourceStateContractResult>(ParseCanonical(null, definitions, false), 0, null));
 
     private static ResourceStateEntry? ParseEntry(
         JsonElement value,

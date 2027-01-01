@@ -568,15 +568,27 @@ public partial class StateManager
                 new ResourceOwnerKey("mortal_world", ResourceOwnerKind.Player, "player_current"),
                 "герой", IsOwningPlayer: true)
         };
-        var definitionsJson = await _fs.ReadFileAsync(writeLease, ResourceMaterializationContract.DefinitionsPath);
-        var stateJson = await _fs.ReadFileAsync(writeLease, ResourceMaterializationContract.StatePath);
-        var projection = streamLoadedHistory &&
-            _fs.UsesTrustedLocalWriter(writeLease, ResourceMaterializationContract.HistoryPath)
-            ? await ResourceProjectionService.ProjectCanonicalStreamHistoryAsync(definitionsJson, stateJson,
-                _fs, writeLease, scopes, ResourceProjectionAudience.Player)
-            : ResourceProjectionService.ProjectCanonical(definitionsJson, stateJson,
-                await _fs.ReadFileAsync(writeLease, ResourceMaterializationContract.HistoryPath),
+        bool streamHistory = streamLoadedHistory &&
+            _fs.UsesTrustedLocalWriter(writeLease, ResourceMaterializationContract.HistoryPath);
+        ResourceProjectionResult projection;
+        if (streamHistory &&
+            _fs.UsesTrustedLocalWriter(writeLease, ResourceMaterializationContract.DefinitionsPath) &&
+            _fs.UsesTrustedLocalWriter(writeLease, ResourceMaterializationContract.StatePath))
+        {
+            projection = await ResourceProjectionService.ProjectCanonicalStreamRootsAsync(_fs, writeLease,
                 scopes, ResourceProjectionAudience.Player);
+        }
+        else
+        {
+            var definitionsJson = await _fs.ReadFileAsync(writeLease, ResourceMaterializationContract.DefinitionsPath);
+            var stateJson = await _fs.ReadFileAsync(writeLease, ResourceMaterializationContract.StatePath);
+            projection = streamHistory
+                ? await ResourceProjectionService.ProjectCanonicalStreamHistoryAsync(definitionsJson, stateJson,
+                    _fs, writeLease, scopes, ResourceProjectionAudience.Player)
+                : ResourceProjectionService.ProjectCanonical(definitionsJson, stateJson,
+                    await _fs.ReadFileAsync(writeLease, ResourceMaterializationContract.HistoryPath),
+                    scopes, ResourceProjectionAudience.Player);
+        }
         if (!projection.IsAvailable)
             return;
 

@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BookOfEternityClient.Core;
 
 namespace BookOfEternityClient.Services;
 
@@ -305,28 +306,35 @@ internal sealed class ResourceDefinitionCatalog
                 : new ResourceDefinitionCatalogResult(null, rootResult.Issues, rootResult.IsMissing);
         }
 
-        var issues = new List<ValidationIssue>();
-        var definitions = new List<ResourceDefinition>();
-        var exactKeys = new HashSet<string>(StringComparer.Ordinal);
-        var confusableKeys = new HashSet<string>(StringComparer.Ordinal);
-        var exactDefinitionIds = new HashSet<string>(StringComparer.Ordinal);
-        var confusableDefinitionIds = new HashSet<string>(StringComparer.Ordinal);
-        var exactSeals = new HashSet<string>(StringComparer.Ordinal);
-        var confusableSeals = new HashSet<string>(StringComparer.Ordinal);
+        var rows = new DefinitionRows(workMeter);
         var index = 0;
-        foreach (var element in rootResult.Root.Value
-                     .GetProperty("definitions")
-                     .EnumerateArray())
+        foreach (var element in rootResult.Root.Value.GetProperty("definitions").EnumerateArray())
+            rows.Observe(element, index++);
+        return rows.Complete();
+    }
+
+    private sealed class DefinitionRows(ResourceAuthorityWorkMeter? workMeter)
+    {
+        private readonly List<ValidationIssue> issues = new();
+        private readonly List<ResourceDefinition> definitions = new();
+        private readonly HashSet<string> exactKeys = new(StringComparer.Ordinal);
+        private readonly HashSet<string> confusableKeys = new(StringComparer.Ordinal);
+        private readonly HashSet<string> exactDefinitionIds = new(StringComparer.Ordinal);
+        private readonly HashSet<string> confusableDefinitionIds = new(StringComparer.Ordinal);
+        private readonly HashSet<string> exactSeals = new(StringComparer.Ordinal);
+        private readonly HashSet<string> confusableSeals = new(StringComparer.Ordinal);
+
+        internal void Observe(JsonElement element, int index)
         {
             workMeter?.VisitDefinitionDescriptor();
-            var path = $"{ResourceMaterializationContract.DefinitionsPath}.definitions[{index++}]";
+            var path = $"{ResourceMaterializationContract.DefinitionsPath}.definitions[{index}]";
             var definition = ParseDefinition(
                 element,
                 path,
                 requireMaterialization: true,
                 issues);
             if (definition == null)
-                continue;
+                return;
 
             if (!exactKeys.Add(definition.ResourceKey))
             {
@@ -369,12 +377,33 @@ internal sealed class ResourceDefinitionCatalog
             definitions.Add(definition);
         }
 
-        return issues.Count == 0
-            ? new ResourceDefinitionCatalogResult(
-                new ResourceDefinitionCatalog(definitions, workMeter),
-                Array.Empty<ValidationIssue>())
-            : new ResourceDefinitionCatalogResult(null, issues.ToArray());
+        internal ResourceDefinitionCatalogResult Complete()
+        {
+            return issues.Count == 0
+                ? new ResourceDefinitionCatalogResult(
+                    new ResourceDefinitionCatalog(definitions, workMeter),
+                    Array.Empty<ValidationIssue>())
+                : new ResourceDefinitionCatalogResult(null, issues.ToArray());
+        }
     }
+
+    internal static CanonicalResourceRootAdmission<ResourceDefinitionCatalogResult> ParseCanonicalStream(
+        Stream source, long length, ResourceAuthorityWorkMeter? workMeter = null)
+    {
+        var root = CanonicalResourceArrayStream.Read(source, length, ResourceMaterializationContract.DefinitionsPath,
+            "definitions", "resource_materialization", ResourceMaterializationContract.MaxDefinitions, "definitions",
+            () => new DefinitionRows(workMeter), static (rows, element, index) => rows.Observe(element, index));
+        if (root.Issues.Count != 0 || !root.CanUseRows || root.Rows == null)
+            return new(new ResourceDefinitionCatalogResult(null, root.Issues), length, null);
+        var result = root.Rows.Complete();
+        return new(result, length, result.Catalog != null && result.Issues.Count == 0 ? root.Sha256 : null);
+    }
+
+    internal static Task<CanonicalResourceRootAdmission<ResourceDefinitionCatalogResult>> ReadOrdinaryStreamAsync(
+        FileSystemManager files, FileSystemManager.CanonicalWriteLease lease) =>
+        CanonicalResourceArrayStream.ReadOrdinaryAsync(files, lease, ResourceMaterializationContract.DefinitionsPath,
+            (source, length) => ParseCanonicalStream(source, length),
+            () => new CanonicalResourceRootAdmission<ResourceDefinitionCatalogResult>(ParseCanonical(null, false), 0, null));
 
     internal static IReadOnlyList<ValidationIssue> ValidateRawProposal(
         JsonElement proposal,

@@ -2262,6 +2262,9 @@ public sealed class SaveLoadServiceTests : IDisposable
         SaveLoadService.ValidateTrustedArchiveBudget(
             [new(ResourceMaterializationContract.HistoryPath, IsDirectory: false,
                 Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
+        foreach (var path in new[] { ResourceMaterializationContract.DefinitionsPath, ResourceMaterializationContract.StatePath })
+            SaveLoadService.ValidateTrustedArchiveBudget(
+                [new(path, IsDirectory: false, Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
         foreach (var path in new[] { ValidationService.CanonicalActiveSkillsPath, ValidationService.CanonicalSkillMasteryPath })
             SaveLoadService.ValidateTrustedArchiveBudget(
                 [new(path, IsDirectory: false, Length: budget.MaxEntryExpandedBytes + 1, CompressedLength: 1)]);
@@ -2322,6 +2325,9 @@ public sealed class SaveLoadServiceTests : IDisposable
             Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
         aggregateExact.Add(new(ResourceMaterializationContract.HistoryPath, IsDirectory: false,
             Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
+        foreach (var path in new[] { ResourceMaterializationContract.DefinitionsPath, ResourceMaterializationContract.StatePath })
+            aggregateExact.Add(new(path, IsDirectory: false,
+                Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
         foreach (var path in new[] { ValidationService.CanonicalActiveSkillsPath, ValidationService.CanonicalSkillMasteryPath })
             aggregateExact.Add(new(path, IsDirectory: false,
                 Length: budget.MaxTotalExpandedBytes + 1, CompressedLength: 1));
