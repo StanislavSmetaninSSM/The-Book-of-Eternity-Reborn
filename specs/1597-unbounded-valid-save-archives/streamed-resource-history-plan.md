@@ -167,3 +167,37 @@ projection. Explicit parser and two coherent stage drift controls
 (manifested/legacy) supplement original small and large assertions.
 Old original recorder route remains. No arbitrary new threshold or
 constant-memory claim; remaining generic semantic budgets open.
+
+### T008b final bounded GREEN (2027-01-01)
+
+Exact source 055d71845117f77085b2ea137a41b98071a9461b, tree
+0eb2cd17ce69ab678ef4cd47e25d9f7bd49c4708, independent actual
+SOURCE PASS. Integration Debug build284.54s 0 errors/222 warnings.
+Three target cases PASS (small ordinary closure and two coherent
+detached original-history drift cases, manifested/manifestless,
+both NotLoaded prepared=0, exact original generation/state/authority,
+archive/source and owned cleanup). Runner39.269s, TRX SHA256
+8a18a9ecc8e7b3b2b41dc94f90ea77df1fea0c5ee1c6e6f7ac839bfd669666f4.
+Actual 96,545,346-byte 75,004 row natural typed fixture (75,001
+synthetic coherent spend/gain transitions, not played turns) PASS1/1
+actual ordinary writer, raw accepted, listed1, typed Load Committed
+no blocker/followup, exact state/history/definitions and archived
+owner payload plus fresh resource row and independent exact/conflict
+replay. Runner78.748s TRX SHA256
+79a852c1eb882269b34081459c066018d6709606e19d0313ad5421fb5af693b2.
+Sampled fixture9860ms/971.5MB, saved20170ms/995.9MB,
+loaded45306ms/761.1MB, restored45568ms/761.3MB, independent old
+string-based replay oracle54214ms/1304.4MB. Not memory peaks or
+comparison to unsuccessful old capped Load. Typed history indexes
+retain all actual rows; a single enormous row may grow a real buffer.
+Unit Debug build92.65s zero errors/48 warnings. New parser10/10
+runner29.165s; existing resources-state254/254 actual cases (3
+descriptors, discovery estimated251, completed254, runner complete
+with zero duplicate IDs) 49.831s. Public Load6/6 52.611s, original
+admission5/5 29.821s, aliases24/24 42.266s, payload CRC3/3 23.320s.
+The affected streamed-soul admission recheck8/8 also passed.
+All 314 scoped executions PASS; no skip, duplicate test IDs,
+timeout or incomplete cleanup, OOM2 unchanged, disk5.1GiB free.
+This qualifies actual archive/typed loaded resource history and
+its affected neighboring contracts, not ordinary general refresh
+or later live gameplay. No other generic document cap removed.

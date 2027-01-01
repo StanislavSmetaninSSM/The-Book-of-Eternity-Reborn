@@ -38,9 +38,11 @@
     scoped selected DATA, original archive/staged SHA/length and fresh typed
     Load projection. Actual 9,513,292-byte 5,000-life payload and 64 scoped
     checks PASS; no full general runtime claim.
-  - [ ] T008b Resource history: actual coherent Mortal history crossing
-    former generic per-entry limit; typed row streaming and fresh loaded
-    projection with exact resource/state/replay/owner agreement.
+  - [x] T008b Resource history: actual 96,545,346-byte coherent Mortal
+    history with 75,004 rows, typed row streaming, mandatory original/staged
+    source SHA and fresh loaded projection with exact resource/state/
+    replay/owner agreement; 314 scoped executions PASS. Generic runtime/
+    later live turn readers not yet qualified.
   - [ ] T008c Remaining semantic resource/skill/config/profile and
     ordinary runtime readers, as applicable.
 - [ ] T009 Verify no arbitrary archive thresholds remain, targeted tests and
