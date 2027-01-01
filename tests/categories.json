@@ -2761,6 +2761,58 @@
       ]
     },
     {
+      "id": "save-archive-real-large-passive-member",
+      "responsibility": "#1597 genuine ordinary Save/list/typed Load with one passive nested lore binary of 64MiB plus one byte; exact manifest/digest/new generation and cleanup.",
+      "excludes": "No physical >4GiB, unbounded semantic documents, full gameplay, or whole-issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveListLoad_OrdinaryNestedBinaryAboveFormerMemberLimit"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "save-archive-real-large-passive-aggregate",
+      "responsibility": "#1597 genuine ordinary Save/list/typed Load of nine separate 57MiB passive nested lore binaries; actual aggregate 513MiB, exact restored bytes and clean new generation.",
+      "excludes": "No physical >4GiB, unbounded semantic documents, full gameplay, or whole-issue qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Loading.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveListLoad_OrdinaryNestedBinariesAboveFormerAggregateLimit"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-zip64-epilogue-structural",
       "responsibility": "#1597 genuine platform writer ZIP64 count boundary, compact independent-reader ZIP64 epilogue and malformed single-disk/count/record/range framing before materialization.",
       "excludes": "No entry-level ZIP64 extra fields, actual 4GiB data, full ordinary Save/Load, byte-document limits or gameplay.",

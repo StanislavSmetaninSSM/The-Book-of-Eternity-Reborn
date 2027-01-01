@@ -650,6 +650,129 @@ public sealed class SaveLoadServiceTests : IDisposable
         Assert.Equal(expectedDigest, claim.GetProperty("sha256").GetString());
     }
 
+    [Fact]
+    public Task SaveListLoad_OrdinaryNestedBinaryAboveFormerMemberLimit() =>
+        SaveListLoadOrdinaryNestedBinary(1, 64L * 1024 * 1024 + 1);
+
+    [Fact]
+    public Task SaveListLoad_OrdinaryNestedBinariesAboveFormerAggregateLimit() =>
+        SaveListLoadOrdinaryNestedBinary(9, 57L * 1024 * 1024);
+
+    private async Task SaveListLoadOrdinaryNestedBinary(int count, long memberLength)
+    {
+        const string ownPrefix = "lore/passive-binary-load-fixture";
+        var clock = Stopwatch.StartNew();
+        var allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
+        var expected = new Dictionary<string, string>(StringComparer.Ordinal);
+        var drive = DriveInfo.GetDrives().Where(candidate =>
+                Path.GetFullPath(_rootPath).StartsWith(
+                    candidate.RootDirectory.FullName.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
+                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            .OrderByDescending(candidate => candidate.RootDirectory.FullName.Length).First();
+        // The physical fixture is deliberately run on a disk-backed owned
+        // TMPDIR. Report real space, not a virtual declared length.
+        Directory.CreateDirectory(_fs.ResolvePath(ownPrefix));
+        for (var i = 0; i < count; i++)
+        {
+            var relative = $"{ownPrefix}/group-{i:D2}/payload.bin";
+            var path = _fs.ResolvePath(relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await using (var source = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                // Actual sparse file read in full by the normal writer; the
+                // distinct nonzero leading and trailing markers pin identity.
+                source.WriteByte((byte)(0x30 + i));
+                source.SetLength(memberLength - 1);
+                source.Position = memberLength - 1;
+                source.WriteByte((byte)(0x70 + i));
+            }
+            Assert.Equal(memberLength, new FileInfo(path).Length);
+            expected.Add(relative, await HashFileAsync(path));
+        }
+        Report("fixture");
+        Assert.True(await _service.SaveGameAsync("real-large-binary", "former archive size ceilings"),
+            string.Join(Environment.NewLine, _serviceLogger.Errors.Select(error => error.ToString())));
+        var archivePath = Assert.Single(Directory.GetFiles(_fs.ResolvePath("saves/manual_saves"), "*.zip"));
+        var archiveHash = await HashFileAsync(archivePath);
+        Report("save");
+        using (var archive = ZipFile.OpenRead(archivePath))
+        {
+            using var manifestStream = archive.GetEntry("save_manifest.json")!.Open();
+            using var manifest = await JsonDocument.ParseAsync(manifestStream);
+            foreach (var (path, hash) in expected)
+            {
+                var entry = Assert.Single(archive.Entries, member => member.FullName == path);
+                Assert.Equal(memberLength, entry.Length);
+                var row = Assert.Single(manifest.RootElement.GetProperty("entries").EnumerateArray(),
+                    member => member.GetProperty("path").GetString() == path);
+                Assert.Equal(memberLength, row.GetProperty("length").GetInt64());
+                Assert.Equal(hash, row.GetProperty("sha256").GetString(), ignoreCase: true);
+                await using var input = entry.Open();
+                Assert.Equal(hash, Convert.ToHexString(await SHA256.HashDataAsync(input)));
+            }
+        }
+        Exception? rawFailure;
+        using (var rawArchive = File.OpenRead(archivePath))
+            rawFailure = Record.Exception(() => SaveLoadService.ValidateTrustedArchiveBeforeMaterialization(rawArchive));
+        var listed = await _service.GetAvailableSavesAsync("saves/manual_saves");
+        Report("archive-readback-list");
+        var initialGeneration = File.ReadAllBytes(_fs.SessionGenerationPath);
+        Directory.Delete(_fs.ResolvePath(ownPrefix), recursive: true);
+        Assert.False(Directory.Exists(_fs.ResolvePath(ownPrefix)));
+        const string liveOnly = "lore/passive-binary-live-only.bin";
+        await _fs.WriteFileAtomicAsync(liveOnly, "old live state");
+        var freshFiles = new FileSystemManager(_rootPath, NullLogger<FileSystemManager>.Instance);
+        var freshState = new StateManager(freshFiles, new GameSettings(), NullLogger<StateManager>.Instance);
+        var fresh = new SaveLoadService(freshFiles, freshState, _serviceLogger);
+        var loaded = await fresh.LoadGameWithOutcomeAsync(archivePath);
+        Report("load");
+        Console.WriteLine($"SAVE_ARCHIVE_PHYSICAL_BYTES raw={rawFailure?.Message ?? "accepted"} " +
+            $"listed={listed.Count} disposition={loaded.Disposition} failure={loaded.Failure?.Message}");
+
+        // Causal RED still reaches the genuine listing and actual Load.
+        // Their independent verification output distinguishes size refusal
+        // from fixture/build/resource errors. On that refusal preserve live.
+        if (loaded.Disposition == LoadReplacementDisposition.NotLoaded)
+        {
+            Assert.True(freshFiles.FileExists(liveOnly));
+            Assert.Equal(initialGeneration, File.ReadAllBytes(freshFiles.SessionGenerationPath));
+            Assert.False(Directory.Exists(freshFiles.ResolvePath(ownPrefix)));
+            Assert.False(File.Exists(freshFiles.ActiveLoadTransactionJournalPath));
+        }
+        Assert.Null(rawFailure);
+        Assert.Equal(archivePath, Path.GetFullPath(Assert.Single(listed).FileName));
+        Assert.Equal(LoadReplacementDisposition.Committed, loaded.Disposition);
+        Assert.Equal(archivePath, loaded.SelectedSourcePath);
+        Assert.NotNull(loaded.EstablishedGeneration);
+        Assert.Null(loaded.Failure);
+        Assert.False(loaded.NeedsFollowUp);
+        Assert.False(loaded.ContinuationBlocked);
+        Assert.False(initialGeneration.AsSpan().SequenceEqual(File.ReadAllBytes(freshFiles.SessionGenerationPath)));
+        Assert.False(freshFiles.FileExists(liveOnly));
+        Assert.False(File.Exists(freshFiles.ActiveLoadTransactionJournalPath));
+        var restored = Directory.EnumerateFiles(freshFiles.ResolvePath(ownPrefix), "*", SearchOption.AllDirectories)
+            .ToDictionary(path => Path.GetRelativePath(freshFiles.GameSessionPath, path).Replace('\\', '/'), StringComparer.Ordinal);
+        Assert.Equal(expected.Count, restored.Count);
+        foreach (var (path, hash) in expected)
+        {
+            Assert.Equal(memberLength, new FileInfo(restored[path]).Length);
+            Assert.Equal(hash, await HashFileAsync(restored[path]));
+        }
+        Assert.Equal(archiveHash, await HashFileAsync(archivePath));
+        Report("restored-readback");
+
+        void Report(string phase) =>
+            Console.WriteLine($"SAVE_ARCHIVE_PHYSICAL_BYTES count={count} memberLength={memberLength} phase={phase} " +
+                $"elapsedMs={clock.ElapsedMilliseconds} allocatedBytes={GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore} " +
+                $"workingSet={Environment.WorkingSet} freeBytes={drive.AvailableFreeSpace}");
+
+        static async Task<string> HashFileAsync(string path)
+        {
+            await using var stream = File.OpenRead(path);
+            return Convert.ToHexString(await SHA256.HashDataAsync(stream));
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
