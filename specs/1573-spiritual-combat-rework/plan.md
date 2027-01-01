@@ -734,7 +734,9 @@
 
 1 января 2027, UTC · T373 · [#1573](https://github.com/StanislavSmetaninSSM/The-Book-of-Eternity-Reborn/issues/1573) · `story/532-quiet-ford-letters` · база `d1c130208b3bd8b3f407fe8b38fd9ff4bbf15eed`.
 
-**WIP · [T373](tasks.md#свободное-начало-игры-и-вход-в-основной-сюжет).** Автор принял [свободное начало игры и прежний вход в сюжет](spec.md#свободное-начало-игры-и-вход-в-основной-сюжет). Осталось проверить ссылки, условия открытия воспоминаний, независимое ревью и чистое восстановление.
+**Проверка [T373](tasks.md#свободное-начало-игры-и-вход-в-основной-сюжет) завершена.** Автор принял [свободное начало игры и прежний вход в сюжет](spec.md#свободное-начало-игры-и-вход-в-основной-сюжет). Блокеров нет.
+
+Из корня проекта в Windows x64, PowerShell 7.6.9, Python 3.14.10 с `SPECIFY_FEATURE=1573-spiritual-combat-rework` выполнены `check-prerequisites.ps1 -Json -PathsOnly`, `setup-plan.ps1 -Json`, `setup-tasks.ps1 -Json` и `check-prerequisites.ps1 -Json -RequireTasks -IncludeTasks` из `./.specify/scripts/powershell/`. Прошли `git diff --check d1c13020` и разовая сверка `python -X utf8 - d1c13020`. Проверены границы правок трёх документов, 49 ссылок, свобода выбора при пробуждении, отделение T269 от старта и условия доступа к воспоминаниям в #532. Версия для ревью `8f757877ac14ccfec75fc6184792e1c0e253f12d` восстановлена из GitHub в новом каталоге через `git clone --no-checkout --depth 1 --single-branch --branch story/532-quiet-ford-letters --filter=blob:none` и выборочную выгрузку. Совпали SHA и 83/83 файла, сверка условий прошла повторно. Независимое ревью `opening_t373` (XHigh) не выявило замечаний. Для блока хватило одного автора и отдельного проверяющего. Сборка и игровые категории для этих проектных документов не требуются.
 
 [Проверка T372 и раннего варианта T373](https://github.com/StanislavSmetaninSSM/The-Book-of-Eternity-Reborn/blob/d1c130208b3bd8b3f407fe8b38fd9ff4bbf15eed/specs/1573-spiritual-combat-rework/plan.md#L739) сохранена в истории. Автор оставил выбор имени и облика в силе. Предложение о заранее расписанном первом дне снято.
 
