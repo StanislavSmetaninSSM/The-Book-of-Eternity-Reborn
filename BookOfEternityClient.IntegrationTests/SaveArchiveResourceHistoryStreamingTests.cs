@@ -60,16 +60,16 @@ public sealed class SaveArchiveResourceHistoryStreamingTests : IDisposable
         var sourceHash = await HashFileAsync(source);
         using (var archive = ZipFile.OpenRead(source))
         {
-            var history = Assert.IsType<ZipArchiveEntry>(archive.GetEntry(ResourceMaterializationContract.HistoryPath));
-            Assert.Equal(length, history.Length);
-            await using (var stream = history.Open())
+            var historyEntry = Assert.IsType<ZipArchiveEntry>(archive.GetEntry(ResourceMaterializationContract.HistoryPath));
+            Assert.Equal(length, historyEntry.Length);
+            await using (var stream = historyEntry.Open())
                 Assert.Equal(historyHash, Convert.ToHexString(await SHA256.HashDataAsync(stream)));
             using var manifestStream = archive.GetEntry(Manifest)!.Open();
             using var manifest = JsonDocument.Parse(manifestStream);
-            var row = Assert.Single(manifest.RootElement.GetProperty("entries").EnumerateArray(),
+            var manifestRow = Assert.Single(manifest.RootElement.GetProperty("entries").EnumerateArray(),
                 item => item.GetProperty("path").GetString() == ResourceMaterializationContract.HistoryPath);
-            Assert.Equal(length, row.GetProperty("length").GetInt64());
-            Assert.Equal(historyHash, row.GetProperty("sha256").GetString(), ignoreCase: true);
+            Assert.Equal(length, manifestRow.GetProperty("length").GetInt64());
+            Assert.Equal(historyHash, manifestRow.GetProperty("sha256").GetString(), ignoreCase: true);
         }
         Report("saved", length);
 

@@ -127,3 +127,7 @@ ValidateStateAgreement and ProjectParsed; no repeated definition read
 or stale history reused after commit. General refresh remains unchanged
 until subsequently qualified. Measure actual memory behavior; avoid
 double decode unless needed for actual identity/authority checks.
+
+Initial test-only compile at 06:57 UTC found two C# scope-local name
+collisions (history and row, CS0136). Rename archive-local variables
+only, preserving every fixture/assertion and production source.
