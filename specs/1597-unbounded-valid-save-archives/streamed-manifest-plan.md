@@ -120,3 +120,31 @@ malformed manifest control has real mandatory roots rather than
 size-only refusal. Existing manifested-save authority source guard
 follows current parser and existing Load partial without removing
 other guard assertions. Source review and fresh GREEN pending.
+
+### Core semantic GREEN and actual writer qualification wave (05:11 UTC)
+
+Candidate exact ac6644403e9c75fad2165f52434fb2fb6ec27f0a,
+independent SOURCE bounded PASS. Debug production/integration build
+270.47s zero errors,222 warnings. Official manifest admission
+16/16 (38.187s runner), original admission5/5 (21.749s), native
+names8/8 (25.709s), alias admission24/24 (34.599s). Total53 distinct
+scoped checks, no skip/timeout/duplicate/incomplete runner cleanup.
+The padded >4MiB valid manifest, old and new compatibility controls,
+and actual long token followed by known fields accepted; duplicate,
+wrong type, truncated, hash/count, alias controls still refuse.
+TRX for first category dc767dd76a1d798a1c68293c357cb659c9584b5cd2cf25d5a147433de5be6831.
+OOM2 stable. Not yet naturally generated large writer manifest.
+
+Test-only qualification wave: separate normal Save/list/typed Load
+with 5000 distinct long valid nested paths of four components, each
+within host component limits and fewer than 8193 entries. Confirm
+actual emitted manifest >4MiB, no hand padding; exact original
+inventory, digests, restored lengths/names/gen/old-marker/archive
+identity. Preserve previous 8193 fixture via its own parameter and
+original path lengths/cap historical assertion. Add tiny former
+serializer byte-for-byte parity including Unicode path (same prior
+record/options string-to-UTF8 encoding), actual invalid UTF8 unknown
+string, actual central entry expanded length +/-1 with complete
+manifest and a trailing whitespace byte; require typed refusal,
+actual raw admission and unchanged generation/state. No product edits
+in this wave. Source-review and test execution pending.

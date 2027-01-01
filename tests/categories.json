@@ -2813,6 +2813,32 @@
       ]
     },
     {
+      "id": "save-archive-real-writer-large-manifest",
+      "responsibility": "#1597 actual normal writer produces >4MiB integrity manifest from 5000 distinct valid long nested member names, ordinary list/typed Load, exact original manifest/digests/names/generation.",
+      "excludes": "No padded manifest, physical >4GiB, other large semantic documents, full gameplay qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.Manifest.cs",
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient.IntegrationTests/SaveLoadServiceTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 10,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveLoadServiceTests.SaveListLoad_WriterNaturallyProducesManifestAboveFormerByteLimit"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-manifest-source-guard",
       "responsibility": "#1597 existing Phase43 manifested-save and owner-boundary source contract following streaming manifest parser/Load partial routing.",
       "excludes": "No runtime browser, other Phase43 categories or whole feature qualification.",

@@ -509,12 +509,23 @@ public sealed class SaveLoadServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveListLoad_ValidWriterInventoryAboveFormerCountAndNameLimits()
+    public Task SaveListLoad_ValidWriterInventoryAboveFormerCountAndNameLimits() =>
+        SaveListLoadLargeWriterInventory(requireLargeManifest: false);
+
+    [Fact]
+    public Task SaveListLoad_WriterNaturallyProducesManifestAboveFormerByteLimit() =>
+        SaveListLoadLargeWriterInventory(requireLargeManifest: true);
+
+    private async Task SaveListLoadLargeWriterInventory(bool requireLargeManifest)
     {
-        const int count = 8193;
+        int count = requireLargeManifest ? 5000 : 8193;
         const long formerNameBytes = 2L * 1024 * 1024;
-        var ownPrefix = "lore/inventory-" + new string('a', 112);
-        var nestedPrefix = ownPrefix + "/" + new string('b', 120);
+        // Fewer members but naturally longer valid nested names isolate
+        // manifest byte length from the previous 8192-entry count test.
+        var ownPrefix = "lore/inventory-" + new string('a', requireLargeManifest ? 190 : 112);
+        var nestedPrefix = requireLargeManifest
+            ? ownPrefix + "/" + new string('b', 200) + "/" + new string('c', 200) + "/" + new string('d', 200)
+            : ownPrefix + "/" + new string('b', 120);
         var paths = Enumerable.Range(0, count).Select(i => $"{nestedPrefix}/entry-{i:D5}.bin").ToArray();
         Assert.True(paths.Sum(path => (long)Encoding.UTF8.GetByteCount(path)) > formerNameBytes);
         Assert.True(paths.All(path => path.Split('/').All(component => component.Length <= 255)));
@@ -542,16 +553,18 @@ public sealed class SaveLoadServiceTests : IDisposable
         Report("list");
         using (var archive = ZipFile.OpenRead(archivePath))
         {
-            Assert.True(archive.Entries.Count > 8192);
+            if (!requireLargeManifest) Assert.True(archive.Entries.Count > 8192);
             Assert.True(archive.Entries.Sum(entry => (long)Encoding.UTF8.GetByteCount(entry.FullName)) > formerNameBytes);
             var actual = archive.Entries.Where(entry => entry.FullName.StartsWith(nestedPrefix + "/", StringComparison.Ordinal))
                 .ToDictionary(entry => entry.FullName, StringComparer.Ordinal);
             Assert.Equal(count, actual.Count);
             Assert.All(paths, path => Assert.Equal(0, actual[path].Length));
             var manifestEntry = Assert.IsType<ZipArchiveEntry>(archive.GetEntry("save_manifest.json"));
-            // Historical T003 fixture is intentionally below the former
-            // 4 MiB limit, not the distinct natural large-manifest fixture.
-            Assert.True(manifestEntry.Length <= 4L * 1024 * 1024);
+            Console.WriteLine($"SAVE_ARCHIVE_REAL_MANIFEST count={count} length={manifestEntry.Length}");
+            if (requireLargeManifest)
+                Assert.True(manifestEntry.Length > 4L * 1024 * 1024);
+            else
+                Assert.True(manifestEntry.Length <= 4L * 1024 * 1024);
             using var manifestStream = manifestEntry.Open();
             using var manifest = await JsonDocument.ParseAsync(manifestStream);
             var rows = manifest.RootElement.GetProperty("entries").EnumerateArray()

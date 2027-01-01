@@ -1,8 +1,10 @@
 using System.IO.Compression;
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BookOfEternityClient.Configuration;
 using BookOfEternityClient.Core;
 using BookOfEternityClient.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -59,6 +61,92 @@ public sealed class SaveArchiveManifestStreamingTests : IDisposable
         }
         await VerifyLoadAsync(source, accepted: true, expectRawAdmission: true);
     }
+
+    [Fact]
+    public async Task ActualWriterManifestBytesMatchFormerSerializerFormat()
+    {
+        await _files.WriteFileAtomicAsync("lore/имя-файла.bin", "данные");
+        var source = await MakeSourceAsync();
+        byte[] actual;
+        using (var zip = ZipFile.OpenRead(source))
+        using (var input = zip.GetEntry(ManifestPath)!.Open())
+        using (var result = new MemoryStream())
+        {
+            await input.CopyToAsync(result);
+            actual = result.ToArray();
+        }
+        // Old writer path was Serialize(record, same options), followed by
+        // Encoding.UTF8.GetBytes, including Unicode and indented row order.
+        var options = new JsonSerializerOptions(SharedJsonOptions.PrettyCamelCaseUnsafeRelaxed)
+            { PropertyNameCaseInsensitive = true };
+        var decoded = Assert.IsType<ParityManifest>(JsonSerializer.Deserialize<ParityManifest>(actual, options));
+        Assert.Contains(decoded.Entries, entry => entry.Path == "lore/имя-файла.bin");
+        Assert.Equal(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(decoded, options)), actual);
+        await VerifyLoadAsync(source, accepted: true, expectRawAdmission: true);
+    }
+
+    [Fact]
+    public async Task InvalidUtf8InUnknownStringDoesNotBecomeAcceptedAuthority()
+    {
+        var source = await MakeSourceAsync();
+        var text = ReadManifest(source).ToJsonString();
+        using (var archive = ZipFile.Open(source, ZipArchiveMode.Update))
+        {
+            archive.GetEntry(ManifestPath)!.Delete();
+            await using var target = archive.CreateEntry(ManifestPath).Open();
+            await target.WriteAsync(Encoding.UTF8.GetBytes("{\"extra\":\""));
+            await target.WriteAsync(new byte[] { 0xff });
+            await target.WriteAsync(Encoding.UTF8.GetBytes("\"," + text[1..]));
+        }
+        await VerifyLoadAsync(source, accepted: false, expectRawAdmission: true);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public async Task ManifestActualDecompressedLengthMustMatchEvenAfterCompleteJson(int delta)
+    {
+        var source = await MakeSourceAsync();
+        await RewriteManifestAsync(source, ReadManifest(source).ToJsonString() + " ", padded: false, bom: false);
+        // Change only the ordinary central entry's declared expanded byte
+        // value. The real payload is still the same complete JSON followed
+        // by one whitespace byte, with actual compressed extent intact.
+        ChangeManifestDeclaredLength(source, delta);
+        await VerifyLoadAsync(source, accepted: false, expectRawAdmission: true,
+            expectedFailureFragment: delta < 0 ? "exceeded its advertised expanded length" : "did not match its advertised expanded length");
+    }
+
+    private static void ChangeManifestDeclaredLength(string source, int delta)
+    {
+        var bytes = File.ReadAllBytes(source);
+        var eocd = bytes.AsSpan(bytes.Length - 22);
+        Assert.Equal(0x06054b50u, BinaryPrimitives.ReadUInt32LittleEndian(eocd));
+        Assert.Equal((ushort)0, BinaryPrimitives.ReadUInt16LittleEndian(eocd[20..]));
+        int cursor = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(eocd[16..]));
+        int count = BinaryPrimitives.ReadUInt16LittleEndian(eocd[10..]);
+        bool found = false;
+        for (var i = 0; i < count; i++)
+        {
+            var central = bytes.AsSpan(cursor, 46);
+            Assert.Equal(0x02014b50u, BinaryPrimitives.ReadUInt32LittleEndian(central));
+            int nameLength = BinaryPrimitives.ReadUInt16LittleEndian(central[28..]);
+            if (Encoding.UTF8.GetString(bytes.AsSpan(cursor + 46, nameLength)) == ManifestPath)
+            {
+                var actualLength = BinaryPrimitives.ReadUInt32LittleEndian(central[24..]);
+                Assert.True(actualLength > 1 && actualLength < uint.MaxValue);
+                BinaryPrimitives.WriteUInt32LittleEndian(central[24..], checked((uint)((long)actualLength + delta)));
+                found = true;
+                break;
+            }
+            cursor += 46 + nameLength + BinaryPrimitives.ReadUInt16LittleEndian(central[30..]) +
+                BinaryPrimitives.ReadUInt16LittleEndian(central[32..]);
+        }
+        Assert.True(found);
+        File.WriteAllBytes(source, bytes);
+    }
+
+    private sealed record ParityManifest(int SchemaVersion, string Algorithm, IReadOnlyList<ParityManifestEntry> Entries);
+    private sealed record ParityManifestEntry(string Path, long Length, string Sha256);
 
     [Theory]
     [InlineData("compatible-order-and-unknowns", true)]
@@ -190,7 +278,8 @@ public sealed class SaveArchiveManifestStreamingTests : IDisposable
         await target.WriteAsync(Encoding.UTF8.GetBytes(text));
     }
 
-    private async Task VerifyLoadAsync(string source, bool accepted, bool expectRawAdmission)
+    private async Task VerifyLoadAsync(string source, bool accepted, bool expectRawAdmission,
+        string? expectedFailureFragment = null)
     {
         var beforeGeneration = File.ReadAllBytes(_files.SessionGenerationPath);
         var fixtureHash = await HashAsync(_files.ResolvePath(FixturePath));
@@ -223,6 +312,8 @@ public sealed class SaveArchiveManifestStreamingTests : IDisposable
         {
             Assert.Equal(LoadReplacementDisposition.NotLoaded, loaded.Disposition);
             Assert.NotNull(loaded.Failure);
+            if (expectedFailureFragment != null)
+                Assert.Contains(expectedFailureFragment, loaded.Failure.ToString());
             Assert.False(loaded.ContinuationBlocked);
             return;
         }
