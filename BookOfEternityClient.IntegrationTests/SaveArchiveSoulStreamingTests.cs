@@ -210,7 +210,14 @@ public sealed class SaveArchiveSoulStreamingTests : IDisposable
         // Explicitly retain the stale but structurally valid player mirror.
         // Currency and standard-art mirrors aren't the resource owner's
         // source authority. The genuine Load projection must repair them.
-        await _files.WriteFileAtomicAsync(AfterlifeEntityProfileState.StatePath, profile.ToJsonString());
+        var staleMirror = plan.OwnerAfterImages[AfterlifeEntityProfileState.StatePath].DeepClone().AsObject();
+        var stalePlayer = Assert.IsType<JsonObject>(Assert.Single(staleMirror["profiles"]!.AsArray()));
+        var rawPlayer = Assert.IsType<JsonObject>(Assert.Single(profile["profiles"]!.AsArray()));
+        foreach (var field in new[] { "currencies", "progression", "standardArts", "progressionStrategy" })
+            stalePlayer[field] = rawPlayer[field]!.DeepClone();
+        // Retain the bootstrap's exact owner identity and resource bindings;
+        // only the already client-owned mirror fields are deliberately stale.
+        await _files.WriteFileAtomicAsync(AfterlifeEntityProfileState.StatePath, staleMirror.ToJsonString());
         return plan.OwnerAfterImages[SoulPath].DeepClone().AsObject();
     }
 
