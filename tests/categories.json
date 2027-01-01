@@ -2813,6 +2813,32 @@
       ]
     },
     {
+      "id": "save-archive-streamed-manifest-admission",
+      "responsibility": "#1597 actual writer archive with subsequent valid padded manifest above 4MiB; typed Load, strict recursive duplicates and exact original hash/length/coverage, compatible field order/unknown/BOM.",
+      "excludes": "No naturally large writer manifest, other semantic documents, physical >4GiB or full gameplay qualification.",
+      "changeHints": [
+        "BookOfEternityClient/Services/SaveLoadService.cs",
+        "BookOfEternityClient/Services/SaveLoadService.Manifest.cs",
+        "BookOfEternityClient.IntegrationTests/SaveArchiveManifestStreamingTests.cs"
+      ],
+      "related": [],
+      "requirements": {
+        "frontendBuild": false,
+        "exclusive": true,
+        "ciRunner": "ubuntu-24.04"
+      },
+      "timeoutMinutes": 4,
+      "expectedSeconds": null,
+      "selectors": [
+        {
+          "project": "integration",
+          "tests": [
+            "BookOfEternityClient.Tests.SaveArchiveManifestStreamingTests.*"
+          ]
+        }
+      ]
+    },
+    {
       "id": "save-archive-zip64-epilogue-structural",
       "responsibility": "#1597 genuine platform writer ZIP64 count boundary, compact independent-reader ZIP64 epilogue and malformed single-disk/count/record/range framing before materialization.",
       "excludes": "No entry-level ZIP64 extra fields, actual 4GiB data, full ordinary Save/Load, byte-document limits or gameplay.",
