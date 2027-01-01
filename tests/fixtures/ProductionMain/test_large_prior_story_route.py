@@ -55,6 +55,28 @@ class LargePriorStoryRoute(unittest.TestCase):
             exec(compile(ast.Module(body=[branch],type_ignores=[]),'actual prior branch','exec'),ns)
             self.assertEqual([row['turn'] for row in ns['all_entries']],[41,40])
 
+    def test_actual_startup_wait_keeps_default_and_allows_large_prior(self):
+        tree=ast.parse(Path(__file__).with_name('live-mortal-phase.py').read_text())
+        call=next(n for n in ast.walk(tree) if isinstance(n,ast.Expr)
+                  and isinstance(n.value,ast.Call) and isinstance(n.value.func,ast.Name)
+                  and n.value.func.id=='until' and len(n.value.args)==3
+                  and isinstance(n.value.args[2],ast.Constant)
+                  and n.value.args[2].value=='actual startup Continue menu')
+        with tempfile.TemporaryDirectory() as name:
+            *_,witness=self.setup_fixture(Path(name))
+            for profile,expected in ((None,12),(witness,60)):
+                calls=[]
+                def startup_main(cut,selected):
+                    calls.append((cut,selected));return True
+                def until(predicate,seconds,label):
+                    self.assertTrue(predicate())
+                    self.assertEqual(seconds,expected)
+                    self.assertEqual(label,'actual startup Continue menu')
+                ns={'until':until,'startup_main':startup_main,'large_prior_launch':profile}
+                with self.subTest(prior=profile is not None):
+                    exec(compile(ast.Module(body=[call],type_ignores=[]),'actual startup wait','exec'),ns)
+                    self.assertEqual(calls,[(0,0)])
+
     def test_launch_requires_exact_package_and_parsed_prior(self):
         with tempfile.TemporaryDirectory() as name:
             root=Path(name);out=root/'p01';out.mkdir()

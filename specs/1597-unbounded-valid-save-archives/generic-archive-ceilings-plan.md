@@ -201,3 +201,36 @@ Closing input drift, all four preparation DATA cases and existing
 actual preparation against exact updated source pins, identical
 compiler inputs and verified retained outputs if reused. No
 uncertain owner restart or synthetic accepted turn.
+
+## Native preparation corrected; first live startup observation
+
+Exact 373c94f5 after read-only independent SOURCE PASS: fresh actual
+prepare completed native build, publishes, actual scout setup41
+export, deployment and verify (all seven stages exit0 and settled).
+Managed compilation remains exact f91b437e, no recompile claim:
+all 32,396 source pins rechecked, only the three audited fixture/doc
+changes differ; all 1,059 actual outputs and toolchain/guardian
+inputs equal the original immutable build manifest. Explicit reused
+manifest SHA-256 2d773fc8f16ba358e10766808645b3338329c3f2430f39d7c3d47a7270c61ed2
+records compiledFromCommit and old manifest SHA; actual native build
+fresh current source. Preparation manifest SHA
+42b44b5f31f94011b1b08339d52b9cabf6b08befea3e5b73e028791e79fc0ca4,
+prior fixture exact 1 GiB. No game action until fresh prepared receipt.
+
+The first actual native client launched, but the fixture's existing
+12-second startup-menu deadline fired before admitting the slower
+large-history startup. Actual terminal output first observed 22.233s
+of driver time; complete genuine menu by 22.508s, selected Continue
+visible in real xterm. No player input, no GM request, zero accepted
+turns, no Save/Load tested. Guardian physical echild true, child
+driver exit1, emergencySignals/failures0, no guardian deadline;
+client normal exit not proved (abort -15), no replay or reuse of the
+first live root. Sampled client RSS 121,524 KiB and OOM-kill counter0;
+not a measured peak. This is a test observation deadline failure, not
+proof of a game correctness failure. Only the explicitly admitted
+large-prior test startup observation wait increases to 60 seconds
+(the ordinary route stays 12 and global fixture/production limits
+unchanged); actual predicate remains the same. Extracted actual
+wait-call control RED prior-only 12 != 60, GREEN all six prior route
+tests plus 20 existing self-Save neighbors. Next new fresh root and
+genuine console turn, no hiding initial aborted attempt.

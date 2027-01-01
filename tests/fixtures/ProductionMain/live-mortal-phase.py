@@ -2104,7 +2104,7 @@ try:
         if config_path.read_bytes()!=cold_admission['ConfigBytes']:raise ValueError('Cold config changed before first child')
     client=Terminal('client',['dotnet',str(ship/'BookOfEternityClient/BookOfEternityClient.dll'),str(base),'--plain-output'],captured_output=True)
     startup_main=client.console.held_main if joint_held_original else client.console.main
-    until(lambda:startup_main(0,0),12,'actual startup Continue menu')
+    until(lambda:startup_main(0,0),60 if large_prior_launch is not None else 12,'actual startup Continue menu')
     launcher=str(ship/'BookOfEternityClient/Launcher/bookofeternity.ps1')
     bridge=Terminal('bridge',['pwsh','-NoLogo','-NoProfile','-File',launcher,'start-bridge','visible','-SessionPath',str(session)])
     record_path=base/'.boe_runtime/gm-runs/main.json';status_path=session/'game_state/control/gm_bridge_status.json'
