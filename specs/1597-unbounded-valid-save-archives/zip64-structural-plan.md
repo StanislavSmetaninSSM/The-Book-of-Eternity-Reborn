@@ -106,3 +106,32 @@ authority, skip by checked declared extent; do not allocate based on
 its length. The original test-only build succeeded but did not execute
 before this precision correction. Final RED fixture 22 cases (three
 writer counts, two compact valid epilogues, seventeen malformed).
+
+### Z1 actual RED and candidate (2027-01-01 04:09 UTC)
+
+Official unchanged-production 22/22 executed, 4 exact causal failures
+(two real writer 65535/65536 and two independent reader-valid compact
+epilogues with 0/10 extension bytes) report the old blanket ZIP64 refusal.
+Classic 65534 and all seventeen malformed controls passed.
+Runner 28.9547562s, no skip/timeout/duplicate, owned cleanup complete.
+Debug test build 68.41s, zero errors, 48 warnings.
+
+New candidate moves the classic/ZIP64 central-directory envelope into a
+separate source partial. It preserves the supported single-disk policy,
+normal classic metadata and stream position. Where the classic fields
+require ZIP64, an actual matching locator is mandatory; if not required,
+only look for an optional locator outside the declared classic directory
+so incidental signature bytes inside it cannot change routing. Reuse
+the already-read EOF tail for locator bytes where available. Validate
+unsigned field representability, actual record offset and exact declared
+body span up to locator by subtraction, disk and count coherence across
+classic/extended metadata, and each correctly framed opaque extensible
+block with bounded fixed header (no allocation from claimed body size).
+Central-directory range and minimum record-width count are bounded by
+the actual end-record position; use long count and remaining-range
+arithmetic without overflow or arbitrary quotas. Existing raw per-entry,
+optional central signature, exact length/position, transitional byte,
+manifest, and later semantic/owner gates retain their roles. Entry
+ZIP64 central extra-field handling remains a distinct Z2 RED/GREEN;
+this candidate intentionally does not remove that remaining entry
+sentinel refusal. Build and GREEN pending, no physical 4 GiB claim.

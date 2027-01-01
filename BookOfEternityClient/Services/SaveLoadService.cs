@@ -882,53 +882,23 @@ public partial class SaveLoadService
                 tail.AsSpan(
                     endRecordOffset,
                     endOfCentralDirectoryLength);
-            var diskNumber = BinaryPrimitives
-                .ReadUInt16LittleEndian(
-                    endRecord.Slice(4, 2));
-            var centralDirectoryDisk = BinaryPrimitives
-                .ReadUInt16LittleEndian(
-                    endRecord.Slice(6, 2));
-            var diskEntryCount = BinaryPrimitives
-                .ReadUInt16LittleEndian(
-                    endRecord.Slice(8, 2));
-            var totalEntryCount = BinaryPrimitives
-                .ReadUInt16LittleEndian(
-                    endRecord.Slice(10, 2));
-            var centralDirectorySize = BinaryPrimitives
-                .ReadUInt32LittleEndian(
-                    endRecord.Slice(12, 4));
-            var centralDirectoryOffset = BinaryPrimitives
-                .ReadUInt32LittleEndian(
-                    endRecord.Slice(16, 4));
-            if (diskNumber != 0 ||
-                centralDirectoryDisk != 0 ||
-                diskEntryCount != totalEntryCount)
-            {
-                throw new InvalidDataException(
-                    "Multi-disk save archives are unsupported.");
-            }
-            if (totalEntryCount == ushort.MaxValue ||
-                centralDirectorySize == uint.MaxValue ||
-                centralDirectoryOffset == uint.MaxValue)
-            {
-                throw new InvalidDataException(
-                    "ZIP64 save archives exceed the trusted client-owned envelope.");
-            }
             var absoluteEndRecordOffset =
-                checked(
-                    archiveLength -
-                    tailLength +
-                    endRecordOffset);
-            var centralDirectoryEnd = checked(
-                (long)centralDirectoryOffset +
-                centralDirectorySize);
-            if (centralDirectoryEnd >
-                absoluteEndRecordOffset ||
-                (long)totalEntryCount * centralDirectoryHeaderLength > centralDirectorySize)
+                checked(archiveLength - tailLength + endRecordOffset);
+            var directory = ReadCentralDirectoryEnvelope(archiveStream, endRecord,
+                tail.AsSpan(0, endRecordOffset), absoluteEndRecordOffset);
+            var totalEntryCount = directory.EntryCount;
+            var centralDirectorySize = directory.Size;
+            var centralDirectoryOffset = directory.Offset;
+            // Check actual seekable extent before arithmetic or the header
+            // loop. The minimum record width structurally bounds count.
+            if (centralDirectoryOffset > directory.EndRecordOffset ||
+                centralDirectorySize > directory.EndRecordOffset - centralDirectoryOffset ||
+                totalEntryCount > centralDirectorySize / centralDirectoryHeaderLength)
             {
                 throw new InvalidDataException(
                     "Save archive central-directory bounds are invalid.");
             }
+            var centralDirectoryEnd = centralDirectoryOffset + centralDirectorySize;
 
             archiveStream.Position =
                 centralDirectoryOffset;
@@ -940,13 +910,12 @@ public partial class SaveLoadService
                 new UTF8Encoding(
                     encoderShouldEmitUTF8Identifier: false,
                     throwOnInvalidBytes: true);
-            for (var index = 0;
+            for (long index = 0;
                  index < totalEntryCount;
                  index++)
             {
-                if (consumedCentralDirectoryBytes +
-                    centralDirectoryHeaderLength >
-                    centralDirectorySize)
+                if (centralDirectoryHeaderLength >
+                    centralDirectorySize - consumedCentralDirectoryBytes)
                 {
                     throw new InvalidDataException(
                         "Save archive central directory ended before its declared entry count.");
@@ -1000,9 +969,8 @@ public partial class SaveLoadService
                     nameLength +
                     extraLength +
                     commentLength);
-                if (consumedCentralDirectoryBytes +
-                    recordLength >
-                    centralDirectorySize)
+                if (recordLength >
+                    centralDirectorySize - consumedCentralDirectoryBytes)
                 {
                     throw new InvalidDataException(
                         "Save archive central-directory entry exceeds its declared bounds.");
